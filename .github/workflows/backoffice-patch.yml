@@ -49,7 +49,7 @@ on:
       run:
         description: After the deploy, run one of the server's set-up tools (back office targets only)
         type: choice
-        options: [none, kitchen-display-adverts, pontardawe-force-update, pontardawe-till-soft-update, go-stripe-live]
+        options: [none, kitchen-display-adverts, pontardawe-force-update, pontardawe-till-soft-update, pontardawe-soft-update, go-stripe-live]
         default: none
       confirm:
         description: Type deploy to change the live server
@@ -254,7 +254,7 @@ jobs:
                 curl -fsS --max-time 10 "https://$DOMAIN/health" > /dev/null && echo "Restarted with the new .env: healthy"
               fi
               ;;
-            pontardawe-force-update|pontardawe-till-soft-update)
+            pontardawe-force-update|pontardawe-till-soft-update|pontardawe-soft-update)
               # Pontardawe RFC to the newest installers on admin.vesopa.com
               # (Versions), on the owner's say-so each time
               # (tool/update_venue_versions.py).
@@ -267,6 +267,9 @@ jobs:
               [ "$TARGET" = live ] || { echo "::error::$RUN_TOOL is for the live back office"; exit 1; }
               if [ "$RUN_TOOL" = pontardawe-force-update ]; then
                 python3 tool/update_venue_versions.py --force --stage "$RUNNER_TEMP/pins"
+              elif [ "$RUN_TOOL" = pontardawe-soft-update ]; then
+                # Tills and customer displays, asked on screen (owner, 2026-11-30)
+                python3 tool/update_venue_versions.py --only till,display --stage "$RUNNER_TEMP/pins"
               else
                 python3 tool/update_venue_versions.py --only till --stage "$RUNNER_TEMP/pins"
               fi

@@ -10,6 +10,7 @@ import 'package:window_manager/window_manager.dart';
 import 'config/constants.dart';
 import 'data/activity_log.dart';
 import 'data/window_guard.dart';
+import 'ui/stray_touch_banner.dart';
 import 'data/lan/lan_identify.dart';
 import 'data/lan/lan_catalogue.dart';
 import 'data/lan/lan_service.dart';
@@ -1493,7 +1494,10 @@ class _LockedTill extends ConsumerWidget {
       // miss taps that the child handles, which is most of them — this has to see
       // the event on the way past, not compete for it.
       behavior: HitTestBehavior.translucent,
-      onPointerDown: (_) => ref.read(staffSessionProvider.notifier).touch(),
+      onPointerDown: (_) {
+        StrayTouchBanner.lastTillTouch = DateTime.now();
+        ref.read(staffSessionProvider.notifier).touch();
+      },
       onPointerSignal: (_) => ref.read(staffSessionProvider.notifier).touch(),
       child: Stack(
         children: [
@@ -1518,6 +1522,9 @@ class _LockedTill extends ConsumerWidget {
           // It draws nothing at all when the door has nothing to say, and it
           // passes every touch straight through -- see ui/gym_greeting.dart.
           GymGreetingLayer(apiBase: ref.watch(apiBaseProvider)),
+          // Above everything: touches reaching the customer display instead
+          // of this till (ui/stray_touch_banner.dart).
+          const StrayTouchBanner(),
         ],
       ),
     );

@@ -373,7 +373,14 @@ class DisplayStatus {
     this.tiles = const [],
     this.tilesSupported = const [],
     this.link = 'file',
+    this.strayTouchAt,
   });
+
+  /// When a finger last touched a display whose customers are not meant to
+  /// touch it: a touch meant for this till that Windows sent to the other
+  /// monitor (Pontardawe RFC's lounge, 2026-11-30). Null from displays before
+  /// 1.7.13 and when nothing has touched it.
+  final DateTime? strayTouchAt;
 
   /// What the big-screen settings actually are over there, and the tiles that
   /// build can draw (empty on a display before 1.7.0, which has none).
@@ -446,6 +453,7 @@ class DisplayStatus {
     'tiles': tiles,
     'tiles_supported': tilesSupported,
     'link': link,
+    if (strayTouchAt != null) 'stray_touch_at': strayTouchAt!.toIso8601String(),
   };
 
   static DisplayStatus? fromJson(Object? raw) {
@@ -482,6 +490,7 @@ class DisplayStatus {
           if (t is String) t,
       ],
       link: _str(raw['link'], 'file'),
+      strayTouchAt: DateTime.tryParse(_str(raw['stray_touch_at'], '')),
     );
   }
 }

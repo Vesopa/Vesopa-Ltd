@@ -410,5 +410,14 @@ class DisplayStatusReport {
     'tiles': tiles,
     'link': link,
     'tiles_supported': supportedTiles,
+    // The last finger on this screen. The till decides whether it was meant
+    // for the till (Windows put its touchscreen on this monitor) and says so
+    // (customer_display_control.dart, stray_touch_banner.dart).
+    if (lastStrayTouch != null)
+      'stray_touch_at': lastStrayTouch!.toIso8601String(),
   };
 }
+
+/// When a finger last touched this display, by any means. Set by the app's
+/// root listener (main.dart); read into the status report above.
+DateTime? lastStrayTouch;
