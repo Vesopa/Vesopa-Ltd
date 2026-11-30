@@ -276,6 +276,16 @@ class _DisplayPageState extends ConsumerState<DisplayPage> {
   Future<void> _readScreens() async {
     final screens = await listScreens();
     if (mounted) setState(() => _screens = screens);
+    // Back onto its own monitor, or out of the till's way while that monitor
+    // sleeps (data/screens.dart, keepOnItsScreen).
+    final settings = ref.read(displaySettingsProvider).value;
+    if (settings != null) {
+      await keepOnItsScreen(
+        screens: screens,
+        screenKey: settings.screenKey,
+        fullScreen: settings.fullScreen,
+      );
+    }
   }
 
   /// Escape leaves full screen.

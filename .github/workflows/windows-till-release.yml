@@ -52,8 +52,13 @@ name: Windows - till release
 on:
   workflow_dispatch:
     inputs:
+      app:
+        description: Which Windows app (the Store step is for the till only)
+        type: choice
+        options: [till, display, kitchen]
+        default: till
       store:
-        description: Send the package to the Microsoft Store
+        description: Send the package to the Microsoft Store (till only)
         type: boolean
         default: true
       admin:
@@ -90,6 +95,10 @@ jobs:
       version: ${{ steps.v.outputs.version }}
       msix: ${{ steps.v.outputs.msix }}
       title: ${{ steps.v.outputs.title }}
+      dir: ${{ steps.v.outputs.dir }}
+      base: ${{ steps.v.outputs.base }}
+      exe: ${{ steps.v.outputs.exe }}
+      store: ${{ steps.v.outputs.store }}
       endpoint: ${{ steps.sign.outputs.endpoint }}
       account: ${{ steps.sign.outputs.account }}
       profile: ${{ steps.sign.outputs.profile }}
@@ -101,16 +110,29 @@ jobs:
       - name: Version and release notes
         id: v
         run: |
-          version=$(sed -n 's/^version:[[:space:]]*\([0-9]*\.[0-9]*\.[0-9]*\).*/\1/p' vesopa_epos/pubspec.yaml)
-          msix=$(sed -n 's/^[[:space:]]*msix_version:[[:space:]]*\([0-9.]*\).*/\1/p' vesopa_epos/pubspec.yaml)
-          [ -n "$version" ] && [ -n "$msix" ] || { echo "::error::No version or msix_version in vesopa_epos/pubspec.yaml"; exit 1; }
+          case "${{ inputs.app }}" in
+            display) dir=vesopa_epos_display; base=VesopaDisplay; exe=vesopa_epos_display.exe ;;
+            kitchen) dir=vesopa_epos_kitchen; base=VesopaKitchen; exe=vesopa_epos_kitchen.exe ;;
+            *)       dir=vesopa_epos;         base=VesopaEPOS;    exe=vesopa_epos.exe ;;
+          esac
+          store=false
+          [ "${{ inputs.app }}" = "till" ] && [ "${{ inputs.store }}" = "true" ] && store=true
+          version=$(sed -n 's/^version:[[:space:]]*\([0-9]*\.[0-9]*\.[0-9]*\).*/\1/p' $dir/pubspec.yaml)
+          msix=$(sed -n 's/^[[:space:]]*msix_version:[[:space:]]*\([0-9.]*\).*/\1/p' $dir/pubspec.yaml)
+          [ -n "$version" ] && [ -n "$msix" ] || { echo "::error::No version or msix_version in $dir/pubspec.yaml"; exit 1; }
           [ "$msix" = "$version.0" ] || { echo "::error::pubspec version $version and msix_version $msix do not match"; exit 1; }
-          app=$(sed -n "s/.*appVersion *= *'\([0-9.]*\)'.*/\1/p" vesopa_epos/lib/config/constants.dart | head -1)
-          if [ -n "$app" ] && [ "$app" != "$version" ]; then
-            echo "::error::constants.dart appVersion is $app, pubspec is $version"; exit 1
+          if [ "${{ inputs.app }}" = "till" ]; then
+            app=$(sed -n "s/.*appVersion *= *'\([0-9.]*\)'.*/\1/p" vesopa_epos/lib/config/constants.dart | head -1)
+            if [ -n "$app" ] && [ "$app" != "$version" ]; then
+              echo "::error::constants.dart appVersion is $app, pubspec is $version"; exit 1
+            fi
           fi
+          echo "dir=$dir" >> "$GITHUB_OUTPUT"
+          echo "base=$base" >> "$GITHUB_OUTPUT"
+          echo "exe=$exe" >> "$GITHUB_OUTPUT"
+          echo "store=$store" >> "$GITHUB_OUTPUT"
           notes="ms-store-submission-client/notes-$msix-epos.txt"
-          if [ "${{ inputs.store }}" = "true" ] && [ ! -f "$notes" ]; then
+          if [ "$store" = "true" ] && [ ! -f "$notes" ]; then
             echo "::error::$notes is missing: the Store's \"What's new\" text for $msix (see the other notes-*-epos.txt files)"; exit 1
           fi
           title=""
@@ -136,7 +158,7 @@ jobs:
           VESOPA_SSH_PASSWORD: ${{ secrets.VESOPA_SSH_PASSWORD }}
         run: |
           set -- AZURE_TENANT_ID=MICROSOFT_TENANT_ID AZURE_CLIENT_ID=MICROSOFT_VESOPA_CLIENT_ID,MICROSOFT_APPLICATION_ID AZURE_CLIENT_SECRET=MICROSOFT_VESOPA_CLIENT_KEY,MICROSOFT_VESOPA_CLIENT_SECRET
-          [ "${{ inputs.store }}" = "true" ] && set -- "$@" MS_STORE_TENANT_ID=MICROSOFT_TENANT_ID,AZURE_TENANT_ID MS_STORE_CLIENT_ID=MICROSOFT_VESOPA_CLIENT_ID,MICROSOFT_APPLICATION_ID,AZURE_CLIENT_ID MS_STORE_CLIENT_SECRET=MICROSOFT_VESOPA_CLIENT_KEY,MICROSOFT_VESOPA_CLIENT_SECRET,AZURE_CLIENT_SECRET
+          [ "${{ inputs.store }}" = "true" ] && [ "${{ inputs.app }}" = "till" ] && set -- "$@" MS_STORE_TENANT_ID=MICROSOFT_TENANT_ID,AZURE_TENANT_ID MS_STORE_CLIENT_ID=MICROSOFT_VESOPA_CLIENT_ID,MICROSOFT_APPLICATION_ID,AZURE_CLIENT_ID MS_STORE_CLIENT_SECRET=MICROSOFT_VESOPA_CLIENT_KEY,MICROSOFT_VESOPA_CLIENT_SECRET,AZURE_CLIENT_SECRET
           [ "${{ inputs.admin }}" = "true" ] && set -- "$@" VESOPA_SSH_PASSWORD=
           bash tool/ci_pick_secrets.sh "$@"
 
@@ -170,6 +192,9 @@ jobs:
     env:
       VERSION: ${{ needs.secrets.outputs.version }}
       MSIX_VERSION: ${{ needs.secrets.outputs.msix }}
+      APP_DIR: ${{ needs.secrets.outputs.dir }}
+      APP_BASE: ${{ needs.secrets.outputs.base }}
+      APP_EXE: ${{ needs.secrets.outputs.exe }}
     steps:
       - uses: actions/checkout@v4
 
@@ -186,7 +211,7 @@ jobs:
           if (-not $found) { choco install innosetup -y --no-progress; if ($LASTEXITCODE) { exit $LASTEXITCODE } }
 
       - name: pub get
-        working-directory: vesopa_epos
+        working-directory: ${{ env.APP_DIR }}
         run: flutter pub get
 
       - name: Signing secrets
@@ -223,13 +248,13 @@ jobs:
           } elseif (-not ($env:TRUSTED_SIGNING_ENDPOINT -and $env:TRUSTED_SIGNING_ACCOUNT -and $env:TRUSTED_SIGNING_PROFILE)) {
             throw 'The secrets job gave no signing endpoint, account or profile.'
           }
-          ./tool/build-installers.ps1 -Apps till
+          ./tool/build-installers.ps1 -Apps ${{ inputs.app }}
 
       - name: Check the signatures
         if: inputs.sign
         shell: pwsh
         run: |
-          $files = @('vesopa_epos\build\windows\x64\runner\Release\vesopa_epos.exe', "dist\installers\VesopaEPOS-Setup-$env:VERSION.exe")
+          $files = @("$env:APP_DIR\build\windows\x64\runner\Release\$env:APP_EXE", "dist\installers\$env:APP_BASE-Setup-$env:VERSION.exe")
           foreach ($f in $files) {
             if (-not (Test-Path $f)) { throw "$f was not made" }
             $s = Get-AuthenticodeSignature -LiteralPath $f
@@ -242,6 +267,7 @@ jobs:
       # The Store package from the same signed program (as tool/release_store_*.py).
       # Microsoft signs the .msix itself on ingestion.
       - name: Store package
+        if: needs.secrets.outputs.store == 'true'
         working-directory: vesopa_epos
         shell: pwsh
         run: |
@@ -259,6 +285,7 @@ jobs:
           "{0}: {1}, {2:N1} MB" -f $p, $env:MSIX_VERSION, ((Get-Item $p).Length / 1MB)
 
       - uses: actions/upload-artifact@v4
+        if: needs.secrets.outputs.store == 'true'
         with:
           name: vesopa-epos-${{ env.MSIX_VERSION }}-store
           path: vesopa_epos/build/store/vesopa-epos-store.msix
@@ -266,21 +293,21 @@ jobs:
 
       - uses: actions/upload-artifact@v4
         with:
-          name: vesopa-epos-${{ env.VERSION }}-installer
-          path: dist/installers/VesopaEPOS-Setup-${{ env.VERSION }}.exe
+          name: ${{ inputs.app }}-${{ env.VERSION }}-installer
+          path: dist/installers/${{ env.APP_BASE }}-Setup-${{ env.VERSION }}.exe
           retention-days: 30
 
       # The obfuscation's symbols: the only way to read a crash from this build.
       - uses: actions/upload-artifact@v4
         with:
-          name: vesopa-epos-${{ env.VERSION }}-symbols
-          path: vesopa_epos/build/symbols
+          name: ${{ inputs.app }}-${{ env.VERSION }}-symbols
+          path: ${{ env.APP_DIR }}/build/symbols
           retention-days: 90
           if-no-files-found: warn
 
   store:
     needs: [secrets, build]
-    if: inputs.store
+    if: needs.secrets.outputs.store == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 60
     environment: App Store Connect API
@@ -339,11 +366,13 @@ jobs:
       SERVER: root@34.63.118.67
       APP_USER: vesopasoftware
       VERSION: ${{ needs.secrets.outputs.version }}
+      APP_BASE: ${{ needs.secrets.outputs.base }}
+      APP_KEY: ${{ inputs.app }}
       VESOPA_SSH_PASSWORD: ${{ secrets.VESOPA_SSH_PASSWORD }}
     steps:
       - uses: actions/download-artifact@v4
         with:
-          name: vesopa-epos-${{ env.VERSION }}-installer
+          name: ${{ inputs.app }}-${{ env.VERSION }}-installer
           path: ${{ runner.temp }}/installer
 
       - name: SSH
@@ -361,19 +390,19 @@ jobs:
           NOTES: ${{ inputs.admin_notes || needs.secrets.outputs.title }}
           SIGNED: ${{ inputs.sign }}
         run: |
-          exe="VesopaEPOS-Setup-$VERSION.exe"
+          exe="$APP_BASE-Setup-$VERSION.exe"
           test -f "$RUNNER_TEMP/installer/$exe" || { echo "::error::$exe not in the build's artifacts"; exit 1; }
           ssh -n "$SERVER" true || { echo "::error::Could not sign in to $SERVER over SSH."; exit 1; }
           private="/home/$APP_USER/web/admin.vesopa.com/private"
-          remote="$private/release-uploads/$(date -u +%Y%m%d_%H%M%S)-till"
+          remote="$private/release-uploads/$(date -u +%Y%m%d_%H%M%S)-$APP_KEY"
           ssh -n "$SERVER" "mkdir -p '$remote'"
           scp "$RUNNER_TEMP/installer/$exe" "$SERVER:$remote/$exe"
           q() { printf "'%s'" "$(printf '%s' "$1" | sed "s/'/'\"'\"'/g")"; }
-          inner="cd $private/nodeapp && node scripts/add-release.js till $VERSION $remote/$exe --by github"
+          inner="cd $private/nodeapp && node scripts/add-release.js $APP_KEY $VERSION $remote/$exe --by github"
           [ "$SIGNED" = "true" ] && inner="$inner --signed"
           [ -n "$NOTES" ] && inner="$inner --notes $(q "$NOTES")"
           ssh -n "$SERVER" "chown -R $APP_USER:$APP_USER '$remote' && su - $APP_USER -c $(q "$inner"); rc=\$?; rm -rf '$remote'; exit \$rc"
-          echo "VesopaEPOS-Setup-$VERSION.exe is on https://admin.vesopa.com/downloads$([ "$SIGNED" = "true" ] || echo ' (unsigned)')" >> "$GITHUB_STEP_SUMMARY"
+          echo "$exe is on https://admin.vesopa.com/downloads$([ "$SIGNED" = "true" ] || echo ' (unsigned)')" >> "$GITHUB_STEP_SUMMARY"
 
       - name: Close SSH
         if: always()

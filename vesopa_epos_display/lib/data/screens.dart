@@ -166,6 +166,88 @@ Future<void> placeWindow({
   }
 }
 
+/// Whether the chosen monitor has been seen since this display started.
+bool _seenTarget = false;
+
+/// Whether this window is hidden because its monitor went away.
+bool _parked = false;
+
+/// When the window was last put back, so a disagreement between how Windows
+/// and the plugin measure a scaled monitor can never become a window that
+/// jumps every ten seconds.
+DateTime _lastReplace = DateTime(2000);
+
+/// Keep the customer display on its own monitor, and off the till's.
+///
+/// Pontardawe RFC's lounge till, 2026-11-30: after a few quiet minutes the
+/// till "froze" behind a picture of the club crest that took no touches and
+/// beeped. The customer display runs on the same PC; its monitor sleeps (or
+/// drops off the cable) when nothing changes on it, Windows moves every
+/// window from a monitor that has gone onto the primary one, and the display's
+/// full-screen advert landed over the till. When the monitor woke up nothing
+/// moved it back, so staff saw their idle screen with no PIN pad and switched
+/// the till off and on.
+///
+/// Called on the display's ten-second screen sweep:
+///  * the chosen monitor has gone (after being seen this run): the window is
+///    hidden, so the till's screen is the till's;
+///  * it is back: the window is shown and put back on it;
+///  * it is there but the window has ended up on another monitor: put back.
+///
+/// A monitor never seen since start is still left alone (see [placeWindow]):
+/// that is a screen unplugged on purpose, not one asleep.
+Future<void> keepOnItsScreen({
+  required List<Screen> screens,
+  required String screenKey,
+  required bool fullScreen,
+}) async {
+  try {
+    if (screenKey.isEmpty || screens.isEmpty) {
+      if (_parked) {
+        _parked = false;
+        await windowManager.show();
+      }
+      return;
+    }
+    Screen? target;
+    for (final s in screens) {
+      if (s.matches(screenKey)) {
+        target = s;
+        break;
+      }
+    }
+
+    if (target == null) {
+      if (_seenTarget && !_parked) {
+        _parked = true;
+        await windowManager.hide();
+      }
+      return;
+    }
+    _seenTarget = true;
+
+    if (_parked) {
+      _parked = false;
+      await windowManager.show();
+      await placeWindow(screenKey: screenKey, fullScreen: fullScreen);
+      _lastReplace = DateTime.now();
+      return;
+    }
+
+    // On another listed monitor (the till's, usually) rather than on its own.
+    final bounds = await windowManager.getBounds();
+    final centre = bounds.center;
+    if (target.bounds.contains(centre)) return;
+    final elsewhere = screens.any((s) => s != target && s.bounds.contains(centre));
+    if (!elsewhere) return;
+    if (DateTime.now().difference(_lastReplace) < const Duration(seconds: 60)) return;
+    _lastReplace = DateTime.now();
+    await placeWindow(screenKey: screenKey, fullScreen: fullScreen);
+  } catch (_) {
+    // Nothing here throws. See placeWindow.
+  }
+}
+
 /// Come out of full screen into a window somebody can actually see.
 ///
 /// **The restore is not optional.** A window that was made full screen before

@@ -6698,6 +6698,47 @@ document.addEventListener('click', async (e) => {
       }
     );
   }
+  // Rename or delete the room on screen (Pontardawe RFC, 2026-11-30: "ability
+  // to delete locations on the table designer, or update location name"). Both
+  // were only reachable inside Size & colours before.
+  if (t.id === 'rename-room') {
+    const room = floor.find((r) => r.id === activeRoom);
+    if (!room) return toast('Create a room first.', 'warn');
+    return modal(
+      'Rename room',
+      [{ name: 'name', label: 'Room name', value: room.name, placeholder: 'Bar, Lounge, Function room' }],
+      async (d) => {
+        const name = String(d.name || '').trim();
+        if (!name) throw new Error('A room needs a name.');
+        if (name === room.name) return;
+        await api('/floor/rooms/' + room.id, { method: 'PUT', body: JSON.stringify({ name }) });
+        await loadFloor();
+        toast('Room renamed.');
+      }
+    );
+  }
+  if (t.id === 'delete-room') {
+    const room = floor.find((r) => r.id === activeRoom);
+    if (!room) return toast('Create a room first.', 'warn');
+    const count = room.tables.length;
+    if (!(await confirmDialog(
+      count
+        ? `Delete "${room.name}" and its ${count} table${count === 1 ? '' : 's'}? Bills already paid are kept in your reports.`
+        : `Delete "${room.name}"?`,
+      { title: 'Delete room', confirmLabel: 'Delete room', danger: true }
+    ))) return;
+    try {
+      await api('/floor/rooms/' + room.id, { method: 'DELETE' });
+      activeRoom = null;
+      selected = null;
+      markDirty(false);
+      await loadFloor();
+      toast('Room deleted.');
+    } catch (e) {
+      toast(e.message, 'error');
+    }
+    return;
+  }
   if (t.id === 'draw-room') {
     if (drawing()) return stopLasso(true);
     return startLasso();

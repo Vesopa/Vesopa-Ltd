@@ -9,6 +9,7 @@ import 'package:window_manager/window_manager.dart';
 
 import 'config/constants.dart';
 import 'data/activity_log.dart';
+import 'data/window_guard.dart';
 import 'data/lan/lan_identify.dart';
 import 'data/lan/lan_catalogue.dart';
 import 'data/lan/lan_service.dart';
@@ -1445,6 +1446,9 @@ class _StartingUpState extends ConsumerState<_StartingUp> {
 ///  * The shell keeps its state while the screen is up. Whoever signs back on
 ///    returns to the same bill, the same category, the same scroll position —
 ///    the till was covered, not restarted.
+/// Whether the idle screen is up, for [WindowGuard].
+bool _idleShowing = false;
+
 class _LockedTill extends ConsumerWidget {
   const _LockedTill({required this.child});
 
@@ -1478,6 +1482,11 @@ class _LockedTill extends ConsumerWidget {
     final showIdle = settings.idleEnabled &&
         (staffSession.idle ||
             (settings.idleRequirePin && canSignOn && !staffSession.signedOn));
+
+    // While the idle screen is up, nothing else may sit over the till or keep
+    // it disabled behind a hidden dialog (data/window_guard.dart).
+    _idleShowing = showIdle;
+    WindowGuard.start(() => _idleShowing);
 
     return Listener(
       // Any pointer down anywhere is activity. `behavior: deferToChild` would

@@ -144,6 +144,41 @@ $iscc = @(Get-Command iscc.exe -ErrorAction SilentlyContinue | Select-Object -Ex
   Where-Object { $_ -and (Test-Path $_) } | Select-Object -First 1
 if (-not $iscc) { throw 'Inno Setup is not installed. Run: winget install JRSoftware.InnoSetup' }
 
+# The Visual C++ runtime (2026-11-30). A till PC without it stopped at
+# "VCRUNTIME140_1.dll was not found" behind the kiosk window, a system error
+# nobody could close, and only a restart got the PC back. So:
+#   * its DLLs go beside every program (Microsoft's app-local deployment):
+#     the app starts whether or not the PC has the runtime, including after a
+#     silent self-update, which never asks for an administrator;
+#   * the installer carries Microsoft's vc_redist.x64.exe too and, when a
+#     person runs it on a PC without the runtime, installs that first.
+# Both from the build machine's Visual Studio (its VC\Redist\MSVC folder).
+$vcCrt = $null; $vcRedist = $null
+$vswhere = Join-Path ${env:ProgramFiles(x86)} 'Microsoft Visual Studio\Installer\vswhere.exe'
+if (Test-Path $vswhere) {
+  $vsPath = & $vswhere -latest -products * -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath | Select-Object -First 1
+  if ($vsPath) {
+    $redistRoot = Get-ChildItem (Join-Path $vsPath 'VC\Redist\MSVC') -Directory -ErrorAction SilentlyContinue |
+      Where-Object { $_.Name -match '^\d+\.' -and (Test-Path (Join-Path $_.FullName 'vc_redist.x64.exe')) } |
+      Sort-Object { [version]$_.Name } -Descending | Select-Object -First 1
+    if ($redistRoot) {
+      $vcRedist = Join-Path $redistRoot.FullName 'vc_redist.x64.exe'
+      $vcCrt = Get-ChildItem (Join-Path $redistRoot.FullName 'x64') -Directory -Filter 'Microsoft.VC*.CRT' |
+        Select-Object -First 1 -ExpandProperty FullName
+    }
+  }
+}
+if (-not $vcCrt) {
+  # No Visual Studio redist folder: the runtime this machine itself runs on.
+  $sys = Join-Path $env:WINDIR 'System32'
+  if (Test-Path (Join-Path $sys 'vcruntime140_1.dll')) { $vcCrt = $sys }
+}
+$crtNames = 'vcruntime140.dll', 'vcruntime140_1.dll', 'msvcp140.dll', 'msvcp140_1.dll', 'msvcp140_2.dll',
+  'msvcp140_atomic_wait.dll', 'msvcp140_codecvt_ids.dll', 'concrt140.dll'
+if ($vcCrt) { Write-Host "Visual C++ runtime from $vcCrt" -ForegroundColor Cyan }
+else { Write-Host 'No Visual C++ runtime found to ship beside the programs.' -ForegroundColor Yellow }
+if ($vcRedist) { Write-Host "vc_redist.x64.exe from $vcRedist" -ForegroundColor Cyan }
+
 $built = @()
 foreach ($key in $Apps) {
   $a = $catalogue[$key]
@@ -166,6 +201,15 @@ foreach ($key in $Apps) {
   $release = Join-Path $dir 'build\windows\x64\runner\Release'
   if (-not (Test-Path (Join-Path $release $a.Exe))) { throw "No $($a.Exe) in $release" }
 
+  # The Visual C++ runtime beside the program (see above). Microsoft signs these.
+  if ($vcCrt) {
+    foreach ($n in $crtNames) {
+      $from = Join-Path $vcCrt $n
+      if (Test-Path $from) { Copy-Item $from (Join-Path $release $n) -Force }
+    }
+    if (-not (Test-Path (Join-Path $release 'vcruntime140_1.dll'))) { throw "vcruntime140_1.dll was not copied beside $($a.Exe)" }
+  }
+
   # The program and every DLL beside it that nobody has signed (Flutter's and
   # the plugins'), so Windows names Vesopa when it runs; then the installer.
   # DLLs that already carry their maker's signature keep it.
@@ -187,6 +231,7 @@ foreach ($key in $Apps) {
     "/DOutputBase=$($a.Base)-Setup-$version", "/DIconFile=$(Join-Path $dir 'windows\runner\resources\app_icon.ico')"
   )
   for ($i = 0; $i -lt $a.Schemes.Count; $i++) { $defines += "/DScheme$($i + 1)=$($a.Schemes[$i])" }
+  if ($vcRedist) { $defines += "/DVcRedist=$vcRedist" }
   Invoke-Native { & $iscc /Q @defines (Join-Path $root 'installer\vesopa-app.iss') } "Inno Setup ($key)"
 
   $setup = Join-Path $out "$($a.Base)-Setup-$version.exe"
