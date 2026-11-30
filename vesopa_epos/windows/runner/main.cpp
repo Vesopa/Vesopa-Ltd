@@ -72,6 +72,16 @@ int APIENTRY wWinMain(_In_ HINSTANCE instance, _In_opt_ HINSTANCE prev,
   }
   window.SetQuitOnClose(true);
 
+  // The till's screens never go to sleep (2026-11-30, Pontardawe RFC's lounge
+  // till: after a few quiet minutes the idle screen took no touches, beeped,
+  // and only a restart helped, while TeamViewer's mouse worked). When Windows
+  // turns the monitors off and back on, a second monitor (the customer
+  // display) reconnects and Windows can map the touchscreen onto the wrong
+  // monitor: touches land on the other screen, the mouse still works. A screen
+  // that never sleeps never reconnects. The idle screen is the screen saver.
+  // Windows lets go of this by itself when the till closes (as the kitchen).
+  ::SetThreadExecutionState(ES_CONTINUOUS | ES_DISPLAY_REQUIRED | ES_SYSTEM_REQUIRED);
+
   ::MSG msg;
   while (::GetMessage(&msg, nullptr, 0, 0)) {
     ::TranslateMessage(&msg);

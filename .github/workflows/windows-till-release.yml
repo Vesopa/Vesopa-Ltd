@@ -96,7 +96,6 @@ jobs:
       msix: ${{ steps.v.outputs.msix }}
       title: ${{ steps.v.outputs.title }}
       dir: ${{ steps.v.outputs.dir }}
-      base: ${{ steps.v.outputs.base }}
       exe: ${{ steps.v.outputs.exe }}
       store: ${{ steps.v.outputs.store }}
       endpoint: ${{ steps.sign.outputs.endpoint }}
@@ -128,7 +127,6 @@ jobs:
             fi
           fi
           echo "dir=$dir" >> "$GITHUB_OUTPUT"
-          echo "base=$base" >> "$GITHUB_OUTPUT"
           echo "exe=$exe" >> "$GITHUB_OUTPUT"
           echo "store=$store" >> "$GITHUB_OUTPUT"
           notes="ms-store-submission-client/notes-$msix-epos.txt"
@@ -193,7 +191,7 @@ jobs:
       VERSION: ${{ needs.secrets.outputs.version }}
       MSIX_VERSION: ${{ needs.secrets.outputs.msix }}
       APP_DIR: ${{ needs.secrets.outputs.dir }}
-      APP_BASE: ${{ needs.secrets.outputs.base }}
+      APP_BASE: ${{ inputs.app == 'display' && 'VesopaDisplay' || inputs.app == 'kitchen' && 'VesopaKitchen' || 'VesopaEPOS' }}
       APP_EXE: ${{ needs.secrets.outputs.exe }}
     steps:
       - uses: actions/checkout@v4
@@ -267,7 +265,7 @@ jobs:
       # The Store package from the same signed program (as tool/release_store_*.py).
       # Microsoft signs the .msix itself on ingestion.
       - name: Store package
-        if: needs.secrets.outputs.store == 'true'
+        if: inputs.app == 'till'
         working-directory: vesopa_epos
         shell: pwsh
         run: |
@@ -285,7 +283,7 @@ jobs:
           "{0}: {1}, {2:N1} MB" -f $p, $env:MSIX_VERSION, ((Get-Item $p).Length / 1MB)
 
       - uses: actions/upload-artifact@v4
-        if: needs.secrets.outputs.store == 'true'
+        if: inputs.app == 'till'
         with:
           name: vesopa-epos-${{ env.MSIX_VERSION }}-store
           path: vesopa_epos/build/store/vesopa-epos-store.msix
@@ -366,7 +364,7 @@ jobs:
       SERVER: root@34.63.118.67
       APP_USER: vesopasoftware
       VERSION: ${{ needs.secrets.outputs.version }}
-      APP_BASE: ${{ needs.secrets.outputs.base }}
+      APP_BASE: ${{ inputs.app == 'display' && 'VesopaDisplay' || inputs.app == 'kitchen' && 'VesopaKitchen' || 'VesopaEPOS' }}
       APP_KEY: ${{ inputs.app }}
       VESOPA_SSH_PASSWORD: ${{ secrets.VESOPA_SSH_PASSWORD }}
     steps:
