@@ -191,11 +191,114 @@ router.get('/payment-status', async (req, res, next) => {
 // res.locals.SITE_URL rather than the imported config value: server.js falls
 // back to the request's own origin when SITE_URL is unset or points at
 // localhost, and a sitemap full of localhost URLs is worse than no sitemap.
+// AI crawlers are welcome (owner, 2026-11-30: "allow all AI bots"): they are
+// named so nobody reads the file as an oversight, and each is pointed at
+// /llms.txt. Admin, account and order pages stay out for everyone.
+const AI_BOTS = [
+  'GPTBot', 'OAI-SearchBot', 'ChatGPT-User', 'ClaudeBot', 'Claude-SearchBot', 'Claude-User', 'anthropic-ai',
+  'PerplexityBot', 'Perplexity-User', 'Google-Extended', 'Applebot-Extended', 'CCBot', 'Bytespider',
+  'Amazonbot', 'meta-externalagent', 'DuckAssistBot', 'MistralAI-User', 'cohere-ai',
+];
+const PRIVATE_PATHS = ['/admin', '/hardware/order/', '/hardware/checkout'];
+
 router.get('/robots.txt', (_req, res) => {
-  res.type('text/plain').send(
-    ['User-agent: *', 'Disallow: /admin', '', `Sitemap: ${res.locals.SITE_URL}/sitemap.xml`, ''].join('\n')
-  );
+  const SITE = res.locals.SITE_URL;
+  const block = (agents) => [...agents.map((a) => `User-agent: ${a}`), ...PRIVATE_PATHS.map((p) => `Disallow: ${p}`), 'Allow: /', ''];
+  res.type('text/plain').send([
+    '# Vesopa EPOS. A summary for AI assistants: ' + SITE + '/llms.txt (full detail: ' + SITE + '/llms-full.txt)',
+    '',
+    ...block(['*']),
+    ...block(AI_BOTS),
+    `Sitemap: ${SITE}/sitemap.xml`,
+    '',
+  ].join('\n'));
 });
+
+// ---- Google Merchant Center feed and the AI text files ----------------------
+//
+// /merchant-feed.xml: every product as Merchant Center reads it (added there
+// once as a scheduled fetch). /llms.txt and /llms-full.txt (llmstxt.org): what
+// Vesopa is, what it sells and for how much, in plain Markdown, built from the
+// same catalogue and live plans as the pages, so they can never disagree.
+
+router.get('/merchant-feed.xml', (_req, res) => {
+  res.set('Cache-Control', 'public, max-age=3600');
+  res.type('application/xml').send(hardware.merchantFeed(res.locals.SITE_URL));
+});
+
+const { CONTACT, PLAN_INCLUDES, ADD_ONS } = require('../config');
+
+function llmsText(SITE, full) {
+  const money = (n) => '£' + Number(n).toLocaleString('en-GB', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  const inc = (n) => money(n * (1 + hardware.VAT_RATE));
+  const out = [];
+  out.push('# Vesopa EPOS', '');
+  out.push('> Vesopa EPOS is a till system (EPOS) for UK pubs, bars, rugby and sports clubs, cafés, restaurants and takeaways, made by Vesopa Software Ltd in Wales. It includes the till software, a back office, a kitchen screen app, a customer display, a self-service kiosk app, loyalty with Apple and Google Wallet cards, and the hardware to run it. Card payments go through Dojo, Teya or Barclaycard on the venue\'s own merchant account.', '');
+  out.push('Key facts:', '');
+  out.push(`- Company: ${CONTACT.company}, company number ${CONTACT.company_number}, ${CONTACT.address_line1}, ${CONTACT.address_line2}, United Kingdom.`);
+  out.push(`- Contact: ${CONTACT.email}, support ${CONTACT.support_email}, phone ${CONTACT.phone}.`);
+  out.push('- Free trial: 30 days, at ' + SITE + '/trial.');
+  out.push('- The till keeps trading when the internet drops and syncs when it is back.');
+  out.push('- Hardware: all in stock in the UK, free UK delivery (usually 1 to 3 working days), 12-month warranty, set up by Vesopa. Unused hardware can be returned within 14 days of delivery.');
+  out.push('- Prices below are in pounds sterling; hardware prices are shown ex VAT and inc VAT (20%).', '');
+
+  out.push('## Software plans', '');
+  for (const p of planList()) {
+    const term = p.period === '1' || p.period_months === 1 ? 'monthly, rolling' : `${p.period} months`;
+    out.push(`- ${p.name}: ${money(p.price_per_month)} a month ex VAT (${term}). Checkout: ${SITE}/checkout?period=${p.period}`);
+  }
+  out.push(`- Every plan includes: ${PLAN_INCLUDES.join('; ')}.`);
+  for (const a of ADD_ONS) out.push(`- Add-on, ${a.name}: ${money(a.price_per_month)} a month (${a.note.toLowerCase()}). ${a.blurb}`);
+  out.push(`- Plans and prices: ${SITE}/pricing`, '');
+
+  out.push('## Hardware', '');
+  for (const p of hardware.PRODUCTS) {
+    out.push(`- [${p.name}](${SITE}/hardware/${p.slug}) (model ${p.sku}): ${money(p.price)} ex VAT, ${inc(p.price)} inc VAT, ${p.stock === 'in' ? 'in stock in the UK, free delivery' : 'ships from the supplier'}. ${p.headline} Runs ${p.runs}.`);
+  }
+  out.push(`- All hardware: ${SITE}/hardware`, '');
+
+  if (full) {
+    for (const p of hardware.PRODUCTS) {
+      out.push(`### ${p.name}`, '');
+      out.push(`Model ${p.sku}. ${money(p.price)} ex VAT (${inc(p.price)} inc VAT). ${p.stock === 'in' ? 'In stock in the UK, free UK delivery.' : 'Ships from the supplier.'} Runs ${p.runs}. ${SITE}/hardware/${p.slug}`, '');
+      out.push(p.headline, '');
+      for (const h of p.highlights || []) out.push(`- ${h}`);
+      if (p.photoNote) out.push(`- ${p.photoNote}`);
+      out.push('', 'Specification:', '');
+      for (const [k, v] of p.specs || []) out.push(`- ${k}: ${v}`);
+      if (p.inBox && p.inBox.length) out.push('', `What you get: ${p.inBox.join('; ')}.`);
+      out.push('');
+    }
+  }
+
+  out.push('## Pages', '');
+  out.push(`- [Home](${SITE}/): what Vesopa EPOS does`);
+  out.push(`- [Pricing](${SITE}/pricing): software plans and add-ons`);
+  out.push(`- [Hardware](${SITE}/hardware): tills, kitchen screens, printers, scanners and kiosks, with checkout`);
+  out.push(`- [Free trial](${SITE}/trial)`);
+  out.push(`- [Download](${SITE}/download): the Vesopa apps`);
+  out.push(`- [Help and support](${SITE}/help)`);
+  out.push(`- [Blog and release notes](${SITE}/blog)`);
+  out.push(`- [About](${SITE}/about)`, '');
+  out.push('## Policies', '');
+  out.push(`- [Refunds and returns](${SITE}/refund)`);
+  out.push(`- [Terms](${SITE}/terms)`);
+  out.push(`- [Privacy](${SITE}/privacy)`);
+  out.push(`- [Payments and card security](${SITE}/payments-security)`);
+  out.push(`- [Company information](${SITE}/company)`, '');
+  out.push('## Optional', '');
+  if (!full) out.push(`- [Full detail](${SITE}/llms-full.txt): every product's full specification`);
+  out.push(`- [Product feed](${SITE}/merchant-feed.xml): Google Merchant Center feed (XML)`);
+  out.push(`- [Sitemap](${SITE}/sitemap.xml)`, '');
+  return out.join('\n');
+}
+
+for (const [path, full] of [['/llms.txt', false], ['/llms-full.txt', true]]) {
+  router.get(path, (_req, res) => {
+    res.set('Cache-Control', 'public, max-age=3600');
+    res.type('text/markdown; charset=utf-8').send(llmsText(res.locals.SITE_URL, full));
+  });
+}
 
 router.get('/sitemap.xml', async (_req, res, next) => {
   const SITE_URL = res.locals.SITE_URL;

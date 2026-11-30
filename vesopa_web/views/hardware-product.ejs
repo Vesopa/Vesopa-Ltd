@@ -25,6 +25,7 @@
         <h1><%= p.name %></h1>
         <div class="pp-sku"><%= p.sku %> · runs <%= p.runs %></div>
         <p class="pp-lede"><%= p.headline %></p>
+        <% if (p.photoNote) { %><p class="v2-note" style="margin:-4px 0 12px"><%= p.photoNote %></p><% } %>
         <div class="pp-price"><b><%= gbp(p.price) %></b><span>ex VAT · £<%= (p.price * 1.2).toLocaleString('en-GB', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) %> inc VAT</span></div>
         <div class="pp-buy">
           <span class="pp-qty"><button type="button" data-pp-q="-1" aria-label="One fewer">−</button><output data-pp-n aria-live="polite">1</output><button type="button" data-pp-q="1" aria-label="One more">+</button></span>

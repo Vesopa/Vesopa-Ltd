@@ -116,6 +116,9 @@ router.post('/hardware/order/:pid/cancel', async (req, res) => {
 
 router.get('/hardware/:slug', (req, res, next) => {
   const p = hw.bySlug(req.params.slug) || hw.bySku(req.params.slug);
+  // A product from the earlier supplier: to the one that replaced it.
+  const moved = !p && Object.hasOwn(hw.RETIRED, req.params.slug) && hw.RETIRED[req.params.slug];
+  if (moved) return res.redirect(301, `/hardware/${moved}`);
   if (!p) return next();
   if (p.slug !== req.params.slug) return res.redirect(301, `/hardware/${p.slug}`);
   res.render('hardware-product', {
