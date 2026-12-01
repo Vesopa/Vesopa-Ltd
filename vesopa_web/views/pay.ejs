@@ -68,7 +68,7 @@
           <a class="vc-btn" href="<%= back %>">Back</a>
         <% } else { %>
           <div id="express"></div>
-          <div class="pay-or" id="or" hidden><%= locals.setup ? 'or save a card, PayPal or Link' : 'or pay another way' %></div>
+          <div class="pay-or" id="or" hidden><%= locals.setup ? 'or save a card' : 'or pay by card' %></div>
           <form id="pay-form">
             <div id="link-auth" style="margin-bottom:12px"></div>
             <div id="element"></div>
@@ -122,10 +122,14 @@
   var express = null;
   try {
     express = elements.create('expressCheckout', {
-      buttonType: SETUP ? { applePay: 'plain', googlePay: 'plain' } : { applePay: 'buy', googlePay: 'buy' },
-      buttonTheme: { applePay: 'white-outline', googlePay: 'white' },
-      buttonHeight: 50,
-      paymentMethods: { applePay: 'always', googlePay: 'always', link: 'never', amazonPay: 'never', paypal: 'never', klarna: 'never' },
+      // Stripe's recommended order: wallets as one-tap buttons above the form
+      // (Apple Pay, Google Pay, Link, PayPal), two to a row on small screens.
+      buttonType: SETUP ? { applePay: 'plain', googlePay: 'plain', paypal: 'paypal' } : { applePay: 'buy', googlePay: 'buy', paypal: 'buynow' },
+      buttonTheme: { applePay: 'white-outline', googlePay: 'white', paypal: 'gold' },
+      buttonHeight: 48,
+      layout: { maxColumns: 2, maxRows: 2, overflow: 'auto' },
+      paymentMethodOrder: ['apple_pay', 'google_pay', 'link', 'paypal'],
+      paymentMethods: { applePay: 'always', googlePay: 'always', link: 'auto', paypal: 'auto', amazonPay: 'never', klarna: 'never' },
     });
     express.on('ready', function (ev) {
       var any = ev.availablePaymentMethods && Object.keys(ev.availablePaymentMethods).some(function (k) { return ev.availablePaymentMethods[k]; });
@@ -147,11 +151,13 @@
   linkAuth.on('change', function (ev) { if (ev.value && ev.value.email) email = ev.value.email; });
   linkAuth.mount('#link-auth');
 
-  // 3. Card, PayPal and Link. On the save-card page the wallets stay here too,
-  //    so they are offered even where the buttons above cannot show.
+  // 3. Card, PayPal and Link as an accordion with radio buttons (Stripe's
+  //    suggested layout under the express buttons). Apple Pay and Google Pay
+  //    are the buttons above, so not repeated here.
   var form = elements.create('payment', {
-    layout: { type: 'tabs', defaultCollapsed: false },
-    wallets: SETUP ? { applePay: 'auto', googlePay: 'auto' } : { applePay: 'never', googlePay: 'never' },
+    layout: { type: 'accordion', defaultCollapsed: false, radios: true, spacedAccordionItems: false },
+    paymentMethodOrder: ['card', 'link', 'paypal'],
+    wallets: { applePay: 'never', googlePay: 'never' },
     defaultValues: { billingDetails: { email: email, address: { country: 'GB' } } },
   });
   form.on('ready', function () { btn.disabled = false; });
