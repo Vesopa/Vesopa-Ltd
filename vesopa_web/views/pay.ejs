@@ -35,6 +35,17 @@
   <div class="v2-wrap" style="max-width:1080px">
     <div class="pay-grid">
       <div class="pay-card pay-sum">
+      <% if (locals.setup) { %>
+        <p class="vh-eyebrow">Free trial<% if (!live) { %><span class="pay-test">Test mode</span><% } %></p>
+        <h1>Save your card</h1>
+        <div class="pay-amount">£0.00 today</div>
+        <p class="pay-desc"><%= pi.description %></p>
+        <ul class="pay-points">
+          <li><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#a5c715" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg>Nothing is taken today. Your trial starts the moment your card is saved.</li>
+          <li><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#a5c715" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg>We email you 3 days before the trial ends. Not carrying on? Tell us before then and nothing is ever taken.</li>
+          <li><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#a5c715" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg>Your card is saved by Stripe, our payment provider. Vesopa never sees or stores your card number. Your bank may ask you to confirm.</li>
+        </ul>
+      <% } else { %>
         <p class="vh-eyebrow">Secure payment<% if (!live) { %><span class="pay-test">Test mode</span><% } %></p>
         <h1>Pay Vesopa Software Ltd</h1>
         <div class="pay-amount"><%= gbp(pi.amount) %></div>
@@ -44,9 +55,10 @@
           <li><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#a5c715" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg>Your bank may ask you to confirm (3-D Secure, Strong Customer Authentication).</li>
           <li><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#a5c715" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg>A receipt and your VAT invoice come by email as soon as the payment is confirmed.</li>
         </ul>
-        <div class="pay-marks" aria-label="Ways to pay"><span>Apple Pay</span><span>Google Pay</span><span>Visa</span><span>Mastercard</span><span>Amex</span><span>Link</span></div>
+      <% } %>
+        <div class="pay-marks" aria-label="Ways to pay"><span>Apple Pay</span><span>Google Pay</span><span>Visa</span><span>Mastercard</span><span>Amex</span><span>PayPal</span><span>Link</span></div>
         <p class="pay-legal">Vesopa Software Ltd, company number 17362206, Baglan Innovation Centre, Central Avenue, Baglan, Port Talbot, SA12 7AX, United Kingdom.
-          By paying you agree to our <a href="/terms">terms</a>, <a href="/refund">refund and cancellation policy</a> and <a href="/privacy">privacy policy</a>. Questions: <a href="mailto:info@vesopa.com">info@vesopa.com</a>.</p>
+          By <%= locals.setup ? 'saving your card' : 'paying' %> you agree to our <a href="/terms">terms</a>, <a href="/refund">refund and cancellation policy</a> and <a href="/privacy">privacy policy</a>. Questions: <a href="mailto:info@vesopa.com">info@vesopa.com</a>.</p>
       </div>
 
       <div class="pay-card">
@@ -56,12 +68,13 @@
           <a class="vc-btn" href="<%= back %>">Back</a>
         <% } else { %>
           <div id="express"></div>
-          <div class="pay-or" id="or" hidden>or pay by card</div>
+          <div class="pay-or" id="or" hidden><%= locals.setup ? 'or save a card, PayPal or Link' : 'or pay another way' %></div>
           <form id="pay-form">
+            <div id="link-auth" style="margin-bottom:12px"></div>
             <div id="element"></div>
             <button class="pay-btn" id="pay-btn" type="submit" disabled>
               <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>
-              <span id="pay-label">Pay <%= gbp(pi.amount) %></span>
+              <span id="pay-label"><%= locals.setup ? 'Save card and start my trial' : 'Pay ' + gbp(pi.amount) %></span>
             </button>
             <div class="pay-msg" id="pay-msg" role="alert"></div>
           </form>
@@ -91,42 +104,64 @@
   var btn = document.getElementById('pay-btn');
   var label = document.getElementById('pay-label');
   var busy = false;
+  var SETUP = <%- JSON.stringify(!!locals.setup) %>;
+  var idle = SETUP ? 'Save card and start my trial' : 'Pay <%= gbp(pi.amount) %>';
   function done() { location.replace(back); }
-  function failed(e) { busy = false; btn.disabled = false; label.textContent = 'Pay <%= gbp(pi.amount) %>'; msg.textContent = (e && e.message) || 'The payment did not go through. Nothing was taken. Try again.'; }
+  function failed(e) { busy = false; btn.disabled = false; label.textContent = idle; msg.textContent = (e && e.message) || (SETUP ? 'Your card was not saved. Nothing was taken. Try again.' : 'The payment did not go through. Nothing was taken. Try again.'); }
 
-  // Apple Pay and Google Pay, when this browser has them.
-  var express = elements.create('expressCheckout', {
-    buttonType: { applePay: 'buy', googlePay: 'buy' },
-    buttonTheme: { applePay: 'white-outline', googlePay: 'white' },
-    buttonHeight: 50,
-    paymentMethods: { applePay: 'always', googlePay: 'always', link: 'auto', amazonPay: 'never', paypal: 'never', klarna: 'never' },
-  });
-  express.on('ready', function (ev) {
-    var any = ev.availablePaymentMethods && Object.keys(ev.availablePaymentMethods).some(function (k) { return ev.availablePaymentMethods[k]; });
-    document.getElementById('or').hidden = !any;
-    if (!any) document.getElementById('express').style.display = 'none';
-  });
-  express.on('confirm', function () {
-    msg.textContent = '';
-    stripe.confirmPayment({ elements: elements, clientSecret: secret, confirmParams: { return_url: back }, redirect: 'if_required' })
-      .then(function (r) { if (r.error) { msg.textContent = r.error.message; } else { done(); } });
-  });
-  express.mount('#express');
+  // Paying (confirmPayment) or saving a card for the free trial (confirmSetup,
+  // nothing taken): the same three pieces either way.
+  function confirm() {
+    var o = { elements: elements, confirmParams: { return_url: back }, redirect: 'if_required' };
+    return SETUP ? stripe.confirmSetup(o) : stripe.confirmPayment(o);
+  }
+  var email = <%- JSON.stringify(pi.email) %>;
 
-  var card = elements.create('payment', {
+  // 1. Google Pay and Apple Pay as their own buttons, when this device has them
+  //    (owner, 2026-12-01). Link and PayPal live in the form below.
+  var express = null;
+  try {
+    express = elements.create('expressCheckout', {
+      buttonType: SETUP ? { applePay: 'plain', googlePay: 'plain' } : { applePay: 'buy', googlePay: 'buy' },
+      buttonTheme: { applePay: 'white-outline', googlePay: 'white' },
+      buttonHeight: 50,
+      paymentMethods: { applePay: 'always', googlePay: 'always', link: 'never', amazonPay: 'never', paypal: 'never', klarna: 'never' },
+    });
+    express.on('ready', function (ev) {
+      var any = ev.availablePaymentMethods && Object.keys(ev.availablePaymentMethods).some(function (k) { return ev.availablePaymentMethods[k]; });
+      document.getElementById('or').hidden = !any;
+      if (!any) document.getElementById('express').style.display = 'none';
+    });
+    express.on('loaderror', function () { document.getElementById('express').style.display = 'none'; });
+    express.on('confirm', function () {
+      msg.textContent = '';
+      confirm().then(function (r) { if (r.error) { msg.textContent = r.error.message; } else { done(); } });
+    });
+    express.mount('#express');
+  } catch (err) { document.getElementById('express').style.display = 'none'; }
+
+  // 2. Link (owner, 2026-12-01: "Link stripe should be connected properly"):
+  //    the email box Link recognises; a returning Link customer gets a code and
+  //    their saved details fill in below.
+  var linkAuth = elements.create('linkAuthentication', { defaultValues: { email: email } });
+  linkAuth.on('change', function (ev) { if (ev.value && ev.value.email) email = ev.value.email; });
+  linkAuth.mount('#link-auth');
+
+  // 3. Card, PayPal and Link. On the save-card page the wallets stay here too,
+  //    so they are offered even where the buttons above cannot show.
+  var form = elements.create('payment', {
     layout: { type: 'tabs', defaultCollapsed: false },
-    wallets: { applePay: 'never', googlePay: 'never' },
-    defaultValues: { billingDetails: { email: <%- JSON.stringify(pi.email) %> } },
+    wallets: SETUP ? { applePay: 'auto', googlePay: 'auto' } : { applePay: 'never', googlePay: 'never' },
+    defaultValues: { billingDetails: { email: email, address: { country: 'GB' } } },
   });
-  card.on('ready', function () { btn.disabled = false; });
-  card.mount('#element');
+  form.on('ready', function () { btn.disabled = false; });
+  form.mount('#element');
 
   document.getElementById('pay-form').addEventListener('submit', function (e) {
     e.preventDefault();
     if (busy) return;
-    busy = true; btn.disabled = true; msg.textContent = ''; label.textContent = 'Paying…';
-    stripe.confirmPayment({ elements: elements, confirmParams: { return_url: back }, redirect: 'if_required' })
-      .then(function (r) { if (r.error) failed(r.error); else done(); }, failed);
+    busy = true; btn.disabled = true; msg.textContent = ''; label.textContent = SETUP ? 'Saving…' : 'Paying…';
+    confirm().then(function (r) { if (r.error) failed(r.error); else done(); }, failed);
   });
 })();
 </script>

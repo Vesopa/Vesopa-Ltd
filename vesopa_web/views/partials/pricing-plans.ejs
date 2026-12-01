@@ -1,108 +1,69 @@
 <%#
-  The plan cards.
+  The plan cards (on /pricing and the home page), driven by PLANS: whatever
+  the admin has on sale, longest term first.
 
-  index.php and pricing.php each carried a copy of this markup that had already
-  drifted apart (one had alt text on the refund icon, the other did not), so it
-  became one partial. It then hardcoded the three periods 24 / 12 / 1, which
-  stopped being true the moment packages became editable in /admin/plans — a
-  quarterly plan added there simply did not appear on the site.
-
-  Driven by PLANS now: whatever the admin has on sale. Longest term first,
-  because the cheapest per-month rate reads best on the left; the plan flagged
-  Most Popular takes the highlight wherever it lands.
+  2026-12-01 (owner: "why prices are showing the old ways and why the checkout
+  old page is there"): redrawn in the current site style, prices ex VAT, and
+  every plan goes to /trial, where a card, Google Pay, Apple Pay, PayPal or
+  Link is saved on our own page with Stripe and nothing is taken until the
+  14-day trial ends. The old /checkout (PayPal sandbox, crypto, Stripe's own
+  page) redirects there.
 %>
 <%
-  const cards = [...PLANS].sort((a, b) => b.period_months - a.period_months);
-
-  // "for the first year" / "for the first three months" — the line under the
-  // struck-through price. Derived rather than stored, so an admin adding a
-  // six-month plan does not have to know this sentence exists.
+  const months = (p) => Number(p.period_months || p.period) || 0;
+  const cards = [...PLANS].sort((a, b) => months(b) - months(a));
   const WORDS = { 1: 'one', 2: 'two', 3: 'three', 4: 'four', 5: 'five', 6: 'six', 9: 'nine', 18: 'eighteen' };
   const termBlurb = (months) => {
-    if (months === 1) return 'for the first month';
-    if (months === 12) return 'for the first year';
-    if (months % 12 === 0) {
-      const years = months / 12;
-      return years === 1 ? 'for the first year' : `for the first ${WORDS[years] || years} years`;
-    }
-    return `for the first ${WORDS[months] || months} months`;
+    if (months === 1) return 'the first month';
+    if (months === 12) return 'the first year';
+    if (months % 12 === 0) return `the first ${WORDS[months / 12] || months / 12} years`;
+    return `the first ${WORDS[months] || months} months`;
   };
+  const renews = (months) => (months === 1 ? 'Rolling monthly, cancel any time' : `${months}-month term`);
 %>
-<div id="pricing_plans" class="pricing_plan">
-    <div class="pricing_plan_heading">
-        <h2 class="plan_header">Maximize Sales <span>Minimize Hassle Today</span></h2>
-        <p class="select_plan">Select a plan</p>
+<style>
+  .pp2 { padding: 64px 0 40px; }
+  .pp2-head { text-align: center; max-width: 760px; margin: 0 auto 30px; }
+  .pp2-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: 18px; max-width: 1160px; margin: 0 auto; }
+  .pp2-card { position: relative; display: flex; flex-direction: column; gap: 10px; background: #13171a; border: 1px solid rgba(255,255,255,.09); border-radius: 18px; padding: 24px 22px; color: #eef2e6; }
+  .pp2-card.pop { border-color: #a5c715; box-shadow: 0 0 0 1px #a5c715 inset; }
+  .pp2-tag { position: absolute; top: -12px; left: 22px; background: #a5c715; color: #0b0e0a; font-size: 12px; font-weight: 800; border-radius: 999px; padding: 4px 10px; text-transform: uppercase; letter-spacing: .04em; }
+  .pp2-name { font: 700 18px/1.2 var(--font-display, sans-serif); text-transform: uppercase; margin: 4px 0 0; color: #fff; }
+  .pp2-price { font: 800 40px/1 var(--font-display, sans-serif); color: #fff; margin: 6px 0 0; }
+  .pp2-price small { font-size: 15px; font-weight: 600; color: #b9c0ae; }
+  .pp2-first { color: #c8cdc0; font-size: 14px; margin: 0; }
+  .pp2-first del { color: #8d958a; margin-right: 4px; }
+  .pp2-save { display: inline-block; align-self: flex-start; background: rgba(165,199,21,.15); color: #c7e34a; border-radius: 999px; padding: 3px 10px; font-size: 12.5px; font-weight: 700; }
+  .pp2-meta { color: #9aa293; font-size: 13px; margin: 0; }
+  .pp2-card .v2-btn { margin-top: auto; justify-content: center; width: 100%; }
+  .pp2-free { color: #c9d39f; font-size: 13px; text-align: center; margin: 4px 0 0; }
+  .pp2-pay { display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 8px; margin: 26px auto 0; color: #9aa293; font-size: 13.5px; max-width: 900px; text-align: center; }
+  .pp2-pay span.m { background: #fff; color: #111; border-radius: 6px; padding: 3px 8px; font-size: 12px; font-weight: 700; }
+</style>
+<section id="pricing_plans" class="pp2">
+  <div class="v2-wrap">
+    <div class="pp2-head">
+      <p class="vh-eyebrow">Pricing</p>
+      <h2 class="v2-title" style="font-size:clamp(28px,4vw,48px)">One price per till. <span>Every plan free for 14 days.</span></h2>
+      <p class="v2-lede" style="margin-left:auto;margin-right:auto">Nothing to pay today: save a card, Google Pay, Apple Pay, PayPal or Link and your trial starts straight away. Prices exclude VAT.</p>
     </div>
-
-    <div class="pricing_items_keeper">
-<% cards.forEach(function (plan) {
-     const popular = !!plan.is_popular; %>
-
-        <div class="pricing_single_item">
-            <a href="/checkout?period=<%= plan.period %>" class="pricing_single_item_inside<%= popular ? ' pricing_si_popular' : '' %>">
-                <p class="highlighted_popular_pricing_text<%= popular ? '' : ' pricing_mobile_hide' %>"><%= popular ? 'Most Popular' : '' %></p>
-                <div class="pricing_single_item_wrapper<%= popular ? ' psiw_popular' : '' %>">
-                    <div class="pricing_siw_inside">
-                        <div class="pricing_top_bar">
-                            <div class="pricing_item_left">
-<% if (plan.save_percentage > 0) { %>
-                                <p class="pricing_single_save_text pricing_mobile_hide">Save <%= plan.save_percentage %>%</p>
-<% } %>
-                                <p class="pricing_duration"><%= plan.name %></p>
-
-                                <p class="pricing_price pricing_mobile_hide">£<%= money(plan.price_per_month) %><span>/mo</span></p>
-
-                                <p class="pricing_final_desc">
-                                    <%# A struck-through price only means something when there is a discount. %>
-<% if (plan.total_price > plan.discounted_price) { %><del>£<%= money(plan.total_price) %></del> <% } %>
-                                    <span>£<%= money(plan.discounted_price) %></span> <%= termBlurb(plan.period_months) %>
-                                </p>
-                                <p class="pricing_vat_may">VAT may apply</p>
-                            </div>
-                            <div class="pricing_item_right">
-                                <p class="pricing_price">£<%= money(plan.price_per_month) %><span>/mo</span></p>
-<% if (plan.save_percentage > 0) { %>
-                                <p class="pricing_single_save_text">Save <%= plan.save_percentage %>%</p>
-<% } %>
-                            </div>
-                        </div>
-
-                        <div class="pricing_bottom_bar">
-                            <button class="pricing_button_started<%= popular ? ' pricing_button_started_popular' : '' %>">Get <%= plan.name %></button>
-                            <p class="pricing_money_back"><img src="/assets/icons/refund.svg" class="pricing_refund_icon" alt="Vesopa EPOS Money Back Guarantee"> 30-day money back guarantee</p>
-                        </div>
-                    </div>
-                </div>
-            </a>
-        </div>
+    <div class="pp2-grid">
+<% cards.forEach(function (plan) { const m = months(plan); %>
+      <div class="pp2-card<%= plan.is_popular ? ' pop' : '' %>">
+        <% if (plan.is_popular) { %><span class="pp2-tag">Most popular</span><% } %>
+        <p class="pp2-name"><%= String(plan.name).replace(/\s*plan$/i, '') %></p>
+        <p class="pp2-price">£<%= money(plan.price_per_month) %><small> /month</small></p>
+        <p class="pp2-first"><% if (plan.total_price > plan.discounted_price) { %><del>£<%= money(plan.total_price) %></del><% } %>£<%= money(plan.discounted_price) %> for <%= termBlurb(m) %>, ex VAT</p>
+        <% if (plan.save_percentage > 0) { %><span class="pp2-save">Save <%= plan.save_percentage %>%</span><% } %>
+        <p class="pp2-meta"><%= renews(m) %> · 30-day money-back guarantee</p>
+        <a class="v2-btn<%= plan.is_popular ? '' : ' ghost' %>" href="/trial?period=<%= plan.period %>">Start free trial</a>
+        <p class="pp2-free">£0 today · first payment after 14 days</p>
+      </div>
 <% }); %>
-
     </div>
+    <p class="pp2-pay">Paid securely on vesopaepos.com with Stripe: <span class="m">Google Pay</span><span class="m">Apple Pay</span><span class="m">Visa</span><span class="m">Mastercard</span><span class="m">PayPal</span><span class="m">Link</span></p>
+  </div>
 
-    <%# 2026-10-24: every plan can also start with a 14-day free trial (a £1 card check, refunded at once). %>
-    <div class="v2-panel" style="max-width:1100px;margin:28px auto 0;display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:16px">
-        <div style="flex:1 1 360px;min-width:0">
-            <h3 style="margin:0">Try any plan free for 14 days</h3>
-            <p class="v2-note" style="margin:6px 0 0">A £1 card check that comes straight back, then nothing to pay until the trial ends. Card, Apple Pay or Google Pay through Dojo.</p>
-        </div>
-        <div style="display:flex;flex-wrap:wrap;gap:10px">
-<% cards.forEach(function (plan) { %>
-            <a class="v2-btn<%= plan.is_popular ? '' : ' ghost' %>" href="/trial?period=<%= plan.period %>"><%= plan.name %> trial</a>
-<% }); %>
-        </div>
-    </div>
-
-<%#
-  What a plan includes, and what is charged on top.
-
-  Under the cards rather than inside them: it is the same for every term, and
-  repeating four bullet points three times makes the cards taller without
-  telling anybody anything the card next to it does not already say.
-
-  The add-ons are here because the commonest question about a per-till price is
-  "what counts as a till" — and the honest answer is that one screen for the
-  customer comes with it and a second one does not.
-%>
 <% if ((typeof PLAN_INCLUDES !== 'undefined' && PLAN_INCLUDES && PLAN_INCLUDES.length)
        || (typeof ADD_ONS !== 'undefined' && ADD_ONS && ADD_ONS.length)) { %>
 <div class="plan_extras">
@@ -138,4 +99,4 @@
 <% } %>
 </div>
 <% } %>
-</div>
+</section>

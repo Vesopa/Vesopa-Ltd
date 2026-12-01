@@ -1,17 +1,17 @@
 <%- include('partials/header') %>
 <%#
   Try Vesopa EPOS (2026-10-24): an interactive three-step start, never an
-  enquiry form. 1 pick a plan, 2 extras, 3 venue + email, then Dojo's hosted
-  checkout for a £1 card check. The trial switches itself on the moment Dojo
-  has the £1 (return page, Dojo's webhook, or the 5-minute sweep), and the £1
-  is refunded straight away. Without JS the three steps show as one form.
+  enquiry form. 1 pick a plan, 2 extras, 3 venue + email, then our own page
+  (/pay/seti_...) saves a card with Stripe and takes nothing (2026-12-01; no
+  more £1 check). The trial switches itself on the moment the card is saved
+  (return page, webhook, or the 5-minute sweep). Without JS the three steps show as one form.
   The server re-prices everything on submit; the browser total is a preview.
 %>
 <section class="hw-hero tr-hero">
     <div class="v2-wrap" style="text-align:center">
         <p class="vh-eyebrow">14 days free</p>
         <h1 class="v2-title" style="font-size:clamp(28px,5vw,56px)">Try Vesopa EPOS <span class="tr-swap" data-tr-swap data-words='["free for 14 days.","on your own till.","with card payments.","in three taps."]'>free for 14 days.</span></h1>
-        <p class="v2-lede" style="margin-left:auto;margin-right:auto">A £1 card check that comes straight back, then nothing to pay until your trial ends. 30-day money-back guarantee.</p>
+        <p class="v2-lede" style="margin-left:auto;margin-right:auto">Nothing to pay today. Save a card, Google Pay, Apple Pay, PayPal or Link, and nothing is taken until your trial ends. 30-day money-back guarantee.</p>
     </div>
 </section>
 
@@ -75,7 +75,7 @@
                 <div class="tr-nav">
                     <button type="button" class="v2-btn ghost" data-tr-back hidden>Back</button>
                     <button type="button" class="v2-btn" data-tr-next>Next</button>
-                    <button type="submit" class="v2-btn tr-pay" data-tr-submit <%= ready ? '' : 'disabled' %>>Pay £1 &amp; start my trial</button>
+                    <button type="submit" class="v2-btn tr-pay" data-tr-submit <%= ready ? '' : 'disabled' %>>Start my free trial</button>
                 </div>
             </div>
 
@@ -86,12 +86,11 @@
                 </ul>
                 <div class="hw-tot">
                     <div><span>VAT (20%)</span><span data-t-vat><%= q ? gbp(q.first.vat) : '' %></span></div>
-                    <div class="big"><span>Today</span><b>£1.00</b></div>
-                    <div><span>Refunded straight away</span><span>−£1.00</span></div>
+                    <div class="big"><span>Today</span><b>£0.00</b></div>
                     <div class="after"><span>After <%= trialDays %> days</span><span data-t-total><%= q ? gbp(q.first.total) : '' %></span></div>
                 </div>
                 <p class="v2-accredit-cards" style="margin-top:16px" aria-label="Cards and wallets accepted"><img src="/assets/v2/logos/visa.svg" alt="Visa" width="46" height="28"><img src="/assets/v2/logos/mastercard.svg" alt="Mastercard" width="46" height="28"><img src="/assets/v2/logos/apple-pay.svg" alt="Apple Pay" width="46" height="28"><img src="/assets/v2/logos/google-pay.svg" alt="Google Pay" width="46" height="28"></p>
-                <p class="tr-safe">Paid on our secure payment page: card, Apple Pay or Google Pay, processed by Stripe. We never see your card number. Your trial starts the moment the £1 goes through.</p>
+                <p class="tr-safe">Saved on our secure page by Stripe: card, Apple Pay, Google Pay, PayPal or Link. Nothing is taken today and we never see your card number. Your trial starts the moment your card is saved, and the first payment is taken from it when the trial ends. We email you 3 days before.</p>
             </aside>
         </div>
     </form>
@@ -140,7 +139,7 @@
   f.addEventListener('submit', function (e) {
     var v = f.querySelector('[name=venue]'), m = f.querySelector('[name=email]');
     if (!v.value.trim() || !/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(m.value.trim())) { e.preventDefault(); go(3); (v.value.trim() ? m : v).focus(); (v.value.trim() ? m : v).classList.add('tr-err'); return; }
-    var b = f.querySelector('[data-tr-submit]'); b.disabled = true; b.textContent = 'Opening the secure payment page…';
+    var b = f.querySelector('[data-tr-submit]'); b.disabled = true; b.textContent = 'Opening the secure page…';
   });
   update(); go(<%= error ? 3 : 1 %>);
   var sw = document.querySelector('[data-tr-swap]');

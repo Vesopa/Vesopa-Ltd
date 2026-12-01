@@ -1,7 +1,7 @@
 'use strict';
 
 /**
- * Emails for Vesopa EPOS subscriptions billed through Dojo (2026-10-24).
+ * Emails for Vesopa EPOS subscriptions (2026-10-24; Stripe with saved cards 2026-12-01).
  * Same frame as renewal-reminder.js: black header, white card, one lime
  * button, plain words. One renderer, one entry per moment in a subscription.
  */
@@ -13,8 +13,8 @@ const KINDS = {
     subject: (d) => `Your Vesopa EPOS trial has started: ${d.venue}`,
     headline: 'Your 14-day free trial has started',
     body: (d) => [
-      `Thank you for choosing Vesopa EPOS. The £1 card check has been refunded to you, so nothing has been taken.`,
-      `Your trial runs until ${d.date}. Three days before, we will email you a secure Dojo link to pay the first ${d.amount}, by card, Apple Pay or Google Pay. If you would rather not carry on, simply do not pay; nothing is taken automatically.`,
+      `Thank you for choosing Vesopa EPOS. Your ${d.card || 'card'} is saved securely with Stripe, and nothing has been taken.`,
+      `Your trial runs until ${d.date}. On that day the first ${d.amount} is taken from the saved card, and we email you three days before as a reminder. If you would rather not carry on, reply to this email before then and nothing is taken.`,
       `Your back office is at backoffice.vesopaepos.com: sign in with Continue with Vesopa using this email address. Your subscription and invoices are at vesopaepos.com/account.`,
       `We will be in touch to set up your till, your menu and your card machine with you.`,
     ],
@@ -24,15 +24,28 @@ const KINDS = {
     headline: 'Your 14-day free trial has started',
     body: (d) => [
       `Thank you for your hardware order ${d.order}. Your Vesopa EPOS free trial started with it, so there was no separate card check.`,
-      `Your trial runs until ${d.date}. Three days before, we will email you a secure Dojo link to pay the first ${d.amount}, by card, Apple Pay or Google Pay. If you would rather not carry on, simply do not pay; nothing is taken automatically.`,
+      `Your trial runs until ${d.date}. Three days before, we will email you a secure link to pay the first ${d.amount}, by card, Apple Pay, Google Pay, PayPal or Link. If you would rather not carry on, simply do not pay; nothing is taken automatically.`,
       `Your back office is at backoffice.vesopaepos.com: sign in with Continue with Vesopa using this email address. Your subscription, invoices and orders are at vesopaepos.com/account.`,
     ],
   },
   trial_ending: {
     subject: (d) => `Your Vesopa EPOS trial ends on ${d.date}`,
     headline: 'Your free trial ends soon',
-    body: (d) => [`Your free trial ends on ${d.date}. To keep your tills running after that, pay the first ${d.amount} with the button below: card, Apple Pay or Google Pay, secured by Dojo.`, `To change your plan or ask anything, just reply to this email.`],
+    body: (d) => [`Your free trial ends on ${d.date}. To keep your tills running after that, pay the first ${d.amount} with the button below: card, Apple Pay, Google Pay, PayPal or Link, on our secure payment page.`, `To change your plan or ask anything, just reply to this email.`],
     button: 'Pay and keep my tills running',
+  },
+  trial_ending_saved: {
+    subject: (d) => `Your Vesopa EPOS trial ends on ${d.date}`,
+    headline: 'Your free trial ends soon',
+    body: (d) => [
+      `Your free trial ends on ${d.date}. On that day we take the first ${d.amount} from your saved ${d.card || 'card'}, so your tills keep running without a break.`,
+      `Nothing to do if you are carrying on. To change your plan or stop before then, just reply to this email.`,
+    ],
+  },
+  renewal_due_saved: {
+    subject: (d) => `Your Vesopa EPOS renewal: ${d.amount} on ${d.date}`,
+    headline: 'Your subscription renews soon',
+    body: (d) => [`Your ${d.plan} plan renews on ${d.date}. We will take ${d.amount} from your saved ${d.card || 'card'} that day, so there is nothing to do. To change anything, just reply to this email.`],
   },
   paid: {
     subject: (d) => `Payment received, thank you: invoice ${d.invoice}`,
@@ -42,7 +55,7 @@ const KINDS = {
   renewal_due: {
     subject: (d) => `Your Vesopa EPOS renewal: ${d.amount} due ${d.date}`,
     headline: 'Your subscription renews soon',
-    body: (d) => [`Your ${d.plan} plan renews on ${d.date}. Pay securely with Dojo using the button below: card, Apple Pay or Google Pay.`],
+    body: (d) => [`Your ${d.plan} plan renews on ${d.date}. Pay securely using the button below: card, Apple Pay, Google Pay, PayPal or Link.`],
     button: 'Pay my renewal',
   },
   payment_failed: {
@@ -79,7 +92,7 @@ const KINDS = {
   card_link: {
     subject: () => `Update the card for your Vesopa EPOS subscription`,
     headline: 'Update your card',
-    body: (d) => [`Use the button below to pay ${d.amount} with a new card, Apple Pay or Google Pay. The link is secured by Dojo.`],
+    body: (d) => [`Use the button below to pay ${d.amount} with a new card, Apple Pay or Google Pay. The page is secured by Stripe.`],
     button: 'Pay with a new card',
   },
   refunded: {
