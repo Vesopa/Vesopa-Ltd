@@ -43,6 +43,51 @@
       </div>
     </div>
 
+    <nav class="pp-jump" aria-label="On this page">
+      <% if (p.features && p.features.length) { %><a href="#features-h">Features</a><% } %>
+      <a href="#spec-h">Specification</a>
+      <% if (apps && apps.length) { %><a href="#apps-h">Vesopa apps</a><% } %>
+      <a href="/assets/v2/spec/<%= p.slug %>.pdf" download>Spec sheet (PDF)</a>
+    </nav>
+
+    <% if (p.features && p.features.length) { %>
+    <section class="pp-sec" aria-labelledby="features-h">
+      <h2 id="features-h">Features</h2>
+      <% if (p.stats && p.stats.length) { %>
+      <div class="pp-stats">
+        <% p.stats.forEach(function (s) { %><div class="pp-stat"><b><%= s[0] %></b><span><%= s[1] %></span></div><% }); %>
+      </div>
+      <% } %>
+      <div class="pp-feats">
+        <% p.features.forEach(function (f) { %>
+        <article class="pp-feat">
+          <span class="pp-feat-ic" aria-hidden="true"><svg viewBox="0 0 24 24" width="28" height="28" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><%- icons[f.icon] || '' %></svg></span>
+          <h3><%= f.title %></h3>
+          <p><%= f.text %></p>
+        </article>
+        <% }); %>
+      </div>
+    </section>
+    <% } %>
+
+    <section class="pp-sec pp-spec-wrap" aria-labelledby="spec-h">
+      <div>
+        <h2 id="spec-h">Specification</h2>
+        <table class="pp-specs"><tbody>
+          <% p.specs.forEach(function (row) { %><tr><th scope="row"><%= row[0] %></th><td><%= row[1] %></td></tr><% }); %>
+        </tbody></table>
+      </div>
+      <% if (p.inBox && p.inBox.length) { %>
+      <aside class="pp-box">
+        <h3 id="box-h">What you get</h3>
+        <ul class="pp-list"><% p.inBox.forEach(function (b) { %><li><%= b %></li><% }); %></ul>
+        <h3>Delivery and warranty</h3>
+        <p>Free UK delivery in 1 to 3 working days, set up with you by Vesopa. 12-month warranty, supported by Vesopa. Unused hardware can be returned within 14 days.</p>
+        <a class="vc-btn ghost sm" href="/assets/v2/spec/<%= p.slug %>.pdf" download>Download the spec sheet (PDF)</a>
+      </aside>
+      <% } %>
+    </section>
+
     <% if (apps && apps.length) { %>
     <section class="pp-sec" aria-labelledby="apps-h">
       <h2 id="apps-h">Runs Vesopa</h2>
@@ -92,20 +137,6 @@
         <% }); %>
       </div>
       <p style="margin:16px 0 0"><button type="button" class="vc-btn ghost" data-pp-all='<%= JSON.stringify([p.sku].concat(goes.map(function (g) { return g.sku; }))) %>'>Add all <%= goes.length + 1 %> to basket</button></p>
-    </section>
-    <% } %>
-
-    <section class="pp-sec" aria-labelledby="spec-h">
-      <h2 id="spec-h">Specification</h2>
-      <table class="pp-specs"><tbody>
-        <% p.specs.forEach(function (row) { %><tr><th scope="row"><%= row[0] %></th><td><%= row[1] %></td></tr><% }); %>
-      </tbody></table>
-    </section>
-
-    <% if (p.inBox && p.inBox.length) { %>
-    <section class="pp-sec" aria-labelledby="box-h">
-      <h2 id="box-h">What you get</h2>
-      <ul class="pp-list"><% p.inBox.forEach(function (b) { %><li><%= b %></li><% }); %></ul>
     </section>
     <% } %>
 

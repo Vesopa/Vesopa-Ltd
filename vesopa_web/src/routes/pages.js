@@ -294,6 +294,11 @@ function llmsText(SITE, full) {
       out.push(p.headline, '');
       for (const h of p.highlights || []) out.push(`- ${h}`);
       if (p.photoNote) out.push(`- ${p.photoNote}`);
+      if (p.features && p.features.length) {
+        out.push('', 'Features:', '');
+        for (const f of p.features) out.push(`- ${f.title}: ${f.text}`);
+      }
+      out.push('', `Spec sheet (PDF): ${SITE}/assets/v2/spec/${p.slug}.pdf`);
       out.push('', 'Specification:', '');
       for (const [k, v] of p.specs || []) out.push(`- ${k}: ${v}`);
       if (p.inBox && p.inBox.length) out.push('', `What you get: ${p.inBox.join('; ')}.`);

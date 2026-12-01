@@ -15,6 +15,15 @@
       "inBox": ["Till with aluminium stand", "UK power adapter", "Vesopa EPOS installed and signed in"],
       "goes": ["CP-80303", "BS-A727", "KDS-2150"],
       "photoNote": "Photos show the optional 11.6\" customer display on the back.",
+      "stats": [["10 mm", "thin aluminium screen"], ["0 dB", "fanless, silent"], ["10-point", "true-flat touch"], ["1 cable", "to add a customer screen"]],
+      "features": [
+        {"icon": "slim", "title": "Ultra-slim aluminium", "text": "The 15.6\" screen is just 10 mm thick, in aluminium alloy on an aluminium stand. Clean from every side, so it looks right on a modern bar or counter."},
+        {"icon": "silent", "title": "Fanless and silent", "text": "The Intel N97 runs without a fan: 0 dB, no vents to pull in dust, grease or spilt drinks, and nothing to clog in a busy venue."},
+        {"icon": "screen2", "title": "Customer screen on one cable", "text": "Add the 11.6\" or 15.6\" customer screen with a single Type-C cable. It carries touch and NFC on its back, and shows Vesopa Customer Display: the bill as it is rung up, then your adverts."},
+        {"icon": "ports", "title": "All the ports a counter needs", "text": "Two USB 3.0, serial, mini HDMI, Type-C, Gigabit LAN, audio and a cash-drawer port that opens two drawers. Wi-Fi and Bluetooth on request."},
+        {"icon": "card", "title": "Staff and loyalty cards", "text": "Optional magnetic stripe and RFID readers for staff log-in, loyalty members and gift cards in Vesopa EPOS."},
+        {"icon": "tilt", "title": "Tilts to suit your staff", "text": "The screen tilts from 0 to 60 degrees, so it reads clearly from behind the bar without glare."}
+      ],
       "specs": [
         ["Screen", "15.6\" TFT 1366x768 (1920x1080 optional), 300 cd/m2, 10-point true-flat projected capacitive touch"],
         ["Processor", "Intel N97, fanless"],
@@ -46,6 +55,15 @@
       ],
       "inBox": ["Till with stand", "UK power adapter", "Vesopa EPOS installed and signed in"],
       "goes": ["CP-80303", "BS-A727", "KDS-2150"],
+      "stats": [["10 mm", "thin screen"], ["VESA", "75 / 100 mount"], ["2 + 4", "serial and USB ports"], ["0-50 °C", "working range"]],
+      "features": [
+        {"icon": "slim", "title": "Ultra-slim 10 mm screen", "text": "The same slim 15.6\" screen as the Wing, 300 cd/m2 bright with 10-point true-flat touch, in a black finish."},
+        {"icon": "mount", "title": "Standard VESA mount", "text": "VESA 75 x 75 and 100 x 100: keep the stand, put it on the wall or on an arm, or swap the stand for another."},
+        {"icon": "ports", "title": "More ports", "text": "Three USB 3.0 and one USB 2.0, two serial ports for printers, scanners and older cash drawers, HDMI, Gigabit LAN and audio."},
+        {"icon": "screen2", "title": "Customer screen on one cable", "text": "A dedicated Type-C port for the 11.6\" or 15.6\" customer screen, with touch and NFC, running Vesopa Customer Display."},
+        {"icon": "card", "title": "Card, RFID or fingerprint", "text": "Optional magnetic stripe, RFID or fingerprint reader for staff log-in, loyalty members and gift cards."},
+        {"icon": "cpu", "title": "Intel Celeron J6412", "text": "A quad-core processor with 4GB memory and a 128GB SSD (256GB or 512GB on request), Windows 10 or 11."}
+      ],
       "specs": [
         ["Screen", "15.6\" TFT 1366x768 (1920x1080 optional), 300 cd/m2, 10-point true-flat projected capacitive touch"],
         ["Processor", "Intel Celeron J6412"],
@@ -77,6 +95,15 @@
       ],
       "inBox": ["Kitchen screen", "UK power adapter", "Vesopa Kitchen installed and paired"],
       "goes": ["CP-80310", "WING"],
+      "stats": [["21.5\"", "Full HD screen"], ["Full metal", "heat, grease, splash"], ["10-point", "touch"], ["VESA", "wall, bench or arm"]],
+      "features": [
+        {"icon": "metal", "title": "Built for the kitchen", "text": "A full-metal body made for heat, grease, splashes and daily wipe-downs: the usual kitchen killers of cooling failure, clogged vents and corrosion are designed out."},
+        {"icon": "screen", "title": "Readable across the pass", "text": "A big 21.5\" Full HD screen, 1920 x 1080, so chefs read every ticket from across the kitchen."},
+        {"icon": "touch", "title": "Bump with a touch", "text": "10-point true-flat touch that answers at once, even with busy hands. Tickets are bumped, recalled and timed in Vesopa Kitchen."},
+        {"icon": "mount", "title": "Mount it anywhere", "text": "Standard VESA 75 / 100 holes take mainstream brackets: on the wall, on the bench, on an arm or hanging over the pass."},
+        {"icon": "ports", "title": "Ports for the kitchen", "text": "USB 3.0 and 2.0, two serial ports, HDMI, Gigabit LAN and audio, for a kitchen printer, a bump bar or a second screen."},
+        {"icon": "cpu", "title": "Intel N97 inside", "text": "4GB memory and a 128GB SSD, Windows 10: fast enough for the busiest service."}
+      ],
       "specs": [
         ["Screen", "21.5\" TFT 1920x1080, 250 cd/m2, 10-point true-flat projected capacitive touch"],
         ["Processor", "Intel N97"],
@@ -107,6 +134,15 @@
       ],
       "inBox": ["Printer", "Power adapter", "Set up with Vesopa EPOS by us"],
       "goes": ["WING", "BS-A727"],
+      "stats": [["300 mm/s", "print speed"], ["1.5 million", "cuts, auto cutter"], ["3 ports", "USB, serial, LAN"], ["150 km", "print head life"]],
+      "features": [
+        {"icon": "speed", "title": "Fast receipts", "text": "Prints at 300 mm a second, so the receipt is ready before the card machine is."},
+        {"icon": "cutter", "title": "Automatic cutter", "text": "A partial auto cutter rated for 1.5 million cuts: clean receipts, no tearing."},
+        {"icon": "qr", "title": "Your logo and QR codes", "text": "Print your logo at the top and QR codes for reviews, offers or the menu, set up in the Vesopa Back Office."},
+        {"icon": "ports", "title": "USB, serial and network", "text": "All three built in, so it sits beside the till or anywhere on the network."},
+        {"icon": "drawer", "title": "Opens the cash drawer", "text": "A 24V cash-drawer port: the drawer opens when a cash sale is finished in Vesopa EPOS."},
+        {"icon": "paper", "title": "Drop-in paper loading", "text": "Open the lid, drop in the 80 mm roll and close it. Lights show power, error and paper-out at a glance."}
+      ],
       "specs": [
         ["Printing", "Direct thermal"],
         ["Speed", "300 mm/s"],
@@ -135,6 +171,15 @@
       ],
       "inBox": ["Printer", "Power adapter", "Set up with Vesopa EPOS by us"],
       "goes": ["KDS-2150", "WING"],
+      "stats": [["230 mm/s", "quiet printing"], ["58 / 80 / 83", "mm paper"], ["Wall", "or desk mounting"], ["Anti-jam", "auto cutter"]],
+      "features": [
+        {"icon": "wall", "title": "On the wall or the desk", "text": "A compact cube that mounts on the kitchen wall, with paper out of the top or the front."},
+        {"icon": "cutter", "title": "Anti-jam cutter", "text": "The auto cutter has anti-jam protection and is rated for 1.5 million cuts, for orders that never stop."},
+        {"icon": "speed", "title": "Fast and quiet", "text": "230 mm a second with low noise, at 203 dpi, so tickets are sharp and quick."},
+        {"icon": "paper", "title": "Any paper width", "text": "Switch between 58, 80 and 83 mm rolls; easy-load design with paper-out, cover-open and black-mark sensors."},
+        {"icon": "ports", "title": "USB and network", "text": "USB and Ethernet in the box; serial, Bluetooth or Wi-Fi on request. Firmware updates in about 5 seconds."},
+        {"icon": "drawer", "title": "Cash drawer too", "text": "A 24V drawer port, so it can also serve as a receipt printer on a second till."}
+      ],
       "specs": [
         ["Printing", "Direct thermal line, 203 dpi"],
         ["Speed", "230 mm/s"],
@@ -167,6 +212,15 @@
       ],
       "inBox": ["Scanner", "USB cable", "Set up with Vesopa EPOS by us"],
       "goes": ["WING", "CP-80303"],
+      "stats": [["1D + 2D", "every common code"], ["360°", "any angle"], ["1-32 cm", "phone QR range"], ["USB", "plug and play"]],
+      "features": [
+        {"icon": "scan", "title": "Reads every code", "text": "Barcodes (EAN, UPC, Code 128, Code 39 and more) and 2D codes: QR, Data Matrix, PDF417, Aztec, Han Xin and MaxiCode."},
+        {"icon": "phone", "title": "Reads phone screens", "text": "E-vouchers, loyalty passes and QR tickets scan straight from a customer’s phone."},
+        {"icon": "auto", "title": "Hands free", "text": "Senses the code and scans by itself: no trigger, so staff keep both hands for the customer."},
+        {"icon": "angle", "title": "Any angle", "text": "Roll 360 degrees, pitch and yaw 65 degrees, a 39 x 29 degree view and 640 x 480 sensor for fast reads."},
+        {"icon": "usb", "title": "Plug and play", "text": "One USB cable to the till. Works with Windows, Mac, Linux and Android."},
+        {"icon": "tag", "title": "Straight onto the bill", "text": "Products, gift cards and vouchers go straight onto the bill in Vesopa EPOS."}
+      ],
       "specs": [
         ["Sensor", "640 x 480 pixels"],
         ["Light source", "Red LED"],
@@ -195,6 +249,15 @@
       ],
       "inBox": ["Kiosk", "UK power adapter", "Vesopa Express installed and paired"],
       "goes": ["KDS-2150", "CP-80310"],
+      "stats": [["15.6\"", "touch screen"], ["80 mm", "built-in printer"], ["2D", "built-in scanner"], ["Core i5", "smooth menu"]],
+      "features": [
+        {"icon": "kiosk", "title": "Order here, skip the queue", "text": "Customers browse the menu in pictures, choose extras and pay at the screen with Vesopa Express. Orders go straight to the kitchen."},
+        {"icon": "paper", "title": "Receipt printer built in", "text": "An 80 mm thermal printer in the cabinet prints the order number and receipt."},
+        {"icon": "scan", "title": "2D scanner built in", "text": "Scans vouchers, loyalty passes and QR codes, from paper or a phone."},
+        {"icon": "cpu", "title": "Intel Core i5", "text": "A 6th-generation Core i5 keeps photos and video on the menu smooth, with 4GB memory and a 128GB SSD."},
+        {"icon": "card", "title": "Card reader option", "text": "An optional magnetic stripe reader for staff and loyalty cards."},
+        {"icon": "screen2", "title": "Promotions while idle", "text": "Between orders the screen shows your offers to bring the next customer over."}
+      ],
       "specs": [
         ["Screen", "15.6\" TFT 1366x768 (1920x1080 optional), 220-350 cd/m2, 10-point true-flat projected capacitive touch"],
         ["Processor", "Intel Core i5 (6th generation)"],

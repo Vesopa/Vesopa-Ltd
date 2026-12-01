@@ -14,6 +14,7 @@
 const express = require('express');
 const hw = require('../hardware-catalogue');
 const vesopaApps = require('../vesopa-apps');
+const FEATURE_ICONS = require('../feature-icons.json');
 const shop = require('../shop');
 const subs = require('../subscriptions');
 const dojo = require('../billing');
@@ -158,7 +159,7 @@ router.get('/hardware/:slug', (req, res, next) => {
     title: `${p.name} (${p.sku}) | Vesopa EPOS Hardware`,
     ogUrl: `/hardware/${p.slug}`,
     extraFiles: [], bytes, hardware: hw, p, goes: hw.goesWith([p.sku], 3), gbp: hw.gbp,
-    apps: vesopaApps.forProduct(p.sku), allApps: vesopaApps.all(),
+    apps: vesopaApps.forProduct(p.sku), allApps: vesopaApps.all(), icons: FEATURE_ICONS,
   });
 });
 

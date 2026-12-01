@@ -184,7 +184,8 @@ const xml = (s) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replac
 
 /** The product in plain words: the headline, the highlights and the specs. */
 function describe(p) {
-  return [p.headline, ...(p.highlights || []).map((h) => h + '.'), `Runs ${p.runs}.`, p.photoNote || '']
+  return [p.headline, ...(p.highlights || []).map((h) => h + '.'),
+    ...(p.features || []).map((f) => `${f.title}: ${f.text}`), `Runs ${p.runs}.`, p.photoNote || '']
     .filter(Boolean).join(' ');
 }
 
@@ -222,6 +223,8 @@ function merchantFeed(site) {
         `<g:shipping><g:country>GB</g:country><g:price>${price} GBP</g:price><g:min_handling_time>${hMin}</g:min_handling_time><g:max_handling_time>${hMax}</g:max_handling_time><g:min_transit_time>${tMin}</g:min_transit_time><g:max_transit_time>${tMax}</g:max_transit_time></g:shipping>`),
       ...(p.specs || []).filter(([k]) => !/warranty/i.test(k)).slice(0, 12).map(([k, v]) =>
         `<g:product_detail><g:section_name>Specification</g:section_name><g:attribute_name>${xml(k)}</g:attribute_name><g:attribute_value>${xml(v)}</g:attribute_value></g:product_detail>`),
+      ...(p.features || []).map((f) =>
+        `<g:product_detail><g:section_name>Features</g:section_name><g:attribute_name>${xml(f.title)}</g:attribute_name><g:attribute_value>${xml(f.text)}</g:attribute_value></g:product_detail>`),
       ...(p.highlights || []).slice(0, 10).map((h) => `<g:product_highlight>${xml(h)}</g:product_highlight>`),
     ];
     return `  <item>\n    ${lines.join('\n    ')}\n  </item>`;

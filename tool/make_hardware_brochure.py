@@ -33,6 +33,7 @@ V2 = PUB / 'assets' / 'v2'
 SPEC = V2 / 'spec'
 SPEC.mkdir(exist_ok=True)
 DATA = json.loads((WEB / 'src' / 'hardware-products.json').read_text(encoding='utf-8'))
+ICONS = json.loads((WEB / 'src' / 'feature-icons.json').read_text(encoding='utf-8'))
 SITE = 'https://vesopaepos.com'
 FONT = (ROOT / 'tool' / 'fonts' / 'Archivo.ttf').as_uri()
 
@@ -125,6 +126,16 @@ td.k {{ font-weight: 700; width: 31%; color: #3d4a10; }}
 .applist {{ display: grid; grid-template-columns: 1fr 1fr; gap: 3mm; }}
 .applist .app {{ border-color: #3b4a12; color: #F2EFE6; }}
 .applist .app .use {{ color: #A5C715; }}
+.stats {{ display: grid; grid-template-columns: repeat(4, 1fr); gap: 3mm; margin: 4mm 0 5mm; }}
+.st {{ background: #0B0E0A; border-radius: 4mm; padding: 4mm; }}
+.st b {{ display: block; color: #A5C715; font-size: 17pt; line-height: 1.05; font-weight: 800; }}
+.st span {{ display: block; color: #d9dccd; font-size: 8.5pt; margin-top: 1.5mm; }}
+.feats {{ display: grid; grid-template-columns: 1fr 1fr; gap: 3.5mm; }}
+.ft {{ border: .35mm solid #e2ded2; border-radius: 4mm; padding: 4mm; background: #fbfaf6; }}
+.ft i {{ display: flex; align-items: center; justify-content: center; width: 10mm; height: 10mm; border-radius: 2.8mm; background: #A5C715; margin-bottom: 2mm; }}
+.ft i svg {{ width: 6.5mm; height: 6.5mm; }}
+.ft b {{ font-size: 10.5pt; display: block; }}
+.ft p {{ font-size: 8.6pt; line-height: 1.42; margin: 1.2mm 0 0; color: #3a3d35; }}
 .prices td {{ color: #F2EFE6; border-bottom-color: #2c3125; font-size: 9.5pt; }}
 """
 
@@ -160,6 +171,19 @@ def product_pages(p):
 </section>"""
     shots = [V2 / 'hw' / f"{p['sku'].lower()}-{i}.webp" for i in range(2, p['photos'] + 1)][:4]
     gal = ''.join(f'<div><img src="{uri(s)}"></div>' for s in shots)
+    stats = ''.join(f'<div class="st"><b>{e(a)}</b><span>{e(b)}</span></div>' for a, b in p.get('stats', []))
+    feats = ''.join(
+        f'<div class="ft"><i><svg viewBox="0 0 24 24" fill="none" stroke="#0B0E0A" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">{ICONS.get(f["icon"], "")}</svg></i>'
+        f'<b>{e(f["title"])}</b><p>{e(f["text"])}</p></div>' for f in p.get('features', []))
+    page_f = f"""<section class="page">{band('Features')}
+<div class="wrap">
+  <h1 style="font-size:20pt">{e(p['name'])}</h1>
+  <div class="stats">{stats}</div>
+  <div class="feats">{feats}</div>
+  {('<div class="gal" style="margin-top:6mm">' + gal + '</div>') if gal else ''}
+</div>
+{foot('Vesopa Software Ltd · vesopaepos.com', e(p['name']))}
+</section>""" if p.get('features') else ''
     rows = ''.join(f'<tr><td class="k">{e(k)}</td><td>{e(v)}</td></tr>' for k, v in p['specs'])
     apps = ''.join(f'<div class="app"><b>{e(a["name"])}</b><div class="use">{e(a["use"])}</div>'
                    f'<div class="how">{e(a["platform"])} · {e(a["link"].replace("https://", ""))}</div></div>'
@@ -167,7 +191,7 @@ def product_pages(p):
     box = ''.join(f'<li>{e(b)}</li>' for b in p.get('inBox', []))
     page2 = f"""<section class="page">{band('Specification')}
 <div class="wrap">
-  {('<div class="gal">' + gal + '</div>') if gal else ''}
+  {('<div class="gal">' + gal + '</div>') if gal and not page_f else ''}
   <div class="two">
     <div class="sec"><h3>Specification</h3><table>{rows}</table></div>
     <div class="sec"><h3>Runs Vesopa</h3>{apps}
@@ -180,7 +204,7 @@ def product_pages(p):
 </div>
 {foot('Vesopa Software Ltd · Baglan Innovation Centre, Port Talbot SA12 7AX', e(p['name']))}
 </section>"""
-    return page1 + page2
+    return page1 + page_f + page2
 
 
 def cover():

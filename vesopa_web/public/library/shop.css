@@ -70,6 +70,35 @@
 .pp-specs tr:first-child th, .pp-specs tr:first-child td { border-top: 0; }
 .pp-specs th { width: 32%; color: #a9b296; font-weight: 600; }
 
+/* ---- jump links, features, specification ------------------------------------------- */
+.pp-jump { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 36px; padding: 10px; border-radius: 16px; background: #0b0e08; border: 1px solid rgba(255,255,255,.1); }
+.pp-jump a { padding: 9px 16px; border-radius: 999px; color: #dfe5d2; text-decoration: none; font-weight: 700; font-size: 14px; }
+.pp-jump a:hover { background: #a5c715; color: #0b0e0a; }
+.pp-stats { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; margin-bottom: 16px; }
+.pp-stat { padding: 18px 18px 16px; border-radius: 18px; background: linear-gradient(160deg, #1a230a, #0b0e08 70%); border: 1px solid rgba(165,199,21,.35); }
+.pp-stat b { display: block; font: 800 30px/1.05 var(--font-display, 'Sora'), sans-serif; color: #a5c715; letter-spacing: -.5px; }
+.pp-stat span { display: block; margin-top: 6px; color: #c4ccb5; font-size: 14px; }
+.pp-feats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; }
+.pp-feat { padding: 20px; border-radius: 18px; background: #0b0e08; border: 1px solid rgba(255,255,255,.1); color: #fff; }
+.pp-feat-ic { display: inline-flex; align-items: center; justify-content: center; width: 52px; height: 52px; border-radius: 14px; background: #a5c715; color: #0b0e0a; margin-bottom: 12px; }
+.pp-feat h3 { margin: 0 0 6px; font: 800 18px var(--font-display, 'Sora'), sans-serif; }
+.pp-feat p { margin: 0; color: #c4ccb5; font-size: 14.5px; line-height: 1.55; }
+.pp-spec-wrap { display: grid; grid-template-columns: minmax(0, 1.7fr) minmax(0, 1fr); gap: 20px; align-items: start; }
+.pp-box { padding: 20px; border-radius: 18px; background: #0b0e08; border: 1px solid rgba(165,199,21,.35); color: #dfe5d2; }
+.pp-box h3 { margin: 0 0 4px; font: 800 16px var(--font-display, 'Sora'), sans-serif; text-transform: uppercase; color: #fff; }
+.pp-box h3 + .pp-list { margin-top: 10px; }
+.pp-box .pp-list + h3 { margin-top: 22px; }
+.pp-box p { color: #c4ccb5; font-size: 14px; line-height: 1.55; margin: 6px 0 16px; }
+@media (max-width: 900px) {
+  .pp-stats { grid-template-columns: repeat(2, 1fr); }
+  .pp-feats { grid-template-columns: 1fr 1fr; }
+  .pp-spec-wrap { grid-template-columns: 1fr; }
+}
+@media (max-width: 560px) {
+  .pp-feats { grid-template-columns: 1fr; }
+  .pp-stat b { font-size: 24px; }
+}
+
 /* ---- the Vesopa apps on this product ---------------------------------------------- */
 .pp-apps-lede { color: #c4ccb5; margin: -8px 0 18px; line-height: 1.55; }
 .pp-apps { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 16px; }
