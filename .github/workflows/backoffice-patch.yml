@@ -138,7 +138,15 @@ jobs:
               echo "$f" >> "$RUNNER_TEMP/to-copy"
               continue
             fi
-            remote=$( { ssh -n "$SERVER" "cat '$REMOTE_APP/$f' 2>/dev/null" || true; } | git hash-object --stdin)
+            # Line endings aside: a text file copied up from Windows with CRLF
+            # is still the same version as git's LF one (2026-12-01). Binary
+            # files are compared byte for byte.
+            case "$f" in
+              *.js|*.ejs|*.css|*.json|*.html|*.txt|*.sql|*.md|*.xml|*.svg)
+                remote=$( { ssh -n "$SERVER" "cat '$REMOTE_APP/$f' 2>/dev/null" || true; } | tr -d '\r' | git hash-object --stdin) ;;
+              *)
+                remote=$( { ssh -n "$SERVER" "cat '$REMOTE_APP/$f' 2>/dev/null" || true; } | git hash-object --stdin) ;;
+            esac
             if [ "$remote" = "$new" ]; then
               echo "$f: already the new version, left as it is"
             elif [ "$remote" = "$before" ]; then
