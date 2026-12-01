@@ -87,4 +87,5 @@
 </section>
 <script type="application/json" id="hw-data"><%- JSON.stringify(Object.fromEntries(hardware.PRODUCTS.map(function (p) { return [p.sku, p]; }))).replace(/</g, '\\u003c') %></script>
 <script src="/library/v2.js" defer></script>
+<%- include('partials/gcr-badge') %>
 <%- include('partials/footer') %>

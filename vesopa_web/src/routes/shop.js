@@ -79,6 +79,35 @@ router.post('/hardware/checkout', async (req, res) => {
   }
 });
 
+/*
+ * GOOGLE CUSTOMER REVIEWS (owner, 2026-12-01, Merchant Center > Set up integration).
+ * On the paid order page Google offers the customer a survey after delivery; the
+ * answers become the seller rating, the badge (views/partials/gcr-badge.ejs) and,
+ * in time, real reviews for Search Console's aggregateRating. Only for a paid
+ * order. Delivery date as the shop promises it, in working days from payment:
+ * UK stock 3, DHL express 4, standard 15. No GTINs: Vesopa's own brand has none.
+ */
+const MERCHANT_ID = Number(process.env.GOOGLE_MERCHANT_ID || 5908472735);
+const DELIVERY_DAYS = { express: 4, standard: 15 };
+function addWorkingDays(from, n) {
+  const d = new Date(from);
+  while (n > 0) {
+    d.setUTCDate(d.getUTCDate() + 1);
+    if (d.getUTCDay() !== 0 && d.getUTCDay() !== 6) n -= 1;
+  }
+  return d.toISOString().slice(0, 10);
+}
+function reviewOptIn(o) {
+  if (!o || !o.email) return null;
+  return {
+    merchant_id: MERCHANT_ID,
+    order_id: String(o.number),
+    email: String(o.email),
+    delivery_country: 'GB',
+    estimated_delivery_date: addWorkingDays(o.paid_at || Date.now(), DELIVERY_DAYS[o.delivery_key] || 3),
+  };
+}
+
 router.get('/hardware/order/:pid', async (req, res) => {
   let r;
   try { r = await shop.orderState(req.params.pid); } catch (e) {
@@ -86,7 +115,10 @@ router.get('/hardware/order/:pid', async (req, res) => {
     r = { order: null, state: 'error' };
   }
   if (r.state === 'paid') shop.signIn(res, r.order.email);
-  res.render('hardware-order', { title: 'Your order | Vesopa EPOS', extraFiles: [], bytes, order: r.order, state: r.state, pid: req.params.pid, gbp: shop.gbp });
+  res.render('hardware-order', {
+    title: 'Your order | Vesopa EPOS', extraFiles: [], bytes, order: r.order, state: r.state, pid: req.params.pid, gbp: shop.gbp,
+    gcr: r.state === 'paid' ? reviewOptIn(r.order) : null,
+  });
 });
 
 /** The paid invoice from Vesopa Software Ltd: printable, and saved as PDF from the browser. */

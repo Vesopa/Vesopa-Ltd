@@ -18,6 +18,17 @@
   else { eyebrow = 'Not found'; title = 'Link not recognised'; text = 'We could not find that order. If you were charged, reply to any of our emails and we will sort it out.'; }
 %>
 <% if (state === 'waiting') { %><meta http-equiv="refresh" content="4"><% } %>
+<% if (typeof gcr !== 'undefined' && gcr) { %>
+<%# Google Customer Reviews opt-in: Google asks the customer for a survey after delivery (src/routes/shop.js reviewOptIn). %>
+<script src="https://apis.google.com/js/platform.js?onload=renderOptIn" async defer></script>
+<script>
+  window.renderOptIn = function () {
+    window.gapi.load('surveyoptin', function () {
+      window.gapi.surveyoptin.render(<%- JSON.stringify(gcr).replace(/</g, '\\u003c') %>);
+    });
+  };
+</script>
+<% } %>
 <section class="co">
   <div class="v2-wrap" style="max-width:820px">
     <div style="text-align:center">
