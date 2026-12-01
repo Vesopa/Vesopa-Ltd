@@ -43,6 +43,39 @@
       </div>
     </div>
 
+    <% if (apps && apps.length) { %>
+    <section class="pp-sec" aria-labelledby="apps-h">
+      <h2 id="apps-h">Runs Vesopa</h2>
+      <p class="pp-apps-lede">The <%= p.name %> comes set up with these Vesopa apps, signed in to your venue.</p>
+      <div class="pp-apps">
+        <% apps.forEach(function (a) { %>
+        <article class="pp-app">
+          <% if (a.shot) { %><img class="pp-app-shot" src="<%= a.shot %>" loading="lazy" decoding="async" alt="<%= a.name %> running"><% } %>
+          <div class="pp-app-tx">
+            <h3><%= a.name %></h3>
+            <p class="pp-app-use"><%= a.use %></p>
+            <p class="pp-app-what"><%= a.what %></p>
+            <% if (a.store === 'microsoft') { %>
+            <a class="pp-app-store" href="<%= a.link %>" target="_blank" rel="noopener"><img src="/assets/icons/microsoft_store.png" alt="Get <%= a.name %> from the Microsoft Store" height="40"></a>
+            <% } else { %>
+            <a class="vc-btn sm ghost" href="<%= a.link %>" target="_blank" rel="noopener">Open <%= a.name.replace('Vesopa ', '') %></a>
+            <% } %>
+          </div>
+        </article>
+        <% }); %>
+      </div>
+      <h3 class="pp-apps-all-h">Every Vesopa app</h3>
+      <div class="pp-apps-all">
+        <% allApps.forEach(function (a) { var on = apps.some(function (x) { return x.key === a.key; }); %>
+        <a class="pp-app-chip<%= on ? ' on' : '' %>" href="<%= a.link %>" target="_blank" rel="noopener">
+          <b><%= a.name %></b><span><%= a.platform %><%= on ? ' · on this product' : '' %></span><small><%= a.what %></small>
+        </a>
+        <% }); %>
+      </div>
+      <p class="v2-note" style="margin-top:12px">All the apps share one sign-in and one Back Office. <a href="/download">See them all on the download page</a>.</p>
+    </section>
+    <% } %>
+
     <% if (goes.length) { %>
     <section class="pp-sec" aria-labelledby="fbt-h">
       <h2 id="fbt-h">Frequently bought together</h2>
@@ -78,6 +111,7 @@
 
     <div class="pp-sec" style="display:flex;flex-wrap:wrap;gap:12px">
       <a class="vc-btn ghost" href="/hardware">All hardware</a>
+      <a class="vc-btn ghost" href="/assets/v2/spec/<%= p.slug %>.pdf" download>Spec sheet (PDF)</a>
       <a class="vc-btn ghost" href="/assets/v2/Vesopa-EPOS-Hardware-Brochure.pdf" download>Brochure (PDF)</a>
     </div>
   </div>

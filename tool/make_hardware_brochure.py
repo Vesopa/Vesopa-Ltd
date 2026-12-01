@@ -1,108 +1,241 @@
-"""The hardware brochure (vesopa_web/public/assets/v2/Vesopa-EPOS-Hardware-Brochure.pdf),
-built from vesopa_web/src/hardware-products.json so it always matches the website.
+"""Vesopa spec sheets (one PDF per product) and the hardware brochure, built from
+vesopa_web/src/hardware-products.json and vesopa_web/src/vesopa-apps.js so they
+always match the website.
 
     python -I tool/make_hardware_brochure.py
 
-A4: a cover, one page per product (main photo, price, highlights, specification),
-and a back page with delivery, warranty and contact. No supplier name or cost.
+Writes, under vesopa_web/public/assets/v2:
+  spec/<slug>.pdf                       2 A4 pages: the product, then its specification and apps
+  Vesopa-EPOS-Hardware-Brochure.pdf     cover, every product's two pages, a back page
+
+Vesopa's palette (#0B0E0A ink, #A5C715 lime, #5E7A0E olive, #F2EFE6 cream), the
+Archivo font, Vesopa screens on the devices, Vesopa's own venue icons. No
+supplier name, logo or cost anywhere (owner, 2026-12-01). Run
+tool/make_hardware_photos.py first: it makes the photos and icons used here.
+Needs Playwright's Chromium (pip install playwright; playwright install chromium)
+and Node (to read the apps list).
 """
 import html
 import json
 import os
+import pathlib
+import subprocess
+import sys
 
 import pymupdf
+import segno
+from playwright.sync_api import sync_playwright
 
-ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-WEB = os.path.join(ROOT, 'vesopa_web')
-DATA = json.load(open(os.path.join(WEB, 'src', 'hardware-products.json'), encoding='utf-8'))
-PUB = os.path.join(WEB, 'public')
-OUT = os.path.join(PUB, 'assets', 'v2', 'Vesopa-EPOS-Hardware-Brochure.pdf')
+ROOT = pathlib.Path(__file__).resolve().parents[1]
+WEB = ROOT / 'vesopa_web'
+PUB = WEB / 'public'
+V2 = PUB / 'assets' / 'v2'
+SPEC = V2 / 'spec'
+SPEC.mkdir(exist_ok=True)
+DATA = json.loads((WEB / 'src' / 'hardware-products.json').read_text(encoding='utf-8'))
+SITE = 'https://vesopaepos.com'
+FONT = (ROOT / 'tool' / 'fonts' / 'Archivo.ttf').as_uri()
 
-INK, LIME, CREAM = '#0B0E0A', '#A5C715', '#F2EFE6'
-W, H = pymupdf.paper_size('a4')
-M = 42
-CSS = f"""
-* {{ font-family: sans-serif; }}
-body {{ color: {INK}; }}
-h1 {{ font-size: 30px; margin: 0 0 4px 0; }}
-h2 {{ font-size: 13px; color: #5E7A0E; text-transform: uppercase; letter-spacing: 1px; margin: 0 0 6px 0; }}
-p {{ font-size: 11.5px; line-height: 1.45; margin: 0 0 8px 0; }}
-.price {{ font-size: 24px; font-weight: bold; }}
-.vat {{ font-size: 11px; color: #555; }}
-.stock {{ font-size: 10.5px; color: #3f5a00; font-weight: bold; }}
-ul {{ margin: 0; padding-left: 14px; }}
-li {{ font-size: 11px; line-height: 1.45; margin-bottom: 3px; }}
-table {{ border-collapse: collapse; width: 100%; }}
-td {{ font-size: 9.5px; line-height: 1.35; padding: 3.5px 6px; border-bottom: 0.5px solid #d8d4c8; vertical-align: top; }}
-td.k {{ font-weight: bold; width: 30%; }}
-"""
+
+def node():
+    for c in ('node', os.path.expandvars(r'%LOCALAPPDATA%\Programs\node\node-v26.14.0-win-x64\node.exe')):
+        try:
+            subprocess.run([c, '-v'], capture_output=True, check=True)
+            return c
+        except Exception:
+            continue
+    sys.exit('Node is needed to read vesopa_web/src/vesopa-apps.js')
+
+
+APPS = json.loads(subprocess.run(
+    [node(), '-e', "const a=require('./vesopa_web/src/vesopa-apps.js');console.log(JSON.stringify({all:a.all(),per:Object.fromEntries(Object.keys(a.FOR_PRODUCT).map(k=>[k,a.forProduct(k)]))}))"],
+    cwd=ROOT, capture_output=True, text=True, check=True).stdout)
+
 e = html.escape
-gbp = lambda n: '£{:,.2f}'.format(n)
+gbp = lambda n: '£{:,.2f}'.format(n).replace('.00', '')
+gbp2 = lambda n: '£{:,.2f}'.format(n)
+uri = lambda p: pathlib.Path(p).as_uri()
+CAT = {'till': 'Till', 'kitchen': 'Kitchen screen', 'printer': 'Printer', 'scanner': 'Scanner', 'kiosk': 'Self-service kiosk'}
+VENUES = [('pub', 'Pubs and bars'), ('restaurant', 'Restaurants'), ('cafe', 'Cafés'), ('takeaway', 'Takeaways'), ('club', 'Clubs'), ('events', 'Events')]
 
-doc = pymupdf.open()
 
-# Cover.
-pg = doc.new_page(width=W, height=H)
-pg.draw_rect(pg.rect, color=None, fill=pymupdf.utils.getColor('black'))
-pg.draw_rect(pymupdf.Rect(0, 0, W, H), color=None, fill=tuple(int(INK[i:i + 2], 16) / 255 for i in (1, 3, 5)))
-pg.insert_image(pymupdf.Rect(M, 70, M + 190, 120), filename=os.path.join(PUB, 'assets', 'v2', 'logo-on-dark.png'), keep_proportion=True)
-pg.insert_htmlbox(pymupdf.Rect(M, 150, W - M, 330), f"""
-<h1 style="color:{CREAM};font-size:40px">The kit behind the counter,<br><span style="color:{LIME}">ready to trade.</span></h1>
-<p style="color:{CREAM};font-size:13px">Tills, kitchen screens, printers, scanners and a self-service kiosk.
-Every device arrives with Vesopa installed, set up with you and supported by us.
-All in stock in the UK, free UK delivery, 12-month warranty.</p>""", css=CSS)
-heroes = [p for p in DATA['products'] if p['cat'] in ('till', 'kitchen', 'kiosk')][:4]
-cw = (W - 2 * M - 30) / 2
-for i, p in enumerate(heroes):
-    x = M + (i % 2) * (cw + 30)
-    y = 360 + (i // 2) * 215
-    pg.draw_rect(pymupdf.Rect(x, y, x + cw, y + 195), color=None, fill=(1, 1, 1), radius=0.06)
-    pg.insert_image(pymupdf.Rect(x + 12, y + 10, x + cw - 12, y + 160), filename=os.path.join(PUB, 'assets', 'v2', p['hero'] + '.jpg'), keep_proportion=True)
-    pg.insert_htmlbox(pymupdf.Rect(x + 12, y + 163, x + cw - 12, y + 192), f"<p style='font-size:10.5px;font-weight:bold;text-align:center'>{e(p['name'])}</p>", css=CSS)
-pg.insert_htmlbox(pymupdf.Rect(M, H - 60, W - M, H - 30), f"<p style='color:{CREAM};font-size:10px'>vesopaepos.com/hardware · Vesopa Software Ltd</p>", css=CSS)
+def qr_svg(url):
+    q = segno.make(url, error='m')
+    import io
+    b = io.BytesIO()
+    q.save(b, kind='svg', scale=4, border=0, dark='#0B0E0A', light=None, xmldecl=False, svgns=True)
+    return b.getvalue().decode()
 
-# One page per product.
-for p in DATA['products']:
-    pg = doc.new_page(width=W, height=H)
-    pg.draw_rect(pymupdf.Rect(0, 0, W, 12), color=None, fill=(0.647, 0.78, 0.082))
-    img_r = pymupdf.Rect(M, 40, M + 250, 290)
-    pg.insert_image(img_r, filename=os.path.join(PUB, 'assets', 'v2', p['hero'] + '.jpg'), keep_proportion=True)
+
+CSS = f"""
+@font-face {{ font-family: Archivo; src: url('{FONT}'); font-weight: 100 900; font-stretch: 62% 125%; }}
+@page {{ size: A4; margin: 0; }}
+* {{ box-sizing: border-box; }}
+html, body {{ margin: 0; padding: 0; font-family: Archivo, sans-serif; color: #0B0E0A; -webkit-print-color-adjust: exact; print-color-adjust: exact; }}
+.page {{ width: 210mm; height: 297mm; position: relative; overflow: hidden; page-break-after: always; background: #fff; }}
+.page:last-child {{ page-break-after: auto; }}
+.band {{ background: #0B0E0A; color: #F2EFE6; padding: 11mm 14mm 9mm; display: flex; justify-content: space-between; align-items: center; }}
+.band img.logo {{ height: 8.5mm; }}
+.band .tag {{ font-size: 9pt; letter-spacing: .14em; text-transform: uppercase; color: #A5C715; font-weight: 700; }}
+.wrap {{ padding: 9mm 14mm 0; }}
+.eyebrow {{ font-size: 9pt; letter-spacing: .14em; text-transform: uppercase; color: #5E7A0E; font-weight: 800; margin: 0 0 2mm; }}
+h1 {{ font-size: 27pt; line-height: 1.02; margin: 0 0 3mm; font-weight: 800; font-stretch: 92%; }}
+.lede {{ font-size: 11.5pt; line-height: 1.45; margin: 0 0 5mm; color: #2a2d26; }}
+.hero {{ background: #F2EFE6; border-radius: 6mm; height: 112mm; display: flex; align-items: center; justify-content: center; padding: 6mm; }}
+.hero img {{ max-width: 100%; max-height: 100%; object-fit: contain; mix-blend-mode: multiply; }}
+.row {{ display: flex; gap: 6mm; margin-top: 6mm; }}
+.price {{ background: #0B0E0A; color: #fff; border-radius: 5mm; padding: 5mm 6mm; min-width: 58mm; }}
+.price b {{ font-size: 24pt; display: block; line-height: 1; }}
+.price span {{ font-size: 9pt; color: #c9cfba; display: block; margin-top: 1.5mm; }}
+.price .stock {{ color: #A5C715; font-weight: 700; margin-top: 3mm; }}
+ul.hl {{ list-style: none; margin: 0; padding: 0; display: grid; gap: 2.4mm; flex: 1; }}
+ul.hl li {{ font-size: 10.5pt; line-height: 1.4; padding-left: 6mm; position: relative; }}
+ul.hl li:before {{ content: ''; position: absolute; left: 0; top: 1.6mm; width: 3mm; height: 3mm; border-radius: 1mm; background: #A5C715; }}
+.venues {{ position: absolute; left: 0; right: 0; bottom: 14mm; padding: 0 14mm; }}
+.venues h3, .sec h3 {{ font-size: 9pt; letter-spacing: .14em; text-transform: uppercase; color: #5E7A0E; margin: 0 0 3mm; font-weight: 800; }}
+.vrow {{ display: grid; grid-template-columns: repeat(6, 1fr); gap: 3mm; }}
+.v {{ text-align: center; font-size: 8pt; font-weight: 700; }}
+.v i {{ display: flex; align-items: center; justify-content: center; width: 15mm; height: 15mm; margin: 0 auto 1.5mm; border-radius: 50%; background: #0B0E0A; }}
+.v i img {{ width: 9mm; height: 9mm; }}
+.foot {{ position: absolute; left: 14mm; right: 14mm; bottom: 6mm; display: flex; justify-content: space-between; font-size: 7.5pt; color: #6b6f64; border-top: .3mm solid #e2ded2; padding-top: 2mm; }}
+.gal {{ display: grid; grid-template-columns: repeat(4, 1fr); gap: 3mm; margin-bottom: 6mm; }}
+.gal div {{ background: #F2EFE6; border-radius: 3mm; aspect-ratio: 1; display: flex; align-items: center; justify-content: center; overflow: hidden; }}
+.gal img {{ width: 100%; height: 100%; object-fit: contain; mix-blend-mode: multiply; }}
+.two {{ display: grid; grid-template-columns: 1.35fr 1fr; gap: 7mm; }}
+table {{ border-collapse: collapse; width: 100%; }}
+td {{ font-size: 8.4pt; line-height: 1.32; padding: 1.55mm 2mm; border-bottom: .25mm solid #e2ded2; vertical-align: top; }}
+td.k {{ font-weight: 700; width: 31%; color: #3d4a10; }}
+.app {{ border: .35mm solid #A5C715; border-radius: 3.5mm; padding: 3mm 3.5mm; margin-bottom: 2.6mm; }}
+.app b {{ font-size: 10pt; display: block; }}
+.app .use {{ font-size: 8.6pt; color: #3d4a10; font-weight: 700; margin-top: .6mm; }}
+.app .how {{ font-size: 7.8pt; color: #555a4f; margin-top: .8mm; }}
+.box {{ background: #F2EFE6; border-radius: 3.5mm; padding: 3.5mm; margin-top: 3mm; font-size: 8.6pt; line-height: 1.4; }}
+.box ul {{ margin: 1mm 0 0; padding-left: 4.5mm; }}
+.qr {{ display: flex; gap: 3mm; align-items: center; margin-top: 3mm; font-size: 8pt; }}
+.qr svg {{ width: 21mm; height: 21mm; }}
+.cover {{ background: #0B0E0A; color: #F2EFE6; }}
+.cover .in {{ padding: 20mm 16mm; }}
+.cover h1 {{ font-size: 38pt; color: #F2EFE6; margin-top: 16mm; }}
+.cover h1 span {{ color: #A5C715; }}
+.cover p {{ font-size: 12pt; line-height: 1.5; color: #d9dccd; max-width: 150mm; }}
+.cgrid {{ display: grid; grid-template-columns: repeat(4, 1fr); gap: 4mm; margin-top: 10mm; }}
+.cgrid div {{ background: #F2EFE6; border-radius: 4mm; height: 50mm; display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 3mm; }}
+.cgrid img {{ max-width: 100%; max-height: 40mm; object-fit: contain; mix-blend-mode: multiply; }}
+.cgrid span {{ color: #0B0E0A; font-size: 8pt; font-weight: 700; margin-top: 2mm; text-align: center; }}
+.applist {{ display: grid; grid-template-columns: 1fr 1fr; gap: 3mm; }}
+.applist .app {{ border-color: #3b4a12; color: #F2EFE6; }}
+.applist .app .use {{ color: #A5C715; }}
+.prices td {{ color: #F2EFE6; border-bottom-color: #2c3125; font-size: 9.5pt; }}
+"""
+
+
+def foot(left, right):
+    return f'<div class="foot"><span>{left}</span><span>{right}</span></div>'
+
+
+def band(tag):
+    return f'<div class="band"><img class="logo" src="{uri(V2 / "logo-on-dark.png")}"><span class="tag">{e(tag)}</span></div>'
+
+
+def product_pages(p):
+    hero = V2 / (p['hero'] + '.jpg')
     hl = ''.join(f'<li>{e(h)}</li>' for h in p['highlights'])
-    note = f"<p style='font-size:9.5px;color:#555'>{e(p['photoNote'])}</p>" if p.get('photoNote') else ''
-    pg.insert_htmlbox(pymupdf.Rect(M + 270, 40, W - M, 300), f"""
-<h2>{e({'till': 'Till', 'kitchen': 'Kitchen screen', 'printer': 'Printer', 'scanner': 'Scanner', 'kiosk': 'Kiosk'}[p['cat']])} · model {e(p['sku'])}</h2>
-<h1 style="font-size:22px">{e(p['name'])}</h1>
-<p><span class="price">{gbp(p['price'])}</span> <span class="vat">ex VAT · {gbp(p['price'] * 1.2)} inc VAT</span></p>
-<p class="stock">In stock in the UK · free UK delivery · runs {e(p['runs'])}</p>
-<p>{e(p['headline'])}</p>{note}""", css=CSS)
-    pg.insert_htmlbox(pymupdf.Rect(M, 305, W - M, 395), f"<h2>Why it works</h2><ul>{hl}</ul>", css=CSS)
-    rows = ''.join(f"<p style='font-size:9.5px;margin:0 0 3px 0'><b>{e(k)}:</b> {e(v)}</p>" for k, v in p['specs'])
+    venues = ''.join(f'<div class="v"><i><img src="{uri(V2 / "icons" / (k + ".png"))}"></i>{e(n)}</div>' for k, n in VENUES)
+    note = f'<p class="lede" style="font-size:9pt;color:#6b6f64;margin-top:-3mm">{e(p["photoNote"])}</p>' if p.get('photoNote') else ''
+    url = f'{SITE}/hardware/{p["slug"]}'
+    page1 = f"""<section class="page">{band(CAT[p['cat']] + ' · ' + p['sku'])}
+<div class="wrap">
+  <p class="eyebrow">Runs {e(p['runs'])}</p>
+  <h1>{e(p['name'])}</h1>
+  <p class="lede">{e(p['headline'])}</p>{note}
+  <div class="hero"><img src="{uri(hero)}"></div>
+  <div class="row">
+    <div class="price"><b>{gbp(p['price'])}</b><span>ex VAT · {gbp2(p['price'] * 1.2)} inc VAT</span>
+      <span class="stock">In stock in the UK<br>Free UK delivery</span></div>
+    <ul class="hl">{hl}</ul>
+  </div>
+</div>
+<div class="venues"><h3>Made for</h3><div class="vrow">{venues}</div></div>
+{foot('Vesopa Software Ltd · vesopaepos.com', e(url.replace('https://', '')))}
+</section>"""
+    shots = [V2 / 'hw' / f"{p['sku'].lower()}-{i}.webp" for i in range(2, p['photos'] + 1)][:4]
+    gal = ''.join(f'<div><img src="{uri(s)}"></div>' for s in shots)
+    rows = ''.join(f'<tr><td class="k">{e(k)}</td><td>{e(v)}</td></tr>' for k, v in p['specs'])
+    apps = ''.join(f'<div class="app"><b>{e(a["name"])}</b><div class="use">{e(a["use"])}</div>'
+                   f'<div class="how">{e(a["platform"])} · {e(a["link"].replace("https://", ""))}</div></div>'
+                   for a in APPS['per'].get(p['sku'], []))
     box = ''.join(f'<li>{e(b)}</li>' for b in p.get('inBox', []))
-    pg.insert_htmlbox(pymupdf.Rect(M, 400, W - M, H - 50), f"<h2>Specification</h2>{rows}"
-                      + (f"<h2 style='margin-top:10px'>What you get</h2><ul>{box}</ul>" if box else ''), css=CSS, scale_low=0.6)
-    pg.insert_htmlbox(pymupdf.Rect(M, H - 36, W - M, H - 18), f"<p style='font-size:9px;color:#777'>vesopaepos.com/hardware/{e(p['slug'])}</p>", css=CSS)
+    page2 = f"""<section class="page">{band('Specification')}
+<div class="wrap">
+  {('<div class="gal">' + gal + '</div>') if gal else ''}
+  <div class="two">
+    <div class="sec"><h3>Specification</h3><table>{rows}</table></div>
+    <div class="sec"><h3>Runs Vesopa</h3>{apps}
+      <div class="box"><b>What you get</b><ul>{box}</ul></div>
+      <div class="box"><b>Delivery, warranty, returns</b><br>Free UK delivery in 1 to 3 working days, set up with you by Vesopa.
+      12-month warranty, supported by Vesopa. Unused hardware can be returned within 14 days of delivery.</div>
+      <div class="qr">{qr_svg(url)}<span><b>Order online</b><br>{e(url.replace('https://', ''))}<br>info@vesopa.com · +44 7501 928043</span></div>
+    </div>
+  </div>
+</div>
+{foot('Vesopa Software Ltd · Baglan Innovation Centre, Port Talbot SA12 7AX', e(p['name']))}
+</section>"""
+    return page1 + page2
 
-# Back page.
-pg = doc.new_page(width=W, height=H)
-pg.draw_rect(pg.rect, color=None, fill=tuple(int(INK[i:i + 2], 16) / 255 for i in (1, 3, 5)))
-price_rows = ''.join(f"<p style='color:{CREAM};margin:0 0 5px 0'><b>{e(p['name'])}</b>: {gbp(p['price'])} ex VAT · {gbp(p['price'] * 1.2)} inc VAT</p>" for p in DATA['products'])
-pg.insert_htmlbox(pymupdf.Rect(M, 70, W - M, H - 60), f"""
-<h1 style="color:{LIME}">Prices</h1>
-{price_rows}
-<h1 style="color:{LIME};margin-top:26px">Delivery, warranty and returns</h1>
-<p style="color:{CREAM}">Everything is in stock in the UK and delivered free, usually within 1 to 3 working days, with Vesopa installed and set up with you.
-12-month warranty, supported by Vesopa. Unused hardware can be returned within 14 days of delivery (vesopaepos.com/refund).
-Card machines come from Dojo, Teya or Barclaycard on your own merchant account.</p>
-<h1 style="color:{LIME};margin-top:26px">Talk to us</h1>
-<p style="color:{CREAM};font-size:13px">vesopaepos.com/hardware<br>info@vesopa.com · +44 7501 928043<br>
-Vesopa Software Ltd, Baglan Innovation Centre, Central Avenue, Baglan, Port Talbot, SA12 7AX</p>
-<p style="color:{CREAM};font-size:13px;margin-top:14px">Try Vesopa EPOS free for 30 days: vesopaepos.com/trial</p>""", css=CSS)
 
-doc.set_metadata({'title': 'Vesopa EPOS Hardware', 'author': 'Vesopa Software Ltd', 'subject': 'Tills, kitchen screens, printers, scanners and kiosks'})
-for i, pg in enumerate(doc):
-    if i in (0, len(doc) - 1):
-        continue
-for p_i, p in enumerate(DATA['products'], start=1):
-    doc[p_i].insert_link({'kind': pymupdf.LINK_URI, 'from': pymupdf.Rect(M, H - 36, W - M, H - 18), 'uri': f"https://vesopaepos.com/hardware/{p['slug']}"})
-doc.save(OUT, garbage=4, deflate=True)
-print(OUT, len(doc), 'pages', os.path.getsize(OUT) // 1024, 'KB')
+def cover():
+    tiles = ''.join(f'<div><img src="{uri(V2 / (p["hero"] + ".jpg"))}"><span>{e(p["name"])}</span></div>' for p in DATA['products'])
+    return f"""<section class="page cover"><div class="in">
+<img src="{uri(V2 / 'logo-on-dark.png')}" style="height:13mm">
+<h1>The kit behind the counter,<br><span>ready to trade.</span></h1>
+<p>Tills, kitchen screens, printers, a scanner and a self-service kiosk. Every device arrives with Vesopa installed,
+set up with you and supported by us. All in stock in the UK, free UK delivery, 12-month warranty.</p>
+<div class="cgrid">{tiles}</div>
+</div>{foot('Vesopa Software Ltd', 'vesopaepos.com/hardware').replace('class="foot"', 'class="foot" style="color:#9aa08c;border-color:#2c3125"')}</section>"""
+
+
+def back():
+    prices = ''.join(f'<tr><td><b>{e(p["name"])}</b></td><td>{gbp(p["price"])} ex VAT</td><td>{gbp2(p["price"] * 1.2)} inc VAT</td></tr>' for p in DATA['products'])
+    apps = ''.join(f'<div class="app"><b>{e(a["name"])}</b><div class="use">{e(a["platform"])}</div><div class="how" style="color:#c9cfba">{e(a["what"])}</div></div>' for a in APPS['all'])
+    return f"""<section class="page cover"><div class="in">
+<img src="{uri(V2 / 'logo-on-dark.png')}" style="height:10mm">
+<h1 style="font-size:24pt;margin-top:10mm">Every Vesopa app, <span>one sign-in</span></h1>
+<div class="applist">{apps}</div>
+<h1 style="font-size:20pt;margin-top:8mm">Prices</h1>
+<table class="prices">{prices}</table>
+<h1 style="font-size:20pt;margin-top:8mm">Talk to us</h1>
+<p>info@vesopa.com · +44 7501 928043 · vesopaepos.com/hardware<br>
+Vesopa Software Ltd, Baglan Innovation Centre, Central Avenue, Baglan, Port Talbot, SA12 7AX<br>
+Try Vesopa EPOS free for 14 days: vesopaepos.com/trial</p>
+</div></section>"""
+
+
+def doc(body, title):
+    return f'<!doctype html><html><head><meta charset="utf-8"><title>{e(title)}</title><style>{CSS}</style></head><body>{body}</body></html>'
+
+
+def render(page, html_text, out, title, subject):
+    tmp = SPEC / '_tmp.html'
+    tmp.write_text(html_text, encoding='utf-8')
+    page.goto(tmp.as_uri(), wait_until='load')
+    page.evaluate('document.fonts.ready')
+    page.pdf(path=str(out), format='A4', print_background=True, prefer_css_page_size=True)
+    tmp.unlink()
+    d = pymupdf.open(out)
+    d.set_metadata({'title': title, 'author': 'Vesopa Software Ltd', 'subject': subject, 'creator': 'Vesopa', 'producer': 'Vesopa'})
+    # Chromium keeps the photos at full size: bring them to print resolution so the PDFs fit email and WhatsApp.
+    d.rewrite_images(dpi_threshold=220, dpi_target=200, quality=82, lossy=True, lossless=True, bitonal=False, color=True, gray=True)
+    d.save(str(out) + '.tmp', garbage=4, deflate=True, deflate_images=True)
+    d.close()
+    os.replace(str(out) + '.tmp', out)
+    print(out.relative_to(ROOT), os.path.getsize(out) // 1024, 'KB')
+
+
+with sync_playwright() as pw:
+    b = pw.chromium.launch()
+    page = b.new_page()
+    for p in DATA['products']:
+        render(page, doc(product_pages(p), p['name']), SPEC / f"{p['slug']}.pdf", f"{p['name']} · Vesopa", f"{p['name']} ({p['sku']}) spec sheet")
+    body = cover() + ''.join(product_pages(p) for p in DATA['products']) + back()
+    render(page, doc(body, 'Vesopa EPOS Hardware'), V2 / 'Vesopa-EPOS-Hardware-Brochure.pdf', 'Vesopa EPOS Hardware', 'Tills, kitchen screens, printers, scanners and kiosks')
+    b.close()

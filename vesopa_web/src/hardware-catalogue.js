@@ -23,11 +23,14 @@ const DATA = require('./hardware-products.json');
 
 const IMG = '/assets/v2/';
 const HW = '/assets/v2/hw/';
-const gallery = (sku, n) => Array.from({ length: Math.max(0, n - 1) }, (_, i) => `${HW}${sku.toLowerCase()}-${i + 2}.webp`);
+/* Bumped whenever tool/make_hardware_photos.py redraws the photos, so Google
+ * Merchant and browsers fetch the new pictures at the same addresses. */
+const PHOTO_V = '?v=20261201';
+const gallery = (sku, n) => Array.from({ length: Math.max(0, n - 1) }, (_, i) => `${HW}${sku.toLowerCase()}-${i + 2}.webp${PHOTO_V}`);
 
 const PRODUCTS = DATA.products.map((p) => ({
   ...p,
-  img: `${IMG}${p.hero}.jpg`,
+  img: `${IMG}${p.hero}.jpg${PHOTO_V}`,
   gallery: gallery(p.sku, p.photos),
 }));
 
@@ -54,7 +57,7 @@ const VAT_RATE = 0.2;
 const gbp = (n) => '£' + Number(n).toLocaleString('en-GB', { maximumFractionDigits: 2 });
 
 /** The small WebP made for cards (public/assets/v2/sm/); the full image stays for zoom. */
-const small = (src) => (src ? src.replace(/\/assets\/v2\/([^/]+)\.jpg$/, '/assets/v2/sm/$1.webp') : src);
+const small = (src) => (src ? src.replace(/\/assets\/v2\/([^/]+)\.jpg(\?[^/]*)?$/, '/assets/v2/sm/$1.webp$2') : src);
 
 const bySku = (sku) => PRODUCTS.find((p) => p.sku === sku) || null;
 const bySlug = (slug) => PRODUCTS.find((p) => p.slug === slug) || null;
@@ -166,6 +169,10 @@ function productLd(p, site) {
         returnPolicyCategory: 'https://schema.org/MerchantReturnFiniteReturnWindow',
         merchantReturnDays: 14,
         returnMethod: 'https://schema.org/ReturnByMail',
+        // /refund: unused hardware back within 14 days, the customer pays the postage back
+        // (Search Console, 2026-12-01: "Missing field returnFees").
+        returnFees: 'https://schema.org/ReturnFeesCustomerResponsibility',
+        refundType: 'https://schema.org/FullRefund',
         merchantReturnLink: `${site}/refund`,
       },
     },

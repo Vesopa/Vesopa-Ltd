@@ -67,7 +67,7 @@
     },
     {
       "sku": "KDS-2150", "slug": "vesopa-kitchen-screen-21", "cat": "kitchen", "name": "Vesopa Kitchen Screen 21.5\"", "runs": "Vesopa Kitchen", "price": 549, "stock": "in",
-      "hero": "kds-2150", "photos": 4, "short": "21.5\" Full HD, full-metal, Intel N97",
+      "hero": "kds-2150", "photos": 5, "short": "21.5\" Full HD, full-metal, Intel N97",
       "headline": "The pass without the paper: a full-metal 21.5\" Full HD screen built for heat, grease and splashes.",
       "highlights": [
         "Tickets arrive the moment the till sends them, with how long each has waited",
@@ -97,7 +97,7 @@
     },
     {
       "sku": "CP-80303", "slug": "vesopa-receipt-printer-80mm", "cat": "printer", "name": "Vesopa Receipt Printer 80mm", "runs": "Vesopa EPOS", "price": 129, "stock": "in",
-      "hero": "printer-cp-80303", "photos": 7, "short": "300 mm/s, USB + serial + LAN, auto cutter",
+      "hero": "printer-cp-80303", "photos": 11, "short": "300 mm/s, USB + serial + LAN, auto cutter",
       "headline": "Fast, sharp receipts with your logo, at 300 mm a second, with USB, serial and network in the box.",
       "highlights": [
         "300 mm a second with an auto cutter rated for 1.5 million cuts",
@@ -125,7 +125,7 @@
     },
     {
       "sku": "CP-80310", "slug": "vesopa-kitchen-printer-80mm", "cat": "printer", "name": "Vesopa Kitchen Printer 80mm", "runs": "Vesopa EPOS", "price": 149, "stock": "in",
-      "hero": "printer-cp-80310", "photos": 6, "short": "Wall-mountable, anti-jam cutter, LAN",
+      "hero": "printer-cp-80310", "photos": 9, "short": "Wall-mountable, anti-jam cutter, LAN",
       "headline": "A compact kitchen printer that goes on the wall, with an anti-jam cutter for orders that never stop.",
       "highlights": [
         "Wall-mountable, with paper out of the top or the front",
@@ -157,7 +157,7 @@
     },
     {
       "sku": "BS-A727", "slug": "vesopa-barcode-scanner", "cat": "scanner", "name": "Vesopa Barcode Scanner", "runs": "Vesopa EPOS", "price": 69, "stock": "in",
-      "hero": "scanner-bs-a727", "photos": 6, "short": "1D + 2D hands-free, reads phone screens",
+      "hero": "scanner-bs-a727", "photos": 8, "short": "1D + 2D hands-free, reads phone screens",
       "headline": "Scan products, gift cards, vouchers and phone screens straight onto the bill, hands free.",
       "highlights": [
         "Reads 1D barcodes and 2D codes: QR, Data Matrix, PDF417 and Aztec",
@@ -185,7 +185,7 @@
     },
     {
       "sku": "AIO-1521", "slug": "vesopa-self-service-kiosk", "cat": "kiosk", "name": "Vesopa Self-Service Kiosk", "runs": "Vesopa Express", "price": 1299, "stock": "in",
-      "hero": "kiosk-aio-1521", "photos": 1, "short": "15.6\" countertop, printer + 2D scanner",
+      "hero": "kiosk-aio-1521", "photos": 3, "short": "15.6\" countertop, printer + 2D scanner",
       "headline": "Order here, skip the queue: a countertop kiosk with the menu in pictures, a receipt printer and a scanner for vouchers.",
       "highlights": [
         "15.6\" touch screen on the counter, the menu in pictures",
