@@ -14,6 +14,10 @@ import '../main.dart';
 import '../payments/payment_provider.dart';
 import 'dojo_refund.dart';
 import 'failed_card_payments.dart';
+// Re-exports print_targets.dart, which is where PrintTarget lives.
+import '../printing/printer_transport.dart';
+import '../printing/receipt_builder.dart';
+import 'printers_page.dart' show printerSettingsProvider;
 import 'receipt_pdf.dart';
 import 'receipt_pdf_view.dart';
 import 'refund_page.dart' show showRefund;
@@ -365,10 +369,7 @@ class _ReceiptDialog extends ConsumerWidget {
                   children: [
                     IconButton(
                       tooltip: 'Print',
-                      onPressed: () => Printing.layoutPdf(
-                        onLayout: (_) => pdf(r),
-                        name: 'Receipt',
-                      ),
+                      onPressed: () => _printReprint(context, ref, r, pdf),
                       icon: const Icon(Icons.print),
                     ),
                     IconButton(
@@ -397,6 +398,52 @@ class _ReceiptDialog extends ConsumerWidget {
         ),
       ),
     );
+  }
+}
+
+/// Reprint on the till's receipt printer, the same way a sale prints.
+///
+/// This used to hand the PDF to Windows, which opened a Print Setup dialog
+/// behind the full-screen till: the clerk saw nothing, pressed Print again,
+/// and the till looked frozen with a stack of hidden dialogs. Now the bytes go
+/// straight to the printer set for "Receipt printer"; only a till with none set
+/// up falls back to the Windows dialog.
+Future<void> _printReprint(
+  BuildContext context,
+  WidgetRef ref,
+  ReceiptDetail r,
+  Future<Uint8List> Function(ReceiptDetail) pdf,
+) async {
+  final printer = ref
+      .read(printerSettingsProvider)
+      .value
+      ?.deviceFor(PrintTarget.customerReceipt);
+  if (printer == null) {
+    await Printing.layoutPdf(onLayout: (_) => pdf(r), name: 'Receipt');
+    return;
+  }
+  final branding = ref.read(brandingProvider);
+  final shopName = branding.venueName.isNotEmpty
+      ? branding.venueName
+      : ref.read(sessionProvider).venueName;
+  try {
+    final builder = await ReceiptBuilder.forPrinter(printer);
+    await PrinterTransport.of(printer).send(
+      builder.receiptFromDetail(
+        r,
+        shopName: shopName,
+        footer: branding.footerMessage,
+        logo: branding.showLogo ? branding.logoBytes : null,
+        heading: 'REPRINT',
+      ),
+    );
+    if (context.mounted) {
+      PosMessenger.success(context, 'Receipt printed on ${printer.name}.');
+    }
+  } catch (e) {
+    if (context.mounted) {
+      PosMessenger.error(context, 'Could not print on ${printer.name}.\n\n$e');
+    }
   }
 }
 
