@@ -1,0 +1,4 @@
+Version 1.16.62.0 - Gift cards swipe straight into payment
+
+Swiping a gift card while the Gift Card payment box is open now fills it in and shows the balance, ready to Take. Before, the swipe opened the card's balance instead and the box stayed empty.
+Reprints from Receipts go straight to the receipt printer.
