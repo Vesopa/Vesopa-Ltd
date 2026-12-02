@@ -1,0 +1,3 @@
+Version 1.16.61.0 - Reprints go straight to the receipt printer
+
+Printing a past receipt from Receipts now prints on the till's receipt printer, marked REPRINT, without opening a Windows print dialog that could hide behind the till.
