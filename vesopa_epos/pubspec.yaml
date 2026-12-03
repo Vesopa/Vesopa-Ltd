@@ -237,6 +237,12 @@ msix_config:
   # artefact name, which is safe there because a fresh runner has no old files.
   output_path: build/store
   output_name: vesopa-epos-store
+  # Always a Store package, with or without --store on the command line.
+  # A plain `dart run msix:create` (2026-12-03) built a sideload package signed
+  # with msix's own test certificate, Publisher "CN=Msix Testing, O=Msix Testing
+  # Corporation...", and Partner Center refused the upload because the
+  # publisher was not the Store's CN=3AD172E6-... above.
+  store: true
   # Passed straight through to the `flutter build windows` that msix runs for
   # itself. `flutter build` already defaults to release, so this pins intent
   # rather than changing behaviour — a Store package built in debug would be
