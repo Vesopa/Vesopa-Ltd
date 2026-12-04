@@ -1,0 +1,3 @@
+Version 1.16.63.0 - Receipt logo prints properly
+
+The venue's logo on customer receipts and reprints now prints as a picture on every receipt printer. On some printers it came out as a long strip of symbols instead.

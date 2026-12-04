@@ -44,6 +44,9 @@ param(
   [switch] $Publish,
   # Put an unsigned installer on Downloads anyway. Only ever with the owner's say-so.
   [switch] $AllowUnsigned,
+  # Skip signing even when .env.claude has the signing login (it fails while the
+  # Entra app is Microsoft-account-only, AADSTS9002346). Use with -AllowUnsigned.
+  [switch] $NoSign,
   [string] $Notes,
   # Reuse the Flutter build already in build\windows (saves the long build
   # while trying installer changes).
@@ -88,7 +91,7 @@ foreach ($file in '.env.claude-tools', '.env.claude') {
   }
 }
 
-$canSign = $env:TRUSTED_SIGNING_ENDPOINT -and $env:TRUSTED_SIGNING_ACCOUNT -and $env:TRUSTED_SIGNING_PROFILE -and
+$canSign = -not $NoSign -and $env:TRUSTED_SIGNING_ENDPOINT -and $env:TRUSTED_SIGNING_ACCOUNT -and $env:TRUSTED_SIGNING_PROFILE -and
   $env:AZURE_TENANT_ID -and $env:AZURE_CLIENT_ID -and $env:AZURE_CLIENT_SECRET
 if ($canSign) {
   # signtool with Microsoft's signing client, straight from nuget.org. The
@@ -252,6 +255,7 @@ if ($Publish) {
   foreach ($b in $built) {
     $pyArgs = @('tool/publish_installers.py', $b.App, $b.Version, $b.File)
     if ($b.Signed) { $pyArgs += '--signed' }
+    elseif ($AllowUnsigned) { $pyArgs += '--allow-unsigned' }
     if ($Notes) { $pyArgs += @('--notes', $Notes) }
     Push-Location $root
     try { Invoke-Native { & python @pyArgs } "publishing $($b.App) $($b.Version)" } finally { Pop-Location }
