@@ -235,9 +235,15 @@ class VesopaReaders {
     Future<void>? cancel,
     Duration limit = const Duration(seconds: 70),
   }) async {
+    // No time left (the card sheet passes what remains of its own window): start nothing, so the
+    // reader is not left holding a job nobody waits for.
+    if (limit <= Duration.zero) return const ReaderResult('timeout', message: 'No card was tapped.');
     final id = const Uuid().v4();
     var cancelled = false;
     unawaited(cancel?.then((_) => cancelled = true));
+    // A cancel that has already happened lands here, before anything is started.
+    await Future<void>.delayed(Duration.zero);
+    if (cancelled) return const ReaderResult('cancelled', message: 'Cancelled');
     final until = DateTime.now().add(limit);
 
     // 1. Straight to it on the venue's Wi-Fi.
@@ -261,6 +267,8 @@ class VesopaReaders {
         if (s['state'] == 'done') return ReaderResult.fromJson(s['result'], via: 'wifi');
         if (s['prompt'] is String) onPrompt?.call(s['prompt'] as String, 'wifi');
       }
+      // Out of time: let the reader go, as the server path does.
+      await _secure(r, 'cancel', {'id': id});
       return const ReaderResult('timeout', message: 'No card was tapped.', via: 'wifi');
     }
     if (started != null && started['_status'] == 401) {

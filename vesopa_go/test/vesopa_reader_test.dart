@@ -1,6 +1,11 @@
 // Vesopa Reader (lib/reader/vesopa_reader.dart): what a test payment shows,
 // and a paired reader kept and read back.
+import 'dart:async';
+
 import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
+import 'package:vesopa_go/data/api.dart';
 import 'package:vesopa_go/reader/vesopa_reader.dart';
 
 void main() {
@@ -39,5 +44,24 @@ void main() {
     final a = VesopaReaders.newKey(), b = VesopaReaders.newKey();
     expect(a, hasLength(32));
     expect(a, isNot(b));
+  });
+
+  // The card sheet loops run() with what is left of its own window, and stops it with `cancel`.
+  test('no time left, or already cancelled: run() starts nothing on the reader or the server', () async {
+    var calls = 0;
+    final api = TapApi(client: MockClient((req) async {
+      calls++;
+      return http.Response('{}', 500);
+    }));
+    const r = PairedReader(id: 'VR-A1B2C3', name: 'Bar', key: 'k'); // no address: never on the Wi-Fi
+
+    final spent = await VesopaReaders.run(api, r, kind: 'read', limit: Duration.zero);
+    expect(spent.status, 'timeout');
+    expect((await VesopaReaders.run(api, r, kind: 'read', limit: const Duration(milliseconds: -5))).status, 'timeout');
+
+    final stop = Completer<void>()..complete();
+    final stopped = await VesopaReaders.run(api, r, kind: 'read', cancel: stop.future);
+    expect(stopped.status, 'cancelled');
+    expect(calls, 0);
   });
 }
