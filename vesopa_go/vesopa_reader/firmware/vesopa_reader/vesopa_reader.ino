@@ -40,7 +40,7 @@
 #include "lan_crypto.h"
 #include "ble_crypto.h"
 
-#define FW_VERSION "0.5.0"
+#define FW_VERSION "0.5.1"
 
 static const int PIN_SDA = 22;  // as wired on the bench (the reverse of the usual pins)
 static const int PIN_SCL = 21;
@@ -705,6 +705,7 @@ static void handleConfig(const String &msg, bool usb = false) {
   JsonDocument d;
   if (deserializeJson(d, msg)) {
     if (usb) rlog("not understood: send one line of JSON, e.g. {\"op\":\"info\"}");
+    else rlog("Bluetooth set-up message not understood (%u bytes): refused", (unsigned)msg.length());
     return;
   }
   String op = d["op"] | "";
