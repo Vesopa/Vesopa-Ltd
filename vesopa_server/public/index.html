@@ -4319,6 +4319,28 @@
             </form>
           </div>
 
+          <!-- Vesopa Readers (public/readers.js, src/vesopa_reader.js): ESP32 + PN532
+               NFC readers, their live log, test reads and TEST payments. -->
+          <div class="card rd-card" id="readers-card">
+            <div class="page-head" style="margin:0">
+              <h3 style="margin:0">Vesopa Readers</h3>
+              <button class="btn btn-small" id="readers-refresh">Refresh</button>
+            </div>
+            <p class="muted small">NFC readers joined to this venue. Payments on them are tests: the reader shows the card type and last four digits, and no money is taken.</p>
+            <div id="readers-list"></div>
+            <div id="readers-actions" hidden style="margin:10px 0">
+              <button class="btn" id="readers-read">Read a card</button>
+              <button class="btn" id="readers-pay">Test payment</button>
+              <span class="muted small" id="readers-result" style="margin-left:8px"></span>
+            </div>
+            <h4 id="readers-log-title" style="margin:12px 0 6px"></h4>
+            <pre id="readers-log" style="max-height:320px;overflow:auto;background:#111;color:#c8f5a0;padding:10px;border-radius:8px;font-size:12px;white-space:pre-wrap"></pre>
+            <div style="margin-top:10px">
+              <button class="btn" id="readers-code">Add a reader: get a pairing code</button>
+              <p class="muted small" id="readers-code-out" style="margin-top:6px"></p>
+            </div>
+          </div>
+
           <div class="card rd-card">
             <h3 style="margin-top:0">Virtual printers</h3>
             <p class="muted small">Printers your phones can print to from anywhere, with or without a paper printer.</p>
@@ -5280,6 +5302,7 @@
          rendered, which is always after everything has parsed. -->
     <script src="/charts.js"></script>
     <script src="/screens.js"></script>
+    <script src="/readers.js"></script>
     <!-- Before app.js, like screens.js: it defines functions app.js's render
          map refers to, and uses app.js's helpers only from inside them. -->
     <script src="/permissions.js"></script>

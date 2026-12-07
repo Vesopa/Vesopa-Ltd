@@ -47,6 +47,22 @@ keeps the `.bin` files as a download (flash `vesopa_reader.ino.merged.bin` at
 - `certs.h`: the Let's Encrypt roots the reader checks the Vesopa server
   against.
 
+## Live log and set-up over USB
+
+Plug the reader into a computer and open the serial monitor at **115200**
+baud (Arduino IDE: Tools > Serial Monitor; or
+`arduino-cli monitor -p /dev/cu.usbserial-XXXX -c baudrate=115200`). Every
+line starts `[reader]`. Type one line of JSON and press Enter:
+
+- `{"op":"wifi","ssid":"Venue Wi-Fi","pass":"..."}` joins a Wi-Fi network
+  (the password is never logged)
+- `{"op":"claim","code":"123456"}` joins a venue: the code comes from the back
+  office, **Devices > Vesopa Readers > Add a reader** (15 minutes, once)
+- `{"op":"info"}` prints the reader's state
+
+Once joined, the same log shows live in the back office, **Devices > Vesopa
+Readers**, with **Read a card** and **Test payment** (no money taken).
+
 ## How it talks
 
 1. **Bluetooth set-up** (service `6e7a0001-0f6b-4b3e-9a4c-5645534f5041`,

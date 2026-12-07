@@ -19,7 +19,10 @@ What `staging` and `live` do, in order, stopping at the first thing wrong:
              server's own edits are kept. A merge that conflicts stops the run
              before anything changes (public/ files that conflict are left as
              the server has them).
-  2. modules every package the new code requires must already be installed.
+  2. modules every package the new code requires must be installed, or be a
+             dependency in vesopa_server/package.json: those are installed
+             (npm install name@range, as the app's user) after the backup.
+             Anything else stops the run.
   3. backup  in /home/vesopasoftware/backups/go-<stamp>/ on the server (0700):
              the app's src, public, schema and .env as a tar.gz, and a dump of
              the back-office and Vesopa Auth databases. Nothing is deleted from
@@ -483,13 +486,23 @@ def main():
             continue
         if conflicts:
             raise SystemExit("! stopped before changing anything: the files above conflict with edits made on the server.")
-        if missing:
-            raise SystemExit("! stopped before changing anything: install those packages first.")
+        declared = json.loads((SERVER_DIR / "package.json").read_text()).get("dependencies", {})
+        unknown = [p for p in missing if p not in declared]
+        if unknown:
+            raise SystemExit(f"! stopped before changing anything: {', '.join(unknown)} not in package.json; install by hand first.")
         auth = auth_app()
         if not auth:
             raise SystemExit("! no Vesopa Auth app on the box")
         note("== backup")
         folder = backup(app, auth)
+        if missing:
+            note("== packages")
+            specs = " ".join(shlex.quote(f"{p}@{declared[p]}") for p in missing)
+            sh(f"su - {USER} -c " + shlex.quote(f"cd {app} && npm install --no-audit --no-fund --save {specs}"))
+            still = modules_missing(app, upload)
+            if still:
+                raise SystemExit(f"! could not install {', '.join(still)}; nothing else changed")
+            note(f"  installed: {', '.join(missing)}")
         note("== deploy")
         deploy_files(app, upload)
         note("== Vesopa Auth")

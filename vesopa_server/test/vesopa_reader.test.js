@@ -14,11 +14,13 @@ const { vesopaReaderRoutes, cardOf } = require('../src/vesopa_reader');
 
 const SECRET = 'test-secret';
 const tillToken = (office) => jwt.sign({ scope: 'terminal', office, officeId: 1 }, SECRET);
+// A back-office user signed in to a venue: no scope.
+const userToken = (email) => jwt.sign({ email, role: 'manager' }, SECRET);
 
 async function withServer(run, limit) {
   let clock = 1_000_000;
   const app = express();
-  app.use(vesopaReaderRoutes({ secret: SECRET, now: () => clock, limit }));
+  app.use(vesopaReaderRoutes({ secret: SECRET, now: () => clock, limit, officeOf: async (u) => u.email }));
   const server = http.createServer(app);
   await new Promise((r) => server.listen(0, '127.0.0.1', r));
   const base = `http://127.0.0.1:${server.address().port}`;
@@ -135,4 +137,44 @@ test('a runaway client is slowed down, and only that client', async () => {
     assert.equal((await call(a, 'GET', '/api/go/readers')).status, 429);
     assert.equal((await call(b, 'GET', '/api/go/readers')).status, 200);
   }, { max: 3 });
+});
+
+test('the back office gives a code, the reader claims it over USB, then its live log and a test read', async () => {
+  await withServer(async (call, pass) => {
+    const bo = userToken('manager@vesopa.co.uk');
+    const code = (await call(bo, 'POST', '/api/backoffice/readers/code')).body.code;
+    assert.match(code, /^\d{6}$/);
+
+    // Wrong code, then the right one, then the same one again.
+    assert.equal((await call('', 'POST', '/api/reader/claim', { code: '000000', reader_id: 'VR-68B340' })).status, 403);
+    const claimed = await call('', 'POST', '/api/reader/claim', { code, reader_id: 'VR-68B340', name: 'Bench reader' });
+    assert.equal(claimed.status, 200);
+    assert.equal(jwt.verify(claimed.body.token, SECRET).office, 'manager@vesopa.co.uk');
+    assert.equal((await call('', 'POST', '/api/reader/claim', { code, reader_id: 'VR-OTHER1' })).status, 403);
+
+    const reader = claimed.body.token;
+    await call(reader, 'POST', '/api/reader/hello', { fw: '0.2.0' });
+    await call(reader, 'POST', '/api/reader/logs', { lines: ['[reader] on Wi-Fi Office', 'card 4111 1111 1111 1111', '[reader] PN532 found'] });
+    const list = await call(bo, 'GET', '/api/backoffice/readers');
+    assert.deepEqual(list.body.readers.map((r) => [r.reader_id, r.name, r.online, r.fw]), [['VR-68B340', 'Bench reader', true, '0.2.0']]);
+    const logs = await call(bo, 'GET', '/api/backoffice/readers/VR-68B340/logs?after=0');
+    assert.deepEqual(logs.body.logs.map((l) => l.line), ['[reader] on Wi-Fi Office', '[reader] PN532 found']);
+    assert.equal((await call(bo, 'GET', `/api/backoffice/readers/VR-68B340/logs?after=${logs.body.seq}`)).body.logs.length, 0);
+
+    // Another venue sees none of it; a till token is not a back-office login.
+    assert.equal((await call(userToken('other@x'), 'GET', '/api/backoffice/readers')).body.readers.length, 0);
+    assert.equal((await call(tillToken('manager@vesopa.co.uk'), 'GET', '/api/backoffice/readers')).status, 401);
+
+    // A test read from the back office reaches the reader.
+    const job = await call(bo, 'POST', '/api/backoffice/readers/VR-68B340/jobs', { id: 'bo-read-1', kind: 'read' });
+    assert.equal(job.status, 200);
+    assert.equal((await call(reader, 'GET', '/api/reader/jobs')).body.job.id, 'bo-read-1');
+    await call(reader, 'POST', '/api/reader/jobs/bo-read-1/result', { status: 'read', card: { scheme: 'tag', uid: 'C5D2748E' } });
+    assert.equal((await call(bo, 'GET', '/api/backoffice/readers/VR-68B340/jobs/bo-read-1')).body.job.result.card.uid, 'C5D2748E');
+
+    // Codes run out.
+    const late = (await call(bo, 'POST', '/api/backoffice/readers/code')).body.code;
+    pass(16 * 60 * 1000);
+    assert.equal((await call('', 'POST', '/api/reader/claim', { code: late, reader_id: 'VR-LATE01' })).status, 403);
+  });
 });
