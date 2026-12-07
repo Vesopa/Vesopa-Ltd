@@ -1,0 +1,37 @@
+// Vesopa Reader (lib/reader/vesopa_reader.dart): what a test payment shows,
+// and a paired reader kept and read back.
+import 'package:flutter_test/flutter_test.dart';
+import 'package:vesopa_go/reader/vesopa_reader.dart';
+
+void main() {
+  test('an approved test payment says the card, never more than the last four', () {
+    final r = ReaderResult.fromJson({
+      'status': 'approved',
+      'test': true,
+      'card': {'scheme': 'visa', 'last4': '0119', 'expiry': '12/29', 'wallet': true, 'label': 'VISA DEBIT'},
+    }, via: 'wifi');
+    expect(r.approved, isTrue);
+    expect(r.cardText, 'Visa •••• 0119, expires 12/29, on a phone or watch');
+    expect(r.via, 'wifi');
+  });
+
+  test('a read card or tag comes back by its id', () {
+    final r = ReaderResult.fromJson({'status': 'read', 'card': {'scheme': 'tag', 'uid': 'C5D2748E'}});
+    expect(r.approved, isFalse);
+    expect(r.uid, 'C5D2748E');
+  });
+
+  test('nothing sensible from the reader is an error, not a payment', () {
+    expect(ReaderResult.fromJson(null).status, 'error');
+    expect(ReaderResult.fromJson({'status': 'declined', 'message': 'The card declined the test'}).approved, isFalse);
+  });
+
+  test('a paired reader round-trips, and pairing keys are new each time', () {
+    const r = PairedReader(id: 'VR-A1B2C3', name: 'Till 1 reader', key: 'k', host: '192.168.1.40');
+    final back = PairedReader.fromJson(r.toJson());
+    expect([back.id, back.name, back.key, back.host, back.port], ['VR-A1B2C3', 'Till 1 reader', 'k', '192.168.1.40', 8787]);
+    final a = VesopaReaders.newKey(), b = VesopaReaders.newKey();
+    expect(a, hasLength(32));
+    expect(a, isNot(b));
+  });
+}

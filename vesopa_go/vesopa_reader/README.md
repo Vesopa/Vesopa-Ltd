@@ -1,0 +1,67 @@
+# Vesopa Reader (ESP32 + PN532)
+
+An NFC reader for Vesopa Go: test payments with a bank card, Apple Pay or
+Google Pay, and reading member cards and tags. Set up from Vesopa Go over
+Bluetooth, then works over Wi-Fi.
+
+**Payments are tests only.** The reader reads the card far enough to show
+its scheme, last four digits and expiry, and answers "Approved (test)". No
+money moves and nothing goes to a bank: an ESP32 + PN532 is not a certified
+payment terminal (EMV L1/L2, PCI PTS), so no payment company takes payments
+from it. The whole card number never leaves the reader (`emv.h` keeps it in
+memory for the read and wipes it); the server refuses anything that looks
+like one.
+
+## Hardware (as built and tested, 2026-12-07)
+
+ESP32 (ESP-32S, 30-pin, ESP32-D0WD-V3) and a PN532 V3 module over I2C.
+
+| PN532 | ESP32 |
+| --- | --- |
+| VCC | 3V3 |
+| GND | GND |
+| SDA | D22 (GPIO22) |
+| SCL | D21 (GPIO21) |
+
+SDA and SCL are the reverse of the usual ESP32 pins; `PIN_SDA` / `PIN_SCL`
+in the sketch match the wiring. PN532 DIP switch for I2C: 1 ON, 2 OFF
+(unplug and replug after changing it). The PN532 answers at 0x24.
+
+The ESP32's blue LED (GPIO2): slow blink, not on Wi-Fi; fast blink, waiting
+for a tap; on, card read. Hold **BOOT** for 5 seconds to forget the Wi-Fi
+and the pairing.
+
+## Firmware
+
+`firmware/vesopa_reader/`: Arduino sketch. Board `esp32:esp32:esp32` (core
+3.3.x), Tools > Partition Scheme > **Huge APP**, library **ArduinoJson** 7.
+The workflow "Vesopa Reader - firmware" compiles it on every pull request and
+keeps the `.bin` files as a download (flash `vesopa_reader.ino.merged.bin` at
+0x0 with esptool or the ESP Web Flasher).
+
+- `pn532.h`: a small PN532 I2C driver (replies up to 255 bytes; the usual
+  libraries stop at 64, too short for card records).
+- `emv.h`: reads the payment application (PPSE, SELECT, GPO, READ RECORD) for
+  scheme, last four, expiry and phone/watch. Tested on a computer:
+  `g++ -std=c++17 -Wall -Werror -I firmware/vesopa_reader test/emv_test.cpp -o /tmp/emv_test && /tmp/emv_test`
+- `certs.h`: the Let's Encrypt roots the reader checks the Vesopa server
+  against.
+
+## How it talks
+
+1. **Bluetooth set-up** (service `6e7a0001-0f6b-4b3e-9a4c-5645534f5041`,
+   advertised as "Vesopa Reader XXXX"): `INFO` (…0002, read/notify, JSON
+   state), `CONFIG` (…0003, write, JSON lines ending `\n`, in chunks:
+   `{"op":"scan"}`, `{"op":"wifi","ssid","pass"}`,
+   `{"op":"pair","token","lkey","name","server"}`, `{"op":"forget"}`),
+   `NETWORKS` (…0004, read, Wi-Fi networks seen). Once paired, every op but
+   `scan` needs `"auth"`: the pairing key, so only its own Go device can
+   change it.
+2. **Venue Wi-Fi** (first choice): announced by Bonjour as `_vesopago._tcp`
+   with TXT `id`, `name`, `mode=reader`; a small server on port 8787:
+   `GET /ping`, and with `Authorization: Bearer <pairing key>`:
+   `POST /job` `{id, kind: pay|read, amount_minor, currency}`,
+   `GET /job?id=`, `POST /job/cancel?id=`.
+3. **Vesopa server** (when the local way does not answer): the reader says
+   hello and waits for jobs at `/api/reader/*` with its own token
+   (`vesopa_server/src/vesopa_reader.js`).

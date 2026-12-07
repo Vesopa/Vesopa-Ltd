@@ -664,6 +664,29 @@ class TapApi {
         'terminal_id': ?terminalId,
       });
 
+  // ---- Vesopa Reader (ESP32 + PN532; vesopa_server/src/vesopa_reader.js) ----
+
+  /// A reader set up over Bluetooth: its own token for the Vesopa server.
+  Future<String> pairReader({required String readerId, required String name, required String deviceId}) async {
+    final j = await _send('POST', '/api/go/readers/pair', {'reader_id': readerId, 'name': name, 'device_id': deviceId});
+    final t = j['token'];
+    if (t is! String || t.isEmpty) throw const TapApiError(500, 'Vesopa did not pair the reader. Try again.');
+    return t;
+  }
+
+  /// The venue's readers the Vesopa server has heard from.
+  Future<List<Map<String, dynamic>>> readers() async =>
+      [for (final r in ((await _send('GET', '/api/go/readers'))['readers'] as List? ?? const [])) if (r is Map) Map<String, dynamic>.from(r)];
+
+  /// A job for a reader through the Vesopa server: `pay` (a TEST payment) or `read`.
+  Future<Map<String, dynamic>> readerJob(String readerId, {required String id, required String kind, int amountMinor = 0}) =>
+      _send('POST', '/api/go/readers/${Uri.encodeComponent(readerId)}/jobs',
+          {'id': id, 'kind': kind, if (kind == 'pay') 'amount_minor': amountMinor, 'currency': 'GBP'});
+  Future<Map<String, dynamic>> readerJobStatus(String readerId, String id) =>
+      _send('GET', '/api/go/readers/${Uri.encodeComponent(readerId)}/jobs/${Uri.encodeComponent(id)}');
+  Future<Map<String, dynamic>> cancelReaderJob(String readerId, String id) =>
+      _send('POST', '/api/go/readers/${Uri.encodeComponent(readerId)}/jobs/${Uri.encodeComponent(id)}/cancel');
+
   /// The venue's free Dojo card machines, and its default.
   Future<Map<String, dynamic>> terminals() => _send('GET', '/api/tap/terminals');
 
