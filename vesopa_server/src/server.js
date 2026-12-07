@@ -528,6 +528,8 @@ app.use(require('./go_modes').goModeRoutes({ pool, secret: JWT_SECRET, auth: req
 app.use(require('./go_terminal').goTerminalRoutes({ secret: JWT_SECRET }));
 // Vesopa Go as the remote for the venue's TVs (src/go_remote.js).
 app.use(require('./go_remote').goRemoteRoutes({ secret: JWT_SECRET, broadcast }));
+// Vesopa Reader (ESP32 + PN532) paired to a Go device: test payments only (src/vesopa_reader.js).
+app.use(require('./vesopa_reader').vesopaReaderRoutes({ secret: JWT_SECRET }));
 // Pictures and films for customer displays, uploaded here (src/display_adverts.js).
 app.use(require('./display_adverts').displayAdvertRoutes({ pool, secret: JWT_SECRET, auth: requireAuth(JWT_SECRET) }));
 // DeepSeek's suggested layout for a till screen, for the back office and Go (src/layout_ai.js).
