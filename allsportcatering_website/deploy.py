@@ -67,6 +67,19 @@ def resolves(host):
         return []
 
 
+def dns_report(user):
+    """The zone's records for @, www and *, and whether the box's DNS server
+    loads the zone and answers for it. Public DNS data only."""
+    print("== DNS records (@, www, *)")
+    out = sh(H + f"v-list-dns-records {user} {DOMAIN} plain | awk '$2==\"@\"||$2==\"www\"||$2==\"*\" {{print \"  #\"$1\" \"$2\" \"$3\" \"$5}}'", check=False)
+    print(out or "  none")
+    chk = sh(f"command -v named-checkzone >/dev/null && named-checkzone {DOMAIN} /home/{user}/conf/dns/{DOMAIN}.db 2>&1 | tail -2 || echo 'named-checkzone not installed'", check=False)
+    print("  zone check: " + " | ".join(chk.splitlines()))
+    for q in (DOMAIN + " A", "www." + DOMAIN + " A", DOMAIN + " MX"):
+        ans = sh(f"command -v dig >/dev/null && dig +short @127.0.0.1 {q} | tr '\\n' ' ' || echo 'dig not installed'", check=False)
+        print(f"  box answers {q}: {ans.strip() or 'nothing'}")
+
+
 def main(mode):
     for rel, p in FILES.items():
         if not p.exists():
@@ -92,6 +105,8 @@ def main(mode):
     for h in HOSTS:
         print(f"  {h} resolves to: {', '.join(resolves(h)) or 'nothing'} (the box is {IP})")
         print(f"  https://{h}/: {status(f'https://{h}/')}")
+    if dns:
+        dns_report(dns[0])
     if mode != "live":
         return
     if not account:
@@ -115,10 +130,12 @@ def main(mode):
         dns = [user]
         print("  DNS zone: added")
     if dns:
-        recs = sh(H + f"v-list-dns-records {user} {DOMAIN} plain | awk '$3==\"A\" {{print $2}}'", check=False).split()
+        # Any record on the name (A, CNAME, ...) counts: an A beside a CNAME
+        # would make the zone invalid.
+        recs = sh(H + f"v-list-dns-records {user} {DOMAIN} plain | awk '{{print $2}}'", check=False).split()
         for name in ("@", "www"):
             if name in recs:
-                print(f"  DNS: {name} A there")
+                print(f"  DNS: {name} there")
             else:
                 sh(H + f"v-add-dns-record {user} {DOMAIN} {name} A {IP}")
                 print(f"  DNS: {name} A {IP} added")
