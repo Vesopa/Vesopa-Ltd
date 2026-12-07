@@ -40,7 +40,7 @@
 #include "lan_crypto.h"
 #include "ble_crypto.h"
 
-#define FW_VERSION "0.6.0"
+#define FW_VERSION "0.6.1"
 
 static const int PIN_SDA = 22;  // as wired on the bench (the reverse of the usual pins)
 static const int PIN_SCL = 21;
@@ -71,7 +71,17 @@ static String pendingClaim;  // a pairing code from the back office, sent once t
 static volatile bool bleOn = false;
 static volatile bool bleOffAsked = false;
 static volatile bool bleClient = false;    // a phone is connected over Bluetooth
-static volatile uint32_t bleHoldUntil = 0;  // after a Bluetooth "pair", keep Bluetooth up for Go to read INFO
+static volatile uint32_t bleHoldUntil = 0;  // keep Bluetooth up until then while a phone is connected
+// A phone has used Bluetooth, or Bluetooth was started again, in this boot. Then the ESP32 cannot
+// check the server's certificate any more after Bluetooth goes off (heap left too broken up for
+// mbedTLS: "-1" on every TLS call until a restart, seen on the bench 2026-12-08), so the reader
+// restarts instead (0.6.1); its settings are saved, and a waiting pairing code is kept.
+static volatile bool bleUsed = false;
+// Keeps Bluetooth up for at least ms more while a phone is connected.
+static void bleHold(uint32_t ms) {
+  const uint32_t until = millis() + ms;
+  if ((int32_t)(until - bleHoldUntil) > 0) bleHoldUntil = until;
+}
 
 // ---- The job in hand ----------------------------------------------------------
 
@@ -514,6 +524,7 @@ static void cloudTask(void *) {
       if (!bleOffForServer()) { delay(500); continue; }
       const String code = pendingClaim;
       pendingClaim = "";
+      prefs.remove("claim");
       JsonDocument d;
       d["code"] = code;
       d["reader_id"] = readerId;
@@ -744,6 +755,7 @@ static void handleConfig(const String &msg, bool usb = false) {
     const String s = d["server"] | "";
     if (s.startsWith("https://")) server = s, prefs.putString("server", server);
     pendingClaim = code;
+    prefs.putString("claim", code);  // kept over a restart (0.6.1)
     rlog(WiFi.status() == WL_CONNECTED ? "pairing with the code now" : "pairing code kept: it is sent once the reader is on the Wi-Fi");
     return;
   }
@@ -760,6 +772,7 @@ static void handleConfig(const String &msg, bool usb = false) {
     wifiPass = d["pass"] | "";
     rlog("joining Wi-Fi %s", ssid.c_str());
     save();
+    bleHold(30000);  // Go reads INFO until the reader is on the new Wi-Fi (0.6.1)
     WiFi.disconnect();
     connectWifi();
   } else if (op == "pair") {
@@ -771,7 +784,7 @@ static void handleConfig(const String &msg, bool usb = false) {
     if (s.startsWith("https://")) server = s;
     save();
     lan::setPairingKey(localKey);
-    bleHoldUntil = millis() + 15000;
+    bleHold(15000);
     if (mdnsUp) { MDNS.end(); mdnsUp = false; }
   } else if (op == "forget") {
     prefs.clear();
@@ -798,6 +811,8 @@ class ServerCallbacks : public BLEServerCallbacks {
   void onConnect(BLEServer *) override {
     bleBuffer = "";
     bleClient = true;
+    bleUsed = true;
+    bleHold(60000);  // a set-up takes a minute at most: don't switch off under it (0.6.1)
     newKeysAsked = true;  // a fresh X25519 key pair for this connection, made in bleTick()
   }
   void onDisconnect(BLEServer *) override {
@@ -831,6 +846,12 @@ static void bleTick() {
   // lets go, or 15 s, before switching Bluetooth off.
   if (bleOffAsked && bleOn && (!bleClient || (int32_t)(millis() - bleHoldUntil) > 0)) {
     blesec::endConnection();
+    if (bleUsed) {
+      rlog("Bluetooth set-up done: restarting so the reader can reach the Vesopa server securely");
+      Serial.flush();
+      delay(200);
+      ESP.restart();
+    }
     BLEDevice::deinit(false);
     bleOn = false;
     bleOffAsked = false;
@@ -891,6 +912,7 @@ void setup() {
   lan::setPairingKey(localKey);
   readerName = prefs.getString("name", "Vesopa Reader");
   server = prefs.getString("server", DEFAULT_SERVER);
+  pendingClaim = prefs.getString("claim", "");
 
   pn532Ok = pn532::begin(PIN_SDA, PIN_SCL);
   rlog("Vesopa Reader %s, firmware %s, PN532 %s", readerId.c_str(), FW_VERSION, pn532Ok ? "found" : "NOT FOUND (check DIP 1 ON 2 OFF, SDA 22, SCL 21)");
@@ -929,13 +951,17 @@ void loop() {
   // connected then use the BLE"): Bluetooth comes back on so Vesopa Go can find the reader and give
   // it a Wi-Fi, while the reader keeps trying the last one. The venue and the pairing are kept; once
   // it is back online, Bluetooth goes off again before the next call to the server.
+  // (0.6.1: the start is kept with a flag; "millis() | 1" could be one ms ahead of millis(), and the
+  // unsigned difference then fired at once.)
   static uint32_t offlineSince = 0;
+  static bool offline = false;
   if (st == WL_CONNECTED || !ssid.length()) {
-    offlineSince = 0;
+    offline = false;
   } else {
-    if (!offlineSince) offlineSince = millis() | 1;
-    if (!bleOn && millis() - offlineSince > 90000) {
+    if (!offline) { offline = true; offlineSince = millis(); }
+    if (!bleOn && (int32_t)(millis() - offlineSince) > 90000) {
       bleOffAsked = false;
+      bleUsed = true;  // started again in this boot: restart when it goes off
       setupBle();
       rlog("Wi-Fi %s not reachable for 90 s: Bluetooth on, so Vesopa Go can reconnect the reader (still trying the Wi-Fi)", ssid.c_str());
       infoDirty = true;
