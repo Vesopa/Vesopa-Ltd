@@ -56,7 +56,7 @@ class PairedReader {
 
 /// What the reader said about a card.
 class ReaderResult {
-  const ReaderResult(this.status, {this.scheme, this.last4, this.expiry, this.label, this.wallet = false, this.uid, this.message, this.via});
+  const ReaderResult(this.status, {this.scheme, this.last4, this.expiry, this.label, this.wallet = false, this.phone = false, this.uid, this.message, this.via});
 
   factory ReaderResult.fromJson(Object? j, {String? via}) {
     if (j is! Map) return ReaderResult('error', message: 'The reader did not say.', via: via);
@@ -68,6 +68,7 @@ class ReaderResult {
       expiry: c['expiry'] as String?,
       label: c['label'] as String?,
       wallet: c['wallet'] == true,
+      phone: c['phone'] == true,
       uid: c['uid'] as String?,
       message: j['message'] as String?,
       via: via,
@@ -81,6 +82,10 @@ class ReaderResult {
   final String? expiry;
   final String? label;
   final bool wallet;
+
+  /// A phone or watch held to the reader: its id is new on every tap, so it
+  /// is never a member, staff or gift card number.
+  final bool phone;
   final String? uid;
   final String? message;
 

@@ -287,3 +287,52 @@ test('live link: another venue cannot see or drive the reader', async () => {
     }
   });
 });
+
+test('readers are kept: rename, recent results, cancel from the back office, the phone flag', async () => {
+  await withServer(async (call) => {
+    const bo = userToken('manager@vesopa.co.uk');
+    const code = (await call(bo, 'POST', '/api/backoffice/readers/code')).body.code;
+    const reader = (await call('', 'POST', '/api/reader/claim', { code, reader_id: 'VR-68B340' })).body.token;
+    await call(reader, 'POST', '/api/reader/hello', { fw: '0.3.0' });
+
+    assert.equal((await call(bo, 'PATCH', '/api/backoffice/readers/VR-68B340', { name: 'Bar reader' })).status, 200);
+    let list = (await call(bo, 'GET', '/api/backoffice/readers')).body.readers;
+    assert.deepEqual(list.map((r) => [r.reader_id, r.name, r.online]), [['VR-68B340', 'Bar reader', true]]);
+
+    // A phone's random id comes back marked as a phone.
+    await call(bo, 'POST', '/api/backoffice/readers/VR-68B340/jobs', { id: 'read-phone', kind: 'read' });
+    await call(reader, 'GET', '/api/reader/jobs');
+    await call(reader, 'POST', '/api/reader/jobs/read-phone/result', { status: 'read', card: { scheme: 'tag', uid: '08899963', phone: true } });
+
+    // A waiting job cancelled from the back office before the reader takes it.
+    await call(bo, 'POST', '/api/backoffice/readers/VR-68B340/jobs', { id: 'pay-cancel', kind: 'pay', amount_minor: 100 });
+    list = (await call(bo, 'GET', '/api/backoffice/readers')).body.readers;
+    assert.deepEqual(list[0].waiting.map((j) => j.id), ['pay-cancel']);
+    const c = await call(bo, 'POST', '/api/backoffice/readers/VR-68B340/jobs/pay-cancel/cancel');
+    assert.equal(c.body.job.result.status, 'cancelled');
+
+    list = (await call(bo, 'GET', '/api/backoffice/readers')).body.readers;
+    assert.deepEqual(list[0].waiting, []);
+    assert.deepEqual(list[0].recent.map((h) => [h.id, h.result.status]), [['pay-cancel', 'cancelled'], ['read-phone', 'read']]);
+    assert.equal(list[0].recent[1].result.card.phone, true);
+  });
+});
+
+test('a removed reader is refused, and a token from before it was paired again is too', async () => {
+  await withServer(async (call) => {
+    const bo = userToken('manager@vesopa.co.uk');
+    const first = (await call('', 'POST', '/api/reader/claim', { code: (await call(bo, 'POST', '/api/backoffice/readers/code')).body.code, reader_id: 'VR-GONE01' })).body.token;
+    assert.equal((await call(first, 'POST', '/api/reader/hello', {})).status, 200);
+
+    assert.equal((await call(bo, 'DELETE', '/api/backoffice/readers/VR-GONE01')).status, 200);
+    assert.equal((await call(first, 'POST', '/api/reader/hello', {})).status, 401);
+    assert.equal((await call(bo, 'GET', '/api/backoffice/readers')).body.readers.length, 0);
+    assert.equal((await call(bo, 'DELETE', '/api/backoffice/readers/VR-GONE01')).status, 404);
+
+    // Paired again (a second later, as tokens count in seconds): the new token works, the old one stays refused.
+    await new Promise((r) => setTimeout(r, 2100));
+    const again = (await call('', 'POST', '/api/reader/claim', { code: (await call(bo, 'POST', '/api/backoffice/readers/code')).body.code, reader_id: 'VR-GONE01' })).body.token;
+    assert.equal((await call(again, 'POST', '/api/reader/hello', {})).status, 200);
+    assert.equal((await call(first, 'POST', '/api/reader/hello', {})).status, 401);
+  });
+});

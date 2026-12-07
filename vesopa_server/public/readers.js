@@ -12,7 +12,29 @@
 
 /* global $, api, esc, toast */
 
-const readerPage = { rows: [], open: null, seq: 0, timer: null, lines: [] };
+const readerPage = { rows: [], open: null, seq: 0, timer: null, lines: [], job: null, code: null };
+
+const READER_SCHEMES = { visa: 'Visa', mastercard: 'Mastercard', maestro: 'Maestro', amex: 'American Express', discover: 'Discover', jcb: 'JCB', unionpay: 'UnionPay', diners: 'Diners Club' };
+
+/** What a reader's answer means, in words. */
+function readerResultText(job) {
+  const res = (job && job.result) || {};
+  const c = res.card || {};
+  const amount = job && job.kind === 'pay' && job.amount_minor ? ' £' + (job.amount_minor / 100).toFixed(2) : '';
+  switch (res.status) {
+    case 'approved':
+      return 'Test payment' + amount + ' approved (no money taken): ' + (READER_SCHEMES[c.scheme] || c.label || 'card')
+        + (c.last4 ? ' •••• ' + c.last4 : '') + (c.expiry ? ', expires ' + c.expiry : '') + (c.wallet ? ', Apple Pay / Google Pay' : '');
+    case 'read':
+      return c.phone
+        ? 'A phone or watch (its ID ' + (c.uid || '') + ' changes every tap, so it is not a card number). Use Test payment for Apple Pay or Google Pay.'
+        : 'Card or tag ' + (c.uid || '?');
+    case 'declined': return 'Not approved' + (res.message ? ': ' + res.message : '');
+    case 'cancelled': return 'Cancelled';
+    case 'timeout': return 'No card was tapped in time';
+    default: return (res.message || 'Something went wrong') + '';
+  }
+}
 
 function readerAgo(iso) {
   if (!iso) return 'never';
@@ -38,17 +60,32 @@ function renderReaders() {
   const box = $('readers-list');
   if (!readerPage.rows.length) {
     box.innerHTML = '<p class="muted small">No reader has joined this venue yet. Get a pairing code below and type it into the reader.</p>';
+    $('readers-actions').hidden = true;
+    $('readers-log-title').textContent = '';
+    $('readers-recent').innerHTML = '';
     return;
   }
-  box.innerHTML = readerPage.rows.map((r) => '<div class="reader-row' + (r.reader_id === readerPage.open ? ' open' : '') + '" data-reader="' + esc(r.reader_id) + '">'
+  box.innerHTML = readerPage.rows.map((r) => '<div class="reader-row' + (r.reader_id === readerPage.open ? ' open' : '') + '" data-reader="' + esc(r.reader_id) + '" style="padding:6px 0;cursor:pointer">'
     + '<b>' + esc(r.name) + '</b> <span class="muted small">' + esc(r.reader_id) + (r.fw ? ' &middot; firmware ' + esc(r.fw) : '')
     + (r.local ? ' &middot; ' + esc(r.local.ip) : '') + ' &middot; heard ' + esc(readerAgo(r.seen_at)) + '</span> '
-    + (r.online ? '<span class="pill on">Connected</span>' : '<span class="pill bad">Offline</span>')
-    + (r.busy ? ' <span class="pill">Waiting for a card</span>' : '')
+    + (r.online ? '<span class="pill on">Connected' + (r.live ? ' (live link)' : '') + '</span>' : '<span class="pill bad">Offline</span>')
+    + ((r.waiting || []).length ? ' <span class="pill">Waiting for a card</span>' : '')
     + '</div>').join('');
   const r = readerPage.rows.find((x) => x.reader_id === readerPage.open);
   $('readers-actions').hidden = !r;
+  $('readers-cancel').hidden = !(r && (r.waiting || []).length);
   $('readers-log-title').textContent = r ? 'Live log: ' + r.name + (r.online ? '' : ' (offline: the last lines it sent)') : '';
+  const recent = (r && r.recent) || [];
+  $('readers-recent').innerHTML = recent.length
+    ? '<h4 style="margin:12px 0 6px">Recent results</h4><table class="table small"><tbody>' + recent.map((h) => '<tr><td class="muted">'
+      + esc(new Date(h.at).toLocaleTimeString('en-GB')) + '</td><td>' + esc(h.kind === 'pay' ? 'Test payment' : 'Read') + '</td><td>'
+      + esc(readerResultText(h)) + '</td></tr>').join('') + '</tbody></table>'
+    : '';
+  // A pairing code that has been used (a new reader appeared) or has run out is taken off the page.
+  if (readerPage.code && (Date.now() > readerPage.code.until || readerPage.rows.length > readerPage.code.count)) {
+    readerPage.code = null;
+    $('readers-code-out').innerHTML = readerPage.rows.length ? 'The reader joined this venue.' : '';
+  }
 }
 
 function renderReaderLog() {
@@ -85,14 +122,14 @@ function readerWatch() {
       return;
     }
     readerPollLog();
-    if (++n % 5 === 0) loadReaders().catch(() => {});
+    if (++n % 2 === 0) loadReaders().catch(() => {});
   }, 2000);
   readerPollLog();
 }
 
 async function readerRun(kind) {
   const id = readerPage.open;
-  if (!id) return;
+  if (!id || readerPage.job) return;
   let amount = 0;
   if (kind === 'pay') {
     const v = Number(String(window.prompt('Test payment amount in £ (no money is taken)', '1.00') || '').replace(/[£\s]/g, ''));
@@ -107,26 +144,74 @@ async function readerRun(kind) {
     out.textContent = e.message;
     return;
   }
-  out.textContent = kind === 'pay' ? 'Tap a card or phone on the reader (test payment, £' + (amount / 100).toFixed(2) + ')…' : 'Tap a card or tag on the reader…';
-  const until = Date.now() + 75 * 1000;
-  while (Date.now() < until) {
-    await new Promise((r) => setTimeout(r, 1000));
+  readerPage.job = { reader: id, id: job };
+  $('readers-cancel').hidden = false;
+  out.textContent = kind === 'pay'
+    ? 'Test payment £' + (amount / 100).toFixed(2) + ': unlock Apple Pay or Google Pay (or take a card) and hold it on the reader…'
+    : 'Tap a card, fob or tag on the reader…';
+  try {
+    const until = Date.now() + 75 * 1000;
+    while (Date.now() < until) {
+      await new Promise((r) => setTimeout(r, 1000));
+      let j;
+      try {
+        j = (await api('/backoffice/readers/' + encodeURIComponent(id) + '/jobs/' + job)).job;
+      } catch (e) {
+        out.textContent = e.message;
+        return;
+      }
+      if (j.state === 'done') {
+        out.textContent = readerResultText(j);
+        return;
+      }
+    }
+    out.textContent = 'No answer from the reader in time.';
+  } finally {
+    readerPage.job = null;
+    loadReaders().catch(() => {});
+  }
+}
+
+async function readerCancel() {
+  const r = readerPage.rows.find((x) => x.reader_id === readerPage.open);
+  const ids = readerPage.job ? [readerPage.job.id] : ((r && r.waiting) || []).map((j) => j.id);
+  for (const job of ids) {
     try {
-      const j = (await api('/backoffice/readers/' + encodeURIComponent(id) + '/jobs/' + job)).job;
-      if (j.state !== 'done') continue;
-      const res = j.result || {};
-      const c = res.card || {};
-      out.textContent = res.status === 'approved'
-        ? 'Approved (test, no money taken): ' + (c.scheme || 'card') + (c.last4 ? ' •••• ' + c.last4 : '') + (c.expiry ? ', expires ' + c.expiry : '') + (c.wallet ? ', phone or watch' : '')
-        : res.status === 'read' ? 'Read: ' + (c.uid || '?')
-          : (res.status || 'error') + (res.message ? ': ' + res.message : '');
-      return;
+      await api('/backoffice/readers/' + encodeURIComponent(readerPage.open) + '/jobs/' + encodeURIComponent(job) + '/cancel', { method: 'POST' });
     } catch (e) {
-      out.textContent = e.message;
-      return;
+      // already finished
     }
   }
-  out.textContent = 'No answer from the reader in time.';
+  $('readers-result').textContent = 'Cancelled';
+  loadReaders().catch(() => {});
+}
+
+async function readerRename() {
+  const r = readerPage.rows.find((x) => x.reader_id === readerPage.open);
+  if (!r) return;
+  const name = (window.prompt('Name for this reader (e.g. Bar reader)', r.name) || '').trim();
+  if (!name || name === r.name) return;
+  try {
+    await api('/backoffice/readers/' + encodeURIComponent(r.reader_id), { method: 'PATCH', body: JSON.stringify({ name }) });
+    loadReaders();
+  } catch (e) {
+    toast(e.message, 'error');
+  }
+}
+
+async function readerRemove() {
+  const r = readerPage.rows.find((x) => x.reader_id === readerPage.open);
+  if (!r || !window.confirm('Remove ' + r.name + ' (' + r.reader_id + ') from this venue? It stops working here at once. To use it again, pair it with a new code.')) return;
+  try {
+    await api('/backoffice/readers/' + encodeURIComponent(r.reader_id), { method: 'DELETE' });
+    readerPage.open = null;
+    readerPage.lines = [];
+    readerPage.seq = 0;
+    renderReaderLog();
+    loadReaders();
+  } catch (e) {
+    toast(e.message, 'error');
+  }
 }
 
 function bindReaders() {
@@ -146,6 +231,7 @@ function bindReaders() {
   $('readers-code').addEventListener('click', async () => {
     try {
       const r = await api('/backoffice/readers/code', { method: 'POST' });
+      readerPage.code = { until: new Date(r.expires_at).getTime(), count: readerPage.rows.length };
       $('readers-code-out').innerHTML = 'Pairing code <b style="font-size:20px;letter-spacing:2px">' + esc(r.code) + '</b> for this venue, until '
         + esc(new Date(r.expires_at).toLocaleTimeString('en-GB')) + '. On the computer the reader is plugged into, open the serial monitor (115200) and send:<br><code>'
         + esc('{"op":"claim","code":"' + r.code + '"}') + '</code>';
@@ -156,4 +242,7 @@ function bindReaders() {
   $('readers-read').addEventListener('click', () => readerRun('read'));
   $('readers-pay').addEventListener('click', () => readerRun('pay'));
   $('readers-refresh').addEventListener('click', () => loadReaders());
+  $('readers-cancel').addEventListener('click', () => readerCancel());
+  $('readers-rename').addEventListener('click', () => readerRename());
+  $('readers-remove').addEventListener('click', () => readerRemove());
 }
