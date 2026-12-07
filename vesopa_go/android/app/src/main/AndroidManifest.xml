@@ -12,6 +12,10 @@
     <uses-permission android:name="android.permission.INTERNET" />
     <!-- Voice commands for the TV remote (lib/remote/voice.dart): asked only when the microphone is tapped. -->
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
+    <!-- Setting up a Vesopa Reader over Bluetooth (lib/reader/reader_ble.dart):
+         finding it and connecting to it. Asked only when a reader is added. -->
+    <uses-permission android:name="android.permission.BLUETOOTH_SCAN" android:usesPermissionFlags="neverForLocation" tools:targetApi="s" />
+    <uses-permission android:name="android.permission.BLUETOOTH_CONNECT" />
     <!-- Android TV (owner, 2026-10-27): a touchscreen is not required, and the
          TV launcher lists the app with its banner. Card payments on a TV go to
          the card machine (no NFC). -->

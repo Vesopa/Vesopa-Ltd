@@ -78,7 +78,7 @@
 		<true/>
 	</dict>
 	<key>NSLocalNetworkUsageDescription</key>
-	<string>Vesopa Go finds and controls your venue's TVs and screens on the same Wi-Fi, and prints receipts on your venue's receipt printer.</string>
+	<string>Vesopa Go finds and controls your venue's TVs, screens and Vesopa Readers on the same Wi-Fi, and prints receipts on your venue's receipt printer.</string>
 	<key>NSBonjourServices</key>
 	<array>
 		<string>_vesopago._tcp</string>
@@ -97,9 +97,9 @@
 	<key>NSLocationWhenInUseUsageDescription</key>
 	<string>Vesopa Go needs your location to take card payments with Tap to Pay on iPhone.</string>
 	<key>NSBluetoothAlwaysUsageDescription</key>
-	<string>Vesopa Go uses Bluetooth to connect to card readers.</string>
+	<string>Vesopa Go uses Bluetooth to connect to card readers and to set up a Vesopa Reader.</string>
 	<key>NSBluetoothPeripheralUsageDescription</key>
-	<string>Vesopa Go uses Bluetooth to connect to card readers.</string>
+	<string>Vesopa Go uses Bluetooth to connect to card readers and to set up a Vesopa Reader.</string>
 	<key>NSSpeechRecognitionUsageDescription</key>
 	<string>Say what you want a kitchen screen or customer display to do, such as "show the last order" or "next advert", and Vesopa Go does it on the TV.</string>
 	<key>NSMicrophoneUsageDescription</key>

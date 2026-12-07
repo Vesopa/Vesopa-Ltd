@@ -15,6 +15,7 @@ import 'card_machine_page.dart';
 import 'more.dart';
 import '../gateway_mark.dart';
 import 'stripe_reader_page.dart';
+import 'vesopa_reader_page.dart';
 
 class CardsPage extends ConsumerWidget {
   const CardsPage({super.key});
@@ -53,6 +54,14 @@ class CardsPage extends ConsumerWidget {
             trailing: const Icon(Icons.chevron_right_rounded),
             onTap: () => _open(context, 'Card machine', const CardMachinePage()),
           ),
+        // An ESP32 + PN532 reader set up over Bluetooth, used over Wi-Fi (test payments).
+        ListTile(
+          leading: const Icon(Icons.contactless_rounded),
+          title: const Text('Vesopa Reader Connect'),
+          subtitle: const Text('Add a Vesopa Reader and take test payments'),
+          trailing: const Icon(Icons.chevron_right_rounded),
+          onTap: () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const VesopaReaderPage())),
+        ),
         ListTile(
           leading: const Icon(Icons.credit_card_rounded),
           title: const Text('Card payments and refunds'),

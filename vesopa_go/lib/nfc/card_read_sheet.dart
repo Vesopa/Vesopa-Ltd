@@ -13,7 +13,10 @@ import 'dart:io';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../data/session.dart' show apiProvider;
+import '../reader/vesopa_reader.dart';
 import '../ui/pages/scan_sheet.dart';
 import '../ui/theme.dart';
 import '../ui/tv.dart';
@@ -85,6 +88,31 @@ class _CardReadSheetState extends State<_CardReadSheet> with SingleTickerProvide
     super.initState();
     HardwareKeyboard.instance.addHandler(_readerKey);
     unawaited(_listen());
+    unawaited(_listenVesopaReader());
+  }
+
+  // This device's Vesopa Reader (ESP32 + PN532, lib/reader/vesopa_reader.dart),
+  // when it has one: a card tapped on it is read here as well.
+  final _readerStop = Completer<void>();
+  String? _readerName;
+
+  Future<void> _listenVesopaReader() async {
+    await VesopaReaders.load();
+    final r = VesopaReaders.current;
+    if (r == null || !mounted || _closed) return;
+    final ProviderContainer scope;
+    try {
+      scope = ProviderScope.containerOf(context, listen: false);
+    } catch (_) {
+      return;
+    }
+    setState(() => _readerName = r.name);
+    final res = await VesopaReaders.run(scope.read(apiProvider), r, kind: 'read', cancel: _readerStop.future, limit: const Duration(minutes: 2));
+    if (!mounted || _closed || res.status != 'read' || res.uid == null) return;
+    setState(() => _state = _Reading.read);
+    unawaited(HapticFeedback.mediumImpact());
+    await Future<void>.delayed(const Duration(milliseconds: 450));
+    if (mounted && !_closed) _finish(res.uid);
   }
 
   bool _readerKey(KeyEvent event) {
@@ -144,6 +172,7 @@ class _CardReadSheetState extends State<_CardReadSheet> with SingleTickerProvide
   @override
   void dispose() {
     _closed = true;
+    if (!_readerStop.isCompleted) _readerStop.complete();
     HardwareKeyboard.instance.removeHandler(_readerKey);
     unawaited(StaffCardReader.cancel());
     _pulse.dispose();
@@ -198,9 +227,11 @@ class _CardReadSheetState extends State<_CardReadSheet> with SingleTickerProvide
           Text(_status, style: t.titleMedium?.copyWith(color: accent, fontWeight: FontWeight.w700), textAlign: TextAlign.center),
           const SizedBox(height: 4),
           Text(
-            _state == _Reading.off
-                ? (widget.camera ? 'Use the camera or type the number instead.' : 'Turn NFC on in the phone\'s settings, then try again.')
-                : widget.hint,
+            _readerName != null && _state != _Reading.read
+                ? 'Tap the card on $_readerName${_state == _Reading.off ? '' : ', or hold it against the phone'}.'
+                : _state == _Reading.off
+                    ? (widget.camera ? 'Use the camera or type the number instead.' : 'Turn NFC on in the phone\'s settings, then try again.')
+                    : widget.hint,
             style: t.bodyMedium?.copyWith(color: context.goMuted),
             textAlign: TextAlign.center,
           ),

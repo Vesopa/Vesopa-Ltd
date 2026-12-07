@@ -25,6 +25,9 @@ dependencies:
   uuid: ^4.6.0
   local_auth: ^3.0.2
   nfc_manager: ^4.2.1
+  # Vesopa Reader set-up over Bluetooth (lib/reader/reader_ble.dart). BSD-3,
+  # Swift Package Manager on iOS.
+  universal_ble: ^3.4.2
   flutter_secure_storage: ^11.2.0
   mobile_scanner: ^7.4.2
   # Product photos and the idle wallpaper, kept on the device for a fast start.

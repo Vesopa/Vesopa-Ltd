@@ -108,6 +108,8 @@ class RemoteLink {
 
   /// A screen announced on this Wi-Fi: checked with /ping, then Local.
   static void foundOnWifi(NsdScreen f) {
+    // A Vesopa Reader announces itself the same way; it is not a screen.
+    if (f.mode == 'reader') return;
     final known = screens.value[f.id];
     final s = _screen(f.id,
         name: f.name.isNotEmpty ? f.name : (known?.name ?? 'Screen'),

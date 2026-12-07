@@ -28,7 +28,8 @@ class GoNsd {
   GoNsd._();
 
   static const _channel = MethodChannel('com.vesopa.go/nsd');
-  static void Function(NsdScreen)? _onFound;
+  // Everyone listening: the screens' remote and the Vesopa Readers.
+  static final _listeners = <void Function(NsdScreen)>{};
   static void Function(String line)? onLog;
   static bool _wired = false;
   static String? _advertised;
@@ -45,7 +46,10 @@ class GoNsd {
           final id = '${a['id'] ?? ''}';
           if (host.isEmpty || port <= 0 || id.isEmpty) return null;
           debugPrint('go.nsd: found ${a['name']} ($id) at $host:$port');
-          _onFound?.call(NsdScreen(id: id, name: '${a['name'] ?? ''}', mode: '${a['mode'] ?? ''}', host: host, port: port));
+          final found = NsdScreen(id: id, name: '${a['name'] ?? ''}', mode: '${a['mode'] ?? ''}', host: host, port: port);
+          for (final l in [..._listeners]) {
+            l(found);
+          }
         case 'log':
           debugPrint('go.nsd: ${a['line']}');
           onLog?.call('${a['line']}');
@@ -71,7 +75,7 @@ class GoNsd {
   /// Look for the venue's screens on this Wi-Fi; [onFound] for each.
   static Future<bool> discover(void Function(NsdScreen) onFound) async {
     _wire();
-    _onFound = onFound;
+    _listeners.add(onFound);
     try {
       return await _channel.invokeMethod<bool>('discover') ?? false;
     } catch (e) {
