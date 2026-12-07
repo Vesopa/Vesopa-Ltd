@@ -14236,6 +14236,10 @@ async function loadDevices() {
     bindTerminals();
     loadTerminals().catch(() => {});
   }
+  if (typeof loadReaders === 'function') {
+    bindReaders();
+    loadReaders().catch(() => {});
+  }
   let rows = [];
   try {
     rows = await api('/devices');

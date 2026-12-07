@@ -25,6 +25,20 @@
  *     POST /api/reader/hello               "I am here": firmware, address
  *     GET  /api/reader/jobs                its next job; waits up to 20 s
  *     POST /api/reader/jobs/:job/result    what the card said
+ *     POST /api/reader/logs                its log lines, for the back office
+ *     POST /api/reader/claim               (no token yet) a pairing code from
+ *                                          the back office in, its token out
+ *
+ *   The back office (a signed-in venue user; owner, 2026-12-07: "make this
+ *   available to the back office while a reader is connected ... show the
+ *   live logs")
+ *     GET  /api/backoffice/readers                 the venue's readers
+ *     GET  /api/backoffice/readers/:id/logs?after= its log, as it comes
+ *     POST /api/backoffice/readers/code            a 6-digit pairing code
+ *                                                  (15 minutes, once): typed
+ *                                                  into the reader over USB
+ *     POST /api/backoffice/readers/:id/jobs        a test read or payment
+ *     GET  /api/backoffice/readers/:id/jobs/:job
  *
  * Payments are TESTS only: no money moves and nothing is sent to a bank. A
  * PN532 on an ESP32 is not a certified payment terminal (EMV L1/L2, PCI PTS),
@@ -38,13 +52,16 @@
  * job lives for a few minutes.
  */
 
+const crypto = require('node:crypto');
 const express = require('express');
 const jwt = require('jsonwebtoken');
 const { rateLimit, ipKeyGenerator } = require('express-rate-limit');
-const { requireTerminal } = require('./auth');
+const { requireTerminal, requireAuth } = require('./auth');
 
 const ALIVE_MS = 30 * 1000;
 const JOB_MS = 5 * 60 * 1000;
+const LOG_LINES = 300;
+const CODE_MS = 15 * 60 * 1000;
 const WAIT_MS = 20 * 1000;
 const clamp = (v, n) => String(v == null ? '' : v).trim().slice(0, n);
 const ID = /^[A-Za-z0-9_-]{4,40}$/;
@@ -95,10 +112,31 @@ function readerRateLimit({ max = 240, windowMs = 60 * 1000 } = {}) {
   });
 }
 
-function vesopaReaderRoutes({ secret, now = () => Date.now(), limit = {} }) {
+/** The venue a back-office user works in: its contact email, as the tills' tokens carry it. */
+async function officeOfUser(pool, user) {
+  if (pool && user && user.officeId) {
+    const [[o]] = await pool.query('SELECT contact_email FROM offices WHERE id = ?', [user.officeId]);
+    if (o) return o.contact_email;
+  }
+  return user && user.email;
+}
+
+function vesopaReaderRoutes({ secret, pool = null, now = () => Date.now(), limit = {}, officeOf = (user) => officeOfUser(pool, user) }) {
   const router = express.Router();
-  router.use(['/api/go/readers', '/api/reader'], readerRateLimit(limit));
+  router.use(['/api/go/readers', '/api/reader', '/api/backoffice/readers'], readerRateLimit(limit));
   const terminal = requireTerminal(secret);
+  const signedIn = requireAuth(secret);
+  const backOffice = async (req, res, next) => {
+    try {
+      req.office = await officeOf(req.user);
+      if (!req.office) return res.status(403).json({ error: 'Which venue?' });
+      next();
+    } catch (e) {
+      next(e);
+    }
+  };
+  /** code -> { office, until } */
+  const codes = new Map();
   const json = express.json({ limit: '8kb' });
 
   /** office -> reader id -> { name, device, fw, local, seen, jobs: Map, waiters: [] } */
@@ -109,7 +147,7 @@ function vesopaReaderRoutes({ secret, now = () => Date.now(), limit = {} }) {
   };
   const readerFor = (office, id) => {
     const all = readersOf(office);
-    if (!all.has(id)) all.set(id, { name: 'Vesopa Reader', jobs: new Map(), waiters: [], seen: 0 });
+    if (!all.has(id)) all.set(id, { name: 'Vesopa Reader', jobs: new Map(), waiters: [], seen: 0, logs: [], logSeq: 0 });
     return all.get(id);
   };
   const prune = (reader) => {
@@ -168,9 +206,8 @@ function vesopaReaderRoutes({ secret, now = () => Date.now(), limit = {} }) {
     });
   });
 
-  router.post('/api/go/readers/:id/jobs', terminal, json, (req, res) => {
-    const id = clamp(req.params.id, 40);
-    const b = req.body || {};
+  /** A job for a reader of this venue; answers like the route. */
+  function addJob(office, id, b, res) {
     const kind = clamp(b.kind, 8);
     const jid = clamp(b.id, 40);
     if (!ID.test(id) || !ID.test(jid) || !KINDS.has(kind)) return res.status(400).json({ error: 'Which job?' });
@@ -178,7 +215,7 @@ function vesopaReaderRoutes({ secret, now = () => Date.now(), limit = {} }) {
     if (kind === 'pay' && !(Number.isInteger(amount) && amount > 0 && amount <= 1000000)) {
       return res.status(400).json({ error: 'How much?' });
     }
-    const reader = readersOf(req.office).get(id);
+    const reader = readersOf(office).get(id);
     if (!reader || now() - reader.seen > ALIVE_MS) {
       return res.status(404).json({ error: 'That reader is not online. Is it plugged in and on the Wi-Fi?' });
     }
@@ -191,8 +228,10 @@ function vesopaReaderRoutes({ secret, now = () => Date.now(), limit = {} }) {
       });
     }
     wake(reader);
-    res.json({ ok: true, job: publicJob(reader.jobs.get(jid)) });
-  });
+    return res.json({ ok: true, job: publicJob(reader.jobs.get(jid)) });
+  }
+
+  router.post('/api/go/readers/:id/jobs', terminal, json, (req, res) => addJob(req.office, clamp(req.params.id, 40), req.body || {}, res));
 
   router.get('/api/go/readers/:id/jobs/:job', terminal, (req, res) => {
     const reader = readersOf(req.office).get(clamp(req.params.id, 40));
@@ -276,6 +315,79 @@ function vesopaReaderRoutes({ secret, now = () => Date.now(), limit = {} }) {
     job.result = { status, card: cardOf(b.card), message: clamp(b.message, 140) || null, test: true };
     reader.seen = now();
     res.json({ ok: true });
+  });
+
+  router.post('/api/reader/logs', requireReader, json, (req, res) => {
+    const reader = readerFor(req.office, req.readerId);
+    reader.seen = now();
+    const lines = Array.isArray((req.body || {}).lines) ? req.body.lines.slice(0, 50) : [];
+    for (const l of lines) {
+      const line = clamp(l, 200);
+      // A card number never reaches a log, even if a reader would send one.
+      if (!line || PANISH.test(line)) continue;
+      reader.logSeq += 1;
+      reader.logs.push({ seq: reader.logSeq, at: now(), line });
+    }
+    if (reader.logs.length > LOG_LINES) reader.logs.splice(0, reader.logs.length - LOG_LINES);
+    res.json({ ok: true });
+  });
+
+  /** A reader set up over USB: the code a back-office user got, once. */
+  router.post('/api/reader/claim', json, (req, res) => {
+    const b = req.body || {};
+    const code = clamp(b.code, 6);
+    const id = clamp(b.reader_id, 40);
+    const c = codes.get(code);
+    if (!/^\d{6}$/.test(code) || !ID.test(id) || !c || now() > c.until) {
+      return res.status(403).json({ error: 'That code is not right or has run out. Get a new one in the back office, Devices.' });
+    }
+    codes.delete(code);
+    const reader = readerFor(c.office, id);
+    reader.name = clamp(b.name, 60) || reader.name;
+    reader.seen = now();
+    const token = jwt.sign({ scope: 'reader', office: c.office, reader: id }, secret, { expiresIn: '730d' });
+    res.json({ ok: true, token });
+  });
+
+  // ---- The back office -----------------------------------------------------
+
+  router.get('/api/backoffice/readers', signedIn, backOffice, (req, res) => {
+    const t = now();
+    res.set('Cache-Control', 'no-store');
+    res.json({
+      readers: [...readersOf(req.office)].map(([id, r]) => ({
+        reader_id: id, name: r.name, fw: r.fw || null, local: r.local || null,
+        online: t - r.seen <= ALIVE_MS, seen_at: r.seen ? new Date(r.seen).toISOString() : null,
+        busy: [...r.jobs.values()].some((j) => j.state !== 'done'),
+      })),
+    });
+  });
+
+  router.get('/api/backoffice/readers/:id/logs', signedIn, backOffice, (req, res) => {
+    const reader = readersOf(req.office).get(clamp(req.params.id, 40));
+    res.set('Cache-Control', 'no-store');
+    if (!reader) return res.status(404).json({ error: 'No such reader.' });
+    const after = Number(req.query.after) || 0;
+    res.json({ logs: reader.logs.filter((l) => l.seq > after).map((l) => ({ seq: l.seq, at: new Date(l.at).toISOString(), line: l.line })), seq: reader.logSeq });
+  });
+
+  router.post('/api/backoffice/readers/code', signedIn, backOffice, (req, res) => {
+    for (const [k, c] of codes) if (now() > c.until) codes.delete(k);
+    let code;
+    do code = String(crypto.randomInt(0, 1000000)).padStart(6, '0'); while (codes.has(code));
+    const until = now() + CODE_MS;
+    codes.set(code, { office: req.office, until });
+    res.json({ code, expires_at: new Date(until).toISOString() });
+  });
+
+  router.post('/api/backoffice/readers/:id/jobs', signedIn, backOffice, json, (req, res) => addJob(req.office, clamp(req.params.id, 40), req.body || {}, res));
+
+  router.get('/api/backoffice/readers/:id/jobs/:job', signedIn, backOffice, (req, res) => {
+    const reader = readersOf(req.office).get(clamp(req.params.id, 40));
+    const job = reader && reader.jobs.get(clamp(req.params.job, 40));
+    res.set('Cache-Control', 'no-store');
+    if (!job) return res.status(404).json({ error: 'No such job.' });
+    res.json({ job: publicJob(job) });
   });
 
   return router;

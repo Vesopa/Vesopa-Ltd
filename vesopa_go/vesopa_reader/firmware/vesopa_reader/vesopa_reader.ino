@@ -37,7 +37,7 @@
 #include "emv.h"
 #include "pn532.h"
 
-#define FW_VERSION "0.1.0"
+#define FW_VERSION "0.2.0"
 
 static const int PIN_SDA = 22;  // as wired on the bench (the reverse of the usual pins)
 static const int PIN_SCL = 21;
@@ -60,6 +60,8 @@ static String readerId, readerName, ssid, wifiPass, cloudToken, localKey, server
 static bool pn532Ok = false;
 static volatile bool cloudOk = false;
 static String wifiState = "none";  // none, connecting, online, failed
+static volatile bool infoDirty = true;
+static String pendingClaim;  // a pairing code from the back office, sent once the Wi-Fi is up
 
 // ---- The job in hand ----------------------------------------------------------
 
@@ -84,6 +86,46 @@ struct Guard {
   ~Guard() { xSemaphoreGive(jobLock); }
 };
 
+// ---- Log: to the USB serial monitor and, once paired, to the back office ----
+
+static const size_t LOG_KEEP = 60;
+static String logLines[LOG_KEEP];
+static size_t logHead = 0, logCount = 0;
+static portMUX_TYPE logMux = portMUX_INITIALIZER_UNLOCKED;
+
+// Never pass a whole card number here: only scheme and last four (emv.h).
+static void rlog(const char *fmt, ...) __attribute__((format(printf, 1, 2)));
+static void rlog(const char *fmt, ...) {
+  char line[200];
+  va_list ap;
+  va_start(ap, fmt);
+  vsnprintf(line, sizeof(line), fmt, ap);
+  va_end(ap);
+  Serial.printf("[reader] %s\n", line);
+  char stamp[16];
+  snprintf(stamp, sizeof(stamp), "%lus ", (unsigned long)(millis() / 1000));
+  String entry = String(stamp) + line;
+  portENTER_CRITICAL(&logMux);
+  logLines[(logHead + logCount) % LOG_KEEP] = entry;
+  if (logCount < LOG_KEEP) logCount++;
+  else logHead = (logHead + 1) % LOG_KEEP;
+  portEXIT_CRITICAL(&logMux);
+}
+
+// Takes up to 20 waiting lines for the server, oldest first.
+static size_t takeLogs(String *out, size_t max) {
+  size_t n = 0;
+  portENTER_CRITICAL(&logMux);
+  while (logCount && n < max) {
+    out[n++] = logLines[logHead];
+    logLines[logHead] = String();
+    logHead = (logHead + 1) % LOG_KEEP;
+    logCount--;
+  }
+  portEXIT_CRITICAL(&logMux);
+  return n;
+}
+
 static bool startJob(const String &id, const String &kind, uint32_t amount, const String &currency, bool fromCloud) {
   Guard g;
   if (job.state == WAITING) return job.id == id;  // the same job twice is fine
@@ -98,6 +140,8 @@ static bool startJob(const String &id, const String &kind, uint32_t amount, cons
   job.prompt = kind == "pay" ? "Tap a card or phone" : "Tap a card";
   job.result = "";
   job.state = WAITING;
+  if (kind == "pay") rlog("test payment of %lu.%02lu %s started (%s): waiting for a tap", (unsigned long)(amount / 100), (unsigned long)(amount % 100), job.currency.c_str(), fromCloud ? "through Vesopa" : "on the Wi-Fi");
+  else rlog("card read started (%s): waiting for a tap", fromCloud ? "through Vesopa" : "on the Wi-Fi");
   return true;
 }
 
@@ -165,12 +209,13 @@ static void bcdDate(uint8_t out[3]) {
 
 static void cardTick() {
   if (job.state != WAITING || !pn532Ok) return;
-  if (job.cancel) { finish("cancelled", "Cancelled", nullptr, ""); return; }
-  if (millis() - job.started > JOB_MS) { finish("timeout", "No card was tapped", nullptr, ""); return; }
+  if (job.cancel) { rlog("cancelled"); finish("cancelled", "Cancelled", nullptr, ""); return; }
+  if (millis() - job.started > JOB_MS) { rlog("no card was tapped in time"); finish("timeout", "No card was tapped", nullptr, ""); return; }
   if ((int32_t)(quietUntil - millis()) > 0) return;
   pn532::Target t;
   if (!pn532::find(t)) return;
   const String uid = hexOf(t.uid, t.uidLen);
+  rlog("card in the field: id %s, %s", uid.c_str(), t.isoDep() ? "bank card or phone" : "tag or plain card");
   if (job.kind == "read") {
     pn532::release();
     finish("read", "", nullptr, uid);
@@ -192,13 +237,15 @@ static void cardTick() {
   if (card.ok) {
     finish("approved", "Approved (test): no money taken", &card, "");
     ledUntil = millis() + 1500;
-    Serial.printf("[reader] test payment %s ****%s %s\n", card.scheme, card.last4, card.wallet ? "(phone)" : "");
+    rlog("test payment approved (no money taken): %s ****%s%s", card.scheme, card.last4, card.wallet ? " on a phone or watch" : "");
   } else if (strncmp(card.error, "Unlock", 6) == 0) {
     // The phone showed its card but was not unlocked: wait for the next tap.
+    rlog("%s", card.error);
     Guard g;
     job.prompt = card.error;
     quietUntil = millis() + 1000;
   } else {
+    rlog("could not finish the read: %s", card.error);
     // Couldn't read it this time: say so and keep waiting.
     Guard g;
     job.prompt = String(card.error) + ". Try again.";
@@ -302,8 +349,39 @@ static void cloudTask(void *) {
   tls.setCACert(VESOPA_ROOTS);
   uint32_t lastHello = 0;
   for (;;) {
-    if (WiFi.status() != WL_CONNECTED || !cloudToken.length()) { cloudOk = false; delay(2000); continue; }
+    if (WiFi.status() != WL_CONNECTED) { cloudOk = false; delay(2000); continue; }
     String reply;
+    // A pairing code typed in over USB (or sent over Bluetooth): join that venue.
+    if (pendingClaim.length()) {
+      const String code = pendingClaim;
+      pendingClaim = "";
+      JsonDocument d;
+      d["code"] = code;
+      d["reader_id"] = readerId;
+      d["name"] = readerName;
+      String body;
+      serializeJson(d, body);
+      HTTPClient http;
+      http.setTimeout(10000);
+      int code2 = -1;
+      if (http.begin(tls, server + "/api/reader/claim")) {
+        http.addHeader("Content-Type", "application/json");
+        code2 = http.POST(body);
+        reply = code2 > 0 ? http.getString() : "";
+        http.end();
+      }
+      JsonDocument r;
+      if (code2 == 200 && !deserializeJson(r, reply) && (r["token"] | "")[0]) {
+        cloudToken = r["token"] | "";
+        prefs.putString("token", cloudToken);
+        infoDirty = true;
+        rlog("paired with the venue by code: the back office can see this reader now");
+      } else {
+        rlog("pairing code refused (%d): get a new code in the back office, Devices, Vesopa Readers", code2);
+      }
+      continue;
+    }
+    if (!cloudToken.length()) { cloudOk = false; delay(1000); continue; }
     if (millis() - lastHello > 10000 || lastHello == 0) {
       JsonDocument d;
       d["fw"] = FW_VERSION;
@@ -320,7 +398,20 @@ static void cloudTask(void *) {
           for (JsonVariant c : r["cancel"].as<JsonArray>()) if (job.id == c.as<String>() && job.state == WAITING) job.cancel = true;
         }
       } else if (code == 401) {
-        Serial.println("[reader] the Vesopa server no longer knows this reader: pair it again from Vesopa Go");
+        rlog("the Vesopa server no longer knows this reader: pair it again (Vesopa Go, or a code from the back office)");
+      }
+    }
+    // The log, for the back office's live view.
+    {
+      static String batch[20];
+      const size_t n = takeLogs(batch, 20);
+      if (n) {
+        JsonDocument d;
+        JsonArray a = d["lines"].to<JsonArray>();
+        for (size_t i = 0; i < n; i++) { a.add(batch[i]); batch[i] = String(); }
+        String body;
+        serializeJson(d, body);
+        cloudCall("POST", "/api/reader/logs", body, reply, 10000);
       }
     }
     // A cloud job finished: tell the server.
@@ -336,7 +427,7 @@ static void cloudTask(void *) {
     }
     if (job.state == WAITING) { delay(500); continue; }
     // Wait for work.
-    const int code = cloudCall("GET", "/api/reader/jobs?wait=15", "", reply, 20000);
+    const int code = cloudCall("GET", "/api/reader/jobs?wait=5", "", reply, 10000);
     if (code == 200) {
       cloudOk = true;
       JsonDocument r;
@@ -382,7 +473,6 @@ static void startMdns() {
 
 static BLECharacteristic *infoChar, *netChar;
 static String bleBuffer;
-static volatile bool infoDirty = true;
 static volatile bool scanAsked = false;
 
 static String infoJson() {
@@ -411,20 +501,36 @@ static void save() {
   prefs.putString("server", server);
 }
 
-static void handleConfig(const String &msg) {
+// One set-up message, from Bluetooth or from the USB serial monitor. Over USB
+// (someone with the reader in their hands) no pairing key is asked for.
+static void handleConfig(const String &msg, bool usb = false) {
   JsonDocument d;
-  if (deserializeJson(d, msg)) return;
+  if (deserializeJson(d, msg)) {
+    if (usb) rlog("not understood: send one line of JSON, e.g. {\"op\":\"info\"}");
+    return;
+  }
   const String op = d["op"] | "";
   if (op == "scan") { scanAsked = true; return; }
+  if (op == "info") { Serial.println(infoJson()); return; }
+  if (op == "claim") {
+    const String code = d["code"] | "";
+    if (code.length() != 6) { rlog("a pairing code has 6 digits"); return; }
+    const String s = d["server"] | "";
+    if (s.startsWith("https://")) server = s, prefs.putString("server", server);
+    pendingClaim = code;
+    rlog(WiFi.status() == WL_CONNECTED ? "pairing with the code now" : "pairing code kept: it is sent once the reader is on the Wi-Fi");
+    return;
+  }
   // Once paired, only the Go device holding the reader's key may change it.
-  if (localKey.length() && String(d["auth"] | "") != localKey) {
-    Serial.println("[reader] set-up refused: paired to another device (hold BOOT 5 s to reset)");
+  if (!usb && localKey.length() && String(d["auth"] | "") != localKey) {
+    rlog("set-up refused: paired to another device (hold BOOT 5 s to reset)");
     infoDirty = true;
     return;
   }
   if (op == "wifi") {
     ssid = d["ssid"] | "";
     wifiPass = d["pass"] | "";
+    rlog("joining Wi-Fi %s", ssid.c_str());
     save();
     WiFi.disconnect();
     connectWifi();
@@ -531,7 +637,8 @@ void setup() {
   server = prefs.getString("server", DEFAULT_SERVER);
 
   pn532Ok = pn532::begin(PIN_SDA, PIN_SCL);
-  Serial.printf("[reader] Vesopa Reader %s, firmware %s, PN532 %s\n", readerId.c_str(), FW_VERSION, pn532Ok ? "found" : "NOT FOUND (check DIP 1 ON 2 OFF, SDA 22, SCL 21)");
+  rlog("Vesopa Reader %s, firmware %s, PN532 %s", readerId.c_str(), FW_VERSION, pn532Ok ? "found" : "NOT FOUND (check DIP 1 ON 2 OFF, SDA 22, SCL 21)");
+  rlog("serial commands (one line of JSON, 115200 baud): {\"op\":\"wifi\",\"ssid\":\"...\",\"pass\":\"...\"}  {\"op\":\"claim\",\"code\":\"123456\"}  {\"op\":\"info\"}");
 
   setupBle();
   connectWifi();
@@ -548,7 +655,7 @@ void loop() {
     last = st;
     if (st == WL_CONNECTED) {
       wifiState = "online";
-      Serial.printf("[reader] on Wi-Fi %s at %s\n", ssid.c_str(), WiFi.localIP().toString().c_str());
+      rlog("on Wi-Fi %s at %s (signal %d dBm)", ssid.c_str(), WiFi.localIP().toString().c_str(), WiFi.RSSI());
       static bool webUp = false;
       if (!webUp) { setupWeb(); webUp = true; }
       startMdns();
@@ -566,9 +673,22 @@ void loop() {
   static uint32_t bootDown = 0;
   if (digitalRead(PIN_BOOT) == LOW) {
     if (!bootDown) bootDown = millis();
-    else if (millis() - bootDown > 5000) { Serial.println("[reader] reset"); prefs.clear(); delay(200); ESP.restart(); }
+    else if (millis() - bootDown > 5000) { rlog("reset: Wi-Fi and pairing forgotten"); prefs.clear(); delay(200); ESP.restart(); }
   } else {
     bootDown = 0;
+  }
+
+  // Set-up typed into the serial monitor: one line of JSON.
+  static String serialLine;
+  while (Serial.available()) {
+    const char c = (char)Serial.read();
+    if (c == '\n' || c == '\r') {
+      serialLine.trim();
+      if (serialLine.startsWith("{")) handleConfig(serialLine, true);
+      serialLine = "";
+    } else if (serialLine.length() < 600) {
+      serialLine += c;
+    }
   }
 
   cardTick();
