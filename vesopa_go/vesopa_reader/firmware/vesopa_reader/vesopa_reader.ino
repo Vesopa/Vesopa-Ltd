@@ -417,7 +417,7 @@ static void handleConfig(const String &msg) {
   const String op = d["op"] | "";
   if (op == "scan") { scanAsked = true; return; }
   // Once paired, only the Go device holding the reader's key may change it.
-  if (localKey.length() && (d["auth"] | "") != localKey) {
+  if (localKey.length() && String(d["auth"] | "") != localKey) {
     Serial.println("[reader] set-up refused: paired to another device (hold BOOT 5 s to reset)");
     infoDirty = true;
     return;
