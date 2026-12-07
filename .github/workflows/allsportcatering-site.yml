@@ -1,6 +1,6 @@
 # allsportcatering.co.uk: Scrum V Café & Bistro, the café at Pontardawe RFC,
-# run by All Sport Catering, from clients/allsport-cafe onto the Vesopa Cloud box.
-# All of it is clients/allsport-cafe/deploy.py; read its top for what it does.
+# run by All Sport Catering, from allsportcatering_website onto the Vesopa Cloud box.
+# All of it is allsportcatering_website/deploy.py; read its top for what it does.
 #
 # Actions > "All Sport Catering - site" > Run workflow:
 #   check   where the domain lives and what it serves now; changes nothing
@@ -25,7 +25,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: allsport-cafe-site
+  group: allsportcatering-site
   cancel-in-progress: false
 
 jobs:
@@ -37,7 +37,7 @@ jobs:
       - uses: actions/checkout@v4
 
       - name: Build the page
-        run: python3 clients/allsport-cafe/build.py
+        run: python3 allsportcatering_website/build.py
 
       - name: SSH
         env:
@@ -54,7 +54,7 @@ jobs:
           SSH_ASKPASS: ${{ runner.temp }}/ssh/askpass
           SSH_ASKPASS_REQUIRE: force
           DISPLAY: ':0'
-        run: python3 clients/allsport-cafe/deploy.py "${{ inputs.mode }}"
+        run: python3 allsportcatering_website/deploy.py "${{ inputs.mode }}"
 
       - name: Close SSH
         if: always()

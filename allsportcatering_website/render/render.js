@@ -1,5 +1,5 @@
 // Renders the café's own 3D food pictures into ../photos/*.webp.
-//   node clients/allsport-cafe/render/render.js
+//   node allsportcatering_website/render/render.js
 // Uses the pre-installed Playwright Chromium (software WebGL) and the repo's
 // three.js r128 copy; needs python3 with Pillow to write WebP.
 const { chromium } = require('playwright');

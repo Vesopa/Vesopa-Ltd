@@ -1,7 +1,7 @@
 """Build the single-file All Sport Catering site: inlines photos/*.webp into
 index.src.html as data URIs and writes index.html.
 
-    python3 clients/allsport-cafe/build.py
+    python3 allsportcatering_website/build.py
 
 The pictures in photos/ are original 3D illustrations made for this site by
 render/render.js (three.js scenes in render/scenes.html). No Vesopa or stock
