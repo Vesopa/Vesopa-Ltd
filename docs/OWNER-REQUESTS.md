@@ -277,3 +277,14 @@ secrets only).
 | Catalogue images "not clear, fix the resolution" (owner, 2026-11-21) | done: the lossless till screenshot (vesopasoftware/site/assets/screenshots/Vesopa_EPOS_Home.png, 1920 px) laid onto the till photo's screen and used on page 3; the lossless kitchen screenshot warped onto the kitchen screen photo; the kiosk from the hardware brochure (2460 px); the brochure's 3190 px logo. The brochure's till and kitchen photos were not used: they carry the supplier's logo, not Vesopa's |
 | Catalogue name and paper (owner, 2026-11-21): "It's not Vesopa square catalog, it's Vesopa only", make it better, use A4 | done: `documents/Vesopa.html` (title "Vesopa"), `documents/Vesopa.pdf` (4 A4 pages) and 300 dpi page images (2480 × 3508) in `documents/Vesopa/`. Same order as the client's: logo cover; hardware with the till's full spec table and four more products; software with the till, payment and kitchen screens and 8 features; contact with a QR to the free trial and "what you get" (30 days free, set-up and training, updates and support). The square version stays in `documents/vesopa-catalogue-square.*` for social posts |
 | A shareable PDF (owner, 2026-11-21) | done: `documents/Vesopa.pdf`, 2.5 MB (fits email and WhatsApp), 4 A4 pages, title "Vesopa" and author Vesopa Software Ltd in its properties, and tappable links: website, hardware page, WhatsApp, phone, both email addresses and the QR card to the free trial |
+
+## All Sport Catering (café at Pontardawe RFC)
+
+| Ask | Status |
+| --- | --- |
+| Café website, one HTML file, preview at https://claude.ai/artifact/5oQtRHLZi9BNGiifJtEPuN | source `clients/allsport-cafe/` (`index.src.html` + `photos/`, `python3 clients/allsport-cafe/build.py` writes `index.html`). Order and booking forms are demos: they check the details and send nothing |
+| Logo, images and 3D, like vesopasoftware.com (owner, 2026-12-07) | done 2026-12-07 (preview version 3): new angular "A" mark with a rugby ball (drawn for the café, not the RFC crest), Archivo / Martian Mono like vesopasoftware.com, three.js r128 rugby ball hero (cdnjs) with an SVG fallback, food photos drifting and tilting in 3D. Photos are the Vesopa Kitchen's Unsplash-licence pictures, marked as samples until the café sends its own |
+| Phone +44 1792 864811; café and phone Mon–Fri 9:00–18:00 UK time, weekends closed (owner chose "both, same hours") | done 2026-12-07 |
+| Email: owner sent hello@llsportcatering.co.uk, unsure of the spelling, "choose whatever is best" | site shows hello@allsportcatering.co.uk marked "to be confirmed": **confirm with the café** |
+| No social media yet; "Powered by Vesopa" | done 2026-12-07: social links removed; footer badge with the Vesopa V links to vesopasoftware.com |
+| Still from the café | full address/postcode, map, real menu and prices, team intro and photo, own food photos, confirmed email, bank-holiday hours |
