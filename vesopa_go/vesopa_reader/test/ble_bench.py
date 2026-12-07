@@ -3,7 +3,8 @@
 computer next to the reader. Needs: pip install bleak cryptography
 
     python3 ble_bench.py                       # checks only, changes nothing
-    python3 ble_bench.py --wifi "SSID" "PASS"   # also joins that Wi-Fi, sealed
+    python3 ble_bench.py --wifi "SSID"          # also joins that Wi-Fi, sealed
+                                                # (asks for the password, hidden)
 
 The reader must be in set-up (Bluetooth on: not paired, or hold BOOT 5 s).
 Watch its serial monitor (115200) for the [reader] lines this expects:
@@ -13,7 +14,7 @@ Watch its serial monitor (115200) for the [reader] lines this expects:
   4. same again  -> "Bluetooth set-up refused: replayed or not JSON"
   5. bad tag     -> "Bluetooth set-up refused: not sealed for this connection"
 """
-import asyncio, base64, hashlib, hmac, json, os, sys
+import asyncio, base64, getpass, hashlib, hmac, json, os, sys
 
 from bleak import BleakClient, BleakScanner
 from cryptography.hazmat.primitives import serialization
@@ -36,7 +37,7 @@ async def info(c):
     return json.loads(bytes(await c.read_gatt_char(INFO)))
 
 
-async def main():
+async def main(wifi_pass=None):
     dev = await BleakScanner.find_device_by_filter(lambda d, a: SVC in [u.lower() for u in a.service_uuids] or (d.name or "").startswith("Vesopa Reader"), timeout=15)
     if not dev:
         sys.exit("no Vesopa Reader advertising (is it in set-up? hold BOOT 5 s)")
@@ -67,8 +68,8 @@ async def main():
         print("4 replay"); await send(c, s)
         bad = dict(s, c=base64.b64encode(bytes([base64.b64decode(s["c"])[0] ^ 1]) + base64.b64decode(s["c"])[1:]).decode())
         print("5 changed byte"); await send(c, bad)
-        if len(sys.argv) == 4 and sys.argv[1] == "--wifi":
-            print("6 sealed wifi"); await send(c, seal({"op": "wifi", "ssid": sys.argv[2], "pass": sys.argv[3]}))
+        if wifi_pass is not None:
+            print("6 sealed wifi"); await send(c, seal({"op": "wifi", "ssid": sys.argv[2], "pass": wifi_pass}))
             for _ in range(30):
                 await asyncio.sleep(1)
                 w = (await info(c)).get("wifi")
@@ -78,4 +79,6 @@ async def main():
         print("done: check the serial log for the lines in this file's header")
 
 
-asyncio.run(main())
+if __name__ == "__main__":
+    pw = getpass.getpass(f"Wi-Fi password for {sys.argv[2]}: ") if len(sys.argv) == 3 and sys.argv[1] == "--wifi" else None
+    asyncio.run(main(pw))
