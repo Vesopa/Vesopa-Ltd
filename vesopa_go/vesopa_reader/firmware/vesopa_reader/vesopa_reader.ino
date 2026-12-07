@@ -155,7 +155,9 @@ static bool startJob(const String &id, const String &kind, uint32_t amount, cons
   return true;
 }
 
-static void finish(const char *status, const char *message, const emv::Card *card, const String &uid) {
+// phone: the id is a random one (4 bytes starting 0x08), as a phone or watch gives each tap, so it
+// names nobody and is no use as a member card.
+static void finish(const char *status, const char *message, const emv::Card *card, const String &uid, bool phone = false) {
   JsonDocument d;
   d["status"] = status;
   d["test"] = true;
@@ -171,6 +173,7 @@ static void finish(const char *status, const char *message, const emv::Card *car
     JsonObject c = d["card"].to<JsonObject>();
     c["scheme"] = "tag";
     c["uid"] = uid;
+    if (phone) c["phone"] = true;
   }
   String out;
   serializeJson(d, out);
@@ -228,7 +231,10 @@ static void cardTick() {
   rlog("card in the field: id %s, %s", uid.c_str(), t.isoDep() ? "bank card or phone" : "tag or plain card");
   if (job.kind == "read") {
     pn532::release();
-    finish("read", "", nullptr, uid);
+    // A random id: a phone or watch (or a bank card that hides its id). It changes on every tap.
+    const bool phone = t.uidLen == 4 && t.uid[0] == 0x08;
+    if (phone) rlog("phone or wallet (a new random id each tap): use Test payment for Apple Pay or Google Pay");
+    finish("read", "", nullptr, uid, phone);
     ledUntil = millis() + 800;
     return;
   }

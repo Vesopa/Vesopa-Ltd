@@ -83,3 +83,20 @@ Readers**, with **Read a card** and **Test payment** (no money taken).
 3. **Vesopa server** (when the local way does not answer): the reader says
    hello and waits for jobs at `/api/reader/*` with its own token
    (`vesopa_server/src/vesopa_reader.js`).
+
+   **Live link (firmware 0.3.0):** once it holds a token, the reader keeps one
+   `wss://` connection open to `/api/reader/ws` (token in the upgrade's
+   `Authorization` header, the server checked against `certs.h` like every
+   other call). The server pushes `{t:job}` and `{t:cancel}` the moment they
+   exist; `{t:hello}`, `{t:log}` and `{t:result}` go up the same connection,
+   with no new TLS handshake per message (1 to 2 s each on the ESP32).
+   Measured on the bench (2026-12-08, reader on Wi-Fi): a job reached the
+   reader and it said so in 45 to 246 ms, a cancel came back as a result in
+   39 to 82 ms. While the link is down, or on a server without it, the reader
+   falls back to the HTTPS long-poll above by itself. `ws_link.h` is the
+   client (RFC 6455: masked frames, ping/pong, close, `Sec-WebSocket-Accept`
+   checked).
+
+   Card data on it: only the scheme, last four, expiry and phone/watch, as
+   before; a read from a phone or watch says `phone: true` (its id is random
+   on every tap).
