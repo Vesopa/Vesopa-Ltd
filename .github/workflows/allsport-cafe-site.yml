@@ -1,0 +1,61 @@
+# allsportcatering.co.uk: Scrum V Café & Bistro, the café at Pontardawe RFC,
+# run by All Sport Catering, from clients/allsport-cafe onto the Vesopa Cloud box.
+# All of it is clients/allsport-cafe/deploy.py; read its top for what it does.
+#
+# Actions > "All Sport Catering - site" > Run workflow:
+#   check   where the domain lives and what it serves now; changes nothing
+#   live    web domain if missing (as the panel user that has the domain's DNS
+#           and mail), back up, upload index.html, HTTPS if missing, check
+#
+# Runs on main only (the "App Store Connect API" environment, which holds the
+# server login). The repository and its logs are public: the run prints the
+# domain, counts and status codes only.
+
+name: All Sport Catering - site
+
+on:
+  workflow_dispatch:
+    inputs:
+      mode:
+        type: choice
+        options: [check, live]
+        default: check
+
+permissions:
+  contents: read
+
+concurrency:
+  group: allsport-cafe-site
+  cancel-in-progress: false
+
+jobs:
+  site:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    environment: App Store Connect API
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Build the page
+        run: python3 clients/allsport-cafe/build.py
+
+      - name: SSH
+        env:
+          VESOPA_SSH_PASSWORD: ${{ secrets.VESOPA_SSH_PASSWORD }}
+        run: |
+          [ -n "$VESOPA_SSH_PASSWORD" ] || { echo "::error::VESOPA_SSH_PASSWORD is not set"; exit 1; }
+          mkdir -p ~/.ssh "$RUNNER_TEMP/ssh"
+          printf 'Host *\n  StrictHostKeyChecking accept-new\n  ConnectTimeout 20\n  ServerAliveInterval 30\n  ControlMaster auto\n  ControlPath %s/cm-%%r@%%h\n  ControlPersist 30m\n' "$RUNNER_TEMP/ssh" > ~/.ssh/config
+          printf '#!/bin/sh\nprintf "%%s\n" "$VESOPA_SSH_PASSWORD"\n' > "$RUNNER_TEMP/ssh/askpass"; chmod 700 "$RUNNER_TEMP/ssh/askpass"
+
+      - name: allsportcatering.co.uk (${{ inputs.mode }})
+        env:
+          VESOPA_SSH_PASSWORD: ${{ secrets.VESOPA_SSH_PASSWORD }}
+          SSH_ASKPASS: ${{ runner.temp }}/ssh/askpass
+          SSH_ASKPASS_REQUIRE: force
+          DISPLAY: ':0'
+        run: python3 clients/allsport-cafe/deploy.py "${{ inputs.mode }}"
+
+      - name: Close SSH
+        if: always()
+        run: rm -rf "$RUNNER_TEMP/ssh"

@@ -1,0 +1,853 @@
+<!DOCTYPE html>
+<html lang="en-GB">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Scrum V Café &amp; Bistro</title>
+<meta name="description" content="Scrum V Café &amp; Bistro, the café at Pontardawe RFC, run by All Sport Catering. Menu, order ahead for collection, book a table, opening hours and contact details.">
+<link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%230A0B09'/%3E%3Cpolygon points='8,10 20,10 34,54 24,54' fill='%239CD613'/%3E%3Cpolygon points='44,10 56,10 40,54 30,54' fill='%239CD613'/%3E%3Cellipse cx='32' cy='19' rx='7' ry='4.4' transform='rotate(-28 32 19)' fill='%23F3F5F0'/%3E%3C/svg%3E">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@100..125,400..800&family=Martian+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+:root{
+  --bg:#11140E; --panel:#171A14; --deep:#0A0B09; --line:#2A2E25;
+  --text:#F3F5F0; --muted:#C9CCC5; --neon:#9CD613; --neon-dim:#6F9A0C;
+  --sans:"Archivo",system-ui,-apple-system,"Segoe UI",Roboto,Arial,sans-serif;
+  --mono:"Martian Mono",ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;
+  --radius:14px;
+}
+*{box-sizing:border-box;margin:0;padding:0}
+html{scroll-behavior:smooth;-webkit-text-size-adjust:100%}
+body{font-family:var(--sans);background:var(--bg);color:var(--text);line-height:1.6;overflow-x:hidden}
+a{color:var(--neon)}
+img,svg,canvas{display:block;max-width:100%}
+:focus-visible{outline:3px solid var(--neon);outline-offset:3px;border-radius:4px}
+.skip{position:absolute;left:-999px;top:8px;background:var(--neon);color:#000;padding:8px 14px;border-radius:8px;font-weight:700;z-index:50}
+.skip:focus{left:12px}
+.wrap{max-width:1120px;margin:0 auto;padding:0 16px}
+@media (min-width:700px){.wrap{padding:0 24px}}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+
+/* ---------- header ---------- */
+header{position:sticky;top:0;z-index:20;background:rgba(10,11,9,.94);border-bottom:1px solid var(--line);backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px)}
+.nav{display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:64px}
+.brand{display:flex;align-items:center;gap:10px;text-decoration:none;color:var(--text)}
+.brand svg{width:38px;height:38px;flex:none}
+.brand .wm{display:flex;flex-direction:column;line-height:1}
+.brand .wm b{font-weight:800;font-stretch:118%;font-size:1.08rem;letter-spacing:.02em}
+.brand .wm b i{font-style:normal;color:var(--neon)}
+.brand .wm small{font-family:var(--mono);font-size:.6rem;letter-spacing:.32em;color:var(--muted);margin-top:4px}
+.menu-btn{display:inline-flex;align-items:center;gap:8px;background:none;border:1px solid var(--line);color:var(--text);border-radius:10px;padding:9px 12px;font:600 .9rem var(--sans);cursor:pointer;min-height:44px}
+.menu-btn .bars{width:18px;height:2px;background:currentColor;position:relative}
+.menu-btn .bars::before,.menu-btn .bars::after{content:"";position:absolute;left:0;width:18px;height:2px;background:currentColor}
+.menu-btn .bars::before{top:-6px}.menu-btn .bars::after{top:6px}
+nav#site-nav{display:none;position:absolute;left:0;right:0;top:100%;background:var(--deep);border-bottom:1px solid var(--line)}
+nav#site-nav.open{display:block}
+nav#site-nav ul{list-style:none;padding:8px 16px 16px}
+nav#site-nav a{display:block;padding:12px 4px;color:var(--text);text-decoration:none;font-weight:600;border-bottom:1px solid var(--line)}
+nav#site-nav a.active{color:var(--neon)}
+.cart-chip{font-family:var(--mono);font-size:.75rem;background:var(--neon);color:#000;border-radius:999px;padding:2px 8px;margin-left:6px;font-weight:500}
+@media (min-width:900px){
+  .menu-btn{display:none}
+  nav#site-nav{display:block;position:static;background:none;border:0}
+  nav#site-nav ul{display:flex;gap:22px;padding:0}
+  nav#site-nav a{border:0;padding:6px 0;border-bottom:2px solid transparent;font-size:.95rem}
+  nav#site-nav a:hover,nav#site-nav a.active{color:var(--neon);border-bottom-color:var(--neon)}
+}
+
+/* ---------- type & bits ---------- */
+main{min-height:70vh}
+.page{display:none;padding:40px 0 64px}
+.page.show{display:block;animation:fade .35s ease}
+#home.page{padding-top:0}
+@keyframes fade{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
+.kicker{font-family:var(--mono);font-size:.72rem;letter-spacing:.24em;text-transform:uppercase;color:var(--neon);display:flex;align-items:center;gap:10px;margin-bottom:14px}
+.kicker::before{content:"";width:22px;height:3px;background:var(--neon);transform:skewX(-30deg)}
+h1{font-weight:800;font-stretch:112%;font-size:clamp(2.1rem,7vw,3.6rem);line-height:1.02;letter-spacing:-.01em;margin-bottom:16px}
+h2{font-weight:800;font-stretch:110%;font-size:clamp(1.5rem,4vw,2.1rem);line-height:1.1;margin-bottom:12px}
+h3{font-weight:700;font-size:1.1rem;margin-bottom:6px}
+.lead{color:var(--muted);font-size:1.06rem;max-width:620px;margin-bottom:24px}
+.neon{color:var(--neon)}
+.muted{color:var(--muted)}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:48px;background:var(--neon);color:#000;font:700 1rem var(--sans);border:2px solid var(--neon);border-radius:10px;padding:10px 22px;cursor:pointer;text-decoration:none;transition:transform .15s ease,filter .15s ease}
+.btn:hover{filter:brightness(1.08);transform:translateY(-1px)}
+.btn.ghost{background:transparent;color:var(--neon)}
+.btns{display:flex;gap:12px;flex-wrap:wrap}
+.grid{display:grid;gap:16px;grid-template-columns:repeat(auto-fit,minmax(min(100%,250px),1fr))}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:var(--radius);padding:22px}
+.tag{display:inline-block;font-family:var(--mono);font-size:.68rem;letter-spacing:.12em;color:#000;background:var(--neon);border-radius:4px;padding:3px 8px;margin-bottom:12px}
+.placeholder{color:var(--neon);font-style:italic}
+.placeholder::before{content:"⚑ ";font-style:normal}
+.demo-banner{display:flex;gap:10px;align-items:flex-start;border:1px dashed var(--neon);border-radius:10px;padding:12px 14px;margin-bottom:18px;background:rgba(156,214,19,.06);font-size:.92rem;color:var(--muted)}
+.demo-banner strong{color:var(--text)}
+.demo-banner .tag{margin:2px 0 0;flex:none}
+
+/* ---------- hero with 3D ---------- */
+.hero{position:relative;border-bottom:1px solid var(--line);overflow:hidden;background:
+  radial-gradient(ellipse at 78% 35%,rgba(156,214,19,.16),transparent 55%),
+  linear-gradient(180deg,var(--deep),var(--bg))}
+.hero::after{content:"";position:absolute;inset:0;pointer-events:none;background:
+  repeating-linear-gradient(90deg,rgba(243,245,240,.035) 0 1px,transparent 1px 80px);mask:linear-gradient(180deg,#000,transparent)}
+.hero-grid{display:grid;gap:8px;align-items:center;padding-top:40px;padding-bottom:32px;position:relative;z-index:1}
+@media (min-width:900px){.hero-grid{grid-template-columns:1.05fr .95fr;padding-top:64px;padding-bottom:56px}}
+.stage{position:relative;height:300px;margin:0 -16px}
+@media (min-width:600px){.stage{height:380px}}
+@media (min-width:900px){.stage{height:460px;margin:0}}
+.stage canvas{width:100%!important;height:100%!important}
+.stage .fallback{position:absolute;inset:0;display:flex;align-items:center;justify-content:center}
+.stage .fallback svg{width:58%;max-width:260px;filter:drop-shadow(0 20px 40px rgba(156,214,19,.25))}
+.stage.ready .fallback{display:none}
+.stage .hint{position:absolute;right:16px;bottom:8px;font-family:var(--mono);font-size:.62rem;letter-spacing:.14em;color:var(--muted);opacity:.8}
+.facts{display:flex;flex-wrap:wrap;gap:8px 18px;margin-top:22px;font-family:var(--mono);font-size:.75rem;color:var(--muted)}
+.facts span{display:flex;align-items:center;gap:8px}
+.facts span::before{content:"";width:7px;height:7px;background:var(--neon);transform:rotate(45deg)}
+
+/* ---------- photo strip (3D tilt + drift) ---------- */
+.reel{display:grid;gap:14px;grid-template-columns:repeat(2,1fr);perspective:1100px}
+@media (min-width:800px){.reel{grid-template-columns:repeat(4,1fr)}}
+.shot{position:relative;border-radius:var(--radius);overflow:hidden;border:1px solid var(--line);aspect-ratio:4/5;background:var(--deep);transform-style:preserve-3d;transition:transform .35s ease,box-shadow .35s ease;transform:rotateY(var(--ry,0deg)) rotateX(var(--rx,0deg))}
+.shot img{width:100%;height:100%;object-fit:cover;animation:drift 18s ease-in-out infinite alternate}
+.shot:nth-child(2) img{animation-duration:22s;animation-delay:-6s}
+.shot:nth-child(3) img{animation-duration:20s;animation-delay:-3s}
+.shot:nth-child(4) img{animation-duration:24s;animation-delay:-9s}
+@keyframes drift{from{transform:scale(1.04) translate3d(0,0,0)}to{transform:scale(1.14) translate3d(-2%,-1.5%,0)}}
+.shot figcaption{position:absolute;left:0;right:0;bottom:0;padding:28px 12px 10px;background:linear-gradient(transparent,rgba(10,11,9,.92));font-weight:700;font-size:.95rem;transform:translateZ(30px)}
+.shot figcaption small{display:block;font:400 .6rem var(--mono);letter-spacing:.12em;color:var(--muted);margin-top:2px}
+.shot:hover{box-shadow:0 24px 50px -20px rgba(156,214,19,.35)}
+.photo-note{font-family:var(--mono);font-size:.68rem;color:var(--muted);margin-top:10px}
+
+.feature{display:grid;gap:22px;align-items:center;margin-top:56px}
+@media (min-width:800px){.feature{grid-template-columns:1fr 1fr}}
+.feature .pic{border-radius:var(--radius);overflow:hidden;border:1px solid var(--line);aspect-ratio:16/11}
+.feature .pic img{width:100%;height:100%;object-fit:cover}
+.strip{display:grid;gap:12px;grid-template-columns:repeat(auto-fit,minmax(min(100%,210px),1fr));margin-top:56px}
+.strip .card{display:flex;gap:14px;align-items:flex-start}
+.strip .ico{flex:none;width:40px;height:40px;border-radius:10px;background:rgba(156,214,19,.12);display:grid;place-items:center;color:var(--neon)}
+.strip .ico svg{width:22px;height:22px}
+
+/* ---------- menu & order ---------- */
+.menu-section{margin-bottom:36px}
+.menu-section h2{display:flex;align-items:center;gap:12px;font-size:1.4rem}
+.menu-section h2::before{content:"";width:6px;height:24px;background:var(--neon);transform:skewX(-18deg)}
+.item{display:flex;justify-content:space-between;align-items:center;gap:14px;padding:14px 0;border-bottom:1px dashed var(--line)}
+.item p{color:var(--muted);font-size:.92rem}
+.item .right{text-align:right;flex:none}
+.price{color:var(--neon);font-weight:700;font-family:var(--mono);font-size:.95rem}
+.add{display:inline-block;margin-top:6px;background:none;border:1px solid var(--neon);color:var(--neon);border-radius:8px;padding:8px 14px;min-height:40px;cursor:pointer;font:600 .9rem var(--sans)}
+.add:hover{background:var(--neon);color:#000}
+.menu-head{display:grid;gap:22px;align-items:end;margin-bottom:28px}
+@media (min-width:800px){.menu-head{grid-template-columns:1.3fr 1fr}}
+.menu-head .pic{border-radius:var(--radius);overflow:hidden;border:1px solid var(--line);aspect-ratio:16/9}
+.menu-head .pic img{width:100%;height:100%;object-fit:cover}
+.order-layout{display:grid;gap:24px}
+@media (min-width:860px){.order-layout{grid-template-columns:1.7fr 1fr}}
+@media (min-width:860px){.sticky{position:sticky;top:84px;align-self:start}}
+.cart ul{list-style:none;margin:12px 0}
+.cart li{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:8px 0;border-bottom:1px solid var(--line);font-size:.95rem}
+.qty{display:inline-flex;align-items:center;gap:4px}
+.qty button{width:32px;height:32px;border-radius:8px;border:1px solid var(--line);background:var(--deep);color:var(--text);cursor:pointer;font-size:1rem}
+.cart .total{font-size:1.2rem;font-weight:800;margin:12px 0;display:flex;justify-content:space-between}
+label{display:block;font-size:.9rem;color:var(--muted);margin:12px 0 4px}
+input,select,textarea{width:100%;background:var(--deep);color:var(--text);border:1px solid var(--line);border-radius:10px;padding:12px;font-size:1rem;font-family:inherit;min-height:48px}
+input:focus,select:focus,textarea:focus{outline:none;border-color:var(--neon);box-shadow:0 0 0 3px rgba(156,214,19,.22)}
+textarea{min-height:110px;resize:vertical}
+.two{display:grid;gap:0 14px;grid-template-columns:1fr}
+@media (min-width:600px){.two{grid-template-columns:1fr 1fr}}
+.notice{margin-top:18px;padding:14px 16px;border:1px solid var(--neon);border-radius:10px;background:rgba(156,214,19,.07);display:none}
+.notice.show{display:block}
+.notice.err{border-color:#E4761B;background:rgba(228,118,27,.08)}
+.toast{position:fixed;left:50%;bottom:20px;transform:translate(-50%,140%);background:var(--neon);color:#000;font-weight:700;padding:12px 18px;border-radius:12px;z-index:40;transition:transform .3s ease,visibility .3s;visibility:hidden;box-shadow:0 10px 30px rgba(0,0,0,.5);max-width:calc(100% - 32px)}
+.toast.show{transform:translate(-50%,0);visibility:visible}
+.toast a{color:#000}
+
+/* ---------- contact ---------- */
+.hours{width:100%;border-collapse:collapse;margin-top:10px}
+.hours th,.hours td{text-align:left;padding:8px 10px 8px 0;border-bottom:1px solid var(--line);font-weight:400}
+.hours td{font-family:var(--mono);font-size:.88rem}
+.today{color:var(--neon)}
+.big-link{display:block;font-weight:800;font-stretch:110%;font-size:clamp(1.25rem,4.4vw,1.6rem);text-decoration:none;word-break:break-word}
+.map{width:100%;height:240px;border:1px solid var(--line);border-radius:12px;background:
+  linear-gradient(90deg,#1c2018 1px,transparent 1px) 0 0/40px 40px,
+  linear-gradient(#1c2018 1px,transparent 1px) 0 0/40px 40px,var(--deep);display:flex;align-items:center;justify-content:center;text-align:center;padding:16px}
+.open-now{display:inline-flex;align-items:center;gap:8px;font-family:var(--mono);font-size:.75rem;padding:4px 10px;border-radius:999px;border:1px solid var(--line);margin-top:10px}
+.open-now i{width:8px;height:8px;border-radius:50%;background:#777}
+.open-now.on i{background:var(--neon);box-shadow:0 0 0 4px rgba(156,214,19,.2)}
+
+/* ---------- footer ---------- */
+footer{border-top:1px solid var(--line);background:var(--deep);padding:36px 0 28px;color:var(--muted);font-size:.9rem}
+.foot{display:grid;gap:24px}
+@media (min-width:800px){.foot{grid-template-columns:1.2fr 1fr 1fr}}
+footer h4{font-family:var(--mono);font-size:.68rem;letter-spacing:.2em;color:var(--text);margin-bottom:10px;font-weight:500}
+footer a{color:var(--text)}
+.powered{display:inline-flex;align-items:center;gap:10px;margin-top:22px;padding:8px 14px;border:1px solid var(--line);border-radius:999px;text-decoration:none;color:var(--muted);font-family:var(--mono);font-size:.72rem;letter-spacing:.06em}
+.powered svg{width:22px;height:16px}
+.powered b{color:var(--text);font-weight:500}
+.powered:hover{border-color:var(--neon)}
+.legal{border-top:1px solid var(--line);margin-top:26px;padding-top:16px;display:flex;flex-wrap:wrap;gap:10px 24px;justify-content:space-between;align-items:center;font-size:.82rem}
+
+
+/* ---------- home: longer page ---------- */
+.section{margin-top:72px}
+.section-head{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:flex-end;gap:12px;margin-bottom:22px}
+.section-head h2{margin:0}
+.picks{display:grid;gap:16px;grid-template-columns:repeat(auto-fit,minmax(min(100%,260px),1fr))}
+.pick{background:var(--panel);border:1px solid var(--line);border-radius:var(--radius);overflow:hidden;display:flex;flex-direction:column}
+.pick .img{aspect-ratio:4/3;overflow:hidden;background:var(--deep)}
+.pick .img img{width:100%;height:100%;object-fit:cover;transition:transform .5s ease}
+.pick:hover .img img{transform:scale(1.05)}
+.pick .body{padding:18px;display:flex;flex-direction:column;gap:6px;flex:1}
+.pick .row{display:flex;justify-content:space-between;align-items:center;margin-top:auto;padding-top:8px}
+.pick .add{margin:0}
+.steps{display:grid;gap:16px;grid-template-columns:repeat(auto-fit,minmax(min(100%,240px),1fr));counter-reset:step}
+.step{position:relative;background:var(--panel);border:1px solid var(--line);border-radius:var(--radius);padding:22px 22px 22px 22px;overflow:hidden}
+.step::before{counter-increment:step;content:"0" counter(step);display:block;font:500 .78rem var(--mono);letter-spacing:.2em;color:var(--neon);margin-bottom:10px}
+.step::after{content:"";position:absolute;right:-18px;top:-18px;width:70px;height:70px;border:2px solid var(--line);transform:rotate(45deg)}
+.day{display:grid;gap:0;border-left:2px solid var(--line);margin-left:6px}
+.day li{list-style:none;position:relative;padding:0 0 26px 26px}
+.day li:last-child{padding-bottom:0}
+.day li::before{content:"";position:absolute;left:-8px;top:6px;width:14px;height:14px;background:var(--bg);border:3px solid var(--neon);transform:rotate(45deg)}
+.day time{display:block;font:500 .75rem var(--mono);letter-spacing:.14em;color:var(--neon);margin-bottom:4px}
+.split{display:grid;gap:28px;align-items:start}
+@media (min-width:860px){.split{grid-template-columns:1fr 1fr}}
+.faq details{border-bottom:1px solid var(--line)}
+.faq summary{list-style:none;cursor:pointer;display:flex;justify-content:space-between;align-items:center;gap:16px;padding:16px 0;font-weight:700;font-size:1.02rem;min-height:48px}
+.faq summary::-webkit-details-marker{display:none}
+.faq summary::after{content:"+";font:400 1.4rem var(--mono);color:var(--neon);transition:transform .2s ease}
+.faq details[open] summary::after{transform:rotate(45deg)}
+.faq details p{color:var(--muted);padding:0 0 18px;max-width:640px}
+.cta{margin-top:72px;border:1px solid var(--line);border-radius:20px;padding:32px 22px;position:relative;overflow:hidden;background:
+  radial-gradient(ellipse at 100% 0%,rgba(156,214,19,.22),transparent 55%),var(--panel)}
+@media (min-width:700px){.cta{padding:44px}}
+.cta .mark{position:absolute;right:-30px;bottom:-40px;width:220px;height:220px;opacity:.08}
+.cta h2{font-size:clamp(1.7rem,5vw,2.6rem)}
+
+@media (prefers-reduced-motion:reduce){
+  html{scroll-behavior:auto}
+  *,*::before,*::after{animation:none!important;transition:none!important}
+  .shot{transform:none!important}
+}
+</style>
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+
+<!-- Logo: Scrum V Café & Bistro. An angular lime "V" (a scrum's V, cut like
+     the Vesopa V) with a rugby ball dropping into it. Drawn for this site; not the
+     RFC crest. -->
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <defs>
+    <symbol id="sv-mark" viewBox="0 0 64 64">
+      <polygon points="4,8 17,8 34,58 23,58" fill="#9CD613"/>
+      <polygon points="47,8 60,8 41,58 30,58" fill="#9CD613"/>
+      <g transform="rotate(-28 32 21)">
+        <ellipse cx="32" cy="21" rx="9.5" ry="5.6" fill="#F3F5F0"/>
+        <path d="M25 21h14M28.5 19v4M32 18.6v4.8M35.5 19v4" stroke="#0A0B09" stroke-width="1.5" stroke-linecap="round"/>
+      </g>
+    </symbol>
+    <symbol id="vesopa-v" viewBox="0 0 46.35 33.09">
+      <polygon points="9.95 0 0 0 18.01 33.09 27.96 33.09 9.95 0" fill="#A5C715"/>
+      <polygon points="27.4 16.54 37.35 16.54 46.35 0 36.4 0 27.4 16.54" fill="#A5C715"/>
+      <polygon points="27.4 16.54 18.39 33.09 28.34 33.09 37.35 16.54 27.4 16.54" fill="#A5C715"/>
+    </symbol>
+  </defs>
+</svg>
+
+<header>
+  <div class="wrap nav">
+    <a href="#home" class="brand" aria-label="Scrum V Café &amp; Bistro, home">
+      <svg aria-hidden="true"><use href="#sv-mark"/></svg>
+      <span class="wm"><b>SCRUM <i>V</i></b><small>CAFÉ &amp; BISTRO</small></span>
+    </a>
+    <button class="menu-btn" aria-expanded="false" aria-controls="site-nav"><span class="bars" aria-hidden="true"></span>Menu</button>
+    <nav id="site-nav" aria-label="Main">
+      <ul>
+        <li><a href="#home" data-link="home">Home</a></li>
+        <li><a href="#menu" data-link="menu">Food &amp; drink</a></li>
+        <li><a href="#order" data-link="order">Order ahead <span class="cart-chip" id="cart-chip" hidden>0</span></a></li>
+        <li><a href="#book" data-link="book">Book a table</a></li>
+        <li><a href="#about" data-link="about">About</a></li>
+        <li><a href="#contact" data-link="contact">Contact</a></li>
+      </ul>
+    </nav>
+  </div>
+</header>
+
+<main id="main" tabindex="-1">
+
+  <!-- HOME -->
+  <section class="page" id="home" aria-labelledby="home-h">
+    <div class="hero">
+      <div class="wrap hero-grid">
+        <div>
+          <p class="kicker">Pontardawe RFC · Café &amp; Bistro</p>
+          <h1 id="home-h">Fuel your game.<br><span class="neon">Fresh food at the club.</span></h1>
+          <p class="lead">Hot food, breakfasts, sandwiches and drinks at the heart of Pontardawe RFC. Order ahead, book a table, or just drop in.</p>
+          <div class="btns">
+            <a class="btn" href="#order">Order ahead</a>
+            <a class="btn ghost" href="#book">Book a table</a>
+          </div>
+          <div class="facts">
+            <span>Mon–Fri 9:00–18:00</span>
+            <span><a href="tel:+441792864811" style="color:inherit">+44 1792 864811</a></span>
+            <span>Pontardawe, Wales</span>
+          </div>
+        </div>
+        <div class="stage" id="stage" aria-hidden="true">
+          <div class="fallback">
+            <svg viewBox="0 0 200 140"><g transform="rotate(-24 100 70)"><ellipse cx="100" cy="70" rx="86" ry="50" fill="#171A14" stroke="#9CD613" stroke-width="5"/><path d="M40 70h120M70 60v20M85 58v24M100 57v26M115 58v24M130 60v20" stroke="#9CD613" stroke-width="4" stroke-linecap="round"/></g></svg>
+          </div>
+          <span class="hint">DRAG TO SPIN</span>
+        </div>
+      </div>
+    </div>
+
+    <div class="wrap" style="margin-top:56px">
+      <p class="kicker">From the kitchen</p>
+      <h2>Cooked fresh, served hot.</h2>
+      <div class="reel" style="margin-top:22px">
+        <figure class="shot"><img src="{{IMG:burger}}" alt="3D illustration of a cheeseburger with chips on a wooden board" width="560" height="700" loading="lazy"><figcaption>Burgers<small>3D ILLUSTRATION</small></figcaption></figure>
+        <figure class="shot"><img src="{{IMG:breakfast}}" alt="3D illustration of a full breakfast with a mug of tea" width="560" height="700" loading="lazy"><figcaption>Full breakfast<small>3D ILLUSTRATION</small></figcaption></figure>
+        <figure class="shot"><img src="{{IMG:pie}}" alt="3D illustration of a pie with mash, peas and gravy" width="560" height="700" loading="lazy"><figcaption>Pies &amp; hot food<small>3D ILLUSTRATION</small></figcaption></figure>
+        <figure class="shot"><img src="{{IMG:chips}}" alt="3D illustration of a tray of chips with a dip" width="560" height="700" loading="lazy"><figcaption>Chips &amp; sides<small>3D ILLUSTRATION</small></figcaption></figure>
+      </div>
+      <p class="photo-note"><span class="placeholder">3D illustrations made for this site. The café's own photos can replace them.</span></p>
+
+      <div class="strip">
+        <div class="card"><span class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2c1 3 4 4 4 8a4 4 0 0 1-8 0c0-2 1-3 1-5"/><path d="M5 14a7 7 0 0 0 14 0"/></svg></span><div><h3>Made to order</h3><p class="muted">Cooked fresh in our kitchen, not left under a lamp.</p></div></div>
+        <div class="card"><span class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="13" r="8"/><path d="M12 9v4l3 2M9 2h6"/></svg></span><div><h3>Order ahead</h3><p class="muted">Choose your food before you arrive and collect it at the counter.</p></div></div>
+        <div class="card"><span class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.9M16 3.1a4 4 0 0 1 0 7.8"/></svg></span><div><h3>Teams &amp; functions</h3><p class="muted">Platters and buffets for clubs, birthdays and events.</p></div></div>
+      </div>
+
+      <div class="feature">
+        <div class="pic"><img src="{{IMG:coffee}}" alt="3D illustration of a cup of coffee on a saucer" width="560" height="700" loading="lazy" style="object-position:50% 40%"></div>
+        <div>
+          <p class="kicker">Call the café</p>
+          <h2>Big group? Give us a ring.</h2>
+          <p class="lead">For team meals, functions and catering orders, call us Monday to Friday, 9:00 to 18:00.</p>
+          <a class="big-link" href="tel:+441792864811">+44 1792 864811</a>
+        </div>
+      </div>
+
+      <!-- Popular picks -->
+      <div class="section">
+        <div class="section-head">
+          <div><p class="kicker">Popular picks</p><h2>Club favourites</h2></div>
+          <a class="btn ghost" href="#menu">Full menu</a>
+        </div>
+        <div class="picks">
+          <article class="pick"><div class="img"><img src="{{IMG:breakfast}}" alt="3D illustration of a full breakfast" width="560" height="700" loading="lazy" style="object-position:50% 45%"></div>
+            <div class="body"><h3>Full breakfast</h3><p class="muted">Eggs, bacon, sausage, beans, mushrooms and toast.</p>
+            <div class="row"><span class="price">£8.50</span><button class="add" type="button" data-add="full" aria-label="Add Full breakfast to basket">Add</button></div></div></article>
+          <article class="pick"><div class="img"><img src="{{IMG:burger}}" alt="3D illustration of a cheeseburger" width="560" height="700" loading="lazy" style="object-position:50% 55%"></div>
+            <div class="body"><h3>Club burger</h3><p class="muted">Beef patty, cheese and salad, with chips.</p>
+            <div class="row"><span class="price">£9.00</span><button class="add" type="button" data-add="burger" aria-label="Add Club burger to basket">Add</button></div></div></article>
+          <article class="pick"><div class="img"><img src="{{IMG:pie}}" alt="3D illustration of a pie with mash and peas" width="560" height="700" loading="lazy" style="object-position:50% 45%"></div>
+            <div class="body"><h3>Steak pie</h3><p class="muted">Slow-cooked beef in gravy, with chips or mash.</p>
+            <div class="row"><span class="price">£7.50</span><button class="add" type="button" data-add="pie" aria-label="Add Steak pie to basket">Add</button></div></div></article>
+        </div>
+        <p class="photo-note"><span class="placeholder">Sample dishes and prices until the café confirms its menu.</span></p>
+      </div>
+
+      <!-- How ordering ahead works -->
+      <div class="section">
+        <p class="kicker">Order ahead</p>
+        <h2>Skip the queue in three steps.</h2>
+        <div class="steps" style="margin-top:22px">
+          <div class="step"><h3>Pick your food</h3><p class="muted">Browse the menu and add what you fancy to your basket.</p></div>
+          <div class="step"><h3>Choose a time</h3><p class="muted">As soon as possible, later on, or ready for half-time.</p></div>
+          <div class="step"><h3>Collect and pay</h3><p class="muted">Pick it up at the counter and pay when you collect.</p></div>
+        </div>
+        <p class="photo-note">Online ordering isn't connected yet. For now, call <a href="tel:+441792864811">+44 1792 864811</a> to order ahead.</p>
+      </div>
+
+      <!-- A day at Scrum V + FAQ -->
+      <div class="section split">
+        <div>
+          <p class="kicker">A day at Scrum V</p>
+          <h2>From first coffee to final whistle.</h2>
+          <ol class="day" style="margin-top:22px">
+            <li><time>9:00</time><h3>Doors open</h3><p class="muted">Breakfasts, bacon rolls and a proper cup of tea or coffee.</p></li>
+            <li><time>LUNCHTIME</time><h3>Hot food &amp; sandwiches</h3><p class="muted">Pies, burgers, curry, wraps and sandwiches, cooked to order.</p></li>
+            <li><time>AFTERNOON</time><h3>Training &amp; team meals</h3><p class="muted">Feed the squad after training. Call ahead for big groups.</p></li>
+            <li><time>18:00</time><h3>Kitchen closes</h3><p class="muted">Monday to Friday. We're closed at weekends.</p></li>
+          </ol>
+        </div>
+        <div class="faq">
+          <p class="kicker">Questions</p>
+          <h2>Good to know</h2>
+          <div style="margin-top:14px">
+            <details><summary>Where are you?</summary><p>Inside Pontardawe RFC, Pontardawe. <span class="placeholder">Full address and postcode to come.</span></p></details>
+            <details><summary>When are you open?</summary><p>Monday to Friday, 9:00 to 18:00 (UK time). We're closed on Saturdays and Sundays.</p></details>
+            <details><summary>Can I order online?</summary><p>Online ordering isn't connected yet, so the order form on this site is a demo and sends nothing. Call <a href="tel:+441792864811">+44 1792 864811</a> and we'll have it ready for you.</p></details>
+            <details><summary>Can I book a table for a team?</summary><p>Yes. For 9 or more people, or anything special, please call us so we can set things up.</p></details>
+            <details><summary>Do you cater for allergies?</summary><p>Please tell us about any allergies before you order and ask the team what's in a dish.</p></details>
+            <details><summary>Do you do catering for events?</summary><p>Yes: platters, buffets and packed lunches for clubs, events and private functions. Call or email <a href="mailto:hello@allsportcatering.co.uk">hello@allsportcatering.co.uk</a>.</p></details>
+          </div>
+        </div>
+      </div>
+
+      <!-- Closing call to action -->
+      <div class="cta">
+        <svg class="mark" aria-hidden="true"><use href="#sv-mark"/></svg>
+        <p class="kicker">Hungry?</p>
+        <h2>Come and eat at Scrum V.</h2>
+        <p class="lead">Monday to Friday, 9:00 to 18:00, at Pontardawe RFC.</p>
+        <div class="open-now"><i></i><span>Checking…</span></div>
+        <div class="btns" style="margin-top:20px">
+          <a class="btn" href="tel:+441792864811">Call +44 1792 864811</a>
+          <a class="btn ghost" href="#order">Order ahead</a>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- MENU -->
+  <section class="page" id="menu" aria-labelledby="menu-h">
+    <div class="wrap">
+      <div class="menu-head">
+        <div>
+          <p class="kicker">Food &amp; drink</p>
+          <h1 id="menu-h">Our <span class="neon">menu</span></h1>
+          <p class="lead" style="margin-bottom:0"><span class="placeholder">Sample menu: items and prices are placeholders until the café confirms them.</span></p>
+        </div>
+        <div class="pic"><img src="{{IMG:burger}}" alt="3D illustration of a cheeseburger" width="560" height="700" style="object-position:50% 55%" loading="lazy"></div>
+      </div>
+      <div id="menu-list"></div>
+      <a class="btn" href="#order">Go to your basket →</a>
+    </div>
+  </section>
+
+  <!-- ORDER AHEAD -->
+  <section class="page" id="order" aria-labelledby="order-h">
+    <div class="wrap">
+      <p class="kicker">Order ahead</p>
+      <h1 id="order-h">Order <span class="neon">ahead</span></h1>
+      <p class="lead">Pick your food, choose a collection time and pay at the counter.</p>
+      <div class="demo-banner" role="note"><span class="tag">DEMO</span><span><strong>Online ordering isn't connected yet.</strong> This form checks your order but doesn't send it to the café. To order now, call <a href="tel:+441792864811">+44 1792 864811</a> (Mon–Fri, 9:00–18:00).</span></div>
+      <div class="order-layout">
+        <div id="order-items"></div>
+        <aside class="card cart sticky" aria-labelledby="basket-h">
+          <h2 id="basket-h" style="font-size:1.4rem">Your basket</h2>
+          <ul id="cart-list"></ul>
+          <div class="total"><span>Total</span><span id="cart-total">£0.00</span></div>
+          <p class="muted" style="font-size:.82rem"><span class="placeholder">Prices are samples.</span> Payment is taken when you collect.</p>
+          <form id="order-form" novalidate>
+            <label for="o-name">Name</label>
+            <input id="o-name" name="name" autocomplete="name" required>
+            <label for="o-phone">Phone</label>
+            <input id="o-phone" name="tel" type="tel" autocomplete="tel" inputmode="tel" required>
+            <label for="o-time">Collection</label>
+            <select id="o-time" required>
+              <option value="">Choose a time</option>
+              <option>As soon as possible</option>
+              <option>In 30 minutes</option>
+              <option>In 1 hour</option>
+              <option>Before kick-off</option>
+              <option>At half-time</option>
+            </select>
+            <label for="o-notes">Notes and allergies (optional)</label>
+            <textarea id="o-notes"></textarea>
+            <button class="btn" type="submit" style="width:100%;margin-top:14px">Check my order</button>
+          </form>
+          <div class="notice" id="order-notice" role="status" aria-live="polite"></div>
+        </aside>
+      </div>
+    </div>
+  </section>
+
+  <!-- BOOK A TABLE -->
+  <section class="page" id="book" aria-labelledby="book-h">
+    <div class="wrap">
+      <p class="kicker">Book a table</p>
+      <h1 id="book-h">Book a <span class="neon">table</span></h1>
+      <p class="lead">Planning a team meal or a family day out? We're open Monday to Friday, 9:00 to 18:00.</p>
+      <div class="card" style="max-width:680px">
+        <div class="demo-banner" role="note"><span class="tag">DEMO</span><span><strong>Booking isn't connected yet.</strong> This form checks your details but doesn't send them. To book now, call <a href="tel:+441792864811">+44 1792 864811</a>.</span></div>
+        <form id="book-form" novalidate>
+          <div class="two">
+            <div><label for="b-name">Name</label><input id="b-name" autocomplete="name" required></div>
+            <div><label for="b-phone">Phone</label><input id="b-phone" type="tel" autocomplete="tel" inputmode="tel" required></div>
+          </div>
+          <div class="two">
+            <div><label for="b-date">Date (Mon–Fri)</label><input id="b-date" type="date" required></div>
+            <div><label for="b-time">Time (9:00–17:00)</label><input id="b-time" type="time" min="09:00" max="17:00" step="900" required></div>
+          </div>
+          <div class="two">
+            <div><label for="b-guests">Guests</label>
+              <select id="b-guests" required>
+                <option value="">Choose</option>
+                <option>1</option><option>2</option><option>3</option><option>4</option><option>5</option><option>6</option><option>7</option><option>8</option><option value="9+">9 or more</option>
+              </select>
+            </div>
+            <div><label for="b-occasion">Occasion (optional)</label><input id="b-occasion"></div>
+          </div>
+          <label for="b-notes">Special requests (optional)</label>
+          <textarea id="b-notes"></textarea>
+          <button class="btn" type="submit" style="margin-top:16px">Check my booking</button>
+        </form>
+        <div class="notice" id="book-notice" role="status" aria-live="polite"></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ABOUT -->
+  <section class="page" id="about" aria-labelledby="about-h">
+    <div class="wrap">
+      <p class="kicker">About</p>
+      <h1 id="about-h">About <span class="neon">us</span></h1>
+      <p class="lead">Scrum V Café &amp; Bistro is the café at Pontardawe RFC, run by All Sport Catering. We cook proper food for players, supporters and families on match days and every day in between.</p>
+      <div class="feature" style="margin-top:8px">
+        <div class="pic"><img src="{{IMG:pie}}" alt="3D illustration of a pie with mash and peas" width="560" height="700" loading="lazy"></div>
+        <div class="grid" style="grid-template-columns:1fr">
+          <div class="card"><h3>Our kitchen</h3><p class="muted">Freshly prepared food, with local suppliers wherever we can.</p></div>
+          <div class="card"><h3>Our team</h3><p class="muted"><span class="placeholder">Short introduction and team photo to come from the café.</span></p></div>
+          <div class="card"><h3>Catering</h3><p class="muted">Platters, buffets and packed lunches for clubs, events and private functions. Call <a href="tel:+441792864811">+44 1792 864811</a>.</p></div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- CONTACT -->
+  <section class="page" id="contact" aria-labelledby="contact-h">
+    <div class="wrap">
+      <p class="kicker">Contact</p>
+      <h1 id="contact-h">Get in <span class="neon">touch</span></h1>
+      <p class="lead">Questions, catering enquiries or feedback? Call or email us.</p>
+      <div class="order-layout">
+        <div>
+          <div class="card" style="margin-bottom:16px">
+            <h3>Call us</h3>
+            <a class="big-link" href="tel:+441792864811">+44 1792 864811</a>
+            <p class="muted" style="font-size:.9rem">Monday to Friday, 9:00 to 18:00 (UK time)</p>
+            <h3 style="margin-top:18px">Email us</h3>
+            <a class="big-link" href="mailto:hello@allsportcatering.co.uk">hello@allsportcatering.co.uk</a>
+          </div>
+          <div class="card">
+            <h3>Find us</h3>
+            <p class="muted" style="margin:6px 0 14px">Pontardawe RFC, Pontardawe, Wales<br><span class="placeholder">Full address and postcode to be confirmed.</span></p>
+            <div class="map"><span class="placeholder">Map to be added once the address is confirmed.</span></div>
+          </div>
+        </div>
+        <div class="card sticky">
+          <h3>Opening hours</h3>
+          <div class="open-now" id="open-now"><i></i><span>Checking…</span></div>
+          <table class="hours" aria-label="Opening hours">
+            <tbody id="hours-body"></tbody>
+          </table>
+          <p class="muted" style="font-size:.82rem;margin-top:10px">Café and phone lines, UK time. Closed on bank holidays unless we say otherwise.</p>
+          <a class="btn" href="tel:+441792864811" style="width:100%;margin-top:16px">Call the café</a>
+          <a class="btn ghost" href="mailto:hello@allsportcatering.co.uk" style="width:100%;margin-top:10px">Send an email</a>
+        </div>
+      </div>
+    </div>
+  </section>
+
+</main>
+
+<footer>
+  <div class="wrap">
+    <div class="foot">
+      <div>
+        <a href="#home" class="brand" aria-label="Scrum V Café &amp; Bistro, home">
+          <svg aria-hidden="true"><use href="#sv-mark"/></svg>
+          <span class="wm"><b>SCRUM <i>V</i></b><small>CAFÉ &amp; BISTRO</small></span>
+        </a>
+        <p style="margin-top:12px">The café and bistro at Pontardawe RFC.<br>Run by All Sport Catering.</p>
+        <a class="powered" href="https://vesopasoftware.com" target="_blank" rel="noopener">
+          <svg aria-hidden="true"><use href="#vesopa-v"/></svg><span>Powered by <b>Vesopa</b></span>
+        </a>
+      </div>
+      <div>
+        <h4>CONTACT</h4>
+        <p><a href="tel:+441792864811">+44 1792 864811</a><br>
+        <a href="mailto:hello@allsportcatering.co.uk">hello@allsportcatering.co.uk</a><br>
+        Pontardawe RFC, Pontardawe, Wales</p>
+      </div>
+      <div>
+        <h4>HOURS</h4>
+        <p>Monday–Friday: 9:00–18:00<br>Saturday–Sunday: Closed</p>
+      </div>
+    </div>
+    <div class="legal">
+      <span>© <span id="year"></span> All Sport Catering, trading as Scrum V Café &amp; Bistro</span>
+      <span>Ordering and booking forms on this site are demos and send nothing.</span>
+    </div>
+  </div>
+</footer>
+
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js" integrity="sha512-dLxUelApnYxpLt6K2iomGngnHO83iUvZytA3YjDUCjT0HDOHKXnVYdf3hU4JjM8uEhxf9nD1/ey98U3t2vZ0qQ==" crossorigin="anonymous" referrerpolicy="no-referrer" defer></script>
+<script>
+(function(){
+  'use strict';
+  var reduce = window.matchMedia('(prefers-reduced-motion: reduce)');
+
+  // ---------- data (sample menu, placeholders) ----------
+  var MENU = [
+    {cat:'Breakfast', items:[
+      {id:'full', name:'Full breakfast', desc:'Eggs, bacon, sausage, beans, mushrooms, toast', price:8.50},
+      {id:'bacon', name:'Bacon roll', desc:'Smoked bacon in a soft white roll', price:3.50},
+      {id:'pancake', name:'Pancake stack', desc:'Banana, syrup', price:5.50}]},
+    {cat:'Hot food', items:[
+      {id:'burger', name:'Club burger', desc:'Beef patty, cheese, salad, chips', price:9.00},
+      {id:'pie', name:'Steak pie', desc:'Slow-cooked beef in gravy, with chips or mash', price:7.50},
+      {id:'curry', name:'Chicken curry', desc:'Mild curry with rice and naan', price:8.00},
+      {id:'chips', name:'Chips', desc:'With salt, or curry sauce', price:3.00}]},
+    {cat:'Sandwiches & wraps', items:[
+      {id:'wrap', name:'Chicken wrap', desc:'Grilled chicken, salad and garlic mayo', price:5.50},
+      {id:'club', name:'Club sandwich', desc:'Chicken, bacon, egg and salad', price:6.50}]},
+    {cat:'Drinks', items:[
+      {id:'tea', name:'Tea or coffee', desc:'Hot drinks', price:2.20},
+      {id:'soft', name:'Soft drink', desc:'Cans and bottles', price:1.80}]}
+  ];
+  var ITEMS = {};
+  MENU.forEach(function(s){ s.items.forEach(function(i){ ITEMS[i.id] = i; }); });
+  var fmt = function(n){ return '£' + n.toFixed(2); };
+  var esc = function(s){ return String(s).replace(/[&<>"]/g, function(c){ return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]; }); };
+
+  function itemRow(i, withDesc){
+    return '<div class="item"><div><h3>' + esc(i.name) + '</h3>' + (withDesc ? '<p>' + esc(i.desc) + '</p>' : '') +
+      '</div><div class="right"><span class="price">' + fmt(i.price) + '</span><br>' +
+      '<button class="add" type="button" data-add="' + i.id + '" aria-label="Add ' + esc(i.name) + ' to basket">Add</button></div></div>';
+  }
+  document.getElementById('menu-list').innerHTML = MENU.map(function(s){
+    return '<div class="menu-section"><h2>' + esc(s.cat) + '</h2>' + s.items.map(function(i){ return itemRow(i, true); }).join('') + '</div>';
+  }).join('');
+  document.getElementById('order-items').innerHTML = MENU.map(function(s){
+    return '<div class="menu-section"><h2>' + esc(s.cat) + '</h2>' + s.items.map(function(i){ return itemRow(i, false); }).join('') + '</div>';
+  }).join('');
+
+  // ---------- routing ----------
+  var pages = ['home','menu','order','book','about','contact'];
+  var nav = document.getElementById('site-nav');
+  var menuBtn = document.querySelector('.menu-btn');
+  var first = true;
+  function route(){
+    var id = (location.hash || '#home').slice(1);
+    if (id === 'main') return;
+    if (pages.indexOf(id) < 0) id = 'home';
+    document.querySelectorAll('.page').forEach(function(p){ p.classList.toggle('show', p.id === id); });
+    document.querySelectorAll('#site-nav a').forEach(function(a){
+      var on = a.dataset.link === id;
+      a.classList.toggle('active', on);
+      if (on) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current');
+    });
+    nav.classList.remove('open'); menuBtn.setAttribute('aria-expanded', 'false');
+    document.title = (id === 'home' ? '' : document.querySelector('#' + id + ' h1').textContent + ' · ') + 'Scrum V Café & Bistro';
+    if (!first) { window.scrollTo(0, 0); document.getElementById('main').focus({preventScroll:true}); }
+    first = false;
+    if (window.__stage) window.__stage.visible(id === 'home');
+  }
+  window.addEventListener('hashchange', route);
+  menuBtn.addEventListener('click', function(){
+    var open = nav.classList.toggle('open');
+    menuBtn.setAttribute('aria-expanded', String(open));
+  });
+  route();
+  document.getElementById('year').textContent = new Date().getFullYear();
+
+  // ---------- basket ----------
+  var cart = {};
+  var toastEl = document.getElementById('toast'), toastT;
+  function toast(html){
+    toastEl.innerHTML = html; toastEl.classList.add('show');
+    clearTimeout(toastT); toastT = setTimeout(function(){ toastEl.classList.remove('show'); }, 2600);
+  }
+  function count(){ var n = 0; for (var k in cart) n += cart[k]; return n; }
+  function total(){ var t = 0; for (var k in cart) t += cart[k] * ITEMS[k].price; return t; }
+  function renderCart(){
+    var list = document.getElementById('cart-list');
+    var keys = Object.keys(cart);
+    list.innerHTML = keys.length ? keys.map(function(k){
+      var i = ITEMS[k];
+      return '<li><span>' + esc(i.name) + '</span><span class="qty">' +
+        '<button type="button" data-dec="' + k + '" aria-label="One fewer ' + esc(i.name) + '">−</button>' +
+        '<span aria-label="Quantity">' + cart[k] + '</span>' +
+        '<button type="button" data-inc="' + k + '" aria-label="One more ' + esc(i.name) + '">+</button>' +
+        '<span class="price" style="min-width:60px;text-align:right">' + fmt(cart[k] * i.price) + '</span></span></li>';
+    }).join('') : '<li class="muted">Your basket is empty.</li>';
+    document.getElementById('cart-total').textContent = fmt(total());
+    var chip = document.getElementById('cart-chip'); var n = count();
+    chip.hidden = !n; chip.textContent = n;
+  }
+  document.addEventListener('click', function(e){
+    var b = e.target.closest('button'); if (!b) return;
+    if (b.dataset.add){
+      var k = b.dataset.add; cart[k] = (cart[k] || 0) + 1; renderCart();
+      if (location.hash !== '#order') toast(esc(ITEMS[k].name) + ' added. <a href="#order">View basket</a>');
+    } else if (b.dataset.inc){ cart[b.dataset.inc]++; renderCart(); }
+    else if (b.dataset.dec){ var d = b.dataset.dec; if (--cart[d] <= 0) delete cart[d]; renderCart(); }
+  });
+  renderCart();
+
+  // ---------- forms (demo only: nothing is sent anywhere) ----------
+  function notify(id, msg, err){
+    var n = document.getElementById(id);
+    n.innerHTML = msg; n.classList.add('show'); n.classList.toggle('err', !!err);
+  }
+  function check(form){
+    var bad = Array.prototype.filter.call(form.querySelectorAll('[required]'), function(f){ return !f.value.trim(); });
+    form.querySelectorAll('[aria-invalid]').forEach(function(f){ f.removeAttribute('aria-invalid'); });
+    bad.forEach(function(f){ f.setAttribute('aria-invalid', 'true'); });
+    if (bad.length) bad[0].focus();
+    return bad.length === 0;
+  }
+  var CALL = ' To place it, call <a href="tel:+441792864811">+44 1792 864811</a> (Mon–Fri, 9:00–18:00).';
+  document.getElementById('order-form').addEventListener('submit', function(e){
+    e.preventDefault();
+    if (!count()) { notify('order-notice', 'Add at least one item to your basket.', true); return; }
+    if (!check(this)) { notify('order-notice', 'Please fill in your name, phone and collection time.', true); return; }
+    notify('order-notice', '<strong>Your order looks good: ' + count() + ' item' + (count() > 1 ? 's' : '') + ', ' + fmt(total()) + '.</strong><br>This is a demo, so <strong>nothing has been sent to the café</strong>.' + CALL);
+  });
+
+  var bDate = document.getElementById('b-date');
+  var t = new Date(); bDate.min = t.getFullYear() + '-' + String(t.getMonth() + 1).padStart(2, '0') + '-' + String(t.getDate()).padStart(2, '0');
+  document.getElementById('book-form').addEventListener('submit', function(e){
+    e.preventDefault();
+    if (!check(this)) { notify('book-notice', 'Please fill in the highlighted fields.', true); return; }
+    var d = new Date(bDate.value + 'T12:00:00'), day = d.getDay();
+    if (bDate.value < bDate.min) { notify('book-notice', 'Please choose today or a later date.', true); bDate.focus(); return; }
+    if (day === 0 || day === 6) { notify('book-notice', 'We\'re closed at weekends. Please choose a day from Monday to Friday.', true); bDate.focus(); return; }
+    var tm = document.getElementById('b-time').value;
+    if (tm < '09:00' || tm > '17:00') { notify('book-notice', 'Please choose a time between 9:00 and 17:00.', true); document.getElementById('b-time').focus(); return; }
+    notify('book-notice', '<strong>Your details look good.</strong><br>This is a demo, so <strong>no booking has been made or sent</strong>.' + CALL.replace('place it', 'book'));
+  });
+
+  // ---------- opening hours ----------
+  var HOURS = [['Monday','9:00–18:00'],['Tuesday','9:00–18:00'],['Wednesday','9:00–18:00'],['Thursday','9:00–18:00'],['Friday','9:00–18:00'],['Saturday','Closed'],['Sunday','Closed']];
+  var uk = new Intl.DateTimeFormat('en-GB', {timeZone:'Europe/London', weekday:'long', hour:'2-digit', minute:'2-digit', hour12:false}).formatToParts(new Date());
+  var part = function(t){ var p = uk.find(function(x){ return x.type === t; }); return p ? p.value : ''; };
+  var today = part('weekday'), mins = (+part('hour') % 24) * 60 + (+part('minute'));
+  document.getElementById('hours-body').innerHTML = HOURS.map(function(h){
+    var c = h[0] === today ? ' class="today"' : '';
+    return '<tr' + c + '><th scope="row">' + h[0] + (c ? ' (today)' : '') + '</th><td>' + h[1] + '</td></tr>';
+  }).join('');
+  var weekday = ['Monday','Tuesday','Wednesday','Thursday','Friday'].indexOf(today) >= 0;
+  var open = weekday && mins >= 540 && mins < 1080;
+  document.querySelectorAll('.open-now').forEach(function(on){
+    on.classList.toggle('on', open);
+    on.querySelector('span').textContent = open ? 'Open now' : 'Closed now';
+  });
+
+  // ---------- 3D tilt on photo cards ----------
+  document.querySelectorAll('.shot').forEach(function(el){
+    el.addEventListener('pointermove', function(e){
+      if (reduce.matches || e.pointerType !== 'mouse') return;
+      var r = el.getBoundingClientRect();
+      el.style.setProperty('--ry', ((e.clientX - r.left) / r.width - .5) * 14 + 'deg');
+      el.style.setProperty('--rx', -((e.clientY - r.top) / r.height - .5) * 14 + 'deg');
+    });
+    el.addEventListener('pointerleave', function(){ el.style.setProperty('--ry', '0deg'); el.style.setProperty('--rx', '0deg'); });
+  });
+
+  // ---------- three.js hero: low-poly rugby ball ----------
+  function start3D(){
+    var THREE = window.THREE, stage = document.getElementById('stage');
+    if (!THREE || !stage) return;
+    var renderer;
+    try { renderer = new THREE.WebGLRenderer({antialias:true, alpha:true}); } catch (err) { return; }
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+    stage.insertBefore(renderer.domElement, stage.firstChild);
+    var scene = new THREE.Scene();
+    var cam = new THREE.PerspectiveCamera(35, 1, .1, 100);
+    cam.position.set(0, 0, 9);
+
+    // ball profile, spun on its long axis
+    var pts = [];
+    for (var i = 0; i <= 16; i++) {
+      var y = -2.1 + 4.2 * i / 16, k = 1 - Math.pow(y / 2.1, 2);
+      pts.push(new THREE.Vector2(1.32 * Math.pow(Math.max(k, 0), .62), y));
+    }
+    var geo = new THREE.LatheGeometry(pts, 14);
+    var ball = new THREE.Group();
+    ball.add(new THREE.Mesh(geo, new THREE.MeshStandardMaterial({color:0x9CD613, roughness:.55, metalness:.08, flatShading:true})));
+    ball.add(new THREE.LineSegments(new THREE.EdgesGeometry(geo, 20), new THREE.LineBasicMaterial({color:0x0A0B09, transparent:true, opacity:.35})));
+    // panel seams and lacing
+    var dark = new THREE.MeshStandardMaterial({color:0x11140E, roughness:.8});
+    [0, Math.PI / 2, Math.PI, Math.PI * 1.5].forEach(function(a){
+      var seam = new THREE.Mesh(new THREE.TorusGeometry(1, .03, 6, 48, Math.PI), dark);
+      seam.scale.set(1.32, 2.1, 1.32); seam.rotation.y = a; seam.rotation.z = -Math.PI / 2;
+      ball.add(seam);
+    });
+    for (var s = -3; s <= 3; s++) {
+      var st = new THREE.Mesh(new THREE.BoxGeometry(.34, .07, .1), new THREE.MeshStandardMaterial({color:0xF3F5F0, roughness:.6}));
+      var yy = s * .18, rr = 1.32 * Math.pow(1 - Math.pow(yy / 2.1, 2), .62);
+      st.position.set(0, yy, rr + .02); ball.add(st);
+    }
+    ball.rotation.z = -.55;
+    scene.add(ball);
+
+    // floating low-poly bits
+    var bits = new THREE.Group();
+    for (var b = 0; b < 14; b++) {
+      var m = new THREE.Mesh(new THREE.IcosahedronGeometry(.08 + Math.random() * .14, 0),
+        new THREE.MeshBasicMaterial({color: b % 3 ? 0x9CD613 : 0xF3F5F0, wireframe: b % 2 === 0, transparent:true, opacity:.7}));
+      var ang = Math.random() * Math.PI * 2, rad = 2.6 + Math.random() * 1.4;
+      m.position.set(Math.cos(ang) * rad, (Math.random() - .5) * 3.6, Math.sin(ang) * rad * .6 - .5);
+      m.userData.spin = (Math.random() - .5) * .02;
+      bits.add(m);
+    }
+    scene.add(bits);
+    // ground ring
+    var ring = new THREE.Mesh(new THREE.RingGeometry(1.7, 1.76, 64), new THREE.MeshBasicMaterial({color:0x9CD613, transparent:true, opacity:.35, side:THREE.DoubleSide}));
+    ring.rotation.x = -Math.PI / 2.2; ring.position.y = -2.4; scene.add(ring);
+
+    scene.add(new THREE.AmbientLight(0xffffff, .45));
+    var key = new THREE.DirectionalLight(0xffffff, .9); key.position.set(3, 4, 5); scene.add(key);
+    var rim = new THREE.PointLight(0x9CD613, 1.4, 20); rim.position.set(-4, -1, 2); scene.add(rim);
+
+    function size(){
+      var w = stage.clientWidth, h = stage.clientHeight; if (!w || !h) return;
+      renderer.setSize(w, h, false); cam.aspect = w / h;
+      cam.position.z = w / h < .9 ? 11 : 9; cam.updateProjectionMatrix();
+    }
+    size(); window.addEventListener('resize', size);
+
+    var drag = null, vel = .006, tx = 0, ty = 0, running = true;
+    stage.addEventListener('pointerdown', function(e){ drag = {x:e.clientX, y:e.clientY}; stage.setPointerCapture(e.pointerId); });
+    stage.addEventListener('pointermove', function(e){
+      var r = stage.getBoundingClientRect();
+      tx = ((e.clientX - r.left) / r.width - .5); ty = ((e.clientY - r.top) / r.height - .5);
+      if (!drag) return;
+      ball.rotation.y += (e.clientX - drag.x) * .01; vel = (e.clientX - drag.x) * .002;
+      drag = {x:e.clientX, y:e.clientY}; if (reduce.matches) draw();
+    });
+    stage.addEventListener('pointerup', function(){ drag = null; });
+    stage.addEventListener('pointercancel', function(){ drag = null; });
+    stage.style.touchAction = 'pan-y';
+
+    var t0 = performance.now();
+    function draw(){ renderer.render(scene, cam); }
+    function loop(now){
+      if (!running) return;
+      var tt = (now - t0) / 1000;
+      if (!reduce.matches) {
+        if (!drag) { vel += (.006 - vel) * .02; ball.rotation.y += vel; }
+        ball.position.y = Math.sin(tt * 1.3) * .12;
+        ball.rotation.x += ((ty * .4) - ball.rotation.x) * .05;
+        bits.rotation.y = tt * .08;
+        bits.children.forEach(function(m){ m.rotation.x += m.userData.spin; m.rotation.y += m.userData.spin; });
+        cam.position.x += (tx * .8 - cam.position.x) * .04; cam.lookAt(0, 0, 0);
+      }
+      draw();
+      requestAnimationFrame(loop);
+    }
+    stage.classList.add('ready');
+    if (reduce.matches) { ball.rotation.y = .6; draw(); running = false; }
+    else requestAnimationFrame(loop);
+
+    window.__stage = {visible:function(v){
+      if (reduce.matches) { if (v) { size(); draw(); } return; }
+      if (v && !running) { running = true; size(); requestAnimationFrame(loop); }
+      if (!v) running = false;
+    }};
+    document.addEventListener('visibilitychange', function(){ window.__stage.visible(!document.hidden && location.hash.replace('#', '') in {'':1, home:1}); });
+    reduce.addEventListener && reduce.addEventListener('change', function(){ if (!reduce.matches && !running) { running = true; requestAnimationFrame(loop); } });
+  }
+  if (window.THREE) start3D(); else window.addEventListener('load', start3D);
+})();
+</script>
+</body>
+</html>
