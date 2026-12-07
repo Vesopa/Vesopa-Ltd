@@ -1,6 +1,6 @@
 {
   "_comment": "One place for what testers read on each build: TestFlight's What to Test (tool/testflight.py) and Play's release notes (tool/play_upload.py). Change it with the version in pubspec.yaml; a build whose version is not this one says so in its notes instead of repeating an old release's.",
-  "version": "1.2.79",
-  "what_to_test": "Vesopa Reader (ESP32 + PN532): 1. Power the reader; its blue LED blinks slowly. 2. In Vesopa Go: More > Vesopa Reader Connect (or Cards > Vesopa Reader Connect) and add the reader over Bluetooth (\"Vesopa Reader ...\"); allow Bluetooth and Local Network. 3. Give it the venue Wi-Fi; the page shows it reachable on the Wi-Fi. 4. Read a card: tap a member card or tag, its ID appears. 5. Take a TEST payment: tap a bank card, Apple Pay or Google Pay; it shows the card type, last four and expiry and says Approved (test). No money moves. 6. Hold BOOT on the reader for 5 seconds to reset it and add it again.",
-  "release_notes": "Add a Vesopa Reader over Bluetooth to read member cards and tags, and try test payments on it."
+  "version": "1.2.80",
+  "what_to_test": "Vesopa Reader, encrypted on the Wi-Fi: 1. Update the reader to firmware 0.4.0. 2. In Vesopa Go: More > Vesopa Reader Connect; on the same Wi-Fi it says Ready on this Wi-Fi. 3. Read a card and take a TEST payment: both go to the reader encrypted (no money moves). 4. A reader still on older firmware works through Vesopa instead (Ready through Vesopa).",
+  "release_notes": "Vesopa Reader: card reads and test payments on your Wi-Fi are now encrypted end to end."
 }

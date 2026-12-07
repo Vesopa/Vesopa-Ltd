@@ -65,6 +65,31 @@ line starts `[reader]`. Type one line of JSON and press Enter:
 Once joined, the same log shows live in the back office, **Devices > Vesopa
 Readers**, with **Read a card** and **Test payment** (no money taken).
 
+## Encryption on the Wi-Fi (firmware 0.4.0, Vesopa Go 1.2.80)
+
+Go and its reader talk straight to each other on port 8787, and every request
+and answer there is sealed with AES-256-GCM (owner, 2026-12-08: "must use the
+secure layer and encryption for card transactions"):
+
+- key: HMAC-SHA256(pairing key, `vesopa-reader-lan-v1`), never sent. The
+  pairing key no longer crosses the Wi-Fi either (it used to go as a Bearer
+  header).
+- `POST /v1/secure` with `{"n": base64 nonce, "c": base64 ciphertext+tag}`;
+  inside, `{"op": "ping" | "job" | "status" | "cancel", "ts": Unix ms, ...}`.
+- request aad `vesopa-req:<reader id>`; answer aad
+  `vesopa-res:<reader id>:<request n>`, so an answer fits one request only.
+- the reader refuses a request it cannot open, one it has seen (the last 32
+  nonces), and one more than two minutes off once it has the time.
+- the plain `/job` routes answer 426, so an older Go goes through the Vesopa
+  server (TLS) instead; `/ping` stays plain (no card data) and says
+  `"secure": 1`.
+
+`lan_crypto.h` is the reader's side, `lib/reader/reader_lan_crypto.dart` Go's.
+Checked on the bench reader (2026-12-08) with Go's own crypto file: sealed
+ping, job, status and cancel work; plain `/job` 426; another key, a replayed
+request and a changed byte 401; a request 10 minutes old 400; a sealed round
+trip 24 to 32 ms.
+
 ## How it talks
 
 1. **Bluetooth set-up** (service `6e7a0001-0f6b-4b3e-9a4c-5645534f5041`,

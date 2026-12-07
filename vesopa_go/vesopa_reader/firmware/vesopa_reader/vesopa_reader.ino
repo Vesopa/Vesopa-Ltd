@@ -37,8 +37,9 @@
 #include "emv.h"
 #include "pn532.h"
 #include "ws_link.h"
+#include "lan_crypto.h"
 
-#define FW_VERSION "0.3.0"
+#define FW_VERSION "0.4.0"
 
 static const int PIN_SDA = 22;  // as wired on the bench (the reverse of the usual pins)
 static const int PIN_SCL = 21;
@@ -313,33 +314,66 @@ static void setupWeb() {
     d["keyed"] = keyed();
     d["busy"] = job.state == WAITING;
     d["pn532"] = pn532Ok;
+    d["secure"] = 1;  // jobs only through /v1/secure (lan_crypto.h)
     String out;
     serializeJson(d, out);
     sendJson(200, out);
   });
-  web.on("/job", HTTP_POST, [] {
-    if (!keyed()) return sendJson(401, "{\"error\":\"This reader is paired to another Vesopa Go device.\"}");
+  // Every job on the Wi-Fi is sealed with AES-256-GCM (lan_crypto.h): a request the pairing key
+  // did not seal, or one seen before, is refused. The plain routes are gone; an older Vesopa Go
+  // gets 426 here and goes through the Vesopa server (TLS) instead.
+  web.on("/v1/secure", HTTP_POST, [] {
+    if (!localKey.length()) return sendJson(401, "{\"error\":\"This reader is paired to another Vesopa Go device.\"}");
+    JsonDocument env;
+    if (deserializeJson(env, web.arg("plain"))) return sendJson(400, "{\"error\":\"Not sealed.\"}");
+    const String n = env["n"] | "", c = env["c"] | "";
+    String plain;
+    if (!lan::open(readerId, n, c, plain)) return sendJson(401, "{\"error\":\"This reader is paired to another Vesopa Go device.\"}");
     JsonDocument d;
-    if (deserializeJson(d, web.arg("plain"))) return sendJson(400, "{\"error\":\"Which job?\"}");
-    const String id = d["id"] | "", kind = d["kind"] | "";
-    const uint32_t amount = d["amount_minor"] | 0;
-    if (id.length() < 4 || id.length() > 40 || (kind != "pay" && kind != "read") || (kind == "pay" && amount == 0)) {
-      return sendJson(400, "{\"error\":\"Which job?\"}");
+    if (deserializeJson(d, plain) || !lan::fresh(d["ts"] | 0.0)) return sendJson(400, "{\"error\":\"That request is too old. Check the time on this device.\"}");
+    const String op = d["op"] | "";
+    int code = 200;
+    String out;
+    if (op == "ping") {
+      // Opening the request at all proves this device holds the pairing key.
+      JsonDocument p;
+      p["ok"] = true;
+      p["keyed"] = true;
+      p["id"] = readerId;
+      p["fw"] = FW_VERSION;
+      p["busy"] = job.state == WAITING;
+      p["pn532"] = pn532Ok;
+      serializeJson(p, out);
+    } else if (op == "job") {
+      const String id = d["id"] | "", kind = d["kind"] | "";
+      const uint32_t amount = d["amount_minor"] | 0;
+      if (id.length() < 4 || id.length() > 40 || (kind != "pay" && kind != "read") || (kind == "pay" && amount == 0)) {
+        code = 400, out = "{\"error\":\"Which job?\"}";
+      } else if (!pn532Ok) {
+        code = 503, out = "{\"error\":\"The reader's NFC board is not answering. Check its wiring.\"}";
+      } else if (!startJob(id, kind, amount, d["currency"] | "GBP", false)) {
+        code = 409, out = "{\"error\":\"The reader is busy with another payment.\"}";
+      } else {
+        out = jobJson();
+      }
+    } else if (op == "status") {
+      if (String(d["id"] | "") != job.id) code = 404, out = "{\"error\":\"No such job.\"}";
+      else out = jobJson();
+    } else if (op == "cancel") {
+      if (String(d["id"] | "") == job.id && job.state == WAITING) job.cancel = true;
+      out = "{\"ok\":true}";
+    } else {
+      code = 400, out = "{\"error\":\"What should the reader do?\"}";
     }
-    if (!pn532Ok) return sendJson(503, "{\"error\":\"The reader's NFC board is not answering. Check its wiring.\"}");
-    if (!startJob(id, kind, amount, d["currency"] | "GBP", false)) return sendJson(409, "{\"error\":\"The reader is busy with another payment.\"}");
-    sendJson(200, jobJson());
+    const String sealed = lan::seal(readerId, n, out);
+    if (!sealed.length()) return sendJson(500, "{\"error\":\"Could not seal the answer.\"}");
+    sendJson(code, sealed);
   });
-  web.on("/job", HTTP_GET, [] {
-    if (!keyed()) return sendJson(401, "{\"error\":\"Not paired.\"}");
-    if (web.arg("id") != job.id) return sendJson(404, "{\"error\":\"No such job.\"}");
-    sendJson(200, jobJson());
-  });
-  web.on("/job/cancel", HTTP_POST, [] {
-    if (!keyed()) return sendJson(401, "{\"error\":\"Not paired.\"}");
-    if (web.arg("id") == job.id && job.state == WAITING) job.cancel = true;
-    sendJson(200, "{\"ok\":true}");
-  });
+  // The plain routes of firmware 0.3 and older: refused, so no card data crosses the Wi-Fi in the clear.
+  static const char *upgrade = "{\"error\":\"This reader only takes encrypted requests. Update Vesopa Go.\"}";
+  web.on("/job", HTTP_POST, [] { sendJson(426, upgrade); });
+  web.on("/job", HTTP_GET, [] { sendJson(426, upgrade); });
+  web.on("/job/cancel", HTTP_POST, [] { sendJson(426, upgrade); });
   web.onNotFound([] { sendJson(404, "{\"error\":\"Not here.\"}"); });
   web.begin();
 }
@@ -699,6 +733,7 @@ static void handleConfig(const String &msg, bool usb = false) {
     const String s = d["server"] | "";
     if (s.startsWith("https://")) server = s;
     save();
+    lan::setPairingKey(localKey);
     bleHoldUntil = millis() + 15000;
     if (mdnsUp) { MDNS.end(); mdnsUp = false; }
   } else if (op == "forget") {
@@ -805,6 +840,7 @@ void setup() {
   wifiPass = prefs.getString("pass", "");
   cloudToken = prefs.getString("token", "");
   localKey = prefs.getString("lkey", "");
+  lan::setPairingKey(localKey);
   readerName = prefs.getString("name", "Vesopa Reader");
   server = prefs.getString("server", DEFAULT_SERVER);
 

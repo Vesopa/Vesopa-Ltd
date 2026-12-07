@@ -5,9 +5,12 @@
 ///
 /// Set up over Bluetooth (reader_ble.dart), then used over Wi-Fi: first
 /// straight to the reader on the venue's network (found by Bonjour/NSD as
-/// `_vesopago._tcp` with mode `reader`, port 8787, keyed with the pairing key
-/// this device gave it), else through the Vesopa server
-/// (vesopa_server/src/vesopa_reader.js). One reader per Go device.
+/// `_vesopago._tcp` with mode `reader`, port 8787), every request and answer
+/// sealed with AES-256-GCM under a key made from the pairing key this device
+/// gave it (reader_lan_crypto.dart; Go 1.2.80, reader firmware 0.4.0), else
+/// through the Vesopa server over TLS (vesopa_server/src/vesopa_reader.js).
+/// Nothing about a card crosses the Wi-Fi in the clear: a reader too old to
+/// seal is used through the server. One reader per Go device.
 ///
 /// Payments on it are TESTS (the owner's choice, 2026-12-07): no money moves
 /// and nothing reaches a bank, because an ESP32 + PN532 is not a certified
@@ -26,6 +29,7 @@ import 'package:uuid/uuid.dart';
 
 import '../data/api.dart';
 import '../remote/nsd.dart';
+import 'reader_lan_crypto.dart';
 
 const _storeKey = 'vesopa_go_readers';
 
@@ -172,19 +176,26 @@ class VesopaReaders {
 
   static Uri _url(PairedReader r, String path) => Uri.parse('http://${r.host}:${r.port}$path');
 
-  static Future<Map<String, dynamic>?> _local(PairedReader r, String method, String path, {Object? body, Duration timeout = const Duration(seconds: 2)}) async {
+  static final _crypto = <String, ReaderLanCrypto>{};
+  static ReaderLanCrypto _sealer(PairedReader r) =>
+      _crypto.putIfAbsent('${r.id}|${r.key}', () => ReaderLanCrypto(r.key, r.id));
+
+  /// One request to the reader on the Wi-Fi, sealed (op: ping, job, status,
+  /// cancel). Its answer opened, with `_status`; null when the reader does not
+  /// answer, or answers with something this device did not seal.
+  static Future<Map<String, dynamic>?> _secure(PairedReader r, String op, [Map<String, dynamic> fields = const {}, Duration timeout = const Duration(seconds: 2)]) async {
     if (r.host == null || r.host!.isEmpty) return null;
     try {
-      final req = http.Request(method, _url(r, path))
-        ..headers['Authorization'] = 'Bearer ${r.key}'
-        ..headers['Accept'] = 'application/json';
-      if (body != null) {
-        req.headers['Content-Type'] = 'application/json';
-        req.body = jsonEncode(body);
-      }
-      final res = await http.Response.fromStream(await req.send().timeout(timeout));
-      final j = res.body.isEmpty ? <String, dynamic>{} : jsonDecode(res.body);
-      final m = j is Map ? Map<String, dynamic>.from(j) : <String, dynamic>{};
+      final sealer = _sealer(r);
+      final sealed = await sealer.seal({'op': op, ...fields});
+      final res = await http
+          .post(_url(r, '/v1/secure'), headers: {'Content-Type': 'application/json', 'Accept': 'application/json'}, body: jsonEncode(sealed.envelope))
+          .timeout(timeout);
+      final j = res.body.isEmpty ? null : jsonDecode(res.body);
+      // Refused before it was opened (another device's key, too old, an older reader): plain.
+      final opened = j is Map && j.containsKey('c') ? await sealer.open(j, sealed.nonce) : null;
+      if (j is Map && j.containsKey('c') && opened == null) return null;
+      final m = opened ?? (j is Map ? Map<String, dynamic>.from(j) : <String, dynamic>{});
       m['_status'] = res.statusCode;
       return m;
     } catch (_) {
@@ -192,8 +203,24 @@ class VesopaReaders {
     }
   }
 
-  /// Is it there on the Wi-Fi? Its /ping, or null when it does not answer.
-  static Future<Map<String, dynamic>?> ping(PairedReader r) => _local(r, 'GET', '/ping', timeout: const Duration(milliseconds: 1500));
+  /// Is it there on the Wi-Fi? Its /ping (no secrets in it), with `keyed`
+  /// true only when it opened a request this device sealed. Null when it does
+  /// not answer.
+  static Future<Map<String, dynamic>?> ping(PairedReader r) async {
+    if (r.host == null || r.host!.isEmpty) return null;
+    Map<String, dynamic> m;
+    try {
+      final res = await http.get(_url(r, '/ping'), headers: {'Accept': 'application/json'}).timeout(const Duration(milliseconds: 1500));
+      final j = jsonDecode(res.body);
+      m = j is Map ? Map<String, dynamic>.from(j) : <String, dynamic>{};
+    } catch (_) {
+      return null;
+    }
+    // A reader too old to seal (firmware before 0.4.0) is used through Vesopa only.
+    final sealed = m['secure'] == 1 ? await _secure(r, 'ping', const {}, const Duration(milliseconds: 1500)) : null;
+    m['keyed'] = sealed != null && sealed['_status'] == 200 && sealed['keyed'] == true;
+    return m;
+  }
 
   /// Asks the reader to read a card (`read`) or take a TEST payment (`pay`),
   /// on the Wi-Fi first and through Vesopa when that does not answer.
@@ -214,7 +241,7 @@ class VesopaReaders {
     final until = DateTime.now().add(limit);
 
     // 1. Straight to it on the venue's Wi-Fi.
-    final started = await _local(r, 'POST', '/job', body: {'id': id, 'kind': kind, 'amount_minor': amountMinor, 'currency': 'GBP'});
+    final started = await _secure(r, 'job', {'id': id, 'kind': kind, 'amount_minor': amountMinor, 'currency': 'GBP'});
     if (started != null && started['_status'] == 200) {
       onPrompt?.call('${started['prompt'] ?? 'Tap a card or phone'}', 'wifi');
       var misses = 0;
@@ -222,10 +249,10 @@ class VesopaReaders {
       while (DateTime.now().isBefore(until)) {
         if (cancelled && !cancelSent) {
           cancelSent = true;
-          await _local(r, 'POST', '/job/cancel?id=$id');
+          await _secure(r, 'cancel', {'id': id});
         }
         await Future<void>.delayed(const Duration(milliseconds: 400));
-        final s = await _local(r, 'GET', '/job?id=$id');
+        final s = await _secure(r, 'status', {'id': id});
         if (s == null || s['_status'] != 200) {
           if (++misses >= 8) return const ReaderResult('error', message: 'Lost the reader on the Wi-Fi. Check it is plugged in.', via: 'wifi');
           continue;
