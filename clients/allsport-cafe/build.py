@@ -3,9 +3,9 @@ index.src.html as data URIs and writes index.html.
 
     python3 clients/allsport-cafe/build.py
 
-Photos are Unsplash-licence food photographs (the Vesopa Kitchen banner
-sources, vesopa_server/tool/make_kitchen_adverts.py), cropped to leave out the
-banner text. They are stand-ins until the café supplies its own.
+The pictures in photos/ are original 3D illustrations made for this site by
+render/render.js (three.js scenes in render/scenes.html). No Vesopa or stock
+pictures are used.
 """
 import base64
 import re

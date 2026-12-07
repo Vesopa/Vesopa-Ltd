@@ -1,0 +1,204 @@
+<!DOCTYPE html>
+<html><head><meta charset="utf-8"><style>body{margin:0;background:#000}</style></head>
+<body>
+<!-- Renders the café's own food pictures (low-poly 3D, original work).
+     Driven by render.js with Playwright; three.js r128 is served to it locally. -->
+<script src="three.min.js"></script>
+<script>
+const W = 1120, H = 1400;
+let seed = 7;
+const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+const mat = (c, o = {}) => new THREE.MeshStandardMaterial(Object.assign({color: c, roughness: .6, metalness: 0, flatShading: true, side: THREE.DoubleSide}, o));
+const LIME = 0x9CD613;
+
+function lathe(profile, segs = 40) { return new THREE.LatheGeometry(profile.map(p => new THREE.Vector2(p[0], p[1])), segs); }
+function wobble(geo, amt) {
+  const p = geo.attributes.position;
+  for (let i = 0; i < p.count; i++) {
+    const x = p.getX(i), z = p.getZ(i), a = Math.atan2(z, x), r = Math.hypot(x, z);
+    const k = 1 + Math.sin(a * 9) * amt + Math.sin(a * 5 + 1) * amt * .6;
+    p.setX(i, x * (r > .05 ? k : 1)); p.setZ(i, z * (r > .05 ? k : 1));
+  }
+  geo.computeVertexNormals(); return geo;
+}
+function m(geo, material, x = 0, y = 0, z = 0) { const o = new THREE.Mesh(geo, material); o.position.set(x, y, z); o.castShadow = o.receiveShadow = true; return o; }
+
+function baseScene(bg = 0x11140E) {
+  const scene = new THREE.Scene();
+  scene.background = new THREE.Color(bg);
+  scene.fog = new THREE.Fog(bg, 10, 22);
+  scene.add(new THREE.HemisphereLight(0xffffff, 0x1a1f14, .35));
+  const key = new THREE.DirectionalLight(0xfff4e0, 1.05);
+  key.position.set(4, 9, 6); key.castShadow = true;
+  key.shadow.mapSize.set(2048, 2048);
+  Object.assign(key.shadow.camera, {left: -6, right: 6, top: 6, bottom: -6, near: 1, far: 30});
+  key.shadow.radius = 4; scene.add(key);
+  const rim = new THREE.PointLight(LIME, 2.2, 18); rim.position.set(-5, 3, -4); scene.add(rim);
+  const fill = new THREE.PointLight(0xffffff, .35, 20); fill.position.set(-3, 2, 6); scene.add(fill);
+  // table + a lime stripe
+  const table = m(new THREE.BoxGeometry(80, .4, 80), mat(0x1d2118, {roughness: .9}), 0, -.2, 0);
+  table.castShadow = false; scene.add(table);
+  const stripe = m(new THREE.BoxGeometry(30, .02, .5), new THREE.MeshStandardMaterial({color: LIME, roughness: .7}), 0, .01, -3.2);
+  stripe.rotation.y = -.35; stripe.castShadow = false; scene.add(stripe);
+  return scene;
+}
+function board(scene, w = 5.6, d = 4.2) {
+  const b = m(new THREE.BoxGeometry(w, .3, d), mat(0x7a4b2a, {roughness: .8}), 0, .15, 0);
+  scene.add(b);
+  for (let i = 0; i < 6; i++) scene.add(m(new THREE.BoxGeometry(w * .98, .005, .02), mat(0x5e3820), 0, .302, -d / 2 + .4 + i * (d - .8) / 5));
+  return .3;
+}
+function plate(scene, r = 2.6) {
+  scene.add(m(lathe([[0, 0], [r * .7, 0], [r * .72, .06], [r * .78, .1], [r, .22], [r * 1.02, .26], [r * .96, .24], [r * .76, .14], [0, .14]], 64), mat(0xf3f5f0, {roughness: .35, flatShading: false})));
+  return .14;
+}
+
+const SCENES = {
+  burger() {
+    const s = baseScene(); const y0 = board(s);
+    let y = y0;
+    const bun = mat(0xd08a3a, {roughness: .55});
+    s.add(m(lathe([[0, 0], [1.55, 0], [1.7, .15], [1.72, .4], [1.6, .5], [0, .5]]), bun, 0, y)); y += .5;
+    const patty = m(wobble(new THREE.CylinderGeometry(1.8, 1.82, .5, 36, 2), .025), mat(0x4a2a17, {roughness: .95}), 0, y + .25); s.add(patty); y += .5;
+    const cheese = m(new THREE.BoxGeometry(2.7, .07, 2.7, 6, 1, 6), mat(0xf5b81e, {roughness: .4}), 0, y + .03);
+    const cp = cheese.geometry.attributes.position;
+    for (let i = 0; i < cp.count; i++) { const d = Math.max(Math.abs(cp.getX(i)), Math.abs(cp.getZ(i))); if (d > 1.5) cp.setY(i, cp.getY(i) - (d - 1.5) * .6); }
+    cheese.geometry.computeVertexNormals(); cheese.rotation.y = .7; s.add(cheese); y += .08;
+    for (const [dy, dx] of [[0, .3], [.12, -.4]]) s.add(m(new THREE.CylinderGeometry(.9, .9, .14, 24), mat(0xd63a2a, {roughness: .35}), dx, y + .07 + dy, dx * -.6));
+    y += .24;
+    const lettuce = m(wobble(new THREE.CylinderGeometry(1.95, 1.75, .14, 48, 1), .07), mat(0x6fbf2a, {roughness: .5}), 0, y + .05); s.add(lettuce); y += .16;
+    s.add(m(new THREE.TorusGeometry(.95, .07, 8, 30), mat(0xf6f0e4, {roughness: .3}), .2, y + .03, .1).rotateX(Math.PI / 2));
+    y += .06;
+    const top = m(lathe([[0, 1.45], [.6, 1.38], [1.15, 1.15], [1.55, .78], [1.75, .35], [1.78, .1], [1.7, 0], [0, 0]]), bun, 0, y); s.add(top);
+    const seedMat = mat(0xf7ecd0, {roughness: .4});
+    for (let i = 0; i < 46; i++) {
+      const a = rnd() * Math.PI * 2, r = Math.sqrt(rnd()) * 1.45, h = 1.45 * (1 - Math.pow(r / 1.78, 2.2));
+      const sd = m(new THREE.SphereGeometry(.055, 6, 4), seedMat, Math.cos(a) * r, y + h + .02, Math.sin(a) * r);
+      sd.scale.set(1.6, .5, .9); sd.rotation.y = rnd() * 3; s.add(sd);
+    }
+    // a few chips beside it
+    const chip = mat(0xf2c04a, {roughness: .55});
+    for (let i = 0; i < 9; i++) { const c = m(new THREE.BoxGeometry(.18, .18, 1.2), chip, 2.1 + rnd() * .5, y0 + .1 + i * .02, -.6 + rnd() * 1.8); c.rotation.set(0, rnd() * 2, (rnd() - .5) * .4); s.add(c); }
+    return {scene: s, cam: [0, 4.6, 9.6], look: [0, 1.5, 0], fov: 38};
+  },
+
+  breakfast() {
+    const s = baseScene(); const y = plate(s, 3.1);
+    const white = mat(0xfaf8f0, {roughness: .3}), yolk = mat(0xffb20f, {roughness: .2, flatShading: false});
+    for (const [x, z] of [[-1.1, -.7], [-.1, -1.4]]) {
+      s.add(m(wobble(new THREE.CylinderGeometry(.95, 1.0, .08, 40), .09), white, x, y + .04, z));
+      const yk = m(new THREE.SphereGeometry(.36, 24, 12, 0, Math.PI * 2, 0, Math.PI / 2), yolk, x + .1, y + .08, z); yk.scale.y = .55; s.add(yk);
+    }
+    const bacon = mat(0xb4473a, {roughness: .5}), fat = mat(0xf0d2b8, {roughness: .5});
+    for (let k = 0; k < 2; k++) {
+      const g = new THREE.BoxGeometry(2.4, .05, .42, 24, 1, 2), p = g.attributes.position;
+      for (let i = 0; i < p.count; i++) p.setY(i, p.getY(i) + Math.sin(p.getX(i) * 4.2 + k) * .09);
+      g.computeVertexNormals();
+      const b = m(g, bacon, 1.05, y + .16 + k * .08, -.5 + k * .5); b.rotation.y = -.5; s.add(b);
+      const f = m(g.clone(), fat, 1.05, y + .165 + k * .08, -.5 + k * .5 + .21); f.scale.z = .25; f.rotation.y = -.5; s.add(f);
+    }
+    const sau = mat(0x8a4a2b, {roughness: .45, flatShading: false});
+    for (const [x, z] of [[.9, .9], [.55, 1.35]]) {
+      const g = new THREE.Group();
+      g.add(m(new THREE.CylinderGeometry(.24, .24, 1.3, 18), sau).rotateZ(Math.PI / 2));
+      g.add(m(new THREE.SphereGeometry(.24, 18, 10), sau, .65)); g.add(m(new THREE.SphereGeometry(.24, 18, 10), sau, -.65));
+      g.position.set(x, y + .24, z); g.rotation.y = .35; s.add(g);
+    }
+    const bean = mat(0xd9531e, {roughness: .3});
+    for (let i = 0; i < 70; i++) { const a = rnd() * 6.3, r = Math.sqrt(rnd()) * .8, h = .28 * (1 - r / .9); const b = m(new THREE.SphereGeometry(.07, 8, 6), bean, -1.3 + Math.cos(a) * r, y + .05 + h + rnd() * .05, .9 + Math.sin(a) * r); b.scale.set(1.5, 1, 1); b.rotation.y = rnd() * 3; s.add(b); }
+    const sauce = m(wobble(new THREE.CylinderGeometry(.95, 1, .08, 30), .06), mat(0xc2421a, {roughness: .2}), -1.3, y + .04, .9); s.add(sauce);
+    const toast = mat(0xc98b43, {roughness: .8}), crust = mat(0x7d4a1e, {roughness: .9});
+    for (let k = 0; k < 2; k++) {
+      const t = new THREE.Group();
+      t.add(m(new THREE.BoxGeometry(1.4, .16, 1.3), crust)); t.add(m(new THREE.BoxGeometry(1.28, .17, 1.18), toast));
+      t.position.set(-3.6 + k * .25, .1 + k * .17, -1.6 + k * .2); t.rotation.y = .5 + k * .3; s.add(t);
+    }
+    const mush = mat(0x8b6b52, {roughness: .7});
+    for (let i = 0; i < 6; i++) { const mm = m(new THREE.SphereGeometry(.22, 12, 6, 0, 6.3, 0, 1.6), mush, -.4 + rnd() * .6, y + .05, .2 + rnd() * .5); mm.scale.y = .6; s.add(mm); }
+    // mug of tea at the back
+    const mug = m(lathe([[0, 0], [.6, 0], [.65, .05], [.65, 1.3], [.58, 1.3], [.58, .1], [0, .1]], 32), mat(LIME, {roughness: .45, flatShading: false}), 2.6, 0, -2.4); s.add(mug);
+    s.add(m(new THREE.CylinderGeometry(.58, .58, .02, 32), mat(0x9a5a2a, {roughness: .2}), 2.6, 1.12, -2.4));
+    s.add(m(new THREE.TorusGeometry(.32, .08, 10, 20, Math.PI), mat(LIME, {flatShading: false}), 3.25, .7, -2.4).rotateZ(-Math.PI / 2));
+    return {scene: s, cam: [0, 7.6, 6.2], look: [0, 0, -.2], fov: 42};
+  },
+
+  pie() {
+    const s = baseScene(); const y = plate(s, 2.8);
+    const crust = mat(0xd9963f, {roughness: .55});
+    const g = lathe([[0, 1.0], [.8, .98], [1.3, .9], [1.5, .7], [1.55, .2], [1.5, 0], [0, 0]], 48);
+    s.add(m(g, crust, -.5, y, -.3));
+    const rim = new THREE.TorusGeometry(1.45, .13, 8, 96), rp = rim.attributes.position;
+    for (let i = 0; i < rp.count; i++) { const a = Math.atan2(rp.getY(i), rp.getX(i)); const k = 1 + Math.sin(a * 22) * .03; rp.setX(i, rp.getX(i) * k); rp.setY(i, rp.getY(i) * k); }
+    rim.computeVertexNormals();
+    s.add(m(rim, mat(0xc98232, {roughness: .5}), -.5, y + .78, -.3).rotateX(Math.PI / 2));
+    for (let i = 0; i < 3; i++) s.add(m(new THREE.BoxGeometry(.5, .04, .08), mat(0x8a5420), -.5 + (i - 1) * .3, y + 1.0, -.3).rotateY(.6));
+    // gravy, mash, peas
+    s.add(m(wobble(new THREE.CylinderGeometry(1.0, 1.1, .05, 30), .1), mat(0x5a2e15, {roughness: .15}), -.2, y + .03, 1.3));
+    const mash = m(new THREE.SphereGeometry(.85, 18, 10, 0, 6.3, 0, 1.55), mat(0xf6e6b0, {roughness: .8}), 1.4, y, .1); mash.scale.y = .7; s.add(mash);
+    s.add(m(new THREE.BoxGeometry(.35, .07, .2), mat(0xf6d55a, {roughness: .2}), 1.4, y + .62, .1));
+    const pea = mat(0x4fae2a, {roughness: .35, flatShading: false});
+    for (let i = 0; i < 40; i++) { const a = rnd() * 6.3, r = Math.sqrt(rnd()) * .75; s.add(m(new THREE.SphereGeometry(.1, 10, 8), pea, 1.0 + Math.cos(a) * r, y + .1 + rnd() * .08, 1.5 + Math.sin(a) * r)); }
+    steam(s, -.5, y + 1.2, -.3);
+    return {scene: s, cam: [0, 6.4, 7.2], look: [0, .6, 0], fov: 40};
+  },
+
+  chips() {
+    const s = baseScene();
+    const tray = new THREE.Group();
+    const side = mat(LIME, {roughness: .6}), inside = mat(0x0A0B09, {roughness: .8});
+    tray.add(m(new THREE.BoxGeometry(2.6, .1, 1.8), inside, 0, .05));
+    for (const [w, d, x, z] of [[2.6, .1, 0, .9], [2.6, .1, 0, -.9], [.1, 1.8, 1.3, 0], [.1, 1.8, -1.3, 0]]) tray.add(m(new THREE.BoxGeometry(w, 1.1, d), side, x, .55, z));
+    tray.rotation.y = -.45; s.add(tray);
+    const chip = mat(0xf2c04a, {roughness: .55}), brown = mat(0xd9993a, {roughness: .6});
+    for (let i = 0; i < 70; i++) {
+      const c = m(new THREE.BoxGeometry(.19, 1.3 + rnd() * .5, .19), i % 5 ? chip : brown, (rnd() - .5) * 1.7, .9 + rnd() * .3, (rnd() - .5) * 1.1);
+      c.rotation.set((rnd() - .5) * .9, rnd() * 3, (rnd() - .5) * .9); tray.add(c);
+    }
+    // dip pot + a couple of loose chips
+    const pot = m(lathe([[0, 0], [.55, 0], [.6, .45], [.55, .45], [.5, .06], [0, .06]], 32), mat(0xf3f5f0, {flatShading: false, roughness: .3}), 2.4, 0, 1.0); s.add(pot);
+    s.add(m(new THREE.CylinderGeometry(.52, .52, .05, 32), mat(0xc2421a, {roughness: .2}), 2.4, .36, 1.0));
+    for (let i = 0; i < 3; i++) { const c = m(new THREE.BoxGeometry(.19, .19, 1.2), chip, .9 + i * .45, .1 + i * .001, 1.8 + i * .15); c.rotation.y = .9 + i * .25; s.add(c); }
+    return {scene: s, cam: [0, 5.2, 6.8], look: [.3, .7, 0], fov: 40};
+  },
+
+  coffee() {
+    const s = baseScene();
+    s.add(m(lathe([[0, 0], [1.6, 0], [1.7, .08], [1.8, .16], [1.7, .18], [.75, .14], [0, .14]], 48), mat(0xf3f5f0, {roughness: .3, flatShading: false})));
+    const cup = m(lathe([[0, 0], [.7, 0], [.95, .3], [1.12, 1.1], [1.15, 1.35], [1.08, 1.35], [1.05, 1.1], [.9, .4], [0, .2]], 48), mat(0xf3f5f0, {roughness: .3, flatShading: false}), 0, .14); s.add(cup);
+    s.add(m(new THREE.CylinderGeometry(1.07, 1.07, .02, 48), mat(0x6b3a1c, {roughness: .2}), 0, 1.32));
+    const art = m(new THREE.CircleGeometry(.45, 32), new THREE.MeshStandardMaterial({color: 0xe8cfa8, roughness: .3}), 0, 1.34); art.rotation.x = -Math.PI / 2; art.scale.set(1, 1.3, 1); s.add(art);
+    s.add(m(new THREE.TorusGeometry(.38, .1, 12, 24, Math.PI * 1.1), mat(0xf3f5f0, {flatShading: false, roughness: .3}), 1.22, .9, 0).rotateZ(-Math.PI / 2));
+    s.add(m(new THREE.BoxGeometry(1.6, .06, .14), mat(0xc9ccc5, {metalness: .8, roughness: .25}), 1.1, .2, .9).rotateY(-.5));
+    // band in lime (cup sleeve) and a sugar stick
+    s.add(m(new THREE.CylinderGeometry(1.135, 1.08, .3, 48, 1, true), mat(LIME, {flatShading: false}), 0, 1.0));
+    const stick = m(new THREE.BoxGeometry(1.7, .14, .3), mat(0xfaf8f0), -1.9, .07, 1.3); stick.rotation.y = .4; s.add(stick);
+    steam(s, 0, 1.5, 0);
+    return {scene: s, cam: [0, 4.6, 6.0], look: [0, .9, 0], fov: 38};
+  },
+};
+
+function steam(s, x, y, z) {
+  const sm = new THREE.MeshBasicMaterial({color: 0xffffff, transparent: true, opacity: .16});
+  for (let k = 0; k < 3; k++) {
+    const pts = []; for (let i = 0; i < 12; i++) pts.push(new THREE.Vector3(x + (k - 1) * .3 + Math.sin(i * .7 + k) * .18, y + i * .16, z + Math.cos(i * .5 + k) * .1));
+    s.add(new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 40, .05 + k * .01, 8), sm));
+  }
+}
+
+window.renderScene = function (name) {
+  seed = 11 + name.length * 31;
+  const {scene, cam, look, fov} = SCENES[name]();
+  const r = new THREE.WebGLRenderer({antialias: true, preserveDrawingBuffer: true});
+  r.setSize(W, H); r.setPixelRatio(1);
+  r.shadowMap.enabled = true; r.shadowMap.type = THREE.PCFSoftShadowMap;
+  
+  document.body.appendChild(r.domElement);
+  const c = new THREE.PerspectiveCamera(fov, W / H, .1, 100);
+  c.position.set(...cam); c.lookAt(...look);
+  r.render(scene, c);
+  const url = r.domElement.toDataURL('image/png');
+  r.domElement.remove(); r.dispose();
+  return url;
+};
+</script>
+</body></html>
