@@ -1,14 +1,19 @@
-"""allsportcatering.co.uk: Scrum V Café & Bistro, run by All Sport Catering (clients/allsport-cafe)
-onto the Vesopa Cloud box. Run by .github/workflows/allsport-cafe-site.yml over
+"""allsportcatering.co.uk: Scrum V Café & Bistro, run by All Sport Catering (allsportcatering_website)
+onto the Vesopa Cloud box. Run by .github/workflows/allsportcatering-site.yml over
 SSH (askpass, set up there), after build.py has made index.html.
 
-    python3 clients/allsport-cafe/deploy.py check   # what is there now; changes nothing
-    python3 clients/allsport-cafe/deploy.py live    # web domain if missing, back up, upload, HTTPS, check
+    python3 allsportcatering_website/deploy.py check   # what is there now; changes nothing
+    python3 allsportcatering_website/deploy.py live    # web domain if missing, back up, upload, HTTPS, check
 
 Made as a panel user does it, never by changing the panel or the mail set-up
 (standing rule: "Do not alter coding in cloud Vesopa or mailbox, only create
 everything being a user"). The domain's DNS and its mail (hello@, already
-working) are on the box under a Hestia user; the web domain goes under that
+working) are on the box under a Hestia user. Everything goes under the
+panel account of info@vesopasoftware.com (owner, 2026-12-07: "make the site
+live ... within the account of info@vesopasoftware.com"): the panel user
+whose contact email that is. If the domain's DNS or mail sits under another
+panel user, it stops and says so: moving them would mean deleting and
+re-creating them, which is never done here. The web domain goes under that
 same user with the panel's own v-add-web-domain (www. as its alias), any
 missing @ / www A record with v-add-dns-record, and a Let's Encrypt
 certificate with v-add-letsencrypt-domain. Mail and existing DNS records are
@@ -19,6 +24,7 @@ The repository and its logs are public: this prints domains, counts and
 status codes only.
 """
 import io
+import json
 import socket
 import sys
 import tarfile
@@ -26,10 +32,11 @@ import time
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
-sys.path.insert(0, str(HERE.parents[1] / "vesopa_go" / "tool"))
+sys.path.insert(0, str(HERE.parent / "vesopa_go" / "tool"))
 import go_site  # noqa: E402  (sh, status, the box's address, Hestia PATH)
 
 DOMAIN = "allsportcatering.co.uk"
+ACCOUNT = "info@vesopasoftware.com"
 HOSTS = [DOMAIN, "www." + DOMAIN]
 IP = go_site.HOST.split("@", 1)[1]
 H = go_site.H
@@ -40,6 +47,17 @@ FILES = {"index.html": HERE / "index.html"}
 def find(pattern):
     found = sh(f"ls -d {pattern} 2>/dev/null || true").split()
     return sorted({p.split("/")[2] for p in found})
+
+
+def account_user():
+    """The panel user whose contact email is ACCOUNT, or None."""
+    raw = sh(H + "v-list-users json", check=False)
+    try:
+        users = json.loads(raw)
+    except ValueError:
+        return None, 0
+    found = [u for u, v in users.items() if str(v.get("CONTACT", "")).strip().lower() == ACCOUNT]
+    return (found[0] if len(found) == 1 else None), len(found)
 
 
 def resolves(host):
@@ -65,6 +83,10 @@ def main(mode):
     print(f"  DNS zone on the box: {'yes' if dns else 'no'}")
     print(f"  mail domain on the box: {'yes' if mail else 'no'}")
     owners = set(web) | set(dns) | set(mail)
+    account, n = account_user()
+    print(f"  panel account {ACCOUNT}: {'found' if account else ('none' if n == 0 else f'{n} users share it')}")
+    if owners:
+        print(f"  {DOMAIN} is under that account: {'yes' if owners == {account} else 'no'}")
     if len(owners) > 1:
         raise SystemExit(f"! {DOMAIN} is split across {len(owners)} panel users; sort that out in the panel first")
     for h in HOSTS:
@@ -72,9 +94,12 @@ def main(mode):
         print(f"  https://{h}/: {status(f'https://{h}/')}")
     if mode != "live":
         return
-    if not owners:
-        raise SystemExit(f"! {DOMAIN} is not on the box under any panel user (no DNS, mail or web domain); add it in the panel first")
-    user = owners.pop()
+    if not account:
+        raise SystemExit(f"! no single panel user has the contact email {ACCOUNT}; make that account in the panel first")
+    if owners and owners != {account}:
+        raise SystemExit(f"! {DOMAIN}'s DNS or mail is under another panel user, not {ACCOUNT}'s. Moving it means deleting and "
+                         "re-creating it (and the hello@ mailbox), which this never does: move it in the panel, then run again")
+    user = account
     folder = f"/home/{user}/web/{DOMAIN}/public_html"
 
     print("== domain")
@@ -83,6 +108,12 @@ def main(mode):
     else:
         sh(H + f"v-add-web-domain {user} {DOMAIN} {IP} yes www.{DOMAIN}")
         print("  web domain: added (with www.)")
+    if not dns and not mail and not web:
+        # Nothing on the box yet: the domain's DNS zone, as the panel adds it
+        # (its own @, www and mail records pointing at the box).
+        sh(H + f"v-add-dns-domain {user} {DOMAIN} {IP}")
+        dns = [user]
+        print("  DNS zone: added")
     if dns:
         recs = sh(H + f"v-list-dns-records {user} {DOMAIN} plain | awk '$3==\"A\" {{print $2}}'", check=False).split()
         for name in ("@", "www"):
