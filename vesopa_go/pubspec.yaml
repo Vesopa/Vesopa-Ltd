@@ -4,7 +4,7 @@ publish_to: 'none'
 
 # The store version and build. The workflows give each upload the next build
 # number the store has not seen; this is the floor.
-version: 1.2.79+1
+version: 1.2.80+1
 
 environment:
   sdk: ^3.13.4
@@ -22,6 +22,9 @@ dependencies:
   shared_preferences: ^2.5.6
   url_launcher: ^6.3.3
   crypto: ^3.0.7
+  # AES-256-GCM for Go <-> Vesopa Reader on the Wi-Fi (lib/reader/reader_lan_crypto.dart),
+  # pure Dart (DartAesGcm), Apache-2.0.
+  cryptography: ^2.7.0
   uuid: ^4.6.0
   local_auth: ^3.0.2
   nfc_manager: ^4.2.1
