@@ -20,10 +20,13 @@ const userToken = (email) => jwt.sign({ email, role: 'manager' }, SECRET);
 async function withServer(run, limit) {
   let clock = 1_000_000;
   const app = express();
-  app.use(vesopaReaderRoutes({ secret: SECRET, now: () => clock, limit, officeOf: async (u) => u.email }));
+  const routes = vesopaReaderRoutes({ secret: SECRET, now: () => clock, limit, officeOf: async (u) => u.email });
+  app.use(routes);
   const server = http.createServer(app);
+  server.on('upgrade', (req, socket, head) => { if (!routes.upgrade(req, socket, head)) socket.destroy(); });
   await new Promise((r) => server.listen(0, '127.0.0.1', r));
   const base = `http://127.0.0.1:${server.address().port}`;
+  withServer.base = base;
   const call = async (token, method, path, body) => {
     const res = await fetch(base + path, {
       method,
@@ -35,6 +38,7 @@ async function withServer(run, limit) {
   try {
     await run(call, (ms) => { clock += ms; });
   } finally {
+    routes.close();
     server.closeAllConnections?.();
     await new Promise((r) => server.close(r));
   }
@@ -176,5 +180,110 @@ test('the back office gives a code, the reader claims it over USB, then its live
     const late = (await call(bo, 'POST', '/api/backoffice/readers/code')).body.code;
     pass(16 * 60 * 1000);
     assert.equal((await call('', 'POST', '/api/reader/claim', { code: late, reader_id: 'VR-LATE01' })).status, 403);
+  });
+});
+
+
+// ---- The live link (WebSocket, /api/reader/ws) -------------------------------
+
+const WebSocket = require('ws');
+
+/** A reader's live link: resolves once open, with a queue of what the server sent. */
+function openLink(token) {
+  return new Promise((resolve, reject) => {
+    const url = withServer.base.replace('http', 'ws') + '/api/reader/ws';
+    const ws = new WebSocket(url, { headers: token ? { Authorization: `Bearer ${token}` } : {} });
+    const inbox = [];
+    const waiting = [];
+    ws.on('message', (raw) => {
+      const m = JSON.parse(raw.toString());
+      const w = waiting.shift();
+      if (w) w(m); else inbox.push(m);
+    });
+    ws.next = () => (inbox.length ? Promise.resolve(inbox.shift()) : new Promise((r) => waiting.push(r)));
+    ws.say = (m) => ws.send(JSON.stringify(m));
+    ws.on('open', () => resolve(ws));
+    ws.on('unexpected-response', (_req, res) => reject(new Error(`HTTP ${res.statusCode}`)));
+    ws.on('error', reject);
+  });
+}
+
+test('live link: no token, no link', async () => {
+  await withServer(async () => {
+    await assert.rejects(openLink(null), /HTTP 401/);
+    await assert.rejects(openLink(tillToken('kitchen@x')), /HTTP 401/);
+  });
+});
+
+test('live link: a job is pushed at once, the result comes back up the same link', async () => {
+  await withServer(async (call) => {
+    const go = tillToken('kitchen@x');
+    const { body: { token } } = await call(go, 'POST', '/api/go/readers/pair', { reader_id: 'VR-LIVE01', name: 'Bar' });
+    const ws = await openLink(token);
+    try {
+      ws.say({ t: 'hello', fw: '0.3.0', ip: '192.168.1.65', port: 8787 });
+      assert.deepEqual(await ws.next(), { t: 'hello', cancel: [] });
+      const list = await call(go, 'GET', '/api/go/readers');
+      assert.equal(list.body.readers[0].live, true);
+      assert.equal(list.body.readers[0].fw, '0.3.0');
+
+      const t0 = Date.now();
+      const made = await call(go, 'POST', '/api/go/readers/VR-LIVE01/jobs', { id: 'job-live-1', kind: 'pay', amount_minor: 499 });
+      assert.equal(made.status, 200);
+      const pushed = await ws.next();
+      assert.ok(Date.now() - t0 < 1000, 'pushed, not polled');
+      assert.deepEqual(pushed, { t: 'job', id: 'job-live-1', kind: 'pay', amount_minor: 499, currency: 'GBP', test: true });
+
+      // A whole card number is refused, and nothing is kept.
+      ws.say({ t: 'result', id: 'job-live-1', status: 'approved', card: { scheme: 'visa', last4: '4242' }, message: '4111 1111 1111 1111' });
+      assert.equal((await ws.next()).t, 'error');
+
+      ws.say({ t: 'result', id: 'job-live-1', status: 'approved', card: { scheme: 'visa', last4: '4242', expiry: '12/29' } });
+      assert.deepEqual(await ws.next(), { t: 'ack', id: 'job-live-1' });
+      const done = await call(go, 'GET', '/api/go/readers/VR-LIVE01/jobs/job-live-1');
+      assert.equal(done.body.job.state, 'done');
+      assert.deepEqual(done.body.job.result.card, { scheme: 'visa', last4: '4242', expiry: '12/29' });
+    } finally {
+      ws.close();
+    }
+  });
+});
+
+test('live link: a cancel reaches the reader at once; logs come up it', async () => {
+  await withServer(async (call) => {
+    const go = tillToken('kitchen@x');
+    const { body: { token } } = await call(go, 'POST', '/api/go/readers/pair', { reader_id: 'VR-LIVE02' });
+    const ws = await openLink(token);
+    try {
+      ws.say({ t: 'hello', fw: '0.3.0' });
+      await ws.next();
+      await call(go, 'POST', '/api/go/readers/VR-LIVE02/jobs', { id: 'job-live-2', kind: 'read' });
+      assert.equal((await ws.next()).t, 'job');
+      await call(go, 'POST', '/api/go/readers/VR-LIVE02/jobs/job-live-2/cancel');
+      assert.deepEqual(await ws.next(), { t: 'cancel', id: 'job-live-2' });
+
+      ws.say({ t: 'log', lines: ['12s card read started', 'pan 5555 5555 5555 4444'] });
+      ws.say({ t: 'hello', fw: '0.3.0' });
+      await ws.next();
+      const logs = await call(userToken('kitchen@x'), 'GET', '/api/backoffice/readers/VR-LIVE02/logs');
+      assert.deepEqual(logs.body.logs.map((l) => l.line), ['12s card read started']);
+    } finally {
+      ws.close();
+    }
+  });
+});
+
+test('live link: another venue cannot see or drive the reader', async () => {
+  await withServer(async (call) => {
+    const { body: { token } } = await call(tillToken('kitchen@x'), 'POST', '/api/go/readers/pair', { reader_id: 'VR-LIVE03' });
+    const ws = await openLink(token);
+    try {
+      ws.say({ t: 'hello', fw: '0.3.0' });
+      await ws.next();
+      const other = await call(tillToken('other@y'), 'POST', '/api/go/readers/VR-LIVE03/jobs', { id: 'job-x-0001', kind: 'read' });
+      assert.equal(other.status, 404);
+    } finally {
+      ws.close();
+    }
   });
 });

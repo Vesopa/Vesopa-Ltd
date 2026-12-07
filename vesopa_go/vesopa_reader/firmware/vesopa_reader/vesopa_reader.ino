@@ -36,8 +36,9 @@
 #include "certs.h"
 #include "emv.h"
 #include "pn532.h"
+#include "ws_link.h"
 
-#define FW_VERSION "0.2.1"
+#define FW_VERSION "0.3.0"
 
 static const int PIN_SDA = 22;  // as wired on the bench (the reverse of the usual pins)
 static const int PIN_SCL = 21;
@@ -363,8 +364,106 @@ static bool bleOffForServer() {
   return !bleOn;
 }
 
+// ---- The live link (WebSocket over TLS, ws_link.h) --------------------------------------
+// Kept open while the reader holds a token: jobs arrive the moment they exist. When it is down,
+// or the server does not offer it yet, the reader asks over HTTPS as before.
+
+static WsLink liveLink;
+static uint32_t linkRetryAt = 0, linkBackoff = 2000, linkHello = 0;
+static bool linkWasOpen = false;
+static int linkLastFail = 0;
+
+static bool sendLink(JsonDocument &d) {
+  String out;
+  serializeJson(d, out);
+  return liveLink.sendText(out);
+}
+
+static void linkHelloNow() {
+  JsonDocument d;
+  d["t"] = "hello";
+  d["fw"] = FW_VERSION;
+  d["ip"] = WiFi.localIP().toString();
+  d["port"] = LOCAL_PORT;
+  sendLink(d);
+  linkHello = millis();
+}
+
+static void onLinkText(const char *text, size_t len) {
+  JsonDocument m;
+  if (deserializeJson(m, text, len)) return;
+  const String t = m["t"] | "";
+  if (t == "job") {
+    const String id = m["id"] | "";
+    if (!startJob(id, m["kind"] | "pay", m["amount_minor"] | 0, m["currency"] | "GBP", true)) {
+      JsonDocument d;
+      d["t"] = "result";
+      d["id"] = id;
+      d["status"] = "error";
+      d["message"] = "The reader is busy with another payment.";
+      sendLink(d);
+    }
+  } else if (t == "cancel" || t == "hello") {
+    Guard g;
+    if (t == "cancel") {
+      if (job.state == WAITING && job.id == (m["id"] | "")) job.cancel = true;
+    } else {
+      for (JsonVariant c : m["cancel"].as<JsonArray>()) if (job.state == WAITING && job.id == c.as<String>()) job.cancel = true;
+    }
+  } else if (t == "error") {
+    rlog("the Vesopa server refused a result: %s", (const char *)(m["error"] | "?"));
+  }
+}
+
+// Opens the link. The host comes from the server address (https://host[:port]).
+static bool linkOpen() {
+  String host = server.startsWith("https://") ? server.substring(8) : server;
+  const int slash = host.indexOf('/');
+  if (slash >= 0) host = host.substring(0, slash);
+  uint16_t port = 443;
+  const int colon = host.indexOf(':');
+  if (colon >= 0) { port = host.substring(colon + 1).toInt(); host = host.substring(0, colon); }
+  tls.stop();  // one TLS session at a time: the plain HTTPS one lets go of its memory first
+  if (!liveLink.connect(host, port, "/api/reader/ws", cloudToken)) return false;
+  linkHelloNow();
+  return true;
+}
+
+// One turn of the link: what the server sent, then hello, log lines and a finished job up it.
+static void linkTick() {
+  liveLink.poll(onLinkText);
+  // The server pings every 15 s; nothing for 45 s means the connection is gone.
+  if (liveLink.connected() && millis() - liveLink.lastHeard() > 45000) liveLink.close();
+  if (!liveLink.connected()) return;
+  if (millis() - linkHello > 10000) linkHelloNow();
+  {
+    static String batch[20];
+    const size_t n = takeLogs(batch, 20);
+    if (n) {
+      JsonDocument d;
+      d["t"] = "log";
+      JsonArray a = d["lines"].to<JsonArray>();
+      for (size_t i = 0; i < n; i++) { a.add(batch[i]); batch[i] = String(); }
+      sendLink(d);
+    }
+  }
+  String doneId, doneBody;
+  {
+    Guard g;
+    if (job.state == DONE && job.fromCloud && !job.reported) { doneId = job.id; doneBody = job.result; }
+  }
+  if (doneId.length()) {
+    JsonDocument d;
+    deserializeJson(d, doneBody);
+    d["t"] = "result";
+    d["id"] = doneId;
+    if (sendLink(d)) { Guard g; job.reported = true; }
+  }
+}
+
 static void cloudTask(void *) {
   tls.setCACert(VESOPA_ROOTS);
+  liveLink.setCACert(VESOPA_ROOTS);
   uint32_t lastHello = 0;
   for (;;) {
     if (WiFi.status() != WL_CONNECTED) { cloudOk = false; delay(2000); continue; }
@@ -400,8 +499,39 @@ static void cloudTask(void *) {
       }
       continue;
     }
-    if (!cloudToken.length()) { cloudOk = false; delay(1000); continue; }
+    if (!cloudToken.length()) { cloudOk = false; if (liveLink.connected()) liveLink.close(); delay(1000); continue; }
     if (!bleOffForServer()) { delay(500); continue; }
+    // The live link first.
+    if (!liveLink.connected() && (int32_t)(millis() - linkRetryAt) >= 0) {
+      if (linkOpen()) {
+        linkBackoff = 2000;
+        linkLastFail = 0;
+        if (!linkWasOpen) rlog("live link to the Vesopa server open (TLS): jobs arrive at once");
+        linkWasOpen = true;
+      } else {
+        const int st = liveLink.lastStatus();
+        if (st != linkLastFail) {
+          if (st == 401) rlog("the Vesopa server no longer knows this reader: pair it again (Vesopa Go, or a code from the back office)");
+          else rlog("live link not open (%d): asking the Vesopa server every few seconds instead", st);
+          linkLastFail = st;
+        }
+        linkWasOpen = false;
+        linkRetryAt = millis() + linkBackoff;
+        linkBackoff = linkBackoff < 60000 ? linkBackoff * 2 : 60000;
+      }
+    }
+    if (liveLink.connected()) {
+      cloudOk = true;
+      linkTick();
+      if (!liveLink.connected()) {
+        rlog("live link closed: opening it again");
+        linkWasOpen = false;
+        cloudOk = false;
+        linkRetryAt = millis() + 1000;
+      }
+      delay(20);
+      continue;
+    }
     if (millis() - lastHello > 10000 || lastHello == 0) {
       JsonDocument d;
       d["fw"] = FW_VERSION;
