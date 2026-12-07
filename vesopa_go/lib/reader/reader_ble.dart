@@ -11,6 +11,8 @@ import 'dart:typed_data';
 import 'package:flutter/foundation.dart';
 import 'package:universal_ble/universal_ble.dart';
 
+import 'reader_ble_crypto.dart';
+
 const readerService = '6e7a0001-0f6b-4b3e-9a4c-5645534f5041';
 const _info = '6e7a0002-0f6b-4b3e-9a4c-5645534f5041';
 const _config = '6e7a0003-0f6b-4b3e-9a4c-5645534f5041';
@@ -39,6 +41,12 @@ class ReaderInfo {
   int get port => raw['port'] is num ? (raw['port'] as num).toInt() : 8787;
   bool get paired => raw['paired'] == true;
   bool get nfcBoard => raw['pn532'] == true;
+
+  /// This connection's X25519 public key (firmware 0.5.0 and later).
+  String? get publicKey => raw['pk'] is String && (raw['pk'] as String).isNotEmpty ? raw['pk'] as String : null;
+
+  /// The reader has taken Go's hello: secrets can go sealed.
+  bool get secure => raw['sec'] == true;
 }
 
 class WifiNetwork {
@@ -151,6 +159,50 @@ class ReaderBle {
       final end = i + _chunk > bytes.length ? bytes.length : i + _chunk;
       await UniversalBle.write(deviceId, readerService, _config, Uint8List.fromList(bytes.sublist(i, end)));
     }
+  }
+
+  ReaderBleCrypto? _crypto;
+
+  /// Whether set-up messages to this reader go encrypted (firmware 0.5.0+).
+  bool get encrypted => _crypto != null;
+
+  /// Starts encrypting the set-up. Firmware 0.5.0 and later put a fresh
+  /// public key in INFO for every connection; older readers have none, and
+  /// then messages go as before. True when encrypted.
+  Future<bool> secure() async {
+    if (_crypto != null) return true;
+    var i = await info();
+    if (i.publicKey == null && i.fw.isNotEmpty && _older(i.fw, '0.5.0')) return false;
+    // The reader makes its key pair just after the connection: give it a moment.
+    if (i.publicKey == null) i = await waitFor((x) => x.publicKey != null, limit: const Duration(seconds: 8));
+    final c = await ReaderBleCrypto.start(i.id, i.publicKey!);
+    await send(c.hello);
+    await waitFor((x) => x.secure, limit: const Duration(seconds: 10));
+    _crypto = c;
+    return true;
+  }
+
+  static bool _older(String fw, String than) {
+    List<int> parts(String v) => [for (final p in v.split('.')) int.tryParse(p) ?? 0];
+    final a = parts(fw), b = parts(than);
+    for (var k = 0; k < 3; k++) {
+      final x = k < a.length ? a[k] : 0, y = k < b.length ? b[k] : 0;
+      if (x != y) return x < y;
+    }
+    return false;
+  }
+
+  /// A message holding a secret (wifi, pair, forget): sealed when the reader
+  /// can open it, else as it is (firmware before 0.5.0). [pairingKey]: this
+  /// device's key for a reader it is already paired to, proved inside the
+  /// sealed message (firmware 0.6.0), or sent as "auth" to older firmware.
+  Future<void> sendSecret(Map<String, Object?> msg, {String? pairingKey}) async {
+    final c = _crypto;
+    if (c == null) {
+      await send({...msg, if (pairingKey != null) 'auth': pairingKey});
+      return;
+    }
+    await send(await c.seal({...msg, if (pairingKey != null) 'proof': c.proof(pairingKey)}));
   }
 
   /// The Wi-Fi networks the reader can see, strongest first.

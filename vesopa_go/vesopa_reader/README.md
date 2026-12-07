@@ -27,6 +27,8 @@ SDA and SCL are the reverse of the usual ESP32 pins; `PIN_SDA` / `PIN_SCL`
 in the sketch match the wiring. PN532 DIP switch for I2C: 1 ON, 2 OFF
 (unplug and replug after changing it). The PN532 answers at 0x24.
 
+**Reconnecting (firmware 0.6.0).** The reader always goes back to the last Wi-Fi it was given, and keeps trying it. If it has been off the Wi-Fi for 90 seconds, it turns Bluetooth back on (keeping its venue and its pairing) so Vesopa Go can find it: Vesopa Reader Connect > **Reconnect over Bluetooth** gives it a Wi-Fi again, no reset. Once it is back online, Bluetooth goes off before its next call to the server. A reader paired to a Go device takes set-up over Bluetooth only from that device, which proves it holds the pairing key (below).
+
 Bluetooth is for set-up only: the reader switches it off before its first call to the Vesopa server (firmware 0.2.1), because with Bluetooth running the ESP32 has too little memory left to check the server's certificate ("X509 - Certificate verification failed"; seen on the bench 2026-12-08, the pairing code then failed with -1). To set it up again over Bluetooth, hold BOOT for 5 seconds.
 
 The ESP32's blue LED (GPIO2): slow blink, not on Wi-Fi; fast blink, waiting
@@ -90,6 +92,34 @@ ping, job, status and cancel work; plain `/job` 426; another key, a replayed
 request and a changed byte 401; a request 10 minutes old 400; a sealed round
 trip 24 to 32 ms.
 
+## Encryption over Bluetooth (firmware 0.5.0, Vesopa Go 1.2.81)
+
+The Wi-Fi password and the pairing key used to cross Bluetooth as plain JSON.
+Now each Bluetooth connection gets its own key:
+
+- the reader makes a new X25519 key pair when a phone connects and puts the
+  public key in INFO as `pk`;
+- Go sends `{"op":"hello","pk": <its X25519 public key>}`; both make
+  key = HMAC-SHA256(shared secret, `vesopa-reader-ble-v1` | reader pk | Go pk),
+  and INFO says `"sec": true`;
+- every secret then goes as `{"op":"sealed","n":..,"c":..}`, AES-256-GCM,
+  aad `vesopa-ble:<reader id>`, inside the usual message plus `"seq"` (1, 2,
+  3, ...): a changed byte, another reader, or a `seq` that does not go up is
+  refused. The key is wiped when the phone lets go or Bluetooth goes off.
+- a reader already paired to a Go device (0.6.0) wants, inside, `"proof"` =
+  base64 HMAC-SHA256(pairing key, `vesopa-reader-ble-auth` | reader pk | Go
+  pk): the key is proved, never sent, and the proof fits one connection only,
+  so for a paired reader even someone relaying between phone and reader
+  cannot use it.
+
+Someone listening to the Bluetooth sees only the two public keys. The reader
+has no screen to compare a code on, so like Bluetooth's own "Just Works"
+pairing this does not stop an active attacker sitting between the phone and
+the reader during the minute of set-up. `ble_crypto.h` is the reader's side,
+`lib/reader/reader_ble_crypto.dart` Go's (tested against values made with
+Python's `cryptography`), and `test/ble_bench.py` checks a real reader.
+The USB serial set-up stays as it is (someone with the reader in their hands).
+
 ## How it talks
 
 1. **Bluetooth set-up** (service `6e7a0001-0f6b-4b3e-9a4c-5645534f5041`,
@@ -98,8 +128,11 @@ trip 24 to 32 ms.
    `{"op":"scan"}`, `{"op":"wifi","ssid","pass"}`,
    `{"op":"pair","token","lkey","name","server"}`, `{"op":"forget"}`),
    `NETWORKS` (…0004, read, Wi-Fi networks seen). Once paired, every op but
-   `scan` needs `"auth"`: the pairing key, so only its own Go device can
-   change it.
+   `scan` needs proof of the pairing key, so only its own Go device can
+   change it (0.6.0: `"proof"` inside the sealed message, below; before,
+   the key itself as `"auth"`).
+   From firmware 0.5.0 the secrets (`wifi`, `pair`, `forget`) go only
+   **encrypted**: see below. Sent in the clear they are refused.
 2. **Venue Wi-Fi** (first choice): announced by Bonjour as `_vesopago._tcp`
    with TXT `id`, `name`, `mode=reader`; a small server on port 8787:
    `GET /ping`, and with `Authorization: Bearer <pairing key>`:
