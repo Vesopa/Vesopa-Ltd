@@ -120,6 +120,7 @@ secrets only).
 | Ask | Status |
 | --- | --- |
 | "I have tested card reading with esp32 and pn532 and while iphone is close to pn532 it showed the card option and I want to use that as a reader inside Vesopa Go" (owner, 2026-12-07) | planning: questions sent to the owner (what it should read, which devices, USB/Bluetooth/Wi-Fi, exact boards, the test sketch). Note: the iPhone's card sheet is Apple Pay waking for any reader field; a PN532 cannot take card payments (payments stay on Dojo / Stripe Tap to Pay). Proposed: firmware in `vesopa_reader/`, a Bluetooth reader service in Go feeding the existing card sheet (`lib/nfc/card_read_sheet.dart`), USB/Bluetooth keyboard mode as a fallback that works with today's Go |
+| Bench test and sketches, kept in `vesopa_go/vesopa_terminal/` (owner, 2026-12-08: "Inside the Vesopa go folder keep everything of Vesopa terminal") | done on the bench: ESP32 (ESP32-D0WD-V3) + PN532 V3 over I2C (DIP 1 ON, 2 OFF; SDA on D22, SCL on D21), PN532 firmware 1.6; a tag (`C5 D2 74 8E`) and a card (`AB AB C7 7E`) read by UID. `i2c_scan/`, `pn532_test/` and the wiring in the folder's README. Reads IDs only, no card payments. Not yet connected to Go |
 
 ## Vesopa AI (owner's business advisor)
 
