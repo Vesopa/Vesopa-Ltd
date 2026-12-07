@@ -107,8 +107,13 @@ class _CardReadSheetState extends State<_CardReadSheet> with SingleTickerProvide
       return;
     }
     setState(() => _readerName = r.name);
-    final res = await VesopaReaders.run(scope.read(apiProvider), r, kind: 'read', cancel: _readerStop.future, limit: const Duration(minutes: 2));
-    if (!mounted || _closed || res.status != 'read' || res.uid == null) return;
+    final until = DateTime.now().add(const Duration(minutes: 2));
+    ReaderResult res;
+    do {
+      res = await VesopaReaders.run(scope.read(apiProvider), r, kind: 'read', cancel: _readerStop.future, limit: until.difference(DateTime.now()));
+      // A phone's id changes every tap: not a card number, so keep listening.
+    } while (mounted && !_closed && res.status == 'read' && res.phone && DateTime.now().isBefore(until));
+    if (!mounted || _closed || res.status != 'read' || res.uid == null || res.phone) return;
     setState(() => _state = _Reading.read);
     unawaited(HapticFeedback.mediumImpact());
     await Future<void>.delayed(const Duration(milliseconds: 450));

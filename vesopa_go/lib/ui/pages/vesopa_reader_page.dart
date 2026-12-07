@@ -298,7 +298,10 @@ class _RunSheetState extends State<_RunSheet> {
             ),
             const SizedBox(height: 6),
             if (r.approved) Text(r.cardText, textAlign: TextAlign.center),
-            if (r.status == 'read' && r.uid != null) SelectableText('Card ${r.uid}', textAlign: TextAlign.center),
+            if (r.status == 'read' && r.phone)
+              const Text('A phone or watch: its ID changes every tap, so it is not a card number. Use Take a test payment for Apple Pay or Google Pay.',
+                  textAlign: TextAlign.center),
+            if (r.status == 'read' && r.uid != null && !r.phone) SelectableText('Card ${r.uid}', textAlign: TextAlign.center),
             if (!ok && r.message != null) Text(r.message!, textAlign: TextAlign.center),
             if (pay && r.approved)
               Padding(
