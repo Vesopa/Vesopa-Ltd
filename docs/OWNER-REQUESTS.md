@@ -282,9 +282,10 @@ secrets only).
 
 | Ask | Status |
 | --- | --- |
+| What the business sells (client, WhatsApp 2026-12-07, asked "What do we sell mainly through allsportscatering.co.uk?"): "It's a Cafe" | standing: the site is a café site (food and drink, eat in or order ahead for collection); no shop, merchandise or event catering as the main offer |
 | Café website, one HTML file, preview at https://claude.ai/artifact/5oQtRHLZi9BNGiifJtEPuN | source `clients/allsport-cafe/` (`index.src.html` + `photos/`, `python3 clients/allsport-cafe/build.py` writes `index.html`). Order and booking forms are demos: they check the details and send nothing |
 | Logo, images and 3D, like vesopasoftware.com (owner, 2026-12-07) | done 2026-12-07 (preview version 3): new angular "A" mark with a rugby ball (drawn for the café, not the RFC crest), Archivo / Martian Mono like vesopasoftware.com, three.js r128 rugby ball hero (cdnjs) with an SVG fallback, food photos drifting and tilting in 3D. Photos are the Vesopa Kitchen's Unsplash-licence pictures, marked as samples until the café sends its own |
 | Phone +44 1792 864811; café and phone Mon–Fri 9:00–18:00 UK time, weekends closed (owner chose "both, same hours") | done 2026-12-07 |
-| Email: owner sent hello@llsportcatering.co.uk, unsure of the spelling, "choose whatever is best" | site shows hello@allsportcatering.co.uk marked "to be confirmed": **confirm with the café** |
+| Email: owner sent hello@llsportcatering.co.uk, unsure of the spelling, "choose whatever is best" | the domain is **allsportscatering.co.uk** (with an S, from the owner's WhatsApp to the client, 2026-12-07); site shows hello@allsportscatering.co.uk marked "to be confirmed": **confirm the mailbox with the café** |
 | No social media yet; "Powered by Vesopa" | done 2026-12-07: social links removed; footer badge with the Vesopa V links to vesopasoftware.com |
 | Still from the café | full address/postcode, map, real menu and prices, team intro and photo, own food photos, confirmed email, bank-holiday hours |
