@@ -49,7 +49,7 @@ on:
       run:
         description: After the deploy, run one of the server's set-up tools (back office targets only)
         type: choice
-        options: [none, kitchen-display-adverts, pontardawe-force-update, pontardawe-till-soft-update, pontardawe-soft-update, go-stripe-live]
+        options: [none, kitchen-display-adverts, pontardawe-force-update, pontardawe-till-soft-update, pontardawe-soft-update, go-stripe-live, reader-code]
         default: none
       confirm:
         description: Type deploy to change the live server
@@ -247,6 +247,14 @@ jobs:
             kitchen-display-adverts)
               [ "$SRC" = vesopa_server ] || { echo "::error::$RUN_TOOL is a back office tool"; exit 1; }
               R "su - $APP_USER -c 'cd $app && node tool/kitchen-display-adverts.js'"
+              ;;
+            reader-code)
+              # A Vesopa Reader pairing code for The Vesopa Kitchen (owner,
+              # 2026-12-07), printed only encrypted for the session that
+              # asked (tool/reader-code.js). Copy the tool with the files box
+              # the first time.
+              [ "$TARGET" = live ] || { echo "::error::$RUN_TOOL is for the live back office"; exit 1; }
+              R "su - $APP_USER -c 'cd $app && node tool/reader-code.js'"
               ;;
             go-stripe-live)
               # The Vesopa Kitchen on live Stripe for Vesopa Go, and the ID
