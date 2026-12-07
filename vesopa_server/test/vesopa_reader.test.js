@@ -15,10 +15,10 @@ const { vesopaReaderRoutes, cardOf } = require('../src/vesopa_reader');
 const SECRET = 'test-secret';
 const tillToken = (office) => jwt.sign({ scope: 'terminal', office, officeId: 1 }, SECRET);
 
-async function withServer(run) {
+async function withServer(run, limit) {
   let clock = 1_000_000;
   const app = express();
-  app.use(vesopaReaderRoutes({ secret: SECRET, now: () => clock }));
+  app.use(vesopaReaderRoutes({ secret: SECRET, now: () => clock, limit }));
   const server = http.createServer(app);
   await new Promise((r) => server.listen(0, '127.0.0.1', r));
   const base = `http://127.0.0.1:${server.address().port}`;
@@ -125,4 +125,16 @@ test('a reader that has gone quiet is offline', async () => {
     assert.equal((await call(go, 'GET', '/api/go/readers')).body.readers[0].online, false);
     assert.equal((await call(go, 'POST', '/api/go/readers/VR-QUIET1/jobs', { id: 'job-late1', kind: 'read' })).status, 404);
   });
+});
+
+test('a runaway client is slowed down, and only that client', async () => {
+  await withServer(async (call, pass) => {
+    const a = tillToken('a@x');
+    const b = tillToken('b@x');
+    for (let i = 0; i < 3; i++) assert.equal((await call(a, 'GET', '/api/go/readers')).status, 200);
+    assert.equal((await call(a, 'GET', '/api/go/readers')).status, 429);
+    assert.equal((await call(b, 'GET', '/api/go/readers')).status, 200);
+    pass(61 * 1000);
+    assert.equal((await call(a, 'GET', '/api/go/readers')).status, 200);
+  }, { max: 3 });
 });
