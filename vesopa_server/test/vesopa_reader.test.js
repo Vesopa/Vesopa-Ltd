@@ -128,13 +128,11 @@ test('a reader that has gone quiet is offline', async () => {
 });
 
 test('a runaway client is slowed down, and only that client', async () => {
-  await withServer(async (call, pass) => {
+  await withServer(async (call) => {
     const a = tillToken('a@x');
     const b = tillToken('b@x');
     for (let i = 0; i < 3; i++) assert.equal((await call(a, 'GET', '/api/go/readers')).status, 200);
     assert.equal((await call(a, 'GET', '/api/go/readers')).status, 429);
     assert.equal((await call(b, 'GET', '/api/go/readers')).status, 200);
-    pass(61 * 1000);
-    assert.equal((await call(a, 'GET', '/api/go/readers')).status, 200);
   }, { max: 3 });
 });

@@ -40,6 +40,7 @@
 
 const express = require('express');
 const jwt = require('jsonwebtoken');
+const { rateLimit, ipKeyGenerator } = require('express-rate-limit');
 const { requireTerminal } = require('./auth');
 
 const ALIVE_MS = 30 * 1000;
@@ -77,37 +78,26 @@ function cardOf(v) {
  * At most `max` requests a minute from one caller (its token, else its
  * address) on these routes. A reader asks about every 15 s and Go about once
  * a second while a payment is on, so this is far above real use and only
- * stops a runaway or hostile client. In memory, like the rest of this file:
- * the back-office patch deploy installs no packages.
+ * stops a runaway or hostile client. express-rate-limit, in memory: the live
+ * back office needs the package installed before this code is deployed.
  */
-function rateLimit({ max = 240, windowMs = 60 * 1000, now = () => Date.now() } = {}) {
-  const hits = new Map();
-  let sweptAt = now();
-  return (req, res, next) => {
-    const t = now();
-    if (t - sweptAt > windowMs) {
-      for (const [k, h] of hits) if (t - h.since > windowMs) hits.delete(k);
-      sweptAt = t;
-    }
-    const auth = String(req.headers.authorization || '');
-    const key = auth ? `t:${auth.slice(-48)}` : `ip:${req.ip}`;
-    let h = hits.get(key);
-    if (!h || t - h.since > windowMs) {
-      h = { since: t, count: 0 };
-      hits.set(key, h);
-    }
-    h.count += 1;
-    if (h.count > max) {
-      res.set('Retry-After', String(Math.ceil((h.since + windowMs - t) / 1000)));
-      return res.status(429).json({ error: 'Too many requests. Wait a moment and try again.' });
-    }
-    next();
-  };
+function readerRateLimit({ max = 240, windowMs = 60 * 1000 } = {}) {
+  return rateLimit({
+    windowMs,
+    limit: max,
+    standardHeaders: 'draft-8',
+    legacyHeaders: false,
+    keyGenerator: (req) => {
+      const auth = String(req.headers.authorization || '');
+      return auth ? `t:${auth.slice(-48)}` : `ip:${ipKeyGenerator(req.ip || '')}`;
+    },
+    message: { error: 'Too many requests. Wait a moment and try again.' },
+  });
 }
 
 function vesopaReaderRoutes({ secret, now = () => Date.now(), limit = {} }) {
   const router = express.Router();
-  router.use(['/api/go/readers', '/api/reader'], rateLimit({ now, ...limit }));
+  router.use(['/api/go/readers', '/api/reader'], readerRateLimit(limit));
   const terminal = requireTerminal(secret);
   const json = express.json({ limit: '8kb' });
 
@@ -291,4 +281,4 @@ function vesopaReaderRoutes({ secret, now = () => Date.now(), limit = {} }) {
   return router;
 }
 
-module.exports = { vesopaReaderRoutes, rateLimit, cardOf, PANISH };
+module.exports = { vesopaReaderRoutes, cardOf, PANISH };
