@@ -30,7 +30,7 @@ namespace blesec {
 static const char *KDF_LABEL = "vesopa-reader-ble-v1";
 static const size_t KEY = 32, NONCE = 12, TAG = 16, MAX_PLAIN = 1024;
 
-static uint8_t priv[KEY], pub[KEY], key[KEY];
+static uint8_t priv[KEY], pub[KEY], key[KEY], peer[KEY];
 static bool haveKeys = false, haveSession = false;
 static uint32_t lastSeq = 0;
 
@@ -129,6 +129,7 @@ static bool hello(const String &goPkB64) {
   const mbedtls_md_info_t *md = mbedtls_md_info_from_type(MBEDTLS_MD_SHA256);
   haveSession = mbedtls_md_hmac(md, shared, KEY, info, labelLen + 2 * KEY, key) == 0;
   memset(shared, 0, sizeof(shared));
+  memcpy(peer, goPk, KEY);
   lastSeq = 0;
   return haveSession;
 }
@@ -166,6 +167,26 @@ static bool open(const String &readerId, const String &nB64, const String &cB64,
   free(ct);
   free(pt);
   return ok;
+}
+
+// A reader already paired to a Go device takes set-up only from that device (0.6.0): it proves it
+// holds the pairing key with proof = base64 HMAC-SHA256(pairing key, "vesopa-reader-ble-auth" |
+// reader pk | Go pk). The key itself never crosses, and a proof made for one connection (one pair of
+// public keys) is no use on another, nor through someone relaying between two connections.
+static bool proofOk(const String &pairingKey, const String &proofB64) {
+  if (!haveSession || !pairingKey.length()) return false;
+  uint8_t got[KEY], want[KEY], msg[64 + 2 * KEY];
+  if (unb64(proofB64, got, sizeof(got)) != (int)KEY) return false;
+  static const char *AUTH = "vesopa-reader-ble-auth";
+  const size_t l = strlen(AUTH);
+  memcpy(msg, AUTH, l);
+  memcpy(msg + l, pub, KEY);
+  memcpy(msg + l + KEY, peer, KEY);
+  const mbedtls_md_info_t *md = mbedtls_md_info_from_type(MBEDTLS_MD_SHA256);
+  if (mbedtls_md_hmac(md, (const unsigned char *)pairingKey.c_str(), pairingKey.length(), msg, l + 2 * KEY, want) != 0) return false;
+  uint8_t diff = 0;
+  for (size_t i = 0; i < KEY; i++) diff |= got[i] ^ want[i];
+  return diff == 0;
 }
 
 // The message's seq must be above the last one taken on this connection.

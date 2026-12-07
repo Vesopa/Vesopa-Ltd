@@ -9,6 +9,11 @@
 ///   key = HMAC-SHA256(shared secret, "vesopa-reader-ble-v1" | reader pk | Go pk)
 ///   then: {"op":"sealed","n": base64(12-byte nonce),"c": base64(ciphertext + tag)}
 ///         aad "vesopa-ble:<reader id>", inside the message with "seq" 1, 2, 3...
+///
+/// A reader already paired to this device (firmware 0.6.0) takes set-up only
+/// with "proof" = base64 HMAC-SHA256(pairing key, "vesopa-reader-ble-auth" |
+/// reader pk | Go pk) inside: the key is proved, never sent, and the proof
+/// fits this connection only.
 library;
 
 import 'dart:convert';
@@ -19,9 +24,10 @@ import 'package:cryptography/dart.dart';
 import 'package:cryptography/cryptography.dart';
 
 class ReaderBleCrypto {
-  ReaderBleCrypto._(this.readerId, this.hello, this._key);
+  ReaderBleCrypto._(this.readerId, this.hello, this._key, this._readerPk, this._goPk);
 
   static const kdfLabel = 'vesopa-reader-ble-v1';
+  static const authLabel = 'vesopa-reader-ble-auth';
   static final _x25519 = DartX25519();
   static final _gcm = DartAesGcm(secretKeyLength: 32);
   static final _random = Random.secure();
@@ -31,6 +37,7 @@ class ReaderBleCrypto {
   /// The plain message that gives the reader Go's public key.
   final Map<String, String> hello;
   final SecretKey _key;
+  final List<int> _readerPk, _goPk;
   int _seq = 0;
 
   /// The session key from the shared secret and both public keys.
@@ -54,8 +61,15 @@ class ReaderBleCrypto {
       readerId,
       {'op': 'hello', 'pk': base64.encode(goPk)},
       SecretKey(deriveKey(shared, readerPk, goPk)),
+      readerPk,
+      goPk,
     );
   }
+
+  /// Proves to a reader paired to this device that it holds [pairingKey],
+  /// for this connection only.
+  String proof(String pairingKey) => base64.encode(
+      hashes.Hmac(hashes.sha256, utf8.encode(pairingKey)).convert([...utf8.encode(authLabel), ..._readerPk, ..._goPk]).bytes);
 
   /// [message] sealed for the reader, with the next "seq".
   Future<Map<String, String>> seal(Map<String, Object?> message, {List<int>? nonce}) async {

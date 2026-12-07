@@ -117,6 +117,19 @@ class _VesopaReaderPageState extends ConsumerState<VesopaReaderPage> {
                       title: Text('The reader\'s NFC board is not answering'),
                       subtitle: Text('Check its wiring: DIP switch 1 ON 2 OFF, SDA to D22, SCL to D21, then unplug and plug it in again.'),
                     ),
+                  if (_ping == null && _cloud?['online'] != true)
+                    ListTile(
+                      leading: const Icon(Icons.bluetooth_searching_rounded),
+                      title: const Text('Reconnect over Bluetooth'),
+                      subtitle: const Text('Off its Wi-Fi for a minute and a half, the reader turns Bluetooth on: '
+                          'give it the Wi-Fi again, no reset needed.'),
+                      trailing: const Icon(Icons.chevron_right_rounded),
+                      onTap: () async {
+                        await Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => AddReaderPage(rejoin: r)));
+                        unawaited(VesopaReaders.rediscover());
+                        unawaited(_check());
+                      },
+                    ),
                   const Divider(height: 1),
                   ListTile(
                     leading: const Icon(Icons.payments_rounded),
@@ -319,7 +332,11 @@ class _RunSheetState extends State<_RunSheet> {
 
 /// Adding a reader: find it over Bluetooth, give it the Wi-Fi, pair it.
 class AddReaderPage extends ConsumerStatefulWidget {
-  const AddReaderPage({super.key});
+  const AddReaderPage({super.key, this.rejoin});
+
+  /// A reader this device is already paired to, to give a Wi-Fi again over
+  /// Bluetooth (firmware 0.6.0): its pairing is kept.
+  final PairedReader? rejoin;
   @override
   ConsumerState<AddReaderPage> createState() => _AddReaderPageState();
 }
@@ -337,6 +354,9 @@ class _AddReaderPageState extends ConsumerState<AddReaderPage> {
   final _ssid = TextEditingController();
   final _pass = TextEditingController();
   bool _showPass = false;
+
+  /// Set when the reader picked is one this device is already paired to.
+  PairedReader? _own;
 
   @override
   void initState() {
@@ -379,7 +399,13 @@ class _AddReaderPageState extends ConsumerState<AddReaderPage> {
     await _scan?.cancel();
     _scan = ReaderBle.scan().listen(
       (r) {
-        if (mounted) setState(() => _found[r.deviceId] = r);
+        if (!mounted) return;
+        setState(() => _found[r.deviceId] = r);
+        // Reconnecting a known reader: its Bluetooth name ends with the last 4 of its id.
+        final want = widget.rejoin?.id;
+        if (want != null && want.length >= 4 && r.name.endsWith(want.substring(want.length - 4)) && _step == _Step.looking) {
+          unawaited(_pick(r));
+        }
       },
       onError: (Object e) => _fail('Could not look for readers: $e'),
     );
@@ -394,7 +420,8 @@ class _AddReaderPageState extends ConsumerState<AddReaderPage> {
     try {
       await ble.connect();
       final info = await ble.info();
-      if (info.paired) {
+      _own = VesopaReaders.paired.value.where((p) => p.id == info.id).firstOrNull;
+      if (info.paired && _own == null) {
         _fail('${info.name} is paired to another Vesopa Go device. Hold its BOOT button for 5 seconds '
             'until the light flashes slowly, then add it again.');
         return;
@@ -431,11 +458,27 @@ class _AddReaderPageState extends ConsumerState<AddReaderPage> {
     final ssid = _ssid.text.trim();
     if (ble == null || ssid.isEmpty) return;
     setState(() => _step = _Step.joining);
+    final info0Paired = _info?.paired == true;
     try {
-      await ble.sendSecret({'op': 'wifi', 'ssid': ssid, 'pass': _pass.text});
+      await ble.sendSecret({'op': 'wifi', 'ssid': ssid, 'pass': _pass.text}, pairingKey: info0Paired ? _own?.key : null);
       final info = await ble.waitFor((i) => i.wifi == 'online' || i.wifi == 'failed', limit: const Duration(seconds: 45));
       if (info.wifi != 'online') {
         if (mounted) setState(() => _wifiError('The reader could not join $ssid. Check the password.'));
+        return;
+      }
+      final own = _own;
+      if (info0Paired && own != null) {
+        // Already paired to this device: keep the pairing, note where it is now.
+        await VesopaReaders.save(own.copyWith(host: info.ip, port: info.port));
+        unawaited(VesopaReaders.rediscover());
+        await ble.close();
+        _ble = null;
+        if (mounted) {
+          setState(() {
+            _info = info;
+            _step = _Step.done;
+          });
+        }
         return;
       }
       if (mounted) {
@@ -489,8 +532,12 @@ class _AddReaderPageState extends ConsumerState<AddReaderPage> {
           const SizedBox(height: 16),
           Text('Looking for Vesopa Readers nearby', style: t.titleMedium),
           const SizedBox(height: 6),
-          Text('Plug the reader in and keep it next to this device. A reader set up before shows only after '
-              'its BOOT button is held for 5 seconds.', style: t.bodyMedium?.copyWith(color: context.goMuted)),
+          Text(
+              widget.rejoin != null
+                  ? 'Looking for ${widget.rejoin!.name}. Off its Wi-Fi for a minute and a half, it turns Bluetooth on by itself.'
+                  : 'Plug the reader in and keep it next to this device. A reader paired to another device shows only after '
+                      'its BOOT button is held for 5 seconds.',
+              style: t.bodyMedium?.copyWith(color: context.goMuted)),
           const SizedBox(height: 12),
           for (final r in _found.values)
             Card(
@@ -584,6 +631,6 @@ class _AddReaderPageState extends ConsumerState<AddReaderPage> {
           ),
         ]);
     }
-    return Scaffold(appBar: AppBar(title: const Text('Add new reader')), body: body);
+    return Scaffold(appBar: AppBar(title: Text(widget.rejoin != null ? 'Reconnect reader' : 'Add new reader')), body: body);
   }
 }

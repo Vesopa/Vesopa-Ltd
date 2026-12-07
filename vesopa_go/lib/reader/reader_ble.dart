@@ -193,10 +193,16 @@ class ReaderBle {
   }
 
   /// A message holding a secret (wifi, pair, forget): sealed when the reader
-  /// can open it, else as it is (firmware before 0.5.0).
-  Future<void> sendSecret(Map<String, Object?> msg) async {
+  /// can open it, else as it is (firmware before 0.5.0). [pairingKey]: this
+  /// device's key for a reader it is already paired to, proved inside the
+  /// sealed message (firmware 0.6.0), or sent as "auth" to older firmware.
+  Future<void> sendSecret(Map<String, Object?> msg, {String? pairingKey}) async {
     final c = _crypto;
-    await send(c == null ? msg : await c.seal(msg));
+    if (c == null) {
+      await send({...msg, if (pairingKey != null) 'auth': pairingKey});
+      return;
+    }
+    await send(await c.seal({...msg, if (pairingKey != null) 'proof': c.proof(pairingKey)}));
   }
 
   /// The Wi-Fi networks the reader can see, strongest first.

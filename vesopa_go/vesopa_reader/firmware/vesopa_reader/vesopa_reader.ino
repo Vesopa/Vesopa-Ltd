@@ -40,7 +40,7 @@
 #include "lan_crypto.h"
 #include "ble_crypto.h"
 
-#define FW_VERSION "0.5.1"
+#define FW_VERSION "0.6.0"
 
 static const int PIN_SDA = 22;  // as wired on the bench (the reverse of the usual pins)
 static const int PIN_SCL = 21;
@@ -747,8 +747,10 @@ static void handleConfig(const String &msg, bool usb = false) {
     rlog(WiFi.status() == WL_CONNECTED ? "pairing with the code now" : "pairing code kept: it is sent once the reader is on the Wi-Fi");
     return;
   }
-  // Once paired, only the Go device holding the reader's key may change it.
-  if (!usb && localKey.length() && String(d["auth"] | "") != localKey) {
+  // Once paired, only the Go device holding the reader's key may change it: it proves that inside
+  // the sealed message without sending the key (0.6.0), so it can give the reader a new Wi-Fi
+  // without a reset.
+  if (!usb && localKey.length() && !blesec::proofOk(localKey, d["proof"] | "")) {
     rlog("set-up refused: paired to another device (hold BOOT 5 s to reset)");
     infoDirty = true;
     return;
@@ -922,6 +924,23 @@ void loop() {
   }
   if (st == WL_CONNECTED) { web.handleClient(); startMdns(); }
   else if (ssid.length() && millis() - connectingSince > 30000) { connectingSince = millis(); WiFi.reconnect(); }
+
+  // Off the Wi-Fi for 90 s (0.6.0, owner: "always connect to the last connected wifi and if not
+  // connected then use the BLE"): Bluetooth comes back on so Vesopa Go can find the reader and give
+  // it a Wi-Fi, while the reader keeps trying the last one. The venue and the pairing are kept; once
+  // it is back online, Bluetooth goes off again before the next call to the server.
+  static uint32_t offlineSince = 0;
+  if (st == WL_CONNECTED || !ssid.length()) {
+    offlineSince = 0;
+  } else {
+    if (!offlineSince) offlineSince = millis() | 1;
+    if (!bleOn && millis() - offlineSince > 90000) {
+      bleOffAsked = false;
+      setupBle();
+      rlog("Wi-Fi %s not reachable for 90 s: Bluetooth on, so Vesopa Go can reconnect the reader (still trying the Wi-Fi)", ssid.c_str());
+      infoDirty = true;
+    }
+  }
 
   // BOOT held 5 seconds: back to the box.
   static uint32_t bootDown = 0;

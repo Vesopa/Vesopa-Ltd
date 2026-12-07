@@ -73,6 +73,16 @@ void main() {
     expect(await readerOpens({...a, 'c': base64.encode(tampered)}, key), isNull);
   });
 
+  test('a paired device proves its pairing key for this connection only (firmware 0.6.0)', () async {
+    final c = await ReaderBleCrypto.start(readerId, readerPk, seed: goSeed);
+    expect(c.proof('pairing-key-123'), '1hnXzIljeMwH+L2NBifMn7rysta1wMTQKmSrTh5Bh+c=');
+    expect(c.proof('another-key'), isNot(c.proof('pairing-key-123')));
+    final other = await ReaderBleCrypto.start(readerId, readerPk);
+    expect(other.proof('pairing-key-123'), isNot(c.proof('pairing-key-123')));
+    final s = await c.seal({'op': 'wifi', 'ssid': 'x', 'pass': 'y', 'proof': c.proof('pairing-key-123')});
+    expect(jsonEncode(s), isNot(contains('pairing-key-123')));
+  });
+
   test('a new connection gives a new key', () async {
     final a = await ReaderBleCrypto.start(readerId, readerPk);
     final b = await ReaderBleCrypto.start(readerId, readerPk);
