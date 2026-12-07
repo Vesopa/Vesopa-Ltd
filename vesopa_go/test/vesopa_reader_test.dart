@@ -21,6 +21,12 @@ void main() {
     expect(r.uid, 'C5D2748E');
   });
 
+  test('a phone held to the reader is marked, its id is not a card number', () {
+    final r = ReaderResult.fromJson({'status': 'read', 'card': {'scheme': 'tag', 'uid': '08899963', 'phone': true}});
+    expect(r.phone, isTrue);
+    expect(ReaderResult.fromJson({'status': 'read', 'card': {'uid': 'C5D2748E'}}).phone, isFalse);
+  });
+
   test('nothing sensible from the reader is an error, not a payment', () {
     expect(ReaderResult.fromJson(null).status, 'error');
     expect(ReaderResult.fromJson({'status': 'declined', 'message': 'The card declined the test'}).approved, isFalse);

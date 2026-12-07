@@ -529,7 +529,8 @@ app.use(require('./go_terminal').goTerminalRoutes({ secret: JWT_SECRET }));
 // Vesopa Go as the remote for the venue's TVs (src/go_remote.js).
 app.use(require('./go_remote').goRemoteRoutes({ secret: JWT_SECRET, broadcast }));
 // Vesopa Reader (ESP32 + PN532) paired to a Go device: test payments only (src/vesopa_reader.js).
-app.use(require('./vesopa_reader').vesopaReaderRoutes({ secret: JWT_SECRET, pool }));
+const vesopaReader = require('./vesopa_reader').vesopaReaderRoutes({ secret: JWT_SECRET, pool });
+app.use(vesopaReader);
 // Pictures and films for customer displays, uploaded here (src/display_adverts.js).
 app.use(require('./display_adverts').displayAdvertRoutes({ pool, secret: JWT_SECRET, auth: requireAuth(JWT_SECRET) }));
 // DeepSeek's suggested layout for a till screen, for the back office and Go (src/layout_ai.js).
@@ -2602,7 +2603,22 @@ setInterval(() => {
 // Server -> terminal push: kitchen tickets, live table status, catalogue
 // changes. Sales never travel this way; they go over HTTP so they can be
 // retried from the outbox when a terminal has been offline.
-const wss = new WebSocketServer({ server, path: '/ws' });
+//
+// Two WebSocket endpoints share the HTTP server, so the upgrade is routed by
+// hand: a WebSocketServer given `server` and `path` answers 400 to every other
+// path, which would refuse the second. /api/reader/ws is the Vesopa Reader's
+// live link (src/vesopa_reader.js), with its own token check.
+const wss = new WebSocketServer({ noServer: true });
+server.on('upgrade', (req, socket, head) => {
+  const path = String(req.url || '').split('?')[0];
+  if (path === '/ws') {
+    wss.handleUpgrade(req, socket, head, (ws) => wss.emit('connection', ws, req));
+    return;
+  }
+  if (vesopaReader.upgrade(req, socket, head)) return;
+  socket.write('HTTP/1.1 400 Bad Request\r\nConnection: close\r\nContent-Length: 0\r\n\r\n');
+  socket.destroy();
+});
 attachDisplayRelay(wss, { pool, secret: JWT_SECRET });
 
 wss.on('connection', (ws) => {

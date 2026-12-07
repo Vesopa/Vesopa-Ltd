@@ -22,6 +22,24 @@
  *     POST /api/go/readers/:id/jobs/:job/cancel
  *
  *   The reader (reader token)
+ *     GET  /api/reader/ws  (WebSocket)     the live link (owner, 2026-12-08:
+ *                                          "ultra fast communication ... must
+ *                                          use the secure layer"): one TLS
+ *                                          connection the reader keeps open;
+ *                                          jobs and cancels are pushed down
+ *                                          it the moment they exist, and
+ *                                          hello, results and log lines come
+ *                                          up it. JSON text frames:
+ *                                            reader -> {t:hello, fw, ip, port}
+ *                                                      {t:log, lines:[...]}
+ *                                                      {t:result, id, status, card, message}
+ *                                            server -> {t:hello, cancel:[...]}
+ *                                                      {t:job, id, kind, amount_minor, currency, test}
+ *                                                      {t:cancel, id}
+ *                                                      {t:ack, id} / {t:error, id, error}
+ *                                          The token goes in the Authorization
+ *                                          header of the upgrade. The routes
+ *                                          below stay for readers without it.
  *     POST /api/reader/hello               "I am here": firmware, address
  *     GET  /api/reader/jobs                its next job; waits up to 20 s
  *     POST /api/reader/jobs/:job/result    what the card said
@@ -54,6 +72,7 @@
 
 const crypto = require('node:crypto');
 const express = require('express');
+const { WebSocketServer } = require('ws');
 const jwt = require('jsonwebtoken');
 const { rateLimit, ipKeyGenerator } = require('express-rate-limit');
 const { requireTerminal, requireAuth } = require('./auth');
@@ -63,6 +82,9 @@ const JOB_MS = 5 * 60 * 1000;
 const LOG_LINES = 300;
 const CODE_MS = 15 * 60 * 1000;
 const WAIT_MS = 20 * 1000;
+const SOCKET_PATH = '/api/reader/ws';
+const PING_MS = 15 * 1000;
+const SOCKET_MESSAGES_PER_MIN = 240;
 const clamp = (v, n) => String(v == null ? '' : v).trim().slice(0, n);
 const ID = /^[A-Za-z0-9_-]{4,40}$/;
 const IPV4 = /^(?:\d{1,3}\.){3}\d{1,3}$/;
@@ -83,6 +105,8 @@ function cardOf(v) {
   const expiry = clamp(v.expiry, 8);
   if (/^\d{2}\/\d{2}$/.test(expiry)) card.expiry = expiry;
   if (v.wallet === true) card.wallet = true;
+  // A phone or watch: its id is new on every tap, so it is not a card number.
+  if (v.phone === true) card.phone = true;
   const label = clamp(v.label, 40);
   if (label && !PANISH.test(label)) card.label = label;
   // A tag or a plastic member card: its UID (4, 7 or 10 bytes, hex).
@@ -112,6 +136,78 @@ function readerRateLimit({ max = 240, windowMs = 60 * 1000 } = {}) {
   });
 }
 
+/**
+ * Which readers belong to which venue, kept in the database so a restart or a
+ * deploy forgets nothing, and so a reader the venue removed stays removed: its
+ * token is refused from then on, and so is any token from before it was paired
+ * again (`paired_at`). Read once at start into memory, so the check on every
+ * request and on the live link's upgrade needs no query; every change is
+ * written through. Without a database (tests), memory only.
+ */
+function readerStore(pool) {
+  const rows = new Map();  // "office|id" -> { office, id, name, pairedAt, revokedAt }
+  const key = (office, id) => `${office}|${id}`;
+  const q = (sql, args) => (pool ? pool.query(sql, args) : Promise.resolve([[]]));
+  const ready = !pool ? Promise.resolve() : (async () => {
+    await q(`CREATE TABLE IF NOT EXISTS bo_vesopa_readers (
+      office VARCHAR(191) CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci NOT NULL,
+      reader_id VARCHAR(40) NOT NULL,
+      name VARCHAR(60) NOT NULL DEFAULT 'Vesopa Reader',
+      paired_at DATETIME(3) NOT NULL,
+      paired_by VARCHAR(191) NULL,
+      revoked_at DATETIME(3) NULL,
+      revoked_by VARCHAR(191) NULL,
+      PRIMARY KEY (office, reader_id)
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci`);
+    const [all] = await q('SELECT office, reader_id, name, paired_at, revoked_at FROM bo_vesopa_readers');
+    for (const r of all) {
+      rows.set(key(r.office, r.reader_id), {
+        office: r.office, id: r.reader_id, name: r.name,
+        pairedAt: new Date(r.paired_at).getTime(), revokedAt: r.revoked_at ? new Date(r.revoked_at).getTime() : null,
+      });
+    }
+  })().catch((e) => console.warn('[vesopa_reader] could not read the readers table:', e.message));
+  const write = (p) => p.catch((e) => console.warn('[vesopa_reader] could not save a reader:', e.message));
+  return {
+    ready,
+    get: (office, id) => rows.get(key(office, id)) || null,
+    /** May this token act? A reader paired before readers were kept is taken on as it is. */
+    allows(office, id, issuedMs) {
+      const row = rows.get(key(office, id));
+      if (!row) {
+        rows.set(key(office, id), { office, id, name: 'Vesopa Reader', pairedAt: issuedMs, revokedAt: null });
+        write(q(`INSERT IGNORE INTO bo_vesopa_readers (office, reader_id, name, paired_at) VALUES (?, ?, 'Vesopa Reader', ?)`,
+          [office, id, new Date(issuedMs)]));
+        return true;
+      }
+      return !row.revokedAt && issuedMs >= row.pairedAt;
+    },
+    list: (office) => [...rows.values()].filter((r) => r.office === office && !r.revokedAt),
+    /** Paired (again): its name, the time from which its tokens count, not removed. */
+    async pair(office, id, name, by, at) {
+      rows.set(key(office, id), { office, id, name: name || 'Vesopa Reader', pairedAt: at, revokedAt: null });
+      await q(`INSERT INTO bo_vesopa_readers (office, reader_id, name, paired_at, paired_by) VALUES (?, ?, ?, ?, ?)
+        ON DUPLICATE KEY UPDATE name = VALUES(name), paired_at = VALUES(paired_at), paired_by = VALUES(paired_by),
+        revoked_at = NULL, revoked_by = NULL`, [office, id, name || 'Vesopa Reader', new Date(at), by || null]);
+    },
+    async rename(office, id, name) {
+      const row = rows.get(key(office, id));
+      if (!row || row.revokedAt) return false;
+      row.name = name;
+      await q('UPDATE bo_vesopa_readers SET name = ? WHERE office = ? AND reader_id = ?', [name, office, id]);
+      return true;
+    },
+    async revoke(office, id, by, at) {
+      const row = rows.get(key(office, id));
+      if (!row || row.revokedAt) return false;
+      row.revokedAt = at;
+      await q('UPDATE bo_vesopa_readers SET revoked_at = ?, revoked_by = ? WHERE office = ? AND reader_id = ?',
+        [new Date(at), by || null, office, id]);
+      return true;
+    },
+  };
+}
+
 /** The venue a back-office user works in: its contact email, as the tills' tokens carry it. */
 async function officeOfUser(pool, user) {
   if (pool && user && user.officeId) {
@@ -121,7 +217,7 @@ async function officeOfUser(pool, user) {
   return user && user.email;
 }
 
-function vesopaReaderRoutes({ secret, pool = null, now = () => Date.now(), limit = {}, officeOf = (user) => officeOfUser(pool, user) }) {
+function vesopaReaderRoutes({ secret, pool = null, now = () => Date.now(), limit = {}, officeOf = (user) => officeOfUser(pool, user), store = readerStore(pool) }) {
   const router = express.Router();
   router.use(['/api/go/readers', '/api/reader', '/api/backoffice/readers'], readerRateLimit(limit));
   const terminal = requireTerminal(secret);
@@ -147,7 +243,7 @@ function vesopaReaderRoutes({ secret, pool = null, now = () => Date.now(), limit
   };
   const readerFor = (office, id) => {
     const all = readersOf(office);
-    if (!all.has(id)) all.set(id, { name: 'Vesopa Reader', jobs: new Map(), waiters: [], seen: 0, logs: [], logSeq: 0 });
+    if (!all.has(id)) all.set(id, { name: (store.get(office, id) || {}).name || 'Vesopa Reader', jobs: new Map(), waiters: [], seen: 0, logs: [], logSeq: 0, history: [] });
     return all.get(id);
   };
   const prune = (reader) => {
@@ -155,25 +251,105 @@ function vesopaReaderRoutes({ secret, pool = null, now = () => Date.now(), limit
     for (const [jid, job] of reader.jobs) if (t - job.at > JOB_MS) reader.jobs.delete(jid);
   };
   const nextJob = (reader) => [...reader.jobs.values()].find((j) => j.state === 'pending');
+  const socketOpen = (reader) => !!(reader.socket && reader.socket.readyState === reader.socket.OPEN);
+  const jobMessage = (job) => ({ t: 'job', id: job.id, kind: job.kind, amount_minor: job.amount_minor, currency: job.currency, test: true });
+  const sendTo = (reader, msg) => {
+    try {
+      if (socketOpen(reader)) { reader.socket.send(JSON.stringify(msg)); return true; }
+    } catch {
+      // Going away; the heartbeat ends it.
+    }
+    return false;
+  };
   const wake = (reader) => {
+    // The live link first: the job is on its way the moment it exists.
+    if (socketOpen(reader)) {
+      for (const job of reader.jobs.values()) {
+        if (job.state === 'pending' && sendTo(reader, jobMessage(job))) job.state = 'sent';
+      }
+      return;
+    }
     const job = nextJob(reader);
     if (!job) return;
     const w = reader.waiters.shift();
     if (w) w(job);
   };
 
-  /** The reader's own token: which venue and which reader, nothing more. */
-  function requireReader(req, res, next) {
-    const header = req.headers.authorization || '';
-    const token = header.startsWith('Bearer ') ? header.slice(7) : '';
+  /** The reader's own token, from an Authorization header: { office, readerId } or null. */
+  function readerOf(header) {
+    const h = String(header || '');
+    const token = h.startsWith('Bearer ') ? h.slice(7) : '';
     try {
       const c = jwt.verify(token, secret);
-      if (c.scope !== 'reader' || !c.office || !ID.test(c.reader || '')) throw new Error('scope');
-      req.office = c.office;
-      req.readerId = c.reader;
-      next();
+      if (c.scope !== 'reader' || !c.office || !ID.test(c.reader || '')) return null;
+      // Removed from the venue, or a token from before it was paired again.
+      if (!store.allows(c.office, c.reader, (Number(c.iat) || 0) * 1000)) return null;
+      return { office: c.office, readerId: c.reader };
     } catch {
-      res.status(401).json({ error: 'This reader is not paired. Add it again from Vesopa Go.' });
+      return null;
+    }
+  }
+
+  /** The reader's own token: which venue and which reader, nothing more. */
+  function requireReader(req, res, next) {
+    const who = readerOf(req.headers.authorization);
+    if (!who) return res.status(401).json({ error: 'This reader is not paired with a venue (or was removed). Pair it again.' });
+    req.office = who.office;
+    req.readerId = who.readerId;
+    next();
+  }
+
+  /** Hello from a reader: firmware and address. The jobs the clerk cancelled while it had them. */
+  function takeHello(reader, b) {
+    reader.seen = now();
+    reader.fw = clamp(b.fw, 24) || reader.fw;
+    const ip = clamp(b.ip, 15);
+    const port = Number(b.port);
+    reader.local = IPV4.test(ip) && Number.isInteger(port) && port > 0 && port < 65536 ? { ip, port } : null;
+    return [...reader.jobs.values()].filter((j) => j.state === 'sent' && j.cancel).map((j) => j.id);
+  }
+
+  /** A finished job, kept for the back office's list of recent results. */
+  function remember(reader, job) {
+    reader.history.unshift({ id: job.id, kind: job.kind, amount_minor: job.amount_minor, at: new Date(now()).toISOString(), result: job.result });
+    if (reader.history.length > 20) reader.history.length = 20;
+  }
+
+  /** A job's result from a reader: null when kept, else [http status, error]. */
+  function takeResult(reader, jid, b) {
+    const job = reader.jobs.get(clamp(jid, 40));
+    if (!job) return [404, 'No such job.'];
+    if (PANISH.test(JSON.stringify(b || {}))) return [400, 'A whole card number never leaves the reader.'];
+    const status = clamp(b.status, 12);
+    if (!STATES.has(status)) return [400, 'How did it go?'];
+    job.state = 'done';
+    job.result = { status, card: cardOf(b.card), message: clamp(b.message, 140) || null, test: true };
+    remember(reader, job);
+    reader.seen = now();
+    return null;
+  }
+
+  /** Log lines from a reader, for the back office. A card number never reaches a log. */
+  function takeLogs(reader, lines) {
+    reader.seen = now();
+    for (const l of (Array.isArray(lines) ? lines.slice(0, 50) : [])) {
+      const line = clamp(l, 200);
+      if (!line || PANISH.test(line)) continue;
+      reader.logSeq += 1;
+      reader.logs.push({ seq: reader.logSeq, at: now(), line });
+    }
+    if (reader.logs.length > LOG_LINES) reader.logs.splice(0, reader.logs.length - LOG_LINES);
+  }
+
+  /** Cancel: at once if the reader has not taken it yet, else down the live link and at its next hello. */
+  function cancelJob(reader, job) {
+    if (job.state === 'pending') {
+      job.state = 'done';
+      job.result = { status: 'cancelled', test: true };
+      remember(reader, job);
+    } else if (job.state === 'sent') {
+      job.cancel = true;
+      sendTo(reader, { t: 'cancel', id: job.id });
     }
   }
 
@@ -184,15 +360,26 @@ function vesopaReaderRoutes({ secret, pool = null, now = () => Date.now(), limit
 
   // ---- Vesopa Go ----------------------------------------------------------
 
-  router.post('/api/go/readers/pair', terminal, json, (req, res) => {
-    const b = req.body || {};
-    const id = clamp(b.reader_id, 40);
-    if (!ID.test(id)) return res.status(400).json({ error: 'Which reader?' });
-    const reader = readerFor(req.office, id);
-    reader.name = clamp(b.name, 60) || reader.name;
-    reader.device = clamp(b.device_id, 64) || null;
-    const token = jwt.sign({ scope: 'reader', office: req.office, reader: id }, secret, { expiresIn: '730d' });
-    res.json({ ok: true, token });
+  /** A token for a reader just paired, counted from now (`iat`, the real clock). */
+  async function pairReader(office, id, name, by) {
+    const at = Math.floor(Date.now() / 1000) * 1000;
+    await store.pair(office, id, name, by, at);
+    return jwt.sign({ scope: 'reader', office, reader: id, iat: at / 1000 }, secret, { expiresIn: '730d' });
+  }
+
+  router.post('/api/go/readers/pair', terminal, json, async (req, res, next) => {
+    try {
+      const b = req.body || {};
+      const id = clamp(b.reader_id, 40);
+      if (!ID.test(id)) return res.status(400).json({ error: 'Which reader?' });
+      const reader = readerFor(req.office, id);
+      reader.name = clamp(b.name, 60) || reader.name;
+      reader.device = clamp(b.device_id, 64) || null;
+      const token = await pairReader(req.office, id, reader.name, `Vesopa Go ${reader.device || ''}`.trim());
+      res.json({ ok: true, token });
+    } catch (e) {
+      next(e);
+    }
   });
 
   router.get('/api/go/readers', terminal, (req, res) => {
@@ -202,6 +389,7 @@ function vesopaReaderRoutes({ secret, pool = null, now = () => Date.now(), limit
       readers: [...readersOf(req.office)].map(([id, r]) => ({
         reader_id: id, name: r.name, device_id: r.device || null, fw: r.fw || null, local: r.local || null,
         online: t - r.seen <= ALIVE_MS, polling: r.polledAt != null && t - r.polledAt <= ALIVE_MS,
+        live: socketOpen(r),
       })),
     });
   });
@@ -245,23 +433,14 @@ function vesopaReaderRoutes({ secret, pool = null, now = () => Date.now(), limit
     const reader = readersOf(req.office).get(clamp(req.params.id, 40));
     const job = reader && reader.jobs.get(clamp(req.params.job, 40));
     if (!job) return res.status(404).json({ error: 'No such job.' });
-    if (job.state === 'pending') job.state = 'done', job.result = { status: 'cancelled' };
-    else if (job.state === 'sent') job.cancel = true;
+    cancelJob(reader, job);
     res.json({ job: publicJob(job) });
   });
 
   // ---- The reader ---------------------------------------------------------
 
   router.post('/api/reader/hello', requireReader, json, (req, res) => {
-    const b = req.body || {};
-    const reader = readerFor(req.office, req.readerId);
-    reader.seen = now();
-    reader.fw = clamp(b.fw, 24) || reader.fw;
-    const ip = clamp(b.ip, 15);
-    const port = Number(b.port);
-    reader.local = IPV4.test(ip) && Number.isInteger(port) && port > 0 && port < 65536 ? { ip, port } : null;
-    // Jobs the clerk cancelled while the reader had them.
-    const cancel = [...reader.jobs.values()].filter((j) => j.state === 'sent' && j.cancel).map((j) => j.id);
+    const cancel = takeHello(readerFor(req.office, req.readerId), req.body || {});
     res.json({ ok: true, cancel });
   });
 
@@ -284,6 +463,8 @@ function vesopaReaderRoutes({ secret, pool = null, now = () => Date.now(), limit
       if (done) return;
       done = true;
       clearTimeout(timer);
+      // null: the reader was removed from the venue while it waited.
+      if (!job) return res.status(401).json({ error: 'This reader was removed from the venue. Pair it again.' });
       send(job);
     };
     const timer = setTimeout(() => {
@@ -302,38 +483,18 @@ function vesopaReaderRoutes({ secret, pool = null, now = () => Date.now(), limit
   });
 
   router.post('/api/reader/jobs/:job/result', requireReader, json, (req, res) => {
-    const reader = readerFor(req.office, req.readerId);
-    const job = reader.jobs.get(clamp(req.params.job, 40));
-    if (!job) return res.status(404).json({ error: 'No such job.' });
-    const b = req.body || {};
-    if (PANISH.test(JSON.stringify(b))) {
-      return res.status(400).json({ error: 'A whole card number never leaves the reader.' });
-    }
-    const status = clamp(b.status, 12);
-    if (!STATES.has(status)) return res.status(400).json({ error: 'How did it go?' });
-    job.state = 'done';
-    job.result = { status, card: cardOf(b.card), message: clamp(b.message, 140) || null, test: true };
-    reader.seen = now();
+    const bad = takeResult(readerFor(req.office, req.readerId), req.params.job, req.body || {});
+    if (bad) return res.status(bad[0]).json({ error: bad[1] });
     res.json({ ok: true });
   });
 
   router.post('/api/reader/logs', requireReader, json, (req, res) => {
-    const reader = readerFor(req.office, req.readerId);
-    reader.seen = now();
-    const lines = Array.isArray((req.body || {}).lines) ? req.body.lines.slice(0, 50) : [];
-    for (const l of lines) {
-      const line = clamp(l, 200);
-      // A card number never reaches a log, even if a reader would send one.
-      if (!line || PANISH.test(line)) continue;
-      reader.logSeq += 1;
-      reader.logs.push({ seq: reader.logSeq, at: now(), line });
-    }
-    if (reader.logs.length > LOG_LINES) reader.logs.splice(0, reader.logs.length - LOG_LINES);
+    takeLogs(readerFor(req.office, req.readerId), (req.body || {}).lines);
     res.json({ ok: true });
   });
 
   /** A reader set up over USB: the code a back-office user got, once. */
-  router.post('/api/reader/claim', json, (req, res) => {
+  router.post('/api/reader/claim', json, async (req, res, next) => {
     const b = req.body || {};
     const code = clamp(b.code, 6);
     const id = clamp(b.reader_id, 40);
@@ -342,25 +503,87 @@ function vesopaReaderRoutes({ secret, pool = null, now = () => Date.now(), limit
       return res.status(403).json({ error: 'That code is not right or has run out. Get a new one in the back office, Devices.' });
     }
     codes.delete(code);
-    const reader = readerFor(c.office, id);
-    reader.name = clamp(b.name, 60) || reader.name;
-    reader.seen = now();
-    const token = jwt.sign({ scope: 'reader', office: c.office, reader: id }, secret, { expiresIn: '730d' });
-    res.json({ ok: true, token });
+    try {
+      const reader = readerFor(c.office, id);
+      reader.name = clamp(b.name, 60) || reader.name;
+      reader.seen = now();
+      const token = await pairReader(c.office, id, reader.name, c.by);
+      res.json({ ok: true, token });
+    } catch (e) {
+      next(e);
+    }
   });
 
   // ---- The back office -----------------------------------------------------
 
-  router.get('/api/backoffice/readers', signedIn, backOffice, (req, res) => {
-    const t = now();
-    res.set('Cache-Control', 'no-store');
-    res.json({
-      readers: [...readersOf(req.office)].map(([id, r]) => ({
-        reader_id: id, name: r.name, fw: r.fw || null, local: r.local || null,
-        online: t - r.seen <= ALIVE_MS, seen_at: r.seen ? new Date(r.seen).toISOString() : null,
-        busy: [...r.jobs.values()].some((j) => j.state !== 'done'),
-      })),
-    });
+  router.get('/api/backoffice/readers', signedIn, backOffice, async (req, res, next) => {
+    try {
+      await store.ready;
+      const t = now();
+      res.set('Cache-Control', 'no-store');
+      res.json({
+        readers: store.list(req.office).map((row) => {
+          const r = readersOf(req.office).get(row.id) || { jobs: new Map(), history: [], seen: 0 };
+          return {
+            reader_id: row.id, name: row.name, fw: r.fw || null, local: r.local || null,
+            paired_at: new Date(row.pairedAt).toISOString(),
+            online: t - r.seen <= ALIVE_MS, seen_at: r.seen ? new Date(r.seen).toISOString() : null,
+            busy: [...r.jobs.values()].some((j) => j.state !== 'done'),
+            waiting: [...r.jobs.values()].filter((j) => j.state !== 'done').map(publicJob),
+            recent: (r.history || []).slice(0, 10),
+            live: socketOpen(r),
+          };
+        }).sort((a, b) => a.name.localeCompare(b.name)),
+      });
+    } catch (e) {
+      next(e);
+    }
+  });
+
+  router.patch('/api/backoffice/readers/:id', signedIn, backOffice, json, async (req, res, next) => {
+    try {
+      const id = clamp(req.params.id, 40);
+      const name = clamp((req.body || {}).name, 60);
+      if (!name) return res.status(400).json({ error: 'What should it be called?' });
+      if (!(await store.rename(req.office, id, name))) return res.status(404).json({ error: 'No such reader.' });
+      const live = readersOf(req.office).get(id);
+      if (live) live.name = name;
+      res.json({ ok: true, name });
+    } catch (e) {
+      next(e);
+    }
+  });
+
+  /** Remove a reader from the venue: its token is refused from now on, and its live link closed. */
+  router.delete('/api/backoffice/readers/:id', signedIn, backOffice, async (req, res, next) => {
+    try {
+      const id = clamp(req.params.id, 40);
+      if (!(await store.revoke(req.office, id, clamp(req.user && req.user.email, 190), Date.now()))) {
+        return res.status(404).json({ error: 'No such reader.' });
+      }
+      const live = readersOf(req.office).get(id);
+      if (live) {
+        for (const job of live.jobs.values()) cancelJob(live, job);
+        try {
+          if (live.socket) live.socket.close(4001, 'removed');
+        } catch {
+          // already going
+        }
+        for (const w of live.waiters) w(null);
+        readersOf(req.office).delete(id);
+      }
+      res.json({ ok: true });
+    } catch (e) {
+      next(e);
+    }
+  });
+
+  router.post('/api/backoffice/readers/:id/jobs/:job/cancel', signedIn, backOffice, (req, res) => {
+    const reader = readersOf(req.office).get(clamp(req.params.id, 40));
+    const job = reader && reader.jobs.get(clamp(req.params.job, 40));
+    if (!job) return res.status(404).json({ error: 'No such job.' });
+    cancelJob(reader, job);
+    res.json({ job: publicJob(job) });
   });
 
   router.get('/api/backoffice/readers/:id/logs', signedIn, backOffice, (req, res) => {
@@ -376,7 +599,7 @@ function vesopaReaderRoutes({ secret, pool = null, now = () => Date.now(), limit
     let code;
     do code = String(crypto.randomInt(0, 1000000)).padStart(6, '0'); while (codes.has(code));
     const until = now() + CODE_MS;
-    codes.set(code, { office: req.office, until });
+    codes.set(code, { office: req.office, until, by: clamp(req.user && req.user.email, 190) || null });
     res.json({ code, expires_at: new Date(until).toISOString() });
   });
 
@@ -389,6 +612,81 @@ function vesopaReaderRoutes({ secret, pool = null, now = () => Date.now(), limit
     if (!job) return res.status(404).json({ error: 'No such job.' });
     res.json({ job: publicJob(job) });
   });
+
+  // ---- The live link (WebSocket) ------------------------------------------
+
+  const sockets = new WebSocketServer({ noServer: true, maxPayload: 16 * 1024, perMessageDeflate: false });
+
+  function onReaderSocket(ws, who) {
+    const reader = readerFor(who.office, who.readerId);
+    // One link per reader: a new one (the reader restarted) replaces the old.
+    if (reader.socket && reader.socket !== ws) {
+      try { reader.socket.close(4000, 'replaced'); } catch { /* already gone */ }
+    }
+    reader.socket = ws;
+    reader.seen = now();
+    ws.isAlive = true;
+    let window = Date.now();
+    let count = 0;
+    const reply = (msg) => { try { ws.send(JSON.stringify(msg)); } catch { /* going away */ } };
+    ws.on('pong', () => { ws.isAlive = true; if (reader.socket === ws) reader.seen = now(); });
+    ws.on('close', () => { if (reader.socket === ws) reader.socket = null; });
+    ws.on('error', () => { if (reader.socket === ws) reader.socket = null; });
+    ws.on('message', (raw, isBinary) => {
+      // The same ceiling as the HTTP routes: only a runaway client meets it.
+      if (Date.now() - window > 60 * 1000) { window = Date.now(); count = 0; }
+      if (++count > SOCKET_MESSAGES_PER_MIN) return ws.close(1008, 'too many messages');
+      if (isBinary) return;
+      let m;
+      try { m = JSON.parse(raw.toString()); } catch { return; }
+      if (!m || typeof m !== 'object') return;
+      ws.isAlive = true;
+      if (m.t === 'hello') {
+        reply({ t: 'hello', cancel: takeHello(reader, m) });
+        prune(reader);
+        wake(reader);
+      } else if (m.t === 'log') {
+        takeLogs(reader, m.lines);
+      } else if (m.t === 'result') {
+        const id = clamp(m.id, 40);
+        const bad = takeResult(reader, id, m);
+        reply(bad ? { t: 'error', id, error: bad[1] } : { t: 'ack', id });
+      }
+      // Anything else is ignored, so a newer reader is never cut off for it.
+    });
+    wake(reader);
+  }
+
+  const heartbeat = setInterval(() => {
+    for (const ws of sockets.clients) {
+      if (ws.isAlive === false) { ws.terminate(); continue; }
+      ws.isAlive = false;
+      try { ws.ping(); } catch { /* the next tick ends it */ }
+    }
+  }, PING_MS);
+  heartbeat.unref?.();
+
+  /**
+   * For the HTTP server's 'upgrade' event: takes the reader's live link and
+   * answers true, or false when the request is for something else.
+   */
+  router.upgrade = (req, socket, head) => {
+    const path = String(req.url || '').split('?')[0];
+    if (path !== SOCKET_PATH) return false;
+    const who = readerOf(req.headers.authorization);
+    if (!who) {
+      socket.write('HTTP/1.1 401 Unauthorized\r\nConnection: close\r\nContent-Length: 0\r\n\r\n');
+      socket.destroy();
+      return true;
+    }
+    sockets.handleUpgrade(req, socket, head, (ws) => onReaderSocket(ws, who));
+    return true;
+  };
+  router.close = () => {
+    clearInterval(heartbeat);
+    for (const ws of sockets.clients) ws.terminate();
+    sockets.close();
+  };
 
   return router;
 }
