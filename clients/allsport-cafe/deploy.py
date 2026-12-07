@@ -1,4 +1,4 @@
-"""allsportcatering.co.uk: All Sport Catering's café site (clients/allsport-cafe)
+"""allsportcatering.co.uk: Scrum V Café & Bistro, run by All Sport Catering (clients/allsport-cafe)
 onto the Vesopa Cloud box. Run by .github/workflows/allsport-cafe-site.yml over
 SSH (askpass, set up there), after build.py has made index.html.
 
@@ -130,7 +130,7 @@ def main(mode):
         print(f"  https://{h}/: {code}")
     if bad:
         raise SystemExit(f"! {bad} addresses did not answer 200")
-    if "All Sport Catering" not in go_site.page(f"https://{DOMAIN}/"):
+    if "Scrum V" not in go_site.page(f"https://{DOMAIN}/"):
         raise SystemExit("! the live page is not the café site")
     print("  live page is the café site")
 

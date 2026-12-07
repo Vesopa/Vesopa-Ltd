@@ -3,9 +3,9 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>All Sport Catering</title>
-<meta name="description" content="All Sport Catering, the café at Pontardawe RFC. Menu, order ahead for collection, book a table, opening hours and contact details.">
-<link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%230A0B09'/%3E%3Cpolygon points='12,52 22,52 34,12 26,12' fill='%239CD613'/%3E%3Cpolygon points='34,12 42,12 52,52 42,52' fill='%239CD613'/%3E%3Cpolygon points='24,40 44,40 41,32 26,32' fill='%239CD613'/%3E%3C/svg%3E">
+<title>Scrum V Café &amp; Bistro</title>
+<meta name="description" content="Scrum V Café &amp; Bistro, the café at Pontardawe RFC, run by All Sport Catering. Menu, order ahead for collection, book a table, opening hours and contact details.">
+<link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%230A0B09'/%3E%3Cpolygon points='8,10 20,10 34,54 24,54' fill='%239CD613'/%3E%3Cpolygon points='44,10 56,10 40,54 30,54' fill='%239CD613'/%3E%3Cellipse cx='32' cy='19' rx='7' ry='4.4' transform='rotate(-28 32 19)' fill='%23F3F5F0'/%3E%3C/svg%3E">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@100..125,400..800&family=Martian+Mono:wght@400;500&display=swap" rel="stylesheet">
@@ -196,16 +196,17 @@ footer a{color:var(--text)}
 <body>
 <a class="skip" href="#main">Skip to content</a>
 
-<!-- Logo: an angular "A" built from three lime polygons (a nod to the Vesopa V),
-     with a rugby ball in the counter. Drawn for this site; not the RFC crest. -->
+<!-- Logo: Scrum V Café & Bistro. An angular lime "V" (a scrum's V, cut like
+     the Vesopa V) with a rugby ball dropping into it. Drawn for this site; not the
+     RFC crest. -->
 <svg width="0" height="0" style="position:absolute" aria-hidden="true">
   <defs>
-    <symbol id="asc-mark" viewBox="0 0 64 64">
-      <polygon points="6,58 18,58 33,8 24,8" fill="#9CD613"/>
-      <polygon points="33,8 42,8 58,58 46,58" fill="#9CD613"/>
-      <g transform="rotate(-28 32 41)">
-        <ellipse cx="32" cy="41" rx="11" ry="6.2" fill="#0A0B09" stroke="#9CD613" stroke-width="2.6"/>
-        <path d="M24 41h16M28 38.6v4.8M32 38.2v5.6M36 38.6v4.8" stroke="#9CD613" stroke-width="1.6" stroke-linecap="round"/>
+    <symbol id="sv-mark" viewBox="0 0 64 64">
+      <polygon points="4,8 17,8 34,58 23,58" fill="#9CD613"/>
+      <polygon points="47,8 60,8 41,58 30,58" fill="#9CD613"/>
+      <g transform="rotate(-28 32 21)">
+        <ellipse cx="32" cy="21" rx="9.5" ry="5.6" fill="#F3F5F0"/>
+        <path d="M25 21h14M28.5 19v4M32 18.6v4.8M35.5 19v4" stroke="#0A0B09" stroke-width="1.5" stroke-linecap="round"/>
       </g>
     </symbol>
     <symbol id="vesopa-v" viewBox="0 0 46.35 33.09">
@@ -218,9 +219,9 @@ footer a{color:var(--text)}
 
 <header>
   <div class="wrap nav">
-    <a href="#home" class="brand" aria-label="All Sport Catering, home">
-      <svg aria-hidden="true"><use href="#asc-mark"/></svg>
-      <span class="wm"><b>ALL <i>SPORT</i></b><small>CATERING</small></span>
+    <a href="#home" class="brand" aria-label="Scrum V Café &amp; Bistro, home">
+      <svg aria-hidden="true"><use href="#sv-mark"/></svg>
+      <span class="wm"><b>SCRUM <i>V</i></b><small>CAFÉ &amp; BISTRO</small></span>
     </a>
     <button class="menu-btn" aria-expanded="false" aria-controls="site-nav"><span class="bars" aria-hidden="true"></span>Menu</button>
     <nav id="site-nav" aria-label="Main">
@@ -243,7 +244,7 @@ footer a{color:var(--text)}
     <div class="hero">
       <div class="wrap hero-grid">
         <div>
-          <p class="kicker">Pontardawe RFC · Café</p>
+          <p class="kicker">Pontardawe RFC · Café &amp; Bistro</p>
           <h1 id="home-h">Fuel your game.<br><span class="neon">Fresh food at the club.</span></h1>
           <p class="lead">Hot food, breakfasts, sandwiches and drinks at the heart of Pontardawe RFC. Order ahead, book a table, or just drop in.</p>
           <div class="btns">
@@ -388,7 +389,7 @@ footer a{color:var(--text)}
     <div class="wrap">
       <p class="kicker">About</p>
       <h1 id="about-h">About <span class="neon">us</span></h1>
-      <p class="lead">All Sport Catering runs the café at Pontardawe RFC. We cook proper food for players, supporters and families on match days and every day in between.</p>
+      <p class="lead">Scrum V Café &amp; Bistro is the café at Pontardawe RFC, run by All Sport Catering. We cook proper food for players, supporters and families on match days and every day in between.</p>
       <div class="feature" style="margin-top:8px">
         <div class="pic"><img src="{{IMG:pie}}" alt="3D illustration of a pie with mash and peas" width="560" height="700" loading="lazy"></div>
         <div class="grid" style="grid-template-columns:1fr">
@@ -441,11 +442,11 @@ footer a{color:var(--text)}
   <div class="wrap">
     <div class="foot">
       <div>
-        <a href="#home" class="brand" aria-label="All Sport Catering, home">
-          <svg aria-hidden="true"><use href="#asc-mark"/></svg>
-          <span class="wm"><b>ALL <i>SPORT</i></b><small>CATERING</small></span>
+        <a href="#home" class="brand" aria-label="Scrum V Café &amp; Bistro, home">
+          <svg aria-hidden="true"><use href="#sv-mark"/></svg>
+          <span class="wm"><b>SCRUM <i>V</i></b><small>CAFÉ &amp; BISTRO</small></span>
         </a>
-        <p style="margin-top:12px">The café at Pontardawe RFC.</p>
+        <p style="margin-top:12px">The café and bistro at Pontardawe RFC.<br>Run by All Sport Catering.</p>
         <a class="powered" href="https://vesopasoftware.com" target="_blank" rel="noopener">
           <svg aria-hidden="true"><use href="#vesopa-v"/></svg><span>Powered by <b>Vesopa</b></span>
         </a>
@@ -462,7 +463,7 @@ footer a{color:var(--text)}
       </div>
     </div>
     <div class="legal">
-      <span>© <span id="year"></span> All Sport Catering</span>
+      <span>© <span id="year"></span> All Sport Catering, trading as Scrum V Café &amp; Bistro</span>
       <span>Ordering and booking forms on this site are demos and send nothing.</span>
     </div>
   </div>
@@ -527,7 +528,7 @@ footer a{color:var(--text)}
       if (on) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current');
     });
     nav.classList.remove('open'); menuBtn.setAttribute('aria-expanded', 'false');
-    document.title = (id === 'home' ? '' : document.querySelector('#' + id + ' h1').textContent + ' · ') + 'All Sport Catering';
+    document.title = (id === 'home' ? '' : document.querySelector('#' + id + ' h1').textContent + ' · ') + 'Scrum V Café & Bistro';
     if (!first) { window.scrollTo(0, 0); document.getElementById('main').focus({preventScroll:true}); }
     first = false;
     if (window.__stage) window.__stage.visible(id === 'home');

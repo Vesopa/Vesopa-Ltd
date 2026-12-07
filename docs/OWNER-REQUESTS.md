@@ -278,7 +278,9 @@ secrets only).
 | Catalogue name and paper (owner, 2026-11-21): "It's not Vesopa square catalog, it's Vesopa only", make it better, use A4 | done: `documents/Vesopa.html` (title "Vesopa"), `documents/Vesopa.pdf` (4 A4 pages) and 300 dpi page images (2480 × 3508) in `documents/Vesopa/`. Same order as the client's: logo cover; hardware with the till's full spec table and four more products; software with the till, payment and kitchen screens and 8 features; contact with a QR to the free trial and "what you get" (30 days free, set-up and training, updates and support). The square version stays in `documents/vesopa-catalogue-square.*` for social posts |
 | A shareable PDF (owner, 2026-11-21) | done: `documents/Vesopa.pdf`, 2.5 MB (fits email and WhatsApp), 4 A4 pages, title "Vesopa" and author Vesopa Software Ltd in its properties, and tappable links: website, hardware page, WhatsApp, phone, both email addresses and the QR card to the free trial |
 
-## All Sport Catering (café at Pontardawe RFC)
+## Scrum V Café & Bistro (All Sport Catering, at Pontardawe RFC)
+
+**Names (owner, 2026-12-07):** "All Sport Catering is only a trading company; the café is called Scrum V Café & Bistro." The site, logo and titles say Scrum V Café & Bistro; All Sport Catering appears only as who runs it (About, footer: "All Sport Catering, trading as Scrum V Café & Bistro"). The domain stays allsportcatering.co.uk and the email hello@allsportcatering.co.uk. Logo: a lime angular V with a rugby ball dropping into it, drawn for the café (replaces the earlier "A" mark).
 
 | Ask | Status |
 | --- | --- |
