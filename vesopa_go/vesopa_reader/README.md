@@ -27,6 +27,8 @@ SDA and SCL are the reverse of the usual ESP32 pins; `PIN_SDA` / `PIN_SCL`
 in the sketch match the wiring. PN532 DIP switch for I2C: 1 ON, 2 OFF
 (unplug and replug after changing it). The PN532 answers at 0x24.
 
+Bluetooth is for set-up only: the reader switches it off before its first call to the Vesopa server (firmware 0.2.1), because with Bluetooth running the ESP32 has too little memory left to check the server's certificate ("X509 - Certificate verification failed"; seen on the bench 2026-12-08, the pairing code then failed with -1). To set it up again over Bluetooth, hold BOOT for 5 seconds.
+
 The ESP32's blue LED (GPIO2): slow blink, not on Wi-Fi; fast blink, waiting
 for a tap; on, card read. Hold **BOOT** for 5 seconds to forget the Wi-Fi
 and the pairing.

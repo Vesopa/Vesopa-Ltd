@@ -37,7 +37,7 @@
 #include "emv.h"
 #include "pn532.h"
 
-#define FW_VERSION "0.2.0"
+#define FW_VERSION "0.2.1"
 
 static const int PIN_SDA = 22;  // as wired on the bench (the reverse of the usual pins)
 static const int PIN_SCL = 21;
@@ -62,6 +62,11 @@ static volatile bool cloudOk = false;
 static String wifiState = "none";  // none, connecting, online, failed
 static volatile bool infoDirty = true;
 static String pendingClaim;  // a pairing code from the back office, sent once the Wi-Fi is up
+// Bluetooth is only for set-up. With it running, the ESP32 has too little memory left to check
+// the Vesopa server's certificate (mbedTLS: "X509 - Certificate verification failed"), so it is
+// switched off before the first call to the server. Hold BOOT 5 s (restart) to set up again.
+static volatile bool bleOn = false;
+static volatile bool bleOffAsked = false;
 
 // ---- The job in hand ----------------------------------------------------------
 
@@ -345,6 +350,13 @@ static int cloudCall(const char *method, const String &path, const String &body,
   return code;
 }
 
+// Asks loop() to switch Bluetooth off and waits for it (up to 2 s).
+static void bleOffForServer() {
+  if (!bleOn) return;
+  bleOffAsked = true;
+  for (int i = 0; i < 100 && bleOn; i++) delay(20);
+}
+
 static void cloudTask(void *) {
   tls.setCACert(VESOPA_ROOTS);
   uint32_t lastHello = 0;
@@ -353,6 +365,7 @@ static void cloudTask(void *) {
     String reply;
     // A pairing code typed in over USB (or sent over Bluetooth): join that venue.
     if (pendingClaim.length()) {
+      bleOffForServer();
       const String code = pendingClaim;
       pendingClaim = "";
       JsonDocument d;
@@ -382,6 +395,7 @@ static void cloudTask(void *) {
       continue;
     }
     if (!cloudToken.length()) { cloudOk = false; delay(1000); continue; }
+    bleOffForServer();
     if (millis() - lastHello > 10000 || lastHello == 0) {
       JsonDocument d;
       d["fw"] = FW_VERSION;
@@ -585,9 +599,18 @@ static void setupBle() {
   adv->addServiceUUID(SVC_UUID);
   adv->setScanResponse(true);
   BLEDevice::startAdvertising();
+  bleOn = true;
 }
 
 static void bleTick() {
+  if (bleOffAsked && bleOn) {
+    BLEDevice::deinit(false);
+    bleOn = false;
+    bleOffAsked = false;
+    rlog("Bluetooth off: on Wi-Fi and the Vesopa server now (hold BOOT 5 s to set up again)");
+    return;
+  }
+  if (!bleOn) return;
   if (scanAsked) {
     scanAsked = false;
     const int n = WiFi.scanNetworks();
