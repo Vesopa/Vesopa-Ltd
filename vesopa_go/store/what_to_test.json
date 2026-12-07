@@ -1,6 +1,6 @@
 {
   "_comment": "One place for what testers read on each build: TestFlight's What to Test (tool/testflight.py) and Play's release notes (tool/play_upload.py). Change it with the version in pubspec.yaml; a build whose version is not this one says so in its notes instead of repeating an old release's.",
-  "version": "1.2.78",
-  "what_to_test": "TVs and the remote: 1. Update Vesopa Go on the TV AND the phone/iPad to 1.2.78. 2. Open the TV in Customer display or Kitchen. 3. On the phone: More > Screens and TVs > Control a screen: the TV appears by itself on the same Wi-Fi (Local; allow Local Network on iOS). 4. If a key does nothing: More > Connection check shows Vesopa, key collection, Wi-Fi and the TV's last key, with a log to copy. 5. A new TV's QR opens Vesopa Go straight away, no web page. 6. On the TV, the focus ring follows each button's shape (circle, pill, card) and glides between them.",
-  "release_notes": "Start your free trial straight from the app with nothing to pay up front, delete your Vesopa account from More, and control your kitchen TV and customer display from your phone like a Google TV remote."
+  "version": "1.2.79",
+  "what_to_test": "Vesopa Reader (ESP32 + PN532): 1. Power the reader; its blue LED blinks slowly. 2. In Vesopa Go: More > Vesopa Reader Connect (or Cards > Vesopa Reader Connect) and add the reader over Bluetooth (\"Vesopa Reader ...\"); allow Bluetooth and Local Network. 3. Give it the venue Wi-Fi; the page shows it reachable on the Wi-Fi. 4. Read a card: tap a member card or tag, its ID appears. 5. Take a TEST payment: tap a bank card, Apple Pay or Google Pay; it shows the card type, last four and expiry and says Approved (test). No money moves. 6. Hold BOOT on the reader for 5 seconds to reset it and add it again.",
+  "release_notes": "Add a Vesopa Reader over Bluetooth to read member cards and tags, and try test payments on it."
 }
