@@ -1,0 +1,145 @@
+// A small PN532 driver over I2C: just what the Vesopa Reader needs (find a
+// card, exchange APDUs with it, let it go). Written here rather than taken
+// from a library because the libraries cap a reply at 64 bytes, and an EMV
+// card's records are longer than that.
+//
+// Wiring as built (vesopa_go/vesopa_reader/README.md): PN532 V3, DIP switch
+// 1 ON 2 OFF (I2C), SDA on GPIO22, SCL on GPIO21, address 0x24.
+#pragma once
+
+#include <Arduino.h>
+#include <Wire.h>
+
+namespace pn532 {
+
+constexpr uint8_t ADDR = 0x24;
+constexpr size_t MAXFRAME = 262;
+
+static uint8_t buf[MAXFRAME + 8];
+
+inline bool waitReady(uint32_t ms) {
+  const uint32_t until = millis() + ms;
+  while ((int32_t)(until - millis()) > 0) {
+    if (Wire.requestFrom((uint16_t)ADDR, (size_t)1) == 1 && (Wire.read() & 0x01)) return true;
+    delay(2);
+  }
+  return false;
+}
+
+// Reads `n` bytes after the ready byte into buf.
+inline bool readRaw(size_t n) {
+  if (n > sizeof(buf)) return false;
+  if (Wire.requestFrom((uint16_t)ADDR, (size_t)(n + 1)) != n + 1) return false;
+  if (!(Wire.read() & 0x01)) return false;
+  for (size_t i = 0; i < n; i++) buf[i] = Wire.read();
+  return true;
+}
+
+inline bool sendCommand(const uint8_t *cmd, size_t len) {
+  // 00 00 FF LEN LCS D4 cmd... DCS 00
+  const uint8_t l = (uint8_t)(len + 1);
+  uint8_t sum = 0xD4;
+  Wire.beginTransmission(ADDR);
+  Wire.write((uint8_t)0x00); Wire.write((uint8_t)0x00); Wire.write((uint8_t)0xFF);
+  Wire.write(l); Wire.write((uint8_t)(0x100 - l));
+  Wire.write((uint8_t)0xD4);
+  for (size_t i = 0; i < len; i++) { Wire.write(cmd[i]); sum += cmd[i]; }
+  Wire.write((uint8_t)(0x100 - sum)); Wire.write((uint8_t)0x00);
+  if (Wire.endTransmission() != 0) return false;
+  // ACK: 00 00 FF 00 FF 00
+  if (!waitReady(50) || !readRaw(6)) return false;
+  return buf[0] == 0x00 && buf[1] == 0x00 && buf[2] == 0xFF && buf[3] == 0x00 && buf[4] == 0xFF;
+}
+
+// The reply to the last command: its data (after D5 and the command code)
+// into `out`, its length returned; -1 on no reply or a bad frame.
+inline int readReply(uint8_t command, uint8_t *out, size_t cap, uint32_t ms) {
+  if (!waitReady(ms)) return -1;
+  if (!readRaw(MAXFRAME)) return -1;
+  // Skip any leading zeros before 00 FF.
+  size_t i = 0;
+  while (i + 1 < MAXFRAME && !(buf[i] == 0x00 && buf[i + 1] == 0xFF)) i++;
+  if (i + 4 >= MAXFRAME) return -1;
+  const uint8_t len = buf[i + 2];
+  if ((uint8_t)(len + buf[i + 3]) != 0) return -1;
+  if (len < 2 || i + 4 + len > MAXFRAME) return -1;
+  const uint8_t *p = buf + i + 4;
+  if (p[0] != 0xD5 || p[1] != (uint8_t)(command + 1)) return -1;
+  const size_t n = len - 2;
+  if (n > cap) return -1;
+  memcpy(out, p + 2, n);
+  return (int)n;
+}
+
+inline int call(const uint8_t *cmd, size_t len, uint8_t *out, size_t cap, uint32_t ms = 1000) {
+  if (!sendCommand(cmd, len)) return -1;
+  return readReply(cmd[0], out, cap, ms);
+}
+
+// Firmware version (IC, Ver, Rev, Support), 0 when the PN532 does not answer.
+inline uint32_t firmware() {
+  const uint8_t cmd[] = {0x02};
+  uint8_t r[4];
+  return call(cmd, sizeof(cmd), r, sizeof(r)) == 4 ? ((uint32_t)r[0] << 24 | (uint32_t)r[1] << 16 | (uint32_t)r[2] << 8 | r[3]) : 0;
+}
+
+inline bool begin(int sda, int scl) {
+  Wire.begin(sda, scl, 100000);
+  Wire.setBufferSize(MAXFRAME + 8);
+  // Wake it: the PN532 sleeps until it hears something on the bus.
+  Wire.beginTransmission(ADDR);
+  Wire.endTransmission();
+  delay(20);
+  if (!firmware()) return false;
+  uint8_t r[4];
+  const uint8_t sam[] = {0x14, 0x01, 0x14, 0x01};  // normal mode, IRQ on
+  if (call(sam, sizeof(sam), r, sizeof(r)) < 0) return false;
+  // Try a card for a moment and come back (MxRtyPassiveActivation), so the
+  // loop keeps serving the Wi-Fi while it waits for a tap.
+  const uint8_t retries[] = {0x32, 0x05, 0xFF, 0x01, 0x05};
+  return call(retries, sizeof(retries), r, sizeof(r)) >= 0;
+}
+
+struct Target {
+  uint8_t uid[10];
+  uint8_t uidLen = 0;
+  uint8_t sak = 0;
+  bool isoDep() const { return sak & 0x20; }  // speaks ISO 14443-4: a bank card or a phone
+};
+
+// One go at finding a Type A card or phone in the field.
+inline bool find(Target &t) {
+  const uint8_t cmd[] = {0x4A, 0x01, 0x00};
+  uint8_t r[64];
+  const int n = call(cmd, sizeof(cmd), r, sizeof(r), 400);
+  // NbTg, Tg, SENS_RES(2), SEL_RES, NFCIDLength, NFCID...
+  if (n < 6 || r[0] != 1) return false;
+  t.sak = r[4];
+  t.uidLen = r[5] > sizeof(t.uid) ? sizeof(t.uid) : r[5];
+  if (n < 6 + t.uidLen) return false;
+  memcpy(t.uid, r + 6, t.uidLen);
+  return true;
+}
+
+// An APDU to the card found; the reply (with SW1 SW2) into out. -1 on failure.
+inline int apdu(const uint8_t *c, size_t len, uint8_t *out, size_t cap) {
+  if (len > 250) return -1;
+  uint8_t cmd[256];
+  cmd[0] = 0x40;  // InDataExchange
+  cmd[1] = 0x01;  // target 1
+  memcpy(cmd + 2, c, len);
+  uint8_t r[MAXFRAME];
+  const int n = call(cmd, len + 2, r, sizeof(r), 1500);
+  if (n < 1 || (r[0] & 0x3F) != 0) return -1;
+  if ((size_t)(n - 1) > cap) return -1;
+  memcpy(out, r + 1, n - 1);
+  return n - 1;
+}
+
+inline void release() {
+  const uint8_t cmd[] = {0x52, 0x00};
+  uint8_t r[2];
+  call(cmd, sizeof(cmd), r, sizeof(r), 200);
+}
+
+}  // namespace pn532

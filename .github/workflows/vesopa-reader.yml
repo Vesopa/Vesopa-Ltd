@@ -1,0 +1,75 @@
+# Vesopa Reader (ESP32 + PN532) firmware: the EMV reading tested on the
+# runner with recorded card replies, the sketch compiled for the ESP32, and
+# the firmware kept as a download (flash it with the Arduino IDE, or
+# esptool / the ESP Web Flasher at 0x0 with the merged file).
+# Runs on every pull request that changes vesopa_go/vesopa_reader/, and from
+# the Actions tab. Nothing is signed or uploaded anywhere else.
+
+name: Vesopa Reader - firmware
+
+on:
+  pull_request:
+    paths:
+      - 'vesopa_go/vesopa_reader/**'
+      - '.github/workflows/vesopa-reader.yml'
+  push:
+    branches: [main]
+    paths:
+      - 'vesopa_go/vesopa_reader/**'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: vesopa-reader-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  firmware:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: vesopa_go/vesopa_reader
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: EMV reading, on the runner
+        run: |
+          g++ -std=c++17 -Wall -Werror -fsanitize=address,undefined -I firmware/vesopa_reader test/emv_test.cpp -o /tmp/emv_test
+          /tmp/emv_test
+
+      - uses: arduino/setup-arduino-cli@v2
+
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.arduino15
+            ~/Arduino/libraries
+          key: arduino-esp32-3.3.12-${{ hashFiles('.github/workflows/vesopa-reader.yml') }}
+
+      - name: ESP32 core and libraries
+        run: |
+          arduino-cli config init --overwrite
+          arduino-cli config add board_manager.additional_urls https://espressif.github.io/arduino-esp32/package_esp32_index.json
+          arduino-cli core update-index
+          arduino-cli core install esp32:esp32@3.3.12
+          arduino-cli lib install ArduinoJson
+
+      - name: Compile
+        run: |
+          mkdir -p ../../build/reader
+          arduino-cli compile \
+            --fqbn esp32:esp32:esp32:PartitionScheme=huge_app \
+            --warnings default \
+            --export-binaries \
+            --output-dir ../../build/reader \
+            firmware/vesopa_reader
+          ls -l ../../build/reader
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: vesopa-reader-firmware
+          path: build/reader/*.bin
+          retention-days: 30
