@@ -37,7 +37,7 @@
 #include "emv.h"
 #include "pn532.h"
 
-#define FW_VERSION "0.2.0"
+#define FW_VERSION "0.2.1"
 
 static const int PIN_SDA = 22;  // as wired on the bench (the reverse of the usual pins)
 static const int PIN_SCL = 21;
@@ -62,6 +62,13 @@ static volatile bool cloudOk = false;
 static String wifiState = "none";  // none, connecting, online, failed
 static volatile bool infoDirty = true;
 static String pendingClaim;  // a pairing code from the back office, sent once the Wi-Fi is up
+// Bluetooth is only for set-up. With it running, the ESP32 has too little memory left to check
+// the Vesopa server's certificate (mbedTLS: "X509 - Certificate verification failed"), so it is
+// switched off before the first call to the server. Hold BOOT 5 s (restart) to set up again.
+static volatile bool bleOn = false;
+static volatile bool bleOffAsked = false;
+static volatile bool bleClient = false;    // a phone is connected over Bluetooth
+static volatile uint32_t bleHoldUntil = 0;  // after a Bluetooth "pair", keep Bluetooth up for Go to read INFO
 
 // ---- The job in hand ----------------------------------------------------------
 
@@ -91,7 +98,9 @@ struct Guard {
 static const size_t LOG_KEEP = 60;
 static String logLines[LOG_KEEP];
 static size_t logHead = 0, logCount = 0;
-static portMUX_TYPE logMux = portMUX_INITIALIZER_UNLOCKED;
+// A mutex, not a portMUX critical section: the lines are Arduino Strings, and allocating heap
+// inside a critical section (interrupts off) is not safe on the ESP32.
+static SemaphoreHandle_t logLock = xSemaphoreCreateMutex();
 
 // Never pass a whole card number here: only scheme and last four (emv.h).
 static void rlog(const char *fmt, ...) __attribute__((format(printf, 1, 2)));
@@ -105,24 +114,24 @@ static void rlog(const char *fmt, ...) {
   char stamp[16];
   snprintf(stamp, sizeof(stamp), "%lus ", (unsigned long)(millis() / 1000));
   String entry = String(stamp) + line;
-  portENTER_CRITICAL(&logMux);
+  if (!logLock || xSemaphoreTake(logLock, pdMS_TO_TICKS(200)) != pdTRUE) return;
   logLines[(logHead + logCount) % LOG_KEEP] = entry;
   if (logCount < LOG_KEEP) logCount++;
   else logHead = (logHead + 1) % LOG_KEEP;
-  portEXIT_CRITICAL(&logMux);
+  xSemaphoreGive(logLock);
 }
 
 // Takes up to 20 waiting lines for the server, oldest first.
 static size_t takeLogs(String *out, size_t max) {
   size_t n = 0;
-  portENTER_CRITICAL(&logMux);
+  if (!logLock || xSemaphoreTake(logLock, pdMS_TO_TICKS(200)) != pdTRUE) return 0;
   while (logCount && n < max) {
     out[n++] = logLines[logHead];
     logLines[logHead] = String();
     logHead = (logHead + 1) % LOG_KEEP;
     logCount--;
   }
-  portEXIT_CRITICAL(&logMux);
+  xSemaphoreGive(logLock);
   return n;
 }
 
@@ -345,6 +354,15 @@ static int cloudCall(const char *method, const String &path, const String &body,
   return code;
 }
 
+// Asks loop() to switch Bluetooth off and waits up to 2 s. False while it is still on (Go is
+// finishing a Bluetooth set-up): the caller tries again shortly.
+static bool bleOffForServer() {
+  if (!bleOn) return true;
+  bleOffAsked = true;
+  for (int i = 0; i < 100 && bleOn; i++) delay(20);
+  return !bleOn;
+}
+
 static void cloudTask(void *) {
   tls.setCACert(VESOPA_ROOTS);
   uint32_t lastHello = 0;
@@ -353,6 +371,7 @@ static void cloudTask(void *) {
     String reply;
     // A pairing code typed in over USB (or sent over Bluetooth): join that venue.
     if (pendingClaim.length()) {
+      if (!bleOffForServer()) { delay(500); continue; }
       const String code = pendingClaim;
       pendingClaim = "";
       JsonDocument d;
@@ -382,6 +401,7 @@ static void cloudTask(void *) {
       continue;
     }
     if (!cloudToken.length()) { cloudOk = false; delay(1000); continue; }
+    if (!bleOffForServer()) { delay(500); continue; }
     if (millis() - lastHello > 10000 || lastHello == 0) {
       JsonDocument d;
       d["fw"] = FW_VERSION;
@@ -484,7 +504,8 @@ static String infoJson() {
   d["ssid"] = ssid;
   if (wifiState == "online") d["ip"] = WiFi.localIP().toString();
   d["port"] = LOCAL_PORT;
-  d["paired"] = localKey.length() > 0;
+  d["paired"] = localKey.length() > 0;   // has a pairing key from a Go device
+  d["venue"] = cloudToken.length() > 0;  // joined a venue (from Go or a back-office code)
   d["pn532"] = pn532Ok;
   d["cloud"] = (bool)cloudOk;
   String out;
@@ -542,6 +563,7 @@ static void handleConfig(const String &msg, bool usb = false) {
     const String s = d["server"] | "";
     if (s.startsWith("https://")) server = s;
     save();
+    bleHoldUntil = millis() + 15000;
     if (mdnsUp) { MDNS.end(); mdnsUp = false; }
   } else if (op == "forget") {
     prefs.clear();
@@ -565,8 +587,11 @@ class ConfigCallbacks : public BLECharacteristicCallbacks {
 };
 
 class ServerCallbacks : public BLEServerCallbacks {
-  void onConnect(BLEServer *) override { bleBuffer = ""; infoDirty = true; }
-  void onDisconnect(BLEServer *) override { BLEDevice::startAdvertising(); }
+  void onConnect(BLEServer *) override { bleBuffer = ""; bleClient = true; infoDirty = true; }
+  void onDisconnect(BLEServer *) override {
+    bleClient = false;
+    if (!bleOffAsked) BLEDevice::startAdvertising();
+  }
 };
 
 static void setupBle() {
@@ -585,9 +610,20 @@ static void setupBle() {
   adv->addServiceUUID(SVC_UUID);
   adv->setScanResponse(true);
   BLEDevice::startAdvertising();
+  bleOn = true;
 }
 
 static void bleTick() {
+  // A phone that has just paired over Bluetooth reads INFO for "paired" (up to 20 s): wait until it
+  // lets go, or 15 s, before switching Bluetooth off.
+  if (bleOffAsked && bleOn && (!bleClient || (int32_t)(millis() - bleHoldUntil) > 0)) {
+    BLEDevice::deinit(false);
+    bleOn = false;
+    bleOffAsked = false;
+    rlog("Bluetooth off: on Wi-Fi and the Vesopa server now (hold BOOT 5 s to set up again)");
+    return;
+  }
+  if (!bleOn) return;
   if (scanAsked) {
     scanAsked = false;
     const int n = WiFi.scanNetworks();
