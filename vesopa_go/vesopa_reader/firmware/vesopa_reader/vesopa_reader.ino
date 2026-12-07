@@ -38,8 +38,9 @@
 #include "pn532.h"
 #include "ws_link.h"
 #include "lan_crypto.h"
+#include "ble_crypto.h"
 
-#define FW_VERSION "0.4.0"
+#define FW_VERSION "0.5.0"
 
 static const int PIN_SDA = 22;  // as wired on the bench (the reverse of the usual pins)
 static const int PIN_SCL = 21;
@@ -664,6 +665,7 @@ static void startMdns() {
 static BLECharacteristic *infoChar, *netChar;
 static String bleBuffer;
 static volatile bool scanAsked = false;
+static volatile bool newKeysAsked = false;
 
 static String infoJson() {
   JsonDocument d;
@@ -678,6 +680,11 @@ static String infoJson() {
   d["venue"] = cloudToken.length() > 0;  // joined a venue (from Go or a back-office code)
   d["pn532"] = pn532Ok;
   d["cloud"] = (bool)cloudOk;
+  // Bluetooth set-up encryption (0.5.0): this connection's X25519 public key, and whether Go's
+  // hello has made the key. Secrets are taken only sealed with it.
+  const String pk = blesec::publicKey();
+  if (pk.length()) d["pk"] = pk;
+  d["sec"] = blesec::ready();
   String out;
   serializeJson(d, out);
   return out;
@@ -700,8 +707,35 @@ static void handleConfig(const String &msg, bool usb = false) {
     if (usb) rlog("not understood: send one line of JSON, e.g. {\"op\":\"info\"}");
     return;
   }
-  const String op = d["op"] | "";
+  String op = d["op"] | "";
   if (op == "scan") { scanAsked = true; return; }
+  if (!usb && op == "hello") {
+    rlog(blesec::hello(d["pk"] | "") ? "Bluetooth set-up encrypted" : "Bluetooth hello refused: not a key");
+    infoDirty = true;
+    return;
+  }
+  if (!usb && op == "sealed") {
+    String inner;
+    if (!blesec::open(readerId, d["n"] | "", d["c"] | "", inner)) {
+      rlog("Bluetooth set-up refused: not sealed for this connection");
+      return;
+    }
+    d.clear();
+    const bool bad = deserializeJson(d, inner) || !blesec::acceptSeq(d["seq"] | 0u);
+    // The clear text held the Wi-Fi password or the pairing key: wipe it.
+    for (size_t i = 0; i < inner.length(); i++) inner.setCharAt(i, ' ');
+    if (bad) {
+      rlog("Bluetooth set-up refused: replayed or not JSON");
+      return;
+    }
+    op = d["op"] | "";
+    rlog("encrypted set-up message: %s", op.c_str());
+  } else if (!usb && (op == "wifi" || op == "pair" || op == "forget")) {
+    // 0.5.0: no secret over Bluetooth in the clear. Vesopa Go 1.2.81 or later seals it.
+    rlog("set-up refused: not encrypted (update Vesopa Go to 1.2.81 or later)");
+    infoDirty = true;
+    return;
+  }
   if (op == "info") { Serial.println(infoJson()); return; }
   if (op == "claim") {
     const String code = d["code"] | "";
@@ -758,9 +792,14 @@ class ConfigCallbacks : public BLECharacteristicCallbacks {
 };
 
 class ServerCallbacks : public BLEServerCallbacks {
-  void onConnect(BLEServer *) override { bleBuffer = ""; bleClient = true; infoDirty = true; }
+  void onConnect(BLEServer *) override {
+    bleBuffer = "";
+    bleClient = true;
+    newKeysAsked = true;  // a fresh X25519 key pair for this connection, made in bleTick()
+  }
   void onDisconnect(BLEServer *) override {
     bleClient = false;
+    blesec::endConnection();
     if (!bleOffAsked) BLEDevice::startAdvertising();
   }
 };
@@ -788,6 +827,7 @@ static void bleTick() {
   // A phone that has just paired over Bluetooth reads INFO for "paired" (up to 20 s): wait until it
   // lets go, or 15 s, before switching Bluetooth off.
   if (bleOffAsked && bleOn && (!bleClient || (int32_t)(millis() - bleHoldUntil) > 0)) {
+    blesec::endConnection();
     BLEDevice::deinit(false);
     bleOn = false;
     bleOffAsked = false;
@@ -795,6 +835,11 @@ static void bleTick() {
     return;
   }
   if (!bleOn) return;
+  if (newKeysAsked) {
+    newKeysAsked = false;
+    blesec::newConnection();
+    infoDirty = true;
+  }
   if (scanAsked) {
     scanAsked = false;
     const int n = WiFi.scanNetworks();

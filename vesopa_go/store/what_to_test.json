@@ -1,6 +1,6 @@
 {
   "_comment": "One place for what testers read on each build: TestFlight's What to Test (tool/testflight.py) and Play's release notes (tool/play_upload.py). Change it with the version in pubspec.yaml; a build whose version is not this one says so in its notes instead of repeating an old release's.",
-  "version": "1.2.80",
-  "what_to_test": "Vesopa Reader, encrypted on the Wi-Fi: 1. Update the reader to firmware 0.4.0. 2. In Vesopa Go: More > Vesopa Reader Connect; on the same Wi-Fi it says Ready on this Wi-Fi. 3. Read a card and take a TEST payment: both go to the reader encrypted (no money moves). 4. A reader still on older firmware works through Vesopa instead (Ready through Vesopa).",
-  "release_notes": "Vesopa Reader: card reads and test payments on your Wi-Fi are now encrypted end to end."
+  "version": "1.2.81",
+  "what_to_test": "Vesopa Reader, encrypted over Bluetooth: 1. Update the reader to firmware 0.5.0 and hold BOOT 5 s to reset it. 2. In Vesopa Go: More > Vesopa Reader Connect > add a reader; pick it, choose the Wi-Fi and type the password. 3. The Wi-Fi password and the pairing key now go to the reader encrypted; it joins the Wi-Fi and shows Ready on this Wi-Fi. 4. Read a card and take a TEST payment (no money moves).",
+  "release_notes": "Vesopa Reader: setting a reader up over Bluetooth is now encrypted too, so the Wi-Fi password and pairing key never travel in the clear."
 }

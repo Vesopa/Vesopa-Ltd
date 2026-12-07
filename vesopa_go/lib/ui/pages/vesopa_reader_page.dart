@@ -403,6 +403,13 @@ class _AddReaderPageState extends ConsumerState<AddReaderPage> {
         // Carry on: the Wi-Fi and pairing can still be done, and the page says what to check.
         debugPrint('go.reader: ${info.id} has no NFC board answering');
       }
+      try {
+        // Firmware 0.5.0+: the Wi-Fi password and the pairing key go encrypted.
+        await ble.secure();
+      } catch (e) {
+        _fail('Could not set up encryption with the reader. Move closer and try again. ($e)');
+        return;
+      }
       List<WifiNetwork> nets = const [];
       try {
         nets = await ble.networks();
@@ -425,7 +432,7 @@ class _AddReaderPageState extends ConsumerState<AddReaderPage> {
     if (ble == null || ssid.isEmpty) return;
     setState(() => _step = _Step.joining);
     try {
-      await ble.send({'op': 'wifi', 'ssid': ssid, 'pass': _pass.text});
+      await ble.sendSecret({'op': 'wifi', 'ssid': ssid, 'pass': _pass.text});
       final info = await ble.waitFor((i) => i.wifi == 'online' || i.wifi == 'failed', limit: const Duration(seconds: 45));
       if (info.wifi != 'online') {
         if (mounted) setState(() => _wifiError('The reader could not join $ssid. Check the password.'));
@@ -457,7 +464,7 @@ class _AddReaderPageState extends ConsumerState<AddReaderPage> {
       return;
     }
     final key = VesopaReaders.newKey();
-    await ble.send({'op': 'pair', 'token': token, 'lkey': key, 'name': name, 'server': api.base});
+    await ble.sendSecret({'op': 'pair', 'token': token, 'lkey': key, 'name': name, 'server': api.base});
     final done = await ble.waitFor((i) => i.paired, limit: const Duration(seconds: 20));
     await VesopaReaders.save(PairedReader(id: done.id, name: name, key: key, host: done.ip, port: done.port));
     unawaited(VesopaReaders.rediscover());

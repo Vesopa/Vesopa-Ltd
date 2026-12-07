@@ -90,6 +90,29 @@ ping, job, status and cancel work; plain `/job` 426; another key, a replayed
 request and a changed byte 401; a request 10 minutes old 400; a sealed round
 trip 24 to 32 ms.
 
+## Encryption over Bluetooth (firmware 0.5.0, Vesopa Go 1.2.81)
+
+The Wi-Fi password and the pairing key used to cross Bluetooth as plain JSON.
+Now each Bluetooth connection gets its own key:
+
+- the reader makes a new X25519 key pair when a phone connects and puts the
+  public key in INFO as `pk`;
+- Go sends `{"op":"hello","pk": <its X25519 public key>}`; both make
+  key = HMAC-SHA256(shared secret, `vesopa-reader-ble-v1` | reader pk | Go pk),
+  and INFO says `"sec": true`;
+- every secret then goes as `{"op":"sealed","n":..,"c":..}`, AES-256-GCM,
+  aad `vesopa-ble:<reader id>`, inside the usual message plus `"seq"` (1, 2,
+  3, ...): a changed byte, another reader, or a `seq` that does not go up is
+  refused. The key is wiped when the phone lets go or Bluetooth goes off.
+
+Someone listening to the Bluetooth sees only the two public keys. The reader
+has no screen to compare a code on, so like Bluetooth's own "Just Works"
+pairing this does not stop an active attacker sitting between the phone and
+the reader during the minute of set-up. `ble_crypto.h` is the reader's side,
+`lib/reader/reader_ble_crypto.dart` Go's (tested against values made with
+Python's `cryptography`), and `test/ble_bench.py` checks a real reader.
+The USB serial set-up stays as it is (someone with the reader in their hands).
+
 ## How it talks
 
 1. **Bluetooth set-up** (service `6e7a0001-0f6b-4b3e-9a4c-5645534f5041`,
@@ -100,6 +123,8 @@ trip 24 to 32 ms.
    `NETWORKS` (…0004, read, Wi-Fi networks seen). Once paired, every op but
    `scan` needs `"auth"`: the pairing key, so only its own Go device can
    change it.
+   From firmware 0.5.0 the secrets (`wifi`, `pair`, `forget`) go only
+   **encrypted**: see below. Sent in the clear they are refused.
 2. **Venue Wi-Fi** (first choice): announced by Bonjour as `_vesopago._tcp`
    with TXT `id`, `name`, `mode=reader`; a small server on port 8787:
    `GET /ping`, and with `Authorization: Bearer <pairing key>`:
