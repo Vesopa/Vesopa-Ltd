@@ -1345,6 +1345,17 @@ class TapSession extends Notifier<TapState> {
       if (!state.demo) {
         final sale = salePayload(next, office: state.venue?.office ?? '', terminal: terminalName, clerkPin: null);
         unawaited(_outbox.add('/till/orders', sale).then((_) => _flushOutbox()));
+        // The member's points, credited now the bill is paid (Go filed them on the sale and
+        // never credited them; owner 2026-12-08, Vesopa Reader loyalty). One earn per sale:
+        // the server refuses a second (409, dropped by the outbox).
+        final member = next.member;
+        final earned = member?.pointsFor(next.totalMinor - next.serviceMinor) ?? 0;
+        if (member != null && earned > 0) {
+          unawaited(_outbox.add('/api/loyalty/points', {
+            'office': state.venue?.office, 'customer_id': member.id, 'kind': 'earn', 'points': earned,
+            'spend_minor': next.totalMinor - next.serviceMinor, 'order_id': next.id,
+          }));
+        }
         // The voucher is used up only now that the bill is paid, as on the till.
         if (next.voucherCode != null) {
           unawaited(_outbox.add('/api/vouchers/redeem', {'id': next.voucherCode, 'office': state.venue?.office, 'code': next.voucherCode}));

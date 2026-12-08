@@ -19,6 +19,8 @@ import 'package:vesopa_go/ui/adaptive.dart';
 import 'package:vesopa_go/display/data/display_feed.dart' show displayCardProvider;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../payments/go_terminal.dart';
+import '../../payments/stripe_machines.dart';
+import '../../reader/tap_to_earn.dart';
 import 'package:pay/pay.dart' show Pay;
 import 'package:vesopa_go/data/api.dart';
 import 'package:vesopa_go/data/models.dart';
@@ -173,6 +175,10 @@ class _PayPageState extends ConsumerState<PayPage> {
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) _takeQrBill(ref.read(qrBillPaymentsProvider)[widget.billId]);
       _loadGooglePay();
+      // A Stripe venue: is there a reader Go can drive? If not, no Card machine key (phase 6).
+      if (ref.read(tapProvider).config.tapProvider == 'stripe' && !ref.read(tapProvider).demo) {
+        StripeMachines.refresh(ref.read(apiProvider)).then((_) { if (mounted) setState(() {}); });
+      }
     });
   }
 
@@ -876,7 +882,8 @@ class _PayPageState extends ConsumerState<PayPage> {
         cardLabel: iPhoneTap ? 'Tap to Pay on iPhone' : 'Card',
         // Tap to Pay on iPhone is not in iPadOS (Apple's guidelines): an
         // iPad offers it only as a test venue's pretend payment.
-        otherCard: teya || (other == 'tap' && (_isIpad(context) || !tapToPayOnThisPlatform) && !config.testVenue)
+        otherCard: teya || (other == 'tap' && (_isIpad(context) || !tapToPayOnThisPlatform) && !config.testVenue) ||
+                (other == 'machine' && config.tapProvider == 'stripe' && StripeMachines.usable.value == false)
             ? null
             : (amount) => _card(other, amount: amount),
         otherCardLabel: other == 'machine' ? 'Card machine' : (_isIpad(context) ? 'Test payment' : 'Tap to Pay'),
@@ -1020,6 +1027,9 @@ class _Approved extends ConsumerWidget {
                     style: t.displayMedium?.copyWith(fontWeight: FontWeight.w900, color: context.goLimeInk, fontFeatures: Tp.tabular)),
               ] else
                 Text('${money(sale.totalMinor)} · receipt ${sale.number}', textAlign: TextAlign.center, style: t.titleMedium),
+              // A sale with no member on it: tap a loyalty card on the Vesopa Reader to earn.
+              const SizedBox(height: 12),
+              TapToEarn(orderId: sale.id, spendMinor: sale.totalMinor),
               // Only for a card this device or its machine read: a QR payment
               // goes through its own provider.
               if (sale.payments.any((p) => p.kind == 'tap' || p.kind == 'machine')) ...[

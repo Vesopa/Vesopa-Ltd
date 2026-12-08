@@ -331,12 +331,20 @@ function stripeRoutes({ pool, broadcast = () => {}, secret, client = stripe, cap
 
   // ---- Card readers (an iPad, or any device the venue sends to a reader) -------
 
+  /**
+   * The readers Stripe lets a server drive (process_payment_intent): the only
+   * kind Go can send a payment to. Anything else (an M2, a phone's own Tap to
+   * Pay) answers "This device type does not support the server-driven
+   * integration mode" (owner, 2026-12-08), so it is marked and refused here.
+   */
+  const SERVER_DRIVEN = new Set(['bbpos_wisepos_e', 'stripe_s700', 'stripe_s710', 'simulated_wisepos_e', 'simulated_stripe_s700']);
   const readerView = (r) => ({
     id: r.id,
     label: r.label || r.serial_number || r.id,
     device_type: r.device_type,
     status: r.status,
     simulated: String(r.device_type || '').startsWith('simulated'),
+    server_driven: SERVER_DRIVEN.has(String(r.device_type || '')),
   });
 
   router.get('/till/stripe/readers', terminal, async (req, res, next) => {
@@ -394,6 +402,14 @@ function stripeRoutes({ pool, broadcast = () => {}, secret, client = stripe, cap
       const amount = Math.round(Number(b.amount_minor));
       if (!Number.isInteger(amount) || amount < 30) return res.status(400).json({ error: 'At least 30p.' });
       if (!(await withinCap(req, res, row, amount))) return;
+      // Before any payment exists: a reader Stripe will not let a server drive is refused in words.
+      const target = await client.retrieveReader(row.account_id, reader, client.optsFor(row)).catch(() => null);
+      if (target && target.device_type && !SERVER_DRIVEN.has(String(target.device_type))) {
+        return res.status(409).json({
+          error: "This Stripe reader can't take a payment sent from Vesopa Go (only a WisePOS E, S700 or S710 can). Use Tap to Pay, QR Pay or cash.",
+          code: 'not_server_driven',
+        });
+      }
       const pi = await client.createTerminalPayment(row.account_id, {
         amountMinor: amount,
         reference: b.reference ? String(b.reference).slice(0, 80) : undefined,

@@ -448,7 +448,11 @@ class Member {
     this.minSpendMinor = 0,
     this.multiplier = 1,
     this.pointValueMinor = 1,
+    this.stamps = 0,
   });
+
+  /// Stamps a paid visit earns when the venue earns by stamps (0: points per £).
+  final int stamps;
   /// The customer's id (epos_customers.id, a UUID): what points and the sale
   /// are filed against.
   final String id;
@@ -479,6 +483,8 @@ class Member {
   /// Points a spend earns: the till's own rule (vesopa_epos commerce.dart pointsFor).
   int pointsFor(int spendMinor) {
     if (!earns || spendMinor < minSpendMinor) return 0;
+    // A stamp card: so many a paid visit, as the server counts them (commerce.js /loyalty/points).
+    if (stamps > 0) return (stamps * multiplier).round();
     return ((spendMinor ~/ 100) * pointsPerPound * multiplier).round();
   }
 
@@ -501,6 +507,7 @@ class Member {
       minSpendMinor: (s['min_spend_minor'] as num?)?.toInt() ?? 0,
       multiplier: _d(j['tier_multiplier'], 1),
       pointValueMinor: _d(s['point_value_minor'], 1).round().clamp(0, 100000),
+      stamps: s['earn_mode'] == 'stamps' ? _d(s['stamps_per_visit'], 1).round().clamp(1, 10) : 0,
     );
   }
 }

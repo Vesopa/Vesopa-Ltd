@@ -40,7 +40,7 @@
 #include "lan_crypto.h"
 #include "ble_crypto.h"
 
-#define FW_VERSION "0.7.0"
+#define FW_VERSION "0.9.0"
 
 static const int PIN_SDA = 22;  // as wired on the bench (the reverse of the usual pins)
 static const int PIN_SCL = 21;
@@ -106,6 +106,100 @@ struct Guard {
   Guard() { xSemaphoreTake(jobLock, portMAX_DELAY); }
   ~Guard() { xSemaphoreGive(jobLock); }
 };
+
+// ---- Always-on role (0.8.0; vesopa_server/src/reader_roles.js) ---------------------------------
+// The back office sets it ({"t":"config","role","buzzer"} on the live link). Till (the default):
+// the reader waits for a job from Vesopa Go, as before. Check-in, staff clock and kiosk: it listens
+// all the time and sends each tap ({"t":"tap"}); the server says ok, refused or unknown, and the
+// reader beeps: one short beep ok, three refused, one long unknown. Check-in and clock taps made
+// while the server cannot be reached are kept (up to 200, in NVS: a restart keeps them) and sent,
+// oldest first and with the time they were made, once it can.
+
+enum Role { ROLE_TILL = 0, ROLE_CHECKIN, ROLE_CLOCK, ROLE_KIOSK };
+static const char *ROLE_NAMES[] = {"till", "checkin", "clock", "kiosk"};
+static volatile int role = ROLE_TILL;
+static volatile int buzzPin = -1;  // none until the back office names one (an active buzzer, + to the pin)
+static volatile bool linkUp = false;
+
+static bool buzzerPinOk(int p) {
+  static const int ok[] = {4, 5, 12, 13, 14, 15, 16, 17, 18, 19, 23, 25, 26, 27, 32, 33};
+  for (int x : ok) if (x == p) return true;
+  return false;
+}
+
+static const char *TECHS[] = {"tag", "phone", "classic", "ntag213", "ntag215", "ntag216", "ntag", "ultralight", "isodep", "ntag424"};
+static uint8_t techIndex(const char *t) {
+  for (uint8_t i = 0; i < sizeof(TECHS) / sizeof(*TECHS); i++) if (!strcmp(TECHS[i], t)) return i;
+  return 0;
+}
+
+struct Tap {           // 48 bytes, as kept in NVS
+  uint32_t ts;         // when, in seconds (NTP), or 0 when the clock was not set
+  uint32_t id;         // random: the server answers a tap sent twice only once
+  uint8_t tech;        // TECHS
+  uint8_t flags;       // 1: phone, 2: kept offline (queued), 4: an NTAG 424 SUN message (picc, mac)
+  uint8_t len;
+  uint8_t uid[10];
+  uint8_t pad[3];
+  uint8_t picc[16];    // NTAG 424 DNA: the encrypted id and counter
+  uint8_t mac[8];      // and its CMAC (reader_sun.js on the server checks both)
+};
+static const size_t TAPQ_MAX = 200;
+static Tap tapQ[TAPQ_MAX];
+static size_t tapN = 0;
+static SemaphoreHandle_t tapLock;
+static uint32_t liveTapId = 0, liveTapAt = 0;  // the tap someone is standing at the reader for
+
+struct TapGuard {
+  TapGuard() { xSemaphoreTake(tapLock, portMAX_DELAY); }
+  ~TapGuard() { xSemaphoreGive(tapLock); }
+};
+
+static void rlog(const char *fmt, ...) __attribute__((format(printf, 1, 2)));  // below
+
+// Under TapGuard. Only check-in and clock taps are worth keeping over a restart.
+static void saveTaps() {
+  if (role != ROLE_CHECKIN && role != ROLE_CLOCK) return;
+  if (!tapN) { prefs.remove("taps2"); return; }
+  if (prefs.putBytes("taps2", tapQ, tapN * sizeof(Tap)) != tapN * sizeof(Tap)) rlog("could not keep %u taps in flash: they are kept until a restart", (unsigned)tapN);
+}
+
+static void dropTap(size_t i) {
+  if (i >= tapN) return;
+  memmove(&tapQ[i], &tapQ[i + 1], (tapN - i - 1) * sizeof(Tap));
+  tapN--;
+}
+
+// ---- Beeps and flashes -------------------------------------------------------------------
+// Steps in ms: on, off, on, ... and 0 at the end.
+static const uint16_t BEEP_OK[] = {90, 0};
+static const uint16_t BEEP_REFUSED[] = {90, 90, 90, 90, 90, 0};
+static const uint16_t BEEP_UNKNOWN[] = {700, 0};
+static volatile int beepWant = 0;  // 1 ok, 2 refused, 3 unknown: set from either core
+static int beepLed = -1;            // -1: the pattern is not driving the LED
+static void beep(const char *outcome) {
+  beepWant = !strcmp(outcome, "ok") ? 1 : !strcmp(outcome, "refused") ? 2 : 3;
+}
+static void beepTick() {
+  static const uint16_t *pat = nullptr;
+  static uint8_t step = 0;
+  static uint32_t at = 0;
+  const int w = beepWant;
+  if (w) {
+    beepWant = 0;
+    pat = w == 1 ? BEEP_OK : w == 2 ? BEEP_REFUSED : BEEP_UNKNOWN;
+    step = 0;
+    at = millis();
+  }
+  while (pat && millis() - at >= pat[step]) {
+    at += pat[step];
+    if (!pat[++step]) pat = nullptr;
+  }
+  const bool on = pat && !(step & 1);
+  const int pin = buzzPin;
+  if (pin >= 0) digitalWrite(pin, on);
+  beepLed = pat ? on : -1;
+}
 
 // ---- Log: to the USB serial monitor and, once paired, to the back office ----
 
@@ -202,7 +296,7 @@ static void finish(const char *status, const char *message, const emv::Card *car
 
 // An identify job's answer: what was tapped, never who (the server decides that).
 // {"status":"read","credential":{"type":"uid|sun|phone","value":"...","tech":"..."}}
-static void finishCredential(const char *type, const String &value, const char *tech) {
+static void finishCredential(const char *type, const String &value, const char *tech, const String &uid = "") {
   JsonDocument d;
   d["status"] = "read";
   d["test"] = true;
@@ -210,6 +304,7 @@ static void finishCredential(const char *type, const String &value, const char *
   c["type"] = type;
   c["value"] = value;
   c["tech"] = tech;
+  if (uid.length()) c["uid"] = uid;  // sun: the plain id too, used while the venue has no keys set
   String out;
   serializeJson(d, out);
   Guard g;
@@ -225,7 +320,8 @@ static uint32_t ledUntil = 0;
 static bool ledOn = false;
 static void ledTick() {
   bool on;
-  if ((int32_t)(ledUntil - millis()) > 0) on = true;  // a result, held for a moment
+  if (beepLed >= 0) on = beepLed;  // a tap's answer: the LED flashes with the buzzer
+  else if ((int32_t)(ledUntil - millis()) > 0) on = true;  // a result, held for a moment
   else if (job.state == WAITING) on = (millis() / 250) % 2;
   else if (wifiState != "online") on = (millis() / 1000) % 2;
   else on = false;
@@ -255,6 +351,82 @@ static void bcdDate(uint8_t out[3]) {
   }
 }
 
+// What was tapped, from its SAK and (NTAG) its GET_VERSION; the card is still in the field.
+// phone: a random id (4 bytes starting 0x08), new on every tap, so it names nobody.
+static const char *techOf(const pn532::Target &t, bool &phone) {
+  phone = t.uidLen == 4 && t.uid[0] == 0x08;
+  if (phone) return "phone";
+  if (t.sak == 0x08 || t.sak == 0x18 || t.sak == 0x09) return "classic";
+  if (t.sak == 0x00 && t.uidLen == 7) {
+    // NTAG21x / Ultralight: GET_VERSION says which (byte 6: 0x0F 213, 0x11 215, 0x13 216).
+    const uint8_t gv[] = {0x60};
+    uint8_t v[16];
+    const int n = pn532::thru(gv, sizeof(gv), v, sizeof(v));
+    if (n >= 8 && v[2] == 0x04) return v[6] == 0x0F ? "ntag213" : v[6] == 0x11 ? "ntag215" : v[6] == 0x13 ? "ntag216" : "ntag";
+    return "ultralight";
+  }
+  if (t.isoDep()) return "isodep";  // NTAG 424 DNA among them: its SUN message is phase 5
+  return "tag";
+}
+
+// NTAG 424 DNA (0.9.0, phase 5): the URL in its NDEF file, which carries the SUN message (the
+// encrypted id and tap counter, and a CMAC) when the tag is set up for it; "" otherwise, or for a
+// bank card or anything else that has no NDEF application. Only the server can check it.
+static String readSunUrl() {
+  uint8_t r[220];
+  static const uint8_t selApp[] = {0x00, 0xA4, 0x04, 0x00, 0x07, 0xD2, 0x76, 0x00, 0x00, 0x85, 0x01, 0x01, 0x00};
+  int n = pn532::apdu(selApp, sizeof(selApp), r, sizeof(r));
+  if (n < 2 || r[n - 2] != 0x90) return "";
+  static const uint8_t selFile[] = {0x00, 0xA4, 0x00, 0x0C, 0x02, 0xE1, 0x04};
+  n = pn532::apdu(selFile, sizeof(selFile), r, sizeof(r));
+  if (n < 2 || r[n - 2] != 0x90) return "";
+  static const uint8_t len2[] = {0x00, 0xB0, 0x00, 0x00, 0x02};
+  n = pn532::apdu(len2, sizeof(len2), r, sizeof(r));
+  if (n != 4 || r[2] != 0x90) return "";
+  const size_t nlen = (r[0] << 8) | r[1];
+  if (nlen < 6 || nlen > 200) return "";
+  const uint8_t body[] = {0x00, 0xB0, 0x00, 0x02, (uint8_t)nlen};
+  n = pn532::apdu(body, sizeof(body), r, sizeof(r));
+  if (n != (int)nlen + 2 || r[nlen] != 0x90) return "";
+  // One short URI record: header (SR set), type length 1, payload length, [id length], "U", payload.
+  const uint8_t hdr = r[0];
+  if (!(hdr & 0x10) || r[1] != 1) return "";
+  size_t off = 3 + ((hdr & 0x08) ? 1 : 0);
+  const size_t idLen = (hdr & 0x08) ? r[3] : 0;
+  if (off >= nlen || r[off] != 'U') return "";
+  off += 1 + idLen;
+  const size_t pl = r[2];
+  if (!pl || off + pl > nlen) return "";
+  static const char *PREFIX[] = {"", "http://www.", "https://www.", "http://", "https://"};
+  String url = r[off] < 5 ? PREFIX[r[off]] : "";
+  for (size_t i = 1; i < pl; i++) {
+    const char c = (char)r[off + i];
+    if (c <= ' ' || c > '~' || c == '"' || c == '\'' || c == '<' || c == '>') return "";
+    url += c;
+  }
+  return url.indexOf('=') >= 0 ? url : "";
+}
+
+// The hex after "name=" in the URL, into out (n bytes). False when it is not there.
+static bool urlHex(const String &url, const char *const *names, uint8_t *out, size_t n) {
+  for (const char *const *nm = names; *nm; nm++) {
+    for (const char *sep : {"?", "&"}) {
+      const int at = url.indexOf(String(sep) + *nm + "=");
+      if (at < 0) continue;
+      const int from = at + strlen(*nm) + 2;
+      if ((int)url.length() < from + (int)n * 2) return false;
+      for (size_t i = 0; i < n; i++) {
+        char h[3] = {url[from + i * 2], url[from + i * 2 + 1], 0};
+        char *end;
+        out[i] = (uint8_t)strtoul(h, &end, 16);
+        if (*end) return false;
+      }
+      return true;
+    }
+  }
+  return false;
+}
+
 static void cardTick() {
   if (job.state != WAITING || !pn532Ok) return;
   if (job.cancel) { rlog("cancelled"); finish("cancelled", "Cancelled", nullptr, ""); return; }
@@ -265,27 +437,15 @@ static void cardTick() {
   const String uid = hexOf(t.uid, t.uidLen);
   rlog("card in the field: id %s, %s", uid.c_str(), t.isoDep() ? "bank card or phone" : "tag or plain card");
   if (job.kind == "identify") {
-    // A random id: a phone or watch. A new one every tap, so it names nobody.
-    const bool phone = t.uidLen == 4 && t.uid[0] == 0x08;
-    const char *tech = "tag";
-    if (phone) tech = "phone";
-    else if (t.sak == 0x08 || t.sak == 0x18 || t.sak == 0x09) tech = "classic";
-    else if (t.sak == 0x00 && t.uidLen == 7) {
-      // NTAG21x / Ultralight: GET_VERSION says which (byte 6: 0x0F 213, 0x11 215, 0x13 216).
-      const uint8_t gv[] = {0x60};
-      uint8_t v[16];
-      const int n = pn532::thru(gv, sizeof(gv), v, sizeof(v));
-      if (n >= 8 && v[2] == 0x04) tech = v[6] == 0x0F ? "ntag213" : v[6] == 0x11 ? "ntag215" : v[6] == 0x13 ? "ntag216" : "ntag";
-      else tech = "ultralight";
-    } else if (t.isoDep() && t.uidLen == 7) {
-      tech = "isodep";  // NTAG 424 DNA among them: its SUN message comes in 0.8 (phase 5)
-    } else if (t.isoDep()) {
-      tech = "isodep";
-    }
+    bool phone;
+    const char *tech = techOf(t, phone);
+    const String sun = !phone && t.isoDep() && t.uidLen == 7 ? readSunUrl() : String();
     pn532::release();
     if (phone) rlog("phone or watch: its id is new on every tap, so the member QR in the app is the way");
+    else if (sun.length()) rlog("identify: NTAG 424 DNA secure tap read (the server checks it)");
     else rlog("identify: %s tag read (%u-byte id)", tech, (unsigned)t.uidLen);
-    finishCredential(phone ? "phone" : "uid", uid, tech);
+    if (sun.length()) finishCredential("sun", sun, "ntag424", uid);
+    else finishCredential(phone ? "phone" : "uid", uid, tech);
     ledUntil = millis() + 800;
     return;
   }
@@ -327,6 +487,78 @@ static void cardTick() {
     job.prompt = String(card.error) + ". Try again.";
     quietUntil = millis() + 1000;
   }
+}
+
+// An always-on reader between jobs: every tap goes to the server (linkTick sends the queue).
+static void roleTick() {
+  const int r = role;
+  // A tap no answer came back for in 4 s: a check-in or clock tap is kept for later (one short
+  // beep: taken), a kiosk tap is dropped (one long beep: not known).
+  if (liveTapId && (!linkUp || millis() - liveTapAt > 4000)) {
+    TapGuard g;
+    for (size_t i = 0; i < tapN; i++) {
+      if (tapQ[i].id != liveTapId) continue;
+      if (r == ROLE_CHECKIN || r == ROLE_CLOCK) {
+        tapQ[i].flags |= 2;
+        saveTaps();
+        beep("ok");
+        rlog("no answer from the server: tap kept, sent when it is back (%u waiting)", (unsigned)tapN);
+      } else {
+        dropTap(i);
+        beep("unknown");
+        rlog("no answer from the server: tap not checked");
+      }
+      break;
+    }
+    liveTapId = 0;
+  }
+  if (r == ROLE_TILL || !pn532Ok || job.state == WAITING) return;  // a job from Go comes first
+  static uint32_t nextPoll = 0;
+  if ((int32_t)(nextPoll - millis()) > 0) return;
+  nextPoll = millis() + 150;
+  pn532::Target t;
+  if (!pn532::find(t)) return;
+  bool phone;
+  const char *tech = techOf(t, phone);
+  // An NTAG 424 DNA's SUN message, kept as its two parts (the queue keeps 48 bytes a tap).
+  static const char *const PICC[] = {"picc_data", "e", "p", nullptr};
+  static const char *const MAC[] = {"cmac", "c", "m", nullptr};
+  uint8_t picc[16], mac[8];
+  bool sun = false;
+  if (!phone && t.isoDep() && t.uidLen == 7) {
+    const String url = readSunUrl();
+    sun = url.length() && urlHex(url, PICC, picc, 16) && urlHex(url, MAC, mac, 8);
+    if (sun) tech = "ntag424";
+  }
+  pn532::release();
+  // The same card again within 3 s (still on the reader, or tapped twice): one tap.
+  static uint8_t lastUid[10];
+  static uint8_t lastLen = 0;
+  static uint32_t lastAt = 0;
+  const bool same = t.uidLen == lastLen && !memcmp(t.uid, lastUid, lastLen);
+  const uint32_t prev = lastAt;
+  lastAt = millis();
+  lastLen = t.uidLen;
+  memcpy(lastUid, t.uid, t.uidLen);
+  if (same && millis() - prev < 3000) return;
+  Tap tap = {};
+  const time_t now = time(nullptr);
+  tap.ts = now > 1600000000 ? (uint32_t)now : 0;
+  tap.id = esp_random() | 1;
+  tap.tech = techIndex(tech);
+  tap.flags = (phone ? 1 : 0) | (sun ? 4 : 0);
+  tap.len = t.uidLen;
+  memcpy(tap.uid, t.uid, t.uidLen);
+  if (sun) { memcpy(tap.picc, picc, 16); memcpy(tap.mac, mac, 8); }
+  {
+    TapGuard g;
+    if (tapN == TAPQ_MAX) { dropTap(0); rlog("tap queue full: the oldest tap was dropped"); }
+    tapQ[tapN++] = tap;
+    liveTapId = tap.id;
+    liveTapAt = millis();
+  }
+  ledUntil = millis() + 300;
+  rlog("%s tap: %s (%u-byte id)", ROLE_NAMES[r], tech, (unsigned)t.uidLen);
 }
 
 // ---- Local server (the venue's Wi-Fi) ------------------------------------------------
@@ -484,6 +716,7 @@ static void linkHelloNow() {
   d["fw"] = FW_VERSION;
   d["ip"] = WiFi.localIP().toString();
   d["port"] = LOCAL_PORT;
+  d["roles"] = 1;  // 0.8.0: send this reader its role ({"t":"config"})
   sendLink(d);
   linkHello = millis();
 }
@@ -509,6 +742,44 @@ static void onLinkText(const char *text, size_t len) {
     } else {
       for (JsonVariant c : m["cancel"].as<JsonArray>()) if (job.state == WAITING && job.id == c.as<String>()) job.cancel = true;
     }
+  } else if (t == "config") {
+    const String r = m["role"] | "till";
+    int want = ROLE_TILL;
+    for (int i = 0; i < 4; i++) if (r == ROLE_NAMES[i]) want = i;
+    const int pin = m["buzzer"] | -1;
+    const int newPin = buzzerPinOk(pin) ? pin : -1;
+    if (want != role) {
+      role = want;
+      prefs.putUChar("role", want);
+      rlog("role: %s%s", ROLE_NAMES[want], want == ROLE_TILL ? " (waits for Vesopa Go)" : " (listening for taps)");
+      // Taps kept under the old role would be read under the new one: they are let go.
+      { TapGuard g; tapN = 0; liveTapId = 0; prefs.remove("taps2"); }
+    }
+    if (newPin != buzzPin) {
+      const int old = buzzPin;
+      buzzPin = -1;
+      if (old >= 0) { digitalWrite(old, LOW); pinMode(old, INPUT); }
+      if (newPin >= 0) { pinMode(newPin, OUTPUT); digitalWrite(newPin, LOW); }
+      buzzPin = newPin;
+      prefs.putChar("buzz", newPin);
+      if (newPin >= 0) rlog("buzzer on GPIO %d", newPin); else rlog("no buzzer");
+    }
+  } else if (t == "tap_result") {
+    const uint32_t id = strtoul(m["id"] | "0", nullptr, 16);
+    const String outcome = m["outcome"] | "unknown";
+    const bool retry = m["retry"] | false;
+    if (!retry) {
+      TapGuard g;
+      for (size_t i = 0; i < tapN; i++) {
+        if (tapQ[i].id != id) continue;
+        const bool kept = tapQ[i].flags & 2;
+        dropTap(i);
+        if (kept) saveTaps();
+        break;
+      }
+      if (id == liveTapId) { liveTapId = 0; beep(outcome.c_str()); }
+    }
+    rlog("tap %s: %s", outcome.c_str(), (const char *)(m["message"] | ""));
   } else if (t == "error") {
     rlog("the Vesopa server refused a result: %s", (const char *)(m["error"] | "?"));
   }
@@ -533,8 +804,41 @@ static void linkTick() {
   liveLink.poll(onLinkText);
   // The server pings every 15 s; nothing for 45 s means the connection is gone.
   if (liveLink.connected() && millis() - liveLink.lastHeard() > 45000) liveLink.close();
-  if (!liveLink.connected()) return;
+  linkUp = liveLink.connected();
+  if (!linkUp) return;
   if (millis() - linkHello > 10000) linkHelloNow();
+  // Taps, oldest first, one at a time: the next once the server has answered (or after 5 s).
+  // At most three a second, inside the server's limit for the link.
+  {
+    static uint32_t sentId = 0, sentAt = 0;
+    Tap head;
+    bool have = false;
+    {
+      TapGuard g;
+      if (tapN) { head = tapQ[0]; have = true; }
+    }
+    if (have && (head.id != sentId || millis() - sentAt > 5000) && millis() - sentAt >= 300) {
+      JsonDocument d;
+      char idHex[9];
+      snprintf(idHex, sizeof(idHex), "%08lx", (unsigned long)head.id);
+      d["t"] = "tap";
+      d["id"] = idHex;
+      JsonObject c = d["credential"].to<JsonObject>();
+      if (head.flags & 4) {
+        // "PICC:CMAC" (the CMAC over nothing, as NXP's example tags are set up: reader_sun.js).
+        c["type"] = "sun";
+        c["value"] = hexOf(head.picc, 16) + ":" + hexOf(head.mac, 8);
+        c["uid"] = hexOf(head.uid, head.len);
+      } else {
+        c["type"] = head.flags & 1 ? "phone" : "uid";
+        c["value"] = hexOf(head.uid, head.len);
+      }
+      c["tech"] = TECHS[head.tech < sizeof(TECHS) / sizeof(*TECHS) ? head.tech : 0];
+      d["ts"] = head.ts;
+      if (head.flags & 2) d["queued"] = true;
+      if (sendLink(d)) { sentId = head.id; sentAt = millis(); }
+    }
+  }
   {
     static String batch[20];
     const size_t n = takeLogs(batch, 20);
@@ -961,9 +1265,24 @@ void setup() {
   readerName = prefs.getString("name", "Vesopa Reader");
   server = prefs.getString("server", DEFAULT_SERVER);
   pendingClaim = prefs.getString("claim", "");
+  tapLock = xSemaphoreCreateMutex();
+  role = prefs.getUChar("role", ROLE_TILL) % 4;
+  {
+    const int pin = prefs.getChar("buzz", -1);
+    if (buzzerPinOk(pin)) { pinMode(pin, OUTPUT); digitalWrite(pin, LOW); buzzPin = pin; }
+  }
+  {
+    // Taps kept while the server could not be reached, from before a restart.
+    const size_t bytes = prefs.isKey("taps2") ? prefs.getBytesLength("taps2") : 0;
+    if (bytes && bytes % sizeof(Tap) == 0 && bytes <= sizeof(tapQ)) {
+      prefs.getBytes("taps2", tapQ, bytes);
+      tapN = bytes / sizeof(Tap);
+    }
+  }
 
   pn532Ok = pn532::begin(PIN_SDA, PIN_SCL);
   rlog("Vesopa Reader %s, firmware %s, PN532 %s", readerId.c_str(), FW_VERSION, pn532Ok ? "found" : "NOT FOUND (check DIP 1 ON 2 OFF, SDA 22, SCL 21)");
+  if (role != ROLE_TILL) rlog("role: %s, %u tap(s) waiting to be sent%s", ROLE_NAMES[role], (unsigned)tapN, buzzPin >= 0 ? ", buzzer on" : "");
   rlog("serial commands (one line of JSON, 115200 baud): {\"op\":\"wifi\",\"ssid\":\"...\",\"pass\":\"...\"}  {\"op\":\"claim\",\"code\":\"123456\"}  {\"op\":\"info\"}");
 
   setupBle();
@@ -1041,7 +1360,9 @@ void loop() {
   }
 
   cardTick();
+  roleTick();
   bleTick();
+  beepTick();
   ledTick();
   delay(5);
 }

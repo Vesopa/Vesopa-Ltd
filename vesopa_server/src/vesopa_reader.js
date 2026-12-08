@@ -77,6 +77,9 @@ const jwt = require('jsonwebtoken');
 const { rateLimit, ipKeyGenerator } = require('express-rate-limit');
 const { requireTerminal, requireAuth } = require('./auth');
 const creds = require('./reader_credentials');
+const staffCards = require('./reader_staff');
+const roles = require('./reader_roles');
+const { sunStore } = require('./reader_sun');
 
 const ALIVE_MS = 30 * 1000;
 const JOB_MS = 5 * 60 * 1000;
@@ -158,13 +161,19 @@ function readerStore(pool) {
       paired_by VARCHAR(191) NULL,
       revoked_at DATETIME(3) NULL,
       revoked_by VARCHAR(191) NULL,
+      role VARCHAR(8) NOT NULL DEFAULT 'till',
+      buzzer TINYINT NULL,
       PRIMARY KEY (office, reader_id)
     ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci`);
-    const [all] = await q('SELECT office, reader_id, name, paired_at, revoked_at FROM bo_vesopa_readers');
+    // Reader roles (phase 4, reader_roles.js): a table from before them gains the columns.
+    for (const sql of ["ALTER TABLE bo_vesopa_readers ADD COLUMN role VARCHAR(8) NOT NULL DEFAULT 'till'",
+      'ALTER TABLE bo_vesopa_readers ADD COLUMN buzzer TINYINT NULL']) await q(sql).catch(() => {});
+    const [all] = await q('SELECT office, reader_id, name, paired_at, revoked_at, role, buzzer FROM bo_vesopa_readers');
     for (const r of all) {
       rows.set(key(r.office, r.reader_id), {
         office: r.office, id: r.reader_id, name: r.name,
         pairedAt: new Date(r.paired_at).getTime(), revokedAt: r.revoked_at ? new Date(r.revoked_at).getTime() : null,
+        role: roles.roleOf(r.role), buzzer: r.buzzer == null ? null : Number(r.buzzer),
       });
     }
   })().catch((e) => console.warn('[vesopa_reader] could not read the readers table:', e.message));
@@ -186,7 +195,8 @@ function readerStore(pool) {
     list: (office) => [...rows.values()].filter((r) => r.office === office && !r.revokedAt),
     /** Paired (again): its name, the time from which its tokens count, not removed. */
     async pair(office, id, name, by, at) {
-      rows.set(key(office, id), { office, id, name: name || 'Vesopa Reader', pairedAt: at, revokedAt: null });
+      const was = rows.get(key(office, id)) || {};
+      rows.set(key(office, id), { office, id, name: name || 'Vesopa Reader', pairedAt: at, revokedAt: null, role: roles.roleOf(was.role), buzzer: was.buzzer ?? null });
       await q(`INSERT INTO bo_vesopa_readers (office, reader_id, name, paired_at, paired_by) VALUES (?, ?, ?, ?, ?)
         ON DUPLICATE KEY UPDATE name = VALUES(name), paired_at = VALUES(paired_at), paired_by = VALUES(paired_by),
         revoked_at = NULL, revoked_by = NULL`, [office, id, name || 'Vesopa Reader', new Date(at), by || null]);
@@ -196,6 +206,15 @@ function readerStore(pool) {
       if (!row || row.revokedAt) return false;
       row.name = name;
       await q('UPDATE bo_vesopa_readers SET name = ? WHERE office = ? AND reader_id = ?', [name, office, id]);
+      return true;
+    },
+    /** The reader's role and buzzer pin (null: none), reader_roles.js. */
+    async setup(office, id, { role, buzzer }) {
+      const row = rows.get(key(office, id));
+      if (!row || row.revokedAt) return false;
+      if (role !== undefined) row.role = role;
+      if (buzzer !== undefined) row.buzzer = buzzer;
+      await q('UPDATE bo_vesopa_readers SET role = ?, buzzer = ? WHERE office = ? AND reader_id = ?', [row.role || 'till', row.buzzer ?? null, office, id]);
       return true;
     },
     async revoke(office, id, by, at) {
@@ -226,9 +245,9 @@ async function customerOf(pool, office, id) {
   return !!row;
 }
 
-function vesopaReaderRoutes({ secret, pool = null, now = () => Date.now(), limit = {}, officeOf = (user) => officeOfUser(pool, user), store = readerStore(pool), stripeTest = require('./reader_stripe_test'), credentials = creds.credentialStore(pool, { now }), customerExists = (office, id) => customerOf(pool, office, id) }) {
+function vesopaReaderRoutes({ secret, pool = null, now = () => Date.now(), limit = {}, officeOf = (user) => officeOfUser(pool, user), store = readerStore(pool), stripeTest = require('./reader_stripe_test'), credentials = creds.credentialStore(pool, { now }), customerExists = (office, id) => customerOf(pool, office, id), staff = pool ? staffCards.readerStaff(pool) : staffCards.memoryStaff(), checkins = roles.checkinStore(pool), sun = sunStore(pool, secret, { now }) }) {
   const router = express.Router();
-  router.use(['/api/go/readers', '/api/reader', '/api/backoffice/readers', '/api/go/credentials', '/api/backoffice/credentials'], readerRateLimit(limit));
+  router.use(['/api/go/readers', '/api/reader', '/api/backoffice/readers', '/api/go/credentials', '/api/backoffice/credentials', '/api/go/audit', '/api/backoffice/reader-audit', '/api/backoffice/reader-checkins', '/api/backoffice/reader-sun-keys'], readerRateLimit(limit));
   const terminal = requireTerminal(secret);
   const signedIn = requireAuth(secret);
   const backOffice = async (req, res, next) => {
@@ -379,9 +398,17 @@ function vesopaReaderRoutes({ secret, pool = null, now = () => Date.now(), limit
     if (PANISH.test(JSON.stringify(scan))) return [400, 'A whole card number never leaves the reader.'];
     const status = clamp(b.status, 12);
     if (!STATES.has(status)) return [400, 'How did it go?'];
-    job.state = 'done';
     job.result = { status, card: cardOf(b.card), message: clamp(b.message, 140) || null, test: true };
-    if (job.kind === 'identify') identified(reader, job, b);
+    if (job.kind === 'identify') {
+      // Done once the server knows who it is (a staff card may need a query): until then 'resolving'.
+      job.state = 'resolving';
+      identified(reader, job, b)
+        .catch((e) => { job.result.outcome = 'unknown'; job.result.reason = 'error'; console.warn('[vesopa_reader] identify:', e.message); })
+        .finally(() => { job.state = 'done'; remember(reader, job); });
+      reader.seen = now();
+      return null;
+    }
+    job.state = 'done';
     remember(reader, job);
     reader.seen = now();
     startStripeTest(reader, job);
@@ -393,21 +420,76 @@ function vesopaReaderRoutes({ secret, pool = null, now = () => Date.now(), limit
    * value stays with the job for a link (enrol) and never goes back out; the
    * answer carries its type and tech, and the holder when there is one.
    */
-  function identified(reader, job, b) {
+  async function identified(reader, job, b) {
     let cred = creds.credentialOf(b.credential);
     // A reader older than 0.7.0 answers an identify job as a plain read.
     if (!cred && b.card && b.card.uid) cred = creds.credentialOf({ type: b.card.phone ? 'phone' : 'uid', value: b.card.uid, tech: b.card.phone ? 'phone' : '' });
-    job.credential = cred;
     const r = job.result;
     delete r.card;
+    // An NTAG 424 DNA tap (phase 5): checked here, or taken by its plain id while the venue has no keys.
+    const checked = r.status === 'read' && cred ? sun.check(reader.office, cred) : { cred };
+    if (cred && !checked.cred) {
+      job.credential = null;
+      r.credential = { type: cred.type, tech: cred.tech };
+      r.outcome = checked.outcome;
+      r.reason = checked.reason;
+      return;
+    }
+    cred = checked.cred;
+    job.credential = cred;
     if (r.status !== 'read' || !cred) return;
-    const who = credentials.resolve(reader.office, cred);
+    let who = credentials.resolve(reader.office, cred);
+    // Not linked here: a staff card the back office already keeps (bo_clarks.swipe_card).
+    if (who.outcome === 'unknown' && cred.type === 'uid' && ['staff', 'any'].includes(job.purpose)) {
+      const s = await staff.byCard(reader.office, cred.value);
+      if (s) who = { outcome: 'ok', holder: { holder_kind: 'staff', holder_id: s.id, status: 'active', ref: null } };
+    }
     r.credential = { type: cred.type, tech: cred.tech };
     r.outcome = who.outcome;
     if (who.reason) r.reason = who.reason;
     if (who.holder) r.holder = { kind: who.holder.holder_kind, id: who.holder.holder_id, status: who.holder.status, ref: who.holder.ref };
+    if (r.holder && r.holder.kind === 'staff') {
+      const row = await staff.get(reader.office, r.holder.id);
+      if (row) r.holder.name = row.clark_name;
+      else { r.outcome = 'unknown'; r.reason = 'staff_gone'; delete r.holder; }
+    }
     if (cred.type === 'phone') r.message = 'A phone gives a new id on every tap. Use the member QR in the app instead.';
     credentials.noteTap(reader.office, reader.id, cred, job.purpose, who.outcome, who.holder);
+  }
+
+  /** The reader's role and buzzer, as the live link pushes them ({"t":"config"}); buzzer -1: none. */
+  const configOf = (office, id) => {
+    const row = store.get(office, id) || {};
+    return { t: 'config', role: roles.roleOf(row.role), buzzer: row.buzzer == null ? -1 : row.buzzer };
+  };
+
+  /**
+   * A tap on an always-on reader (reader_roles.js). The same tap id twice (the
+   * reader sent it again, its answer lost) is answered without acting again.
+   */
+  async function takeTap(reader, m) {
+    const id = clamp(m.id, 24);
+    const role = roles.roleOf((store.get(reader.office, reader.id) || {}).role);
+    reader.tapIds = reader.tapIds || new Map();
+    if (id && reader.tapIds.has(id)) return { ...reader.tapIds.get(id), id };
+    const t = now();
+    const ts = Number(m.ts) * 1000;
+    // The reader's clock (NTP): believed unless it is ahead of ours, or not set (0).
+    const at = Number.isFinite(ts) && ts > 1.6e12 && ts <= t + 60 * 1000 ? Math.min(ts, t) : t;
+    const queued = m.queued === true;
+    let r;
+    if (role === 'till') r = { outcome: 'refused', reason: 'till', message: 'This reader takes taps from Vesopa Go only.' };
+    else r = await roles.roleTap({ office: reader.office, readerId: reader.id, role, credential: m.credential, at, queued, credentials, staff, checkins, sun, now });
+    const out = { t: 'tap_result', id, outcome: r.outcome, message: r.message };
+    if (r.reason) out.reason = r.reason;
+    if (id) {
+      reader.tapIds.set(id, { t: 'tap_result', outcome: r.outcome, message: r.message });
+      while (reader.tapIds.size > 500) reader.tapIds.delete(reader.tapIds.keys().next().value);
+    }
+    reader.taps = reader.taps || [];
+    reader.taps.unshift({ at: new Date(at).toISOString(), role, outcome: r.outcome, message: r.message, queued, holder: r.holder || null });
+    if (reader.taps.length > 20) reader.taps.length = 20;
+    return out;
   }
 
   /** Links the card an identify job read to a holder; answers like a route. */
@@ -419,6 +501,7 @@ function vesopaReaderRoutes({ secret, pool = null, now = () => Date.now(), limit
     const holderKind = clamp(b.holder_kind, 8) || 'member';
     const holderId = clamp(b.holder_id, 64);
     if (holderKind === 'member' && !(await customerExists(office, holderId))) return res.status(404).json({ error: 'No such member.' });
+    if (holderKind === 'staff' && !(await staff.get(office, holderId))) return res.status(404).json({ error: 'No such member of staff.' });
     const out = await credentials.link(office, job.credential, { holderKind, holderId, label: b.label, by, move: b.move === true });
     if (out.error) return res.status(out.status).json({ error: out.error, holder: out.holder || undefined });
     job.result.outcome = 'ok';
@@ -585,6 +668,60 @@ function vesopaReaderRoutes({ secret, pool = null, now = () => Date.now(), limit
 
   // ---- The reader ---------------------------------------------------------
 
+  /** The member of staff an identify job named, or answers like a route and returns null. */
+  function staffFromJob(office, readerId, jid, res) {
+    const reader = readersOf(office).get(clamp(readerId, 40));
+    const job = reader && reader.jobs.get(clamp(jid, 40));
+    if (!job || job.kind !== 'identify' || job.state !== 'done' || !job.result) { res.status(404).json({ error: 'Tap the staff card on the reader first.' }); return null; }
+    const h = job.result.holder;
+    if (job.result.outcome === 'refused') { res.status(403).json({ error: `This card is ${job.result.reason || 'blocked'}.` }); return null; }
+    if (!h || h.kind !== 'staff') { res.status(404).json({ error: 'That is not a staff card.' }); return null; }
+    if (job.used) { res.status(409).json({ error: 'That tap was already used. Tap again.' }); return null; }
+    return { reader, job, staffId: h.id, name: h.name || null };
+  }
+
+  // Clock in or out with a staff card (phase 3; the Staff clock role uses it too, phase 4).
+  router.post('/api/go/readers/:id/jobs/:job/clock', terminal, json, async (req, res, next) => {
+    try {
+      const got = staffFromJob(req.office, req.params.id, req.params.job, res);
+      if (!got) return;
+      got.job.used = true;
+      const out = await staff.clock(req.office, { id: got.staffId, name: got.name }, clamp((req.body || {}).terminal, 60) || `Vesopa Reader ${got.reader.id}`);
+      res.json({ ...out, staff: { id: got.staffId, name: got.name } });
+    } catch (e) { next(e); }
+  });
+
+  // Manager approval by card: the server checks the approver's keys and logs it.
+  router.post('/api/go/readers/:id/jobs/:job/approve', terminal, json, async (req, res, next) => {
+    try {
+      const b = req.body || {};
+      const action = Object.prototype.hasOwnProperty.call(staffCards.ACTIONS, clamp(b.action, 16)) ? clamp(b.action, 16) : 'other';
+      const got = staffFromJob(req.office, req.params.id, req.params.job, res);
+      if (!got) return;
+      const row = await staff.get(req.office, got.staffId);
+      if (!staffCards.mayApprove(row, action)) return res.status(403).json({ error: `${got.name || 'That member of staff'} cannot approve that.` });
+      got.job.used = true;
+      await staff.audit(req.office, {
+        action, askedBy: clamp(b.asked_by, 120), approvedById: Number(got.staffId), approvedBy: got.name, via: 'card',
+        readerId: got.reader.id, detail: clamp(b.detail, 200).replace(/(?:\d[ -]?){12,}/g, '…'),
+      });
+      res.json({ ok: true, approver: { id: got.staffId, name: got.name } });
+    } catch (e) { next(e); }
+  });
+
+  // An approval by PIN, logged the same way (Go checks the PIN against the staff list it holds).
+  router.post('/api/go/audit', terminal, json, async (req, res, next) => {
+    try {
+      const b = req.body || {};
+      const action = Object.prototype.hasOwnProperty.call(staffCards.ACTIONS, clamp(b.action, 16)) ? clamp(b.action, 16) : 'other';
+      await staff.audit(req.office, {
+        action, askedBy: clamp(b.asked_by, 120), approvedById: Number(b.approved_by_id) || null, approvedBy: clamp(b.approved_by, 120),
+        via: clamp(b.via, 16) === 'card' ? 'card' : 'pin', readerId: null, detail: clamp(b.detail, 200).replace(/(?:\d[ -]?){12,}/g, '…'),
+      });
+      res.json({ ok: true });
+    } catch (e) { next(e); }
+  });
+
   // Cards linked to people (reader_credentials.js): enrol from an identify job, list, block, unlink.
   router.post('/api/go/readers/:id/jobs/:job/link', terminal, json, (req, res, next) =>
     linkFromJob(req.office, req.params.id, req.params.job, req.body || {}, 'go', res).catch(next));
@@ -593,7 +730,7 @@ function vesopaReaderRoutes({ secret, pool = null, now = () => Date.now(), limit
 
   router.post('/api/reader/hello', requireReader, json, (req, res) => {
     const cancel = takeHello(readerFor(req.office, req.readerId), req.body || {});
-    res.json({ ok: true, cancel });
+    res.json({ ok: true, cancel, config: configOf(req.office, req.readerId) });
   });
 
   router.get('/api/reader/jobs', requireReader, (req, res) => {
@@ -684,6 +821,8 @@ function vesopaReaderRoutes({ secret, pool = null, now = () => Date.now(), limit
             waiting: [...r.jobs.values()].filter((j) => j.state !== 'done').map(publicJob),
             recent: (r.history || []).slice(0, 10),
             live: socketOpen(r),
+            role: roles.roleOf(row.role), buzzer: row.buzzer ?? null,
+            taps: (r.taps || []).slice(0, 10),
           };
         }).sort((a, b) => a.name.localeCompare(b.name)),
       });
@@ -695,12 +834,27 @@ function vesopaReaderRoutes({ secret, pool = null, now = () => Date.now(), limit
   router.patch('/api/backoffice/readers/:id', signedIn, backOffice, json, async (req, res, next) => {
     try {
       const id = clamp(req.params.id, 40);
-      const name = clamp((req.body || {}).name, 60);
-      if (!name) return res.status(400).json({ error: 'What should it be called?' });
-      if (!(await store.rename(req.office, id, name))) return res.status(404).json({ error: 'No such reader.' });
+      const b = req.body || {};
+      const setup = {};
+      if ('role' in b) {
+        if (!roles.ROLES.includes(b.role)) return res.status(400).json({ error: 'Which role? Till, check-in, staff clock or kiosk.' });
+        setup.role = b.role;
+      }
+      if ('buzzer' in b) {
+        setup.buzzer = roles.buzzerOf(b.buzzer);
+        if (setup.buzzer === undefined) return res.status(400).json({ error: `A buzzer goes on GPIO ${roles.BUZZER_PINS.join(', ')} (or none).` });
+      }
+      const name = 'name' in b ? clamp(b.name, 60) : null;
+      if (name === '' || (name === null && !Object.keys(setup).length)) return res.status(400).json({ error: 'What should it be called?' });
+      if (!store.get(req.office, id) || store.get(req.office, id).revokedAt) return res.status(404).json({ error: 'No such reader.' });
+      if (name) await store.rename(req.office, id, name);
+      if (Object.keys(setup).length) await store.setup(req.office, id, setup);
       const live = readersOf(req.office).get(id);
-      if (live) live.name = name;
-      res.json({ ok: true, name });
+      if (live && name) live.name = name;
+      // On the live link the reader takes its new role at once; otherwise on its next hello.
+      if (live && live.roles && Object.keys(setup).length) sendTo(live, configOf(req.office, id));
+      const row = store.get(req.office, id);
+      res.json({ ok: true, name: row.name, role: roles.roleOf(row.role), buzzer: row.buzzer ?? null });
     } catch (e) {
       next(e);
     }
@@ -798,6 +952,41 @@ function vesopaReaderRoutes({ secret, pool = null, now = () => Date.now(), limit
       res.json({ ok: true });
     } catch (e) { next(e); }
   });
+  // Secure tags (NTAG 424 DNA, phase 5): the venue's SDM keys. Set or removed, never shown again.
+  router.get('/api/backoffice/reader-sun-keys', signedIn, backOffice, async (req, res) => {
+    await sun.ready;
+    res.set('Cache-Control', 'no-store');
+    res.json(sun.status(req.office));
+  });
+  router.put('/api/backoffice/reader-sun-keys', signedIn, backOffice, json, async (req, res, next) => {
+    try {
+      const b = req.body || {};
+      const out = await sun.setKeys(req.office, String(b.meta_key || '').trim(), String(b.file_key || '').trim(), clamp(req.user && req.user.email, 190));
+      if (out.error) return res.status(out.status).json({ error: out.error });
+      res.json(sun.status(req.office));
+    } catch (e) {
+      next(e);
+    }
+  });
+  router.delete('/api/backoffice/reader-sun-keys', signedIn, backOffice, async (req, res, next) => {
+    try {
+      await sun.clearKeys(req.office);
+      res.json(sun.status(req.office));
+    } catch (e) {
+      next(e);
+    }
+  });
+  router.get('/api/backoffice/reader-checkins', signedIn, backOffice, async (req, res, next) => {
+    try {
+      res.set('Cache-Control', 'no-store');
+      res.json({ checkins: await checkins.recent(req.office, 100) });
+    } catch (e) {
+      next(e);
+    }
+  });
+  router.get('/api/backoffice/reader-audit', signedIn, backOffice, async (req, res, next) => {
+    try { res.set('Cache-Control', 'no-store'); res.json({ audit: await staff.auditList(req.office) }); } catch (e) { next(e); }
+  });
   router.get('/api/backoffice/credentials/:ref/taps', signedIn, backOffice, async (req, res, next) => {
     try { res.json({ taps: await credentials.taps(req.office, req.params.ref) }); } catch (e) { next(e); }
   });
@@ -832,8 +1021,16 @@ function vesopaReaderRoutes({ secret, pool = null, now = () => Date.now(), limit
       ws.isAlive = true;
       if (m.t === 'hello') {
         reply({ t: 'hello', cancel: takeHello(reader, m) });
+        // A reader that knows roles (0.8.0 on) says so; an older one is left as it was.
+        if (m.roles) { reader.roles = true; reply(configOf(reader.office, reader.id)); }
         prune(reader);
         wake(reader);
+      } else if (m.t === 'tap') {
+        // One at a time per reader, in the order they came: a queue of clock taps is replayed in order.
+        reader.tapChain = (reader.tapChain || Promise.resolve()).then(() => takeTap(reader, m)).then(reply, (e) => {
+          console.warn('[vesopa_reader] a tap failed:', e.message);
+          reply({ t: 'tap_result', id: clamp(m.id, 24), outcome: 'unknown', reason: 'server', message: 'The server could not take that tap.', retry: true });
+        });
       } else if (m.t === 'log') {
         takeLogs(reader, m.lines);
       } else if (m.t === 'result') {

@@ -23,12 +23,12 @@ function readerResultText(job) {
   const amount = job && job.kind === 'pay' && job.amount_minor ? ' £' + (job.amount_minor / 100).toFixed(2) : '';
   switch (res.status) {
     case 'approved':
-      return 'Test payment' + amount + ' approved (no money taken): ' + (READER_SCHEMES[c.scheme] || c.label || 'card')
+      return 'Training payment' + amount + ' approved (no money taken): ' + (READER_SCHEMES[c.scheme] || c.label || 'card')
         + (c.last4 ? ' •••• ' + c.last4 : '') + (c.expiry ? ', expires ' + c.expiry : '') + (c.wallet ? ', Apple Pay / Google Pay' : '');
     case 'read':
       if (job && job.kind === 'identify') return readerIdentifyText(res);
       return c.phone
-        ? 'A phone or watch (its ID ' + (c.uid || '') + ' changes every tap, so it is not a card number). Use Test payment for Apple Pay or Google Pay.'
+        ? 'A phone or watch (its ID ' + (c.uid || '') + ' changes every tap, so it is not a card number). Use Training payment for Apple Pay or Google Pay.'
         : 'Card or tag ' + (c.uid || '?');
     case 'declined': return 'Not approved' + (res.message ? ': ' + res.message : '');
     case 'cancelled': return 'Cancelled';
@@ -77,6 +77,8 @@ async function loadReaders() {
   if (!readerPage.open && readerPage.rows.length) readerPage.open = (readerPage.rows.find((r) => r.online) || readerPage.rows[0]).reader_id;
   renderReaders();
   readerWatch();
+  loadReaderAudit();
+  loadSunKeys();
 }
 
 function renderReaders() {
@@ -98,12 +100,29 @@ function renderReaders() {
   $('readers-actions').hidden = !r;
   $('readers-cancel').hidden = !(r && (r.waiting || []).length);
   $('readers-log-title').textContent = r ? 'Live log: ' + r.name + (r.online ? '' : ' (offline: the last lines it sent)') : '';
+  // Role and buzzer (phase 4): an always-on reader listens for taps on its own.
+  $('readers-setup').hidden = !r;
+  if (r) {
+    $('readers-role').value = r.role || 'till';
+    $('readers-buzzer').value = r.buzzer == null ? '' : String(r.buzzer);
+    const fw = String(r.fw || '0').split('.').map(Number);
+    const knowsRoles = fw[0] > 0 || fw[1] >= 8;
+    $('readers-setup-note').textContent = knowsRoles ? '' : 'Roles and the buzzer need firmware 0.8.0 or newer.';
+  }
+  const taps = (r && r.taps) || [];
+  const TAP_ROLE = { checkin: 'Check-in', clock: 'Staff clock', kiosk: 'Kiosk', till: 'Till' };
+  const TAP_OUT = { ok: 'OK', refused: 'Refused', unknown: 'Not known' };
+  const tapsHtml = taps.length
+    ? '<h4 style="margin:12px 0 6px">Recent taps</h4><table class="table small"><tbody>' + taps.map((t) => '<tr><td class="muted">'
+      + esc(new Date(t.at).toLocaleTimeString('en-GB')) + (t.queued ? ' (kept offline)' : '') + '</td><td>' + esc(TAP_ROLE[t.role] || t.role) + '</td><td>'
+      + esc(TAP_OUT[t.outcome] || t.outcome) + '</td><td>' + esc(t.message || '') + '</td></tr>').join('') + '</tbody></table>'
+    : '';
   const recent = (r && r.recent) || [];
   $('readers-recent').innerHTML = recent.length
     ? '<h4 style="margin:12px 0 6px">Recent results</h4><table class="table small"><tbody>' + recent.map((h) => '<tr><td class="muted">'
-      + esc(new Date(h.at).toLocaleTimeString('en-GB')) + '</td><td>' + esc(h.kind === 'pay' ? 'Test payment' : 'Read') + '</td><td>'
-      + esc(readerResultText(h)) + readerStripeHtml(r.reader_id, h) + '</td></tr>').join('') + '</tbody></table>'
-    : '';
+      + esc(new Date(h.at).toLocaleTimeString('en-GB')) + '</td><td>' + esc(h.kind === 'pay' ? 'Training payment' : h.kind === 'identify' ? 'Identify' : 'Read') + '</td><td>'
+      + esc(readerResultText(h)) + readerStripeHtml(r.reader_id, h) + '</td></tr>').join('') + '</tbody></table>' + tapsHtml
+    : tapsHtml;
   // A pairing code that has been used (a new reader appeared) or has run out is taken off the page.
   if (readerPage.code && (Date.now() > readerPage.code.until || readerPage.rows.length > readerPage.code.count)) {
     readerPage.code = null;
@@ -155,7 +174,7 @@ async function readerRun(kind) {
   if (!id || readerPage.job) return;
   let amount = 0;
   if (kind === 'pay') {
-    const v = Number(String(window.prompt('Test payment amount in £ (no money is taken)', '1.00') || '').replace(/[£\s]/g, ''));
+    const v = Number(String(window.prompt('Training payment amount in £ (no money is taken)', '1.00') || '').replace(/[£\s]/g, ''));
     if (!(v > 0 && v <= 10000)) return;
     amount = Math.round(v * 100);
   }
@@ -170,7 +189,7 @@ async function readerRun(kind) {
   readerPage.job = { reader: id, id: job };
   $('readers-cancel').hidden = false;
   out.textContent = kind === 'pay'
-    ? 'Test payment £' + (amount / 100).toFixed(2) + ': unlock Apple Pay or Google Pay (or take a card) and hold it on the reader…'
+    ? 'Training payment £' + (amount / 100).toFixed(2) + ': unlock Apple Pay or Google Pay (or take a card) and hold it on the reader…'
     : 'Tap a card, fob or tag on the reader…';
   try {
     const until = Date.now() + 75 * 1000;
@@ -278,6 +297,23 @@ function bindReaders() {
   $('readers-cancel').addEventListener('click', () => readerCancel());
   $('readers-rename').addEventListener('click', () => readerRename());
   $('readers-remove').addEventListener('click', () => readerRemove());
+  $('readers-role').addEventListener('change', () => readerSetup({ role: $('readers-role').value }));
+  $('readers-buzzer').addEventListener('change', () => readerSetup({ buzzer: $('readers-buzzer').value === '' ? null : Number($('readers-buzzer').value) }));
+}
+
+/** Role or buzzer for the open reader; on the live link it takes them at once. */
+async function readerSetup(change) {
+  const r = readerPage.rows.find((x) => x.reader_id === readerPage.open);
+  if (!r) return;
+  try {
+    const out = await api('/backoffice/readers/' + encodeURIComponent(r.reader_id), { method: 'PATCH', body: JSON.stringify(change) });
+    r.role = out.role;
+    r.buzzer = out.buzzer;
+    toast(r.live ? 'Saved: the reader has it now.' : 'Saved: the reader takes it when it is next online.');
+  } catch (e) {
+    toast(e.message, 'error');
+    renderReaders();
+  }
 }
 
 // ---- Member cards (owner, 2026-12-08: Vesopa Reader modes; src/reader_credentials.js) ----
@@ -298,13 +334,17 @@ function readerIdentifyText(res) {
 }
 
 /** Fills #cust-cards for one member. */
-async function memberCards(customerId) {
-  const box = $('cust-cards');
+function memberCards(customerId) { return holderCards('member', customerId, 'cust-cards'); }
+
+/** The cards of one holder (member or staff) into the box [boxId], with Link, Block, Lost, Remove. */
+async function holderCards(kind, holderId, boxId) {
+  const box = $(boxId);
   if (!box) return;
+  const refresh = () => holderCards(kind, holderId, boxId);
   let rows = [];
   let readers = [];
   try {
-    rows = (await api('/backoffice/credentials?holder_kind=member&holder_id=' + encodeURIComponent(customerId))).credentials || [];
+    rows = (await api('/backoffice/credentials?holder_kind=' + kind + '&holder_id=' + encodeURIComponent(holderId))).credentials || [];
     readers = ((await api('/backoffice/readers')).readers || []).filter((r) => r.online);
   } catch (e) {
     box.innerHTML = '<p class="muted small">' + esc(e.message) + '</p>';
@@ -320,29 +360,28 @@ async function memberCards(customerId) {
           + '<button type="button" class="btn ghost small" data-card-status="lost" data-ref="' + esc(r.ref) + '">Lost</button>'
         : '<button type="button" class="btn ghost small" data-card-status="active" data-ref="' + esc(r.ref) + '">Unblock</button>')
       + '<button type="button" class="btn ghost small" data-card-remove="' + esc(r.ref) + '">Remove</button></span></div>').join('')
-    : '<p class="muted small">No card or tag linked. Link one to tap in at the till.</p>')
+    : '<p class="muted small">' + (kind === 'staff' ? 'No card linked here (a card set on the tills still works). Link one to clock in, sign in and approve.' : 'No card or tag linked. Link one to tap in at the till.') + '</p>')
     + (readers.length
       ? '<div class="row"><select id="cust-card-reader">' + readers.map((r) => '<option value="' + esc(r.reader_id) + '">' + esc(r.name || r.reader_id) + '</option>').join('')
-        + '</select> <button type="button" class="btn" id="cust-card-link">Link a card</button></div><p class="muted small" id="cust-card-msg"></p>'
+        + '</select> <button type="button" class="btn" data-card-link>Link a card</button></div><p class="muted small" data-card-msg></p>'
       : '<p class="muted small">To link a card, plug in a Vesopa Reader (Devices › Vesopa Readers).</p>');
   box.querySelectorAll('[data-card-status]').forEach((b) => b.addEventListener('click', async () => {
     try {
       await api('/backoffice/credentials/' + encodeURIComponent(b.dataset.ref) + '/status', { method: 'POST', body: JSON.stringify({ status: b.dataset.cardStatus }) });
     } catch (e) { toast(e.message); }
-    memberCards(customerId);
+    refresh();
   }));
   box.querySelectorAll('[data-card-remove]').forEach((b) => b.addEventListener('click', async () => {
-    if (!window.confirm('Remove this card from the member? It will no longer work at the till.')) return;
+    if (!window.confirm('Remove this card? It will no longer work on the readers.')) return;
     try { await api('/backoffice/credentials/' + encodeURIComponent(b.dataset.cardRemove), { method: 'DELETE' }); } catch (e) { toast(e.message); }
-    memberCards(customerId);
+    refresh();
   }));
-  const link = $('cust-card-link');
-  if (link) link.addEventListener('click', () => memberCardLink(customerId, $('cust-card-reader').value));
+  const link = box.querySelector('[data-card-link]');
+  if (link) link.addEventListener('click', () => holderCardLink(kind, holderId, box.querySelector('select').value, box.querySelector('[data-card-msg]'), refresh));
 }
 
 /** Link a card: an identify job (purpose enrol) on the reader, then link what was tapped. */
-async function memberCardLink(customerId, readerId) {
-  const msg = $('cust-card-msg');
+async function holderCardLink(kind, holderId, readerId, msg, refresh) {
   const say = (t) => { if (msg) msg.textContent = t; };
   const job = 'bo-' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
   const base = '/backoffice/readers/' + encodeURIComponent(readerId) + '/jobs/';
@@ -361,15 +400,92 @@ async function memberCardLink(customerId, readerId) {
   if (!j || j.state !== 'done') return say('No card was tapped in time.');
   if (res.status !== 'read') return say(readerResultText(j));
   if (res.reason === 'phone') return say(readerIdentifyText(res));
-  if (res.holder && res.holder.kind === 'member' && res.holder.id === customerId) return say('That card is already this member\'s.');
-  const send = (move) => api(base + job + '/link', { method: 'POST', body: JSON.stringify({ holder_kind: 'member', holder_id: customerId, move }) });
+  if (res.holder && res.holder.kind === kind && String(res.holder.id) === String(holderId)) return say('That card is already theirs.');
+  const send = (move) => api(base + job + '/link', { method: 'POST', body: JSON.stringify({ holder_kind: kind, holder_id: String(holderId), move }) });
   try {
     await send(false);
   } catch (e) {
     if (!/already linked/i.test(e.message)) return say(e.message);
-    if (!window.confirm('This card belongs to someone else. Move it to this member?')) return say('Not moved.');
+    if (!window.confirm('This card belongs to someone else. Move it here?')) return say('Not moved.');
     try { await send(true); } catch (e2) { return say(e2.message); }
   }
   toast('Card linked');
-  memberCards(customerId);
+  refresh();
 }
+
+/** Staff › a member of staff › Cards: a small window with their cards. */
+function staffCards(id, name) {
+  const root = $('modal-root');
+  root.innerHTML = '<div class="modal-back" data-sc-close><div class="modal" role="dialog" aria-label="Cards">'
+    + '<h3>' + esc(name) + ': cards</h3><div class="cust-history" id="staff-cards"><p class="muted small">Loading…</p></div>'
+    + '<div class="cust-profile-foot"><button type="button" class="btn" data-sc-close>Close</button></div></div></div>';
+  root.querySelectorAll('[data-sc-close]').forEach((el) => el.addEventListener('click', (e) => { if (e.target === el) root.innerHTML = ''; }));
+  holderCards('staff', id, 'staff-cards');
+}
+
+/** Approvals by card or PIN (src/reader_staff.js), newest first. */
+// ---- Secure tags (NTAG 424 DNA SUN, phase 5; src/reader_sun.js) ----
+
+function renderSunKeys(st) {
+  const el = $('readers-sun-state');
+  if (!el) return;
+  el.textContent = st.set
+    ? 'Keys set ' + new Date(st.set_at).toLocaleString('en-GB') + ': secure tags are checked on every tap.' + (st.factory ? ' These are the factory keys (all zeros), which anyone knows: use your own for real cards.' : '')
+    : 'No keys set: secure tags are read by their plain id.';
+  $('readers-sun-clear').hidden = !st.set;
+}
+
+async function loadSunKeys() {
+  if (!$('readers-sun')) return;
+  try {
+    renderSunKeys(await api('/backoffice/reader-sun-keys'));
+  } catch (e) {
+    $('readers-sun-state').textContent = e.message;
+  }
+  const save = $('readers-sun-save');
+  if (save.dataset.bound) return;
+  save.dataset.bound = '1';
+  save.addEventListener('click', async () => {
+    try {
+      const st = await api('/backoffice/reader-sun-keys', { method: 'PUT', body: JSON.stringify({ meta_key: $('readers-sun-meta').value.trim(), file_key: $('readers-sun-file').value.trim() }) });
+      $('readers-sun-meta').value = '';
+      $('readers-sun-file').value = '';
+      renderSunKeys(st);
+      toast('Secure-tag keys saved.');
+    } catch (e) {
+      toast(e.message, 'error');
+    }
+  });
+  $('readers-sun-clear').addEventListener('click', async () => {
+    if (!window.confirm('Remove the secure-tag keys? Cards linked by a secure tap will be refused until they are set again.')) return;
+    try {
+      renderSunKeys(await api('/backoffice/reader-sun-keys', { method: 'DELETE' }));
+    } catch (e) {
+      toast(e.message, 'error');
+    }
+  });
+}
+
+async function loadReaderAudit() {
+  const box = $('readers-audit');
+  if (!box) return;
+  try {
+    const rows = (await api('/backoffice/reader-audit')).audit || [];
+    const WHAT = { refund: 'Refund', void: 'Void', no_sale: 'No sale', price: 'Price change', discount: 'Discount', other: 'Manager key' };
+    box.innerHTML = rows.length
+      ? '<table class="table small"><thead><tr><th>When</th><th>What</th><th>Asked by</th><th>Approved by</th><th>How</th><th>Detail</th></tr></thead><tbody>'
+        + rows.map((a) => '<tr><td>' + esc(new Date(a.at).toLocaleString('en-GB', { dateStyle: 'short', timeStyle: 'short' })) + '</td><td>' + esc(WHAT[a.action] || a.action)
+          + '</td><td>' + esc(a.asked_by || '—') + '</td><td>' + esc(a.approved_by || '—') + '</td><td>' + esc(a.via === 'card' ? 'Card' : 'PIN')
+          + '</td><td>' + esc(a.detail || '') + '</td></tr>').join('') + '</tbody></table>'
+      : '<p class="muted small">No approvals yet.</p>';
+  } catch (e) {
+    box.innerHTML = '<p class="muted small">' + esc(e.message) + '</p>';
+  }
+}
+
+document.addEventListener('click', (e) => {
+  const b = e.target.closest && e.target.closest('[data-staff-cards]');
+  if (!b) return;
+  const [id, ...name] = b.dataset.staffCards.split('|');
+  staffCards(id, name.join('|'));
+});

@@ -23,6 +23,11 @@ ESP32 (ESP-32S, 30-pin, ESP32-D0WD-V3) and a PN532 V3 module over I2C.
 | SDA | D22 (GPIO22) |
 | SCL | D21 (GPIO21) |
 
+Buzzer (optional, firmware 0.8.0; off until the back office names a pin):
+an **active** 3.3 V buzzer, + to the chosen GPIO (GPIO4 suggested), − to GND.
+Pins it may use: 4, 5, 12–19, 23, 25–27, 32, 33 (not 21/22, the PN532; not 2,
+the LED; not 0, BOOT).
+
 SDA and SCL are the reverse of the usual ESP32 pins; `PIN_SDA` / `PIN_SCL`
 in the sketch match the wiring. PN532 DIP switch for I2C: 1 ON, 2 OFF
 (unplug and replug after changing it). The PN532 answers at 0x24.
@@ -159,9 +164,102 @@ tap so a block works on every reader at once. Taps are logged in
 - A reader before 0.7.0 answers an identify job as a plain read; the
   server takes its tag id as a `uid` credential.
 
-Coming: loyalty (phase 2), staff cards and manager approval (3), always-on
-roles with buzzer and offline queue (4), NTAG 424 DNA `sun` (5), the charge
-screen tidy-up (6).
+**Loyalty (phase 2):**
+- Earn: Go now credits a member's points once the bill is paid (`POST
+  /api/loyalty/points` kind `earn` with the order id; before, Go filed
+  `points_earned` on the sale and never credited it). One earn per sale:
+  the server answers 409 `already_earned` to a second.
+- No member on the sale: the Paid screen shows "Tap a loyalty card to earn
+  points" for 30 s (an identify job, purpose `loyalty`).
+- Redeem: a member with a card linked taps it before their points are
+  spent (Loyalty points dialog). No reader, or no card: as before.
+- Balance: Member sheet › Tap member card shows it.
+- Stamps: Loyalty › Earning › Earn by "Stamps: one per paid visit"
+  (`earn_mode`, `stamps_per_visit`). A stamp is a point, so the minimum to
+  redeem is the stamps for a reward and the point value makes up the reward.
+
+**Staff (phase 3):** a staff card is a card linked under Staff › a person
+› Cards (back office), or the staff card the tills already keep
+(`bo_clarks.swipe_card`, matched by the server for purpose `staff`/`any`).
+An identify job stays `resolving` until the server knows whose it is.
+- Sign in: Go's lock screen › Staff card on the reader.
+- Clock in or out: Go's lock screen › Clock in or out (`POST
+  …/jobs/:job/clock`; the open shift decides, as `/till/clock`; one use per
+  tap). Timesheets as before (corrections stamped `adjusted_by`).
+- Manager approval: void and refund in Go take a manager's PIN, or with it
+  left empty "Manager approval: tap card" (`POST …/jobs/:job/approve`): the
+  server checks the approver's permission group (the key, or Is manager; no
+  group = every key) and logs it in `bo_reader_audit`, as PIN approvals are
+  (`POST /api/go/audit`). Back office: Devices › Card readers › Approvals.
+
+**Always-on roles (phase 4, firmware 0.8.0, `src/reader_roles.js`):** a
+back-office setting per reader (Devices › Card readers › a reader › Role,
+Buzzer). **Till** is the default and changes nothing: the reader waits for
+jobs from Go. The others listen all the time, between Go's jobs:
+- **Check-in**: a member's linked card checks them in at the door
+  (`bo_reader_checkins`; `GET /api/backoffice/reader-checkins`).
+- **Staff clock**: a staff card (linked, or the tills' swipe card) clocks
+  in or out, as Go's lock screen does (`epos_time_clock`, terminal
+  `reader:<id>`).
+- **Kiosk**: says whether a card is known (member or staff).
+- Link frames: the server sends `{"t":"config","role","buzzer"}` after a
+  hello carrying `"roles":1` (0.8.0; older readers get nothing new) and at
+  once when the back office changes it. Each tap goes up as `{"t":"tap",
+  "id","credential","ts"}` (the same card again within 3 s is one tap); the
+  answer is `{"t":"tap_result","id","outcome":"ok|refused|unknown",
+  "message"}`. A tap id seen before is answered without acting again.
+- Beeps (and the blue LED with them): one short, ok; three, refused; one
+  long, unknown.
+- Offline: check-in and clock taps the server could not answer within 4 s
+  are kept, up to 200, in NVS (kept over a restart), and sent oldest first
+  with `"queued":true` and the time they were made, so a shift starts when
+  the card was tapped. The reader gives one short beep for a kept tap (it
+  cannot yet know the answer). A kept tap older than 7 days is refused; a
+  kept clock-out from before the open shift began is left out. A kiosk tap
+  with no answer gets the long beep. Changing the role lets go of kept
+  taps.
+
+**Secure tags, NTAG 424 DNA `sun` (phase 5, firmware 0.9.0,
+`src/reader_sun.js`):** behind a setting, back office Devices › Card
+readers › Secure tags (the tags' SDM meta-read and file-read keys, 32 hex
+each; kept encrypted under the server secret, never shown again).
+- The reader reads the tag's NDEF URL (SELECT D2760000850101, file E104) and
+  sends `{"type":"sun","value":<the URL>,"uid":<plain id>}`; an always-on
+  reader keeps just the two parts, `"<PICC data>:<CMAC>"` (48 bytes a kept
+  tap).
+- The server decrypts the PICC data (AES-128, meta key: tag 0xC7, the id, a
+  3-byte counter), derives the session key (CMAC over `3CC3 0001 0080` + id
+  + counter, file key) and checks the 8-byte SDMMAC over nothing
+  (SDMMACInputOffset = SDMMACOffset, as NXP's example tags) or over the URL
+  from the PICC data to the CMAC. Checked against NXP's published example
+  (UID 04DE5F1EACC040, counter 61) and RFC 4493.
+- The counter must go up: the same or a lower one is refused
+  (`replayed`), so a copied URL works at most once, never after the real
+  tag. Counters per tag in `bo_reader_sun_counters` (by hash, not the id).
+- A card linked from a checked tap (type `sun`) is refused when only its
+  plain id is shown (`needs_sun`): a clone of the id is not enough.
+- Without keys, nothing changes: the tag counts by its plain id, as in
+  phases 1–4.
+- Tags must be set up (personalised) with SDM by the venue's tag supplier
+  or NXP's TagXplorer; the reader does not write keys to tags.
+
+**Charge screen (phase 6):**
+- Card machine only where it can work. Go sends a payment to a Stripe
+  reader from the server (`process_payment_intent`, Stripe's
+  "server-driven" integration), which only the WisePOS E, S700/S710 and
+  the sandbox's simulated reader take. Others (an M2, a phone's Tap to Pay)
+  answered "This device type does not support the server-driven
+  integration mode" (the owner's £0.60 test, 2026-12-08).
+  - The server marks each reader `server_driven` and refuses the rest
+    (409 `not_server_driven`) before any payment exists.
+  - Go never picks one, greys it out under Card reader, and hides the
+    Card machine key when the venue has none.
+- The reader's own payments are **Training payments** (no money): the
+  ESP32 + PN532 is not a certified terminal. The charge goes through Tap to
+  Pay, a supported Stripe machine, QR Pay or cash.
+
+Coming: always-on roles with buzzer and offline queue (4), NTAG 424 DNA
+`sun` (5).
 
 ## How it talks
 

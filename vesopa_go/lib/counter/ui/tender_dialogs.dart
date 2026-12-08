@@ -14,6 +14,7 @@ import '../../data/api.dart';
 import '../../data/models.dart';
 import '../../data/session.dart';
 import '../../nfc/card_read_sheet.dart';
+import '../../reader/vesopa_reader.dart';
 import '../../ui/pages/customers_page.dart' show GoCustomer;
 import '../../ui/theme.dart';
 
@@ -386,6 +387,50 @@ class _PointsState extends ConsumerState<_Points> {
   bool _busy = false;
   String? _error;
 
+  // Vesopa Reader (owner, 2026-12-08: "Redeem: Use points > tap the card"): a member with a
+  // card linked taps it before their points are spent. No reader, or no card linked: as before.
+  bool _needTap = false;
+  bool _tapped = false;
+  bool _tapping = false;
+
+  @override
+  void initState() {
+    super.initState();
+    if (VesopaReaders.current != null && !ref.read(tapProvider).demo) unawaited(_checkCards());
+  }
+
+  Future<void> _checkCards() async {
+    try {
+      final cards = await ref.read(apiProvider).holderCards(widget.member.id);
+      if (mounted && cards.any((c) => c['status'] == 'active')) setState(() => _needTap = true);
+    } on TapApiError {
+      // Can't tell: spend as before.
+    }
+  }
+
+  Future<void> _tap() async {
+    final reader = VesopaReaders.current;
+    if (reader == null || _tapping) return;
+    setState(() {
+      _tapping = true;
+      _error = null;
+    });
+    final res = await VesopaReaders.identify(ref.read(apiProvider), reader, purpose: 'loyalty', prompt: 'Tap card to use points');
+    if (!mounted) return;
+    setState(() {
+      _tapping = false;
+      if (res.status != 'read') {
+        _error = res.message ?? 'No card was tapped.';
+      } else if (res.outcome == 'ok' && res.holderKind == 'member' && res.holderId == widget.member.id) {
+        _tapped = true;
+      } else if (res.outcome == 'refused') {
+        _error = 'That card is ${res.reason ?? 'blocked'}.';
+      } else {
+        _error = "That is not ${widget.member.name}'s card.";
+      }
+    });
+  }
+
   int get _take => widget.member.balanceWorthMinor < widget.dueMinor ? widget.member.balanceWorthMinor : widget.dueMinor;
 
   Future<void> _spend() async {
@@ -427,13 +472,23 @@ class _PointsState extends ConsumerState<_Points> {
               Text('worth ${money(m.balanceWorthMinor)}', style: t.titleMedium?.copyWith(fontWeight: FontWeight.w800, fontFeatures: Tp.tabular)),
             ]),
           ),
+          if (_needTap) ...[
+            const SizedBox(height: 12),
+            _tapped
+                ? const ListTile(leading: Icon(Icons.verified_rounded), title: Text('Card checked'))
+                : OutlinedButton.icon(
+                    onPressed: _tapping ? null : _tap,
+                    icon: const Icon(Icons.nfc_rounded),
+                    label: Text(_tapping ? 'Tap the card on the reader…' : 'Tap their card to use points'),
+                  ),
+          ],
           if (_busy) const Padding(padding: EdgeInsets.only(top: 12), child: LinearProgressIndicator()),
           if (_error != null) Padding(padding: const EdgeInsets.only(top: 10), child: Text(_error!, style: t.bodyMedium?.copyWith(color: Tp.danger))),
         ]),
       ),
       actions: [
         TextButton(onPressed: () => Navigator.pop(context), child: const Text('Cancel')),
-        FilledButton(onPressed: _busy || _take <= 0 ? null : _spend, child: Text(_take <= 0 ? 'No points to spend' : 'Take ${money(_take)}')),
+        FilledButton(onPressed: _busy || _take <= 0 || (_needTap && !_tapped) ? null : _spend, child: Text(_take <= 0 ? 'No points to spend' : 'Take ${money(_take)}')),
       ],
     );
   }
