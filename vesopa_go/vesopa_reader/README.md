@@ -187,9 +187,23 @@ An identify job stays `resolving` until the server knows whose it is.
   group = every key) and logs it in `bo_reader_audit`, as PIN approvals are
   (`POST /api/go/audit`). Back office: Devices › Card readers › Approvals.
 
-Coming: always-on
-roles with buzzer and offline queue (4), NTAG 424 DNA `sun` (5), the charge
-screen tidy-up (6).
+**Charge screen (phase 6):**
+- Card machine only where it can work. Go sends a payment to a Stripe
+  reader from the server (`process_payment_intent`, Stripe's
+  "server-driven" integration), which only the WisePOS E, S700/S710 and
+  the sandbox's simulated reader take. Others (an M2, a phone's Tap to Pay)
+  answered "This device type does not support the server-driven
+  integration mode" (the owner's £0.60 test, 2026-12-08).
+  - The server marks each reader `server_driven` and refuses the rest
+    (409 `not_server_driven`) before any payment exists.
+  - Go never picks one, greys it out under Card reader, and hides the
+    Card machine key when the venue has none.
+- The reader's own payments are **Training payments** (no money): the
+  ESP32 + PN532 is not a certified terminal. The charge goes through Tap to
+  Pay, a supported Stripe machine, QR Pay or cash.
+
+Coming: always-on roles with buzzer and offline queue (4), NTAG 424 DNA
+`sun` (5).
 
 ## How it talks
 

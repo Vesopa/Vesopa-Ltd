@@ -14,6 +14,7 @@ import 'package:permission_handler/permission_handler.dart';
 
 import '../data/api.dart';
 import 'payment_service.dart';
+import 'stripe_machines.dart';
 import '../ui/pages/stripe_reader_page.dart' show deviceStripeReader;
 
 /// The verdict the server gives on a Stripe payment.
@@ -541,7 +542,16 @@ extension on StripeTapToPay {
     } on TapApiError catch (e) {
       return PaymentOutcome(PayResult.unavailable, message: e.message);
     }
-    final readers = [for (final r in (listed['readers'] as List? ?? const [])) Map<String, dynamic>.from(r as Map)];
+    final all = [for (final r in (listed['readers'] as List? ?? const [])) Map<String, dynamic>.from(r as Map)];
+    // Only a reader Stripe lets a server drive (stripe_machines.dart).
+    final readers = all.where(StripeMachines.serverDriven).toList();
+    StripeMachines.usable.value = readers.isNotEmpty;
+    if (readers.isEmpty && all.isNotEmpty) {
+      return const PaymentOutcome(
+        PayResult.unavailable,
+        message: "This venue's Stripe reader can't take a payment sent from Vesopa Go (only a WisePOS E, S700 or S710 can). Use Tap to Pay, QR Pay or cash.",
+      );
+    }
     final chosen = await deviceStripeReader();
     final reader =
         readers.where((r) => r['id'] == chosen).firstOrNull ??
