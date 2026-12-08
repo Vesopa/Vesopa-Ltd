@@ -159,7 +159,21 @@ tap so a block works on every reader at once. Taps are logged in
 - A reader before 0.7.0 answers an identify job as a plain read; the
   server takes its tag id as a `uid` credential.
 
-Coming: loyalty (phase 2), staff cards and manager approval (3), always-on
+**Loyalty (phase 2):**
+- Earn: Go now credits a member's points once the bill is paid (`POST
+  /api/loyalty/points` kind `earn` with the order id; before, Go filed
+  `points_earned` on the sale and never credited it). One earn per sale:
+  the server answers 409 `already_earned` to a second.
+- No member on the sale: the Paid screen shows "Tap a loyalty card to earn
+  points" for 30 s (an identify job, purpose `loyalty`).
+- Redeem: a member with a card linked taps it before their points are
+  spent (Loyalty points dialog). No reader, or no card: as before.
+- Balance: Member sheet › Tap member card shows it.
+- Stamps: Loyalty › Earning › Earn by "Stamps: one per paid visit"
+  (`earn_mode`, `stamps_per_visit`). A stamp is a point, so the minimum to
+  redeem is the stamps for a reward and the point value makes up the reward.
+
+Coming: staff cards and manager approval (3), always-on
 roles with buzzer and offline queue (4), NTAG 424 DNA `sun` (5), the charge
 screen tidy-up (6).
 

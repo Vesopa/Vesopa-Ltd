@@ -19,6 +19,7 @@ import 'package:vesopa_go/ui/adaptive.dart';
 import 'package:vesopa_go/display/data/display_feed.dart' show displayCardProvider;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../payments/go_terminal.dart';
+import '../../reader/tap_to_earn.dart';
 import 'package:pay/pay.dart' show Pay;
 import 'package:vesopa_go/data/api.dart';
 import 'package:vesopa_go/data/models.dart';
@@ -1020,6 +1021,9 @@ class _Approved extends ConsumerWidget {
                     style: t.displayMedium?.copyWith(fontWeight: FontWeight.w900, color: context.goLimeInk, fontFeatures: Tp.tabular)),
               ] else
                 Text('${money(sale.totalMinor)} · receipt ${sale.number}', textAlign: TextAlign.center, style: t.titleMedium),
+              // A sale with no member on it: tap a loyalty card on the Vesopa Reader to earn.
+              const SizedBox(height: 12),
+              TapToEarn(orderId: sale.id, spendMinor: sale.totalMinor),
               // Only for a card this device or its machine read: a QR payment
               // goes through its own provider.
               if (sale.payments.any((p) => p.kind == 'tap' || p.kind == 'machine')) ...[

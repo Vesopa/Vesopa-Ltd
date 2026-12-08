@@ -2885,6 +2885,11 @@
                 <h3>Earning</h3>
                 <label class="check"><input type="checkbox" data-loy="enabled"> Loyalty programme enabled</label>
                 <div class="grid2">
+                  <label>Earn by<select data-loy="earn_mode"><option value="points">Points per £1 spent</option><option value="stamps">Stamps: one per paid visit (a stamp card)</option></select></label>
+                  <label>Stamps per paid visit<input type="number" min="1" max="10" data-loy="stamps_per_visit"></label>
+                </div>
+                <p class="muted small">With stamps, a stamp is a point: set "Minimum points to redeem" to the stamps for a reward (say 10) and "Value of 1 point" so they add up to the reward (10 stamps × 50p = a £5 reward).</p>
+                <div class="grid2">
                   <label>Points per £1 spent<input type="number" min="0" data-loy="points_per_pound"></label>
                   <label>Value of 1 point (pence)<input type="number" min="0" data-loy="point_value_minor"></label>
                   <label>Minimum spend to earn (pence)<input type="number" min="0" data-loy="min_spend_minor"></label>

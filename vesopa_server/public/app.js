@@ -9539,6 +9539,7 @@ function fillLoyaltyForm() {
     // box — so the setting would look unset every time the page was opened
     // and be silently cleared the next time it was saved.
     else if (el.dataset.loy === 'membership_renewal_date') el.value = v ?? '';
+    else if (el.dataset.loy === 'earn_mode') el.value = v === 'stamps' ? 'stamps' : 'points';
     else el.value = v ?? 0;
   });
   membershipNote();
@@ -9625,7 +9626,9 @@ function loyaltyExample() {
 document.addEventListener('input', (e) => {
   if (!loyaltyState || !e.target.dataset?.loy) return;
   const key = e.target.dataset.loy;
-  if (key === 'membership_plu') {
+  if (key === 'earn_mode') {
+    loyaltyState[key] = e.target.value === 'stamps' ? 'stamps' : 'points';
+  } else if (key === 'membership_plu') {
     const raw = e.target.value.trim();
     loyaltyState[key] = raw === '' ? null : Number(raw) || null;
   } else if (key === 'membership_renewal_date') {
