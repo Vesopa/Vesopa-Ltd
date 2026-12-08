@@ -191,7 +191,7 @@ Future<int?> askAmount(BuildContext context) async {
       }
 
       return AlertDialog(
-        title: const Text('Test payment'),
+        title: const Text('Training payment'),
         content: TextField(
           controller: ctl,
           autofocus: true,
@@ -299,7 +299,7 @@ class _RunSheetState extends State<_RunSheet> {
       child: Padding(
         padding: const EdgeInsets.fromLTRB(24, 0, 24, 24),
         child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-          if (pay) Text('Test payment ${money(widget.amountMinor)}', style: t.titleLarge, textAlign: TextAlign.center),
+          if (pay) Text('Training payment ${money(widget.amountMinor)}', style: t.titleLarge, textAlign: TextAlign.center),
           if (!pay) Text('Read a card', style: t.titleLarge, textAlign: TextAlign.center),
           const SizedBox(height: 20),
           Icon(

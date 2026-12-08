@@ -23,12 +23,12 @@ function readerResultText(job) {
   const amount = job && job.kind === 'pay' && job.amount_minor ? ' £' + (job.amount_minor / 100).toFixed(2) : '';
   switch (res.status) {
     case 'approved':
-      return 'Test payment' + amount + ' approved (no money taken): ' + (READER_SCHEMES[c.scheme] || c.label || 'card')
+      return 'Training payment' + amount + ' approved (no money taken): ' + (READER_SCHEMES[c.scheme] || c.label || 'card')
         + (c.last4 ? ' •••• ' + c.last4 : '') + (c.expiry ? ', expires ' + c.expiry : '') + (c.wallet ? ', Apple Pay / Google Pay' : '');
     case 'read':
       if (job && job.kind === 'identify') return readerIdentifyText(res);
       return c.phone
-        ? 'A phone or watch (its ID ' + (c.uid || '') + ' changes every tap, so it is not a card number). Use Test payment for Apple Pay or Google Pay.'
+        ? 'A phone or watch (its ID ' + (c.uid || '') + ' changes every tap, so it is not a card number). Use Training payment for Apple Pay or Google Pay.'
         : 'Card or tag ' + (c.uid || '?');
     case 'declined': return 'Not approved' + (res.message ? ': ' + res.message : '');
     case 'cancelled': return 'Cancelled';
@@ -102,7 +102,7 @@ function renderReaders() {
   const recent = (r && r.recent) || [];
   $('readers-recent').innerHTML = recent.length
     ? '<h4 style="margin:12px 0 6px">Recent results</h4><table class="table small"><tbody>' + recent.map((h) => '<tr><td class="muted">'
-      + esc(new Date(h.at).toLocaleTimeString('en-GB')) + '</td><td>' + esc(h.kind === 'pay' ? 'Test payment' : 'Read') + '</td><td>'
+      + esc(new Date(h.at).toLocaleTimeString('en-GB')) + '</td><td>' + esc(h.kind === 'pay' ? 'Training payment' : h.kind === 'identify' ? 'Identify' : 'Read') + '</td><td>'
       + esc(readerResultText(h)) + readerStripeHtml(r.reader_id, h) + '</td></tr>').join('') + '</tbody></table>'
     : '';
   // A pairing code that has been used (a new reader appeared) or has run out is taken off the page.
@@ -156,7 +156,7 @@ async function readerRun(kind) {
   if (!id || readerPage.job) return;
   let amount = 0;
   if (kind === 'pay') {
-    const v = Number(String(window.prompt('Test payment amount in £ (no money is taken)', '1.00') || '').replace(/[£\s]/g, ''));
+    const v = Number(String(window.prompt('Training payment amount in £ (no money is taken)', '1.00') || '').replace(/[£\s]/g, ''));
     if (!(v > 0 && v <= 10000)) return;
     amount = Math.round(v * 100);
   }
@@ -171,7 +171,7 @@ async function readerRun(kind) {
   readerPage.job = { reader: id, id: job };
   $('readers-cancel').hidden = false;
   out.textContent = kind === 'pay'
-    ? 'Test payment £' + (amount / 100).toFixed(2) + ': unlock Apple Pay or Google Pay (or take a card) and hold it on the reader…'
+    ? 'Training payment £' + (amount / 100).toFixed(2) + ': unlock Apple Pay or Google Pay (or take a card) and hold it on the reader…'
     : 'Tap a card, fob or tag on the reader…';
   try {
     const until = Date.now() + 75 * 1000;
