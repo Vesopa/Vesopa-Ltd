@@ -217,7 +217,7 @@ async function officeOfUser(pool, user) {
   return user && user.email;
 }
 
-function vesopaReaderRoutes({ secret, pool = null, now = () => Date.now(), limit = {}, officeOf = (user) => officeOfUser(pool, user), store = readerStore(pool) }) {
+function vesopaReaderRoutes({ secret, pool = null, now = () => Date.now(), limit = {}, officeOf = (user) => officeOfUser(pool, user), store = readerStore(pool), stripeTest = require('./reader_stripe_test') }) {
   const router = express.Router();
   router.use(['/api/go/readers', '/api/reader', '/api/backoffice/readers'], readerRateLimit(limit));
   const terminal = requireTerminal(secret);
@@ -243,7 +243,7 @@ function vesopaReaderRoutes({ secret, pool = null, now = () => Date.now(), limit
   };
   const readerFor = (office, id) => {
     const all = readersOf(office);
-    if (!all.has(id)) all.set(id, { name: (store.get(office, id) || {}).name || 'Vesopa Reader', jobs: new Map(), waiters: [], seen: 0, logs: [], logSeq: 0, history: [] });
+    if (!all.has(id)) all.set(id, { id, office, name: (store.get(office, id) || {}).name || 'Vesopa Reader', jobs: new Map(), waiters: [], seen: 0, logs: [], logSeq: 0, history: [] });
     return all.get(id);
   };
   const prune = (reader) => {
@@ -315,6 +315,47 @@ function vesopaReaderRoutes({ secret, pool = null, now = () => Date.now(), limit
     if (reader.history.length > 20) reader.history.length = 20;
   }
 
+  /**
+   * An approved test payment, run again in Stripe's sandbox (owner, 2026-12-08,
+   * reader_stripe_test.js): job.result.stripe goes pending -> succeeded (or
+   * whatever Stripe says) or error, with the PaymentIntent's id. Never real
+   * money; nothing happens on a server without a Stripe test key.
+   */
+  function startStripeTest(reader, job) {
+    if (job.kind !== 'pay' || !job.result || job.result.status !== 'approved' || job.result.stripe || !stripeTest.enabled()) return;
+    const result = job.result;
+    result.stripe = { state: 'pending', test: true };
+    Promise.resolve()
+      .then(() => stripeTest.createTestPayment({
+        office: reader.office, readerId: reader.id, jobId: job.id, amountMinor: job.amount_minor, currency: job.currency, card: result.card || {},
+      }))
+      .then((pi) => {
+        result.stripe = {
+          state: pi.status || 'unknown', test: true, id: pi.id, amount: pi.amount, currency: pi.currency,
+          dashboard: `https://dashboard.stripe.com/test/payments/${pi.id}`,
+        };
+      })
+      .catch((e) => {
+        result.stripe = { state: 'error', test: true, message: clamp(e && e.message, 140) || 'Stripe did not answer' };
+      });
+  }
+
+  /** Refunds a job's sandbox payment: answers like a route. */
+  async function refundStripeTest(reader, job, res) {
+    const st = job && job.result && job.result.stripe;
+    if (!st || !st.id) return res.status(404).json({ error: 'This job has no Stripe test payment.' });
+    if (st.state === 'refunded') return res.json({ job: publicJob(job) });
+    if (st.state !== 'succeeded') return res.status(409).json({ error: 'Only a succeeded test payment can be refunded.' });
+    try {
+      const r = await stripeTest.refundTestPayment(st.id);
+      st.state = r.status === 'succeeded' || r.status === 'pending' ? 'refunded' : st.state;
+      st.refund = r.id;
+      return res.json({ job: publicJob(job) });
+    } catch (e) {
+      return res.status(502).json({ error: clamp(e && e.message, 140) || 'Stripe did not answer' });
+    }
+  }
+
   /** A job's result from a reader: null when kept, else [http status, error]. */
   function takeResult(reader, jid, b) {
     const job = reader.jobs.get(clamp(jid, 40));
@@ -326,6 +367,7 @@ function vesopaReaderRoutes({ secret, pool = null, now = () => Date.now(), limit
     job.result = { status, card: cardOf(b.card), message: clamp(b.message, 140) || null, test: true };
     remember(reader, job);
     reader.seen = now();
+    startStripeTest(reader, job);
     return null;
   }
 
@@ -435,6 +477,51 @@ function vesopaReaderRoutes({ secret, pool = null, now = () => Date.now(), limit
     if (!job) return res.status(404).json({ error: 'No such job.' });
     cancelJob(reader, job);
     res.json({ job: publicJob(job) });
+  });
+
+  /**
+   * A test payment Go took on its reader over the Wi-Fi (the server never saw
+   * the job): kept like one that came through here, and run in Stripe's
+   * sandbox the same way.
+   */
+  router.post('/api/go/readers/:id/stripe-test', terminal, json, async (req, res, next) => {
+    try {
+      const id = clamp(req.params.id, 40);
+      const b = req.body || {};
+      const jid = clamp(b.job_id, 40);
+      const amount = Number(b.amount_minor);
+      if (!ID.test(id) || !ID.test(jid) || !(Number.isInteger(amount) && amount > 0 && amount <= 1000000)) {
+        return res.status(400).json({ error: 'Which payment?' });
+      }
+      if (PANISH.test(JSON.stringify(b))) return res.status(400).json({ error: 'A whole card number never leaves the reader.' });
+      await store.ready;
+      if (!store.get(req.office, id)) return res.status(404).json({ error: 'No such reader at this venue.' });
+      if (!stripeTest.enabled()) return res.status(503).json({ error: 'Stripe test mode is not set up on this server.' });
+      const reader = readerFor(req.office, id);
+      prune(reader);
+      let job = reader.jobs.get(jid);
+      if (!job) {
+        job = {
+          id: jid, kind: 'pay', amount_minor: amount,
+          currency: /^[A-Z]{3}$/.test(clamp(b.currency, 3)) ? clamp(b.currency, 3) : 'GBP',
+          state: 'done', at: now(), via: 'wifi',
+          result: { status: 'approved', card: cardOf(b.card), message: null, test: true },
+        };
+        reader.jobs.set(jid, job);
+        remember(reader, job);
+      }
+      startStripeTest(reader, job);
+      res.json({ job: publicJob(job) });
+    } catch (e) {
+      next(e);
+    }
+  });
+
+  router.post('/api/go/readers/:id/jobs/:job/refund', terminal, (req, res) => {
+    const reader = readersOf(req.office).get(clamp(req.params.id, 40));
+    const job = reader && reader.jobs.get(clamp(req.params.job, 40));
+    if (!job) return res.status(404).json({ error: 'No such job.' });
+    return refundStripeTest(reader, job, res);
   });
 
   // ---- The reader ---------------------------------------------------------
@@ -611,6 +698,15 @@ function vesopaReaderRoutes({ secret, pool = null, now = () => Date.now(), limit
     res.set('Cache-Control', 'no-store');
     if (!job) return res.status(404).json({ error: 'No such job.' });
     res.json({ job: publicJob(job) });
+  });
+
+  router.post('/api/backoffice/readers/:id/jobs/:job/refund', signedIn, backOffice, (req, res) => {
+    const reader = readersOf(req.office).get(clamp(req.params.id, 40));
+    let job = reader && reader.jobs.get(clamp(req.params.job, 40));
+    // A job from the recent list that has aged out of the live jobs.
+    if (!job && reader) job = reader.history.find((h) => h.id === clamp(req.params.job, 40)) || null;
+    if (!job) return res.status(404).json({ error: 'No such job.' });
+    return refundStripeTest(reader, job, res);
   });
 
   // ---- The live link (WebSocket) ------------------------------------------

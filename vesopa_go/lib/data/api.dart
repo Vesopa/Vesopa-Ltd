@@ -687,6 +687,17 @@ class TapApi {
   Future<Map<String, dynamic>> cancelReaderJob(String readerId, String id) =>
       _send('POST', '/api/go/readers/${Uri.encodeComponent(readerId)}/jobs/${Uri.encodeComponent(id)}/cancel');
 
+  /// An approved test payment taken on the Wi-Fi, run again in Stripe's
+  /// sandbox by the server (vesopa_server/src/reader_stripe_test.js). Only
+  /// the scheme and last four go; never a card number.
+  Future<Map<String, dynamic>> readerStripeTest(String readerId, {required String jobId, required int amountMinor, Map<String, Object?> card = const {}}) =>
+      _send('POST', '/api/go/readers/${Uri.encodeComponent(readerId)}/stripe-test',
+          {'job_id': jobId, 'amount_minor': amountMinor, 'currency': 'GBP', 'card': card});
+
+  /// Refunds a job's Stripe sandbox payment.
+  Future<Map<String, dynamic>> refundReaderJob(String readerId, String id) =>
+      _send('POST', '/api/go/readers/${Uri.encodeComponent(readerId)}/jobs/${Uri.encodeComponent(id)}/refund');
+
   /// The venue's free Dojo card machines, and its default.
   Future<Map<String, dynamic>> terminals() => _send('GET', '/api/tap/terminals');
 
