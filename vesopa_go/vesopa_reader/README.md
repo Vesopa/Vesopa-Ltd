@@ -219,6 +219,30 @@ jobs from Go. The others listen all the time, between Go's jobs:
   with no answer gets the long beep. Changing the role lets go of kept
   taps.
 
+**Secure tags, NTAG 424 DNA `sun` (phase 5, firmware 0.9.0,
+`src/reader_sun.js`):** behind a setting, back office Devices › Card
+readers › Secure tags (the tags' SDM meta-read and file-read keys, 32 hex
+each; kept encrypted under the server secret, never shown again).
+- The reader reads the tag's NDEF URL (SELECT D2760000850101, file E104) and
+  sends `{"type":"sun","value":<the URL>,"uid":<plain id>}`; an always-on
+  reader keeps just the two parts, `"<PICC data>:<CMAC>"` (48 bytes a kept
+  tap).
+- The server decrypts the PICC data (AES-128, meta key: tag 0xC7, the id, a
+  3-byte counter), derives the session key (CMAC over `3CC3 0001 0080` + id
+  + counter, file key) and checks the 8-byte SDMMAC over nothing
+  (SDMMACInputOffset = SDMMACOffset, as NXP's example tags) or over the URL
+  from the PICC data to the CMAC. Checked against NXP's published example
+  (UID 04DE5F1EACC040, counter 61) and RFC 4493.
+- The counter must go up: the same or a lower one is refused
+  (`replayed`), so a copied URL works at most once, never after the real
+  tag. Counters per tag in `bo_reader_sun_counters` (by hash, not the id).
+- A card linked from a checked tap (type `sun`) is refused when only its
+  plain id is shown (`needs_sun`): a clone of the id is not enough.
+- Without keys, nothing changes: the tag counts by its plain id, as in
+  phases 1–4.
+- Tags must be set up (personalised) with SDM by the venue's tag supplier
+  or NXP's TagXplorer; the reader does not write keys to tags.
+
 **Charge screen (phase 6):**
 - Card machine only where it can work. Go sends a payment to a Stripe
   reader from the server (`process_payment_intent`, Stripe's
