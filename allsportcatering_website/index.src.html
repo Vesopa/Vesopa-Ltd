@@ -349,9 +349,9 @@ footer a{color:var(--text)}
         </div>
         <div class="stage" id="stage" aria-hidden="true">
           <div class="fallback">
-            <svg viewBox="0 0 200 140"><g transform="rotate(-24 100 70)"><ellipse cx="100" cy="70" rx="86" ry="50" fill="#171A14" stroke="#9CD613" stroke-width="5"/><path d="M40 70h120M70 60v20M85 58v24M100 57v26M115 58v24M130 60v20" stroke="#9CD613" stroke-width="4" stroke-linecap="round"/></g></svg>
+            <svg viewBox="0 0 200 160"><ellipse cx="100" cy="132" rx="84" ry="14" fill="#F1EEE6" opacity=".9"/><path d="M48 52h104l-10 64a14 14 0 0 1-14 12H72a14 14 0 0 1-14-12z" fill="#1B1F18" stroke="#9CD613" stroke-width="3"/><path d="M152 66c22 0 22 34 -4 34" fill="none" stroke="#1B1F18" stroke-width="9" stroke-linecap="round"/><ellipse cx="100" cy="52" rx="52" ry="9" fill="#7A4A26"/><path d="M100 46c-8-5-14 0-8 6 3 3 8 4 8 4s5-1 8-4c6-6 0-11-8-6z" fill="#F4EBDD"/><path d="M84 36c-6-8 6-12 0-22M100 34c-6-8 6-12 0-22M116 36c-6-8 6-12 0-22" fill="none" stroke="#C9CCC5" stroke-width="3" stroke-linecap="round" opacity=".6"/></svg>
           </div>
-          <span class="hint">DRAG TO SPIN</span>
+          <span class="hint">DRAG TO TURN</span>
         </div>
       </div>
     </div>
@@ -992,7 +992,7 @@ footer a{color:var(--text)}
     el.addEventListener('pointerleave', function(){ el.style.setProperty('--ry', '0deg'); el.style.setProperty('--rx', '0deg'); });
   });
 
-  // ---------- three.js hero: low-poly rugby ball ----------
+  // ---------- three.js hero: a cup of coffee (latte art, steam, beans) ----------
   function start3D(){
     var THREE = window.THREE, stage = document.getElementById('stage');
     if (!THREE || !stage) return;
@@ -1001,95 +1001,184 @@ footer a{color:var(--text)}
     renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
     stage.insertBefore(renderer.domElement, stage.firstChild);
     var scene = new THREE.Scene();
-    var cam = new THREE.PerspectiveCamera(35, 1, .1, 100);
-    cam.position.set(0, 0, 9);
+    var cam = new THREE.PerspectiveCamera(30, 1, .1, 100);
+    var look = new THREE.Vector3(0, .35, 0);
 
-    // ball profile, spun on its long axis
-    var pts = [];
-    for (var i = 0; i <= 16; i++) {
-      var y = -2.1 + 4.2 * i / 16, k = 1 - Math.pow(y / 2.1, 2);
-      pts.push(new THREE.Vector2(1.32 * Math.pow(Math.max(k, 0), .62), y));
+    function canvasTex(w, h, paint){
+      var c = document.createElement('canvas'); c.width = w; c.height = h;
+      paint(c.getContext('2d'), w, h);
+      var t = new THREE.CanvasTexture(c); t.anisotropy = 4; return t;
     }
-    var geo = new THREE.LatheGeometry(pts, 14);
-    var ball = new THREE.Group();
-    ball.add(new THREE.Mesh(geo, new THREE.MeshStandardMaterial({color:0x9CD613, roughness:.55, metalness:.08, flatShading:true})));
-    ball.add(new THREE.LineSegments(new THREE.EdgesGeometry(geo, 20), new THREE.LineBasicMaterial({color:0x0A0B09, transparent:true, opacity:.35})));
-    // panel seams and lacing
-    var dark = new THREE.MeshStandardMaterial({color:0x11140E, roughness:.8});
-    [0, Math.PI / 2, Math.PI, Math.PI * 1.5].forEach(function(a){
-      var seam = new THREE.Mesh(new THREE.TorusGeometry(1, .03, 6, 48, Math.PI), dark);
-      seam.scale.set(1.32, 2.1, 1.32); seam.rotation.y = a; seam.rotation.z = -Math.PI / 2;
-      ball.add(seam);
+
+    // --- the cup: one lathe, wall with thickness (outside, lip, inside) ---
+    var cupPts = [], seg = 22, i;
+    for (i = 0; i <= seg; i++) { // outside, foot to rim: a soft tulip
+      var u = i / seg;
+      cupPts.push(new THREE.Vector2(.6 + .69 * Math.pow(Math.sin(u * Math.PI / 2), .75), -.05 + 1.25 * u));
+    }
+    cupPts.push(new THREE.Vector2(1.29, 1.22), new THREE.Vector2(1.25, 1.24)); // rounded lip
+    for (i = seg; i >= 2; i--) { // inside, back down
+      var v = i / seg;
+      cupPts.push(new THREE.Vector2(.52 + .69 * Math.pow(Math.sin(v * Math.PI / 2), .75), .08 + 1.12 * v));
+    }
+    cupPts.push(new THREE.Vector2(0, .12));
+    var cupMat = new THREE.MeshPhysicalMaterial({color:0xD9D2C5, roughness:.42, metalness:0, clearcoat:.55, clearcoatRoughness:.3, side:THREE.DoubleSide});
+    var cup = new THREE.Group();
+    cup.add(new THREE.Mesh(new THREE.LatheGeometry(cupPts, 96), cupMat));
+    // base
+    var base = new THREE.Mesh(new THREE.CylinderGeometry(.6, .56, .08, 64), cupMat); base.position.y = -.07; cup.add(base);
+    // a thin lime line just below the lip, the café's colour
+    var band = new THREE.Mesh(new THREE.TorusGeometry(1.272, .011, 8, 128), new THREE.MeshStandardMaterial({color:0x9CD613, emissive:0x9CD613, emissiveIntensity:.25, roughness:.4}));
+    band.rotation.x = Math.PI / 2; band.position.y = 1.12; band.scale.set(1, 1, 1); cup.add(band);
+    // handle
+    var handle = new THREE.Mesh(new THREE.TorusGeometry(.36, .075, 18, 48, Math.PI * 1.25), cupMat);
+    handle.position.set(1.3, .62, 0); handle.rotation.z = -Math.PI * .62; cup.add(handle);
+
+    // coffee surface: crema with a rosetta in milk foam
+    var art = canvasTex(512, 512, function(g, w, h){
+      var cx = w / 2, cy = h / 2;
+      var crema = g.createRadialGradient(cx, cy, 10, cx, cy, w / 2);
+      crema.addColorStop(0, '#9A6236'); crema.addColorStop(.55, '#7A4A26'); crema.addColorStop(.9, '#4E2C15'); crema.addColorStop(1, '#2E190B');
+      g.fillStyle = crema; g.fillRect(0, 0, w, h);
+      for (var k = 0; k < 900; k++) { // crema speckle
+        g.fillStyle = 'rgba(' + (150 + Math.random() * 60 | 0) + ',' + (95 + Math.random() * 40 | 0) + ',50,' + (Math.random() * .18) + ')';
+        g.beginPath(); g.arc(Math.random() * w, Math.random() * h, Math.random() * 2.2, 0, 7); g.fill();
+      }
+      function heart(sz){ // heart centred on 0,0, point down
+        g.beginPath(); g.moveTo(0, sz * .95);
+        g.bezierCurveTo(-sz * 1.25, sz * .15, -sz * .95, -sz * .95, 0, -sz * .38);
+        g.bezierCurveTo(sz * .95, -sz * .95, sz * 1.25, sz * .15, 0, sz * .95); g.closePath();
+      }
+      g.save(); g.translate(cx, cy + 8);
+      g.shadowColor = 'rgba(244,235,221,.5)'; g.shadowBlur = 12;
+      var rings = [[178, '#F4EBDD'], [142, '#8A5430'], [126, '#F4EBDD'], [92, '#8A5430'], [78, '#F4EBDD'], [44, '#8A5430'], [32, '#F4EBDD']];
+      rings.forEach(function(r){ g.fillStyle = r[1]; g.shadowBlur = r[1] === '#F4EBDD' ? 10 : 0; heart(r[0]); g.fill(); });
+      g.shadowBlur = 0; g.strokeStyle = 'rgba(138,84,48,.85)'; g.lineWidth = 4; g.lineCap = 'round';
+      g.beginPath(); g.moveTo(0, -120); g.lineTo(0, 172); g.stroke();
+      g.restore();
     });
-    for (var s = -3; s <= 3; s++) {
-      var st = new THREE.Mesh(new THREE.BoxGeometry(.34, .07, .1), new THREE.MeshStandardMaterial({color:0xF3F5F0, roughness:.6}));
-      var yy = s * .18, rr = 1.32 * Math.pow(1 - Math.pow(yy / 2.1, 2), .62);
-      st.position.set(0, yy, rr + .02); ball.add(st);
-    }
-    ball.rotation.z = -.55;
-    scene.add(ball);
+    var coffee = new THREE.Mesh(new THREE.CircleGeometry(1.17, 96), new THREE.MeshStandardMaterial({map:art, roughness:.35, metalness:0}));
+    coffee.rotation.x = -Math.PI / 2; coffee.position.y = 1.08; cup.add(coffee);
 
-    // floating low-poly bits
-    var bits = new THREE.Group();
-    for (var b = 0; b < 14; b++) {
-      var m = new THREE.Mesh(new THREE.IcosahedronGeometry(.08 + Math.random() * .14, 0),
-        new THREE.MeshBasicMaterial({color: b % 3 ? 0x9CD613 : 0xF3F5F0, wireframe: b % 2 === 0, transparent:true, opacity:.7}));
-      var ang = Math.random() * Math.PI * 2, rad = 2.6 + Math.random() * 1.4;
-      m.position.set(Math.cos(ang) * rad, (Math.random() - .5) * 3.6, Math.sin(ang) * rad * .6 - .5);
-      m.userData.spin = (Math.random() - .5) * .02;
-      bits.add(m);
-    }
-    scene.add(bits);
-    // ground ring
-    var ring = new THREE.Mesh(new THREE.RingGeometry(1.7, 1.76, 64), new THREE.MeshBasicMaterial({color:0x9CD613, transparent:true, opacity:.35, side:THREE.DoubleSide}));
-    ring.rotation.x = -Math.PI / 2.2; ring.position.y = -2.4; scene.add(ring);
+    // saucer: shallow dish with a lime edge
+    var sPts = [new THREE.Vector2(0, -.2), new THREE.Vector2(1.0, -.2), new THREE.Vector2(1.12, -.17), new THREE.Vector2(1.9, -.07),
+      new THREE.Vector2(2.08, .0), new THREE.Vector2(2.1, .03), new THREE.Vector2(2.02, .02), new THREE.Vector2(1.86, -.04),
+      new THREE.Vector2(1.1, -.12), new THREE.Vector2(0, -.12)];
+    var saucer = new THREE.Mesh(new THREE.LatheGeometry(sPts, 96), new THREE.MeshPhysicalMaterial({color:0x23271F, roughness:.38, clearcoat:.7, clearcoatRoughness:.25, side:THREE.DoubleSide}));
+    var sEdge = new THREE.Mesh(new THREE.TorusGeometry(2.085, .01, 8, 160), new THREE.MeshStandardMaterial({color:0x9CD613, emissive:0x9CD613, emissiveIntensity:.15, roughness:.5}));
+    sEdge.rotation.x = Math.PI / 2; sEdge.position.y = .03;
+    // a teaspoon resting on the saucer
+    var spoon = new THREE.Group(), steel = new THREE.MeshStandardMaterial({color:0xC9CCC5, metalness:.9, roughness:.22});
+    var bowl = new THREE.Mesh(new THREE.SphereGeometry(.24, 32, 16, 0, Math.PI * 2, 0, Math.PI / 2), steel);
+    bowl.scale.set(1, .28, 1.45); bowl.rotation.x = Math.PI; bowl.position.y = .07; spoon.add(bowl);
+    var stem = new THREE.Mesh(new THREE.BoxGeometry(.09, .03, 1.3), steel);
+    stem.position.set(0, .06, -.95); stem.rotation.x = -.05; spoon.add(stem);
+    spoon.position.set(.25, -.02, 1.62); spoon.rotation.y = -Math.PI / 2 + .25;
 
-    scene.add(new THREE.AmbientLight(0xffffff, .45));
-    var key = new THREE.DirectionalLight(0xffffff, .9); key.position.set(3, 4, 5); scene.add(key);
-    var rim = new THREE.PointLight(0x9CD613, 1.4, 20); rim.position.set(-4, -1, 2); scene.add(rim);
+    var set = new THREE.Group(); // cup + saucer + spoon turn together
+    set.add(saucer, sEdge, spoon, cup);
+    cup.position.y = -.1;
+    scene.add(set);
+
+    // soft contact shadow
+    var shadow = new THREE.Mesh(new THREE.PlaneGeometry(6, 6), new THREE.MeshBasicMaterial({transparent:true, depthWrite:false,
+      map: canvasTex(256, 256, function(g, w){ var r = g.createRadialGradient(w / 2, w / 2, 0, w / 2, w / 2, w / 2);
+        r.addColorStop(0, 'rgba(0,0,0,.55)'); r.addColorStop(.5, 'rgba(0,0,0,.18)'); r.addColorStop(1, 'rgba(0,0,0,0)'); g.fillStyle = r; g.fillRect(0, 0, w, w); })}));
+    shadow.rotation.x = -Math.PI / 2; shadow.position.y = -.22; scene.add(shadow);
+
+    // a fine orbit ring, slightly tilted
+    var orbit = new THREE.Mesh(new THREE.TorusGeometry(3.1, .006, 6, 220), new THREE.MeshBasicMaterial({color:0x9CD613, transparent:true, opacity:.45}));
+    orbit.rotation.x = Math.PI / 2.15; orbit.position.y = .5; scene.add(orbit);
+
+    // --- steam: soft sprites that rise, sway and fade ---
+    var puff = canvasTex(128, 128, function(g, w){ var r = g.createRadialGradient(w / 2, w / 2, 0, w / 2, w / 2, w / 2);
+      r.addColorStop(0, 'rgba(255,255,255,.55)'); r.addColorStop(.45, 'rgba(255,255,255,.18)'); r.addColorStop(1, 'rgba(255,255,255,0)'); g.fillStyle = r; g.fillRect(0, 0, w, w); });
+    var steam = [];
+    for (i = 0; i < 26; i++) {
+      var sp = new THREE.Sprite(new THREE.SpriteMaterial({map:puff, color:0xF3F5F0, transparent:true, depthWrite:false, opacity:0}));
+      sp.userData = {t: i / 26, x: (Math.random() - .5) * .5, z: (Math.random() - .5) * .5, ph: Math.random() * 6.28, s: .55 + Math.random() * .5};
+      steam.push(sp); scene.add(sp);
+    }
+
+    // --- coffee beans drifting on the orbit ---
+    var beanMat = new THREE.MeshPhysicalMaterial({color:0x4A2A16, roughness:.35, clearcoat:.7, clearcoatRoughness:.3});
+    var crease = new THREE.MeshStandardMaterial({color:0x1E1009, roughness:.7});
+    var beans = new THREE.Group();
+    for (i = 0; i < 9; i++) {
+      var bean = new THREE.Group();
+      var half = new THREE.Mesh(new THREE.SphereGeometry(.17, 24, 16), beanMat); half.scale.set(1, .72, 1.35); bean.add(half);
+      var cut = new THREE.Mesh(new THREE.TorusGeometry(.2, .018, 6, 32, Math.PI), crease);
+      cut.scale.set(.18, 1, 1.12); cut.rotation.set(0, Math.PI / 2, Math.PI / 2); cut.position.y = .115; bean.add(cut);
+      var a = i / 9 * Math.PI * 2;
+      bean.userData = {a: a, r: 3.1 + (i % 3 - 1) * .18, y: .5 + Math.sin(a * 3) * .35, spin: .004 + Math.random() * .008, bob: Math.random() * 6.28};
+      bean.rotation.set(Math.random() * 3, Math.random() * 3, Math.random() * 3);
+      beans.add(bean);
+    }
+    beans.rotation.x = Math.PI / 2.15 - Math.PI / 2; beans.position.y = .5;
+    scene.add(beans);
+
+    // --- light: warm key, cool fill, lime rim ---
+    scene.add(new THREE.HemisphereLight(0xFFF4E6, 0x0A0B09, .55));
+    var key = new THREE.DirectionalLight(0xFFE9D2, .85); key.position.set(4, 7, 5); scene.add(key);
+    var fill = new THREE.DirectionalLight(0xDDE6FF, .35); fill.position.set(-5, 2, 3); scene.add(fill);
+    var rim = new THREE.PointLight(0x9CD613, 1.1, 14); rim.position.set(-3.2, 2.2, -2.5); scene.add(rim);
 
     function size(){
       var w = stage.clientWidth, h = stage.clientHeight; if (!w || !h) return;
-      renderer.setSize(w, h, false); cam.aspect = w / h;
-      cam.position.z = w / h < .9 ? 11 : 9; cam.updateProjectionMatrix();
+      renderer.setSize(w, h, false); cam.aspect = w / h; cam.updateProjectionMatrix();
+      camR = w / h < .9 ? 13.2 : 11.2;
     }
+    var camR = 11.2, camEl = .42; // distance and height angle (radians)
     size(); window.addEventListener('resize', size);
 
-    var drag = null, vel = .006, tx = 0, ty = 0, running = true;
-    stage.addEventListener('pointerdown', function(e){ drag = {x:e.clientX, y:e.clientY}; stage.setPointerCapture(e.pointerId); });
+    var drag = null, vel = .0035, tx = 0, ty = 0, running = true;
+    stage.addEventListener('pointerdown', function(e){ drag = {x:e.clientX}; stage.setPointerCapture(e.pointerId); });
     stage.addEventListener('pointermove', function(e){
       var r = stage.getBoundingClientRect();
       tx = ((e.clientX - r.left) / r.width - .5); ty = ((e.clientY - r.top) / r.height - .5);
       if (!drag) return;
-      ball.rotation.y += (e.clientX - drag.x) * .01; vel = (e.clientX - drag.x) * .002;
-      drag = {x:e.clientX, y:e.clientY}; if (reduce.matches) draw();
+      set.rotation.y += (e.clientX - drag.x) * .01; vel = (e.clientX - drag.x) * .0015;
+      drag = {x:e.clientX}; if (reduce.matches) draw();
     });
     stage.addEventListener('pointerup', function(){ drag = null; });
     stage.addEventListener('pointercancel', function(){ drag = null; });
     stage.style.touchAction = 'pan-y';
 
+    function place(tt){
+      var el = camEl + ty * .12, az = tx * .35;
+      cam.position.set(Math.sin(az) * camR * Math.cos(el), look.y + Math.sin(el) * camR, Math.cos(az) * camR * Math.cos(el));
+      cam.lookAt(look);
+      steam.forEach(function(sp){ // rise from the cup, sway, swell, fade
+        var d = sp.userData, k = (d.t + tt * .11) % 1;
+        sp.position.set(d.x * (1 + k) + Math.sin(tt * .9 + d.ph + k * 4) * .28 * k, 1.2 + k * 2.6, d.z * (1 + k));
+        var sc = d.s * (.5 + k * 1.6); sp.scale.set(sc, sc, sc);
+        sp.material.opacity = Math.sin(k * Math.PI) * .14;
+      });
+      beans.children.forEach(function(bn){
+        var d = bn.userData, a = d.a + tt * .12;
+        bn.position.set(Math.cos(a) * d.r, Math.sin(a) * d.r * .0 + Math.sin(tt * .8 + d.bob) * .12, Math.sin(a) * d.r);
+        bn.rotation.x += d.spin; bn.rotation.y += d.spin * .7;
+      });
+    }
     var t0 = performance.now();
     function draw(){ renderer.render(scene, cam); }
     function loop(now){
       if (!running) return;
       var tt = (now - t0) / 1000;
       if (!reduce.matches) {
-        if (!drag) { vel += (.006 - vel) * .02; ball.rotation.y += vel; }
-        ball.position.y = Math.sin(tt * 1.3) * .12;
-        ball.rotation.x += ((ty * .4) - ball.rotation.x) * .05;
-        bits.rotation.y = tt * .08;
-        bits.children.forEach(function(m){ m.rotation.x += m.userData.spin; m.rotation.y += m.userData.spin; });
-        cam.position.x += (tx * .8 - cam.position.x) * .04; cam.lookAt(0, 0, 0);
+        if (!drag) { vel += (.0035 - vel) * .02; set.rotation.y += vel; }
+        set.position.y = Math.sin(tt * .9) * .05;
+        place(tt);
       }
       draw();
       requestAnimationFrame(loop);
     }
     stage.classList.add('ready');
-    if (reduce.matches) { ball.rotation.y = .6; draw(); running = false; }
+    if (reduce.matches) { set.rotation.y = -.5; place(2.2); draw(); running = false; }
     else requestAnimationFrame(loop);
 
     window.__stage = {visible:function(v){
-      if (reduce.matches) { if (v) { size(); draw(); } return; }
+      if (reduce.matches) { if (v) { size(); place(2.2); draw(); } return; }
       if (v && !running) { running = true; size(); requestAnimationFrame(loop); }
       if (!v) running = false;
     }};
