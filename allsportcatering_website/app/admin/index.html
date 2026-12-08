@@ -69,26 +69,18 @@ pre{white-space:pre-wrap;font:inherit}
 </div></header>
 
 <main class="wrap">
-  <!-- sign in / forgot / reset -->
+  <!-- sign in: a code by email, no password -->
   <section id="login" class="login hidden">
     <div class="card">
       <h1>Sign in</h1>
       <form id="login-form">
-        <label for="l-email">Email</label><input id="l-email" type="email" autocomplete="username" value="info@vesopasoftware.com" required>
-        <label for="l-pw">Password</label><input id="l-pw" type="password" autocomplete="current-password" required>
-        <div class="row" style="margin-top:14px"><button class="btn" type="submit">Sign in</button><button class="btn ghost" type="button" id="forgot">Forgot password</button></div>
+        <label for="l-email">Email</label><input id="l-email" type="email" autocomplete="username" value="hello@scrumvcafe.site" required>
+        <div id="code-row" class="hidden">
+          <label for="l-code">6-digit code from your email</label><input id="l-code" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9 ]{6,7}" maxlength="7">
+        </div>
+        <div class="row" style="margin-top:14px"><button class="btn" type="submit" id="login-btn">Email me a code</button><button class="btn ghost hidden" type="button" id="resend">Send a new code</button></div>
       </form>
       <div class="msg" id="login-msg" role="status"></div>
-    </div>
-  </section>
-  <section id="reset" class="login hidden">
-    <div class="card">
-      <h1>Set a new password</h1>
-      <form id="reset-form">
-        <label for="r-pw">New password (at least 10 characters)</label><input id="r-pw" type="password" autocomplete="new-password" minlength="10" required>
-        <button class="btn" type="submit" style="margin-top:14px">Save password</button>
-      </form>
-      <div class="msg" id="reset-msg" role="status"></div>
     </div>
   </section>
 
@@ -122,11 +114,8 @@ pre{white-space:pre-wrap;font:inherit}
       <button class="btn" id="save-settings" type="button" style="margin-top:14px">Save</button>
     </div>
     <div class="card">
-      <h2 style="margin-top:0">Change password</h2>
-      <p class="muted small">Signed in as <span id="me"></span>.</p>
-      <label for="p-cur">Current password</label><input id="p-cur" type="password" autocomplete="current-password">
-      <label for="p-new">New password (at least 10 characters)</label><input id="p-new" type="password" autocomplete="new-password">
-      <button class="btn" id="save-pw" type="button" style="margin-top:14px">Change password</button>
+      <h2 style="margin-top:0">Sign-in</h2>
+      <p class="muted small">No password: each sign-in uses a 6-digit code emailed to <span id="me"></span>.</p>
     </div>
   </section>
 </main>
@@ -160,26 +149,31 @@ pre{white-space:pre-wrap;font:inherit}
   function when(iso){ try { return new Date(iso).toLocaleString('en-GB', {weekday:'short', day:'numeric', month:'short', hour:'2-digit', minute:'2-digit'}); } catch (e) { return iso; } }
 
   function show(id){
-    ['login','reset'].forEach(function(s){ $(s).classList.toggle('hidden', s !== id); });
+    $('login').classList.toggle('hidden', id !== 'login');
     document.querySelectorAll('.tab').forEach(function(t){ t.classList.toggle('hidden', t.id !== id); });
-    $('tabs').classList.toggle('hidden', id === 'login' || id === 'reset');
+    $('tabs').classList.toggle('hidden', id === 'login');
     document.querySelectorAll('#tabs [data-tab]').forEach(function(b){ if (b.dataset.tab === id) b.setAttribute('aria-current','page'); else b.removeAttribute('aria-current'); });
   }
 
   // ---------- sign in
+  var codeSent = false;
+  function askCode(){
+    return api('code', {email:$('l-email').value}).then(function(){
+      codeSent = true; $('code-row').classList.remove('hidden'); $('resend').classList.remove('hidden');
+      $('login-btn').textContent = 'Sign in'; $('l-code').value = ''; $('l-code').focus();
+      msg('login-msg', 'If that address can sign in, a code is on its way. Check the inbox (and spam). It works once, for 10 minutes.');
+    }).catch(function(err){ msg('login-msg', err.message, true); });
+  }
   $('login-form').addEventListener('submit', function(e){
     e.preventDefault();
-    api('login', {email:$('l-email').value, password:$('l-pw').value}).then(function(){ $('l-pw').value = ''; load('orders'); }).catch(function(err){ msg('login-msg', err.message, true); });
+    if (!codeSent) return askCode();
+    api('login', {email:$('l-email').value, code:$('l-code').value}).then(function(){
+      codeSent = false; $('l-code').value = ''; $('code-row').classList.add('hidden'); $('resend').classList.add('hidden'); $('login-btn').textContent = 'Email me a code'; $('login-msg').className = 'msg';
+      load('orders');
+    }).catch(function(err){ msg('login-msg', err.message, true); });
   });
-  $('forgot').addEventListener('click', function(){
-    api('forgot', {}).then(function(){ msg('login-msg', 'If that account exists, a reset link has gone to info@vesopasoftware.com. It works for 30 minutes.'); });
-  });
-  $('reset-form').addEventListener('submit', function(e){
-    e.preventDefault();
-    var token = (location.hash.match(/reset=([a-f0-9]+)/) || [])[1];
-    api('reset', {token:token, password:$('r-pw').value}).then(function(){ history.replaceState(null, '', '/admin'); msg('login-msg', 'Password saved. Sign in with it now.'); show('login'); })
-      .catch(function(err){ msg('reset-msg', err.message, true); });
-  });
+  $('resend').addEventListener('click', askCode);
+  $('l-email').addEventListener('input', function(){ if (codeSent) { codeSent = false; $('code-row').classList.add('hidden'); $('resend').classList.add('hidden'); $('login-btn').textContent = 'Email me a code'; } });
   $('logout').addEventListener('click', function(){ api('logout', {}).finally(function(){ show('login'); }); });
   document.querySelectorAll('#tabs [data-tab]').forEach(function(b){ b.addEventListener('click', function(){ show(b.dataset.tab); render(); }); });
 
@@ -306,9 +300,6 @@ pre{white-space:pre-wrap;font:inherit}
   }
   $('save-hours').addEventListener('click', function(){ api('site', {hours:state.site.hours}).then(function(j){ state.site = j.site; toast('Hours saved'); }).catch(function(e){ toast(e.message); }); });
   $('save-settings').addEventListener('click', function(){ api('site', {notice:$('s-notice').value, notifyEmail:$('s-notify').value}).then(function(j){ state.site = j.site; toast('Saved'); }).catch(function(e){ toast(e.message); }); });
-  $('save-pw').addEventListener('click', function(){
-    api('password', {current:$('p-cur').value, password:$('p-new').value}).then(function(){ msg('login-msg', 'Password changed. Sign in with the new one.'); show('login'); }).catch(function(e){ toast(e.message); });
-  });
 
   // ---------- start
   // Every 30 s: new orders, bookings and messages only (menu and hours edits are kept).
@@ -316,8 +307,7 @@ pre{white-space:pre-wrap;font:inherit}
     if (!state || $('tabs').classList.contains('hidden') || document.visibilityState !== 'visible') return;
     api('state').then(function(s){ state.orders = s.orders; state.bookings = s.bookings; state.messages = s.messages; counts(); ['orders','bookings','messages'].forEach(renderList); }).catch(function(){});
   }, 30000);
-  if (/reset=/.test(location.hash)) show('reset');
-  else load('orders').catch(function(){ show('login'); });
+  load('orders').catch(function(){ show('login'); });
 })();
 </script>
 </body>

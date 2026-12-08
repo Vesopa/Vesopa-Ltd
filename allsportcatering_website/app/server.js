@@ -5,19 +5,20 @@
  * proxy on the Vesopa Cloud box. Node's own modules only (no npm install).
  *
  *   PORT=5097 DATA_DIR=/path/to/data node server.js            serve
- *   DATA_DIR=... node server.js --init-admin                   first admin password
+ *   DATA_DIR=... node server.js --test-mail                    test email to the admin address
  *
  * Public:  /                   the site (public/index.html)
  *          GET  /api/site      menu, opening hours, notice (what the admin set)
  *          POST /api/orders    order request (prices worked out here, not trusted from the page)
  *          POST /api/bookings  table booking request
  *          POST /api/messages  contact form
- * Admin:   /admin              sign in with ADMIN_EMAIL and the admin password
+ * Admin:   /admin              sign in with a 6-digit code emailed to an ADMIN_EMAILS address
+ *                               (no password; owner, 2026-12-08)
  *          /api/admin/*        orders, bookings, messages, menu, hours, settings
  *
  * Data lives in DATA_DIR (outside the app folder, so a redeploy keeps it):
- * site.json, orders.json, bookings.json, messages.json, admin.json (scrypt
- * hash only). Every write is atomic (temp file + rename).
+ * site.json, orders.json, bookings.json, messages.json. Every write is
+ * atomic (temp file + rename).
  *
  * New orders, bookings and messages are emailed (best effort, local sendmail)
  * to the notify address set in the admin (hello@scrumvcafe.site).
@@ -34,7 +35,10 @@ const { spawn } = require('child_process');
 const PORT = Number(process.env.PORT || 5097);
 const DATA = process.env.DATA_DIR || path.join(__dirname, 'data');
 const PUBLIC = path.join(__dirname, 'public');
-const ADMIN_EMAIL = (process.env.ADMIN_EMAIL || 'info@vesopasoftware.com').toLowerCase();
+// Who may sign in (owner, 2026-12-08: "remove password, sign in with mail", hello@ only).
+// Mail to hello@scrumvcafe.site is delivered on the box itself.
+const ADMIN_EMAILS = (process.env.ADMIN_EMAILS || 'hello@scrumvcafe.site').split(',').map((e) => e.trim().toLowerCase()).filter(Boolean);
+const ADMIN_EMAIL = ADMIN_EMAILS[0];
 const SITE_URL = process.env.SITE_URL || 'https://scrumvcafe.site';
 // The box's outgoing relay (SMTP2GO) refuses mail from the café's own domains
 // (bounced 2026-12-08), so the site sends as the Vesopa address it accepts.
@@ -140,21 +144,21 @@ function mail(to, subject, text) {
 }
 
 // ---------------------------------------------------------------- admin auth
-function hash(password, salt) { return crypto.scryptSync(password, salt, 64, { N: 16384, r: 8, p: 1 }).toString('hex'); }
-function setPassword(password, first = false) {
-  // The first password's fallback copy goes as soon as the admin sets their own.
-  if (!first) { try { fs.unlinkSync(path.join(DATA, 'first-admin-password.txt')); } catch (e) { /* none */ } }
-  const salt = crypto.randomBytes(16).toString('hex');
-  const a = load('admin', {});
-  save('admin', { ...a, email: ADMIN_EMAIL, salt, hash: hash(password, salt), changedAt: nowIso(), reset: null });
-  sessions.clear();
+// One-time sign-in codes: 6 digits, 10 minutes, 5 tries, kept as a hash in memory.
+const codes = new Map(); // email -> { hash, until, tries }
+const sha = (v) => crypto.createHash('sha256').update(String(v)).digest();
+function newCode(email) {
+  const code = String(crypto.randomInt(0, 1e6)).padStart(6, '0');
+  codes.set(email, { hash: sha(email + ':' + code), until: Date.now() + 10 * 60e3, tries: 0 });
+  return code;
 }
-function checkPassword(password) {
-  const a = load('admin', null);
-  if (!a || !a.hash) return false;
-  const h = Buffer.from(hash(password, a.salt), 'hex');
-  const want = Buffer.from(a.hash, 'hex');
-  return h.length === want.length && crypto.timingSafeEqual(h, want);
+function useCode(email, code) {
+  const c = codes.get(email);
+  if (!c || c.until < Date.now()) { codes.delete(email); return false; }
+  c.tries += 1;
+  const ok = /^\d{6}$/.test(code) && crypto.timingSafeEqual(sha(email + ':' + code), c.hash);
+  if (ok || c.tries >= 5) codes.delete(email);
+  return ok;
 }
 const sessions = new Map(); // token -> expiry
 const SESSION_MS = 12 * 3600e3;
@@ -170,7 +174,6 @@ function authed(req) {
   return true;
 }
 const COOKIE = (v, age) => `scrumv_admin=${v}; Path=/; HttpOnly; Secure; SameSite=Strict; Max-Age=${age}`;
-function strongPassword() { return crypto.randomBytes(18).toString('base64').replace(/[+/=]/g, '').slice(0, 20); }
 
 // ---------------------------------------------------------------- validation
 function cleanMenu(menu) {
@@ -267,29 +270,25 @@ async function postMessage(req, res) {
 const STATUSES = { orders: ['new', 'accepted', 'ready', 'collected', 'cancelled'], bookings: ['new', 'confirmed', 'declined', 'cancelled'], messages: ['new', 'read', 'replied'] };
 
 async function admin(req, res, sub) {
-  if (sub === 'login' && req.method === 'POST') {
-    if (limited('login:' + ip(req), 8, 15 * 60e3)) return send(res, 429, { error: 'Too many tries. Wait 15 minutes.' });
-    const b = await readBody(req);
-    if (str(b.email, 200).toLowerCase() !== ADMIN_EMAIL || !checkPassword(String(b.password || ''))) return send(res, 401, { error: 'Wrong email or password.' });
-    const t = crypto.randomBytes(32).toString('hex'); sessions.set(t, Date.now() + SESSION_MS);
-    return send(res, 200, { ok: true }, { 'Set-Cookie': COOKIE(t, SESSION_MS / 1000) });
-  }
-  if (sub === 'forgot' && req.method === 'POST') {
-    if (limited('forgot', 3, 3600e3)) return send(res, 200, { ok: true });
-    const token = crypto.randomBytes(32).toString('hex');
-    const a = load('admin', {}); save('admin', { ...a, reset: { hash: crypto.createHash('sha256').update(token).digest('hex'), until: Date.now() + 30 * 60e3 } });
-    mail(ADMIN_EMAIL, 'Scrum V admin: reset your password',
-      `Someone asked to reset the Scrum V Café & Bistro admin password.\n\nSet a new one within 30 minutes:\n${SITE_URL}/admin#reset=${token}\n\nIf it wasn't you, ignore this email.`);
+  if (sub === 'code' && req.method === 'POST') {
+    if (limited('code:' + ip(req), 6, 15 * 60e3)) return send(res, 429, { error: 'Too many codes asked for. Wait 15 minutes.' });
+    const b = await readBody(req); const email = str(b.email, 200).toLowerCase();
+    // Same answer whether or not the address may sign in.
+    if (ADMIN_EMAILS.includes(email) && !limited('code:' + email, 5, 15 * 60e3)) {
+      const code = newCode(email);
+      mail(email, `Scrum V admin sign-in code: ${code}`,
+        `Your sign-in code for the Scrum V Café & Bistro admin is:\n\n    ${code}\n\nIt works once, for 10 minutes, at ${SITE_URL}/admin\n\nIf you didn't ask for it, ignore this email.`);
+    }
     return send(res, 200, { ok: true });
   }
-  if (sub === 'reset' && req.method === 'POST') {
-    if (limited('reset:' + ip(req), 10, 3600e3)) return send(res, 429, { error: 'Too many tries.' });
-    const b = await readBody(req); const a = load('admin', {});
-    const ok = a.reset && a.reset.until > Date.now() && crypto.createHash('sha256').update(String(b.token || '')).digest('hex') === a.reset.hash;
-    const pw = String(b.password || '');
-    if (!ok) return send(res, 400, { error: 'This reset link has expired. Ask for a new one.' });
-    if (pw.length < 10) return send(res, 400, { error: 'Use at least 10 characters.' });
-    setPassword(pw); return send(res, 200, { ok: true });
+  if (sub === 'login' && req.method === 'POST') {
+    if (limited('login:' + ip(req), 10, 15 * 60e3)) return send(res, 429, { error: 'Too many tries. Wait 15 minutes.' });
+    const b = await readBody(req); const email = str(b.email, 200).toLowerCase();
+    if (!ADMIN_EMAILS.includes(email) || !useCode(email, str(b.code, 12).replace(/\s/g, ''))) {
+      return send(res, 401, { error: 'That code is wrong or has expired. Ask for a new one.' });
+    }
+    const t = crypto.randomBytes(32).toString('hex'); sessions.set(t, Date.now() + SESSION_MS);
+    return send(res, 200, { ok: true }, { 'Set-Cookie': COOKIE(t, SESSION_MS / 1000) });
   }
 
   if (!authed(req)) return send(res, 401, { error: 'Please sign in.' });
@@ -297,7 +296,7 @@ async function admin(req, res, sub) {
 
   if (sub === 'logout') { sessions.delete(cookies(req).scrumv_admin); return send(res, 200, { ok: true }, { 'Set-Cookie': COOKIE('', 0) }); }
   if (sub === 'state' && req.method === 'GET') {
-    return send(res, 200, { email: ADMIN_EMAIL, site: site(), allergens: ALLERGENS,
+    return send(res, 200, { email: ADMIN_EMAILS.join(', '), site: site(), allergens: ALLERGENS,
       orders: load('orders', []).slice(0, 300), bookings: load('bookings', []).slice(0, 300), messages: load('messages', []).slice(0, 300) });
   }
   const m = /^(orders|bookings|messages)\/([a-z0-9]+)$/.exec(sub);
@@ -319,13 +318,6 @@ async function admin(req, res, sub) {
       if ('notifyEmail' in b) { const e = str(b.notifyEmail, 200); if (e && !EMAIL.test(e)) throw new Error('That email address does not look right.'); s.notifyEmail = e; }
     } catch (e) { return send(res, 400, { error: e.message }); }
     save('site', s); return send(res, 200, { ok: true, site: s });
-  }
-  if (sub === 'password' && req.method === 'POST') {
-    const b = await readBody(req);
-    if (!checkPassword(String(b.current || ''))) return send(res, 400, { error: 'Your current password is wrong.' });
-    if (String(b.password || '').length < 10) return send(res, 400, { error: 'Use at least 10 characters.' });
-    setPassword(String(b.password));
-    return send(res, 200, { ok: true }, { 'Set-Cookie': COOKIE('', 0) });
   }
   send(res, 404, { error: 'Not found.' });
 }
@@ -371,23 +363,14 @@ const server = http.createServer(async (req, res) => {
 });
 
 if (process.argv.includes('--test-mail')) {
-  // A test like the "Forgot password" email, to ADMIN_EMAIL (no link, no secret).
+  // A harmless test to the admin address (no code, no secret).
   const sent = mail(ADMIN_EMAIL, 'Scrum V Café & Bistro: test email from the website',
-    `This is a test from ${SITE_URL}. If it reached you, "Forgot password" on ${SITE_URL}/admin works too.`);
+    `This is a test from ${SITE_URL}. If it reached you, sign-in codes for ${SITE_URL}/admin will too.`);
   console.log('test email: ' + (sent ? 'handed to the mail server for ' + ADMIN_EMAIL : 'NOT sent (no sendmail here)'));
   setTimeout(() => process.exit(0), 1500);
-} else if (process.argv.includes('--init-admin')) {
-  // First admin password: only when none is set. Emailed to ADMIN_EMAIL, never printed.
-  if (load('admin', null)) { console.log('admin password: already set (kept)'); process.exit(0); }
-  const pw = strongPassword(); setPassword(pw, true);
-  const out = path.join(DATA, 'first-admin-password.txt');
-  fs.writeFileSync(out, pw + '\n', { mode: 0o600 });
-  const sent = mail(ADMIN_EMAIL, 'Scrum V Café & Bistro: your admin login',
-    `The admin for ${SITE_URL.replace(/^https?:\/\//, '')} is ready.\n\nSign in at ${SITE_URL}/admin\nEmail: ${ADMIN_EMAIL}\nPassword: ${pw}\n\nChange it under Settings after you sign in. If you lose it, use "Forgot password" on the sign-in page.`);
-  console.log('admin password: set; ' + (sent ? 'handed to the mail server for ' + ADMIN_EMAIL : 'NOT emailed (no sendmail here)') +
-    '; a copy is in first-admin-password.txt (mode 600) in the data folder until the password is changed');
-  setTimeout(() => process.exit(0), 1500);
 } else {
+  // Passwords are gone (sign-in is by emailed code): drop the old ones.
+  for (const f of ['first-admin-password.txt', 'admin.json']) { try { fs.unlinkSync(path.join(DATA, f)); } catch (e) { /* none */ } }
   const s0 = load('site', null);
   if (!s0) save('site', DEFAULT_SITE);
   // Moved to scrumvcafe.site (owner, 2026-12-08): notices that still go to the
