@@ -5,7 +5,10 @@
 # Actions > "All Sport Catering - site" > Run workflow:
 #   check   where the domain lives and what it serves now; changes nothing
 #   live    web domain if missing (as the panel user that has the domain's DNS
-#           and mail), back up, upload index.html, HTTPS if missing, check
+#           and mail), back up, upload index.html and the Node app (orders,
+#           bookings, messages, admin at /admin; pm2 "allsportcatering.co.uk"
+#           on port 5097), first admin password emailed to
+#           info@vesopasoftware.com (never printed), HTTPS if missing, check
 #
 # Runs on main only (the "App Store Connect API" environment, which holds the
 # server login). The repository and its logs are public: the run prints the
@@ -38,6 +41,13 @@ jobs:
 
       - name: Build the page
         run: python3 allsportcatering_website/build.py
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+
+      - name: Check the app
+        run: node --check allsportcatering_website/app/server.js
 
       - name: SSH
         env:
