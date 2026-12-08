@@ -118,7 +118,9 @@
     var btn = box.querySelector('.app-video-play');
     if (!btn) return;
     btn.addEventListener('click', function () {
-      var id = box.getAttribute('data-yt');
+      var id = box.getAttribute('data-yt') || '';
+      // Only a YouTube video id (letters, digits, - and _) goes into the links.
+      if (!/^[A-Za-z0-9_-]{6,20}$/.test(id)) return;
       // An iPhone or iPad (Safari on an iPad says it is a Mac). Making the page
       // full screen there while YouTube opens its own full-screen player left
       // the video stuck on pause (owner, 2026-10-25). So there it plays in the
@@ -128,7 +130,7 @@
       var q = 'autoplay=1&rel=0&modestbranding=1&fs=1&vq=hd1080&origin=' + encodeURIComponent(location.origin)
         + (ios ? '&playsinline=1&mute=1' : '&playsinline=0');
       var f = d.createElement('iframe');
-      f.src = 'https://www.youtube-nocookie.com/embed/' + id + '?' + q;
+      f.src = 'https://www.youtube-nocookie.com/embed/' + encodeURIComponent(id) + '?' + q;
       f.title = box.getAttribute('data-yt-title') || 'Video';
       f.setAttribute('allow', 'autoplay; encrypted-media; fullscreen; picture-in-picture');
       f.referrerPolicy = 'strict-origin-when-cross-origin';
@@ -140,7 +142,7 @@
       // Always a way out: the YouTube app (or youtube.com) plays it for sure.
       var open = d.createElement('a');
       open.className = 'btn btn-sm app-video-open';
-      open.href = 'https://www.youtube.com/watch?v=' + id;
+      open.href = 'https://www.youtube.com/watch?v=' + encodeURIComponent(id);
       open.rel = 'noopener';
       open.textContent = ios ? 'Tap the speaker for sound, or open in the YouTube app' : 'Open in the YouTube app';
       frame.after(open);
@@ -166,7 +168,10 @@
     if (!btn || !frame) return;
     btn.addEventListener('click', function () {
       var f = d.createElement('iframe');
-      f.src = frame.getAttribute('data-src');
+      var src = frame.getAttribute('data-src') || '';
+      // Only Google's own map embed is loaded into the frame.
+      if (src.indexOf('https://www.google.com/maps/embed') !== 0) return;
+      f.src = src;
       f.title = 'Satellite map of Pontardawe RFC, Ynysderw Road';
       f.loading = 'lazy';
       f.referrerPolicy = 'no-referrer-when-downgrade';

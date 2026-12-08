@@ -135,7 +135,7 @@ function safeStyle(value) {
     const test = Object.prototype.hasOwnProperty.call(ALLOWED_STYLE, prop)
       ? ALLOWED_STYLE[prop]
       : null;
-    if (test && test(val)) kept.push(`${prop}: ${val}`);
+    if (typeof test === 'function' && test(val)) kept.push(`${prop}: ${val}`);
   }
 
   return kept.length ? kept.join('; ') : null;
@@ -296,9 +296,10 @@ function stripTags(html, limit = 300) {
   const text = String(html || '')
     .replace(/<[^>]*>/g, ' ')
     .replace(/&nbsp;/g, ' ')
-    .replace(/&amp;/g, '&')
     .replace(/&lt;/g, '<')
     .replace(/&gt;/g, '>')
+    // &amp; last, so "&amp;lt;" becomes the text "&lt;", not "<".
+    .replace(/&amp;/g, '&')
     .replace(/\s+/g, ' ')
     .trim();
   return text.length > limit ? `${text.slice(0, limit - 1).trimEnd()}…` : text;

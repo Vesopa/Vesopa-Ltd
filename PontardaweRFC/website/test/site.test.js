@@ -56,7 +56,7 @@ for (const p of PAGES) {
     assert.match(html, /<meta property="og:image" content="https:\/\/pontardawerfc\.com\/img\/(og-[a-z]+|c\/[0-9a-f]{12})\.jpg/);
     assert.match(html, /<link rel="canonical"/);
     assert.match(html, /\/js\/site\.js/);
-    assert.ok(!/undefined|\[object Object\]|NaN/.test(html.replace(/<script[\s\S]*?<\/script>/g, '')), 'no leaked undefined');
+    assert.ok(!/undefined|\[object Object\]|NaN/.test(html.replace(/<script\b[\s\S]*?<\/script[^>]*>/gi, '')), 'no leaked undefined');
     for (const m of html.matchAll(/(?:src|href)="(\/(?:img|css|js|fonts)\/[^"?]+)/g)) {
       const a = await fetch(base + m[1]);
       assert.strictEqual(a.status, 200, `asset ${m[1]} on ${p}`);

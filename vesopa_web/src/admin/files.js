@@ -216,7 +216,13 @@ router.post('/files/upload', (req, res, next) => {
     } catch (e) {
       // The row failed but the bytes are on disk; leaving them there would
       // accumulate files nothing points at.
-      await fsp.unlink(req.file.path).catch(() => {});
+      // Rebuilt from the known folder and the generated name rather than
+      // trusting req.file.path, and checked to stay inside that folder.
+      const base = path.resolve(dir);
+      const target = path.resolve(base, path.basename(String(req.file.filename || '')));
+      if (target.startsWith(base + path.sep)) {
+        await fsp.unlink(target).catch(() => {});
+      }
       next(e);
     }
   });

@@ -60,9 +60,13 @@ const ALLOWED_TAGS = new Set([
 function cleanDescription(value) {
   if (value === null || value === undefined) return null;
   let html = String(value).slice(0, 20000);
-  // Whole elements whose content is never text.
-  html = html.replace(/<(script|style|iframe|object|embed|template|svg|math)[\s\S]*?<\/\1\s*>/gi, '');
-  html = html.replace(/<!--[\s\S]*?-->/g, '');
+  // Whole elements whose content is never text, and comments: repeated until
+  // nothing changes, so a nested "<scr<script></script>ipt>" cannot reassemble.
+  for (let prev = null; prev !== html;) {
+    prev = html;
+    html = html.replace(/<(script|style|iframe|object|embed|template|svg|math)[\s\S]*?<\/\1\s*>/gi, '');
+    html = html.replace(/<!--[\s\S]*?-->/g, '');
+  }
   html = html.replace(/<\/?([a-zA-Z0-9]+)([^>]*)>/g, (whole, rawTag, attrs) => {
     const tag = rawTag.toLowerCase();
     const closing = whole.startsWith('</');
@@ -80,7 +84,13 @@ function cleanDescription(value) {
   });
   // Stray angle brackets left by a broken tag cannot open a new one.
   html = html.replace(/<(?![/]?(b|strong|i|em|u|s|p|br|ul|ol|li|h3|h4|a)[\s>])/gi, '&lt;');
-  const text = html.replace(/<[^>]*>/g, '').replace(/&nbsp;/g, ' ').trim();
+  // Only to tell whether any text is left; never output.
+  let text = html;
+  for (let prev = null; prev !== text;) {
+    prev = text;
+    text = text.replace(/<[^>]*>/g, '');
+  }
+  text = text.replace(/&nbsp;/g, ' ').trim();
   return text ? html.trim() : null;
 }
 

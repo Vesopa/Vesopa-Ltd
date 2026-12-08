@@ -306,7 +306,7 @@ function siteRoutes({ pool, broadcast, secret }) {
     try {
       const email = String((req.body || {}).email || '').trim().toLowerCase();
       const name = String((req.body || {}).name || '').trim().slice(0, 191) || null;
-      if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email) || email.length > 191) {
+      if (email.length > 191 || !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) {
         return res.status(400).json({ error: 'Give the support person\'s email address.' });
       }
       await ensureSupportTables(pool);

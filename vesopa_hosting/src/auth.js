@@ -122,9 +122,10 @@ function passwordProblem(password) {
 /** A strong password for a service account nobody has to type. */
 function generatePassword(length = 20) {
   const alphabet = 'abcdefghijkmnopqrstuvwxyzABCDEFGHJKLMNPQRSTUVWXYZ23456789';
-  const bytes = crypto.randomBytes(length);
+  // randomInt, not randomBytes % 56: 256 is not a multiple of the alphabet,
+  // so the modulo made the first letters more likely than the rest.
   let out = '';
-  for (let i = 0; i < length; i++) out += alphabet[bytes[i] % alphabet.length];
+  for (let i = 0; i < length; i++) out += alphabet[crypto.randomInt(alphabet.length)];
   // Guarantee the classes Hestia's own validator insists on.
   return `${out}!7Aa`.slice(0, length + 4);
 }

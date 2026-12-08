@@ -959,9 +959,8 @@ function terminalLicenceRoutes({ pool, secret, auth, requireAdmin }) {
     for (const [code, link] of links) if (link.until < now) links.delete(code);
   }
   function linkCode() {
-    const bytes = crypto.randomBytes(8);
     let out = '';
-    for (let i = 0; i < 8; i += 1) out += LINK_ALPHABET[bytes[i] % LINK_ALPHABET.length];
+    for (let i = 0; i < 8; i += 1) out += LINK_ALPHABET[crypto.randomInt(LINK_ALPHABET.length)];
     return out;
   }
   const cleanCode = (value) => String(value || '').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 8);
