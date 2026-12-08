@@ -40,7 +40,7 @@
 #include "lan_crypto.h"
 #include "ble_crypto.h"
 
-#define FW_VERSION "0.6.1"
+#define FW_VERSION "0.6.2"
 
 static const int PIN_SDA = 22;  // as wired on the bench (the reverse of the usual pins)
 static const int PIN_SCL = 21;
@@ -960,11 +960,13 @@ void loop() {
   } else {
     if (!offline) { offline = true; offlineSince = millis(); }
     if (!bleOn && (int32_t)(millis() - offlineSince) > 90000) {
-      bleOffAsked = false;
-      bleUsed = true;  // started again in this boot: restart when it goes off
-      setupBle();
-      rlog("Wi-Fi %s not reachable for 90 s: Bluetooth on, so Vesopa Go can reconnect the reader (still trying the Wi-Fi)", ssid.c_str());
-      infoDirty = true;
+      // Bluetooth cannot be started again in a boot that switched it off: Bluedroid panics
+      // (OBEX_Deinit in BTE_InitStack, bench 2026-12-08 on 0.6.1). A restart brings it up the
+      // way every boot does, and it stays on while the Wi-Fi is away (0.6.2).
+      rlog("Wi-Fi %s not reachable for 90 s: restarting with Bluetooth on, so Vesopa Go can reconnect the reader (still trying the Wi-Fi)", ssid.c_str());
+      Serial.flush();
+      delay(200);
+      ESP.restart();
     }
   }
 
