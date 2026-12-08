@@ -2,6 +2,7 @@ const crypto = require('crypto');
 const express = require('express');
 const jwt = require('jsonwebtoken');
 const { requireAuth } = require('./auth');
+const { rateLimit, ipKeyGenerator } = require('express-rate-limit');
 const applePush = require('./wallet_apple_push');
 const memberPush = require('./loyalty_push');
 const { ensureMemberNumber } = require('./member_numbers');
@@ -2295,7 +2296,20 @@ function commerceRoutes({ pool, broadcast, secret }) {
     } catch (e) { next(e); }
   });
 
-  router.post('/promotions', auth, async (req, res, next) => {
+  // Editing offers is a manager at a screen: a generous limit, per signed-in
+  // user, that only stops a runaway or hostile client.
+  const promoWrites = rateLimit({
+    windowMs: 60 * 1000,
+    limit: 120,
+    standardHeaders: 'draft-8',
+    legacyHeaders: false,
+    keyGenerator: (req) => {
+      const a = String(req.headers.authorization || '');
+      return a ? `t:${a.slice(-48)}` : `ip:${ipKeyGenerator(req.ip || '')}`;
+    },
+  });
+
+  router.post('/promotions', promoWrites, auth, async (req, res, next) => {
     try {
       const office = await tenantEmail(req);
       const given = PROMO_FIELDS.filter((f) =>
@@ -2329,7 +2343,7 @@ function commerceRoutes({ pool, broadcast, secret }) {
     return !!row;
   }
 
-  router.put('/promotions/:id', auth, async (req, res, next) => {
+  router.put('/promotions/:id', promoWrites, auth, async (req, res, next) => {
     try {
       const office = await tenantEmail(req);
       if (!(await ownsPromotion(req.params.id, office))) {
@@ -2357,7 +2371,7 @@ function commerceRoutes({ pool, broadcast, secret }) {
     } catch (e) { next(e); }
   });
 
-  router.delete('/promotions/:id', auth, async (req, res, next) => {
+  router.delete('/promotions/:id', promoWrites, auth, async (req, res, next) => {
     try {
       const office = await tenantEmail(req);
       if (!(await ownsPromotion(req.params.id, office))) {
