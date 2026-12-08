@@ -21,6 +21,9 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../payments/go_terminal.dart';
 import '../../payments/stripe_machines.dart';
 import '../../reader/tap_to_earn.dart';
+import '../../reader/vesopa_reader.dart';
+import '../../ui/pages/vesopa_reader_page.dart' show showReaderRun;
+import '../../ui/tv.dart' show GoDevice;
 import 'package:pay/pay.dart' show Pay;
 import 'package:vesopa_go/data/api.dart';
 import 'package:vesopa_go/data/models.dart';
@@ -179,6 +182,8 @@ class _PayPageState extends ConsumerState<PayPage> {
       if (ref.read(tapProvider).config.tapProvider == 'stripe' && !ref.read(tapProvider).demo) {
         StripeMachines.refresh(ref.read(apiProvider)).then((_) { if (mounted) setState(() {}); });
       }
+      // A paired Vesopa Reader: the Vesopa Reader Training key.
+      VesopaReaders.load().then((_) { if (mounted) setState(() {}); });
     });
   }
 
@@ -289,9 +294,32 @@ class _PayPageState extends ConsumerState<PayPage> {
     );
   }
 
+  /// A Stripe venue with no reader Go can send a payment to (stripe_machines.dart).
+  bool _noMachine(TapConfig config) =>
+      config.tapProvider == 'stripe' && GoTerminalChoice.current == null && StripeMachines.usable.value == false;
+
+  /// Vesopa Reader Training: a test payment on the venue's Vesopa Reader. No money is taken and
+  /// the bill stays open, so it is never a tender.
+  Future<void> _training(int amount) async {
+    final r = VesopaReaders.current;
+    if (r == null || _busy) return;
+    await showReaderRun(context, ref.read(apiProvider), r, kind: 'pay', amountMinor: amount);
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Training only: no money was taken and the bill is still open.')));
+  }
+
   Future<void> _card(String via, {int? amount}) async {
     final bill = _bill;
     if (bill == null || _busy) return;
+    if (via == 'machine' && ref.read(tapProvider).config.tapProvider == 'stripe' && GoTerminalChoice.current == null) {
+      // Not asked yet this session: ask before sending anything.
+      if (StripeMachines.usable.value == null) await StripeMachines.refresh(ref.read(apiProvider));
+      if (!mounted) return;
+      if (_noMachine(ref.read(tapProvider).config)) {
+        setState(() => _problem = "This venue's Stripe reader can't take a payment sent from Vesopa Go (only a WisePOS E, S700 or S710 can). Use Tap to Pay, QR Pay or cash.");
+        return;
+      }
+    }
     _via = via;
     final payments = ref.read(paymentsProvider);
     if (via == 'tap') {
@@ -867,7 +895,10 @@ class _PayPageState extends ConsumerState<PayPage> {
     // Without Apple's Tap to Pay entitlement in this build, an iPhone offers
     // the card machine and QR Pay instead (tapToPayOnThisPlatform).
     final iPhoneTap = defaultTargetPlatform == TargetPlatform.iOS && !_isIpad(context) && !teya && tapToPayOnThisPlatform;
-    final via = iPhoneTap ? 'tap' : cardVia(settings, config, tablet: MediaQuery.sizeOf(context).shortestSide >= 600);
+    var via = iPhoneTap ? 'tap' : cardVia(settings, config, tablet: MediaQuery.sizeOf(context).shortestSide >= 600);
+    // A Stripe venue whose readers Go cannot drive (an M2, a phone listed as a reader): the Card key
+    // is never the card machine, even when this device's setting says so (owner's £0.66, 2026-12-08).
+    if (via == 'machine' && _noMachine(config) && !GoDevice.isTv && tapToPayOnThisPlatform && !_isIpad(context) && !teya) via = 'tap';
     final other = via == 'tap' ? 'machine' : 'tap';
     final notes = CashNote.listFrom(config.cashNotes);
     final board = TillPayBoard(
@@ -888,6 +919,7 @@ class _PayPageState extends ConsumerState<PayPage> {
             : (amount) => _card(other, amount: amount),
         otherCardLabel: other == 'machine' ? 'Card machine' : (_isIpad(context) ? 'Test payment' : 'Tap to Pay'),
         qrPay: _qr,
+        training: VesopaReaders.current == null ? null : _training,
         googlePay: _googlePay != null || _debugShowGooglePay ? _takeGooglePay : null,
         manualCard: _manualCard,
         split: _split,
