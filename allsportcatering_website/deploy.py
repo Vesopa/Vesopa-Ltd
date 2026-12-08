@@ -50,6 +50,7 @@ status codes only.
 """
 import io
 import json
+import os
 import socket
 import sys
 import tarfile
@@ -163,19 +164,31 @@ fi""")
     print(f"  {MAILBOX}@{DOMAIN}: made; password handed to the mail server for {ACCOUNT} (copy in a mode-600 file on the box)")
 
 
-RESEND_TO = "support@vesopasoftware.com"  # owner, 2026-12-08: the info@ emails did not reach them; "Re-send to support@"
+# Where resend-passwords sends to: the owner sets it themselves as the GitHub
+# Actions secret SCRUMV_RESEND_TO (never written in this public repository).
+RESEND_TO = os.environ.get("SCRUMV_RESEND_TO", "").strip()
+# The outgoing relay (SMTP2GO) bounced mail from no-reply@scrumvcafe.site and
+# no-reply@allsportcatering.co.uk on 2026-12-08: send as the Vesopa address
+# instead (run as root, so the envelope sender is set too).
+RESEND_FROM = ACCOUNT
+# Mail log lines: drop date, message id and TLS detail; hide RESEND_TO.
+LOGFMT = "sed -E 's/ X=[^ ]+//; s/ CV=yes//' | awk '{{$1=\"\"; $3=\"\"; print \" \"$0}}' | cut -c1-400"
 
 
 def resend_passwords(user):
     """Re-email the hello@ mailbox password and the first admin password (from
     their mode-600 files on the box) to RESEND_TO. Prints only what was sent
     and the mail log's delivery lines (status and recipient, no content)."""
+    if "@" not in RESEND_TO or any(c in RESEND_TO for c in " '\"<>;$`\\"):
+        raise SystemExit("! set the GitHub Actions secret SCRUMV_RESEND_TO to the address to send to "
+                         "(Settings > Secrets and variables > Actions)")
     box = f"/home/{user}/web/{DOMAIN}/private/{MAILBOX}-mailbox-password.txt"
     adm = f"/home/{user}/web/{DOMAIN}/private/scrumv-data/first-admin-password.txt"
-    print("== earlier password emails (mail log)")
+    hide = f"sed 's/{RESEND_TO}/<SCRUMV_RESEND_TO>/g'"
+    print("== earlier password emails (mail log, with the relay's answer)")
     log = "$(ls /var/log/exim4/mainlog /var/log/exim/main.log 2>/dev/null | head -1)"
-    print(sh(f"f={log}; [ -n \"$f\" ] && grep -E 'no-reply@{DOMAIN}|{ACCOUNT}' $f | grep -E ' (=>|\\*\\*|==|->) ' | tail -6 | "
-             "awk '{print \"  \"$2\" \"$4\" \"$5\" \"$6\" \"$7\" \"$8\" \"$9\" \"$10\" \"$11}' | cut -c1-200 || echo '  no mail log found'", check=False) or "  nothing in the mail log")
+    print(sh(f"f={log}; [ -n \"$f\" ] && grep -E 'no-reply@{DOMAIN}|{ACCOUNT}|{RESEND_TO}' $f | grep -E ' (\\*\\*|==) ' | tail -4 | "
+             f"{hide} | {LOGFMT.replace('{{', '{').replace('}}', '}')} || echo '  no mail log found'", check=False) or "  nothing in the mail log")
     print("== re-send")
     out = sh(f"""umask 077
 sent=""
@@ -184,16 +197,17 @@ if [ -s {box} ]; then body="$body\nMailbox: {MAILBOX}@{DOMAIN}\nPassword: $(head
 if [ -s {adm} ]; then body="$body\nWebsite admin: https://{DOMAIN}/admin\nEmail: {ACCOUNT}\nPassword: $(head -1 {adm})\n"; sent="$sent admin"; fi
 [ -z "$sent" ] && {{ echo none; exit 0; }}
 body="$body\nChange both after signing in (panel > Mail for the mailbox; Settings in the admin).\n"
-printf 'From: Scrum V website <no-reply@{DOMAIN}>\nTo: {RESEND_TO}\nSubject: Scrum V: your passwords (sent again)\nContent-Type: text/plain; charset=utf-8\n\n%b' "$body" | /usr/sbin/sendmail -t -i
+printf 'From: Scrum V website <{RESEND_FROM}>\nTo: {RESEND_TO}\nSubject: Scrum V: your passwords (sent again)\nContent-Type: text/plain; charset=utf-8\n\n%b' "$body" | /usr/sbin/sendmail -f {RESEND_FROM} -t -i
 echo "$sent"
 """, check=False)
     if out.strip() == "none":
         print("  no password files left on the box (both were already changed): use the panel for the mailbox, Forgot password for the admin")
         return
-    print(f"  sent to {RESEND_TO}:{out.strip() and ' ' + out.strip()} (handed to the mail server)")
-    time.sleep(20)
+    print(f"  sent from {RESEND_FROM} to <SCRUMV_RESEND_TO>:{out.strip() and ' ' + out.strip()} (handed to the mail server)")
+    time.sleep(30)
     print("== delivery of this email (mail log)")
-    print(sh(f"f={log}; [ -n \"$f\" ] && grep -E '{RESEND_TO}' $f | tail -3 | awk '{{print \"  \"$2\" \"$4\" \"$5\" \"$6\" \"$7\" \"$8\" \"$9\" \"$10\" \"$11}}' | cut -c1-200 || true", check=False) or "  nothing logged yet")
+    print(sh(f"f={log}; [ -n \"$f\" ] && grep -E '{RESEND_TO}' $f | grep -E ' (=>|\\*\\*|==) ' | tail -2 | {hide} | "
+             f"{LOGFMT.replace('{{', '{').replace('}}', '}')} || true", check=False) or "  nothing logged yet")
 
 
 def pm2(user, args):
