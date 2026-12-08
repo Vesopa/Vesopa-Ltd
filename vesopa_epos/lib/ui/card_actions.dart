@@ -64,6 +64,7 @@ import '../printing/print_service.dart';
 import '../printing/receipt_builder.dart';
 import 'cards_page.dart' show lastCardReadProvider;
 import 'membership_gate.dart';
+import 'redemption_dialogs.dart' show GiftCardCapture, pendingGiftCode;
 import 'membership_prompt.dart';
 import 'memberships_page.dart' show MemberCardCapture;
 import 'staff_admin.dart' show StaffCardCapture;
@@ -123,6 +124,11 @@ Future<void> handleSwipedCard(
   // Before the gym door and the bill, which would otherwise greet them or
   // attach them to a sale instead.
   if (MemberCardCapture.offer(card)) return;
+
+  // And the Gift Card dialog on the payment screen, waiting for the card to
+  // spend. Without this the swipe showed the card's balance and the dialog
+  // stayed empty (Pontardawe, 2026-12-02).
+  if (GiftCardCapture.offer(card.number)) return;
 
   // A staff drink slip's barcode (2026-10-30): SD and eight letters and
   // numbers, which no card prefix or product gets in the way of.
@@ -752,6 +758,11 @@ Future<void> _giftCard(
   if (!context.mounted) return;
 
   final isNew = gift == null;
+  // "Take the payment and choose Gift Card": the Gift Card key then opens with
+  // this card filled in and looked up, so it is not swiped twice.
+  if (gift != null && gift.redeemable && orderId != null) {
+    pendingGiftCode.value = gift.code;
+  }
   final topUp = await showDialog<bool>(
     context: context,
     builder: (context) => AlertDialog(

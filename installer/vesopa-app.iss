@@ -78,6 +78,12 @@ Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{
 
 [Files]
 Source: "{#SourceDir}\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
+#ifdef VcRedist
+; Microsoft's Visual C++ runtime installer, run before anything is copied when
+; a person installs on a PC without it (PrepareToInstall). The runtime's DLLs
+; are also beside the program, so the app starts either way.
+Source: "{#VcRedist}"; DestName: "vc_redist.x64.exe"; Flags: dontcopy
+#endif
 
 [Icons]
 #if FileExists(AddBackslash(SourceDir) + "vesopa_start.exe")
@@ -124,6 +130,37 @@ Filename: "{cmd}"; Parameters: "/c netsh advfirewall firewall delete rule name="
 Type: files; Name: "{app}\vesopa-install.txt"
 
 [Code]
+#ifdef VcRedist
+// Whether Windows has the Visual C++ 2015-2022 x64 runtime installed.
+function VcRuntimeInstalled: Boolean;
+var
+  Installed: Cardinal;
+begin
+  Result := RegQueryDWordValue(HKLM64, 'SOFTWARE\Microsoft\VisualStudio\14.0\VC\Runtimes\x64', 'Installed', Installed) and (Installed = 1);
+end;
+
+// The runtime first, then the app (2026-11-30, a till that stopped at
+// "VCRUNTIME140_1.dll was not found" and could only be freed by a restart).
+// Only when a person runs the installer: a silent self-update never asks for
+// an administrator, and needs nothing here because the DLLs travel with the
+// program. Quiet (no window of its own), never a reboot, and whatever it
+// answers (declined, failed) the install carries on.
+function PrepareToInstall(var NeedsRestart: Boolean): String;
+var
+  Code: Integer;
+begin
+  Result := '';
+  if WizardSilent or VcRuntimeInstalled then Exit;
+  try
+    ExtractTemporaryFile('vc_redist.x64.exe');
+    ShellExec('runas', ExpandConstant('{tmp}\vc_redist.x64.exe'), '/install /quiet /norestart', '',
+      SW_HIDE, ewWaitUntilTerminated, Code);
+  except
+    // Nothing here may stop the app installing.
+  end;
+end;
+#endif
+
 function Relaunch: Boolean;
 begin
   Result := WizardSilent and (ExpandConstant('{param:RELAUNCH|0}') = '1');

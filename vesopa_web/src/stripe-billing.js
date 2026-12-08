@@ -91,16 +91,32 @@ function asDojo(pi) {
   return { ...pi, stripe_status: s, status };
 }
 
-/**
- * A payment for the page to take: card, Apple Pay, Google Pay and Link. The
- * return address rides in metadata.
+/*
+ * The ways to pay (owner, 2026-12-01: "only save cards like Google checked the
+ * cards and paypal is activated and link is activated"): card (Apple Pay and
+ * Google Pay are card wallets), Link and PayPal. PayPal is asked for and
+ * dropped by itself if the account cannot take it for this kind of intent, so
+ * a PayPal setting in Stripe can never stop a sale.
  */
+const METHODS = ['card', 'link', 'paypal'];
+let paypalOk = true;
+async function withMethods(path, body, idem) {
+  if (paypalOk) {
+    try { return await call('POST', path, { ...body, payment_method_types: METHODS }, { idempotencyKey: `${idem}-p` }); } catch (e) {
+      const msg = String((e.body && e.body.error && e.body.error.message) || e.message);
+      if (e.status !== 400 || !/paypal/i.test(msg)) throw e;
+      console.warn('[stripe] PayPal not available, carrying on with card and Link:', msg.slice(0, 160));
+      paypalOk = false;
+    }
+  }
+  return call('POST', path, { ...body, payment_method_types: METHODS.filter((m) => m !== 'paypal') }, { idempotencyKey: idem });
+}
+
+/** A payment for the page to take. The return address rides in metadata. */
 async function createPaymentIntent({ amountMinor, reference, description, redirectUrl, email, kind }) {
-  const pi = await call('POST', '/v1/payment_intents', {
+  const pi = await withMethods('/v1/payment_intents', {
     amount: amountMinor,
     currency: 'gbp',
-    // Card (with Apple Pay and Google Pay, which are card wallets) and Link.
-    payment_method_types: ['card', 'link'],
     description: description ? String(description).slice(0, 250) : undefined,
     statement_descriptor_suffix: 'VESOPA EPOS',
     receipt_email: email || undefined,
@@ -110,8 +126,91 @@ async function createPaymentIntent({ amountMinor, reference, description, redire
       return_url: redirectUrl || undefined,
       site: 'vesopaepos.com',
     },
-  }, { idempotencyKey: `vesopaepos-${crypto.randomUUID()}` });
+  }, `vesopaepos-${crypto.randomUUID()}`);
   return asDojo(pi);
+}
+
+/*
+ * SAVING A CARD WITHOUT CHARGING IT (owner, 2026-12-01: "trial version should
+ * not charge £1 anymore"). The free trial makes a Stripe Customer and a
+ * SetupIntent for use later with nobody present (off_session); the customer
+ * confirms it on our own page (/pay/seti_...), the bank checks the card
+ * (3-D Secure where it asks), and nothing is taken. The first charge after
+ * the trial and every renewal are then taken from that saved card
+ * (chargeSaved). The SetupIntent's id is all we keep: the customer and the
+ * payment method are read back from it.
+ */
+async function createCustomer({ email, name, phone, venue, reference }) {
+  return call('POST', '/v1/customers', {
+    email: email || undefined,
+    name: (venue || name || email || '').slice(0, 250) || undefined,
+    phone: phone || undefined,
+    description: name && venue ? `${venue} (${name})`.slice(0, 350) : undefined,
+    metadata: { vesopa_ref: String(reference || '').slice(0, 300), site: 'vesopaepos.com' },
+  }, { idempotencyKey: `vesopaepos-cus-${crypto.randomUUID()}` });
+}
+
+async function createSetupIntent({ email, name, phone, venue, reference, description, redirectUrl, kind }) {
+  const customer = await createCustomer({ email, name, phone, venue, reference });
+  return withMethods('/v1/setup_intents', {
+    customer: customer.id,
+    usage: 'off_session',
+    description: description ? String(description).slice(0, 250) : undefined,
+    metadata: {
+      vesopa_ref: String(reference || '').slice(0, 300),
+      vesopa_kind: kind || 'trial',
+      return_url: redirectUrl || undefined,
+      email: email || undefined,
+      site: 'vesopaepos.com',
+    },
+  }, `vesopaepos-seti-${crypto.randomUUID()}`);
+}
+
+const getSetupIntent = (id) => call('GET', `/v1/setup_intents/${encodeURIComponent(id)}?expand[]=payment_method`);
+const isSetupId = (id) => /^seti_[A-Za-z0-9]{10,}$/.test(String(id || ''));
+
+/** "Visa •• 4242", "PayPal (name@x.com)", "Link" from a saved payment method. */
+function methodLabel(pm) {
+  if (!pm || typeof pm !== 'object') return null;
+  if (pm.type === 'card' && pm.card) {
+    const brand = pm.card.brand ? pm.card.brand[0].toUpperCase() + pm.card.brand.slice(1) : 'Card';
+    const wallet = pm.card.wallet && { apple_pay: 'Apple Pay', google_pay: 'Google Pay', link: 'Link' }[pm.card.wallet.type];
+    const base = `${brand} •• ${pm.card.last4}`;
+    return wallet ? `${wallet} (${base})` : base;
+  }
+  if (pm.type === 'paypal') return pm.paypal && pm.paypal.payer_email ? `PayPal (${pm.paypal.payer_email})`.slice(0, 60) : 'PayPal';
+  if (pm.type === 'link') return 'Link';
+  return pm.type;
+}
+
+/**
+ * Charge a card saved by a SetupIntent, with nobody present. Returns the
+ * payment in Dojo's words (Captured / Declined ...). A decline or a bank that
+ * wants the customer back (requires_action) comes back as not paid, never as
+ * an exception, so the caller sends its pay link.
+ */
+async function chargeSaved({ setupIntentId, amountMinor, description, reference, email, redirectUrl, kind }) {
+  const seti = await call('GET', `/v1/setup_intents/${encodeURIComponent(setupIntentId)}`);
+  if (seti.status !== 'succeeded' || !seti.payment_method || !seti.customer) throw new StripeError(409, 'No saved card to charge.');
+  try {
+    const pi = await call('POST', '/v1/payment_intents', {
+      amount: amountMinor,
+      currency: 'gbp',
+      customer: seti.customer,
+      payment_method: seti.payment_method,
+      off_session: true,
+      confirm: true,
+      description: description ? String(description).slice(0, 250) : undefined,
+      statement_descriptor_suffix: 'VESOPA EPOS',
+      receipt_email: email || undefined,
+      metadata: { vesopa_ref: String(reference || '').slice(0, 300), vesopa_kind: kind || 'subscription', return_url: redirectUrl || undefined, site: 'vesopaepos.com', saved_card: 'yes' },
+    }, { idempotencyKey: `vesopaepos-off-${crypto.randomUUID()}` });
+    return asDojo(pi);
+  } catch (e) {
+    const failedPi = e.body && e.body.error && e.body.error.payment_intent;
+    if (failedPi && failedPi.id) return { ...asDojo(failedPi), status: 'Declined', decline: e.message.replace(/^Stripe: /, '') };
+    throw e;
+  }
 }
 
 /** Stripe's payments stay payable until paid or cancelled: nothing to refresh. */
@@ -146,7 +245,10 @@ const isFailed = (pi) => ['canceled', 'declined'].includes(String((pi && pi.stat
 /** "Visa •• 4242", "Apple Pay (Visa •• 4242)", or null. */
 function cardLabel(pi) {
   const ch = pi && typeof pi.latest_charge === 'object' ? pi.latest_charge : null;
-  const card = ch && ch.payment_method_details && ch.payment_method_details.card;
+  const details = ch && ch.payment_method_details;
+  if (details && details.type === 'paypal') return details.paypal && details.paypal.payer_email ? `PayPal (${details.paypal.payer_email})`.slice(0, 60) : 'PayPal';
+  if (details && details.type === 'link') return 'Link';
+  const card = details && details.card;
   if (!card) return null;
   const brand = card.brand ? card.brand[0].toUpperCase() + card.brand.slice(1) : '';
   const base = `${brand} •• ${card.last4}`.trim();
@@ -170,4 +272,5 @@ module.exports = {
   provider: 'stripe', configured, mode, publishableKey, checkoutUrl, signatureOk, StripeError,
   createPaymentIntent, refreshClientSecret, getPaymentIntent, getForPage, chargePaymentIntent, refund,
   isPaid, isFailed, cardLabel, verifyWebhook, asDojo, form,
+  createSetupIntent, getSetupIntent, isSetupId, methodLabel, chargeSaved,
 };

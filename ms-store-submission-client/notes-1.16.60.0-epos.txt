@@ -1,0 +1,4 @@
+Version 1.16.60.0 - Idle screen always answers, runtime included
+
+The idle screen can no longer be covered by the customer display or a hidden Windows dialog: the till brings itself, or the dialog, back to the front so staff can sign on.
+The Microsoft Visual C++ runtime now comes with the till, so it starts on any Windows PC without a separate download.

@@ -91,31 +91,65 @@ class Play:
             data = json.dumps(body).encode()
         req = urllib.request.Request(url, data=data, method=method,
                                      headers={"Authorization": f"Bearer {self.token}", "Content-Type": ctype})
-        try:
-            with urllib.request.urlopen(req, timeout=600) as r:
-                raw = r.read()
-                return json.loads(raw) if raw else {}
-        except urllib.error.HTTPError as e:
-            detail = e.read().decode(errors="replace")
+        # Google's 503 "The service is currently unavailable" and 429 pass in
+        # a moment (2026-11-19: one cost Go 1.2.70 its build number): try
+        # again, up to four times, before giving up.
+        for wait in (5, 15, 30, 60, None):
             try:
-                detail = json.loads(detail)["error"]["message"]
-            except (ValueError, KeyError, TypeError):
-                pass
-            raise PlayError(f"{e.code}: {detail}") from None
+                with urllib.request.urlopen(req, timeout=600) as r:
+                    raw = r.read()
+                    return json.loads(raw) if raw else {}
+            except urllib.error.HTTPError as e:
+                if e.code in (429, 500, 502, 503, 504) and wait is not None:
+                    print(f"   ({e.code} from Google Play; trying again in {wait}s)", file=sys.stderr)
+                    time.sleep(wait)
+                    continue
+                raise_play(e)
 
     def edit(self):
         return self.call("POST", f"{API}/{self.package}/edits", {})["id"]
 
     def commit(self, edit):
+        """Commit the edit; True when Google took it for review, False when
+        it is saved but waits for "Send for review" in Play Console."""
         try:
             self.call("POST", f"{API}/{self.package}/edits/{edit}:commit")
+            return True
         except PlayError as e:
             # Some changes (a listing on an app under review) must be sent
             # for review from the Play Console's Publishing overview.
             if "changesNotSentForReview" not in str(e):
                 raise
             self.call("POST", f"{API}/{self.package}/edits/{edit}:commit?changesNotSentForReview=true")
-            print("   committed; send the changes for review in Play Console > Publishing overview")
+            print("   committed but NOT sent for review: Play Console > Publishing overview > Send for review")
+            return False
+
+    def reviews(self, tracks):
+        """Google's own state of each release (owner, 2026-11-27: the watch
+        app "not getting on review"): draft, in review, approved but not
+        published, published, rejected. The edits API says only
+        "completed", which also covers a release Google never got."""
+        out = {}
+        for t in tracks:
+            try:
+                r = self.call("GET", f"{API}/{self.package}/tracks/{urllib.parse.quote(t, safe='')}/releases")
+            except Exception as e:  # noqa: BLE001 - a readout; never stops the run
+                out[t] = [f"review state unknown ({str(e)[:70]})"]
+                continue
+            out[t] = [f"{x.get('releaseName', '?')}: {x.get('releaseLifecycleState', '?')}"
+                      + (f" (codes {', '.join(str(c) for a in x.get('activeArtifacts', []) for c in ([a.get('versionCode')] if a.get('versionCode') else []))})" if x.get('activeArtifacts') else "")
+                      for x in r.get("releases", [])] or ["no releases"]
+        return out
+
+
+def raise_play(e):
+    """A Play API refusal as a PlayError with Google's own message."""
+    detail = e.read().decode(errors="replace")
+    try:
+        detail = json.loads(detail)["error"]["message"]
+    except (ValueError, KeyError, TypeError):
+        pass
+    raise PlayError(f"{e.code}: {detail}") from None
 
 
 class PlayError(Exception):
@@ -132,6 +166,18 @@ def release(play, edit, aab: pathlib.Path, track, name, notes, lang):
     bundle = play.call("POST", f"{UPLOAD}/{play.package}/edits/{edit}/bundles?uploadType=media",
                        data=aab.read_bytes(), ctype="application/octet-stream")
     code = bundle["versionCode"]
+    # The native libraries' symbols beside the bundle (<bundle>-symbols.zip,
+    # made by the build), uploaded for this version code: Play Console warned
+    # "This App Bundle contains native code, and you've not uploaded debug
+    # symbols" on every Loughor RFC watch bundle (owner, 2026-11-27).
+    sym = aab.with_name(aab.stem + "-symbols.zip")
+    if sym.is_file():
+        try:
+            play.call("POST", f"{UPLOAD}/{play.package}/edits/{edit}/apks/{code}/deobfuscationFiles/nativeCode?uploadType=media",
+                      data=sym.read_bytes(), ctype="application/octet-stream")
+            print(f"   native debug symbols: {sym.name} ({max(1, sym.stat().st_size // 1_000_000)} MB) uploaded")
+        except PlayError as e:
+            print(f"   ! native debug symbols not taken: {e}")
     # --draft: the release waits in Play Console for the owner to roll it out
     # (owner, 2026-10-24: "I'll press the production release myself").
     rel = {"name": name, "versionCodes": [str(code)], "status": "draft" if ("--draft" in sys.argv or DRAFT_ONLY[0]) else "completed",
@@ -146,6 +192,10 @@ def release(play, edit, aab: pathlib.Path, track, name, notes, lang):
         play.call("PUT", f"{API}/{play.package}/edits/{edit}/tracks/{track}", {"track": track, "releases": [rel]})
         print("   (the app is still a draft in Play, so the release is a draft: roll it out in Play Console)")
     print(f"   version code {code} on the {track} track")
+
+
+
+
 
 
 def listing(play, edit, store: pathlib.Path, p):
@@ -179,6 +229,7 @@ def listing(play, edit, store: pathlib.Path, p):
 
 
 WEAR_OFFSET = 1_000_000  # the watch bundle's versionCode is the build number plus this
+TV_OFFSET = 2_000_000  # and the TV-only bundle's (go-android.yml)
 
 
 def next_build(play, floor: int) -> int:
@@ -189,7 +240,7 @@ def next_build(play, floor: int) -> int:
         seen = [int(b["versionCode"]) for b in play.call("GET", f"{API}/{play.package}/edits/{edit}/bundles").get("bundles", [])]
     finally:
         play.call("DELETE", f"{API}/{play.package}/edits/{edit}")
-    builds = [c - WEAR_OFFSET if c >= WEAR_OFFSET else c for c in seen]
+    builds = [c % WEAR_OFFSET for c in seen]
     return max([floor - 1, *builds]) + 1
 
 
@@ -249,6 +300,42 @@ def main():
     play = Play(token, p["package"])
     if option("--halt"):
         sys.exit(halt(play, option("--halt").split(",")))
+    # --status: every track and what is on it, read only (owner, 2026-11-19:
+    # "I did not get the updates": which release is live, a draft, or halted).
+    if "--status" in sys.argv:
+        edit = play.edit()
+        reach = {}
+        try:
+            tracks = play.call("GET", f"{API}/{play.package}/edits/{edit}/tracks").get("tracks", [])
+            # Where each testing track is offered: a form factor's own track
+            # (wear:beta) has its own countries, and with none it is published
+            # nowhere (owner, 2026-11-20: Wear OS open testing "not published").
+            for t in tracks:
+                if not t.get("releases"):
+                    continue
+                try:
+                    # A track's name may have spaces ("wear:Closed testing - Alpha").
+                    a = play.call("GET", f"{API}/{play.package}/edits/{edit}/countryAvailability/{urllib.parse.quote(t['track'], safe=':')}")
+                    n = len(a.get("countries", []))
+                    reach[t["track"]] = f"{n} countries" + (" + rest of world" if a.get("restOfWorld") else "") if (n or a.get("restOfWorld")) else "NO COUNTRIES (published nowhere)"
+                except Exception as e:  # noqa: BLE001 - a readout; never stops the run
+                    reach[t["track"]] = f"countries unknown ({str(e)[:60]})"
+        finally:
+            play.call("DELETE", f"{API}/{play.package}/edits/{edit}")
+        print(f"{p['title']} ({p['package']}): what each track holds")
+        for t in sorted(tracks, key=lambda x: x["track"]):
+            rels = t.get("releases", [])
+            if not rels:
+                continue
+            for r in rels:
+                frac = f" {round(100 * float(r['userFraction']))}% of users" if r.get("userFraction") else ""
+                print(f"  {t['track']:<22} {r.get('name', '?'):<16} {r.get('status', '?'):<11}{frac}  codes {', '.join(r.get('versionCodes', []))}  [{reach.get(t['track'], '?')}]")
+        print("  (completed = the edit holds it; Google's own state follows)")
+        print("Google's review state of each release:")
+        for t, lines in play.reviews([t["track"] for t in tracks if t.get("releases")]).items():
+            for line in lines:
+                print(f"  {t:<22} {line}")
+        return
     if "--next-build" in sys.argv:
         print(next_build(play, int(v["build"])))
         return
@@ -258,6 +345,16 @@ def main():
     if option("--promote"):
         code = option("--promote")
         edit = play.edit()
+        # "latest:<track>": the newest version code on that track (owner,
+        # 2026-11-27: the Wear OS open-testing build straight to production).
+        if code.startswith("latest:"):
+            src = code.split(":", 1)[1]
+            t = play.call("GET", f"{API}/{play.package}/edits/{edit}/tracks/{src}")
+            codes = [int(c) for r in t.get("releases", []) for c in r.get("versionCodes", [])]
+            if not codes:
+                sys.exit(f"   ! nothing on the {src} track")
+            code = str(max(codes))
+            print(f"   newest on {src}: version code {code}")
         seen = None
         for t in play.call("GET", f"{API}/{play.package}/edits/{edit}/tracks").get("tracks", []):
             for r in t.get("releases", []):
@@ -266,11 +363,21 @@ def main():
         if not seen:
             sys.exit(f"   ! version code {code} is not on any track")
         source, r = seen
+        # Moving a release onto the track that already holds it changes
+        # nothing, so Google gets nothing to review (2026-11-27: 1000008
+        # "from wear:production onto wear:production" made no submission).
+        if source == track:
+            play.call("DELETE", f"{API}/{play.package}/edits/{edit}")
+            sys.exit(f"   ! version code {code} is already on {track}: nothing new to send for review. "
+                     f"Build a new one onto it instead (mode full, part wear/phone, track {track}).")
         rel = {"name": r.get("name") or code, "versionCodes": [code], "status": "completed",
                "releaseNotes": r.get("releaseNotes") or [{"language": p["language"], "text": p["release_notes"]}]}
+        # The track then holds only this release: an earlier one there (Play's
+        # "superseded by another version", or a halted first release) is
+        # replaced. Committing sends it to Google's review.
         play.call("PUT", f"{API}/{play.package}/edits/{edit}/tracks/{track}", {"track": track, "releases": [rel]})
-        play.commit(edit)
-        print(f"   version code {code} ({rel['name']}) from {source} onto the {track} track")
+        sent = play.commit(edit)
+        print(f"   version code {code} ({rel['name']}) from {source} onto the {track} track" + (", sent for review" if sent else ""))
         return
     print(f"{p['title']} ({p['package']}) as {who}")
 
@@ -280,19 +387,52 @@ def main():
         stem = f"{venue_dir.name}-{v['version']}-{v['build']}"
         name = f"{v['version']} ({v['build']})"
         parts = [(builds / f"{stem}.aab", track, "Phone and tablet", "phone"),
-                 (builds / f"{stem}-wear.aab", f"wear:{track}", "Wear OS", "wear")]
+                 (builds / f"{stem}-wear.aab", f"wear:{track}", "Wear OS", "wear"),
+                 # Vesopa Go's TV-only bundle (go-android.yml), for Play's
+                 # dedicated Android TV track; a venue app has none.
+                 (builds / f"{stem}-tv.aab", f"tv:{track}", "Android TV", "tv")]
         for aab, t, label, part in parts:
             # --only apps: the phone and the watch bundles, without the listing.
             if only and only != part and only != "apps":
+                continue
+            # Only the bundles this app has: Go has no watch, a venue app no TV.
+            if not aab.is_file() and (part == "tv" or (part == "wear" and not v.get("watch_app_id"))):
                 continue
             print(f"{label}:")
             if not aab.is_file():
                 print(f"   ! {aab} is missing: run {venue_dir.name}\\build-android.cmd first")
                 failed = True
                 continue
+            if part in ("wear", "tv"):
+                # Play gives a new Wear OS form factor internal, open (beta)
+                # and production tracks but no closed one: a closed-testing
+                # phone release puts its watch on Wear OS internal testing,
+                # which is private too (Loughor RFC, 2026-11-19).
+                try:
+                    look = play.edit()
+                    have = {x["track"] for x in play.call("GET", f"{API}/{play.package}/edits/{look}/tracks").get("tracks", [])}
+                    play.call("DELETE", f"{API}/{play.package}/edits/{look}")
+                    inner = f"{part}:internal"
+                    if t not in have and inner in have and track not in ("beta", "production"):
+                        print(f"   (no {t} track in Play: this goes on {inner}, {label} internal testing)")
+                        t = inner
+                except PlayError:
+                    pass
             try:
-                edit = play.edit()
-                release(play, edit, aab, t, name, p["release_notes"], p["language"])
+                # Another run using Play at the same time (Club site reads the
+                # signing key) ends this one's edit: "This edit has expired" or
+                # "has been deleted" (Loughor RFC 1.0.0 (7), 2026-11-20). The
+                # upload is started again, once, in a fresh edit.
+                for attempt in (1, 2):
+                    try:
+                        edit = play.edit()
+                        release(play, edit, aab, t, name, p["release_notes"], p["language"])
+                        break
+                    except PlayError as e:
+                        gone = "edit has expired" in str(e).lower() or "edit has been deleted" in str(e).lower()
+                        if attempt == 2 or not gone:
+                            raise
+                        print("   (Play ended the edit while uploading: starting it again)")
                 try:
                     play.commit(edit)
                 except PlayError as e:
@@ -321,7 +461,7 @@ def main():
                     print("     A Wear OS testing track is made in Play Console > Test and release > Testing >"
                           " Closed testing > Create track, form factor Wear OS; or give --track one Play has.")
 
-    if only in ("phone", "wear", "apps"):
+    if only in ("phone", "wear", "tv", "apps"):
         sys.exit(1 if failed else 0)
     print("Store listing:")
     try:

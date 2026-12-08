@@ -37,6 +37,8 @@ import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 /// settings, and restoring an old queue would send a sale twice.
 const Map<String, String> terminalSettings = {
   'go_appearance': 'Appearance',
+  'go_accent': 'Appearance',
+  'go_accent_asked': 'Appearance',
   'go_floor_view': 'Appearance',
   'go_full_screen': 'Appearance',
   'go_idle_message': 'Idle',
@@ -61,6 +63,26 @@ const Map<String, String> terminalSettings = {
   'go_display_idle_dim': 'Display',
   'go_display_thanks_seconds': 'Display',
   'go_display_text_scale': 'Display',
+  'go_display_idle_seconds': 'Display',
+  'go_display_dwell_seconds': 'Display',
+  'go_display_advert_volume': 'Display',
+  'go_display_fill_stills': 'Display',
+  'go_display_fill_videos': 'Display',
+  'go_display_show_prices': 'Display',
+  'go_display_sale_adverts': 'Display',
+  'go_display_bill_side': 'Display',
+  'go_display_bill_share': 'Display',
+  'go_display_thank_you': 'Display',
+  'go_display_standing_message': 'Display',
+  'go_display_customer_qr': 'Display',
+  'go_display_customer_qr_caption': 'Display',
+  'go_display_tiles': 'Display',
+  'go_display_tile_place': 'Display',
+  'go_display_welcome_text': 'Display',
+  'go_display_special_title': 'Display',
+  'go_display_special_text': 'Display',
+  'go_display_full_screen': 'Display',
+  'go_display_orientation': 'Display',
 };
 
 /// A stored JSON object where only some fields are settings. Everything else in

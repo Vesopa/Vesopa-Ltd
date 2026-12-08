@@ -1,0 +1,79 @@
+# scrumvcafe.site (allsportcatering.co.uk forwards there): Scrum V Café & Bistro, the café at Pontardawe RFC,
+# run by All Sport Catering, from allsportcatering_website onto the Vesopa Cloud box.
+# All of it is allsportcatering_website/deploy.py; read its top for what it does.
+#
+# Actions > "All Sport Catering - site" > Run workflow:
+#   check   where the domain lives and what it serves now; changes nothing
+#   live    scrumvcafe.site web domain if missing, back up, upload index.html
+#           and the Node app (orders, bookings, messages, admin at /admin;
+#           pm2 "scrumvcafe.site" on port 5097), allsportcatering.co.uk
+#           forwarding to it (its mail untouched), HTTPS, check; makes
+#           hello@scrumvcafe.site if missing (password emailed to info@ only)
+#   fix-dns only: delete a www A record that sits beside a www CNAME in the
+#           allsportcatering.co.uk zone (it stops the zone loading)
+#   resend-passwords  re-email the hello@scrumvcafe.site and first admin
+#           passwords, sent as info@vesopasoftware.com, to the address in
+#           the secret SCRUMV_RESEND_TO (never printed)
+#   test-mail  the site's test email to info@vesopasoftware.com, and what the
+#           mail relay did with it (live runs this too)
+#
+# Runs on main only (the "App Store Connect API" environment, which holds the
+# server login). The repository and its logs are public: the run prints the
+# domain, counts and status codes only.
+
+name: All Sport Catering - site
+
+on:
+  workflow_dispatch:
+    inputs:
+      mode:
+        type: choice
+        options: [check, live, fix-dns, resend-passwords, test-mail]
+        default: check
+
+permissions:
+  contents: read
+
+concurrency:
+  group: allsportcatering-site
+  cancel-in-progress: false
+
+jobs:
+  site:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    environment: App Store Connect API
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Build the page
+        run: python3 allsportcatering_website/build.py
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+
+      - name: Check the app
+        run: node --check allsportcatering_website/app/server.js
+
+      - name: SSH
+        env:
+          VESOPA_SSH_PASSWORD: ${{ secrets.VESOPA_SSH_PASSWORD }}
+        run: |
+          [ -n "$VESOPA_SSH_PASSWORD" ] || { echo "::error::VESOPA_SSH_PASSWORD is not set"; exit 1; }
+          mkdir -p ~/.ssh "$RUNNER_TEMP/ssh"
+          printf 'Host *\n  StrictHostKeyChecking accept-new\n  ConnectTimeout 20\n  ServerAliveInterval 30\n  ControlMaster auto\n  ControlPath %s/cm-%%r@%%h\n  ControlPersist 30m\n' "$RUNNER_TEMP/ssh" > ~/.ssh/config
+          printf '#!/bin/sh\nprintf "%%s\n" "$VESOPA_SSH_PASSWORD"\n' > "$RUNNER_TEMP/ssh/askpass"; chmod 700 "$RUNNER_TEMP/ssh/askpass"
+
+      - name: scrumvcafe.site (${{ inputs.mode }})
+        env:
+          VESOPA_SSH_PASSWORD: ${{ secrets.VESOPA_SSH_PASSWORD }}
+          SSH_ASKPASS: ${{ runner.temp }}/ssh/askpass
+          SSH_ASKPASS_REQUIRE: force
+          DISPLAY: ':0'
+          SCRUMV_RESEND_TO: ${{ secrets.SCRUMV_RESEND_TO }}
+        run: python3 allsportcatering_website/deploy.py "${{ inputs.mode }}"
+
+      - name: Close SSH
+        if: always()
+        run: rm -rf "$RUNNER_TEMP/ssh"

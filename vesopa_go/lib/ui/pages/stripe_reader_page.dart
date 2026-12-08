@@ -12,6 +12,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../../counter/ui/receipt_view.dart' show askManager;
 import '../../data/api.dart';
 import '../../data/session.dart';
+import '../../payments/stripe_machines.dart';
 import '../theme.dart';
 
 const _readerKey = 'go_stripe_reader';
@@ -61,9 +62,11 @@ class _StripeReaderPageState extends ConsumerState<StripeReaderPage> {
       setState(() {
         _readers = [for (final x in (r['readers'] as List? ?? const [])) Map<String, dynamic>.from(x as Map)];
         _environment = '${r['environment'] ?? ''}';
-        _mine = mine != null && _readers.any((r) => r['id'] == mine)
+        final usable = _readers.where(StripeMachines.serverDriven).toList();
+        StripeMachines.usable.value = usable.isNotEmpty;
+        _mine = mine != null && usable.any((r) => r['id'] == mine)
             ? mine
-            : (_readers.isEmpty ? null : '${_readers.first['id']}');
+            : (usable.isEmpty ? null : '${usable.first['id']}');
         _error = null;
         _busy = false;
       });
@@ -173,7 +176,7 @@ class _StripeReaderPageState extends ConsumerState<StripeReaderPage> {
           ),
         if (_readers.isNotEmpty)
           RadioGroup<String>(
-            groupValue: _mine ?? '${_readers.first['id']}',
+            groupValue: _mine,
             onChanged: (v) async {
               await setDeviceStripeReader(v);
               setState(() => _mine = v);
@@ -183,6 +186,7 @@ class _StripeReaderPageState extends ConsumerState<StripeReaderPage> {
                 Card(
                   child: RadioListTile<String>(
                     key: ValueKey('reader-${r['id']}'),
+                    enabled: StripeMachines.serverDriven(r),
                     value: '${r['id']}',
                     secondary: Row(mainAxisSize: MainAxisSize.min, children: [
                       Icon(
@@ -198,7 +202,8 @@ class _StripeReaderPageState extends ConsumerState<StripeReaderPage> {
                     title: Text('${r['label']}', style: const TextStyle(fontWeight: FontWeight.w700)),
                     subtitle: Text(
                       '${r['simulated'] == true ? 'Stripe test reader' : _deviceName('${r['device_type']}')} · '
-                      '${r['status'] == 'online' ? 'Online' : 'Offline'}',
+                      '${r['status'] == 'online' ? 'Online' : 'Offline'}'
+                      '${StripeMachines.serverDriven(r) ? '' : "\nCan't take payments sent from Vesopa Go: use a WisePOS E, S700 or S710"}',
                     ),
                   ),
                 ),
@@ -263,5 +268,7 @@ String _deviceName(String type) => switch (type) {
   'stripe_s700' => 'Stripe Reader S700',
   'bbpos_wisepos_e' => 'BBPOS WisePOS E',
   'stripe_m2' => 'Stripe Reader M2',
+  'stripe_s710' => 'Stripe Reader S710',
+  'mobile_phone_reader' => 'Tap to Pay on a phone',
   _ => type,
 };

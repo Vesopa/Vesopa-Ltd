@@ -13,9 +13,12 @@
     "create-submission": "node examples/create-submission.js"
   },
   "dependencies": {
-    "archiver": "^7.0.1",
+    "archiver": "^8.0.0",
     "dotenv": "^16.4.5"
   },
   "license": "UNLICENSED",
-  "private": true
+  "private": true,
+  "overrides": {
+    "minimatch": "^11.0.1"
+  }
 }

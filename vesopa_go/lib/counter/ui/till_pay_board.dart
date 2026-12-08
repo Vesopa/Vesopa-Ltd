@@ -54,8 +54,13 @@ class PayActions {
     this.otherCardLabel,
     this.qrPay,
     this.googlePay,
+    this.training,
     this.preset,
   });
+
+  /// Vesopa Reader Training: a test payment on the venue's Vesopa Reader. No
+  /// money is taken and the bill stays open (spec, phase 6: the last key).
+  final void Function(int amountMinor)? training;
 
   /// The page puts an amount on the pad (the next share of a split, 2026-11-07).
   final ValueNotifier<int>? preset;
@@ -203,12 +208,13 @@ class _TillPayBoardState extends State<TillPayBoard> {
       ],
       Expanded(child: _TenderKey(key: const ValueKey('pay-card'), label: a.cardLabel, colour: Tp.lime, ink: Tp.onLime,
           // Apple (HIG, review 5.5): the Tap to Pay on iPhone button carries wave.3.right.circle.
-          mark: a.cardLabel.startsWith('Tap to Pay') ? const TapToPayMark(size: 30, color: Tp.onLime) : null,
+          mark: a.cardLabel.startsWith('Tap to Pay') ? TapToPayMark(size: 30, color: Tp.onLime) : null,
           onTap: () => _then(() => a.card(_amount.clamp(1, _due))))),
     ]);
 
     // A row of its own: Google's name is not to be cut short on a phone.
     final google = a.googlePay == null ? null : _ToolKey(key: const ValueKey('pay-google'), label: 'Google Pay', mark: SvgPicture.asset('assets/marks/google_pay_mark.svg', height: 28), onTap: () => _then(() => a.googlePay!(_amount.clamp(1, _due))));
+    final training = a.training == null ? null : _ToolKey(key: const ValueKey('pay-training'), label: 'Vesopa Reader Training', icon: Icons.nfc_rounded, onTap: () => _then(() => a.training!(_amount.clamp(1, _due))));
     final row2 = Row(children: [
       Expanded(child: _ToolKey(label: 'Manual card', icon: Icons.keyboard_alt_rounded, onTap: () => _then(() => a.manualCard(_amount.clamp(1, _due))))),
       const SizedBox(width: 10),
@@ -290,6 +296,7 @@ class _TillPayBoardState extends State<TillPayBoard> {
         const SizedBox(height: 10),
         if (google != null) ...[SizedBox(height: 56, child: google), const SizedBox(height: 10)],
         SizedBox(height: 56, child: row2),
+        if (training != null) ...[const SizedBox(height: 10), SizedBox(height: 56, child: training)],
         const SizedBox(height: 14),
         notes,
         const SizedBox(height: 14),
@@ -311,6 +318,7 @@ class _TillPayBoardState extends State<TillPayBoard> {
             const SizedBox(height: 12),
             if (google != null) ...[SizedBox(height: 60, child: google), const SizedBox(height: 10)],
         SizedBox(height: 60, child: row2),
+            if (training != null) ...[const SizedBox(height: 10), SizedBox(height: 60, child: training)],
             const SizedBox(height: 16),
             notes,
             const Spacer(),

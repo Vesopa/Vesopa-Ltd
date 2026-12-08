@@ -13,6 +13,13 @@ const authIssuer = String.fromEnvironment('VESOPA_AUTH_ISSUER', defaultValue: 'h
 /// (TapApi.signInClient, /api/go/vesopa/enabled), so Go signs in as its own app
 /// once Vesopa Auth has it, and as the till's until then.
 
+/// Tap to Pay on iPhone needs Apple's distribution entitlement on com.vesopa.go.
+/// go-ios.yml passes IOS_TAP_TO_PAY=true only once Apple has granted it
+/// (testflight.py reads the App ID's capabilities), so an App Store build
+/// without it never offers Tap to Pay on iPhone (owner, 2026-11-26: release
+/// without it first, ask Apple meanwhile). Android is not affected.
+const iosTapToPayGranted = bool.fromEnvironment('IOS_TAP_TO_PAY');
+
 /// The app's name everywhere a person reads it.
 const appName = 'Vesopa Go';
 
@@ -22,4 +29,4 @@ const contactlessLimitMinor = 10000;
 
 /// The app's version, as pubspec.yaml has it (kept in step with every bump),
 /// for the back office's device list.
-const goAppVersion = '1.2.62';
+const goAppVersion = '1.2.80';

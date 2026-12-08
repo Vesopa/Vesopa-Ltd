@@ -387,7 +387,26 @@ app.use('/api', backofficeRoutes({ pool, broadcast, secret: JWT_SECRET }));
 app.use('/api', dojoSettingsRoutes({ pool, broadcast, secret: JWT_SECRET }));
 // Stripe, the third provider beside Dojo and Teya (src/stripe.js): off for
 // every venue until a manager turns it on; connect-recommend-plan.md.
-app.use('/api', stripeRoutes({ pool, broadcast, secret: JWT_SECRET }));
+const stripeVenues = stripeRoutes({ pool, broadcast, secret: JWT_SECRET });
+app.use('/api', stripeVenues);
+// Signing a new venue up from Vesopa Go or go.vesopa.com (src/go_onboarding.js):
+// the owner's identity (Stripe Identity), the business and its bank (Stripe
+// Connect), the licence, and the payment caps until all of it has passed.
+const goOnboarding = require('./go_onboarding').goOnboardingRoutes({
+  pool,
+  broadcast,
+  secret: JWT_SECRET,
+  stripeSettings: stripeVenues.settings,
+  createVenue: (v) => tapPhones.createVenue(v),
+  verifyIdToken: require('./terminal_vesopa').verifyTillToken,
+  goClient: () => ({
+    issuer: (process.env.VESOPA_AUTH_ISSUER || 'https://auth.vesopa.com').replace(/\/+$/, ''),
+    clientId: process.env.VESOPA_AUTH_GO_CLIENT_ID || '',
+  }),
+});
+stripeVenues.capCheck = goOnboarding.capCheck;
+stripeVenues.onStripeEvent = goOnboarding.onStripeEvent;
+app.use('/api', goOnboarding);
 
 // Teya, the second card acquirer (src/teya.js): off for every venue until a
 // manager turns it on. Its payment webhook settles menu orders through
@@ -424,6 +443,9 @@ app.use('/api/admin', adminLicenceRoutes({ pool }));
 // admin.vesopa.com's live overview: every venue's devices, takings, overdue
 // invoices and holds in one read. See src/admin_overview.js.
 app.use('/api/admin', adminOverviewRoutes({ pool }));
+// Vesopa AI for the owner of Vesopa (admin.vesopa.com/ai): the whole business,
+// read-only, behind the same admin gate. See src/owner_ai.js.
+app.use('/api/admin', require('./owner_ai').ownerAiRoutes({ pool, secret: JWT_SECRET }));
 // Pausing and removing a venue's apps, modules and Loyalty app, with a grace
 // day (admin.vesopa.com, 2026-10-05). See src/admin_holds.js.
 app.use('/api/admin', adminHoldRoutes({
@@ -504,6 +526,11 @@ app.use(deviceRoutes({ pool, broadcast, secret: JWT_SECRET }));
 app.use(require('./go_modes').goModeRoutes({ pool, secret: JWT_SECRET, auth: requireAuth(JWT_SECRET) }));
 // Vesopa Go as a card terminal for the venue's tills (src/go_terminal.js).
 app.use(require('./go_terminal').goTerminalRoutes({ secret: JWT_SECRET }));
+// Vesopa Go as the remote for the venue's TVs (src/go_remote.js).
+app.use(require('./go_remote').goRemoteRoutes({ secret: JWT_SECRET, broadcast }));
+// Vesopa Reader (ESP32 + PN532) paired to a Go device: test payments only (src/vesopa_reader.js).
+const vesopaReader = require('./vesopa_reader').vesopaReaderRoutes({ secret: JWT_SECRET, pool });
+app.use(vesopaReader);
 // Pictures and films for customer displays, uploaded here (src/display_adverts.js).
 app.use(require('./display_adverts').displayAdvertRoutes({ pool, secret: JWT_SECRET, auth: requireAuth(JWT_SECRET) }));
 // DeepSeek's suggested layout for a till screen, for the back office and Go (src/layout_ai.js).
@@ -2039,15 +2066,15 @@ app.post('/till/floor/tables', requireTerminal(JWT_SECRET), async (req, res, nex
       return res.status(400).json({ error: 'Give the table a number.' });
     }
 
-    // A name has to be unique across the venue and not merely within the room:
-    // a runner carrying food to "Window" is not helped by being told there are
-    // two of them in different rooms.
+    // A name is unique within its room (2026-11-25): the tills call a table
+    // by its room as well, so "Window" in the Bar and in the Lounge are two
+    // tables nobody mixes up.
     const nm = body.name == null ? '' : String(body.name).trim();
     const name = !nm || /^(null|undefined)$/i.test(nm) ? null : nm.slice(0, 60);
     if (name) {
       const [[clash]] = await pool.query(
-        'SELECT id FROM floor_tables WHERE office_id = ? AND LOWER(name) = LOWER(?)',
-        [officeId, name]
+        'SELECT id FROM floor_tables WHERE office_id = ? AND room_id = ? AND LOWER(name) = LOWER(?)',
+        [officeId, roomId, name]
       );
       if (clash) {
         return res.status(409).json({
@@ -2578,7 +2605,22 @@ setInterval(() => {
 // Server -> terminal push: kitchen tickets, live table status, catalogue
 // changes. Sales never travel this way; they go over HTTP so they can be
 // retried from the outbox when a terminal has been offline.
-const wss = new WebSocketServer({ server, path: '/ws' });
+//
+// Two WebSocket endpoints share the HTTP server, so the upgrade is routed by
+// hand: a WebSocketServer given `server` and `path` answers 400 to every other
+// path, which would refuse the second. /api/reader/ws is the Vesopa Reader's
+// live link (src/vesopa_reader.js), with its own token check.
+const wss = new WebSocketServer({ noServer: true });
+server.on('upgrade', (req, socket, head) => {
+  const path = String(req.url || '').split('?')[0];
+  if (path === '/ws') {
+    wss.handleUpgrade(req, socket, head, (ws) => wss.emit('connection', ws, req));
+    return;
+  }
+  if (vesopaReader.upgrade(req, socket, head)) return;
+  socket.write('HTTP/1.1 400 Bad Request\r\nConnection: close\r\nContent-Length: 0\r\n\r\n');
+  socket.destroy();
+});
 attachDisplayRelay(wss, { pool, secret: JWT_SECRET });
 
 wss.on('connection', (ws) => {

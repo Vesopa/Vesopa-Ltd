@@ -41,6 +41,7 @@ import 'lan/lan_link.dart' show LanMessage;
 import 'lan/lan_service.dart';
 import '../config/constants.dart' show apiBase, goAppVersion;
 import '../payments/stripe_tap.dart';
+import '../remote/go_remote.dart';
 import 'terminal_sync.dart';
 import 'screen_set.dart';
 
@@ -407,7 +408,7 @@ final paymentsProvider = Provider<PaymentService>((ref) {
   // A Teya venue (back office, Card Payments) pays on its Teya machines.
   final teya = ref.watch(tapProvider.select((s) => s.config.teya));
   if (teya.enabled) return TeyaCardMachine(ref.watch(apiProvider), teya, tillName: ref.read(tapProvider.notifier).terminalName);
-  return DojoTapToPay(ref.watch(apiProvider));
+  return DojoCardMachine(ref.watch(apiProvider));
 });
 
 final tapProvider = NotifierProvider<TapSession, TapState>(TapSession.new);
@@ -874,6 +875,12 @@ class TapSession extends Notifier<TapState> {
       return;
     }
     final type = '${msg['type'] ?? ''}';
+    if (type == 'go.remote') {
+      // A key pressed on this screen from Vesopa Go on a phone or tablet.
+      // The same key may come over the venue's own network first (go_remote.dart).
+      if ('${msg['device_id'] ?? ''}' == deviceId) GoRemote.receive(msg, via: 'live');
+      return;
+    }
     if (type == 'qrpay.updated') {
       // A printed bill's QR code paid: found and put on its bill.
       final id = '${msg['id'] ?? ''}';
@@ -1338,6 +1345,17 @@ class TapSession extends Notifier<TapState> {
       if (!state.demo) {
         final sale = salePayload(next, office: state.venue?.office ?? '', terminal: terminalName, clerkPin: null);
         unawaited(_outbox.add('/till/orders', sale).then((_) => _flushOutbox()));
+        // The member's points, credited now the bill is paid (Go filed them on the sale and
+        // never credited them; owner 2026-12-08, Vesopa Reader loyalty). One earn per sale:
+        // the server refuses a second (409, dropped by the outbox).
+        final member = next.member;
+        final earned = member?.pointsFor(next.totalMinor - next.serviceMinor) ?? 0;
+        if (member != null && earned > 0) {
+          unawaited(_outbox.add('/api/loyalty/points', {
+            'office': state.venue?.office, 'customer_id': member.id, 'kind': 'earn', 'points': earned,
+            'spend_minor': next.totalMinor - next.serviceMinor, 'order_id': next.id,
+          }));
+        }
         // The voucher is used up only now that the bill is paid, as on the till.
         if (next.voucherCode != null) {
           unawaited(_outbox.add('/api/vouchers/redeem', {'id': next.voucherCode, 'office': state.venue?.office, 'code': next.voucherCode}));

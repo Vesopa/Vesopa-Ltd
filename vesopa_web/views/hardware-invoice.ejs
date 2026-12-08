@@ -92,7 +92,7 @@
           <span>Invoice</span><span><%= order.number %></span>
           <span>Date</span><span><%= d(order.paid_at || order.created_at) %></span>
           <span>Paid</span><span><%= d(order.paid_at) %></span>
-          <span>Method</span><span>Card via Dojo<%= order.card_label ? ' (' + order.card_label + ')' : '' %></span>
+          <span>Method</span><span>Paid online<%= order.card_label ? ' (' + order.card_label + ')' : '' %></span>
         </div>
         <span class="paid">PAID</span>
       </div>

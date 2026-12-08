@@ -396,6 +396,7 @@
             <button class="nav" data-view="offices">Offices</button>
             <button class="nav" data-view="licences">Licences &amp; pricing</button>
             <button class="nav" data-view="admin_modules">Modules</button>
+            <button class="nav" data-view="support_staff">Support logins</button>
             <button class="nav" data-view="billing">Billing</button>
             <button class="nav" data-view="backups">Backups</button>
             <button class="nav" data-view="templates">Templates</button>
@@ -1401,6 +1402,8 @@
             </div>
             <div class="fd-tools">
               <button class="btn ghost" id="add-room">New room</button>
+              <button class="btn ghost" id="rename-room">Rename room</button>
+              <button class="btn ghost danger" id="delete-room">Delete room</button>
               <button class="btn ghost" id="draw-room">Draw the room</button>
               <button class="btn ghost" id="room-shape">Size &amp; colours</button>
               <button class="btn ghost" id="add-table">Add table</button>
@@ -1493,11 +1496,14 @@
             <p class="muted small">
               A copy of this venue for training: the same products, screens, prices and tables, with
               none of the sales, customers or gift cards. A trainee's till works against it, so their
-              practice appears on <em>its</em> reports and never touches yours. Switch to it from the
-              <strong>Site</strong> menu to see what they did.
+              practice appears on <em>its</em> reports and never touches yours. Open it with
+              <strong>Open practice venue</strong> to see what they did.
             </p>
             <p class="muted small" id="demo-venue-state">Checking…</p>
             <div class="row gap">
+              <button class="btn primary" id="demo-open" hidden
+                      title="Switch this session to the practice venue. The banner at the top brings you back.">
+                Open practice venue</button>
               <button class="btn" id="demo-refresh"
                       title="Copy this venue's current products, screens and prices into the practice venue">
                 Set up / refresh from live</button>
@@ -2902,6 +2908,11 @@
                 <h3>Earning</h3>
                 <label class="check"><input type="checkbox" data-loy="enabled"> Loyalty programme enabled</label>
                 <div class="grid2">
+                  <label>Earn by<select data-loy="earn_mode"><option value="points">Points per £1 spent</option><option value="stamps">Stamps: one per paid visit (a stamp card)</option></select></label>
+                  <label>Stamps per paid visit<input type="number" min="1" max="10" data-loy="stamps_per_visit"></label>
+                </div>
+                <p class="muted small">With stamps, a stamp is a point: set "Minimum points to redeem" to the stamps for a reward (say 10) and "Value of 1 point" so they add up to the reward (10 stamps × 50p = a £5 reward).</p>
+                <div class="grid2">
                   <label>Points per £1 spent<input type="number" min="0" data-loy="points_per_pound"></label>
                   <label>Value of 1 point (pence)<input type="number" min="0" data-loy="point_value_minor"></label>
                   <label>Minimum spend to earn (pence)<input type="number" min="0" data-loy="min_spend_minor"></label>
@@ -4194,35 +4205,102 @@
           </div>
         </section>
 
-        <section id="view-devices" class="view" hidden>
-          <div class="page-head">
-            <div>
-              <h2>Devices</h2>
-              <p class="muted small">
-                The machines in this venue. A till registers itself and every
-                customer display paired to it, so this is what is actually
-                plugged in rather than what somebody wrote down.
-              </p>
+        <section id="view-devices" class="view dv-page" hidden>
+          <!-- Devices, redesigned (owner, 2026-12-07: "the page is too big ... collapsed and expand options and
+               data and analytics and changes and live reading options with icons and proper Vesopa branding").
+               Tabs and collapsible panels by public/devices_page.js; the content is still filled by the same
+               loaders (app.js loadDevices, lan.js, terminals.js, readers.js). -->
+          <header class="dv-hero">
+            <div class="dv-hero-text">
+              <span class="dv-hero-mark" data-icon="vesopa"></span>
+              <div>
+                <h2>Devices</h2>
+                <p class="muted small">Everything plugged in at this venue: tills, Vesopa Go, kitchen screens, displays and card readers.</p>
+              </div>
             </div>
-            <button class="btn" id="devices-refresh">Refresh</button>
-          </div>
-          <div class="grid-cards" id="devices-stats"></div>
-          <div class="card rd-card" id="lan-card">
-            <div class="page-head" style="margin:0">
-              <h3 style="margin:0">Local network</h3>
-              <button class="btn btn-small" id="lan-refresh">Check again</button>
+            <div class="dv-hero-tools">
+              <label class="dv-find"><span class="dv-ico" data-icon="search"></span>
+                <input type="search" id="dv-find" placeholder="Find on this page" aria-label="Find on this page" autocomplete="off"></label>
+              <button type="button" class="btn btn-small" id="dv-expand" title="Open every section on this tab"><span class="dv-ico" data-icon="expand"></span>Expand all</button>
+              <button type="button" class="btn btn-small" id="dv-collapse" title="Close every section on this tab"><span class="dv-ico" data-icon="collapse"></span>Collapse all</button>
+              <label class="dv-live" title="Refresh the page's figures every 30 seconds"><input type="checkbox" id="dv-live" checked> <span class="dv-dot"></span>Live</label>
+              <button class="btn" id="devices-refresh"><span class="dv-ico" data-icon="refresh"></span>Refresh</button>
             </div>
-            <p class="muted small">
-              Tills, kitchen screens and customer displays talk to each other over the
-              venue's own network, so tables and the kitchen keep going when the internet
-              does not. One till is the main one and the others connect to it; if it goes
-              off, another takes over. Only this venue's devices can join, and everything
-              is encrypted. Each device reports here what it can reach.
-            </p>
-            <div id="lan-list"></div>
+          </header>
+
+          <div class="dv-kpis" id="dv-kpis"></div>
+          <div class="grid-cards" id="devices-stats" hidden></div>
+
+          <nav class="dv-tabs" role="tablist" aria-label="Device sections"><button type="button" class="dv-tab-btn" role="tab" data-tab="overview"><span class="dv-ico" data-icon="gauge"></span><span>Overview</span><span class="dv-tab-count" data-count="overview"></span></button><button type="button" class="dv-tab-btn" role="tab" data-tab="devices"><span class="dv-ico" data-icon="monitor"></span><span>Devices</span><span class="dv-tab-count" data-count="devices"></span></button><button type="button" class="dv-tab-btn" role="tab" data-tab="readers"><span class="dv-ico" data-icon="nfc"></span><span>Card readers</span><span class="dv-tab-count" data-count="readers"></span></button><button type="button" class="dv-tab-btn" role="tab" data-tab="network"><span class="dv-ico" data-icon="wifi"></span><span>Network</span><span class="dv-tab-count" data-count="network"></span></button><button type="button" class="dv-tab-btn" role="tab" data-tab="apps"><span class="dv-ico" data-icon="package"></span><span>Apps &amp; licences</span><span class="dv-tab-count" data-count="apps"></span></button><button type="button" class="dv-tab-btn" role="tab" data-tab="displays"><span class="dv-ico" data-icon="tv"></span><span>Displays</span><span class="dv-tab-count" data-count="displays"></span></button><button type="button" class="dv-tab-btn" role="tab" data-tab="activity"><span class="dv-ico" data-icon="history"></span><span>Activity</span><span class="dv-tab-count" data-count="activity"></span></button></nav>
+          <p class="muted small dv-find-note" id="dv-find-note" hidden></p>
+
+          <div class="dv-tab" data-tab="overview" role="tabpanel">
+            <div class="dv-overview">
+            <details class="dv-panel" data-panel="attention">
+              <summary><span class="dv-ico" data-icon="alert"></span><span class="dv-title">Needs a look</span><span class="dv-sum" data-sum="attention"></span><span class="dv-chev" aria-hidden="true"></span></summary>
+              <div class="dv-body">
+                <div id="dv-attention"></div>
+              </div>
+            </details>
+
+            <details class="dv-panel" data-panel="kinds">
+              <summary><span class="dv-ico" data-icon="chart"></span><span class="dv-title">What is plugged in</span><span class="dv-sum" data-sum="kinds"></span><span class="dv-chev" aria-hidden="true"></span></summary>
+              <div class="dv-body">
+                <div id="dv-kinds"></div>
+              </div>
+            </details>
+
+            <details class="dv-panel" data-panel="recent">
+              <summary><span class="dv-ico" data-icon="history"></span><span class="dv-title">Latest changes</span><span class="dv-sum" data-sum="recent"></span><span class="dv-chev" aria-hidden="true"></span></summary>
+              <div class="dv-body">
+                <div id="dv-recent"></div>
+                <button type="button" class="btn btn-small" data-dv-goto="activity">See all activity</button>
+              </div>
+            </details>
+
+            </div>
           </div>
-          <div class="card rd-card" id="go-modes-card" hidden>
-            <h3>Vesopa Go devices</h3>
+
+          <div class="dv-tab" data-tab="devices" role="tabpanel" hidden>
+            <details class="dv-panel" data-panel="machines">
+              <summary><span class="dv-ico" data-icon="monitor"></span><span class="dv-title">Machines</span><span class="dv-sum" data-sum="machines"></span><span class="dv-chev" aria-hidden="true"></span></summary>
+              <div class="dv-body">
+                <p class="muted small">A till registers itself and every customer display paired to it, so this is what is actually plugged in.</p>
+                <div id="devices-list"></div>
+              </div>
+            </details>
+
+            <details class="dv-panel" data-panel="terminals">
+              <summary><span class="dv-ico" data-icon="terminal"></span><span class="dv-title">Terminals</span><span class="dv-sum" data-sum="terminals"></span><span class="dv-chev" aria-hidden="true"></span></summary>
+              <div class="dv-body">
+                <p class="muted small">Each terminal is licensed once with the venue code, its number and an access key; its settings stay here through reinstalls and updates.</p>
+                <div id="terminals-list"></div>
+            <!-- Scan and connect (src/terminal_licences.js): a TV or a spare
+                 tablet shows a code; typed here, it joins this venue. -->
+            <form id="link-screen" class="link-screen" autocomplete="off">
+              <div>
+                <strong>Connect a screen or TV by its code</strong>
+                <p class="muted small" style="margin:2px 0 0">Open Vesopa Go on the screen and choose Connect with a code. A TV shows it straight away. Type the eight characters here.</p>
+              </div>
+              <label>Code
+                <input type="text" id="link-code" inputmode="latin" maxlength="9" placeholder="ABCD 2345" aria-label="The code on the screen">
+              </label>
+              <label>It is a
+                <select id="link-mode">
+                  <option value="display">Customer display</option>
+                  <option value="kitchen">Kitchen screen</option>
+                  <option value="epos">Till</option>
+                  <option value="terminal">Card terminal</option>
+                </select>
+              </label>
+              <button type="submit" class="btn primary" id="link-go">Connect</button>
+            </form>
+              </div>
+            </details>
+
+            <details class="dv-panel" id="go-modes-card" data-panel="gomodes" hidden>
+              <summary><span class="dv-ico" data-icon="phone"></span><span class="dv-title">Vesopa Go devices</span><span class="dv-sum" data-sum="gomodes"></span><span class="dv-chev" aria-hidden="true"></span></summary>
+              <div class="dv-body">
             <p class="muted small">
               One Vesopa Go app runs as a till (EPOS), a Vesopa Kitchen screen or a
               customer display, one at a time. Choose what each device runs as. On
@@ -4231,9 +4309,152 @@
               and it cannot be changed on the device.
             </p>
             <div id="go-modes-list"></div>
+              </div>
+            </details>
+
           </div>
-          <div class="card rd-card" id="display-adverts-card">
-            <h3>Customer display adverts</h3>
+
+          <div class="dv-tab" data-tab="readers" role="tabpanel" hidden>
+            <!-- Vesopa Readers (public/readers.js, src/vesopa_reader.js): ESP32 + PN532 NFC readers,
+                 live log, test reads and TEST payments. -->
+            <details class="dv-panel" id="readers-card" data-panel="readers">
+              <summary><span class="dv-ico" data-icon="nfc"></span><span class="dv-title">Vesopa Readers</span><span class="dv-sum" data-sum="readers"></span><span class="dv-chev" aria-hidden="true"></span></summary>
+              <div class="dv-body">
+                <div class="dv-panel-tools"><button class="btn btn-small" id="readers-refresh"><span class="dv-ico" data-icon="refresh"></span>Refresh</button></div>
+                <p class="muted small">NFC readers joined to this venue. Payments on them are tests: the reader shows the card type and last four digits, and no money is taken.</p>
+                <div id="readers-list"></div>
+                <div id="readers-actions" hidden class="dv-actions">
+                  <button class="btn primary" id="readers-read"><span class="dv-ico" data-icon="nfc"></span>Read a card</button>
+                  <button class="btn primary" id="readers-pay"><span class="dv-ico" data-icon="card"></span>Training payment</button>
+                  <button class="btn" id="readers-cancel" hidden>Cancel</button>
+                  <span style="flex:1"></span>
+                  <button class="btn btn-small" id="readers-rename">Rename</button>
+                  <button class="btn btn-small danger-ghost" id="readers-remove">Remove from venue</button>
+                </div>
+                <div id="readers-setup" hidden class="dv-actions small" style="gap:8px;align-items:center">
+                  <label>Role <select id="readers-role">
+                    <option value="till">Till (waits for Vesopa Go)</option>
+                    <option value="checkin">Check-in (members at the door)</option>
+                    <option value="clock">Staff clock (in and out)</option>
+                    <option value="kiosk">Kiosk (says if a card is known)</option>
+                  </select></label>
+                  <label>Buzzer <select id="readers-buzzer">
+                    <option value="">None</option>
+                    <option value="4">GPIO 4</option><option value="5">GPIO 5</option><option value="13">GPIO 13</option>
+                    <option value="14">GPIO 14</option><option value="16">GPIO 16</option><option value="17">GPIO 17</option>
+                    <option value="18">GPIO 18</option><option value="19">GPIO 19</option><option value="23">GPIO 23</option>
+                    <option value="25">GPIO 25</option><option value="26">GPIO 26</option><option value="27">GPIO 27</option>
+                    <option value="32">GPIO 32</option><option value="33">GPIO 33</option>
+                  </select></label>
+                  <span class="muted" id="readers-setup-note"></span>
+                </div>
+                <div class="small dv-result" id="readers-result"></div>
+                <div id="readers-recent"></div>
+                <h4 style="margin:12px 0 6px">Approvals (manager card or PIN)</h4>
+                <div id="readers-audit"><p class="muted small">Loading…</p></div>
+                <h4 style="margin:12px 0 6px">Secure tags (NTAG 424 DNA)</h4>
+                <div id="readers-sun" class="small">
+                  <p class="muted" id="readers-sun-state">Loading…</p>
+                  <p class="muted">Tags set up with Secure Dynamic Messaging give a new signed message on every tap, so a copied tag is refused. Enter the tags' SDM meta-read key and file-read key (32 hex characters each). They are kept encrypted and never shown again. Without them, these tags work by their plain id, as other tags do.</p>
+                  <div class="dv-actions" style="gap:8px;align-items:center">
+                    <input id="readers-sun-meta" type="password" autocomplete="off" placeholder="Meta-read key (32 hex)" maxlength="32" style="width:260px">
+                    <input id="readers-sun-file" type="password" autocomplete="off" placeholder="File-read key (32 hex)" maxlength="32" style="width:260px">
+                    <button class="btn btn-small" id="readers-sun-save">Save keys</button>
+                    <button class="btn btn-small danger-ghost" id="readers-sun-clear" hidden>Remove keys</button>
+                  </div>
+                </div>
+                <h4 id="readers-log-title" class="dv-log-title"></h4>
+                <pre id="readers-log" class="dv-log"></pre>
+                <div class="dv-pair">
+                  <button class="btn" id="readers-code"><span class="dv-ico" data-icon="plus"></span>Add a reader: get a pairing code</button>
+                  <p class="muted small" id="readers-code-out"></p>
+                </div>
+              </div>
+            </details>
+
+          </div>
+
+          <div class="dv-tab" data-tab="network" role="tabpanel" hidden>
+            <details class="dv-panel" id="lan-card" data-panel="lan">
+              <summary><span class="dv-ico" data-icon="wifi"></span><span class="dv-title">Local network</span><span class="dv-sum" data-sum="lan"></span><span class="dv-chev" aria-hidden="true"></span></summary>
+              <div class="dv-body">
+                <div class="dv-panel-tools"><button class="btn btn-small" id="lan-refresh"><span class="dv-ico" data-icon="refresh"></span>Check again</button></div>
+            <p class="muted small">
+              Tills, kitchen screens and customer displays talk to each other over the
+              venue's own network, so tables and the kitchen keep going when the internet
+              does not. One till is the main one and the others connect to it; if it goes
+              off, another takes over. Only this venue's devices can join, and everything
+              is encrypted. Each device reports here what it can reach.
+            </p>
+            <div id="lan-list"></div>
+              </div>
+            </details>
+
+            <details class="dv-panel" data-panel="health">
+              <summary><span class="dv-ico" data-icon="cpu"></span><span class="dv-title">Hardware and network</span><span class="dv-sum" data-sum="health"></span><span class="dv-chev" aria-hidden="true"></span></summary>
+              <div class="dv-body">
+                <p class="muted small">What each till, kitchen screen and display reports from its Settings &rsaquo; Network and hardware page. Updated every ten minutes.</p>
+                <div id="devices-health"></div>
+              </div>
+            </details>
+
+          </div>
+
+          <div class="dv-tab" data-tab="apps" role="tabpanel" hidden>
+            <details class="dv-panel" data-panel="installs">
+              <summary><span class="dv-ico" data-icon="package"></span><span class="dv-title">Installed apps</span><span class="dv-sum" data-sum="installs"></span><span class="dv-chev" aria-hidden="true"></span></summary>
+              <div class="dv-body">
+                <p class="muted small">Every Vesopa app on every machine, the version it runs, and the version Vesopa has set for this venue.</p>
+                <div id="app-installs"></div>
+                <div id="app-update-self" hidden></div>
+              </div>
+            </details>
+
+            <details class="dv-panel" id="seats-card" data-panel="seats">
+              <summary><span class="dv-ico" data-icon="key"></span><span class="dv-title">Till licences</span><span class="dv-sum" data-sum="seats"></span><span class="dv-chev" aria-hidden="true"></span></summary>
+              <div class="dv-body">
+            <p class="muted small">
+              Each till signed in holds one licence. Signing a till out here frees
+              its licence straight away; the till asks to be signed in again the
+              next time it calls in. Signing in again on the same machine never
+              takes a second licence.
+            </p>
+            <div id="seats-list"></div>
+              </div>
+            </details>
+
+            <details class="dv-panel" id="licences-card" data-panel="licences">
+              <summary><span class="dv-ico" data-icon="shield"></span><span class="dv-title">Licences</span><span class="dv-sum" data-sum="licences"></span><span class="dv-chev" aria-hidden="true"></span></summary>
+              <div class="dv-body">
+            <p class="muted small">
+              What this venue has paid for, and what is signed in now. A blank limit means
+              no limit. Tills, kitchen screens and kiosks are <strong>refused</strong> when they
+              are all in use — a manager signs one out below — because bouncing one mid-sale
+              loses work. A customer display holds nothing, so the newest one wins and the
+              oldest goes blank.
+            </p>
+            <div id="licences-list"></div>
+              </div>
+            </details>
+
+            <details class="dv-panel" id="licence-keys-card" data-panel="keys" hidden>
+              <summary><span class="dv-ico" data-icon="key"></span><span class="dv-title">Licence keys</span><span class="dv-sum" data-sum="keys"></span><span class="dv-chev" aria-hidden="true"></span></summary>
+              <div class="dv-body">
+            <p class="muted small">
+              A key activates on one machine and is then locked to it, so a copy of the
+              install on a second PC is refused. Vesopa issues them; ask us to move one if
+              you replace a machine.
+            </p>
+            <div id="licence-keys-list"></div>
+              </div>
+            </details>
+
+          </div>
+
+          <div class="dv-tab" data-tab="displays" role="tabpanel" hidden>
+            <details class="dv-panel" id="display-adverts-card" data-panel="adverts">
+              <summary><span class="dv-ico" data-icon="tv"></span><span class="dv-title">Customer display adverts</span><span class="dv-sum" data-sum="adverts"></span><span class="dv-chev" aria-hidden="true"></span></summary>
+              <div class="dv-body">
             <p class="muted small">
               Pictures and films a Vesopa Go customer display plays between sales, in
               this order. PNG, JPEG, WebP or GIF pictures, MP4 or MOV films, up to 80 MB each.
@@ -4261,97 +4482,31 @@
             </form>
             <p class="muted small" style="margin:6px 0 0">An address on your own network plays only on displays joined to that network.</p>
             <div id="display-adverts-list" style="margin-top:12px"></div>
-          </div>
-          <div class="card rd-card" id="seats-card">
-            <h3>Till licences</h3>
-            <p class="muted small">
-              Each till signed in holds one licence. Signing a till out here frees
-              its licence straight away; the till asks to be signed in again the
-              next time it calls in. Signing in again on the same machine never
-              takes a second licence.
-            </p>
-            <div id="seats-list"></div>
-          </div>
-
-          <!-- Every app, not just tills. Until 1.7.4 only tills were counted,
-               so a venue paying for one kitchen screen could run six. -->
-          <div class="card rd-card" id="licences-card">
-            <h3>Licences</h3>
-            <p class="muted small">
-              What this venue has paid for, and what is signed in now. A blank limit means
-              no limit. Tills, kitchen screens and kiosks are <strong>refused</strong> when they
-              are all in use — a manager signs one out below — because bouncing one mid-sale
-              loses work. A customer display holds nothing, so the newest one wins and the
-              oldest goes blank.
-            </p>
-            <div id="licences-list"></div>
-          </div>
-
-          <div class="card rd-card" id="licence-keys-card" hidden>
-            <h3>Licence keys</h3>
-            <p class="muted small">
-              A key activates on one machine and is then locked to it, so a copy of the
-              install on a second PC is refused. Vesopa issues them; ask us to move one if
-              you replace a machine.
-            </p>
-            <div id="licence-keys-list"></div>
-          </div>
-
-          <div class="card rd-card">
-            <h3 style="margin-top:0">Installed apps</h3>
-            <p class="muted small">Every Vesopa app on every machine, the version it runs, and the version Vesopa has set for this venue.</p>
-            <div id="app-installs"></div>
-            <div id="app-update-self" hidden></div>
-          </div>
-
-          <div class="card rd-card">
-            <h3 style="margin-top:0">Hardware and network</h3>
-            <p class="muted small">What each till, kitchen screen and display reports from its Settings &rsaquo; Network and hardware page: adapters, Wi-Fi hotspot, Bluetooth, USB and printers, and anything that needs a look. Updated every ten minutes.</p>
-            <div id="devices-health"></div>
-          </div>
-
-          <div class="card rd-card">
-            <h3 style="margin-top:0">Terminals</h3>
-            <p class="muted small">Each terminal is licensed once with the venue code, its number and an access key, and its settings stay here, so a reinstall or an update never loses them.</p>
-            <div id="terminals-list"></div>
-            <!-- Scan and connect (src/terminal_licences.js): a TV or a spare
-                 tablet shows a code; typed here, it joins this venue. -->
-            <form id="link-screen" class="link-screen" autocomplete="off">
-              <div>
-                <strong>Connect a screen or TV by its code</strong>
-                <p class="muted small" style="margin:2px 0 0">Open Vesopa Go on the screen and choose Connect with a code. A TV shows it straight away. Type the eight characters here.</p>
               </div>
-              <label>Code
-                <input type="text" id="link-code" inputmode="latin" maxlength="9" placeholder="ABCD 2345" aria-label="The code on the screen">
-              </label>
-              <label>It is a
-                <select id="link-mode">
-                  <option value="display">Customer display</option>
-                  <option value="kitchen">Kitchen screen</option>
-                  <option value="epos">Till</option>
-                  <option value="terminal">Card terminal</option>
-                </select>
-              </label>
-              <button type="submit" class="btn primary" id="link-go">Connect</button>
-            </form>
+            </details>
+
+            <details class="dv-panel" data-panel="printers">
+              <summary><span class="dv-ico" data-icon="printer"></span><span class="dv-title">Virtual printers</span><span class="dv-sum" data-sum="printers"></span><span class="dv-chev" aria-hidden="true"></span></summary>
+              <div class="dv-body">
+                <p class="muted small">Printers your phones can print to from anywhere, with or without a paper printer.</p>
+                <button class="btn" data-view="virtual_printers">Open Virtual Printers</button>
+              </div>
+            </details>
+
           </div>
 
-          <div class="card rd-card">
-            <h3 style="margin-top:0">Virtual printers</h3>
-            <p class="muted small">Printers your phones can print to from anywhere, with or without a paper printer.</p>
-            <button class="btn" data-view="virtual_printers">Open Virtual Printers</button>
-          </div>
-
-          <div class="card rd-card">
-            <div id="devices-list"></div>
-          </div>
-          <div class="card rd-card">
-            <h3>What has happened</h3>
+          <div class="dv-tab" data-tab="activity" role="tabpanel" hidden>
+            <details class="dv-panel" data-panel="log">
+              <summary><span class="dv-ico" data-icon="history"></span><span class="dv-title">What has happened</span><span class="dv-sum" data-sum="log"></span><span class="dv-chev" aria-hidden="true"></span></summary>
+              <div class="dv-body">
             <p class="muted small">
               Append-only. Nothing here can be edited or deleted, which is the
               point of keeping it.
             </p>
             <div id="devices-log"></div>
+              </div>
+            </details>
+
           </div>
         </section>
 
@@ -5121,6 +5276,37 @@
         <!-- Admin > Modules (src/modules.js): what each module costs, promo
              codes, and every venue against every module with a switch, so
              adding or stopping anything is one click. -->
+        <section id="view-support_staff" class="view" hidden>
+          <div class="page-head">
+            <div>
+              <h2>Support logins</h2>
+              <p class="muted small">
+                Vesopa's own technical support. A back office login on this list can open
+                <strong>every company</strong>: after signing in, the Site menu becomes a searchable
+                company list. Changes are made in the company's name but recorded against the support
+                person, and every company they open is listed below.
+              </p>
+            </div>
+          </div>
+          <div class="card panel">
+            <form id="support-add" class="row gap" style="flex-wrap:wrap;align-items:flex-end">
+              <label>Email <input type="email" id="support-email" required placeholder="name@vesopa.com"></label>
+              <label>Name <input type="text" id="support-name" placeholder="Their name"></label>
+              <button class="btn primary" type="submit">Add support login</button>
+            </form>
+            <p class="muted small">The email must be the one they sign in to the back office with.</p>
+          </div>
+          <div class="card"><div class="table-scroll"><table>
+            <thead><tr><th>Name</th><th>Email</th><th>Back office login</th><th>Last opened a company</th><th></th></tr></thead>
+            <tbody id="support-staff-rows"></tbody>
+          </table></div></div>
+          <h3 class="section-title">Companies opened by support</h3>
+          <div class="card"><div class="table-scroll"><table>
+            <thead><tr><th>When</th><th>Who</th><th>Company</th></tr></thead>
+            <tbody id="support-visit-rows"></tbody>
+          </table></div></div>
+        </section>
+
         <section id="view-admin_modules" class="view" hidden>
           <div class="page-head">
             <div>
@@ -5209,9 +5395,11 @@
             <button class="btn primary small" type="submit">Add site</button>
           </form>
           <h3>Tills</h3>
-          <p class="muted small">Every till that has taken a sale, by the computer's name. Give each a name the team uses and put it in its site.</p>
+          <p class="muted small">Every till that has taken a sale, by the computer's name. Give each a name the team uses and put it in its site.
+            Reports call a till by this name, or else by its terminal number (Terminal 1, Vesopa Go 2). Untick
+            <strong>In reports</strong> for a device that only sends orders and takes no money.</p>
           <div class="table-scroll"><table>
-            <thead><tr><th>Computer</th><th>Name</th><th>Site</th><th>Last sale</th><th class="right">Sales, 30 days</th></tr></thead>
+            <thead><tr><th>Computer</th><th>Name</th><th>Site</th><th>In reports</th><th>Last sale</th><th class="right">Sales, 30 days</th></tr></thead>
             <tbody id="sm-tills"></tbody>
           </table></div>
           <p class="small" id="sm-msg" role="status"></p>
@@ -5265,6 +5453,8 @@
     <script src="/charts.js"></script>
     <script src="/vesopa_ai.js"></script>
     <script src="/screens.js"></script>
+    <script src="/readers.js"></script>
+    <script src="/devices_page.js"></script>
     <!-- Before app.js, like screens.js: it defines functions app.js's render
          map refers to, and uses app.js's helpers only from inside them. -->
     <script src="/permissions.js"></script>

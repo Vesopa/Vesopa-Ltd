@@ -10,6 +10,8 @@
 <style>
   .link-code { font-size: clamp(34px, 11vw, 64px); font-weight: 900; letter-spacing: .14em; font-variant-numeric: tabular-nums; margin: 8px 0 20px; }
   .link-none { color: #9a9b93; }
+  .link-get { display: flex; flex-wrap: wrap; gap: 10px; margin: 14px 0 18px; }
+  .link-get .btn.ghost { background: transparent; border: 1px solid var(--line); color: var(--text); }
 </style>
 </head>
 <body>
@@ -18,11 +20,19 @@
   <p>This is the code on your new screen or TV:</p>
   <p class="link-code" id="code" aria-live="polite">&nbsp;</p>
 
+  <p class="link-get" id="open-app" hidden>
+    <a class="btn primary" id="open-app-link" href="#">Open in Vesopa Go</a>
+  </p>
+
   <h2>With Vesopa Go</h2>
+  <p>On a phone or tablet with <strong>Vesopa Go</strong> signed in to your venue, scanning the screen's code with the camera opens Vesopa Go straight at <strong>Connect this screen</strong>. If you are reading this page, Vesopa Go is not on this device yet:</p>
+  <p class="link-get">
+    <a class="btn primary" href="/install/">Get Vesopa Go</a>
+    <a class="btn ghost" href="/get-started/">How it works</a>
+  </p>
   <ol>
-    <li>On a phone or tablet that is already signed in to your venue, open <strong>Vesopa Go</strong>.</li>
-    <li>Go to <strong>Settings</strong>, then <strong>Connect a screen or TV</strong>.</li>
-    <li>Scan the code on the screen with it, or type the code above.</li>
+    <li>Sign in to your venue in <strong>Vesopa Go</strong>.</li>
+    <li>Scan the code on the screen again with the camera, or in Vesopa Go: <strong>Settings</strong>, <strong>Connect a screen or TV</strong>.</li>
     <li>Choose what the screen is for: a customer display, a kitchen screen, a till or a card terminal.</li>
   </ol>
 
@@ -42,6 +52,18 @@
     var el = document.getElementById('code');
     if (raw.length === 8) {
       el.textContent = raw.slice(0, 4) + ' ' + raw.slice(4);
+      // Opened in a browser on a phone or tablet (the iPad's camera, or Safari
+      // chosen once for this site): hand straight over to Vesopa Go, which
+      // asks "Connect this screen?" (owner, 2026-11-27). The button does the
+      // same if the browser asks first or Go is not installed.
+      var app = 'vesopago://link?c=' + raw;
+      var mobile = /iPhone|iPad|iPod|Android/i.test(navigator.userAgent) ||
+        (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+      document.getElementById('open-app-link').href = app;
+      if (mobile) {
+        document.getElementById('open-app').hidden = false;
+        location.href = app;
+      }
     } else {
       el.textContent = 'On the screen';
       el.className += ' link-none';

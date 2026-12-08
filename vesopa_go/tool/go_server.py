@@ -19,7 +19,10 @@ What `staging` and `live` do, in order, stopping at the first thing wrong:
              server's own edits are kept. A merge that conflicts stops the run
              before anything changes (public/ files that conflict are left as
              the server has them).
-  2. modules every package the new code requires must already be installed.
+  2. modules every package the new code requires must be installed, or be a
+             dependency in vesopa_server/package.json: those are installed
+             (npm install name@range, as the app's user) after the backup.
+             Anything else stops the run.
   3. backup  in /home/vesopasoftware/backups/go-<stamp>/ on the server (0700):
              the app's src, public, schema and .env as a tar.gz, and a dump of
              the back-office and Vesopa Auth databases. Nothing is deleted from
@@ -30,7 +33,9 @@ What `staging` and `live` do, in order, stopping at the first thing wrong:
              INSERT IGNORE: added only when the venue has none).
   5. auth    vesopa_auth/schema/schema_028_vesopa_go_client.sql: Go's own client,
              a copy of the till's (adds rows only; nothing if it is there), and
-             VESOPA_AUTH_GO_CLIENT_ID in the app's .env.
+             VESOPA_AUTH_GO_CLIENT_ID in the app's .env; then schema_029: the
+             return address of go.vesopa.com/signup on that client, and
+             schema_030: passport.vesopa.com/flow's.
   6. restart by name, then /health, /api/tap/config (401: wants a phone) and
              /api/go/vesopa/enabled must answer. If not, the files and .env go
              back from the backup and it restarts again.
@@ -56,6 +61,10 @@ from pathlib import Path
 REPO = Path(__file__).resolve().parents[2]
 SERVER_DIR = REPO / "vesopa_server"
 AUTH_SQL = REPO / "vesopa_auth" / "schema" / "schema_028_vesopa_go_client.sql"
+# go.vesopa.com/signup's return address on Go's client (2026-11-17), run after 028.
+AUTH_SIGNUP_SQL = REPO / "vesopa_auth" / "schema" / "schema_029_vesopa_go_web_signup.sql"
+# Vesopa Passport's return address on the same client (2026-11-26), run after 029.
+AUTH_PASSPORT_SQL = REPO / "vesopa_auth" / "schema" / "schema_030_vesopa_passport.sql"
 HOST = os.environ.get("VESOPA_SSH_HOST", "root@34.63.118.67")
 IP = "34.63.118.67"
 USER = "vesopasoftware"
@@ -344,7 +353,44 @@ else
   printf '\\nVESOPA_AUTH_GO_CLIENT_ID={client}\\n' >> .env
 fi""")
     note("  VESOPA_AUTH_GO_CLIENT_ID set in the app's .env")
+    sh("cat > /tmp/schema_029_vesopa_go_web_signup.sql", data=AUTH_SIGNUP_SQL.read_bytes())
+    out = text(f"{db(auth)} -N < /tmp/schema_029_vesopa_go_web_signup.sql; rm -f /tmp/schema_029_vesopa_go_web_signup.sql")
+    m = re.search(r"web sign-up redirects=(\d+)", out)
+    note(f"  go.vesopa.com/signup on Go's client: {m.group(1) if m else '?'} address(es)")
+    sh("cat > /tmp/schema_030_vesopa_passport.sql", data=AUTH_PASSPORT_SQL.read_bytes())
+    out = text(f"{db(auth)} -N < /tmp/schema_030_vesopa_passport.sql; rm -f /tmp/schema_030_vesopa_passport.sql")
+    m = re.search(r"passport redirects=(\d+)", out)
+    note(f"  passport.vesopa.com/flow on Go's client: {m.group(1) if m else '?'} address(es)")
     return client
+
+
+# Stripe's live keys, from the repository's GitHub secrets into the live back
+# office's .env (owner, 2026-11-17: the owner's ID check runs on live Stripe,
+# go_onboarding.js). Sent on stdin, never on a command line; only names print.
+STRIPE_LIVE_ENV = {
+    "STRIPE_LIVE_SECRET_KEY": ("sk_live_", "rk_live_"),
+    "STRIPE_LIVE_PUBLISHABLE_KEY": ("pk_live_",),
+}
+
+
+def stripe_live_keys(app):
+    lines, names = [], []
+    for name, prefixes in STRIPE_LIVE_ENV.items():
+        value = os.environ.get(name, "").strip()
+        if not value:
+            continue
+        if not value.startswith(prefixes) or any(c in value for c in "\n\r'\" $`\\"):
+            raise SystemExit(f"! {name} does not look like a Stripe live key; .env unchanged")
+        lines.append(f"{name}={value}")
+        names.append(name)
+    if not lines:
+        note("  Stripe live keys: none in GitHub secrets; .env unchanged")
+        return
+    script = (f"cd {app} && touch .env && while IFS= read -r line; do k=${{line%%=*}}; "
+              "grep -v \"^$k=\" .env > .env.vesopa-tmp || true; cat .env.vesopa-tmp > .env; "
+              "printf '%s\\n' \"$line\" >> .env; done; rm -f .env.vesopa-tmp")
+    sh(script, data=("\n".join(lines) + "\n").encode())
+    note(f"  .env: {', '.join(names)} set from GitHub secrets")
 
 
 def restart_and_check(domain, app, folder):
@@ -440,17 +486,30 @@ def main():
             continue
         if conflicts:
             raise SystemExit("! stopped before changing anything: the files above conflict with edits made on the server.")
-        if missing:
-            raise SystemExit("! stopped before changing anything: install those packages first.")
+        declared = json.loads((SERVER_DIR / "package.json").read_text()).get("dependencies", {})
+        unknown = [p for p in missing if p not in declared]
+        if unknown:
+            raise SystemExit(f"! stopped before changing anything: {', '.join(unknown)} not in package.json; install by hand first.")
         auth = auth_app()
         if not auth:
             raise SystemExit("! no Vesopa Auth app on the box")
         note("== backup")
         folder = backup(app, auth)
+        if missing:
+            note("== packages")
+            specs = " ".join(shlex.quote(f"{p}@{declared[p]}") for p in missing)
+            sh(f"su - {USER} -c " + shlex.quote(f"cd {app} && npm install --no-audit --no-fund --save {specs}"))
+            still = modules_missing(app, upload)
+            if still:
+                raise SystemExit(f"! could not install {', '.join(still)}; nothing else changed")
+            note(f"  installed: {', '.join(missing)}")
         note("== deploy")
         deploy_files(app, upload)
         note("== Vesopa Auth")
         auth_client(app, auth)
+        if m == "live":
+            note("== Stripe live keys")
+            stripe_live_keys(app)
         note("== restart")
         restart_and_check(domain, app, folder)
         if m == "live":

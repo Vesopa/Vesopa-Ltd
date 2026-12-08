@@ -15,8 +15,10 @@
 # App ID (testflight.py prepare says which), so a build before that takes cards
 # on the venue's Dojo card machine instead.
 #
-# Never submits to App Review or releases on the App Store: Vesopa Go stays in
-# TestFlight (the team and Closed testing) until the owner says otherwise.
+# Never submits to App Review or releases on the App Store unless the run asks:
+# store_check only reads App Store Connect; submit_review (owner, 2026-11-25)
+# sends pubspec.yaml's version to App Review, and once Apple approves it waits
+# for the owner to press Release. A normal run stays in TestFlight.
 #
 # Not on every push: each upload is a new build for Apple to review.
 
@@ -49,13 +51,25 @@ on:
         description: With devices_only, that iPhone's UDID
         required: false
         default: ''
+      store_check:
+        description: Only report what App Store Connect has (versions, builds, App Review state); nothing is built or changed
+        type: boolean
+        default: false
+      submit_review:
+        description: Send the newest processed build of pubspec.yaml's version to Apple's App Review, released by hand after approval (owner, 2026-11-25); nothing is built
+        type: boolean
+        default: false
 
 permissions:
   contents: read
 
 jobs:
   ios:
-    runs-on: macos-latest
+    # Xcode 27 and the iOS 27 SDK: App Store Connect (ITMS-90725, builds
+    # 1.2.66 and 1.2.67) wants apps built with them from April 2027. GitHub's
+    # macos-26 image stops at Xcode 26.6; Xcode 27 is on the xcode-27 image
+    # (actions/runner-images #14404).
+    runs-on: xcode-27
     timeout-minutes: 120
     environment: App Store Connect API
     env:
@@ -64,11 +78,66 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      - name: Newest stable Xcode (never a beta)
+        run: |
+          # Owner, 2026-11-26: "use the latest stable release build ... not the
+          # beta versions as App Store never publishes applications built with
+          # the beta Xcode versions". Only an Xcode whose name has no beta or
+          # release-candidate mark AND whose build number is a release build
+          # (Apple's beta builds end in a lowercase letter, e.g. 24B5055e) is
+          # chosen; the newest of those. With none, the build stops: it never
+          # falls back to the image's default, which may be a beta.
+          ls -d /Applications/Xcode*.app || true
+          best=""; bestv=""
+          for app in /Applications/Xcode_*.app; do
+            [ -d "$app" ] || continue
+            case "$(basename "$app")" in *[Bb]eta*|*[Rr]elease_[Cc]andidate*|*_[Rr][Cc]*) continue ;; esac
+            build=$(defaults read "$app/Contents/version.plist" ProductBuildVersion 2>/dev/null || echo "")
+            case "$build" in ''|*[a-z]) echo "skip $(basename "$app") (build ${build:-unknown}: not a release)"; continue ;; esac
+            v=$(basename "$app" | sed -E 's#^Xcode_([0-9.]+)\.app$#\1#')
+            if [ -z "$bestv" ] || [ "$(printf '%s\n%s\n' "$bestv" "$v" | sort -V | tail -1)" = "$v" ]; then best="$app"; bestv="$v"; fi
+          done
+          [ -n "$best" ] || { echo "::error::No stable (release) Xcode on this runner. Not building with a beta."; exit 1; }
+          sudo xcode-select -s "$best"
+          xcodebuild -version
+          case "$(xcodebuild -version | awk '/Build version/{print $3}')" in *[a-z]) echo "::error::The selected Xcode is a beta build."; exit 1 ;; esac
+          sdk=$(xcrun --sdk iphoneos --show-sdk-version)
+          echo "iOS SDK $sdk"
+          case "$sdk" in
+            1*|2[0-6].*) echo "::error::Only the iOS $sdk SDK here. App Store Connect needs the iOS 27 SDK (Xcode 27)."; exit 1 ;;
+          esac
+          echo "### Xcode $(xcodebuild -version | head -1 | awk '{print $2}') ($(xcodebuild -version | awk '/Build version/{print $3}'), stable), iOS SDK $sdk" >> "$GITHUB_STEP_SUMMARY"
+
+      # The Swift packages (Stripe and the rest) kept between runs, so they
+      # are not fetched afresh on every build.
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/Library/Caches/org.swift.swiftpm
+            ~/Library/org.swift.swiftpm
+          key: spm-${{ runner.os }}-${{ hashFiles('**/Package.resolved', '**/pubspec.lock') }}
+          restore-keys: spm-${{ runner.os }}-
+
       - uses: subosito/flutter-action@v2
         with:
           channel: stable
           flutter-version: 3.47.8
           cache: true
+
+      # app_store_connect.py reads the store version from vesopa_go/venue.json:
+      # take it from pubspec.yaml, so the App Store version and the build it
+      # picks are the app's own (venue.json had stayed at 1.2.42).
+      - name: Store version from pubspec.yaml
+        run: |
+          python3 - <<'PY'
+          import json, pathlib, re
+          v = re.search(r'^version:\s*([0-9.]+)\+([0-9]+)', pathlib.Path('vesopa_go/pubspec.yaml').read_text(), re.M)
+          f = pathlib.Path('vesopa_go/venue.json')
+          d = json.loads(f.read_text())
+          d['version'], d['build'] = v.group(1), int(v.group(2))
+          f.write_text(json.dumps(d, indent=2) + '\n')
+          print('App Store version', d['version'])
+          PY
 
       - name: App Store Connect key
         env:
@@ -94,7 +163,7 @@ jobs:
           "$RUNNER_TEMP/asc/bin/python" vesopa_go/tool/testflight.py devices
 
       - name: App ID, app record and build number
-        if: inputs.testflight_build == '' && !inputs.listing_only && !inputs.devices_only
+        if: inputs.testflight_build == '' && !inputs.listing_only && !inputs.devices_only && !inputs.store_check && !inputs.submit_review
         id: asc
         env:
           ASC_KEY_PATH: ${{ runner.temp }}/keys/AuthKey_${{ secrets.ASC_KEY_ID }}.p8
@@ -103,12 +172,19 @@ jobs:
 
       # Only the entitlements the App ID has: signing fails on any other.
       - name: Entitlements and export compliance
-        if: inputs.testflight_build == '' && !inputs.listing_only && !inputs.devices_only
+        if: inputs.testflight_build == '' && !inputs.listing_only && !inputs.devices_only && !inputs.store_check && !inputs.submit_review
         working-directory: vesopa_go/ios/Runner
         env:
           TAPTOPAY: ${{ steps.asc.outputs.taptopay }}
           NFC: ${{ steps.asc.outputs.nfc }}
+          LINKS: ${{ steps.asc.outputs.links }}
+          APPLEPAY: ${{ steps.asc.outputs.applepay }}
         run: |
+          [ "$LINKS" = "true" ] || /usr/libexec/PlistBuddy -c "Delete :com.apple.developer.associated-domains" Runner.entitlements
+          [ "$APPLEPAY" = "true" ] || /usr/libexec/PlistBuddy -c "Delete :com.apple.developer.in-app-payments" Runner.entitlements
+          # The card sheet offers Apple Pay only in a build that carries the entitlement.
+          /usr/libexec/PlistBuddy -c "Delete :VesopaApplePay" Info.plist 2>/dev/null || true
+          /usr/libexec/PlistBuddy -c "Add :VesopaApplePay bool $([ "$APPLEPAY" = "true" ] && echo true || echo false)" Info.plist
           [ "$TAPTOPAY" = "true" ] || /usr/libexec/PlistBuddy -c "Delete :com.apple.developer.proximity-reader.payment.acceptance" Runner.entitlements
           [ "$NFC" = "true" ] || /usr/libexec/PlistBuddy -c "Delete :com.apple.developer.nfc.readersession.formats" Runner.entitlements
           echo "Signed with: $(/usr/libexec/PlistBuddy -c Print Runner.entitlements | grep -o 'com.apple[^ ]*' | tr '\n' ' ')"
@@ -116,18 +192,22 @@ jobs:
             || /usr/libexec/PlistBuddy -c "Set :ITSAppUsesNonExemptEncryption false" Info.plist
 
       - name: Flutter build
-        if: inputs.testflight_build == '' && !inputs.listing_only && !inputs.devices_only
+        if: inputs.testflight_build == '' && !inputs.listing_only && !inputs.devices_only && !inputs.store_check && !inputs.submit_review
         working-directory: vesopa_go
         env:
           BUILD_NUMBER: ${{ steps.asc.outputs.build }}
+          # Tap to Pay on iPhone only where Apple has granted it to the App ID
+          # (testflight.py prepare), or in a development build for test iPhones.
+          TAP_TO_PAY: ${{ inputs.adhoc && 'true' || steps.asc.outputs.taptopay || 'false' }}
         run: |
           flutter pub get
-          flutter build ios --release --no-codesign --build-number="$BUILD_NUMBER"
+          echo "Tap to Pay on iPhone in this build: $TAP_TO_PAY"
+          flutter build ios --release --no-codesign --build-number="$BUILD_NUMBER" --dart-define=IOS_TAP_TO_PAY="$TAP_TO_PAY"
 
       # As ios-venue-app.yml: a distribution certificate and App Store profile
       # made for this run, in a keychain of the run's own.
       - name: Distribution signing
-        if: inputs.testflight_build == '' && !inputs.listing_only && !inputs.devices_only
+        if: inputs.testflight_build == '' && !inputs.listing_only && !inputs.devices_only && !inputs.store_check && !inputs.submit_review
         env:
           ASC_KEY_PATH: ${{ runner.temp }}/keys/AuthKey_${{ secrets.ASC_KEY_ID }}.p8
           # The one long-lived CI certificate's key: reused every run, never revoked.
@@ -160,7 +240,7 @@ jobs:
       # profile Apple just made carries it. So the profile decides: if it has
       # the key, the app is signed with it; if not, the run says so plainly.
       - name: Tap to Pay from the App Store profile
-        if: inputs.testflight_build == '' && !inputs.listing_only && !inputs.devices_only
+        if: inputs.testflight_build == '' && !inputs.listing_only && !inputs.devices_only && !inputs.store_check && !inputs.submit_review
         working-directory: vesopa_go/ios/Runner
         run: |
           KEY=com.apple.developer.proximity-reader.payment.acceptance
@@ -179,7 +259,7 @@ jobs:
           echo "Signed with: $(/usr/libexec/PlistBuddy -c Print Runner.entitlements | grep -o 'com.apple[^ ]*' | tr '\n' ' ')"
 
       - name: Archive
-        if: inputs.testflight_build == '' && !inputs.listing_only && !inputs.devices_only
+        if: inputs.testflight_build == '' && !inputs.listing_only && !inputs.devices_only && !inputs.store_check && !inputs.submit_review
         working-directory: vesopa_go
         run: |
           xcodebuild archive \
@@ -190,7 +270,7 @@ jobs:
             -archivePath "$RUNNER_TEMP/Go.xcarchive"
 
       - name: Sign and upload to App Store Connect
-        if: inputs.testflight_build == '' && !inputs.listing_only && !inputs.devices_only
+        if: inputs.testflight_build == '' && !inputs.listing_only && !inputs.devices_only && !inputs.store_check && !inputs.submit_review
         working-directory: vesopa_go
         run: |
           xcodebuild -exportArchive \
@@ -213,7 +293,7 @@ jobs:
       # store/app_store.json, not ASC_REVIEW_PHONE (the venue apps'). No review
       # sign-in: App Review uses "Try the demo", PIN 1111.
       - name: TestFlight, the team and Closed testing
-        if: ${{ !inputs.listing_only && !inputs.adhoc && !inputs.devices_only }}
+        if: ${{ !inputs.listing_only && !inputs.adhoc && !inputs.devices_only && !inputs.store_check && !inputs.submit_review }}
         env:
           ASC_KEY_PATH: ${{ runner.temp }}/keys/AuthKey_${{ secrets.ASC_KEY_ID }}.p8
           BUILD: ${{ inputs.testflight_build || steps.asc.outputs.build }}
@@ -225,12 +305,30 @@ jobs:
       # submitted to App Review or released. Releasing is the owner's call,
       # always (owner, 2026-10-27).
       - name: App Store page (filled in, not submitted)
-        if: ${{ !inputs.adhoc && !inputs.devices_only }}
+        if: ${{ !inputs.adhoc && !inputs.devices_only && !inputs.store_check }}
         env:
           ASC_KEY_PATH: ${{ runner.temp }}/keys/AuthKey_${{ secrets.ASC_KEY_ID }}.p8
         run: |
           "$RUNNER_TEMP/asc/bin/pip" install --quiet cryptography
           "$RUNNER_TEMP/asc/bin/python" vesopa_loyalty/tool/app_store_connect.py store vesopa_go
+
+      - name: What App Store Connect has (read only)
+        if: inputs.store_check
+        env:
+          ASC_KEY_PATH: ${{ runner.temp }}/keys/AuthKey_${{ secrets.ASC_KEY_ID }}.p8
+        run: |
+          "$RUNNER_TEMP/asc/bin/pip" install --quiet cryptography
+          "$RUNNER_TEMP/asc/bin/python" vesopa_loyalty/tool/app_store_connect.py status vesopa_go
+
+      # Only when the owner asks (owner, 2026-11-25: "make it for me", Vesopa Go,
+      # released by hand). The version waits in App Store Connect after
+      # approval until the owner presses Release.
+      - name: Submit for App Review (released by hand)
+        if: inputs.submit_review
+        env:
+          ASC_KEY_PATH: ${{ runner.temp }}/keys/AuthKey_${{ secrets.ASC_KEY_ID }}.p8
+        run: |
+          "$RUNNER_TEMP/asc/bin/python" vesopa_loyalty/tool/app_store_connect.py submit vesopa_go manual
 
       - name: Remove the keys
         if: always()

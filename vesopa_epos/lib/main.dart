@@ -9,6 +9,8 @@ import 'package:window_manager/window_manager.dart';
 
 import 'config/constants.dart';
 import 'data/activity_log.dart';
+import 'data/window_guard.dart';
+import 'ui/stray_touch_banner.dart';
 import 'data/lan/lan_identify.dart';
 import 'data/lan/lan_catalogue.dart';
 import 'data/lan/lan_service.dart';
@@ -20,6 +22,7 @@ import 'data/branding.dart';
 import 'data/staff_drinks.dart';
 import 'data/commerce.dart';
 import 'data/floor_repository.dart';
+import 'data/table_names.dart';
 import 'data/kitchen_printing.dart';
 import 'data/kitchen_screens.dart';
 import 'data/customer_display.dart';
@@ -59,6 +62,7 @@ import 'payments/teya_provider.dart';
 import 'payments/dojo_office_sync.dart';
 import 'payments/dojo_native.dart';
 import 'payments/payment_provider.dart';
+import 'ui/widgets/keyboard_dock.dart' show KeyboardAutoAsk, KeyboardInsets;
 import 'ui/idle_screen.dart';
 import 'ui/gym_greeting.dart';
 import 'ui/shell.dart';
@@ -331,6 +335,13 @@ final floorPlanProvider = FutureProvider<List<FloorRoom>>((ref) async {
   return repo.load();
 });
 
+/// What a table is called: its own name, "Bar 1" in a venue with rooms, else
+/// "Table 1" (data/table_names.dart; Pontardawe RFC, 2026-11-24).
+final tableNamerProvider = Provider<String Function(int? number, {int? roomId})>((ref) {
+  final rooms = ref.watch(floorPlanProvider).value ?? const <FloorRoom>[];
+  return (number, {roomId}) => tableName(rooms, number, roomId: roomId);
+});
+
 /// The floor plan repository, which can now write as well as read.
 ///
 /// Split out of floorPlanProvider so the editor reaches the same instance — and
@@ -393,6 +404,10 @@ final floorRepositoryProvider = FutureProvider<FloorRepository>((ref) async {
           apiKey: key,
           softwareHouseId: softwareHouse.isEmpty ? null : softwareHouse,
           installerId: reseller.isEmpty ? null : reseller,
+          // Pinged every 20 seconds and opened again by itself after a drop,
+          // so a blip of the venue's network does not leave the till sending
+          // sales into a dead link (Pontardawe RFC, 2026-11-23).
+          autoReconnect: true,
         ),
     );
   }
@@ -1151,6 +1166,9 @@ Future<void> main() async {
   await restoreTerminalSettings(apiBase: Api.base, version: VesopaBrand.appVersion, fingerprint: fingerprint);
 
   await _lockWindowToKiosk();
+  // Every text box opens the till's keyboard, not only the ones built for it
+  // (Pontardawe RFC, 2026-11-24: Settings and custom text had none).
+  KeyboardAutoAsk.install();
   runApp(
     ProviderScope(
       overrides: [startupRepairProvider.overrideWithValue(repair)],
@@ -1296,7 +1314,9 @@ class _VesopaEposAppState extends ConsumerState<VesopaEposApp> {
       navigatorKey: _rootNavigator,
       debugShowCheckedModeBanner: false,
       navigatorObservers: [ActivityLog.instance.observer],
-      builder: (context, child) => ActivityLog.instance.wrap(LanIdentifyBanner(child: child ?? const SizedBox.shrink())),
+      // The till's own keyboard tells the pages it is there, as a phone's does,
+      // so a dialog moves up above it (keyboard_dock.dart).
+      builder: (context, child) => KeyboardInsets(child: ActivityLog.instance.wrap(LanIdentifyBanner(child: child ?? const SizedBox.shrink()))),
       // The venue's font, if it has chosen one and this terminal has it on
       // disk. Null until the list has loaded, which is the honest answer: the
       // alternative is lettering the whole till in the app's own typeface and
@@ -1427,6 +1447,9 @@ class _StartingUpState extends ConsumerState<_StartingUp> {
 ///  * The shell keeps its state while the screen is up. Whoever signs back on
 ///    returns to the same bill, the same category, the same scroll position —
 ///    the till was covered, not restarted.
+/// Whether the idle screen is up, for [WindowGuard].
+bool _idleShowing = false;
+
 class _LockedTill extends ConsumerWidget {
   const _LockedTill({required this.child});
 
@@ -1461,12 +1484,20 @@ class _LockedTill extends ConsumerWidget {
         (staffSession.idle ||
             (settings.idleRequirePin && canSignOn && !staffSession.signedOn));
 
+    // While the idle screen is up, nothing else may sit over the till or keep
+    // it disabled behind a hidden dialog (data/window_guard.dart).
+    _idleShowing = showIdle;
+    WindowGuard.start(() => _idleShowing);
+
     return Listener(
       // Any pointer down anywhere is activity. `behavior: deferToChild` would
       // miss taps that the child handles, which is most of them — this has to see
       // the event on the way past, not compete for it.
       behavior: HitTestBehavior.translucent,
-      onPointerDown: (_) => ref.read(staffSessionProvider.notifier).touch(),
+      onPointerDown: (_) {
+        StrayTouchBanner.lastTillTouch = DateTime.now();
+        ref.read(staffSessionProvider.notifier).touch();
+      },
       onPointerSignal: (_) => ref.read(staffSessionProvider.notifier).touch(),
       child: Stack(
         children: [
@@ -1491,6 +1522,9 @@ class _LockedTill extends ConsumerWidget {
           // It draws nothing at all when the door has nothing to say, and it
           // passes every touch straight through -- see ui/gym_greeting.dart.
           GymGreetingLayer(apiBase: ref.watch(apiBaseProvider)),
+          // Above everything: touches reaching the customer display instead
+          // of this till (ui/stray_touch_banner.dart).
+          const StrayTouchBanner(),
         ],
       ),
     );

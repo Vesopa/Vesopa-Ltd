@@ -20,14 +20,19 @@
     "bcryptjs": "^2.4.3",
     "dotenv": "^16.6.1",
     "ejs": "^3.1.10",
-    "express": "^4.22.2",
+    "express": "^4.22.3",
     "express-mysql-session": "^3.0.3",
     "express-rate-limit": "^7.5.1",
     "express-session": "^1.19.0",
     "lottie-web": "^5.13.0",
-    "multer": "^2.3.0",
-    "mysql2": "^3.24.2",
-    "nodemailer": "^9.1.0",
-    "ws": "^8.21.3"
+    "multer": "^2.5.0",
+    "mysql2": "^3.24.5",
+    "nodemailer": "^10.6.1",
+    "ws": "^8.23.0"
+  },
+  "overrides": {
+    "express-mysql-session": {
+      "mysql2": "$mysql2"
+    }
   }
 }

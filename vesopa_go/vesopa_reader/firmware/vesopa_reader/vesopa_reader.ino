@@ -1,0 +1,1368 @@
+// Vesopa Reader: an ESP32 + PN532 NFC reader for Vesopa Go.
+//
+// Set up from Vesopa Go over Bluetooth (Settings > Vesopa Reader Connect >
+// Add new reader): Go gives it the venue's Wi-Fi and pairs it to that Go
+// device. From then on it works over Wi-Fi:
+//   - on the venue's own network, Go talks to it directly (this sketch's
+//     little server on port 8787, announced by Bonjour as _vesopago._tcp
+//     with mode "reader"), and
+//   - through the Vesopa server when that does not answer (it asks
+//     /api/reader/jobs for work, vesopa_server/src/vesopa_reader.js).
+//
+// Payments are TESTS: the reader reads a bank card, Apple Pay or Google Pay
+// far enough to say the scheme, last four digits and expiry, and answers
+// "approved (test)". No money moves; nothing goes to a bank. The whole card
+// number never leaves this reader (emv.h).
+//
+// Board: ESP32 (esp32:esp32:esp32, core 3.x), Partition Scheme "Huge APP".
+// Library: ArduinoJson 7. Wiring: README.md.
+
+#include <Arduino.h>
+#include <ArduinoJson.h>
+#include <BLE2902.h>
+#include <BLEDevice.h>
+#include <BLEServer.h>
+#include <BLEUtils.h>
+#include <ESPmDNS.h>
+#include <HTTPClient.h>
+#include <Preferences.h>
+#include <WebServer.h>
+#include <WiFi.h>
+#include <WiFiClientSecure.h>
+#include <esp_mac.h>
+#include <esp_random.h>
+#include <time.h>
+
+#include "certs.h"
+#include "emv.h"
+#include "pn532.h"
+#include "ws_link.h"
+#include "lan_crypto.h"
+#include "ble_crypto.h"
+
+#define FW_VERSION "0.9.0"
+
+static const int PIN_SDA = 22;  // as wired on the bench (the reverse of the usual pins)
+static const int PIN_SCL = 21;
+static const int PIN_LED = 2;
+static const int PIN_BOOT = 0;  // hold 5 seconds: forget the Wi-Fi and the pairing
+static const uint16_t LOCAL_PORT = 8787;
+static const uint32_t JOB_MS = 60 * 1000;
+static const char *DEFAULT_SERVER = "https://go.vesopaepos.com";
+
+// Bluetooth set-up service. The UUIDs end in "VESOPA" (56 45 53 4F 50 41).
+#define SVC_UUID "6e7a0001-0f6b-4b3e-9a4c-5645534f5041"
+#define INFO_UUID "6e7a0002-0f6b-4b3e-9a4c-5645534f5041"
+#define CONFIG_UUID "6e7a0003-0f6b-4b3e-9a4c-5645534f5041"
+#define NETWORKS_UUID "6e7a0004-0f6b-4b3e-9a4c-5645534f5041"
+
+// ---- What it keeps ----------------------------------------------------------
+
+static Preferences prefs;
+static String readerId, readerName, ssid, wifiPass, cloudToken, localKey, server;
+static bool pn532Ok = false;
+static volatile bool cloudOk = false;
+static String wifiState = "none";  // none, connecting, online, failed
+static volatile bool infoDirty = true;
+static String pendingClaim;  // a pairing code from the back office, sent once the Wi-Fi is up
+// Bluetooth is only for set-up. With it running, the ESP32 has too little memory left to check
+// the Vesopa server's certificate (mbedTLS: "X509 - Certificate verification failed"), so it is
+// switched off before the first call to the server. Hold BOOT 5 s (restart) to set up again.
+static volatile bool bleOn = false;
+static volatile bool bleOffAsked = false;
+static volatile bool bleClient = false;    // a phone is connected over Bluetooth
+static volatile uint32_t bleHoldUntil = 0;  // keep Bluetooth up until then while a phone is connected
+// A phone has used Bluetooth, or Bluetooth was started again, in this boot. Then the ESP32 cannot
+// check the server's certificate any more after Bluetooth goes off (heap left too broken up for
+// mbedTLS: "-1" on every TLS call until a restart, seen on the bench 2026-12-08), so the reader
+// restarts instead (0.6.1); its settings are saved, and a waiting pairing code is kept.
+static volatile bool bleUsed = false;
+// Keeps Bluetooth up for at least ms more while a phone is connected.
+static void bleHold(uint32_t ms) {
+  const uint32_t until = millis() + ms;
+  if ((int32_t)(until - bleHoldUntil) > 0) bleHoldUntil = until;
+}
+
+// ---- The job in hand ----------------------------------------------------------
+
+enum JobState { IDLE, WAITING, DONE };
+struct Job {
+  String id, kind, currency;
+  String purpose;  // identify: member, loyalty, staff, enrol or any
+  uint32_t amount = 0;
+  bool fromCloud = false;
+  bool reported = false;
+  uint32_t started = 0;
+  volatile bool cancel = false;
+  JobState state = IDLE;
+  String prompt;
+  String result;  // JSON
+};
+static Job job;
+static SemaphoreHandle_t jobLock;
+static uint32_t quietUntil = 0;  // after a read, ignore the same tap for a moment
+
+struct Guard {
+  Guard() { xSemaphoreTake(jobLock, portMAX_DELAY); }
+  ~Guard() { xSemaphoreGive(jobLock); }
+};
+
+// ---- Always-on role (0.8.0; vesopa_server/src/reader_roles.js) ---------------------------------
+// The back office sets it ({"t":"config","role","buzzer"} on the live link). Till (the default):
+// the reader waits for a job from Vesopa Go, as before. Check-in, staff clock and kiosk: it listens
+// all the time and sends each tap ({"t":"tap"}); the server says ok, refused or unknown, and the
+// reader beeps: one short beep ok, three refused, one long unknown. Check-in and clock taps made
+// while the server cannot be reached are kept (up to 200, in NVS: a restart keeps them) and sent,
+// oldest first and with the time they were made, once it can.
+
+enum Role { ROLE_TILL = 0, ROLE_CHECKIN, ROLE_CLOCK, ROLE_KIOSK };
+static const char *ROLE_NAMES[] = {"till", "checkin", "clock", "kiosk"};
+static volatile int role = ROLE_TILL;
+static volatile int buzzPin = -1;  // none until the back office names one (an active buzzer, + to the pin)
+static volatile bool linkUp = false;
+
+static bool buzzerPinOk(int p) {
+  static const int ok[] = {4, 5, 12, 13, 14, 15, 16, 17, 18, 19, 23, 25, 26, 27, 32, 33};
+  for (int x : ok) if (x == p) return true;
+  return false;
+}
+
+static const char *TECHS[] = {"tag", "phone", "classic", "ntag213", "ntag215", "ntag216", "ntag", "ultralight", "isodep", "ntag424"};
+static uint8_t techIndex(const char *t) {
+  for (uint8_t i = 0; i < sizeof(TECHS) / sizeof(*TECHS); i++) if (!strcmp(TECHS[i], t)) return i;
+  return 0;
+}
+
+struct Tap {           // 48 bytes, as kept in NVS
+  uint32_t ts;         // when, in seconds (NTP), or 0 when the clock was not set
+  uint32_t id;         // random: the server answers a tap sent twice only once
+  uint8_t tech;        // TECHS
+  uint8_t flags;       // 1: phone, 2: kept offline (queued), 4: an NTAG 424 SUN message (picc, mac)
+  uint8_t len;
+  uint8_t uid[10];
+  uint8_t pad[3];
+  uint8_t picc[16];    // NTAG 424 DNA: the encrypted id and counter
+  uint8_t mac[8];      // and its CMAC (reader_sun.js on the server checks both)
+};
+static const size_t TAPQ_MAX = 200;
+static Tap tapQ[TAPQ_MAX];
+static size_t tapN = 0;
+static SemaphoreHandle_t tapLock;
+static uint32_t liveTapId = 0, liveTapAt = 0;  // the tap someone is standing at the reader for
+
+struct TapGuard {
+  TapGuard() { xSemaphoreTake(tapLock, portMAX_DELAY); }
+  ~TapGuard() { xSemaphoreGive(tapLock); }
+};
+
+static void rlog(const char *fmt, ...) __attribute__((format(printf, 1, 2)));  // below
+
+// Under TapGuard. Only check-in and clock taps are worth keeping over a restart.
+static void saveTaps() {
+  if (role != ROLE_CHECKIN && role != ROLE_CLOCK) return;
+  if (!tapN) { prefs.remove("taps2"); return; }
+  if (prefs.putBytes("taps2", tapQ, tapN * sizeof(Tap)) != tapN * sizeof(Tap)) rlog("could not keep %u taps in flash: they are kept until a restart", (unsigned)tapN);
+}
+
+static void dropTap(size_t i) {
+  if (i >= tapN) return;
+  memmove(&tapQ[i], &tapQ[i + 1], (tapN - i - 1) * sizeof(Tap));
+  tapN--;
+}
+
+// ---- Beeps and flashes -------------------------------------------------------------------
+// Steps in ms: on, off, on, ... and 0 at the end.
+static const uint16_t BEEP_OK[] = {90, 0};
+static const uint16_t BEEP_REFUSED[] = {90, 90, 90, 90, 90, 0};
+static const uint16_t BEEP_UNKNOWN[] = {700, 0};
+static volatile int beepWant = 0;  // 1 ok, 2 refused, 3 unknown: set from either core
+static int beepLed = -1;            // -1: the pattern is not driving the LED
+static void beep(const char *outcome) {
+  beepWant = !strcmp(outcome, "ok") ? 1 : !strcmp(outcome, "refused") ? 2 : 3;
+}
+static void beepTick() {
+  static const uint16_t *pat = nullptr;
+  static uint8_t step = 0;
+  static uint32_t at = 0;
+  const int w = beepWant;
+  if (w) {
+    beepWant = 0;
+    pat = w == 1 ? BEEP_OK : w == 2 ? BEEP_REFUSED : BEEP_UNKNOWN;
+    step = 0;
+    at = millis();
+  }
+  while (pat && millis() - at >= pat[step]) {
+    at += pat[step];
+    if (!pat[++step]) pat = nullptr;
+  }
+  const bool on = pat && !(step & 1);
+  const int pin = buzzPin;
+  if (pin >= 0) digitalWrite(pin, on);
+  beepLed = pat ? on : -1;
+}
+
+// ---- Log: to the USB serial monitor and, once paired, to the back office ----
+
+static const size_t LOG_KEEP = 60;
+static String logLines[LOG_KEEP];
+static size_t logHead = 0, logCount = 0;
+// A mutex, not a portMUX critical section: the lines are Arduino Strings, and allocating heap
+// inside a critical section (interrupts off) is not safe on the ESP32.
+static SemaphoreHandle_t logLock = xSemaphoreCreateMutex();
+
+// Never pass a whole card number here: only scheme and last four (emv.h).
+static void rlog(const char *fmt, ...) __attribute__((format(printf, 1, 2)));
+static void rlog(const char *fmt, ...) {
+  char line[200];
+  va_list ap;
+  va_start(ap, fmt);
+  vsnprintf(line, sizeof(line), fmt, ap);
+  va_end(ap);
+  Serial.printf("[reader] %s\n", line);
+  char stamp[16];
+  snprintf(stamp, sizeof(stamp), "%lus ", (unsigned long)(millis() / 1000));
+  String entry = String(stamp) + line;
+  if (!logLock || xSemaphoreTake(logLock, pdMS_TO_TICKS(200)) != pdTRUE) return;
+  logLines[(logHead + logCount) % LOG_KEEP] = entry;
+  if (logCount < LOG_KEEP) logCount++;
+  else logHead = (logHead + 1) % LOG_KEEP;
+  xSemaphoreGive(logLock);
+}
+
+// Takes up to 20 waiting lines for the server, oldest first.
+static size_t takeLogs(String *out, size_t max) {
+  size_t n = 0;
+  if (!logLock || xSemaphoreTake(logLock, pdMS_TO_TICKS(200)) != pdTRUE) return 0;
+  while (logCount && n < max) {
+    out[n++] = logLines[logHead];
+    logLines[logHead] = String();
+    logHead = (logHead + 1) % LOG_KEEP;
+    logCount--;
+  }
+  xSemaphoreGive(logLock);
+  return n;
+}
+
+static bool startJob(const String &id, const String &kind, uint32_t amount, const String &currency, bool fromCloud,
+                     const String &purpose = "", const String &prompt = "") {
+  Guard g;
+  if (job.state == WAITING) return job.id == id;  // the same job twice is fine
+  job.id = id;
+  job.kind = kind;
+  job.purpose = purpose.length() ? purpose : "any";
+  job.amount = amount;
+  job.currency = currency.length() == 3 ? currency : "GBP";
+  job.fromCloud = fromCloud;
+  job.reported = false;
+  job.started = millis();
+  job.cancel = false;
+  job.prompt = kind == "pay" ? "Tap a card or phone" : (kind == "identify" && prompt.length()) ? prompt.substring(0, 60) : "Tap a card";
+  job.result = "";
+  job.state = WAITING;
+  if (kind == "pay") rlog("test payment of %lu.%02lu %s started (%s): waiting for a tap", (unsigned long)(amount / 100), (unsigned long)(amount % 100), job.currency.c_str(), fromCloud ? "through Vesopa" : "on the Wi-Fi");
+  else if (kind == "identify") rlog("identify (%s) started (%s): waiting for a tap", job.purpose.c_str(), fromCloud ? "through Vesopa" : "on the Wi-Fi");
+  else rlog("card read started (%s): waiting for a tap", fromCloud ? "through Vesopa" : "on the Wi-Fi");
+  return true;
+}
+
+// phone: the id is a random one (4 bytes starting 0x08), as a phone or watch gives each tap, so it
+// names nobody and is no use as a member card.
+static void finish(const char *status, const char *message, const emv::Card *card, const String &uid, bool phone = false) {
+  JsonDocument d;
+  d["status"] = status;
+  d["test"] = true;
+  if (message && *message) d["message"] = message;
+  if (card && card->ok) {
+    JsonObject c = d["card"].to<JsonObject>();
+    c["scheme"] = card->scheme;
+    c["last4"] = card->last4;
+    if (card->expiry[0]) c["expiry"] = card->expiry;
+    if (card->label[0]) c["label"] = card->label;
+    if (card->wallet) c["wallet"] = true;
+  } else if (uid.length()) {
+    JsonObject c = d["card"].to<JsonObject>();
+    c["scheme"] = "tag";
+    c["uid"] = uid;
+    if (phone) c["phone"] = true;
+  }
+  String out;
+  serializeJson(d, out);
+  Guard g;
+  job.result = out;
+  job.state = DONE;
+  job.prompt = "";
+  quietUntil = millis() + 2000;
+}
+
+// An identify job's answer: what was tapped, never who (the server decides that).
+// {"status":"read","credential":{"type":"uid|sun|phone","value":"...","tech":"..."}}
+static void finishCredential(const char *type, const String &value, const char *tech, const String &uid = "") {
+  JsonDocument d;
+  d["status"] = "read";
+  d["test"] = true;
+  JsonObject c = d["credential"].to<JsonObject>();
+  c["type"] = type;
+  c["value"] = value;
+  c["tech"] = tech;
+  if (uid.length()) c["uid"] = uid;  // sun: the plain id too, used while the venue has no keys set
+  String out;
+  serializeJson(d, out);
+  Guard g;
+  job.result = out;
+  job.state = DONE;
+  job.prompt = "";
+  quietUntil = millis() + 2000;
+}
+
+// ---- LED ------------------------------------------------------------------------
+
+static uint32_t ledUntil = 0;
+static bool ledOn = false;
+static void ledTick() {
+  bool on;
+  if (beepLed >= 0) on = beepLed;  // a tap's answer: the LED flashes with the buzzer
+  else if ((int32_t)(ledUntil - millis()) > 0) on = true;  // a result, held for a moment
+  else if (job.state == WAITING) on = (millis() / 250) % 2;
+  else if (wifiState != "online") on = (millis() / 1000) % 2;
+  else on = false;
+  if (on != ledOn) { digitalWrite(PIN_LED, on); ledOn = on; }
+}
+
+// ---- Reading cards ----------------------------------------------------------------
+
+static int apduFn(void *, const uint8_t *cmd, size_t len, uint8_t *out, size_t cap) { return pn532::apdu(cmd, len, out, cap); }
+
+static String hexOf(const uint8_t *b, size_t n) {
+  static const char *H = "0123456789ABCDEF";
+  String s;
+  for (size_t i = 0; i < n; i++) { s += H[b[i] >> 4]; s += H[b[i] & 0x0F]; }
+  return s;
+}
+
+static void bcdDate(uint8_t out[3]) {
+  struct tm t;
+  if (getLocalTime(&t, 10)) {
+    const int y = t.tm_year % 100, m = t.tm_mon + 1, d = t.tm_mday;
+    out[0] = (y / 10) << 4 | (y % 10);
+    out[1] = (m / 10) << 4 | (m % 10);
+    out[2] = (d / 10) << 4 | (d % 10);
+  } else {
+    out[0] = 0x26; out[1] = 0x01; out[2] = 0x01;
+  }
+}
+
+// What was tapped, from its SAK and (NTAG) its GET_VERSION; the card is still in the field.
+// phone: a random id (4 bytes starting 0x08), new on every tap, so it names nobody.
+static const char *techOf(const pn532::Target &t, bool &phone) {
+  phone = t.uidLen == 4 && t.uid[0] == 0x08;
+  if (phone) return "phone";
+  if (t.sak == 0x08 || t.sak == 0x18 || t.sak == 0x09) return "classic";
+  if (t.sak == 0x00 && t.uidLen == 7) {
+    // NTAG21x / Ultralight: GET_VERSION says which (byte 6: 0x0F 213, 0x11 215, 0x13 216).
+    const uint8_t gv[] = {0x60};
+    uint8_t v[16];
+    const int n = pn532::thru(gv, sizeof(gv), v, sizeof(v));
+    if (n >= 8 && v[2] == 0x04) return v[6] == 0x0F ? "ntag213" : v[6] == 0x11 ? "ntag215" : v[6] == 0x13 ? "ntag216" : "ntag";
+    return "ultralight";
+  }
+  if (t.isoDep()) return "isodep";  // NTAG 424 DNA among them: its SUN message is phase 5
+  return "tag";
+}
+
+// NTAG 424 DNA (0.9.0, phase 5): the URL in its NDEF file, which carries the SUN message (the
+// encrypted id and tap counter, and a CMAC) when the tag is set up for it; "" otherwise, or for a
+// bank card or anything else that has no NDEF application. Only the server can check it.
+static String readSunUrl() {
+  uint8_t r[220];
+  static const uint8_t selApp[] = {0x00, 0xA4, 0x04, 0x00, 0x07, 0xD2, 0x76, 0x00, 0x00, 0x85, 0x01, 0x01, 0x00};
+  int n = pn532::apdu(selApp, sizeof(selApp), r, sizeof(r));
+  if (n < 2 || r[n - 2] != 0x90) return "";
+  static const uint8_t selFile[] = {0x00, 0xA4, 0x00, 0x0C, 0x02, 0xE1, 0x04};
+  n = pn532::apdu(selFile, sizeof(selFile), r, sizeof(r));
+  if (n < 2 || r[n - 2] != 0x90) return "";
+  static const uint8_t len2[] = {0x00, 0xB0, 0x00, 0x00, 0x02};
+  n = pn532::apdu(len2, sizeof(len2), r, sizeof(r));
+  if (n != 4 || r[2] != 0x90) return "";
+  const size_t nlen = (r[0] << 8) | r[1];
+  if (nlen < 6 || nlen > 200) return "";
+  const uint8_t body[] = {0x00, 0xB0, 0x00, 0x02, (uint8_t)nlen};
+  n = pn532::apdu(body, sizeof(body), r, sizeof(r));
+  if (n != (int)nlen + 2 || r[nlen] != 0x90) return "";
+  // One short URI record: header (SR set), type length 1, payload length, [id length], "U", payload.
+  const uint8_t hdr = r[0];
+  if (!(hdr & 0x10) || r[1] != 1) return "";
+  size_t off = 3 + ((hdr & 0x08) ? 1 : 0);
+  const size_t idLen = (hdr & 0x08) ? r[3] : 0;
+  if (off >= nlen || r[off] != 'U') return "";
+  off += 1 + idLen;
+  const size_t pl = r[2];
+  if (!pl || off + pl > nlen) return "";
+  static const char *PREFIX[] = {"", "http://www.", "https://www.", "http://", "https://"};
+  String url = r[off] < 5 ? PREFIX[r[off]] : "";
+  for (size_t i = 1; i < pl; i++) {
+    const char c = (char)r[off + i];
+    if (c <= ' ' || c > '~' || c == '"' || c == '\'' || c == '<' || c == '>') return "";
+    url += c;
+  }
+  return url.indexOf('=') >= 0 ? url : "";
+}
+
+// The hex after "name=" in the URL, into out (n bytes). False when it is not there.
+static bool urlHex(const String &url, const char *const *names, uint8_t *out, size_t n) {
+  for (const char *const *nm = names; *nm; nm++) {
+    for (const char *sep : {"?", "&"}) {
+      const int at = url.indexOf(String(sep) + *nm + "=");
+      if (at < 0) continue;
+      const int from = at + strlen(*nm) + 2;
+      if ((int)url.length() < from + (int)n * 2) return false;
+      for (size_t i = 0; i < n; i++) {
+        char h[3] = {url[from + i * 2], url[from + i * 2 + 1], 0};
+        char *end;
+        out[i] = (uint8_t)strtoul(h, &end, 16);
+        if (*end) return false;
+      }
+      return true;
+    }
+  }
+  return false;
+}
+
+static void cardTick() {
+  if (job.state != WAITING || !pn532Ok) return;
+  if (job.cancel) { rlog("cancelled"); finish("cancelled", "Cancelled", nullptr, ""); return; }
+  if (millis() - job.started > JOB_MS) { rlog("no card was tapped in time"); finish("timeout", "No card was tapped", nullptr, ""); return; }
+  if ((int32_t)(quietUntil - millis()) > 0) return;
+  pn532::Target t;
+  if (!pn532::find(t)) return;
+  const String uid = hexOf(t.uid, t.uidLen);
+  rlog("card in the field: id %s, %s", uid.c_str(), t.isoDep() ? "bank card or phone" : "tag or plain card");
+  if (job.kind == "identify") {
+    bool phone;
+    const char *tech = techOf(t, phone);
+    const String sun = !phone && t.isoDep() && t.uidLen == 7 ? readSunUrl() : String();
+    pn532::release();
+    if (phone) rlog("phone or watch: its id is new on every tap, so the member QR in the app is the way");
+    else if (sun.length()) rlog("identify: NTAG 424 DNA secure tap read (the server checks it)");
+    else rlog("identify: %s tag read (%u-byte id)", tech, (unsigned)t.uidLen);
+    if (sun.length()) finishCredential("sun", sun, "ntag424", uid);
+    else finishCredential(phone ? "phone" : "uid", uid, tech);
+    ledUntil = millis() + 800;
+    return;
+  }
+  if (job.kind == "read") {
+    pn532::release();
+    // A random id: a phone or watch (or a bank card that hides its id). It changes on every tap.
+    const bool phone = t.uidLen == 4 && t.uid[0] == 0x08;
+    if (phone) rlog("phone or wallet (a new random id each tap): use Test payment for Apple Pay or Google Pay");
+    finish("read", "", nullptr, uid, phone);
+    ledUntil = millis() + 800;
+    return;
+  }
+  if (!t.isoDep()) {
+    pn532::release();
+    { Guard g; job.prompt = "That is not a bank card or phone. Tap a bank card, Apple Pay or Google Pay."; }
+    quietUntil = millis() + 1500;
+    return;
+  }
+  uint8_t un[4];
+  esp_fill_random(un, sizeof(un));
+  uint8_t date[3];
+  bcdDate(date);
+  emv::Card card = emv::read(apduFn, nullptr, job.amount, un, date);
+  pn532::release();
+  if (card.ok) {
+    finish("approved", "Approved (test): no money taken", &card, "");
+    ledUntil = millis() + 1500;
+    rlog("test payment approved (no money taken): %s ****%s%s", card.scheme, card.last4, card.wallet ? " on a phone or watch" : "");
+  } else if (strncmp(card.error, "Unlock", 6) == 0) {
+    // The phone showed its card but was not unlocked: wait for the next tap.
+    rlog("%s", card.error);
+    Guard g;
+    job.prompt = card.error;
+    quietUntil = millis() + 1000;
+  } else {
+    rlog("could not finish the read: %s", card.error);
+    // Couldn't read it this time: say so and keep waiting.
+    Guard g;
+    job.prompt = String(card.error) + ". Try again.";
+    quietUntil = millis() + 1000;
+  }
+}
+
+// An always-on reader between jobs: every tap goes to the server (linkTick sends the queue).
+static void roleTick() {
+  const int r = role;
+  // A tap no answer came back for in 4 s: a check-in or clock tap is kept for later (one short
+  // beep: taken), a kiosk tap is dropped (one long beep: not known).
+  if (liveTapId && (!linkUp || millis() - liveTapAt > 4000)) {
+    TapGuard g;
+    for (size_t i = 0; i < tapN; i++) {
+      if (tapQ[i].id != liveTapId) continue;
+      if (r == ROLE_CHECKIN || r == ROLE_CLOCK) {
+        tapQ[i].flags |= 2;
+        saveTaps();
+        beep("ok");
+        rlog("no answer from the server: tap kept, sent when it is back (%u waiting)", (unsigned)tapN);
+      } else {
+        dropTap(i);
+        beep("unknown");
+        rlog("no answer from the server: tap not checked");
+      }
+      break;
+    }
+    liveTapId = 0;
+  }
+  if (r == ROLE_TILL || !pn532Ok || job.state == WAITING) return;  // a job from Go comes first
+  static uint32_t nextPoll = 0;
+  if ((int32_t)(nextPoll - millis()) > 0) return;
+  nextPoll = millis() + 150;
+  pn532::Target t;
+  if (!pn532::find(t)) return;
+  bool phone;
+  const char *tech = techOf(t, phone);
+  // An NTAG 424 DNA's SUN message, kept as its two parts (the queue keeps 48 bytes a tap).
+  static const char *const PICC[] = {"picc_data", "e", "p", nullptr};
+  static const char *const MAC[] = {"cmac", "c", "m", nullptr};
+  uint8_t picc[16], mac[8];
+  bool sun = false;
+  if (!phone && t.isoDep() && t.uidLen == 7) {
+    const String url = readSunUrl();
+    sun = url.length() && urlHex(url, PICC, picc, 16) && urlHex(url, MAC, mac, 8);
+    if (sun) tech = "ntag424";
+  }
+  pn532::release();
+  // The same card again within 3 s (still on the reader, or tapped twice): one tap.
+  static uint8_t lastUid[10];
+  static uint8_t lastLen = 0;
+  static uint32_t lastAt = 0;
+  const bool same = t.uidLen == lastLen && !memcmp(t.uid, lastUid, lastLen);
+  const uint32_t prev = lastAt;
+  lastAt = millis();
+  lastLen = t.uidLen;
+  memcpy(lastUid, t.uid, t.uidLen);
+  if (same && millis() - prev < 3000) return;
+  Tap tap = {};
+  const time_t now = time(nullptr);
+  tap.ts = now > 1600000000 ? (uint32_t)now : 0;
+  tap.id = esp_random() | 1;
+  tap.tech = techIndex(tech);
+  tap.flags = (phone ? 1 : 0) | (sun ? 4 : 0);
+  tap.len = t.uidLen;
+  memcpy(tap.uid, t.uid, t.uidLen);
+  if (sun) { memcpy(tap.picc, picc, 16); memcpy(tap.mac, mac, 8); }
+  {
+    TapGuard g;
+    if (tapN == TAPQ_MAX) { dropTap(0); rlog("tap queue full: the oldest tap was dropped"); }
+    tapQ[tapN++] = tap;
+    liveTapId = tap.id;
+    liveTapAt = millis();
+  }
+  ledUntil = millis() + 300;
+  rlog("%s tap: %s (%u-byte id)", ROLE_NAMES[r], tech, (unsigned)t.uidLen);
+}
+
+// ---- Local server (the venue's Wi-Fi) ------------------------------------------------
+
+static WebServer web(LOCAL_PORT);
+
+static bool keyed() {
+  if (!localKey.length()) return false;
+  const String h = web.header("Authorization");
+  const String want = "Bearer " + localKey;
+  if (h.length() != want.length()) return false;
+  uint8_t diff = 0;
+  for (size_t i = 0; i < h.length(); i++) diff |= h[i] ^ want[i];
+  return diff == 0;
+}
+
+static void sendJson(int code, const String &body) {
+  web.sendHeader("Cache-Control", "no-store");
+  web.send(code, "application/json", body);
+}
+
+static String jobJson() {
+  JsonDocument d;
+  Guard g;
+  d["id"] = job.id;
+  d["state"] = job.state == WAITING ? "waiting" : job.state == DONE ? "done" : "idle";
+  if (job.prompt.length()) d["prompt"] = job.prompt;
+  if (job.state == DONE && job.result.length()) d["result"] = serialized(job.result);
+  String out;
+  serializeJson(d, out);
+  return out;
+}
+
+static void setupWeb() {
+  static const char *headers[] = {"Authorization"};
+  web.collectHeaders(headers, 1);
+  web.on("/ping", HTTP_GET, [] {
+    JsonDocument d;
+    d["ok"] = true;
+    d["id"] = readerId;
+    d["name"] = readerName;
+    d["fw"] = FW_VERSION;
+    d["mode"] = "reader";
+    d["keyed"] = keyed();
+    d["busy"] = job.state == WAITING;
+    d["pn532"] = pn532Ok;
+    d["secure"] = 1;  // jobs only through /v1/secure (lan_crypto.h)
+    String out;
+    serializeJson(d, out);
+    sendJson(200, out);
+  });
+  // Every job on the Wi-Fi is sealed with AES-256-GCM (lan_crypto.h): a request the pairing key
+  // did not seal, or one seen before, is refused. The plain routes are gone; an older Vesopa Go
+  // gets 426 here and goes through the Vesopa server (TLS) instead.
+  web.on("/v1/secure", HTTP_POST, [] {
+    if (!localKey.length()) return sendJson(401, "{\"error\":\"This reader is paired to another Vesopa Go device.\"}");
+    JsonDocument env;
+    if (deserializeJson(env, web.arg("plain"))) return sendJson(400, "{\"error\":\"Not sealed.\"}");
+    const String n = env["n"] | "", c = env["c"] | "";
+    String plain;
+    if (!lan::open(readerId, n, c, plain)) return sendJson(401, "{\"error\":\"This reader is paired to another Vesopa Go device.\"}");
+    JsonDocument d;
+    if (deserializeJson(d, plain) || !lan::fresh(d["ts"] | 0.0)) return sendJson(400, "{\"error\":\"That request is too old. Check the time on this device.\"}");
+    const String op = d["op"] | "";
+    int code = 200;
+    String out;
+    if (op == "ping") {
+      // Opening the request at all proves this device holds the pairing key.
+      JsonDocument p;
+      p["ok"] = true;
+      p["keyed"] = true;
+      p["id"] = readerId;
+      p["fw"] = FW_VERSION;
+      p["busy"] = job.state == WAITING;
+      p["pn532"] = pn532Ok;
+      serializeJson(p, out);
+    } else if (op == "job") {
+      const String id = d["id"] | "", kind = d["kind"] | "";
+      const uint32_t amount = d["amount_minor"] | 0;
+      if (id.length() < 4 || id.length() > 40 || (kind != "pay" && kind != "read" && kind != "identify") || (kind == "pay" && amount == 0)) {
+        code = 400, out = "{\"error\":\"Which job?\"}";
+      } else if (!pn532Ok) {
+        code = 503, out = "{\"error\":\"The reader's NFC board is not answering. Check its wiring.\"}";
+      } else if (!startJob(id, kind, amount, d["currency"] | "GBP", false, d["purpose"] | "", d["prompt"] | "")) {
+        code = 409, out = "{\"error\":\"The reader is busy with another payment.\"}";
+      } else {
+        out = jobJson();
+      }
+    } else if (op == "status") {
+      if (String(d["id"] | "") != job.id) code = 404, out = "{\"error\":\"No such job.\"}";
+      else out = jobJson();
+    } else if (op == "cancel") {
+      if (String(d["id"] | "") == job.id && job.state == WAITING) job.cancel = true;
+      out = "{\"ok\":true}";
+    } else {
+      code = 400, out = "{\"error\":\"What should the reader do?\"}";
+    }
+    const String sealed = lan::seal(readerId, n, out);
+    if (!sealed.length()) return sendJson(500, "{\"error\":\"Could not seal the answer.\"}");
+    sendJson(code, sealed);
+  });
+  // The plain routes of firmware 0.3 and older: refused, so no card data crosses the Wi-Fi in the clear.
+  static const char *upgrade = "{\"error\":\"This reader only takes encrypted requests. Update Vesopa Go.\"}";
+  web.on("/job", HTTP_POST, [] { sendJson(426, upgrade); });
+  web.on("/job", HTTP_GET, [] { sendJson(426, upgrade); });
+  web.on("/job/cancel", HTTP_POST, [] { sendJson(426, upgrade); });
+  web.onNotFound([] { sendJson(404, "{\"error\":\"Not here.\"}"); });
+  web.begin();
+}
+
+// ---- Vesopa server (when the local way does not answer) --------------------------------
+
+static WiFiClientSecure tls;
+
+static int cloudCall(const char *method, const String &path, const String &body, String &reply, uint32_t timeoutMs) {
+  HTTPClient http;
+  http.setTimeout(timeoutMs);
+  http.setConnectTimeout(8000);
+  if (!http.begin(tls, server + path)) return -1;
+  http.addHeader("Authorization", "Bearer " + cloudToken);
+  if (body.length()) http.addHeader("Content-Type", "application/json");
+  const int code = http.sendRequest(method, body);
+  reply = code > 0 ? http.getString() : "";
+  http.end();
+  return code;
+}
+
+// Asks loop() to switch Bluetooth off and waits up to 2 s. False while it is still on (Go is
+// finishing a Bluetooth set-up): the caller tries again shortly.
+static bool bleOffForServer() {
+  if (!bleOn) return true;
+  bleOffAsked = true;
+  for (int i = 0; i < 100 && bleOn; i++) delay(20);
+  return !bleOn;
+}
+
+// ---- The live link (WebSocket over TLS, ws_link.h) --------------------------------------
+// Kept open while the reader holds a token: jobs arrive the moment they exist. When it is down,
+// or the server does not offer it yet, the reader asks over HTTPS as before.
+
+static WsLink liveLink;
+static uint32_t linkRetryAt = 0, linkBackoff = 2000, linkHello = 0;
+static bool linkWasOpen = false;
+static int linkLastFail = 0;
+
+static bool sendLink(JsonDocument &d) {
+  String out;
+  serializeJson(d, out);
+  return liveLink.sendText(out);
+}
+
+static void linkHelloNow() {
+  JsonDocument d;
+  d["t"] = "hello";
+  d["fw"] = FW_VERSION;
+  d["ip"] = WiFi.localIP().toString();
+  d["port"] = LOCAL_PORT;
+  d["roles"] = 1;  // 0.8.0: send this reader its role ({"t":"config"})
+  sendLink(d);
+  linkHello = millis();
+}
+
+static void onLinkText(const char *text, size_t len) {
+  JsonDocument m;
+  if (deserializeJson(m, text, len)) return;
+  const String t = m["t"] | "";
+  if (t == "job") {
+    const String id = m["id"] | "";
+    if (!startJob(id, m["kind"] | "pay", m["amount_minor"] | 0, m["currency"] | "GBP", true, m["purpose"] | "", m["prompt"] | "")) {
+      JsonDocument d;
+      d["t"] = "result";
+      d["id"] = id;
+      d["status"] = "error";
+      d["message"] = "The reader is busy with another payment.";
+      sendLink(d);
+    }
+  } else if (t == "cancel" || t == "hello") {
+    Guard g;
+    if (t == "cancel") {
+      if (job.state == WAITING && job.id == (m["id"] | "")) job.cancel = true;
+    } else {
+      for (JsonVariant c : m["cancel"].as<JsonArray>()) if (job.state == WAITING && job.id == c.as<String>()) job.cancel = true;
+    }
+  } else if (t == "config") {
+    const String r = m["role"] | "till";
+    int want = ROLE_TILL;
+    for (int i = 0; i < 4; i++) if (r == ROLE_NAMES[i]) want = i;
+    const int pin = m["buzzer"] | -1;
+    const int newPin = buzzerPinOk(pin) ? pin : -1;
+    if (want != role) {
+      role = want;
+      prefs.putUChar("role", want);
+      rlog("role: %s%s", ROLE_NAMES[want], want == ROLE_TILL ? " (waits for Vesopa Go)" : " (listening for taps)");
+      // Taps kept under the old role would be read under the new one: they are let go.
+      { TapGuard g; tapN = 0; liveTapId = 0; prefs.remove("taps2"); }
+    }
+    if (newPin != buzzPin) {
+      const int old = buzzPin;
+      buzzPin = -1;
+      if (old >= 0) { digitalWrite(old, LOW); pinMode(old, INPUT); }
+      if (newPin >= 0) { pinMode(newPin, OUTPUT); digitalWrite(newPin, LOW); }
+      buzzPin = newPin;
+      prefs.putChar("buzz", newPin);
+      if (newPin >= 0) rlog("buzzer on GPIO %d", newPin); else rlog("no buzzer");
+    }
+  } else if (t == "tap_result") {
+    const uint32_t id = strtoul(m["id"] | "0", nullptr, 16);
+    const String outcome = m["outcome"] | "unknown";
+    const bool retry = m["retry"] | false;
+    if (!retry) {
+      TapGuard g;
+      for (size_t i = 0; i < tapN; i++) {
+        if (tapQ[i].id != id) continue;
+        const bool kept = tapQ[i].flags & 2;
+        dropTap(i);
+        if (kept) saveTaps();
+        break;
+      }
+      if (id == liveTapId) { liveTapId = 0; beep(outcome.c_str()); }
+    }
+    rlog("tap %s: %s", outcome.c_str(), (const char *)(m["message"] | ""));
+  } else if (t == "error") {
+    rlog("the Vesopa server refused a result: %s", (const char *)(m["error"] | "?"));
+  }
+}
+
+// Opens the link. The host comes from the server address (https://host[:port]).
+static bool linkOpen() {
+  String host = server.startsWith("https://") ? server.substring(8) : server;
+  const int slash = host.indexOf('/');
+  if (slash >= 0) host = host.substring(0, slash);
+  uint16_t port = 443;
+  const int colon = host.indexOf(':');
+  if (colon >= 0) { port = host.substring(colon + 1).toInt(); host = host.substring(0, colon); }
+  tls.stop();  // one TLS session at a time: the plain HTTPS one lets go of its memory first
+  if (!liveLink.connect(host, port, "/api/reader/ws", cloudToken)) return false;
+  linkHelloNow();
+  return true;
+}
+
+// One turn of the link: what the server sent, then hello, log lines and a finished job up it.
+static void linkTick() {
+  liveLink.poll(onLinkText);
+  // The server pings every 15 s; nothing for 45 s means the connection is gone.
+  if (liveLink.connected() && millis() - liveLink.lastHeard() > 45000) liveLink.close();
+  linkUp = liveLink.connected();
+  if (!linkUp) return;
+  if (millis() - linkHello > 10000) linkHelloNow();
+  // Taps, oldest first, one at a time: the next once the server has answered (or after 5 s).
+  // At most three a second, inside the server's limit for the link.
+  {
+    static uint32_t sentId = 0, sentAt = 0;
+    Tap head;
+    bool have = false;
+    {
+      TapGuard g;
+      if (tapN) { head = tapQ[0]; have = true; }
+    }
+    if (have && (head.id != sentId || millis() - sentAt > 5000) && millis() - sentAt >= 300) {
+      JsonDocument d;
+      char idHex[9];
+      snprintf(idHex, sizeof(idHex), "%08lx", (unsigned long)head.id);
+      d["t"] = "tap";
+      d["id"] = idHex;
+      JsonObject c = d["credential"].to<JsonObject>();
+      if (head.flags & 4) {
+        // "PICC:CMAC" (the CMAC over nothing, as NXP's example tags are set up: reader_sun.js).
+        c["type"] = "sun";
+        c["value"] = hexOf(head.picc, 16) + ":" + hexOf(head.mac, 8);
+        c["uid"] = hexOf(head.uid, head.len);
+      } else {
+        c["type"] = head.flags & 1 ? "phone" : "uid";
+        c["value"] = hexOf(head.uid, head.len);
+      }
+      c["tech"] = TECHS[head.tech < sizeof(TECHS) / sizeof(*TECHS) ? head.tech : 0];
+      d["ts"] = head.ts;
+      if (head.flags & 2) d["queued"] = true;
+      if (sendLink(d)) { sentId = head.id; sentAt = millis(); }
+    }
+  }
+  {
+    static String batch[20];
+    const size_t n = takeLogs(batch, 20);
+    if (n) {
+      JsonDocument d;
+      d["t"] = "log";
+      JsonArray a = d["lines"].to<JsonArray>();
+      for (size_t i = 0; i < n; i++) { a.add(batch[i]); batch[i] = String(); }
+      sendLink(d);
+    }
+  }
+  String doneId, doneBody;
+  {
+    Guard g;
+    if (job.state == DONE && job.fromCloud && !job.reported) { doneId = job.id; doneBody = job.result; }
+  }
+  if (doneId.length()) {
+    JsonDocument d;
+    deserializeJson(d, doneBody);
+    d["t"] = "result";
+    d["id"] = doneId;
+    if (sendLink(d)) { Guard g; job.reported = true; }
+  }
+}
+
+static void cloudTask(void *) {
+  tls.setCACert(VESOPA_ROOTS);
+  liveLink.setCACert(VESOPA_ROOTS);
+  uint32_t lastHello = 0;
+  for (;;) {
+    if (WiFi.status() != WL_CONNECTED) { cloudOk = false; delay(2000); continue; }
+    String reply;
+    // A pairing code typed in over USB (or sent over Bluetooth): join that venue.
+    if (pendingClaim.length()) {
+      if (!bleOffForServer()) { delay(500); continue; }
+      const String code = pendingClaim;
+      pendingClaim = "";
+      prefs.remove("claim");
+      JsonDocument d;
+      d["code"] = code;
+      d["reader_id"] = readerId;
+      d["name"] = readerName;
+      String body;
+      serializeJson(d, body);
+      HTTPClient http;
+      http.setTimeout(10000);
+      int code2 = -1;
+      if (http.begin(tls, server + "/api/reader/claim")) {
+        http.addHeader("Content-Type", "application/json");
+        code2 = http.POST(body);
+        reply = code2 > 0 ? http.getString() : "";
+        http.end();
+      }
+      JsonDocument r;
+      if (code2 == 200 && !deserializeJson(r, reply) && (r["token"] | "")[0]) {
+        cloudToken = r["token"] | "";
+        prefs.putString("token", cloudToken);
+        infoDirty = true;
+        rlog("paired with the venue by code: the back office can see this reader now");
+      } else {
+        rlog("pairing code refused (%d): get a new code in the back office, Devices, Vesopa Readers", code2);
+      }
+      continue;
+    }
+    if (!cloudToken.length()) { cloudOk = false; if (liveLink.connected()) liveLink.close(); delay(1000); continue; }
+    if (!bleOffForServer()) { delay(500); continue; }
+    // The live link first.
+    if (!liveLink.connected() && (int32_t)(millis() - linkRetryAt) >= 0) {
+      if (linkOpen()) {
+        linkBackoff = 2000;
+        linkLastFail = 0;
+        if (!linkWasOpen) rlog("live link to the Vesopa server open (TLS): jobs arrive at once");
+        linkWasOpen = true;
+      } else {
+        const int st = liveLink.lastStatus();
+        if (st != linkLastFail) {
+          if (st == 401) rlog("the Vesopa server no longer knows this reader: pair it again (Vesopa Go, or a code from the back office)");
+          else rlog("live link not open (%d): asking the Vesopa server every few seconds instead", st);
+          linkLastFail = st;
+        }
+        linkWasOpen = false;
+        linkRetryAt = millis() + linkBackoff;
+        linkBackoff = linkBackoff < 60000 ? linkBackoff * 2 : 60000;
+      }
+    }
+    if (liveLink.connected()) {
+      cloudOk = true;
+      linkTick();
+      if (!liveLink.connected()) {
+        rlog("live link closed: opening it again");
+        linkWasOpen = false;
+        cloudOk = false;
+        linkRetryAt = millis() + 1000;
+      }
+      delay(20);
+      continue;
+    }
+    if (millis() - lastHello > 10000 || lastHello == 0) {
+      JsonDocument d;
+      d["fw"] = FW_VERSION;
+      d["ip"] = WiFi.localIP().toString();
+      d["port"] = LOCAL_PORT;
+      String body;
+      serializeJson(d, body);
+      const int code = cloudCall("POST", "/api/reader/hello", body, reply, 10000);
+      cloudOk = code == 200;
+      lastHello = millis();
+      if (code == 200) {
+        JsonDocument r;
+        if (!deserializeJson(r, reply)) {
+          for (JsonVariant c : r["cancel"].as<JsonArray>()) if (job.id == c.as<String>() && job.state == WAITING) job.cancel = true;
+        }
+      } else if (code == 401) {
+        rlog("the Vesopa server no longer knows this reader: pair it again (Vesopa Go, or a code from the back office)");
+      }
+    }
+    // The log, for the back office's live view.
+    {
+      static String batch[20];
+      const size_t n = takeLogs(batch, 20);
+      if (n) {
+        JsonDocument d;
+        JsonArray a = d["lines"].to<JsonArray>();
+        for (size_t i = 0; i < n; i++) { a.add(batch[i]); batch[i] = String(); }
+        String body;
+        serializeJson(d, body);
+        cloudCall("POST", "/api/reader/logs", body, reply, 10000);
+      }
+    }
+    // A cloud job finished: tell the server.
+    String doneId, doneBody;
+    {
+      Guard g;
+      if (job.state == DONE && job.fromCloud && !job.reported) { doneId = job.id; doneBody = job.result; }
+    }
+    if (doneId.length()) {
+      const int code = cloudCall("POST", "/api/reader/jobs/" + doneId + "/result", doneBody, reply, 10000);
+      if (code == 200 || code == 404 || code == 400) { Guard g; job.reported = true; }
+      continue;
+    }
+    if (job.state == WAITING) { delay(500); continue; }
+    // Wait for work.
+    const int code = cloudCall("GET", "/api/reader/jobs?wait=5", "", reply, 10000);
+    if (code == 200) {
+      cloudOk = true;
+      JsonDocument r;
+      if (!deserializeJson(r, reply) && r["job"].is<JsonObject>()) {
+        JsonObject j = r["job"];
+        const String id = j["id"] | "";
+        if (!startJob(id, j["kind"] | "pay", j["amount_minor"] | 0, j["currency"] | "GBP", true, j["purpose"] | "", j["prompt"] | "")) {
+          String b = "{\"status\":\"error\",\"message\":\"The reader is busy with another payment.\"}";
+          cloudCall("POST", "/api/reader/jobs/" + id + "/result", b, reply, 10000);
+        }
+      }
+    } else {
+      cloudOk = false;
+      delay(3000);
+    }
+  }
+}
+
+// ---- Wi-Fi ------------------------------------------------------------------------------
+
+static void connectWifi() {
+  if (!ssid.length()) { wifiState = "none"; return; }
+  wifiState = "connecting";
+  WiFi.setHostname(("vesopa-reader-" + readerId.substring(3)).c_str());
+  WiFi.mode(WIFI_STA);
+  WiFi.begin(ssid.c_str(), wifiPass.c_str());
+}
+
+static bool mdnsUp = false;
+static void startMdns() {
+  if (mdnsUp) return;
+  String host = "vesopa-reader-" + readerId.substring(3);
+  host.toLowerCase();
+  if (!MDNS.begin(host.c_str())) return;
+  MDNS.addService("vesopago", "tcp", LOCAL_PORT);
+  MDNS.addServiceTxt("vesopago", "tcp", "id", readerId.c_str());
+  MDNS.addServiceTxt("vesopago", "tcp", "name", readerName.c_str());
+  MDNS.addServiceTxt("vesopago", "tcp", "mode", "reader");
+  mdnsUp = true;
+}
+
+// ---- Bluetooth set-up ---------------------------------------------------------------------
+
+static BLECharacteristic *infoChar, *netChar;
+static String bleBuffer;
+static volatile bool scanAsked = false;
+static volatile bool newKeysAsked = false;
+
+static String infoJson() {
+  JsonDocument d;
+  d["id"] = readerId;
+  d["name"] = readerName;
+  d["fw"] = FW_VERSION;
+  d["wifi"] = wifiState;
+  d["ssid"] = ssid;
+  if (wifiState == "online") d["ip"] = WiFi.localIP().toString();
+  d["port"] = LOCAL_PORT;
+  d["paired"] = localKey.length() > 0;   // has a pairing key from a Go device
+  d["venue"] = cloudToken.length() > 0;  // joined a venue (from Go or a back-office code)
+  d["pn532"] = pn532Ok;
+  d["cloud"] = (bool)cloudOk;
+  // Bluetooth set-up encryption (0.5.0): this connection's X25519 public key, and whether Go's
+  // hello has made the key. Secrets are taken only sealed with it.
+  const String pk = blesec::publicKey();
+  if (pk.length()) d["pk"] = pk;
+  d["sec"] = blesec::ready();
+  String out;
+  serializeJson(d, out);
+  return out;
+}
+
+static void save() {
+  prefs.putString("ssid", ssid);
+  prefs.putString("pass", wifiPass);
+  prefs.putString("token", cloudToken);
+  prefs.putString("lkey", localKey);
+  prefs.putString("name", readerName);
+  prefs.putString("server", server);
+}
+
+// One set-up message, from Bluetooth or from the USB serial monitor. Over USB
+// (someone with the reader in their hands) no pairing key is asked for.
+static void handleConfig(const String &msg, bool usb = false) {
+  JsonDocument d;
+  if (deserializeJson(d, msg)) {
+    if (usb) rlog("not understood: send one line of JSON, e.g. {\"op\":\"info\"}");
+    else rlog("Bluetooth set-up message not understood (%u bytes): refused", (unsigned)msg.length());
+    return;
+  }
+  String op = d["op"] | "";
+  if (op == "scan") { scanAsked = true; return; }
+  if (!usb && op == "hello") {
+    rlog(blesec::hello(d["pk"] | "") ? "Bluetooth set-up encrypted" : "Bluetooth hello refused: not a key");
+    infoDirty = true;
+    return;
+  }
+  if (!usb && op == "sealed") {
+    String inner;
+    if (!blesec::open(readerId, d["n"] | "", d["c"] | "", inner)) {
+      rlog("Bluetooth set-up refused: not sealed for this connection");
+      return;
+    }
+    d.clear();
+    const bool bad = deserializeJson(d, inner) || !blesec::acceptSeq(d["seq"] | 0u);
+    // The clear text held the Wi-Fi password or the pairing key: wipe it.
+    for (size_t i = 0; i < inner.length(); i++) inner.setCharAt(i, ' ');
+    if (bad) {
+      rlog("Bluetooth set-up refused: replayed or not JSON");
+      return;
+    }
+    op = d["op"] | "";
+    rlog("encrypted set-up message: %s", op.c_str());
+  } else if (!usb && (op == "wifi" || op == "pair" || op == "forget")) {
+    // 0.5.0: no secret over Bluetooth in the clear. Vesopa Go 1.2.81 or later seals it.
+    rlog("set-up refused: not encrypted (update Vesopa Go to 1.2.81 or later)");
+    infoDirty = true;
+    return;
+  }
+  if (op == "info") { Serial.println(infoJson()); return; }
+  if (op == "claim") {
+    const String code = d["code"] | "";
+    if (code.length() != 6) { rlog("a pairing code has 6 digits"); return; }
+    const String s = d["server"] | "";
+    if (s.startsWith("https://")) server = s, prefs.putString("server", server);
+    pendingClaim = code;
+    prefs.putString("claim", code);  // kept over a restart (0.6.1)
+    rlog(WiFi.status() == WL_CONNECTED ? "pairing with the code now" : "pairing code kept: it is sent once the reader is on the Wi-Fi");
+    return;
+  }
+  // Once paired, only the Go device holding the reader's key may change it: it proves that inside
+  // the sealed message without sending the key (0.6.0), so it can give the reader a new Wi-Fi
+  // without a reset.
+  if (!usb && localKey.length() && !blesec::proofOk(localKey, d["proof"] | "")) {
+    rlog("set-up refused: paired to another device (hold BOOT 5 s to reset)");
+    infoDirty = true;
+    return;
+  }
+  if (op == "wifi") {
+    ssid = d["ssid"] | "";
+    wifiPass = d["pass"] | "";
+    rlog("joining Wi-Fi %s", ssid.c_str());
+    save();
+    bleHold(30000);  // Go reads INFO until the reader is on the new Wi-Fi (0.6.1)
+    WiFi.disconnect();
+    connectWifi();
+  } else if (op == "pair") {
+    cloudToken = d["token"] | "";
+    localKey = d["lkey"] | "";
+    const String n = d["name"] | "";
+    if (n.length()) readerName = n.substring(0, 40);
+    const String s = d["server"] | "";
+    if (s.startsWith("https://")) server = s;
+    save();
+    lan::setPairingKey(localKey);
+    bleHold(15000);
+    if (mdnsUp) { MDNS.end(); mdnsUp = false; }
+  } else if (op == "forget") {
+    prefs.clear();
+    ESP.restart();
+  }
+  infoDirty = true;
+}
+
+class ConfigCallbacks : public BLECharacteristicCallbacks {
+  void onWrite(BLECharacteristic *c) override {
+    auto v = c->getValue();
+    bleBuffer += String(v.c_str()).substring(0, v.length());
+    if (bleBuffer.length() > 2048) bleBuffer = "";
+    int nl;
+    while ((nl = bleBuffer.indexOf('\n')) >= 0) {
+      const String msg = bleBuffer.substring(0, nl);
+      bleBuffer = bleBuffer.substring(nl + 1);
+      handleConfig(msg);
+    }
+  }
+};
+
+class ServerCallbacks : public BLEServerCallbacks {
+  void onConnect(BLEServer *) override {
+    bleBuffer = "";
+    bleClient = true;
+    bleUsed = true;
+    bleHold(60000);  // a set-up takes a minute at most: don't switch off under it (0.6.1)
+    newKeysAsked = true;  // a fresh X25519 key pair for this connection, made in bleTick()
+  }
+  void onDisconnect(BLEServer *) override {
+    bleClient = false;
+    blesec::endConnection();
+    if (!bleOffAsked) BLEDevice::startAdvertising();
+  }
+};
+
+static void setupBle() {
+  BLEDevice::init(("Vesopa Reader " + readerId.substring(readerId.length() - 4)).c_str());
+  BLEServer *srv = BLEDevice::createServer();
+  srv->setCallbacks(new ServerCallbacks());
+  BLEService *svc = srv->createService(SVC_UUID);
+  infoChar = svc->createCharacteristic(INFO_UUID, BLECharacteristic::PROPERTY_READ | BLECharacteristic::PROPERTY_NOTIFY);
+  infoChar->addDescriptor(new BLE2902());
+  BLECharacteristic *cfg = svc->createCharacteristic(CONFIG_UUID, BLECharacteristic::PROPERTY_WRITE);
+  cfg->setCallbacks(new ConfigCallbacks());
+  netChar = svc->createCharacteristic(NETWORKS_UUID, BLECharacteristic::PROPERTY_READ);
+  netChar->setValue("[]");
+  svc->start();
+  BLEAdvertising *adv = BLEDevice::getAdvertising();
+  adv->addServiceUUID(SVC_UUID);
+  adv->setScanResponse(true);
+  BLEDevice::startAdvertising();
+  bleOn = true;
+}
+
+static void bleTick() {
+  // A phone that has just paired over Bluetooth reads INFO for "paired" (up to 20 s): wait until it
+  // lets go, or 15 s, before switching Bluetooth off.
+  if (bleOffAsked && bleOn && (!bleClient || (int32_t)(millis() - bleHoldUntil) > 0)) {
+    blesec::endConnection();
+    if (bleUsed) {
+      rlog("Bluetooth set-up done: restarting so the reader can reach the Vesopa server securely");
+      Serial.flush();
+      delay(200);
+      ESP.restart();
+    }
+    BLEDevice::deinit(false);
+    bleOn = false;
+    bleOffAsked = false;
+    rlog("Bluetooth off: on Wi-Fi and the Vesopa server now (hold BOOT 5 s to set up again)");
+    return;
+  }
+  if (!bleOn) return;
+  if (newKeysAsked) {
+    newKeysAsked = false;
+    blesec::newConnection();
+    infoDirty = true;
+  }
+  if (scanAsked) {
+    scanAsked = false;
+    const int n = WiFi.scanNetworks();
+    JsonDocument d;
+    JsonArray a = d.to<JsonArray>();
+    for (int i = 0; i < n && i < 20; i++) {
+      if (!WiFi.SSID(i).length()) continue;
+      JsonObject o = a.add<JsonObject>();
+      o["ssid"] = WiFi.SSID(i);
+      o["rssi"] = WiFi.RSSI(i);
+      o["open"] = WiFi.encryptionType(i) == WIFI_AUTH_OPEN;
+    }
+    WiFi.scanDelete();
+    String out;
+    serializeJson(d, out);
+    netChar->setValue((uint8_t *)out.c_str(), out.length());
+    infoDirty = true;
+  }
+  if (infoDirty) {
+    infoDirty = false;
+    const String s = infoJson();
+    infoChar->setValue((uint8_t *)s.c_str(), s.length());
+    infoChar->notify();
+  }
+}
+
+// ---- Start and loop ---------------------------------------------------------------------------
+
+void setup() {
+  Serial.begin(115200);
+  pinMode(PIN_LED, OUTPUT);
+  pinMode(PIN_BOOT, INPUT_PULLUP);
+  jobLock = xSemaphoreCreateMutex();
+
+  uint8_t mac[6];
+  esp_read_mac(mac, ESP_MAC_WIFI_STA);
+  char id[12];
+  snprintf(id, sizeof(id), "VR-%02X%02X%02X", mac[3], mac[4], mac[5]);
+  readerId = id;
+
+  prefs.begin("vreader", false);
+  ssid = prefs.getString("ssid", "");
+  wifiPass = prefs.getString("pass", "");
+  cloudToken = prefs.getString("token", "");
+  localKey = prefs.getString("lkey", "");
+  lan::setPairingKey(localKey);
+  readerName = prefs.getString("name", "Vesopa Reader");
+  server = prefs.getString("server", DEFAULT_SERVER);
+  pendingClaim = prefs.getString("claim", "");
+  tapLock = xSemaphoreCreateMutex();
+  role = prefs.getUChar("role", ROLE_TILL) % 4;
+  {
+    const int pin = prefs.getChar("buzz", -1);
+    if (buzzerPinOk(pin)) { pinMode(pin, OUTPUT); digitalWrite(pin, LOW); buzzPin = pin; }
+  }
+  {
+    // Taps kept while the server could not be reached, from before a restart.
+    const size_t bytes = prefs.isKey("taps2") ? prefs.getBytesLength("taps2") : 0;
+    if (bytes && bytes % sizeof(Tap) == 0 && bytes <= sizeof(tapQ)) {
+      prefs.getBytes("taps2", tapQ, bytes);
+      tapN = bytes / sizeof(Tap);
+    }
+  }
+
+  pn532Ok = pn532::begin(PIN_SDA, PIN_SCL);
+  rlog("Vesopa Reader %s, firmware %s, PN532 %s", readerId.c_str(), FW_VERSION, pn532Ok ? "found" : "NOT FOUND (check DIP 1 ON 2 OFF, SDA 22, SCL 21)");
+  if (role != ROLE_TILL) rlog("role: %s, %u tap(s) waiting to be sent%s", ROLE_NAMES[role], (unsigned)tapN, buzzPin >= 0 ? ", buzzer on" : "");
+  rlog("serial commands (one line of JSON, 115200 baud): {\"op\":\"wifi\",\"ssid\":\"...\",\"pass\":\"...\"}  {\"op\":\"claim\",\"code\":\"123456\"}  {\"op\":\"info\"}");
+
+  setupBle();
+  connectWifi();
+  configTime(0, 0, "pool.ntp.org", "time.google.com");
+  xTaskCreatePinnedToCore(cloudTask, "cloud", 12288, nullptr, 1, nullptr, 0);
+}
+
+void loop() {
+  // Wi-Fi up or down.
+  static wl_status_t last = WL_IDLE_STATUS;
+  static uint32_t connectingSince = 0;
+  const wl_status_t st = WiFi.status();
+  if (st != last) {
+    last = st;
+    if (st == WL_CONNECTED) {
+      wifiState = "online";
+      rlog("on Wi-Fi %s at %s (signal %d dBm)", ssid.c_str(), WiFi.localIP().toString().c_str(), WiFi.RSSI());
+      static bool webUp = false;
+      if (!webUp) { setupWeb(); webUp = true; }
+      startMdns();
+    } else if (ssid.length()) {
+      if (wifiState == "online") connectingSince = millis();
+      wifiState = st == WL_CONNECT_FAILED || st == WL_NO_SSID_AVAIL ? "failed" : "connecting";
+      if (mdnsUp) { MDNS.end(); mdnsUp = false; }
+    }
+    infoDirty = true;
+  }
+  if (st == WL_CONNECTED) { web.handleClient(); startMdns(); }
+  else if (ssid.length() && millis() - connectingSince > 30000) { connectingSince = millis(); WiFi.reconnect(); }
+
+  // Off the Wi-Fi for 90 s (0.6.0, owner: "always connect to the last connected wifi and if not
+  // connected then use the BLE"): Bluetooth comes back on so Vesopa Go can find the reader and give
+  // it a Wi-Fi, while the reader keeps trying the last one. The venue and the pairing are kept; once
+  // it is back online, Bluetooth goes off again before the next call to the server.
+  // (0.6.1: the start is kept with a flag; "millis() | 1" could be one ms ahead of millis(), and the
+  // unsigned difference then fired at once.)
+  static uint32_t offlineSince = 0;
+  static bool offline = false;
+  if (st == WL_CONNECTED || !ssid.length()) {
+    offline = false;
+  } else {
+    if (!offline) { offline = true; offlineSince = millis(); }
+    if (!bleOn && (int32_t)(millis() - offlineSince) > 90000) {
+      // Bluetooth cannot be started again in a boot that switched it off: Bluedroid panics
+      // (OBEX_Deinit in BTE_InitStack, bench 2026-12-08 on 0.6.1). A restart brings it up the
+      // way every boot does, and it stays on while the Wi-Fi is away (0.6.2).
+      rlog("Wi-Fi %s not reachable for 90 s: restarting with Bluetooth on, so Vesopa Go can reconnect the reader (still trying the Wi-Fi)", ssid.c_str());
+      Serial.flush();
+      delay(200);
+      ESP.restart();
+    }
+  }
+
+  // BOOT held 5 seconds: back to the box.
+  static uint32_t bootDown = 0;
+  if (digitalRead(PIN_BOOT) == LOW) {
+    if (!bootDown) bootDown = millis();
+    else if (millis() - bootDown > 5000) { rlog("reset: Wi-Fi and pairing forgotten"); prefs.clear(); delay(200); ESP.restart(); }
+  } else {
+    bootDown = 0;
+  }
+
+  // Set-up typed into the serial monitor: one line of JSON.
+  static String serialLine;
+  while (Serial.available()) {
+    const char c = (char)Serial.read();
+    if (c == '\n' || c == '\r') {
+      serialLine.trim();
+      if (serialLine.startsWith("{")) handleConfig(serialLine, true);
+      serialLine = "";
+    } else if (serialLine.length() < 600) {
+      serialLine += c;
+    }
+  }
+
+  cardTick();
+  roleTick();
+  bleTick();
+  beepTick();
+  ledTick();
+  delay(5);
+}

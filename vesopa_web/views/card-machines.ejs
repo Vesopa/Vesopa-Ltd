@@ -1,0 +1,68 @@
+<%- include('partials/header') %>
+<%#
+  Card-machine compatibility (2026-12-01): the hub (/card-machines, p null)
+  and one page per provider (/dojo-compatible-epos ...). Data and wording in
+  src/card-machines.js; FAQ markup for search engines at the bottom.
+%>
+<style>
+  .cm { padding: 64px 0 72px; }
+  .cm .v2-wrap { padding-left: 20px; padding-right: 20px; box-sizing: border-box; }
+  .cm-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 18px; margin-top: 28px; }
+  .cm-card { background: #13171a; border: 1px solid rgba(255,255,255,.09); border-radius: 18px; padding: 24px; color: #eef2e6; }
+  .cm-card h2, .cm-card h3 { color: #fff; margin: 0 0 10px; font-size: 20px; }
+  .cm-list { list-style: none; padding: 0; margin: 0; display: grid; gap: 10px; color: #c8cdc0; font-size: 15px; }
+  .cm-list li { display: flex; gap: 10px; }
+  .cm-list li::before { content: ""; flex: none; width: 8px; height: 8px; margin-top: 8px; border-radius: 50%; background: #a5c715; }
+  .cm-faq details { border-bottom: 1px solid rgba(255,255,255,.1); padding: 14px 0; }
+  .cm-faq summary { cursor: pointer; font-weight: 700; color: #fff; }
+  .cm-faq p { color: #c8cdc0; margin: 10px 0 0; }
+  .cm-tags { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 18px; }
+  .cm-tags span { border: 1px solid rgba(255,255,255,.18); border-radius: 999px; padding: 4px 12px; color: #b9c0ae; font-size: 13px; }
+  .cm-actions { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 24px; }
+</style>
+<section class="cm">
+  <div class="v2-wrap" style="max-width:1100px">
+<% if (!p) { %>
+    <p class="vh-eyebrow">Card machines</p>
+    <h1 class="v2-title" style="font-size:clamp(32px,5vw,56px)">An EPOS that works with <span>your card machine.</span></h1>
+    <p class="v2-lede">Vesopa EPOS works with Dojo, Teya and Barclaycard. Keep your own merchant account and rates; the till sends the amount to the machine and records every payment.</p>
+    <div class="cm-grid">
+      <% providers.forEach(function (x) { %>
+      <a class="cm-card" href="/<%= x.slug %>" style="text-decoration:none">
+        <h2><%= x.h1 %></h2>
+        <p style="color:#c8cdc0;margin:0 0 12px"><%= x.lede %></p>
+        <span style="color:#a5c715;font-weight:700">More about <%= x.name %> →</span>
+      </a>
+      <% }); %>
+    </div>
+    <div class="cm-card" style="margin-top:18px">
+      <h2>With every card machine</h2>
+      <ul class="cm-list"><% common.forEach(function (c) { %><li><%= c %></li><% }); %></ul>
+    </div>
+<% } else { %>
+    <nav aria-label="Breadcrumb" style="color:#9aa293;font-size:14px;margin-bottom:10px"><a href="/" style="color:#c9d39f">Home</a> / <a href="/card-machines" style="color:#c9d39f">Card machines</a> / <%= p.name %></nav>
+    <p class="vh-eyebrow">Works with <%= p.name %></p>
+    <h1 class="v2-title" style="font-size:clamp(32px,5vw,56px)"><%= p.h1 %>: <span>Vesopa EPOS and <%= p.name %>.</span></h1>
+    <p class="v2-lede"><%= p.lede %></p>
+    <div class="cm-actions">
+      <a class="v2-btn" href="/trial">Start a 14-day free trial</a>
+      <a class="v2-btn ghost" href="/hardware">See the tills</a>
+      <a class="v2-btn ghost" href="/#try-vesopa">Book a demo</a>
+    </div>
+    <div class="cm-grid">
+      <div class="cm-card">
+        <h2>What you get with <%= p.name %></h2>
+        <ul class="cm-list"><% common.concat(p.extras).forEach(function (c) { %><li><%= c %></li><% }); %></ul>
+      </div>
+      <div class="cm-card cm-faq">
+        <h2>Questions</h2>
+        <% p.faq.forEach(function (f, i) { %><details <%= i === 0 ? 'open' : '' %>><summary><%= f[0] %></summary><p><%= f[1] %></p></details><% }); %>
+      </div>
+    </div>
+    <div class="cm-tags" aria-label="Also known as"><% p.keywords.forEach(function (k) { %><span><%= k %></span><% }); %></div>
+    <p class="v2-note" style="margin-top:22px">Also works with: <% providers.filter(function (x) { return x.slug !== p.slug; }).forEach(function (x, i, a) { %><a href="/<%= x.slug %>" style="color:#c9d39f"><%= x.name %></a><%= i < a.length - 1 ? ', ' : '' %><% }); %>. <a href="/card-machines" style="color:#c9d39f">All card machines</a>.</p>
+<% } %>
+  </div>
+</section>
+<% if (p) { %><script type="application/ld+json"><%- JSON.stringify(faqLd).replace(/</g, '\\u003c') %></script><% } %>
+<%- include('partials/footer') %>

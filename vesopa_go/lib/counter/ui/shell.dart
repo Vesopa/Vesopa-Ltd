@@ -22,7 +22,7 @@ import 'package:vesopa_go/data/session.dart';
 import 'package:vesopa_go/ui/pages/bill.dart';
 import 'package:vesopa_go/ui/pages/tables.dart';
 import 'package:vesopa_go/ui/clerk_chip.dart';
-import 'package:vesopa_go/payments/payment_service.dart';
+import 'package:vesopa_go/ui/accent.dart';
 import 'package:vesopa_go/ui/appearance.dart';
 import 'package:vesopa_go/ui/device_prefs.dart';
 import 'package:vesopa_go/ui/go_frame.dart';
@@ -37,6 +37,8 @@ import '../data/lite_state.dart';
 import 'brand.dart';
 import 'cash_page.dart';
 import 'dojo_checklist_page.dart';
+import 'package:vesopa_go/payments/stripe_tap.dart' show StripeTapToPay;
+import 'package:vesopa_go/ui/tv.dart' show GoDevice;
 import 'stripe_checklist_page.dart';
 import '../../modes/device_mode.dart';
 import '../../display/data/display_hub.dart';
@@ -49,6 +51,8 @@ import 'sell_page.dart';
 import '../../ui/tap_to_pay_intro.dart';
 import '../../ui/app_version.dart';
 import '../../ui/gateway_mark.dart';
+import 'package:vesopa_go/remote/remote_page.dart';
+import 'package:vesopa_go/ui/pages/vesopa_reader_page.dart' show VesopaReaderPage;
 
 class Shell extends ConsumerStatefulWidget {
   const Shell({super.key});
@@ -57,11 +61,15 @@ class Shell extends ConsumerStatefulWidget {
 }
 
 class _ShellState extends ConsumerState<Shell> {
+  /// A phone on its side (iPhone or Android): the header folds away behind
+  /// a small tab at the top so the work has the whole screen; a tap brings
+  /// it back, its own arrow puts it away (owner, 2026-11-26).
+  bool _headerOpen = false;
   // Apple: configure again each time the app becomes frontmost.
   late final AppLifecycleListener _life = AppLifecycleListener(onResume: () {
     if (!mounted || kIsWeb || defaultTargetPlatform != TargetPlatform.iOS) return;
     final pay = ref.read(paymentsProvider);
-    if (pay is DojoTapToPay && MediaQuery.sizeOf(context).shortestSide < 600) pay.prepare(again: true);
+    if (pay is StripeTapToPay && MediaQuery.sizeOf(context).shortestSide < 600) pay.prepare();
   });
 
   @override
@@ -81,10 +89,8 @@ class _ShellState extends ConsumerState<Shell> {
       final s = ref.read(tapProvider);
       final tablet = MediaQuery.sizeOf(context).shortestSide >= 600;
       final pay = ref.read(paymentsProvider);
-      if (pay is DojoTapToPay && cardVia(ref.read(liteSettingsProvider), s.config, tablet: tablet) == 'tap') pay.prepare();
-      if (pay is DojoTapToPay) {
-        // Apple 3.8: only a manager accepts the Tap to Pay terms.
-        pay.canAcceptTerms = () => ref.read(tapProvider).clerk?.can(TillPermission.isManager) ?? false;
+      if (pay is StripeTapToPay && cardVia(ref.read(liteSettingsProvider), s.config, tablet: tablet) == 'tap') {
+        pay.prepare();
         // Apple 3.1 / 3.2: the introduction, once, for everyone who takes payments.
         if (!tablet && !s.demo) maybeShowTapToPayIntro(context, ref);
       }
@@ -149,9 +155,20 @@ class _ShellState extends ConsumerState<Shell> {
     ref.listen(clerkSaleOfferProvider, (_, id) => id == null ? null : _offerClerkSale(id));
     final pages = _pagesFor(s);
     final i = ref.watch(shellPageProvider).clamp(0, pages.length - 1);
-    final body = pages[i].$3();
+    final page = pages[i].$3();
+    final size = MediaQuery.sizeOf(context);
+    final side = size.shortestSide < 600 && size.width > size.height && size.height < 560;
+    final folded = side && !_headerOpen;
+    final body = !side
+        ? page
+        : Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+            if (folded) _HeaderTab(onTap: () => setState(() => _headerOpen = true)),
+            Expanded(child: page),
+          ]);
     return Scaffold(
-      appBar: AppBar(
+      appBar: folded
+          ? null
+          : AppBar(
         titleSpacing: 0,
         title: i == 0 ? const GoLockup(size: 22) : Text(pages[i].$2),
         actions: [
@@ -173,6 +190,12 @@ class _ShellState extends ConsumerState<Shell> {
             padding: const EdgeInsets.symmetric(horizontal: 8),
             child: const ClerkChip(),
           ),
+          if (side)
+            IconButton(
+              tooltip: 'Hide the header',
+              icon: const Icon(Icons.keyboard_arrow_up_rounded),
+              onPressed: () => setState(() => _headerOpen = false),
+            ),
         ],
       ),
       drawer: NavigationDrawer(
@@ -191,6 +214,42 @@ class _ShellState extends ConsumerState<Shell> {
         ],
       ),
       body: body,
+      // "Connected · Kitchen TV · Local", while this phone controls screens.
+      bottomNavigationBar: const ConnectedScreensBar(),
+    );
+  }
+}
+
+/// The folded header of a phone on its side: a slim pull tab at the top,
+/// clear of the notch, that brings the header back.
+class _HeaderTab extends StatelessWidget {
+  const _HeaderTab({required this.onTap});
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    return SafeArea(
+      bottom: false,
+      child: SizedBox(
+        height: 22,
+        child: Center(
+          child: Material(
+            color: scheme.surfaceContainerHighest,
+            borderRadius: const BorderRadius.vertical(bottom: Radius.circular(11)),
+            child: InkWell(
+              borderRadius: const BorderRadius.vertical(bottom: Radius.circular(11)),
+              onTap: onTap,
+              child: Semantics(
+                button: true,
+                label: 'Show the header',
+                excludeSemantics: true,
+                child: const SizedBox(width: 96, height: 22, child: Icon(Icons.keyboard_arrow_down_rounded, size: 20)),
+              ),
+            ),
+          ),
+        ),
+      ),
     );
   }
 }
@@ -265,7 +324,7 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
         if (stripe)
           ListTile(
             dense: true,
-            title: Text('Stripe · ${stripeStatus == null ? 'checking' : stripeStatus.live ? 'Live' : 'Sandbox'}'),
+            title: Text('Vesopa Pay · ${stripeStatus == null ? 'checking' : stripeStatus.live ? 'Live' : 'Test mode'}'),
             subtitle: Text(stripeStatus == null ? 'Chosen by the venue in the back office' : (stripeStatus.ready ? 'Account ready to take cards' : 'Account not ready to take cards')),
           ),
         if (s.config.teya.enabled && !stripe)
@@ -280,8 +339,9 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
                 title: const Text('The venue\'s choice'),
                 subtitle: Text(cardVia(const LiteSettings(), s.config, tablet: tablet) == 'tap' ? 'Tap to Pay' : 'Card machine'),
               ),
-              const RadioListTile(value: 'tap', title: Text('Tap to Pay on this device')),
-              RadioListTile(value: 'machine', title: Text(stripe ? 'The Stripe card reader' : 'The card machine')),
+              // Vesopa Tap to Pay: phones (and the iPad, for the demo), never a TV.
+              if (stripe && !GoDevice.isTv) const RadioListTile(value: 'tap', title: Text('Vesopa Tap to Pay on this device')),
+              RadioListTile(value: 'machine', title: Text(stripe ? 'The Vesopa card reader' : 'The card machine')),
             ]),
           ),
         // Tap to Pay needs NFC: when it is off or missing, say so and why.
@@ -308,6 +368,15 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
             onTap: () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const StripeChecklistPage())),
           ),
         // Dojo's accreditation cases, run from this device (owner, 2026-11-03).
+        // Vesopa Reader (ESP32 + PN532): set up over Bluetooth, used over Wi-Fi; test payments.
+        if (!s.demo)
+          ListTile(
+            leading: const Icon(Icons.contactless_rounded),
+            title: const Text('Vesopa Reader Connect'),
+            subtitle: const Text('Add a Vesopa Reader over Bluetooth and take test payments on it'),
+            trailing: const Icon(Icons.chevron_right_rounded),
+            onTap: () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const VesopaReaderPage())),
+          ),
         if (!stripe && !s.config.teya.enabled && (s.clerk?.can(TillPermission.refund) ?? false))
           ListTile(
             leading: const Icon(Icons.fact_check_rounded),
@@ -327,6 +396,13 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
             subtitle: const Text('Scan the code a new screen shows to add it as a display, a kitchen screen, a till or a card terminal.'),
             trailing: const Icon(Icons.chevron_right_rounded),
             onTap: () => connectScreen(context, ref),
+          ),
+          ListTile(
+            leading: const Icon(Icons.settings_remote_rounded),
+            title: const Text('Control a screen or TV'),
+            subtitle: const Text('Use this device as the remote for a kitchen TV or customer display: arrows, OK, adverts and settings.'),
+            trailing: const Icon(Icons.chevron_right_rounded),
+            onTap: () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const ScreensRemotePage())),
           ),
           ListTile(
             leading: const Icon(Icons.contactless_rounded),
@@ -364,7 +440,23 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
                     leading: Icon(Icons.connected_tv_rounded, color: d.online ? Tp.lime : null),
                     title: Text(d.name),
                     subtitle: Text(d.online ? "Showing this device's sales" : 'Connected, switched off just now'),
-                    trailing: TextButton(onPressed: () => hub.unpair(d.device), child: const Text('Disconnect')),
+                    trailing: TextButton(
+                      onPressed: () async {
+                        final ok = await showDialog<bool>(
+                          context: context,
+                          builder: (c) => AlertDialog(
+                            title: Text('Disconnect ${d.name}?'),
+                            content: const Text('It stops showing this device\'s sales. A TV leaves the venue and shows its QR code again, ready to be connected.'),
+                            actions: [
+                              TextButton(onPressed: () => Navigator.pop(c, false), child: const Text('Cancel')),
+                              FilledButton(onPressed: () => Navigator.pop(c, true), child: const Text('Disconnect')),
+                            ],
+                          ),
+                        );
+                        if (ok == true) hub.unpair(d.device);
+                      },
+                      child: const Text('Disconnect'),
+                    ),
                   ),
                 for (final r in hub.requests)
                   ListTile(
@@ -420,6 +512,7 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
             onSelectionChanged: (v) => ref.read(appearanceProvider.notifier).set(v.first),
           ),
         ),
+        const _AccentPicker(),
       ]),
       _group('This device', [
         SwitchListTile(
@@ -545,6 +638,31 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
       Center(child: Text('$appName · ${ref.read(tapProvider.notifier).terminalName}', style: t.bodySmall)),
       const AppVersionLine(),
     ]);
+  }
+}
+
+/// The accent this device wears: a row of swatches under Day and Night. The
+/// key to press next (Send, Pay, Tap) takes the chosen colour; table states
+/// keep theirs.
+class _AccentPicker extends ConsumerWidget {
+  const _AccentPicker();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final current = ref.watch(accentProvider);
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 4, 16, 12),
+      // Centred, title and swatches alike, each row of colours in the middle
+      // of the page at any width (owner, 2026-11-26: "colors in the settings
+      // are not center").
+      child: Column(crossAxisAlignment: CrossAxisAlignment.center, children: [
+        Text('Colour', textAlign: TextAlign.center, style: Theme.of(context).textTheme.titleSmall),
+        const SizedBox(height: 2),
+        Text(current.name, textAlign: TextAlign.center, style: TextStyle(color: context.goMuted)),
+        const SizedBox(height: 10),
+        const SizedBox(width: double.infinity, child: AccentSwatches(alignment: WrapAlignment.center)),
+      ]),
+    );
   }
 }
 

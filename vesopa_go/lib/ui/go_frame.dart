@@ -15,6 +15,7 @@ import 'dart:ui' show ImageFilter;
 
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:screen_brightness/screen_brightness.dart';
 
@@ -57,7 +58,7 @@ class StatusChips extends ConsumerWidget {
     final sandbox = stripe ? stripeStatus?.live != true : (teya ? s.config.teya.environment : s.config.environment) != 'live';
     final cardName = teya
         ? 'Teya card machine'
-        : (via == 'tap' ? 'Tap to Pay on this device' : (stripe ? 'Stripe card reader' : 'Dojo card machine'));
+        : (via == 'tap' ? 'Tap to Pay on this device' : (stripe ? 'Vesopa card reader' : 'Dojo card machine'));
     final lan = LanService.instance;
     // A phone's bar has room for one light: the link to the back office.
     final phone = MediaQuery.sizeOf(context).width < 600;
@@ -219,12 +220,27 @@ class _GoFrameState extends ConsumerState<GoFrame> {
   void initState() {
     super.initState();
     _touch();
+    HardwareKeyboard.instance.addHandler(_key);
   }
 
   @override
   void dispose() {
+    HardwareKeyboard.instance.removeHandler(_key);
     _idle?.cancel();
     super.dispose();
+  }
+
+  /// A key from a remote or a keyboard is a touch: it keeps the screen
+  /// awake, and the first one wakes it from the idle screen (and goes no
+  /// further, as a tap on the idle screen does).
+  bool _key(KeyEvent event) {
+    if (event is! KeyDownEvent || !mounted) return false;
+    if (_idleShown) {
+      _wake();
+      return true;
+    }
+    _touch();
+    return false;
   }
 
   void _touch() {
@@ -286,10 +302,10 @@ class _GoFrameState extends ConsumerState<GoFrame> {
                       elevation: 8,
                       borderRadius: BorderRadius.circular(14),
                       child: ListTile(
-                        leading: const Icon(Icons.room_service_rounded, color: Tp.onLime),
-                        title: Text(s.alerts.first, style: const TextStyle(color: Tp.onLime, fontWeight: FontWeight.w800)),
-                        subtitle: s.alerts.length > 1 ? Text('and ${s.alerts.length - 1} more', style: const TextStyle(color: Tp.onLime)) : null,
-                        trailing: TextButton(onPressed: () => ref.read(tapProvider.notifier).clearAlerts(), child: const Text('OK', style: TextStyle(color: Tp.onLime, fontWeight: FontWeight.w800))),
+                        leading: Icon(Icons.room_service_rounded, color: Tp.onLime),
+                        title: Text(s.alerts.first, style: TextStyle(color: Tp.onLime, fontWeight: FontWeight.w800)),
+                        subtitle: s.alerts.length > 1 ? Text('and ${s.alerts.length - 1} more', style: TextStyle(color: Tp.onLime)) : null,
+                        trailing: TextButton(onPressed: () => ref.read(tapProvider.notifier).clearAlerts(), child: Text('OK', style: TextStyle(color: Tp.onLime, fontWeight: FontWeight.w800))),
                       ),
                     ),
             ),

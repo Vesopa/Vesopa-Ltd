@@ -1,9 +1,6 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:tools="http://schemas.android.com/tools">
-    <!-- Dojo's Pocket SDK is Android 10+; a Pocket always is. Go still installs on
-         Android 8 and 9 and only calls the SDK on 10+ (DojoPocketSdk.kt). -->
-    <uses-sdk tools:overrideLibrary="tech.dojo.pos.pocket,tech.dojo.pos,tech.dojo.pos.core" />
-    <!-- Staff cards and fobs; card payments are read by Dojo's own app. Not required:
+    <!-- Staff cards and fobs, and Vesopa Tap to Pay. Not required:
          a phone without NFC still takes orders and uses the card machine. -->
     <uses-permission android:name="android.permission.NFC" />
     <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
@@ -11,13 +8,44 @@
     <uses-feature android:name="android.hardware.nfc" android:required="false" />
     <!-- Fingerprint or face sign-in for a clerk on their own phone. -->
     <uses-permission android:name="android.permission.USE_BIOMETRIC" />
-    <!-- The back office, Vesopa sign-in and Dojo. -->
+    <!-- The back office, Vesopa sign-in and the payment companies. -->
     <uses-permission android:name="android.permission.INTERNET" />
+    <!-- Voice commands for the TV remote (lib/remote/voice.dart): asked only when the microphone is tapped. -->
+    <uses-permission android:name="android.permission.RECORD_AUDIO" />
+    <!-- Setting up a Vesopa Reader over Bluetooth (lib/reader/reader_ble.dart):
+         finding it and connecting to it. Asked only when a reader is added. -->
+    <uses-permission android:name="android.permission.BLUETOOTH_SCAN" android:usesPermissionFlags="neverForLocation" tools:targetApi="s" />
+    <uses-permission android:name="android.permission.BLUETOOTH_CONNECT" />
     <!-- Android TV (owner, 2026-10-27): a touchscreen is not required, and the
          TV launcher lists the app with its banner. Card payments on a TV go to
          the card machine (no NFC). -->
     <uses-feature android:name="android.hardware.touchscreen" android:required="false" />
     <uses-feature android:name="android.software.leanback" android:required="false" />
+    <!-- Nothing below is needed to run Go: without these lines the plugins'
+         permissions (the camera scanner, card readers over Bluetooth, the
+         location Stripe asks for) make Google Play require a camera, Bluetooth
+         or GPS, and a TV without them was "not compatible" while another was
+         (owner, 2026-11-19). Each feature is used where the device has it
+         (lib/ui/tv.dart GoDevice.hasCamera / hasNfc). -->
+    <uses-feature android:name="android.hardware.camera" android:required="false" tools:replace="android:required" />
+    <uses-feature android:name="android.hardware.camera.any" android:required="false" tools:replace="android:required" />
+    <uses-feature android:name="android.hardware.camera.autofocus" android:required="false" tools:replace="android:required" />
+    <uses-feature android:name="android.hardware.camera.front" android:required="false" tools:replace="android:required" />
+    <uses-feature android:name="android.hardware.camera.flash" android:required="false" tools:replace="android:required" />
+    <uses-feature android:name="android.hardware.microphone" android:required="false" tools:replace="android:required" />
+    <uses-feature android:name="android.hardware.bluetooth" android:required="false" tools:replace="android:required" />
+    <uses-feature android:name="android.hardware.bluetooth_le" android:required="false" tools:replace="android:required" />
+    <uses-feature android:name="android.hardware.location" android:required="false" tools:replace="android:required" />
+    <uses-feature android:name="android.hardware.location.gps" android:required="false" tools:replace="android:required" />
+    <uses-feature android:name="android.hardware.location.network" android:required="false" tools:replace="android:required" />
+    <uses-feature android:name="android.hardware.wifi" android:required="false" tools:replace="android:required" />
+    <uses-feature android:name="android.hardware.telephony" android:required="false" tools:replace="android:required" />
+    <uses-feature android:name="android.hardware.nfc.hce" android:required="false" tools:replace="android:required" />
+    <uses-feature android:name="android.hardware.usb.host" android:required="false" tools:replace="android:required" />
+    <uses-feature android:name="android.hardware.faketouch" android:required="false" tools:replace="android:required" />
+    <uses-feature android:name="android.hardware.screen.portrait" android:required="false" tools:replace="android:required" />
+    <uses-feature android:name="android.hardware.screen.landscape" android:required="false" tools:replace="android:required" />
+    <uses-feature android:name="android.hardware.fingerprint" android:required="false" tools:replace="android:required" />
     <application
         android:label="Vesopa Go"
         android:usesCleartextTraffic="true"
@@ -46,6 +74,23 @@
                 <category android:name="android.intent.category.LAUNCHER"/>
                 <category android:name="android.intent.category.LEANBACK_LAUNCHER"/>
             </intent-filter>
+            <!-- A TV's QR (go.vesopa.com/link/?c=CODE) opens Go at "Connect
+                 this screen" rather than a web page (owner, 2026-11-18).
+                 Verified by go.vesopa.com/.well-known/assetlinks.json. -->
+            <intent-filter android:autoVerify="true">
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="https" android:host="go.vesopa.com" android:pathPrefix="/link" />
+            </intent-filter>
+            <!-- vesopago://link?c=CODE: the link page's own hand-off to Go when
+                 a browser opened it anyway (owner, 2026-11-27). -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="vesopago" android:host="link" />
+            </intent-filter>
         </activity>
         <!-- Where the Vesopa sign-in page answers (2026-11-16): Go's own
              address, com.vesopa.go:/oauth/callback, so Android brings Go back
@@ -65,6 +110,10 @@
         <meta-data
             android:name="flutterEmbedding"
             android:value="2" />
+        <!-- Google Pay on the licence card sheet (Stripe PaymentSheet). -->
+        <meta-data
+            android:name="com.google.android.gms.wallet.api.enabled"
+            android:value="true" />
     </application>
     <!-- Required to query activities that can process text, see:
          https://developer.android.com/training/package-visibility and
@@ -72,8 +121,9 @@
 
          In particular, this is used by the Flutter engine in io.flutter.plugin.text.ProcessTextPlugin. -->
     <queries>
-        <!-- Dojo's payment app on a Dojo Pocket, which reads the card for Go. -->
-        <package android:name="com.dojo.tap" />
+        <intent>
+            <action android:name="android.speech.RecognitionService" />
+        </intent>
         <intent>
             <action android:name="android.intent.action.PROCESS_TEXT"/>
             <data android:mimeType="text/plain"/>

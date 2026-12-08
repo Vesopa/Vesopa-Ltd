@@ -1,0 +1,314 @@
+<!DOCTYPE html>
+<html lang="en-GB">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="robots" content="noindex, nofollow">
+<title>Admin · Scrum V Café &amp; Bistro</title>
+<link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%230A0B09'/%3E%3Cpolygon points='8,10 20,10 34,54 24,54' fill='%239CD613'/%3E%3Cpolygon points='44,10 56,10 40,54 30,54' fill='%239CD613'/%3E%3C/svg%3E">
+<style>
+:root{--bg:#11140E;--panel:#171A14;--deep:#0A0B09;--line:#2A2E25;--text:#F3F5F0;--muted:#C9CCC5;--neon:#9CD613;--warn:#E4761B;
+  --sans:system-ui,-apple-system,"Segoe UI",Roboto,Arial,sans-serif;--mono:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace}
+*{box-sizing:border-box;margin:0;padding:0}
+body{font-family:var(--sans);background:var(--bg);color:var(--text);line-height:1.5}
+:focus-visible{outline:3px solid var(--neon);outline-offset:2px}
+.wrap{max-width:1100px;margin:0 auto;padding:0 16px}
+header{background:var(--deep);border-bottom:1px solid var(--line);position:sticky;top:0;z-index:5}
+.bar{display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:60px;flex-wrap:wrap}
+.brand{font-weight:800;letter-spacing:.02em}.brand i{font-style:normal;color:var(--neon)}
+.brand small{display:block;font:500 .62rem var(--mono);letter-spacing:.25em;color:var(--muted)}
+nav{display:flex;gap:4px;flex-wrap:wrap}
+nav button{background:none;border:1px solid transparent;color:var(--text);padding:8px 12px;border-radius:8px;font:600 .92rem var(--sans);cursor:pointer}
+nav button[aria-current="page"]{border-color:var(--neon);color:var(--neon)}
+.badge{display:inline-block;min-width:20px;padding:0 6px;border-radius:999px;background:var(--neon);color:#000;font:600 .72rem var(--mono);margin-left:4px}
+main{padding:24px 0 60px}
+h1{font-size:1.6rem;margin-bottom:14px}h2{font-size:1.2rem;margin:18px 0 10px}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:16px;margin-bottom:12px}
+.muted{color:var(--muted)}.small{font-size:.85rem}
+.btn{display:inline-flex;align-items:center;gap:6px;min-height:40px;background:var(--neon);color:#000;border:2px solid var(--neon);border-radius:8px;padding:6px 14px;font:700 .92rem var(--sans);cursor:pointer}
+.btn.ghost{background:none;color:var(--neon)}.btn.warn{background:none;color:var(--warn);border-color:var(--warn)}
+.btn:disabled{opacity:.5;cursor:default}
+label{display:block;font-size:.85rem;color:var(--muted);margin:10px 0 4px}
+input,select,textarea{width:100%;background:var(--deep);color:var(--text);border:1px solid var(--line);border-radius:8px;padding:10px;font:1rem var(--sans);min-height:42px}
+textarea{min-height:70px;resize:vertical}
+input:focus,select:focus,textarea:focus{outline:none;border-color:var(--neon)}
+.row{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
+.grow{flex:1;min-width:160px}
+.status{font:600 .72rem var(--mono);text-transform:uppercase;letter-spacing:.08em;padding:3px 8px;border-radius:6px;border:1px solid var(--line)}
+.status.new{background:var(--neon);color:#000;border-color:var(--neon)}
+.status.cancelled,.status.declined{color:var(--warn);border-color:var(--warn)}
+.filters{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:12px}
+.filters button{background:var(--deep);border:1px solid var(--line);color:var(--text);border-radius:999px;padding:5px 12px;cursor:pointer;font-size:.85rem}
+.filters button[aria-pressed="true"]{border-color:var(--neon);color:var(--neon)}
+table{width:100%;border-collapse:collapse}td,th{text-align:left;padding:6px 8px 6px 0;border-bottom:1px solid var(--line);vertical-align:top}
+.al{display:flex;flex-wrap:wrap;gap:4px 10px;margin-top:6px}
+.al label{display:flex;align-items:center;gap:6px;margin:0;color:var(--text);font-size:.85rem}
+.al input{width:auto;min-height:0}
+.item{border-top:1px dashed var(--line);padding-top:12px;margin-top:12px}
+.login{max-width:420px;margin:60px auto}
+.msg{margin-top:12px;padding:10px 12px;border-radius:8px;border:1px solid var(--neon);display:none}
+.msg.show{display:block}.msg.err{border-color:var(--warn)}
+.toast{position:fixed;left:50%;bottom:16px;transform:translateX(-50%);background:var(--neon);color:#000;padding:10px 16px;border-radius:10px;font-weight:700;display:none;z-index:9}
+.toast.show{display:block}
+.hidden{display:none!important}
+pre{white-space:pre-wrap;font:inherit}
+</style>
+</head>
+<body>
+<header><div class="wrap bar">
+  <div class="brand">SCRUM <i>V</i> · ADMIN<small>CAFÉ &amp; BISTRO</small></div>
+  <nav id="tabs" class="hidden" aria-label="Admin">
+    <button data-tab="orders">Orders<span class="badge hidden" id="n-orders"></span></button>
+    <button data-tab="bookings">Bookings<span class="badge hidden" id="n-bookings"></span></button>
+    <button data-tab="messages">Messages<span class="badge hidden" id="n-messages"></span></button>
+    <button data-tab="menu">Menu</button>
+    <button data-tab="hours">Hours</button>
+    <button data-tab="settings">Settings</button>
+    <button id="logout">Sign out</button>
+  </nav>
+</div></header>
+
+<main class="wrap">
+  <!-- sign in: a code by email, no password -->
+  <section id="login" class="login hidden">
+    <div class="card">
+      <h1>Sign in</h1>
+      <form id="login-form">
+        <label for="l-email">Email</label><input id="l-email" type="email" autocomplete="username" value="hello@scrumvcafe.site" required>
+        <div id="code-row" class="hidden">
+          <label for="l-code">6-digit code from your email</label><input id="l-code" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9 ]{6,7}" maxlength="7">
+        </div>
+        <div class="row" style="margin-top:14px"><button class="btn" type="submit" id="login-btn">Email me a code</button><button class="btn ghost hidden" type="button" id="resend">Send a new code</button></div>
+      </form>
+      <div class="msg" id="login-msg" role="status"></div>
+    </div>
+  </section>
+
+  <section id="orders" class="tab hidden"><h1>Orders</h1><div class="filters" data-for="orders"></div><div id="list-orders"></div></section>
+  <section id="bookings" class="tab hidden"><h1>Table bookings</h1><div class="filters" data-for="bookings"></div><div id="list-bookings"></div></section>
+  <section id="messages" class="tab hidden"><h1>Messages</h1><div class="filters" data-for="messages"></div><div id="list-messages"></div></section>
+
+  <section id="menu" class="tab hidden">
+    <h1>Menu</h1>
+    <div class="card">
+      <label class="row" style="color:var(--text);margin:0"><input type="checkbox" id="menu-confirmed" style="width:auto;min-height:0"> These are the café's real dishes and prices (removes the "sample menu" labels on the website)</label>
+      <p class="muted small" style="margin-top:8px">Allergens: tick what each dish contains, then tick "Allergens confirmed". Until a dish is confirmed, the website tells visitors to ask staff, and its allergen filter treats the dish as not safe.</p>
+    </div>
+    <div id="menu-edit"></div>
+    <div class="row" style="margin-top:12px"><button class="btn ghost" id="add-cat" type="button">+ Add a section</button><button class="btn" id="save-menu" type="button">Save menu</button></div>
+  </section>
+
+  <section id="hours" class="tab hidden">
+    <h1>Opening hours</h1>
+    <div class="card"><table><tbody id="hours-edit"></tbody></table>
+      <button class="btn" id="save-hours" type="button" style="margin-top:14px">Save hours</button></div>
+  </section>
+
+  <section id="settings" class="tab hidden">
+    <h1>Settings</h1>
+    <div class="card">
+      <label for="s-notice">Notice on the website (optional, e.g. "Closed Friday 20th for a private event")</label>
+      <input id="s-notice" maxlength="300">
+      <label for="s-notify">Email new orders, bookings and messages to</label>
+      <input id="s-notify" type="email">
+      <button class="btn" id="save-settings" type="button" style="margin-top:14px">Save</button>
+    </div>
+    <div class="card">
+      <h2 style="margin-top:0">Sign-in</h2>
+      <p class="muted small">No password: each sign-in uses a 6-digit code emailed to <span id="me"></span>.</p>
+    </div>
+  </section>
+</main>
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+<script>
+(function(){
+  'use strict';
+  var $ = function(id){ return document.getElementById(id); };
+  var state = null, filter = {orders:'open', bookings:'open', messages:'open'};
+  var LABEL = {celery:'Celery', gluten:'Gluten', crustaceans:'Crustaceans', eggs:'Eggs', fish:'Fish', lupin:'Lupin', milk:'Milk', molluscs:'Molluscs', mustard:'Mustard', peanuts:'Peanuts', sesame:'Sesame', soya:'Soya', sulphites:'Sulphites', treenuts:'Tree nuts'};
+  var STATUSES = {orders:['new','accepted','ready','collected','cancelled'], bookings:['new','confirmed','declined','cancelled'], messages:['new','read','replied']};
+  var DONE = {orders:['collected','cancelled'], bookings:['declined','cancelled'], messages:['replied']};
+
+  function el(tag, attrs, kids){
+    var e = document.createElement(tag);
+    for (var k in (attrs || {})) { if (k === 'text') e.textContent = attrs[k]; else if (k === 'class') e.className = attrs[k]; else e.setAttribute(k, attrs[k]); }
+    (kids || []).forEach(function(c){ if (c != null) e.appendChild(typeof c === 'string' ? document.createTextNode(c) : c); });
+    return e;
+  }
+  function toast(t){ var x = $('toast'); x.textContent = t; x.classList.add('show'); setTimeout(function(){ x.classList.remove('show'); }, 2200); }
+  function api(path, body){
+    var o = {credentials:'same-origin', headers:{'X-Scrumv':'1'}};
+    if (body !== undefined) { o.method = 'POST'; o.headers['Content-Type'] = 'application/json'; o.body = JSON.stringify(body); }
+    return fetch('/api/admin/' + path, o).then(function(r){
+      return r.json().catch(function(){ return {}; }).then(function(j){ if (r.status === 401 && path !== 'login') { show('login'); } if (!r.ok) throw new Error(j.error || 'Something went wrong.'); return j; });
+    });
+  }
+  function msg(id, text, err){ var m = $(id); m.textContent = text; m.className = 'msg show' + (err ? ' err' : ''); }
+  function money(n){ return '£' + Number(n).toFixed(2); }
+  function when(iso){ try { return new Date(iso).toLocaleString('en-GB', {weekday:'short', day:'numeric', month:'short', hour:'2-digit', minute:'2-digit'}); } catch (e) { return iso; } }
+
+  function show(id){
+    $('login').classList.toggle('hidden', id !== 'login');
+    document.querySelectorAll('.tab').forEach(function(t){ t.classList.toggle('hidden', t.id !== id); });
+    $('tabs').classList.toggle('hidden', id === 'login');
+    document.querySelectorAll('#tabs [data-tab]').forEach(function(b){ if (b.dataset.tab === id) b.setAttribute('aria-current','page'); else b.removeAttribute('aria-current'); });
+  }
+
+  // ---------- sign in
+  var codeSent = false;
+  function askCode(){
+    return api('code', {email:$('l-email').value}).then(function(){
+      codeSent = true; $('code-row').classList.remove('hidden'); $('resend').classList.remove('hidden');
+      $('login-btn').textContent = 'Sign in'; $('l-code').value = ''; $('l-code').focus();
+      msg('login-msg', 'If that address can sign in, a code is on its way. Check the inbox (and spam). It works once, for 10 minutes.');
+    }).catch(function(err){ msg('login-msg', err.message, true); });
+  }
+  $('login-form').addEventListener('submit', function(e){
+    e.preventDefault();
+    if (!codeSent) return askCode();
+    api('login', {email:$('l-email').value, code:$('l-code').value}).then(function(){
+      codeSent = false; $('l-code').value = ''; $('code-row').classList.add('hidden'); $('resend').classList.add('hidden'); $('login-btn').textContent = 'Email me a code'; $('login-msg').className = 'msg';
+      load('orders');
+    }).catch(function(err){ msg('login-msg', err.message, true); });
+  });
+  $('resend').addEventListener('click', askCode);
+  $('l-email').addEventListener('input', function(){ if (codeSent) { codeSent = false; $('code-row').classList.add('hidden'); $('resend').classList.add('hidden'); $('login-btn').textContent = 'Email me a code'; } });
+  $('logout').addEventListener('click', function(){ api('logout', {}).finally(function(){ show('login'); }); });
+  document.querySelectorAll('#tabs [data-tab]').forEach(function(b){ b.addEventListener('click', function(){ show(b.dataset.tab); render(); }); });
+
+  // ---------- data
+  function load(tab){
+    return api('state').then(function(s){
+      state = s; $('me').textContent = s.email;
+      render(); if (tab) show(tab);
+    });
+  }
+  function counts(){
+    ['orders','bookings','messages'].forEach(function(k){
+      var n = state[k].filter(function(r){ return r.status === 'new'; }).length;
+      var b = $('n-' + k); b.textContent = n; b.classList.toggle('hidden', !n);
+    });
+    var n = state.orders.filter(function(r){ return r.status === 'new'; }).length + state.bookings.filter(function(r){ return r.status === 'new'; }).length;
+    document.title = (n ? '(' + n + ') ' : '') + 'Admin · Scrum V Café & Bistro';
+  }
+  function render(){
+    if (!state) return;
+    counts();
+    ['orders','bookings','messages'].forEach(renderList);
+    renderMenu(); renderHours();
+    $('s-notice').value = state.site.notice || ''; $('s-notify').value = state.site.notifyEmail || '';
+  }
+
+  function renderFilters(kind){
+    var box = document.querySelector('.filters[data-for="' + kind + '"]'); box.textContent = '';
+    ['open','all'].concat(STATUSES[kind]).forEach(function(f){
+      var b = el('button', {type:'button', 'aria-pressed': String(filter[kind] === f), text: f === 'open' ? 'To do' : f[0].toUpperCase() + f.slice(1)});
+      b.addEventListener('click', function(){ filter[kind] = f; renderList(kind); });
+      box.appendChild(b);
+    });
+  }
+  function renderList(kind){
+    renderFilters(kind);
+    var list = $('list-' + kind); list.textContent = '';
+    var rows = state[kind].filter(function(r){ var f = filter[kind]; return f === 'all' || (f === 'open' ? DONE[kind].indexOf(r.status) < 0 : r.status === f); });
+    if (!rows.length) { list.appendChild(el('p', {class:'muted', text:'Nothing here.'})); return; }
+    rows.forEach(function(r){
+      var head = el('div', {class:'row'}, [el('span', {class:'status ' + r.status, text:r.status}), el('strong', {class:'grow', text:r.name}), el('span', {class:'muted small', text:when(r.at)})]);
+      var body = [];
+      if (kind === 'orders') {
+        body.push(el('p', {}, ['Collection: ', el('strong', {text:r.time}), ' · ', el('a', {href:'tel:' + r.phone, text:r.phone}), ' · ref ' + r.id.slice(-6).toUpperCase()]));
+        var t = el('table', {}, [el('tbody', {}, r.lines.map(function(l){ return el('tr', {}, [el('td', {text:l.qty + ' × ' + l.name}), el('td', {text:money(l.qty * l.price)})]); }).concat([el('tr', {}, [el('th', {text:'Total (pay on collection)'}), el('th', {text:money(r.total)})])]))]);
+        body.push(t);
+        if (r.notes) body.push(el('p', {class:'small'}, [el('strong', {text:'Notes / allergies: '}), r.notes]));
+      } else if (kind === 'bookings') {
+        body.push(el('p', {}, [el('strong', {text:r.date + ' at ' + r.time}), ' · ' + r.guests + ' guests · ', el('a', {href:'tel:' + r.phone, text:r.phone})]));
+        if (r.occasion) body.push(el('p', {class:'small', text:'Occasion: ' + r.occasion}));
+        if (r.notes) body.push(el('p', {class:'small', text:'Requests: ' + r.notes}));
+      } else {
+        body.push(el('p', {}, [el('a', {href:'mailto:' + r.email + '?subject=' + encodeURIComponent('Re: your message to Scrum V Café & Bistro'), text:r.email})]));
+        body.push(el('pre', {class:'small', text:r.message}));
+      }
+      var actions = el('div', {class:'row', style:'margin-top:10px'});
+      STATUSES[kind].filter(function(s){ return s !== r.status && s !== 'new'; }).forEach(function(s){
+        var b = el('button', {class:'btn' + (s === 'cancelled' || s === 'declined' ? ' warn' : ' ghost'), type:'button', text: s[0].toUpperCase() + s.slice(1)});
+        b.addEventListener('click', function(){ b.disabled = true; api(kind + '/' + r.id, {status:s}).then(function(){ r.status = s; render(); toast('Marked ' + s); }).catch(function(e){ toast(e.message); b.disabled = false; }); });
+        actions.appendChild(b);
+      });
+      list.appendChild(el('div', {class:'card'}, [head].concat(body).concat([actions])));
+    });
+  }
+
+  // ---------- menu editor
+  function renderMenu(){
+    var box = $('menu-edit'); box.textContent = '';
+    $('menu-confirmed').checked = !!state.site.menuConfirmed;
+    state.site.menu.forEach(function(c, ci){
+      var card = el('div', {class:'card'});
+      var cat = el('input', {value:c.cat, 'aria-label':'Section name'}); cat.addEventListener('input', function(){ c.cat = cat.value; });
+      var delCat = el('button', {class:'btn warn', type:'button', text:'Remove section'});
+      delCat.addEventListener('click', function(){ if (confirm('Remove the section "' + c.cat + '" and its ' + c.items.length + ' dishes?')) { state.site.menu.splice(ci, 1); renderMenu(); } });
+      card.appendChild(el('div', {class:'row'}, [el('div', {class:'grow'}, [cat]), delCat]));
+      c.items.forEach(function(it, ii){
+        var name = el('input', {value:it.name, 'aria-label':'Dish name'}), price = el('input', {value:Number(it.price).toFixed(2), inputmode:'decimal', 'aria-label':'Price in pounds', style:'max-width:110px'});
+        var desc = el('input', {value:it.desc || '', 'aria-label':'Description'});
+        var avail = el('input', {type:'checkbox', style:'width:auto;min-height:0'}); avail.checked = it.available !== false;
+        var conf = el('input', {type:'checkbox', style:'width:auto;min-height:0'}); conf.checked = Array.isArray(it.allergens);
+        name.addEventListener('input', function(){ it.name = name.value; });
+        desc.addEventListener('input', function(){ it.desc = desc.value; });
+        price.addEventListener('input', function(){ it.price = parseFloat(price.value) || 0; });
+        avail.addEventListener('change', function(){ it.available = avail.checked; });
+        var al = el('div', {class:'al'});
+        var boxes = state.allergens.map(function(a){
+          var b = el('input', {type:'checkbox'}); b.checked = Array.isArray(it.allergens) && it.allergens.indexOf(a) >= 0;
+          b.addEventListener('change', function(){ if (!Array.isArray(it.allergens)) { it.allergens = []; conf.checked = true; } it.allergens = state.allergens.filter(function(x, i){ return boxes[i].checked; }); });
+          al.appendChild(el('label', {}, [b, LABEL[a]])); return b;
+        });
+        conf.addEventListener('change', function(){ it.allergens = conf.checked ? state.allergens.filter(function(x, i){ return boxes[i].checked; }) : null; });
+        var del = el('button', {class:'btn warn', type:'button', text:'Remove'});
+        del.addEventListener('click', function(){ if (confirm('Remove "' + it.name + '"?')) { c.items.splice(ii, 1); renderMenu(); } });
+        card.appendChild(el('div', {class:'item'}, [
+          el('div', {class:'row'}, [el('div', {class:'grow'}, [name]), el('span', {text:'£'}), price, del]),
+          el('div', {style:'margin-top:8px'}, [desc]),
+          el('div', {class:'row small', style:'margin-top:8px'}, [el('label', {class:'row', style:'margin:0;color:var(--text)'}, [avail, 'On the menu']), el('label', {class:'row', style:'margin:0;color:var(--text)'}, [conf, 'Allergens confirmed'])]),
+          el('p', {class:'muted small', style:'margin-top:6px', text:'Contains:'}), al,
+        ]));
+      });
+      var add = el('button', {class:'btn ghost', type:'button', text:'+ Add a dish', style:'margin-top:12px'});
+      add.addEventListener('click', function(){ c.items.push({id:'', name:'New dish', desc:'', price:0, available:true, allergens:null}); renderMenu(); });
+      card.appendChild(add);
+      box.appendChild(card);
+    });
+  }
+  $('add-cat').addEventListener('click', function(){ state.site.menu.push({cat:'New section', items:[]}); renderMenu(); });
+  $('menu-confirmed').addEventListener('change', function(){ state.site.menuConfirmed = $('menu-confirmed').checked; });
+  $('save-menu').addEventListener('click', function(){
+    api('site', {menu:state.site.menu, menuConfirmed:state.site.menuConfirmed}).then(function(j){ state.site = j.site; renderMenu(); toast('Menu saved: the website shows it now'); }).catch(function(e){ toast(e.message); });
+  });
+
+  // ---------- hours
+  function renderHours(){
+    var tb = $('hours-edit'); tb.textContent = '';
+    state.site.hours.forEach(function(h){
+      var closed = el('input', {type:'checkbox', style:'width:auto;min-height:0'}); closed.checked = h.closed;
+      var open = el('input', {type:'time', value:h.open, 'aria-label':h.day + ' opens'}), close = el('input', {type:'time', value:h.close, 'aria-label':h.day + ' closes'});
+      closed.addEventListener('change', function(){ h.closed = closed.checked; open.disabled = close.disabled = h.closed; });
+      open.addEventListener('change', function(){ h.open = open.value; }); close.addEventListener('change', function(){ h.close = close.value; });
+      open.disabled = close.disabled = h.closed;
+      tb.appendChild(el('tr', {}, [el('th', {text:h.day}), el('td', {}, [el('label', {class:'row', style:'margin:0;color:var(--text)'}, [closed, 'Closed'])]), el('td', {}, [open]), el('td', {}, [close])]));
+    });
+  }
+  $('save-hours').addEventListener('click', function(){ api('site', {hours:state.site.hours}).then(function(j){ state.site = j.site; toast('Hours saved'); }).catch(function(e){ toast(e.message); }); });
+  $('save-settings').addEventListener('click', function(){ api('site', {notice:$('s-notice').value, notifyEmail:$('s-notify').value}).then(function(j){ state.site = j.site; toast('Saved'); }).catch(function(e){ toast(e.message); }); });
+
+  // ---------- start
+  // Every 30 s: new orders, bookings and messages only (menu and hours edits are kept).
+  setInterval(function(){
+    if (!state || $('tabs').classList.contains('hidden') || document.visibilityState !== 'visible') return;
+    api('state').then(function(s){ state.orders = s.orders; state.bookings = s.bookings; state.messages = s.messages; counts(); ['orders','bookings','messages'].forEach(renderList); }).catch(function(){});
+  }, 30000);
+  load('orders').catch(function(){ show('login'); });
+})();
+</script>
+</body>
+</html>

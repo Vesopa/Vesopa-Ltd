@@ -78,14 +78,33 @@
 		<true/>
 	</dict>
 	<key>NSLocalNetworkUsageDescription</key>
-	<string>Vesopa Go prints receipts on your venue's receipt printer over the local network.</string>
+	<string>Vesopa Go finds and controls your venue's TVs, screens and Vesopa Readers on the same Wi-Fi, and prints receipts on your venue's receipt printer.</string>
+	<key>NSBonjourServices</key>
+	<array>
+		<string>_vesopago._tcp</string>
+	</array>
+	<key>CFBundleURLTypes</key>
+	<array>
+		<dict>
+			<key>CFBundleURLName</key>
+			<string>com.vesopa.go.link</string>
+			<key>CFBundleURLSchemes</key>
+			<array>
+				<string>vesopago</string>
+			</array>
+		</dict>
+	</array>
 	<key>NSLocationWhenInUseUsageDescription</key>
 	<string>Vesopa Go needs your location to take card payments with Tap to Pay on iPhone.</string>
 	<key>NSBluetoothAlwaysUsageDescription</key>
-	<string>Vesopa Go uses Bluetooth to connect to card readers.</string>
+	<string>Vesopa Go uses Bluetooth to connect to card readers and to set up a Vesopa Reader.</string>
 	<key>NSBluetoothPeripheralUsageDescription</key>
-	<string>Vesopa Go uses Bluetooth to connect to card readers.</string>
+	<string>Vesopa Go uses Bluetooth to connect to card readers and to set up a Vesopa Reader.</string>
+	<key>NSSpeechRecognitionUsageDescription</key>
+	<string>Say what you want a kitchen screen or customer display to do, such as "show the last order" or "next advert", and Vesopa Go does it on the TV.</string>
+	<key>NSMicrophoneUsageDescription</key>
+	<string>Vesopa Go listens only while you hold the microphone on the TV remote, to turn what you say into commands for the screen.</string>
 	<key>NSCameraUsageDescription</key>
-	<string>Vesopa Go scans QR codes and barcodes (tables, products, member cards, tickets), and a manager can photograph a product for the menu.</string>
+	<string>Vesopa Go scans QR codes and barcodes (tables, products, member cards, tickets), a manager can photograph a product for the menu, and when signing a venue up the owner photographs their ID and takes a selfie for Stripe's identity check.</string>
 </dict>
 </plist>

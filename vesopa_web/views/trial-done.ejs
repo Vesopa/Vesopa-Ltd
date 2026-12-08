@@ -15,13 +15,13 @@
   var pid = sub && sub.public_id ? sub.public_id : '';
   if (locals.inv) {
     if (inv.status === 'paid') { st = 'paid'; eyebrow = 'All done'; title = 'Payment received'; text = 'Thank you. ' + gbp(inv.total_minor) + ' has been paid for invoice ' + inv.number + '. A receipt is on its way by email.'; }
-    else if (locals.invState === 'waiting') { st = 'waiting'; eyebrow = 'One moment'; title = 'Confirming your payment'; text = 'Dojo is confirming the payment for invoice ' + inv.number + '. This page updates by itself.'; }
+    else if (locals.invState === 'waiting') { st = 'waiting'; eyebrow = 'One moment'; title = 'Confirming your payment'; text = 'Your bank is confirming the payment for invoice ' + inv.number + '. This page updates by itself.'; }
     else { st = 'inv-unpaid'; eyebrow = 'Not paid yet'; title = 'Payment not finished'; text = 'Invoice ' + inv.number + ' (' + gbp(inv.total_minor) + ') has not been paid. Nothing was taken. You can try again with any card, Apple Pay or Google Pay.'; }
-  } else if (st === 'paid') { eyebrow = 'All done'; title = 'Your trial has started'; text = 'Thank you. Your £1 card check has been refunded, so nothing has been taken. Your free trial runs until ' + longDate(sub.trial_ends_at) + '. We have emailed you the details. Your back office is ready: sign in with Continue with Vesopa using ' + sub.email + '. Your subscription and invoices are in My account.'; }
-  else if (st === 'waiting') { eyebrow = 'One moment'; title = 'Confirming your card'; text = 'Dojo is confirming your £1 card check. This page updates by itself.'; }
-  else if (st === 'unpaid') { eyebrow = 'Not finished'; title = 'Payment not finished'; text = 'Your £1 card check did not go through, or was cancelled, so nothing was taken. You can try again with any card, Apple Pay or Google Pay.'; }
+  } else if (st === 'paid') { eyebrow = 'All done'; title = 'Your trial has started'; text = 'Thank you. Your ' + (sub.card_label || 'card') + ' is saved and nothing has been taken. Your free trial runs until ' + longDate(sub.trial_ends_at) + '. We have emailed you the details. Your back office is ready: sign in with Continue with Vesopa using ' + sub.email + '. Your subscription and invoices are in My account.'; }
+  else if (st === 'waiting') { eyebrow = 'One moment'; title = 'Confirming your card'; text = 'Your bank is confirming your card. This page updates by itself.'; }
+  else if (st === 'unpaid') { eyebrow = 'Not finished'; title = 'Payment not finished'; title = 'Card not saved'; text = 'Your card was not saved, or saving it was cancelled, so nothing was taken. You can try again with any card, Apple Pay, Google Pay, PayPal or Link.'; }
   else if (st === 'cancelled') { eyebrow = 'Cancelled'; title = 'Sign-up cancelled'; text = 'Nothing was charged. You can start a free trial again whenever you like.'; }
-  else if (st === 'error') { eyebrow = 'Please try again'; title = 'We could not reach the payment service'; text = 'Nothing has been lost. If your £1 card check went through, your trial starts by itself within a few minutes and we email you. Otherwise, try again.'; }
+  else if (st === 'error') { eyebrow = 'Please try again'; title = 'We could not reach the payment service'; text = 'Nothing has been lost. If your card was saved, your trial starts by itself within a few minutes and we email you. Otherwise, try again.'; }
   else { eyebrow = 'Not found'; title = 'Link not recognised'; text = 'We could not find that sign-up or invoice. If you were charged, reply to any of our emails and we will sort it out.'; }
 %>
 <% if (st === 'waiting') { %><meta http-equiv="refresh" content="4"><% } %>

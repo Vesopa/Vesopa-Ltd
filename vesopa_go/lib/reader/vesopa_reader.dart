@@ -1,0 +1,393 @@
+/// Vesopa Reader: an ESP32 + PN532 NFC reader paired to this Go device
+/// (owner, 2026-12-07: "Wi-Fi mode must needed from now on ... It should
+/// connect with Bluetooth discovery from the Go app ... Vesopa Reader
+/// Connect"). Firmware and protocol: vesopa_go/vesopa_reader/README.md.
+///
+/// Set up over Bluetooth (reader_ble.dart), then used over Wi-Fi: first
+/// straight to the reader on the venue's network (found by Bonjour/NSD as
+/// `_vesopago._tcp` with mode `reader`, port 8787), every request and answer
+/// sealed with AES-256-GCM under a key made from the pairing key this device
+/// gave it (reader_lan_crypto.dart; Go 1.2.80, reader firmware 0.4.0), else
+/// through the Vesopa server over TLS (vesopa_server/src/vesopa_reader.js).
+/// Nothing about a card crosses the Wi-Fi in the clear: a reader too old to
+/// seal is used through the server. One reader per Go device.
+///
+/// Payments on it are TESTS (the owner's choice, 2026-12-07): no money moves
+/// and nothing reaches a bank, because an ESP32 + PN532 is not a certified
+/// payment terminal. The reader sends back the card's scheme, last four
+/// digits and expiry only.
+library;
+
+import 'dart:async';
+import 'dart:convert';
+import 'dart:math';
+
+import 'package:flutter/foundation.dart';
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
+import 'package:http/http.dart' as http;
+import 'package:uuid/uuid.dart';
+
+import '../data/api.dart';
+import '../remote/nsd.dart';
+import 'reader_lan_crypto.dart';
+
+const _storeKey = 'vesopa_go_readers';
+
+class PairedReader {
+  const PairedReader({required this.id, required this.name, required this.key, this.host, this.port = 8787});
+
+  factory PairedReader.fromJson(Map<String, dynamic> j) => PairedReader(
+        id: '${j['id']}',
+        name: '${j['name'] ?? 'Vesopa Reader'}',
+        key: '${j['key']}',
+        host: j['host'] as String?,
+        port: j['port'] is num ? (j['port'] as num).toInt() : 8787,
+      );
+
+  final String id;
+  final String name;
+
+  /// The pairing key: what this device shows the reader on the Wi-Fi.
+  final String key;
+  final String? host;
+  final int port;
+
+  PairedReader copyWith({String? name, String? host, int? port}) =>
+      PairedReader(id: id, name: name ?? this.name, key: key, host: host ?? this.host, port: port ?? this.port);
+
+  Map<String, dynamic> toJson() => {'id': id, 'name': name, 'key': key, 'host': host, 'port': port};
+}
+
+/// What the reader said about a card.
+class ReaderResult {
+  const ReaderResult(this.status, {this.scheme, this.last4, this.expiry, this.label, this.wallet = false, this.phone = false, this.uid, this.message, this.via, this.jobId,
+      this.credentialType, this.tech, this.outcome, this.reason, this.holderKind, this.holderId});
+
+  factory ReaderResult.fromJson(Object? j, {String? via, String? jobId}) {
+    if (j is! Map) return ReaderResult('error', message: 'The reader did not say.', via: via);
+    final c = j['card'] is Map ? Map<String, dynamic>.from(j['card'] as Map) : const <String, dynamic>{};
+    final cr = j['credential'] is Map ? Map<String, dynamic>.from(j['credential'] as Map) : const <String, dynamic>{};
+    final h = j['holder'] is Map ? Map<String, dynamic>.from(j['holder'] as Map) : const <String, dynamic>{};
+    return ReaderResult(
+      '${j['status'] ?? 'error'}',
+      scheme: c['scheme'] as String?,
+      last4: c['last4'] as String?,
+      expiry: c['expiry'] as String?,
+      label: c['label'] as String?,
+      wallet: c['wallet'] == true,
+      phone: c['phone'] == true,
+      uid: c['uid'] as String?,
+      message: j['message'] as String?,
+      via: via,
+      jobId: jobId,
+      credentialType: cr['type'] as String?,
+      tech: cr['tech'] as String?,
+      outcome: j['outcome'] as String?,
+      reason: j['reason'] as String?,
+      holderKind: h['kind'] as String?,
+      holderId: h['id'] as String?,
+    );
+  }
+
+  // An identify job's answer (firmware 0.7.0; the server says who it is).
+  /// uid, sun or phone
+  final String? credentialType;
+  final String? tech;
+
+  /// ok (a holder, active), refused (blocked or lost), unknown (not linked, or a phone)
+  final String? outcome;
+  final String? reason;
+  final String? holderKind;
+  final String? holderId;
+
+  bool get isPhoneTap => credentialType == 'phone' || reason == 'phone';
+
+  /// The job's id: the Stripe test-mode run of an approved payment is found by it.
+  final String? jobId;
+
+  /// What the server may hear about the card (no card number is ever here).
+  Map<String, Object?> get cardJson => {
+        if (scheme != null) 'scheme': scheme,
+        if (last4 != null) 'last4': last4,
+        if (expiry != null) 'expiry': expiry,
+        if (wallet) 'wallet': true,
+      };
+
+  /// approved, declined, cancelled, timeout, error, read
+  final String status;
+  final String? scheme;
+  final String? last4;
+  final String? expiry;
+  final String? label;
+  final bool wallet;
+
+  /// A phone or watch held to the reader: its id is new on every tap, so it
+  /// is never a member, staff or gift card number.
+  final bool phone;
+  final String? uid;
+  final String? message;
+
+  /// `wifi` (straight to the reader) or `vesopa` (through the server).
+  final String? via;
+
+  bool get approved => status == 'approved';
+
+  static const _names = {
+    'visa': 'Visa', 'mastercard': 'Mastercard', 'maestro': 'Maestro', 'amex': 'American Express',
+    'discover': 'Discover', 'jcb': 'JCB', 'unionpay': 'UnionPay', 'diners': 'Diners Club',
+  };
+
+  /// "Visa •••• 0119, expires 12/29, on a phone or watch"
+  String get cardText {
+    final parts = <String>[
+      '${_names[scheme] ?? (label ?? 'Card')}${last4 == null ? '' : ' •••• $last4'}',
+      if (expiry != null) 'expires $expiry',
+      if (wallet) 'on a phone or watch',
+    ];
+    return parts.join(', ');
+  }
+}
+
+/// An approved test payment's run in Stripe's sandbox (owner, 2026-12-08).
+class ReaderStripeTest {
+  const ReaderStripeTest(this.state, {this.id, this.message});
+  factory ReaderStripeTest.fromJson(Object? j) => j is Map
+      ? ReaderStripeTest('${j['state'] ?? 'unknown'}', id: j['id'] as String?, message: j['message'] as String?)
+      : const ReaderStripeTest('none');
+
+  /// pending, succeeded, refunded, error (or Stripe's own status), none
+  final String state;
+  final String? id;
+  final String? message;
+}
+
+/// This device's readers, and the way to them.
+class VesopaReaders {
+  VesopaReaders._();
+
+  /// Runs an approved test payment again in Stripe's sandbox and waits for
+  /// it (up to 20 s). Through the server it starts by itself; on the Wi-Fi
+  /// Go reports it first.
+  static Future<ReaderStripeTest> stripeTest(TapApi api, PairedReader r, ReaderResult result, int amountMinor) async {
+    final jobId = result.jobId;
+    if (!result.approved || jobId == null) return const ReaderStripeTest('none');
+    try {
+      if (result.via == 'wifi') {
+        await api.readerStripeTest(r.id, jobId: jobId, amountMinor: amountMinor, card: result.cardJson);
+      }
+      final until = DateTime.now().add(const Duration(seconds: 20));
+      var st = const ReaderStripeTest('none');
+      while (DateTime.now().isBefore(until)) {
+        final j = (await api.readerJobStatus(r.id, jobId))['job'];
+        st = ReaderStripeTest.fromJson(j is Map && j['result'] is Map ? (j['result'] as Map)['stripe'] : null);
+        if (st.state != 'pending' && st.state != 'none') return st;
+        await Future<void>.delayed(const Duration(milliseconds: 800));
+      }
+      return st.state == 'none' ? const ReaderStripeTest('error', message: 'Stripe test mode did not answer in time.') : st;
+    } on TapApiError catch (e) {
+      return ReaderStripeTest('error', message: e.message);
+    }
+  }
+
+  /// Who is this card? An identify tap (firmware 0.7.0) through Vesopa: [purpose]
+  /// member, loyalty, staff, enrol or any.
+  static Future<ReaderResult> identify(TapApi api, PairedReader r, {required String purpose, String? prompt, void Function(String prompt, String via)? onPrompt, Future<void>? cancel}) =>
+      run(api, r, kind: 'identify', purpose: purpose, prompt: prompt, onPrompt: onPrompt, cancel: cancel, limit: const Duration(seconds: 60));
+
+  static final paired = ValueNotifier<List<PairedReader>>(const []);
+
+  /// Reader id -> found on this Wi-Fi just now (Bonjour), by address.
+  static final onWifi = ValueNotifier<Map<String, String>>(const {});
+
+  static bool _loaded = false;
+  static const _store = FlutterSecureStorage();
+
+  static Future<void> load() async {
+    if (_loaded) return;
+    _loaded = true;
+    try {
+      final raw = await _store.read(key: _storeKey);
+      if (raw != null && raw.isNotEmpty) {
+        paired.value = [
+          for (final r in (jsonDecode(raw) as List)) if (r is Map) PairedReader.fromJson(Map<String, dynamic>.from(r)),
+        ];
+      }
+    } catch (e) {
+      debugPrint('go.reader: could not read the paired readers: $e');
+    }
+    unawaited(GoNsd.discover(_found));
+  }
+
+  static void _found(NsdScreen f) {
+    if (f.mode != 'reader') return;
+    onWifi.value = {...onWifi.value, f.id: f.host};
+    final i = paired.value.indexWhere((r) => r.id == f.id);
+    if (i >= 0 && (paired.value[i].host != f.host || paired.value[i].port != f.port)) {
+      unawaited(save(paired.value[i].copyWith(host: f.host, port: f.port)));
+    }
+  }
+
+  /// Look on the Wi-Fi again (Bonjour).
+  static Future<void> rediscover() => GoNsd.discover(_found);
+
+  static Future<void> _write(List<PairedReader> list) async {
+    paired.value = list;
+    await _store.write(key: _storeKey, value: jsonEncode([for (final r in list) r.toJson()]));
+  }
+
+  /// Keeps one reader: one reader per Go device, so a new one replaces any other.
+  static Future<void> save(PairedReader r) => _write([r]);
+
+  static Future<void> forget(String id) => _write([for (final r in paired.value) if (r.id != id) r]);
+
+  static PairedReader? get current => paired.value.isEmpty ? null : paired.value.first;
+
+  /// A new pairing key: 32 random hex characters.
+  static String newKey() {
+    final r = Random.secure();
+    return List.generate(16, (_) => r.nextInt(256).toRadixString(16).padLeft(2, '0')).join();
+  }
+
+  // ---- Talking to it ---------------------------------------------------------
+
+  static Uri _url(PairedReader r, String path) => Uri.parse('http://${r.host}:${r.port}$path');
+
+  static final _crypto = <String, ReaderLanCrypto>{};
+  static ReaderLanCrypto _sealer(PairedReader r) =>
+      _crypto.putIfAbsent('${r.id}|${r.key}', () => ReaderLanCrypto(r.key, r.id));
+
+  /// One request to the reader on the Wi-Fi, sealed (op: ping, job, status,
+  /// cancel). Its answer opened, with `_status`; null when the reader does not
+  /// answer, or answers with something this device did not seal.
+  static Future<Map<String, dynamic>?> _secure(PairedReader r, String op, [Map<String, dynamic> fields = const {}, Duration timeout = const Duration(seconds: 2)]) async {
+    if (r.host == null || r.host!.isEmpty) return null;
+    try {
+      final sealer = _sealer(r);
+      final sealed = await sealer.seal({'op': op, ...fields});
+      final res = await http
+          .post(_url(r, '/v1/secure'), headers: {'Content-Type': 'application/json', 'Accept': 'application/json'}, body: jsonEncode(sealed.envelope))
+          .timeout(timeout);
+      final j = res.body.isEmpty ? null : jsonDecode(res.body);
+      // Refused before it was opened (another device's key, too old, an older reader): plain.
+      final opened = j is Map && j.containsKey('c') ? await sealer.open(j, sealed.nonce) : null;
+      if (j is Map && j.containsKey('c') && opened == null) return null;
+      final m = opened ?? (j is Map ? Map<String, dynamic>.from(j) : <String, dynamic>{});
+      m['_status'] = res.statusCode;
+      return m;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  /// Is it there on the Wi-Fi? Its /ping (no secrets in it), with `keyed`
+  /// true only when it opened a request this device sealed. Null when it does
+  /// not answer.
+  static Future<Map<String, dynamic>?> ping(PairedReader r) async {
+    if (r.host == null || r.host!.isEmpty) return null;
+    Map<String, dynamic> m;
+    try {
+      final res = await http.get(_url(r, '/ping'), headers: {'Accept': 'application/json'}).timeout(const Duration(milliseconds: 1500));
+      final j = jsonDecode(res.body);
+      m = j is Map ? Map<String, dynamic>.from(j) : <String, dynamic>{};
+    } catch (_) {
+      return null;
+    }
+    // A reader too old to seal (firmware before 0.4.0) is used through Vesopa only.
+    final sealed = m['secure'] == 1 ? await _secure(r, 'ping', const {}, const Duration(milliseconds: 1500)) : null;
+    m['keyed'] = sealed != null && sealed['_status'] == 200 && sealed['keyed'] == true;
+    return m;
+  }
+
+  /// Asks the reader to read a card (`read`) or take a TEST payment (`pay`),
+  /// on the Wi-Fi first and through Vesopa when that does not answer.
+  /// [onPrompt] hears what the reader is asking for ("Tap a card or phone",
+  /// "Unlock the phone ..."); [cancel] completing stops it.
+  static Future<ReaderResult> run(
+    TapApi api,
+    PairedReader r, {
+    required String kind,
+    int amountMinor = 0,
+    void Function(String prompt, String via)? onPrompt,
+    Future<void>? cancel,
+    Duration limit = const Duration(seconds: 70),
+    String? purpose,
+    String? prompt,
+  }) async {
+    // No time left (the card sheet passes what remains of its own window): start nothing, so the
+    // reader is not left holding a job nobody waits for.
+    if (limit <= Duration.zero) return const ReaderResult('timeout', message: 'No card was tapped.');
+    final id = const Uuid().v4();
+    var cancelled = false;
+    unawaited(cancel?.then((_) => cancelled = true));
+    // A cancel that has already happened lands here, before anything is started.
+    await Future<void>.delayed(Duration.zero);
+    if (cancelled) return const ReaderResult('cancelled', message: 'Cancelled');
+    final until = DateTime.now().add(limit);
+
+    // 1. Straight to it on the venue's Wi-Fi. Not for identify: who a card belongs to is the
+    // server's to say, so that tap goes through Vesopa (the live link: about as quick).
+    final started = kind == 'identify' ? null : await _secure(r, 'job', {'id': id, 'kind': kind, 'amount_minor': amountMinor, 'currency': 'GBP'});
+    if (started != null && started['_status'] == 200) {
+      onPrompt?.call('${started['prompt'] ?? 'Tap a card or phone'}', 'wifi');
+      var misses = 0;
+      var cancelSent = false;
+      while (DateTime.now().isBefore(until)) {
+        if (cancelled && !cancelSent) {
+          cancelSent = true;
+          await _secure(r, 'cancel', {'id': id});
+        }
+        await Future<void>.delayed(const Duration(milliseconds: 400));
+        final s = await _secure(r, 'status', {'id': id});
+        if (s == null || s['_status'] != 200) {
+          if (++misses >= 8) return const ReaderResult('error', message: 'Lost the reader on the Wi-Fi. Check it is plugged in.', via: 'wifi');
+          continue;
+        }
+        misses = 0;
+        if (s['state'] == 'done') return ReaderResult.fromJson(s['result'], via: 'wifi', jobId: id);
+        if (s['prompt'] is String) onPrompt?.call(s['prompt'] as String, 'wifi');
+      }
+      // Out of time: let the reader go, as the server path does.
+      await _secure(r, 'cancel', {'id': id});
+      return const ReaderResult('timeout', message: 'No card was tapped.', via: 'wifi');
+    }
+    if (started != null && started['_status'] == 401) {
+      return const ReaderResult('error', message: 'This reader is paired to another device. Add it again from Vesopa Reader Connect.');
+    }
+    if (started != null && (started['_status'] == 409 || started['_status'] == 503)) {
+      return ReaderResult('error', message: '${started['error'] ?? 'The reader is busy.'}', via: 'wifi');
+    }
+
+    // 2. Through the Vesopa server.
+    try {
+      await api.readerJob(r.id, id: id, kind: kind, amountMinor: amountMinor, purpose: purpose, prompt: prompt);
+    } on TapApiError catch (e) {
+      return ReaderResult('error', message: e.message, via: 'vesopa');
+    }
+    onPrompt?.call(kind == 'pay' ? 'Tap a card or phone' : (prompt ?? 'Tap a card'), 'vesopa');
+    var cancelSent = false;
+    while (DateTime.now().isBefore(until)) {
+      if (cancelled && !cancelSent) {
+        cancelSent = true;
+        try {
+          await api.cancelReaderJob(r.id, id);
+        } on TapApiError {
+          // asked again on the next turn of the loop
+          cancelSent = false;
+        }
+      }
+      await Future<void>.delayed(const Duration(milliseconds: 800));
+      try {
+        final j = (await api.readerJobStatus(r.id, id))['job'];
+        if (j is Map && j['state'] == 'done') return ReaderResult.fromJson(j['result'], via: 'vesopa', jobId: id);
+      } on TapApiError catch (e) {
+        if (e.status == 404) return ReaderResult('error', message: 'The reader lost the job.', via: 'vesopa');
+      }
+    }
+    try {
+      await api.cancelReaderJob(r.id, id);
+    } on TapApiError {
+      // it runs out on the server by itself
+    }
+    return const ReaderResult('timeout', message: 'No card was tapped.', via: 'vesopa');
+  }
+}

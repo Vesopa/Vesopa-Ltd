@@ -20,8 +20,11 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:wakelock_plus/wakelock_plus.dart';
 
+import '../../ui/go_frame.dart';
+import '../../ui/tv.dart';
 import '../../data/api.dart';
 import '../../data/session.dart';
 import '../../modes/mode_settings.dart';
@@ -36,6 +39,7 @@ import '../data/providers.dart';
 import '../data/screen_profile.dart';
 import '../data/ticket.dart';
 import '../kitchen_printer.dart';
+import '../../remote/go_remote.dart';
 
 const _amber = Color(0xFFFF9F0A);
 const _red = Color(0xFFFF453A);
@@ -55,15 +59,158 @@ class _KitchenModePageState extends ConsumerState<KitchenModePage> {
   String? _boardFor;
   final Set<String> _flash = {};
 
+  ScreenBeacon? _beacon;
+  ScreenMirror? _mirror;
+  bool _unlocked = false;
+
+  /// A new order fills the screen for this many seconds, with its chime
+  /// (owner, 2026-11-27; 0 is off). Settings, or the phone's remote.
+  int _popupSecs = 10;
+  Ticket? _popup;
+  Timer? _popupTimer;
+
+  /// The ticket opened in full by the phone or a voice command, which "mark
+  /// it done" then finishes.
+  Ticket? _shown;
+  final _tabs = FocusNode(debugLabel: 'kitchen tabs');
+  static const _popupKey = 'kitchen_popup_secs';
+
   @override
   void initState() {
     super.initState();
     WakelockPlus.enable().catchError((Object _) {});
     WidgetsBinding.instance.addPostFrameCallback((_) => _start());
+    GoRemote.listen(_remoteKey);
+  // The phone's remote finds this screen, and its keys arrive here (lib/remote/go_remote.dart).
+    _beacon = ScreenBeacon(() {
+      final session = ref.read(tapProvider.notifier);
+      return ref.read(apiProvider).screenHello(
+            deviceId: session.deviceId,
+            name: session.terminalName,
+            mode: 'kitchen',
+            live: session.live,
+            tv: GoDevice.isTv,
+            local: LocalScreenServer.instance.info,
+          );
+    }, poll: (after) => ref.read(apiProvider).screenKeys(ref.read(tapProvider.notifier).deviceId, after))
+      ..start();
+    final session = ref.read(tapProvider.notifier);
+    _mirror = ScreenMirror(
+      deviceId: session.deviceId,
+      name: () => ref.read(tapProvider.notifier).terminalName,
+      mode: 'kitchen',
+      post: (state) => ref.read(apiProvider).screenState(session.deviceId, state),
+    )..start();
+    SharedPreferences.getInstance().then((p) {
+      final v = p.getInt(_popupKey);
+      if (v != null && mounted) setState(() => _popupSecs = v);
+    }).catchError((Object _) {});
+  }
+
+  Future<void> _setPopup(int secs) async {
+    setState(() => _popupSecs = secs.clamp(0, 120));
+    try {
+      await (await SharedPreferences.getInstance()).setInt(_popupKey, _popupSecs);
+    } catch (_) {}
+    _mirror?.changed();
+  }
+
+  /// Settings or a refresh from Vesopa Go on a phone; the arrows, OK and Back
+  /// move round the board as the TV's own remote does.
+  bool _remoteKey(String key) {
+    if (!mounted) return false;
+    if (key == 'settings') {
+      if (ModalRoute.of(context)?.isCurrent ?? true) {
+        _unlocked = true;
+        unawaited(_settings());
+      }
+      return true;
+    }
+    if (key == 'refresh') {
+      unawaited(ref.read(kitchenSessionProvider.notifier).refreshProfile());
+      return true;
+    }
+    // The kitchen's own keys on the phone's remote (owner, 2026-11-26: "proper
+    // options" for a TV used as the Kitchen screen).
+    final onTop = ModalRoute.of(context)?.isCurrent ?? true;
+    final profile = ref.read(kitchenSessionProvider).value?.screen ?? ScreenProfile.allStations;
+    final board = ref.read(ticketBoardProvider.notifier);
+    // The new-order card on screen: OK or Back puts it away.
+    if (_popup != null && (key == 'ok' || key == 'back')) {
+      _closePopup();
+      return true;
+    }
+    if (key.startsWith('popup:')) {
+      unawaited(_setPopup(int.tryParse(key.substring(6)) ?? 10));
+      return true;
+    }
+    switch (key) {
+      case 'expand_last' || 'expand_first':
+        final open = ref.read(ticketBoardProvider).open(profile);
+        if (open.isEmpty) return true;
+        final pick = key == 'expand_first'
+            ? open.first
+            : open.reduce((a, b) => a.placedAt.isAfter(b.placedAt) ? a : b);
+        goNavigator.currentState?.popUntil((r) => r.isFirst);
+        _closePopup();
+        setState(() {
+          _tab = _Tab.open;
+          _shown = pick;
+        });
+        unawaited(showFullTicket(context, ticket: pick, profile: profile).whenComplete(() {
+          if (mounted && _shown?.id == pick.id) setState(() => _shown = null);
+        }));
+        return true;
+      case 'done_shown':
+        // The ticket on screen: the new-order card, the one opened in full,
+        // else the front of the queue.
+        final open = ref.read(ticketBoardProvider).open(profile);
+        final target = _popup ?? (_shown == null ? null : open.where((t) => t.id == _shown!.id).firstOrNull) ?? open.firstOrNull;
+        if (target != null) {
+          unawaited(board.bump(target));
+          HapticFeedback.mediumImpact();
+        }
+        _closePopup();
+        _shown = null;
+        goNavigator.currentState?.popUntil((r) => r.isFirst);
+        return true;
+      case 'back' when onTop && !_tabs.hasFocus:
+        // Back from the tickets goes up to the tabs, as on a TV app.
+        _tabs.requestFocus();
+        _tabs.nextFocus();
+        return true;
+      case 'bump':
+        // The ticket at the front of the queue (rushed first, then oldest).
+        final open = ref.read(ticketBoardProvider).open(profile);
+        if (open.isNotEmpty) {
+          unawaited(board.bump(open.first));
+          HapticFeedback.mediumImpact();
+        }
+        return true;
+      case 'recall':
+        // The ticket finished last comes back to the board.
+        final done = ref.read(ticketBoardProvider).completed(profile);
+        if (done.isNotEmpty) unawaited(board.recall(done.first));
+        return true;
+      case 'tickets' || 'finished' || 'orders':
+        if (onTop) {
+          setState(() => _tab = switch (key) { 'finished' => _Tab.done, 'orders' => _Tab.orders, _ => _Tab.open });
+        }
+        return true;
+      case 'board':
+        if (onTop) unawaited(_pickBoard());
+        return true;
+    }
+    return false;
   }
 
   @override
   void dispose() {
+    GoRemote.forget(_remoteKey);
+    _beacon?.stop();
+    _mirror?.stop();
+    _popupTimer?.cancel();
+    _tabs.dispose();
     WakelockPlus.disable().catchError((Object _) {});
     super.dispose();
   }
@@ -104,6 +251,11 @@ class _KitchenModePageState extends ConsumerState<KitchenModePage> {
     }
   }
 
+  void _closePopup() {
+    _popupTimer?.cancel();
+    if (_popup != null && mounted) setState(() => _popup = null);
+  }
+
   void _chime() {
     final s = ref.read(kitchenSessionProvider).value;
     if (s?.sound ?? true) GoSounds.play(ref.read(tapProvider).config.go, GoSound.kitchenReady);
@@ -115,6 +267,17 @@ class _KitchenModePageState extends ConsumerState<KitchenModePage> {
     unawaited(_autoPrint(t));
     if (!mounted) return;
     setState(() => _flash.add(t.id));
+    // The new order fills the screen for a moment, so it is seen from across
+    // the kitchen; OK or Back puts it away sooner.
+    if (_popupSecs > 0) {
+      _popupTimer?.cancel();
+      setState(() => _popup = t);
+      _popupTimer = Timer(Duration(seconds: _popupSecs), () {
+        if (mounted) setState(() => _popup = null);
+        _mirror?.changed();
+      });
+      _mirror?.changed();
+    }
     Timer(const Duration(seconds: 6), () {
       if (mounted) setState(() => _flash.remove(t.id));
     });
@@ -336,7 +499,13 @@ class _KitchenModePageState extends ConsumerState<KitchenModePage> {
     if (picked != null) await ref.read(kitchenSessionProvider.notifier).chooseScreen(picked.id);
   }
 
-  Future<void> _settings() => showModeSettings(context, ref, extra: [
+  Future<void> _settings() {
+    final unlocked = _unlocked;
+    _unlocked = false;
+    return _openSettings(unlocked);
+  }
+
+  Future<void> _openSettings(bool unlocked) => showModeSettings(context, ref, unlocked: unlocked, extra: [
         Consumer(builder: (c, ref, _) {
           final s = ref.watch(kitchenSessionProvider).value ?? KitchenSession.empty;
           void go(VoidCallback then) {
@@ -352,6 +521,21 @@ class _KitchenModePageState extends ConsumerState<KitchenModePage> {
                 subtitle: Text(s.screen.isBuiltIn ? 'So the tills and the back office can send to it by name.' : 'Rename this kitchen'),
                 trailing: const Icon(Icons.edit_rounded),
                 onTap: () => go(_rename),
+              ),
+              const Divider(height: 1),
+              StatefulBuilder(
+                builder: (c2, set) => ListTile(
+                  leading: const Icon(Icons.notifications_active_rounded),
+                  title: const Text('New orders fill the screen'),
+                  subtitle: Text(_popupSecs == 0 ? 'Off' : 'For $_popupSecs seconds, with the chime. OK to change.'),
+                  trailing: const Icon(Icons.timer_rounded),
+                  onTap: () async {
+                    const steps = [0, 5, 10, 15, 20, 30, 60];
+                    final next = steps[(steps.indexOf(_popupSecs) + 1) % steps.length];
+                    await _setPopup(next < 0 ? 10 : next);
+                    set(() {});
+                  },
+                ),
               ),
               const Divider(height: 1),
               ListTile(
@@ -455,7 +639,10 @@ class _KitchenModePageState extends ConsumerState<KitchenModePage> {
     final done = board.completed(profile);
     final orders = inbox.orders;
     final t = Theme.of(context).textTheme;
-    final phone = MediaQuery.sizeOf(context).shortestSide < 600;
+    // A 1080p TV is 960x540 points, as small as a phone across, but it hangs
+    // on a wall and has a remote, not a thumb: the wall screen's grid, never
+    // the phone's swipe list (Play's Android TV pictures, 2026-11-19).
+    final phone = MediaQuery.sizeOf(context).shortestSide < 600 && !GoDevice.isTv && !GoDevice.remote.value;
 
     Widget body;
     if (_problem != null && board.tickets.isEmpty) {
@@ -487,8 +674,10 @@ class _KitchenModePageState extends ConsumerState<KitchenModePage> {
         backgroundColor: const Color(0xFF0B0E0A),
         foregroundColor: Colors.white,
         titleSpacing: 16,
-        title: GestureDetector(
+        title: TvTap(
           onTap: _pickBoard,
+          radius: 10,
+          label: 'Choose the board',
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
             Text(profile.name, style: t.titleMedium?.copyWith(color: Colors.white, fontWeight: FontWeight.w800)),
             Text(
@@ -511,12 +700,16 @@ class _KitchenModePageState extends ConsumerState<KitchenModePage> {
             padding: const EdgeInsets.fromLTRB(12, 0, 12, 8),
             child: Theme(
               data: Tp.theme(Brightness.dark),
-              child: SegmentedButton<_Tab>(
+              child: Focus(
+                focusNode: _tabs,
+                skipTraversal: true,
+                child: SegmentedButton<_Tab>(
                 showSelectedIcon: false,
+                // Open | Closed | Phone orders (owner, 2026-11-27).
                 segments: [
                   ButtonSegment(value: _Tab.open, label: Text('Open ${open.length}')),
-                  ButtonSegment(value: _Tab.done, label: Text(phone ? 'Done' : 'Done ${done.length}')),
-                  ButtonSegment(value: _Tab.orders, label: Text(orders.any((o) => o.isWaiting) ? 'Orders •' : 'Orders')),
+                  ButtonSegment(value: _Tab.done, label: Text(phone ? 'Closed' : 'Closed ${done.length}')),
+                  ButtonSegment(value: _Tab.orders, label: Text(orders.any((o) => o.isWaiting) ? 'Phone orders •' : 'Phone orders')),
                 ],
                 selected: {_tab},
                 onSelectionChanged: (s) {
@@ -524,11 +717,81 @@ class _KitchenModePageState extends ConsumerState<KitchenModePage> {
                   setState(() => _tab = s.first);
                 },
               ),
+              ),
             ),
           ),
         ),
       ),
-      body: Theme(data: Tp.theme(Brightness.dark), child: SafeArea(top: false, child: body)),
+      body: Theme(
+        data: Tp.theme(Brightness.dark),
+        child: SafeArea(
+          top: false,
+          child: Stack(children: [
+            body,
+            if (_popup != null)
+              Positioned.fill(
+                child: _NewOrderCard(
+                  ticket: ref.watch(ticketBoardProvider).tickets.where((x) => x.id == _popup!.id).firstOrNull ?? _popup!,
+                  session: session ?? KitchenSession.empty,
+                  now: board.now,
+                  profile: profile,
+                  seconds: _popupSecs,
+                  onClose: _closePopup,
+                ),
+              ),
+          ]),
+        ),
+      ),
+    );
+  }
+}
+
+/// A new order, filling the board for a few seconds (owner, 2026-11-27).
+class _NewOrderCard extends StatelessWidget {
+  const _NewOrderCard({required this.ticket, required this.session, required this.now, required this.profile, required this.seconds, required this.onClose});
+  final Ticket ticket;
+  final KitchenSession session;
+  final DateTime now;
+  final ScreenProfile profile;
+  final int seconds;
+  final VoidCallback onClose;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = Theme.of(context).textTheme;
+    return GestureDetector(
+      onTap: onClose,
+      child: ColoredBox(
+        color: Colors.black.withValues(alpha: 0.86),
+        child: Center(
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 760),
+            child: Padding(
+              padding: const EdgeInsets.all(20),
+              child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                Row(children: [
+                  Icon(Icons.notifications_active_rounded, color: Tp.lime, size: 34),
+                  const SizedBox(width: 10),
+                  Expanded(child: Text('New order', style: t.headlineMedium?.copyWith(color: Colors.white, fontWeight: FontWeight.w900))),
+                  TweenAnimationBuilder<double>(
+                    tween: Tween(begin: 1, end: 0),
+                    duration: Duration(seconds: seconds),
+                    builder: (_, v, _) => SizedBox(
+                      width: 34,
+                      height: 34,
+                      child: CircularProgressIndicator(value: v, strokeWidth: 4, color: Tp.lime, backgroundColor: Colors.white12),
+                    ),
+                  ),
+                ]),
+                const SizedBox(height: 12),
+                Flexible(child: SingleChildScrollView(child: _TicketCard(ticket: ticket, session: session, now: now, profile: profile, onDone: onClose))),
+                const SizedBox(height: 10),
+                Text('Press OK to close · say "mark it done" on Vesopa Go', textAlign: TextAlign.center, style: t.bodyMedium?.copyWith(color: Colors.white60)),
+              ]),
+            ),
+          ),
+        ),
+      ),
     );
   }
 }
@@ -580,7 +843,7 @@ class _OpenBoard extends ConsumerWidget {
             key: ValueKey('t-${ticket.id}'),
             // Left: done (the main action, as Mail's archive); right: rush.
             background: _SwipeBack(colour: _amber, icon: Icons.bolt_rounded, label: ticket.rushed ? 'Unrush' : 'Rush', left: true),
-            secondaryBackground: const _SwipeBack(colour: Tp.lime, icon: Icons.check_rounded, label: 'Done', left: false),
+            secondaryBackground: _SwipeBack(colour: Tp.lime, icon: Icons.check_rounded, label: 'Done', left: false),
             confirmDismiss: (dir) async {
               HapticFeedback.mediumImpact();
               if (dir == DismissDirection.startToEnd) {
@@ -808,7 +1071,7 @@ class _TicketCard extends ConsumerWidget {
                         ),
                     ]),
                   ),
-                  if (l.made) const Icon(Icons.check_rounded, color: Tp.lime, size: 20),
+                  if (l.made) Icon(Icons.check_rounded, color: Tp.lime, size: 20),
                 ]),
               ),
             ),
@@ -911,7 +1174,7 @@ class _TicketCard extends ConsumerWidget {
               },
             ),
           ListTile(
-            leading: const Icon(Icons.check_circle_rounded, color: Tp.lime),
+            leading: Icon(Icons.check_circle_rounded, color: Tp.lime),
             title: const Text('Mark it done'),
             onTap: () {
               Navigator.pop(c);
@@ -973,9 +1236,11 @@ class _ClippedState extends State<_Clipped> {
           left: 0,
           right: 0,
           bottom: 0,
-          child: GestureDetector(
+          child: TvTap(
             key: const ValueKey('ticket-more'),
             onTap: widget.onOpen,
+            radius: 0,
+            label: 'See the whole ticket',
             child: Container(
               padding: const EdgeInsets.fromLTRB(14, 22, 14, 6),
               decoration: const BoxDecoration(
@@ -990,14 +1255,14 @@ class _ClippedState extends State<_Clipped> {
                 child: Container(
                   padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 5),
                   decoration: BoxDecoration(color: Colors.white.withValues(alpha: 0.12), borderRadius: BorderRadius.circular(99)),
-                  child: const Row(mainAxisSize: MainAxisSize.min, children: [
-                    Icon(Icons.unfold_more_rounded, size: 16, color: Colors.white),
-                    SizedBox(width: 4),
+                  child: Row(mainAxisSize: MainAxisSize.min, children: [
+                    const Icon(Icons.unfold_more_rounded, size: 16, color: Colors.white),
+                    const SizedBox(width: 4),
                     Flexible(
-                      child: Text('More · tap to see all',
+                      child: Text(GoDevice.remote.value ? 'More · press OK to see all' : 'More · tap to see all',
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
-                          style: TextStyle(color: Colors.white, fontWeight: FontWeight.w700, fontSize: 13)),
+                          style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w700, fontSize: 13)),
                     ),
                   ]),
                 ),

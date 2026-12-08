@@ -4,10 +4,11 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Get started with Vesopa Go</title>
-<meta name="description" content="How a venue starts taking payments with Vesopa Go and Tap to Pay on iPhone: apply, Dojo verifies your business, Vesopa sets up your venue, and your staff take payments.">
+<meta name="description" content="How a venue starts taking payments with Vesopa Go: sign up yourself with Stripe in minutes, or apply with Dojo.">
 <meta name="theme-color" content="#111111">
 <link rel="icon" href="/favicon.png">
 <link rel="stylesheet" href="/style.css">
+<script src="/js/accent.js?v=1"></script>
 <style>
   .steps{list-style:none;padding:0;margin:24px 0;counter-reset:s}
   .steps li{counter-increment:s;position:relative;padding:0 0 22px 56px;border-left:2px solid rgba(165,199,21,.35);margin-left:18px}
@@ -21,21 +22,28 @@
   .cta{display:inline-block;background:#A5C715;color:#0B0E0A;font-weight:800;padding:12px 22px;border-radius:12px;text-decoration:none;margin:8px 0 4px}
   .box{border:1px solid rgba(127,127,127,.3);border-radius:14px;padding:16px 18px;margin:18px 0}
 </style>
+<link rel="stylesheet" href="/css/ask.css?v=1">
 </head>
 <body>
 <header class="top"><div class="wrap">
   <a class="brand" href="/"><img src="/img/go-mark.png" alt="">Vesopa <b>Go</b></a>
-  <nav class="links"><a href="/">Home</a><a href="/get-started/">Get started</a><a href="/support">Support</a></nav>
+  <nav class="links"><a href="/">Home</a><a href="/get-started/">Get started</a><a href="/support">Support</a><a href="#ask" data-ask hidden>Ask AI</a></nav>
 </div></header>
 
 <main class="doc">
   <h1>Get started with Vesopa Go</h1>
   <p class="asof">For pubs, clubs, restaurants and cafés in the United Kingdom.</p>
-  <p>Vesopa Go is the mobile companion to Vesopa EPOS. Your staff take orders and contactless payments at the table or the counter, with <strong>Tap to Pay on iPhone</strong> on an iPhone, or your Dojo card machine on an iPad or Android device. Everything lands in the same back office as your tills.</p>
-  <p>Card payments are processed by <strong>Dojo</strong>, Vesopa's accredited payment partner. Your venue is the merchant: the money goes to your own Dojo account.</p>
-  <a class="cta" href="mailto:info@vesopasoftware.com?subject=Vesopa%20Go%20for%20my%20venue&amp;body=Venue%20name%3A%0AAddress%3A%0AContact%20name%20and%20phone%3A%0AAlready%20a%20Dojo%20customer%3F%20(yes%2Fno)%3A%0AHow%20many%20iPhones%20or%20devices%3A">Apply for your venue</a>
+  <p>Vesopa Go is the mobile companion to Vesopa EPOS. Your staff take orders and contactless payments at the table or the counter, with <strong>Vesopa Tap to Pay</strong> on the phone itself where it is switched on for your venue, your card machine, or <strong>QR Pay</strong> on the customer's own phone. An Android TV can be the kitchen screen or the customer display. Everything lands in the same back office as your tills.</p>
+  <h2>Sign up now, with Stripe</h2>
+  <p>Sign your venue up yourself in about ten minutes: create your Vesopa account, tell us about your business, and verify your identity and your business with <strong>Stripe</strong>, who process your card payments. Your venue is the merchant and your takings are paid into your own bank account. <strong>14 days free</strong>, then £29 a month.</p>
+  <a class="cta" href="https://passport.vesopa.com/">Sign up now</a>
+  <p>You can also sign up in the Vesopa Go app: Register a new venue.</p>
 
-  <h2>How it works</h2>
+  <h2>Or with Dojo</h2>
+  <p>Already take cards with <strong>Dojo</strong>, or prefer to? Dojo is Vesopa's accredited payment partner too: the money goes to your own Dojo account, and we set it up with you.</p>
+  <a class="cta" href="mailto:info@vesopasoftware.com?subject=Vesopa%20Go%20for%20my%20venue&amp;body=Venue%20name%3A%0AAddress%3A%0AContact%20name%20and%20phone%3A%0AAlready%20a%20Dojo%20customer%3F%20(yes%2Fno)%3A%0AHow%20many%20iPhones%20or%20devices%3A">Apply with Dojo</a>
+
+  <h2>How it works with Dojo</h2>
   <ol class="steps">
     <li>
       <h3>Apply</h3>
@@ -44,7 +52,7 @@
     </li>
     <li>
       <h3>Dojo verifies your business</h3>
-      <p>If you already have a Dojo account, there is nothing to do. If not, Dojo opens a merchant account for your venue and carries out its business and identity checks (KYC): your company or sole-trader details, the owner's ID and the bank account for payouts. Dojo also switches on Tap to Pay on iPhone for your account.</p>
+      <p>If you already have a Dojo account, there is nothing to do. If not, Dojo opens a merchant account for your venue and carries out its business and identity checks (KYC): your company or sole-trader details, the owner's ID and the bank account for payouts.</p>
       <span class="when">Usually 1–3 working days for a new Dojo account</span>
     </li>
     <li>
@@ -54,15 +62,15 @@
     </li>
     <li>
       <h3>Download and sign in</h3>
-      <p>Install Vesopa Go from the App Store on each iPhone and sign in with your venue's Vesopa account. Staff sign on with their own PIN.</p>
+      <p>Install Vesopa Go on each iPhone, iPad or Android device (while it is in testing: TestFlight on iPhone and iPad, Google Play's test on Android; see <a href="/#get">Get it</a>) and sign in with your venue's Vesopa account. Staff sign on with their own PIN.</p>
     </li>
     <li>
-      <h3>Accept the Tap to Pay terms, once</h3>
-      <p>The first time Tap to Pay on iPhone is used at your venue, the account owner or a manager reads and accepts Apple's terms and conditions in the app. Vesopa Go then shows your staff how to take a contactless payment, and the guide is always available again from Settings.</p>
+      <h3>Choose your card machine</h3>
+      <p>On each device, choose which of the venue's Dojo machines takes its payments under <strong>Card machine</strong> in the menu.</p>
     </li>
     <li>
       <h3>Take payments</h3>
-      <p>At checkout choose <strong>Tap to Pay on iPhone</strong> and the customer holds their contactless card, iPhone, Apple Watch or other digital wallet near the top of the iPhone. Receipts print or go by email.</p>
+      <p>At checkout choose <strong>Card</strong> and the amount goes to your Dojo machine, with tips and split bills, or choose <strong>QR Pay</strong> and the customer pays on their own phone. Receipts print or go by email.</p>
     </li>
   </ol>
 
@@ -73,7 +81,7 @@
   <h2>What you need</h2>
   <ul>
     <li>A venue in the United Kingdom.</li>
-    <li>An iPhone XS or later on the latest version of iOS, for Tap to Pay on iPhone.</li>
+    <li>An iPhone, iPad or Android device for each person taking orders.</li>
     <li>A Dojo account (or one opened for you in step 2).</li>
     <li>A Vesopa EPOS back office, which we set up.</li>
   </ul>
@@ -86,5 +94,6 @@
   <span>© Vesopa Software Ltd · company number 17362206</span>
   <a href="/">Home</a><a href="/get-started/">Get started</a><a href="/privacy">Privacy</a><a href="/terms">Terms</a>
 </div></footer>
+<script src="/js/ask.js?v=1" defer></script>
 </body>
 </html>

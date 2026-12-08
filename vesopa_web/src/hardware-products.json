@@ -1,0 +1,290 @@
+{
+  "_about": "The hardware Vesopa sells (owner, 2026-11-30: the final list, Product Photos.zip). Supplier: Shenzhen Carav Electronics Co., Ltd (carav.cn). Specs are copied from the supplier's spec sheets for the build Vesopa stocks; photos are the supplier's, with a Vesopa screen on the main photo. Prices are Vesopa's retail prices in pounds, ex VAT. Supplier cost prices are never kept here. Everything is in UK stock and delivered free. Read by src/hardware-catalogue.js (website, Merchant feed, llms.txt) and tool/make_hardware_brochure.py (the PDF brochure).",
+  "supplier": { "name": "Shenzhen Carav Electronics Co., Ltd", "site": "https://www.carav.cn/", "email": "sales@carav.cn", "warranty_months": 12 },
+  "products": [
+    {
+      "sku": "WING", "slug": "vesopa-till-15-wing", "cat": "till", "name": "Vesopa Till 15.6\" Wing", "runs": "Vesopa EPOS", "price": 599, "stock": "in",
+      "hero": "till-wing", "photos": 4, "short": "Intel N97, fanless, 10 mm aluminium screen",
+      "headline": "An ultra-slim aluminium till with a 10 mm screen and no fan, so it stays silent behind the busiest bar.",
+      "highlights": [
+        "Ultra-slim aluminium screen, just 10 mm thick, on an aluminium stand",
+        "Fanless Intel N97: silent, and no vents for dust or spills",
+        "Add a customer display with one Type-C cable, with touch and NFC on its back",
+        "Opens two cash drawers, and takes a magnetic card and RFID reader for staff, loyalty and gift cards"
+      ],
+      "inBox": ["Till with aluminium stand", "UK power adapter", "Vesopa EPOS installed and signed in"],
+      "goes": ["CP-80303", "BS-A727", "KDS-2150"],
+      "photoNote": "Photos show the optional 11.6\" customer display on the back.",
+      "stats": [["10 mm", "thin aluminium screen"], ["0 dB", "fanless, silent"], ["10-point", "true-flat touch"], ["1 cable", "to add a customer screen"]],
+      "features": [
+        {"icon": "slim", "title": "Ultra-slim aluminium", "text": "The 15.6\" screen is just 10 mm thick, in aluminium alloy on an aluminium stand. Clean from every side, so it looks right on a modern bar or counter."},
+        {"icon": "silent", "title": "Fanless and silent", "text": "The Intel N97 runs without a fan: 0 dB, no vents to pull in dust, grease or spilt drinks, and nothing to clog in a busy venue."},
+        {"icon": "screen2", "title": "Customer screen on one cable", "text": "Add the 11.6\" or 15.6\" customer screen with a single Type-C cable. It carries touch and NFC on its back, and shows Vesopa Customer Display: the bill as it is rung up, then your adverts."},
+        {"icon": "ports", "title": "All the ports a counter needs", "text": "Two USB 3.0, serial, mini HDMI, Type-C, Gigabit LAN, audio and a cash-drawer port that opens two drawers. Wi-Fi and Bluetooth on request."},
+        {"icon": "card", "title": "Staff and loyalty cards", "text": "Optional magnetic stripe and RFID readers for staff log-in, loyalty members and gift cards in Vesopa EPOS."},
+        {"icon": "tilt", "title": "Tilts to suit your staff", "text": "The screen tilts from 0 to 60 degrees, so it reads clearly from behind the bar without glare."}
+      ],
+      "specs": [
+        ["Screen", "15.6\" TFT 1366x768 (1920x1080 optional), 300 cd/m2, 10-point true-flat projected capacitive touch"],
+        ["Processor", "Intel N97, fanless"],
+        ["Memory", "4GB DDR4 (up to 16GB)"],
+        ["Storage", "128GB M.2 SSD (256GB or 512GB optional)"],
+        ["System", "Windows 10/11 (Linux supported)"],
+        ["Customer display", "Optional 11.6\" 1366x768 or 15.6\" second screen on one Type-C cable"],
+        ["Ports", "USB 3.0 x2, serial (RJ48), mini HDMI, Type-C, cash drawer (RJ11, 12V, two drawers), Gigabit LAN, audio"],
+        ["Network", "Gigabit LAN; Wi-Fi 2.4/5GHz and Bluetooth 4.2 optional"],
+        ["Card reader", "Optional magnetic stripe (tracks 1/2/3) and RFID reader"],
+        ["Body", "Aluminium alloy, 10 mm screen, tilts 0-60 degrees"],
+        ["Speaker", "2 x 2W (optional)"],
+        ["Power", "12V/5A 60W adapter (UK plug)"],
+        ["Operating temperature", "0-40 C"],
+        ["Shipping weight", "6 kg boxed"],
+        ["Certification", "CE, RoHS"],
+        ["Warranty", "12 months, supported by Vesopa"]
+      ]
+    },
+    {
+      "sku": "WING-PLUS", "slug": "vesopa-till-15-wing-plus", "cat": "till", "name": "Vesopa Till 15.6\" Wing Plus", "runs": "Vesopa EPOS", "price": 649, "stock": "in",
+      "hero": "till-wing-plus", "photos": 6, "short": "Celeron J6412, 2 serial ports, VESA mount",
+      "headline": "The Wing's slim 10 mm screen with more ports, two serial ports and a standard VESA mount for any stand or wall.",
+      "highlights": [
+        "Ultra-slim 10 mm aluminium screen with a 300 cd/m2 touch panel",
+        "Four USB ports and two serial ports for printers, scanners and older cash drawers",
+        "Standard VESA 75/100 mount: change the stand or put it on the wall",
+        "Add a customer display with one Type-C cable, plus magnetic card, RFID or fingerprint options"
+      ],
+      "inBox": ["Till with stand", "UK power adapter", "Vesopa EPOS installed and signed in"],
+      "goes": ["CP-80303", "BS-A727", "KDS-2150"],
+      "stats": [["10 mm", "thin screen"], ["VESA", "75 / 100 mount"], ["2 + 4", "serial and USB ports"], ["0-50 °C", "working range"]],
+      "features": [
+        {"icon": "slim", "title": "Ultra-slim 10 mm screen", "text": "The same slim 15.6\" screen as the Wing, 300 cd/m2 bright with 10-point true-flat touch, in a black finish."},
+        {"icon": "mount", "title": "Standard VESA mount", "text": "VESA 75 x 75 and 100 x 100: keep the stand, put it on the wall or on an arm, or swap the stand for another."},
+        {"icon": "ports", "title": "More ports", "text": "Three USB 3.0 and one USB 2.0, two serial ports for printers, scanners and older cash drawers, HDMI, Gigabit LAN and audio."},
+        {"icon": "screen2", "title": "Customer screen on one cable", "text": "A dedicated Type-C port for the 11.6\" or 15.6\" customer screen, with touch and NFC, running Vesopa Customer Display."},
+        {"icon": "card", "title": "Card, RFID or fingerprint", "text": "Optional magnetic stripe, RFID or fingerprint reader for staff log-in, loyalty members and gift cards."},
+        {"icon": "cpu", "title": "Intel Celeron J6412", "text": "A quad-core processor with 4GB memory and a 128GB SSD (256GB or 512GB on request), Windows 10 or 11."}
+      ],
+      "specs": [
+        ["Screen", "15.6\" TFT 1366x768 (1920x1080 optional), 300 cd/m2, 10-point true-flat projected capacitive touch"],
+        ["Processor", "Intel Celeron J6412"],
+        ["Memory", "4GB DDR4 (up to 8GB)"],
+        ["Storage", "128GB M.2 SSD (256GB or 512GB optional)"],
+        ["System", "Windows 10/11 (Linux supported)"],
+        ["Customer display", "Optional 11.6\" or 15.6\" second screen on a dedicated Type-C port"],
+        ["Ports", "USB 3.0 x3, USB 2.0 x1, serial x2 (RJ48), HDMI, Gigabit LAN, audio"],
+        ["Network", "Gigabit LAN; Wi-Fi 2.4/5GHz and Bluetooth 4.2 optional"],
+        ["Card reader", "Optional magnetic stripe, RFID or fingerprint reader"],
+        ["Mounting", "VESA 75 x 75 / 100 x 100 mm; screen tilts 0-60 degrees"],
+        ["Speaker", "2 x 2W (optional)"],
+        ["Power", "12V/5A 60W adapter (UK plug)"],
+        ["Operating temperature", "0-50 C"],
+        ["Shipping weight", "6.4 kg boxed"],
+        ["Certification", "CE, RoHS"],
+        ["Warranty", "12 months, supported by Vesopa"]
+      ]
+    },
+    {
+      "sku": "KDS-2150", "slug": "vesopa-kitchen-screen-21", "cat": "kitchen", "name": "Vesopa Kitchen Screen 21.5\"", "runs": "Vesopa Kitchen", "price": 549, "stock": "in",
+      "hero": "kds-2150", "photos": 5, "short": "21.5\" Full HD, full-metal, Intel N97",
+      "headline": "The pass without the paper: a full-metal 21.5\" Full HD screen built for heat, grease and splashes.",
+      "highlights": [
+        "Tickets arrive the moment the till sends them, with how long each has waited",
+        "Full-metal body made for kitchens: heat, grease, splashes and daily wipe-downs",
+        "Big 21.5\" Full HD screen with 10-point touch, readable from across the pass",
+        "VESA 75/100 mount: on the wall, on the bench or on an arm"
+      ],
+      "inBox": ["Kitchen screen", "UK power adapter", "Vesopa Kitchen installed and paired"],
+      "goes": ["CP-80310", "WING"],
+      "stats": [["21.5\"", "Full HD screen"], ["Full metal", "heat, grease, splash"], ["10-point", "touch"], ["VESA", "wall, bench or arm"]],
+      "features": [
+        {"icon": "metal", "title": "Built for the kitchen", "text": "A full-metal body made for heat, grease, splashes and daily wipe-downs: the usual kitchen killers of cooling failure, clogged vents and corrosion are designed out."},
+        {"icon": "screen", "title": "Readable across the pass", "text": "A big 21.5\" Full HD screen, 1920 x 1080, so chefs read every ticket from across the kitchen."},
+        {"icon": "touch", "title": "Bump with a touch", "text": "10-point true-flat touch that answers at once, even with busy hands. Tickets are bumped, recalled and timed in Vesopa Kitchen."},
+        {"icon": "mount", "title": "Mount it anywhere", "text": "Standard VESA 75 / 100 holes take mainstream brackets: on the wall, on the bench, on an arm or hanging over the pass."},
+        {"icon": "ports", "title": "Ports for the kitchen", "text": "USB 3.0 and 2.0, two serial ports, HDMI, Gigabit LAN and audio, for a kitchen printer, a bump bar or a second screen."},
+        {"icon": "cpu", "title": "Intel N97 inside", "text": "4GB memory and a 128GB SSD, Windows 10: fast enough for the busiest service."}
+      ],
+      "specs": [
+        ["Screen", "21.5\" TFT 1920x1080, 250 cd/m2, 10-point true-flat projected capacitive touch"],
+        ["Processor", "Intel N97"],
+        ["Memory", "4GB DDR4 (up to 16GB)"],
+        ["Storage", "128GB M.2 SSD (256GB or 512GB optional)"],
+        ["System", "Windows 10 (Linux supported)"],
+        ["Ports", "USB 3.0 x2, USB 2.0 x3, serial x2 (DB9), HDMI, Gigabit LAN, audio"],
+        ["Network", "Gigabit LAN; Wi-Fi 2.4/5GHz and Bluetooth 4.2 optional"],
+        ["Body", "Full metal, built against heat, grease and liquid"],
+        ["Mounting", "VESA 75 x 75 / 100 x 100 mm: wall, desk or arm"],
+        ["Speaker", "2 x 2W (optional)"],
+        ["Power", "12V/5A 60W adapter (UK plug)"],
+        ["Operating temperature", "0-50 C"],
+        ["Shipping weight", "4 kg boxed"],
+        ["Certification", "CE, RoHS"],
+        ["Warranty", "12 months, supported by Vesopa"]
+      ]
+    },
+    {
+      "sku": "CP-80303", "slug": "vesopa-receipt-printer-80mm", "cat": "printer", "name": "Vesopa Receipt Printer 80mm", "runs": "Vesopa EPOS", "price": 129, "stock": "in",
+      "hero": "printer-cp-80303", "photos": 11, "short": "300 mm/s, USB + serial + LAN, auto cutter",
+      "headline": "Fast, sharp receipts with your logo, at 300 mm a second, with USB, serial and network in the box.",
+      "highlights": [
+        "300 mm a second with an auto cutter rated for 1.5 million cuts",
+        "Your logo and QR codes on every receipt",
+        "USB, serial and network ports all built in",
+        "Opens the cash drawer (24V), with easy drop-in paper loading"
+      ],
+      "inBox": ["Printer", "Power adapter", "Set up with Vesopa EPOS by us"],
+      "goes": ["WING", "BS-A727"],
+      "stats": [["300 mm/s", "print speed"], ["1.5 million", "cuts, auto cutter"], ["3 ports", "USB, serial, LAN"], ["150 km", "print head life"]],
+      "features": [
+        {"icon": "speed", "title": "Fast receipts", "text": "Prints at 300 mm a second, so the receipt is ready before the card machine is."},
+        {"icon": "cutter", "title": "Automatic cutter", "text": "A partial auto cutter rated for 1.5 million cuts: clean receipts, no tearing."},
+        {"icon": "qr", "title": "Your logo and QR codes", "text": "Print your logo at the top and QR codes for reviews, offers or the menu, set up in the Vesopa Back Office."},
+        {"icon": "ports", "title": "USB, serial and network", "text": "All three built in, so it sits beside the till or anywhere on the network."},
+        {"icon": "drawer", "title": "Opens the cash drawer", "text": "A 24V cash-drawer port: the drawer opens when a cash sale is finished in Vesopa EPOS."},
+        {"icon": "paper", "title": "Drop-in paper loading", "text": "Open the lid, drop in the 80 mm roll and close it. Lights show power, error and paper-out at a glance."}
+      ],
+      "specs": [
+        ["Printing", "Direct thermal"],
+        ["Speed", "300 mm/s"],
+        ["Paper", "80 mm roll (79.5 +/- 0.5 mm), 72 mm print width"],
+        ["Cutter", "Auto (partial) cut, 1.5 million cuts"],
+        ["Print head life", "150 km"],
+        ["Connection", "USB, serial and LAN"],
+        ["Codes", "QR codes and logos"],
+        ["Commands", "ESC/POS; drivers for Windows, Linux, Android and Mac"],
+        ["Cash drawer", "24V/1A kick-out port"],
+        ["Memory", "256KB NV flash"],
+        ["Size", "198 x 140 x 140 mm"],
+        ["Power", "24V/2.5A adapter"],
+        ["Warranty", "12 months, supported by Vesopa"]
+      ]
+    },
+    {
+      "sku": "CP-80310", "slug": "vesopa-kitchen-printer-80mm", "cat": "printer", "name": "Vesopa Kitchen Printer 80mm", "runs": "Vesopa EPOS", "price": 149, "stock": "in",
+      "hero": "printer-cp-80310", "photos": 9, "short": "Wall-mountable, anti-jam cutter, LAN",
+      "headline": "A compact kitchen printer that goes on the wall, with an anti-jam cutter for orders that never stop.",
+      "highlights": [
+        "Wall-mountable, with paper out of the top or the front",
+        "Anti-jam auto cutter rated for 1.5 million cuts",
+        "230 mm a second and quiet, on USB and network",
+        "Takes 58, 80 or 83 mm paper, and opens a cash drawer (24V)"
+      ],
+      "inBox": ["Printer", "Power adapter", "Set up with Vesopa EPOS by us"],
+      "goes": ["KDS-2150", "WING"],
+      "stats": [["230 mm/s", "quiet printing"], ["58 / 80 / 83", "mm paper"], ["Wall", "or desk mounting"], ["Anti-jam", "auto cutter"]],
+      "features": [
+        {"icon": "wall", "title": "On the wall or the desk", "text": "A compact cube that mounts on the kitchen wall, with paper out of the top or the front."},
+        {"icon": "cutter", "title": "Anti-jam cutter", "text": "The auto cutter has anti-jam protection and is rated for 1.5 million cuts, for orders that never stop."},
+        {"icon": "speed", "title": "Fast and quiet", "text": "230 mm a second with low noise, at 203 dpi, so tickets are sharp and quick."},
+        {"icon": "paper", "title": "Any paper width", "text": "Switch between 58, 80 and 83 mm rolls; easy-load design with paper-out, cover-open and black-mark sensors."},
+        {"icon": "ports", "title": "USB and network", "text": "USB and Ethernet in the box; serial, Bluetooth or Wi-Fi on request. Firmware updates in about 5 seconds."},
+        {"icon": "drawer", "title": "Cash drawer too", "text": "A 24V drawer port, so it can also serve as a receipt printer on a second till."}
+      ],
+      "specs": [
+        ["Printing", "Direct thermal line, 203 dpi"],
+        ["Speed", "230 mm/s"],
+        ["Paper", "58, 80 or 83 mm roll (switchable), 72 mm print width, 0.06-0.08 mm thick"],
+        ["Paper exit", "Top or front"],
+        ["Cutter", "Auto cutter with anti-jam protection, 1.5 million cuts"],
+        ["Print head life", "150 km"],
+        ["Connection", "USB + Ethernet (USB + serial, Bluetooth or Wi-Fi options)"],
+        ["Sensors", "Paper out, cover open, black mark"],
+        ["Codes", "1D barcodes, QR codes, PDF417"],
+        ["Commands", "ESC/POS; Windows, Linux, Android and iOS"],
+        ["Cash drawer", "24V/1A kick-out port"],
+        ["Mounting", "Desk or wall"],
+        ["Size", "134 x 130 x 132 mm"],
+        ["Weight", "0.9 kg"],
+        ["Power", "24V/2.5A adapter (100-240V in)"],
+        ["Operating temperature", "0-45 C"],
+        ["Warranty", "12 months, supported by Vesopa"]
+      ]
+    },
+    {
+      "sku": "BS-A727", "slug": "vesopa-barcode-scanner", "cat": "scanner", "name": "Vesopa Barcode Scanner", "runs": "Vesopa EPOS", "price": 69, "stock": "in",
+      "hero": "scanner-bs-a727", "photos": 8, "short": "1D + 2D hands-free, reads phone screens",
+      "headline": "Scan products, gift cards, vouchers and phone screens straight onto the bill, hands free.",
+      "highlights": [
+        "Reads 1D barcodes and 2D codes: QR, Data Matrix, PDF417 and Aztec",
+        "Reads codes from phone screens, such as e-vouchers and loyalty passes",
+        "Hands free on the counter, senses the code automatically",
+        "USB, plug and play"
+      ],
+      "inBox": ["Scanner", "USB cable", "Set up with Vesopa EPOS by us"],
+      "goes": ["WING", "CP-80303"],
+      "stats": [["1D + 2D", "every common code"], ["360°", "any angle"], ["1-32 cm", "phone QR range"], ["USB", "plug and play"]],
+      "features": [
+        {"icon": "scan", "title": "Reads every code", "text": "Barcodes (EAN, UPC, Code 128, Code 39 and more) and 2D codes: QR, Data Matrix, PDF417, Aztec, Han Xin and MaxiCode."},
+        {"icon": "phone", "title": "Reads phone screens", "text": "E-vouchers, loyalty passes and QR tickets scan straight from a customer’s phone."},
+        {"icon": "auto", "title": "Hands free", "text": "Senses the code and scans by itself: no trigger, so staff keep both hands for the customer."},
+        {"icon": "angle", "title": "Any angle", "text": "Roll 360 degrees, pitch and yaw 65 degrees, a 39 x 29 degree view and 640 x 480 sensor for fast reads."},
+        {"icon": "usb", "title": "Plug and play", "text": "One USB cable to the till. Works with Windows, Mac, Linux and Android."},
+        {"icon": "tag", "title": "Straight onto the bill", "text": "Products, gift cards and vouchers go straight onto the bill in Vesopa EPOS."}
+      ],
+      "specs": [
+        ["Sensor", "640 x 480 pixels"],
+        ["Light source", "Red LED"],
+        ["Field of view", "39 degrees (H) x 29 degrees (V)"],
+        ["Resolution", "4 mil or finer"],
+        ["Scan angle", "Roll 360 degrees, pitch and yaw +/-65 degrees"],
+        ["Depth of field", "Code39 13mil 0-17.5 cm; UPC-A 13mil 1-17 cm; phone QR codes 1-32 cm"],
+        ["Reads 1D", "Code 128, GS1-128, EAN-8/13, UPC-A/E, Code 39, Code 93, Code 11, Interleaved 2 of 5, Codabar, MSI, GS1 DataBar and more"],
+        ["Reads 2D", "QR Code, Data Matrix, PDF417, Micro PDF417, MaxiCode, Aztec, Han Xin, GS1 Composite"],
+        ["Interface", "USB"],
+        ["Works with", "Windows, Mac, Linux, Android"],
+        ["Size", "96.7 x 104 x 145 mm"],
+        ["Weight", "297.5 g"],
+        ["Warranty", "12 months, supported by Vesopa"]
+      ]
+    },
+    {
+      "sku": "AIO-1521", "slug": "vesopa-self-service-kiosk", "cat": "kiosk", "name": "Vesopa Self-Service Kiosk", "runs": "Vesopa Express", "price": 1299, "stock": "in",
+      "hero": "kiosk-aio-1521", "photos": 3, "short": "15.6\" countertop, printer + 2D scanner",
+      "headline": "Order here, skip the queue: a countertop kiosk with the menu in pictures, a receipt printer and a scanner for vouchers.",
+      "highlights": [
+        "15.6\" touch screen on the counter, the menu in pictures",
+        "Built-in 80 mm receipt printer and 2D scanner for vouchers and QR codes",
+        "Intel Core i5 for a smooth menu, even with photos and video",
+        "Magnetic card reader option for staff and loyalty cards"
+      ],
+      "inBox": ["Kiosk", "UK power adapter", "Vesopa Express installed and paired"],
+      "goes": ["KDS-2150", "CP-80310"],
+      "stats": [["15.6\"", "touch screen"], ["80 mm", "built-in printer"], ["2D", "built-in scanner"], ["Core i5", "smooth menu"]],
+      "features": [
+        {"icon": "kiosk", "title": "Order here, skip the queue", "text": "Customers browse the menu in pictures, choose extras and pay at the screen with Vesopa Express. Orders go straight to the kitchen."},
+        {"icon": "paper", "title": "Receipt printer built in", "text": "An 80 mm thermal printer in the cabinet prints the order number and receipt."},
+        {"icon": "scan", "title": "2D scanner built in", "text": "Scans vouchers, loyalty passes and QR codes, from paper or a phone."},
+        {"icon": "cpu", "title": "Intel Core i5", "text": "A 6th-generation Core i5 keeps photos and video on the menu smooth, with 4GB memory and a 128GB SSD."},
+        {"icon": "card", "title": "Card reader option", "text": "An optional magnetic stripe reader for staff and loyalty cards."},
+        {"icon": "screen2", "title": "Promotions while idle", "text": "Between orders the screen shows your offers to bring the next customer over."}
+      ],
+      "specs": [
+        ["Screen", "15.6\" TFT 1366x768 (1920x1080 optional), 220-350 cd/m2, 10-point true-flat projected capacitive touch"],
+        ["Processor", "Intel Core i5 (6th generation)"],
+        ["Memory", "4GB DDR4 (up to 16GB)"],
+        ["Storage", "128GB M.2 SSD (256GB or 512GB optional)"],
+        ["System", "Windows 10/11"],
+        ["Printer", "Built-in 80 mm thermal receipt printer"],
+        ["Scanner", "Built-in 1D/2D scanner for vouchers and QR codes"],
+        ["Ports", "USB 3.0 x2, USB 2.0 x4, HDMI, VGA, LAN, audio"],
+        ["Network", "LAN; Wi-Fi 2.4/5GHz and Bluetooth 4.2 optional"],
+        ["Card reader", "Optional magnetic stripe reader (tracks 1/2/3)"],
+        ["Speaker", "2 x 2W (optional)"],
+        ["Power", "12V/5A 60W adapter (UK plug)"],
+        ["Size", "440 x 275 x 600 mm"],
+        ["Weight", "8.8 kg"],
+        ["Operating temperature", "0-40 C"],
+        ["Certification", "CE, RoHS"],
+        ["Warranty", "12 months, supported by Vesopa"]
+      ]
+    }
+  ],
+  "retired": {
+    "POS-1566": "vesopa-till-15-wing", "vesopa-till-15-pro": "vesopa-till-15-wing",
+    "POS-1562": "vesopa-till-15-wing-plus", "vesopa-till-15-super-slim": "vesopa-till-15-wing-plus",
+    "KDS-181": "vesopa-kitchen-screen-21", "vesopa-kitchen-screen-18": "vesopa-kitchen-screen-21",
+    "KDS-151": "vesopa-kitchen-screen-21", "vesopa-kitchen-screen-15": "vesopa-kitchen-screen-21",
+    "OCPP-80A": "vesopa-receipt-printer-80mm", "OCPP-80D": "vesopa-kitchen-printer-80mm",
+    "OCBS-T2182D": "vesopa-barcode-scanner", "POS-K01": "vesopa-self-service-kiosk"
+  }
+}

@@ -16,6 +16,8 @@ import '../data/customer_display_control.dart';
 import '../data/fonts.dart';
 import '../data/gym.dart';
 import '../data/terminal_identity.dart';
+import '../data/terminal_number.dart';
+import 'terminal_picker.dart';
 import '../payments/go_terminal_provider.dart';
 import '../main.dart';
 import '../payments/teya_provider.dart';
@@ -193,6 +195,7 @@ class SettingsPage extends ConsumerWidget {
               // clocked in at. Defaults to the computer's own host name,
               // because that is already different on the two machines.
               const _TerminalNameRow(),
+              const _TerminalNumberRow(),
               const Divider(height: 1),
               // Names the environment as well as the URL: on a live till this
               // is the fastest way to confirm the sale you just took went to
@@ -951,6 +954,7 @@ class _LocalNetworkCardState extends State<_LocalNetworkCard> {
       switch (mode) {
         'master' => 'This till is the master. The others follow it within a few seconds.',
         'slave' => 'This till is a slave. It follows the master, and stands in if the master is off.',
+        'independent' => 'This till now works on its own: its tables are not shared and it shows only its own.',
         _ => 'Automatic: the till running longest leads.',
       },
     );
@@ -1040,6 +1044,38 @@ class _LocalNetworkCardState extends State<_LocalNetworkCard> {
   Widget build(BuildContext context) {
     final lan = LanService.instance;
     final node = lan.node;
+    if (lan.independent) {
+      // No link to show: the choice itself, so it can be changed back.
+      return Padding(
+        padding: const EdgeInsets.fromLTRB(16, 14, 16, 14),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            const ListTile(
+              contentPadding: EdgeInsets.zero,
+              leading: Icon(Icons.link_off_rounded, color: Pos.graphite),
+              title: Text('This till works on its own', style: TextStyle(fontWeight: FontWeight.w700)),
+              subtitle: Text(
+                'Independent: nothing is shared with the other tills. Its tables stay here and the others\' are '
+                'not shown. Sales still go to the back office.',
+              ),
+            ),
+            const SizedBox(height: 8),
+            SegmentedButton<String>(
+              showSelectedIcon: false,
+              segments: const [
+                ButtonSegment(value: 'master', icon: Icon(Icons.star_rounded), label: Text('Master')),
+                ButtonSegment(value: 'slave', icon: Icon(Icons.link_rounded), label: Text('Slave')),
+                ButtonSegment(value: 'auto', icon: Icon(Icons.auto_mode_rounded), label: Text('Auto')),
+                ButtonSegment(value: 'independent', icon: Icon(Icons.link_off_rounded), label: Text('Independent')),
+              ],
+              selected: const {'independent'},
+              onSelectionChanged: _busy ? null : (v) => _setMode(v.first),
+            ),
+          ],
+        ),
+      );
+    }
     if (node == null) {
       return const ListTile(
         leading: Icon(Icons.lan_outlined, color: Pos.graphite),
@@ -1101,7 +1137,12 @@ class _LocalNetworkCardState extends State<_LocalNetworkCard> {
                   ),
                 ),
                 _Badge(
-                  label: switch (lan.mode) { 'master' => 'MASTER', 'slave' => 'SLAVE', _ => 'AUTO' },
+                  label: switch (lan.mode) {
+                    'master' => 'MASTER',
+                    'slave' => 'SLAVE',
+                    'independent' => 'INDEPENDENT',
+                    _ => 'AUTO',
+                  },
                   color: switch (lan.mode) { 'master' => Pos.amber, 'slave' => Pos.blue, _ => Pos.graphite },
                 ),
               ],
@@ -1116,6 +1157,8 @@ class _LocalNetworkCardState extends State<_LocalNetworkCard> {
               ButtonSegment(value: 'master', icon: Icon(Icons.star_rounded), label: Text('Master')),
               ButtonSegment(value: 'slave', icon: Icon(Icons.link_rounded), label: Text('Slave')),
               ButtonSegment(value: 'auto', icon: Icon(Icons.auto_mode_rounded), label: Text('Auto')),
+              // Owner, 2026-11-25: for venues that share nothing between tills.
+              ButtonSegment(value: 'independent', icon: Icon(Icons.link_off_rounded), label: Text('Independent')),
             ],
             selected: {lan.mode},
             onSelectionChanged: _busy ? null : (v) => _setMode(v.first),
@@ -1129,6 +1172,10 @@ class _LocalNetworkCardState extends State<_LocalNetworkCard> {
               'slave' =>
                 'Follows the master. If the master is switched off, this till stands in within a few seconds '
                     'and hands the lead back when the master returns.',
+              'independent' =>
+                'Works on its own: no master or slave, and nothing shared with the other tills. Its tables stay on '
+                    'this till and the others\' are not shown here. Sales still go to the back office, and kitchen '
+                    'screens still get orders through the internet.',
               _ => 'The till that has been running longest leads, unless the back office has pinned one.',
             },
             style: TextStyle(fontSize: 13, color: theme.hintColor),
@@ -3003,6 +3050,25 @@ class _FontsCardState extends ConsumerState<_FontsCard> {
             ),
           ),
         ],
+      ),
+    );
+  }
+}
+
+/// Which of the venue's terminals this is: what the X and Z are headed with.
+class _TerminalNumberRow extends ConsumerWidget {
+  const _TerminalNumberRow();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final number = ref.watch(terminalNumberProvider).value;
+    return _Row(
+      icon: Icons.tag,
+      label: 'Terminal number',
+      value: number == null ? 'Not chosen yet' : ref.watch(terminalTitleProvider),
+      trailing: TextButton(
+        onPressed: () => showTerminalPicker(context, ref),
+        child: Text(number == null ? 'Choose' : 'Change'),
       ),
     );
   }

@@ -1,0 +1,79 @@
+# Vesopa Go compiles, on both phones, before anything goes to testers:
+# flutter analyze, an Android debug app and an unsigned iOS debug app.
+# Runs on every pull request that changes vesopa_go/, and from the Actions tab.
+# Nothing is signed or uploaded, and no secret is used.
+
+name: Go - build check
+
+on:
+  pull_request:
+    paths:
+      - 'vesopa_go/**'
+      - '.github/workflows/go-build-check.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: go-build-check-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  android:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      # Gradle's downloads and build output, kept between runs (owner,
+      # 2026-11-19: "github workflows are taking too much time"). Written on
+      # main, read everywhere.
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          cache-read-only: ${{ github.ref != 'refs/heads/main' }}
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          flutter-version: 3.47.8
+          cache: true
+      - name: Analyze
+        working-directory: vesopa_go
+        run: |
+          flutter pub get
+          flutter analyze --no-fatal-infos --no-fatal-warnings
+      - name: Android debug app
+        working-directory: vesopa_go
+        run: |
+          grep -q '^org.gradle.caching=' android/gradle.properties || echo 'org.gradle.caching=true' >> android/gradle.properties
+          flutter build apk --debug --target-platform android-arm64
+
+  ios:
+    runs-on: macos-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          flutter-version: 3.47.8
+          cache: true
+      # The Swift packages (Stripe and the rest) kept between runs, so they
+      # are not fetched afresh on every build.
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/Library/Caches/org.swift.swiftpm
+            ~/Library/org.swift.swiftpm
+          key: spm-${{ runner.os }}-${{ hashFiles('**/Package.resolved', '**/pubspec.lock') }}
+          restore-keys: spm-${{ runner.os }}-
+
+      - name: iOS debug app, unsigned
+        working-directory: vesopa_go
+        run: |
+          flutter pub get
+          flutter build ios --debug --no-codesign

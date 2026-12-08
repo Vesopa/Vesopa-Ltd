@@ -14,6 +14,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../data/models.dart';
 import '../../data/session.dart';
+import '../../reader/staff_tap.dart';
 import '../product_photo.dart';
 import '../sounds.dart';
 import '../theme.dart';
@@ -76,7 +77,11 @@ class _OrderPageState extends ConsumerState<OrderPage> {
                 obscureText: true,
                 keyboardType: TextInputType.number,
                 maxLength: 6,
-                decoration: const InputDecoration(labelText: 'Manager\'s PIN', counterText: ''),
+                decoration: InputDecoration(
+                  labelText: 'Manager\'s PIN',
+                  helperText: canTapStaff(ref) ? 'Or leave it empty and tap a manager card on the reader' : null,
+                  counterText: '',
+                ),
               ),
             ],
             const SizedBox(height: 12),
@@ -87,7 +92,16 @@ class _OrderPageState extends ConsumerState<OrderPage> {
     );
     if (ok != true || !mounted) return;
     final notifier = ref.read(tapProvider.notifier);
-    final approver = isManager ? s.clerk! : notifier.managerByPin(pin.text.trim(), TillPermission.voidLine);
+    // No PIN typed and a Vesopa Reader here: "Manager approval: tap card" (the server checks and logs it).
+    final byCard = !isManager && pin.text.trim().isEmpty && canTapStaff(ref);
+    final approver = isManager
+        ? s.clerk!
+        : byCard
+            ? await approveByTap(context, ref, TillPermission.voidLine, detail: 'Void ${line.product.name} x$qty')
+            : notifier.managerByPin(pin.text.trim(), TillPermission.voidLine);
+    if (!mounted) return;
+    if (approver != null && !isManager && !byCard) logPinApproval(ref, TillPermission.voidLine, approver, detail: 'Void ${line.product.name} x$qty');
+    if (byCard && approver == null) return;
     if (approver == null) {
       ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('That is not a manager\'s PIN. Nothing was voided.')));
       return;
@@ -124,7 +138,7 @@ class _OrderPageState extends ConsumerState<OrderPage> {
           backgroundColor: Tp.amber,
           duration: const Duration(seconds: 3),
           content: Text('${p.name} contains ${p.allergens.join(', ')}. Check with the customer.',
-              style: const TextStyle(color: Tp.onLime, fontWeight: FontWeight.w700)),
+              style: TextStyle(color: Tp.onLime, fontWeight: FontWeight.w700)),
         ));
     }
   }

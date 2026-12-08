@@ -25,6 +25,7 @@
         <h1><%= p.name %></h1>
         <div class="pp-sku"><%= p.sku %> · runs <%= p.runs %></div>
         <p class="pp-lede"><%= p.headline %></p>
+        <% if (p.photoNote) { %><p class="v2-note" style="margin:-4px 0 12px"><%= p.photoNote %></p><% } %>
         <div class="pp-price"><b><%= gbp(p.price) %></b><span>ex VAT · £<%= (p.price * 1.2).toLocaleString('en-GB', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) %> inc VAT</span></div>
         <div class="pp-buy">
           <span class="pp-qty"><button type="button" data-pp-q="-1" aria-label="One fewer">−</button><output data-pp-n aria-live="polite">1</output><button type="button" data-pp-q="1" aria-label="One more">+</button></span>
@@ -37,10 +38,88 @@
         </ul>
         <div class="pp-note">
           <% if (p.stock === 'in') { %><strong>Free UK delivery.</strong> Already in the UK, delivered and set up by Vesopa.<% } else { %><strong>Delivery from our supplier:</strong> choose DHL Express (about 3 working days, <%= gbp(hardware.DELIVERY.express.minor / 100) %>) or standard (about 15 working days, <%= gbp(hardware.DELIVERY.standard.minor / 100) %>) at checkout, once per order.<% } %>
-          Pay securely by card, Apple Pay or Google Pay with Dojo. 12-month warranty, supported by Vesopa.
+          Pay securely by card, Google Pay, Apple Pay, PayPal or Link with Stripe. 12-month warranty, supported by Vesopa.
         </div>
       </div>
     </div>
+
+    <nav class="pp-jump" aria-label="On this page">
+      <% if (p.features && p.features.length) { %><a href="#features-h">Features</a><% } %>
+      <a href="#spec-h">Specification</a>
+      <% if (apps && apps.length) { %><a href="#apps-h">Vesopa apps</a><% } %>
+      <a href="/assets/v2/spec/<%= p.slug %>.pdf" download>Spec sheet (PDF)</a>
+    </nav>
+
+    <% if (p.features && p.features.length) { %>
+    <section class="pp-sec" aria-labelledby="features-h">
+      <h2 id="features-h">Features</h2>
+      <% if (p.stats && p.stats.length) { %>
+      <div class="pp-stats">
+        <% p.stats.forEach(function (s) { %><div class="pp-stat"><b><%= s[0] %></b><span><%= s[1] %></span></div><% }); %>
+      </div>
+      <% } %>
+      <div class="pp-feats">
+        <% p.features.forEach(function (f) { %>
+        <article class="pp-feat">
+          <span class="pp-feat-ic" aria-hidden="true"><svg viewBox="0 0 24 24" width="28" height="28" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><%- icons[f.icon] || '' %></svg></span>
+          <h3><%= f.title %></h3>
+          <p><%= f.text %></p>
+        </article>
+        <% }); %>
+      </div>
+    </section>
+    <% } %>
+
+    <section class="pp-sec pp-spec-wrap" aria-labelledby="spec-h">
+      <div>
+        <h2 id="spec-h">Specification</h2>
+        <table class="pp-specs"><tbody>
+          <% p.specs.forEach(function (row) { %><tr><th scope="row"><%= row[0] %></th><td><%= row[1] %></td></tr><% }); %>
+        </tbody></table>
+      </div>
+      <% if (p.inBox && p.inBox.length) { %>
+      <aside class="pp-box">
+        <h3 id="box-h">What you get</h3>
+        <ul class="pp-list"><% p.inBox.forEach(function (b) { %><li><%= b %></li><% }); %></ul>
+        <h3>Delivery and warranty</h3>
+        <p>Free UK delivery in 1 to 3 working days, set up with you by Vesopa. 12-month warranty, supported by Vesopa. Unused hardware can be returned within 14 days.</p>
+        <a class="vc-btn ghost sm" href="/assets/v2/spec/<%= p.slug %>.pdf" download>Download the spec sheet (PDF)</a>
+      </aside>
+      <% } %>
+    </section>
+
+    <% if (apps && apps.length) { %>
+    <section class="pp-sec" aria-labelledby="apps-h">
+      <h2 id="apps-h">Runs Vesopa</h2>
+      <p class="pp-apps-lede">The <%= p.name %> comes set up with these Vesopa apps, signed in to your venue.</p>
+      <div class="pp-apps">
+        <% apps.forEach(function (a) { %>
+        <article class="pp-app">
+          <% if (a.shot) { %><img class="pp-app-shot" src="<%= a.shot %>" loading="lazy" decoding="async" alt="<%= a.name %> running"><% } %>
+          <div class="pp-app-tx">
+            <h3><%= a.name %></h3>
+            <p class="pp-app-use"><%= a.use %></p>
+            <p class="pp-app-what"><%= a.what %></p>
+            <% if (a.store === 'microsoft') { %>
+            <a class="pp-app-store" href="<%= a.link %>" target="_blank" rel="noopener"><img src="/assets/icons/microsoft_store.png" alt="Get <%= a.name %> from the Microsoft Store" height="40"></a>
+            <% } else { %>
+            <a class="vc-btn sm ghost" href="<%= a.link %>" target="_blank" rel="noopener">Open <%= a.name.replace('Vesopa ', '') %></a>
+            <% } %>
+          </div>
+        </article>
+        <% }); %>
+      </div>
+      <h3 class="pp-apps-all-h">Every Vesopa app</h3>
+      <div class="pp-apps-all">
+        <% allApps.forEach(function (a) { var on = apps.some(function (x) { return x.key === a.key; }); %>
+        <a class="pp-app-chip<%= on ? ' on' : '' %>" href="<%= a.link %>" target="_blank" rel="noopener">
+          <b><%= a.name %></b><span><%= a.platform %><%= on ? ' · on this product' : '' %></span><small><%= a.what %></small>
+        </a>
+        <% }); %>
+      </div>
+      <p class="v2-note" style="margin-top:12px">All the apps share one sign-in and one Back Office. <a href="/download">See them all on the download page</a>.</p>
+    </section>
+    <% } %>
 
     <% if (goes.length) { %>
     <section class="pp-sec" aria-labelledby="fbt-h">
@@ -61,31 +140,14 @@
     </section>
     <% } %>
 
-    <section class="pp-sec" aria-labelledby="spec-h">
-      <h2 id="spec-h">Specification</h2>
-      <table class="pp-specs"><tbody>
-        <% p.specs.forEach(function (row) { %><tr><th scope="row"><%= row[0] %></th><td><%= row[1] %></td></tr><% }); %>
-      </tbody></table>
-    </section>
-
-    <% if (p.inBox && p.inBox.length) { %>
-    <section class="pp-sec" aria-labelledby="box-h">
-      <h2 id="box-h">What you get</h2>
-      <ul class="pp-list"><% p.inBox.forEach(function (b) { %><li><%= b %></li><% }); %></ul>
-    </section>
-    <% } %>
-
     <div class="pp-sec" style="display:flex;flex-wrap:wrap;gap:12px">
       <a class="vc-btn ghost" href="/hardware">All hardware</a>
+      <a class="vc-btn ghost" href="/assets/v2/spec/<%= p.slug %>.pdf" download>Spec sheet (PDF)</a>
       <a class="vc-btn ghost" href="/assets/v2/Vesopa-EPOS-Hardware-Brochure.pdf" download>Brochure (PDF)</a>
     </div>
   </div>
 </section>
-<script type="application/ld+json"><%- JSON.stringify({
-  '@context': 'https://schema.org', '@type': 'Product', name: p.name, sku: p.sku, image: photos.map(function (s) { return SITE_URL + s; }),
-  description: p.headline, brand: { '@type': 'Brand', name: 'Vesopa' },
-  offers: { '@type': 'Offer', priceCurrency: 'GBP', price: (p.price * 1.2).toFixed(2), availability: 'https://schema.org/' + (p.stock === 'in' ? 'InStock' : 'PreOrder'), url: SITE_URL + '/hardware/' + p.slug },
-}).replace(/</g, '\\u003c') %></script>
+<script type="application/ld+json"><%- JSON.stringify(hardware.productLd(p, SITE_URL)).replace(/</g, '\\u003c') %></script>
 <script>
 (function () {
   var gal = document.querySelector('[data-pp-gal]');
@@ -111,4 +173,5 @@
   });
 })();
 </script>
+<%- include('partials/gcr-badge') %>
 <%- include('partials/footer') %>

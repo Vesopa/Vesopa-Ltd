@@ -4,7 +4,7 @@ publish_to: 'none'
 
 # The store version and build. The workflows give each upload the next build
 # number the store has not seen; this is the floor.
-version: 1.2.62+1
+version: 1.2.84+1
 
 environment:
   sdk: ^3.13.4
@@ -22,9 +22,15 @@ dependencies:
   shared_preferences: ^2.5.6
   url_launcher: ^6.3.3
   crypto: ^3.0.7
+  # AES-256-GCM for Go <-> Vesopa Reader on the Wi-Fi (lib/reader/reader_lan_crypto.dart),
+  # pure Dart (DartAesGcm), Apache-2.0.
+  cryptography: ^2.7.0
   uuid: ^4.6.0
   local_auth: ^3.0.2
   nfc_manager: ^4.2.1
+  # Vesopa Reader set-up over Bluetooth (lib/reader/reader_ble.dart). BSD-3,
+  # Swift Package Manager on iOS.
+  universal_ble: ^3.4.2
   flutter_secure_storage: ^11.2.0
   mobile_scanner: ^7.4.2
   # Product photos and the idle wallpaper, kept on the device for a fast start.
@@ -45,8 +51,14 @@ dependencies:
   # Adverts kept on the device (lib/display/data/local_adverts.dart).
   path_provider: ^2.1.5
   mek_stripe_terminal: ^5.7.3
+  # Stripe's native sign-up screens: Identity, Connect onboarding, the card
+  # sheet (packages/stripe_onboarding; owner 2026-11-17).
+  stripe_onboarding:
+    path: packages/stripe_onboarding
   permission_handler: ^13.0.2
   pay: ^3.3.0
+  app_links: ^7.2.2
+  speech_to_text: ^7.5.0
 
 dev_dependencies:
   flutter_test:

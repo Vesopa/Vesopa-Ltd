@@ -28,8 +28,36 @@ function backTo(pi) {
 
 router.get('/pay/:id', async (req, res, next) => {
   const id = String(req.params.id || '');
-  if (!/^pi_[A-Za-z0-9]{10,}$/.test(id) || !stripe.signatureOk(id, req.query.k)) return next();
+  if (!/^(pi|seti)_[A-Za-z0-9]{10,}$/.test(id) || !stripe.signatureOk(id, req.query.k)) return next();
   if (!stripe.configured()) return next();
+  // Saving a card for a free trial (2026-12-01): the same page, nothing taken.
+  if (stripe.isSetupId(id)) {
+    try {
+      const seti = await stripe.getSetupIntent(id);
+      const back = backTo(seti);
+      if (seti.status === 'succeeded' || seti.status === 'processing') return res.redirect(303, back);
+      res.set('Cache-Control', 'no-store');
+      return res.render('pay', {
+        title: 'Save your card | Vesopa EPOS',
+        extraFiles: [], bytes,
+        setup: true,
+        pi: {
+          id: seti.id, amount: 0,
+          description: seti.description || 'Vesopa EPOS free trial',
+          clientSecret: seti.status === 'canceled' ? null : seti.client_secret,
+          email: (seti.metadata && seti.metadata.email) || '',
+          kind: 'trial',
+        },
+        back,
+        publishableKey: stripe.publishableKey(),
+        live: stripe.mode() === 'live',
+        gbp: (m) => '£' + (Number(m || 0) / 100).toFixed(2),
+      });
+    } catch (e) {
+      console.error('[pay] setup page:', e.message);
+      return next(e);
+    }
+  }
   try {
     const pi = await stripe.getForPage(id);
     const back = backTo(pi);
@@ -62,6 +90,10 @@ router.post('/webhooks/stripe', async (req, res) => {
   if (!ok) return res.status(400).json({ error: 'bad signature' });
   res.json({ received: true });
   const obj = (req.body && req.body.data && req.body.data.object) || {};
+  if (obj.object === 'setup_intent' && /^seti_[A-Za-z0-9]+$/.test(String(obj.id))) {
+    subs.refreshPayment(obj.id).catch((e) => console.error('[subs stripe webhook seti]', e.message));
+    return;
+  }
   const id = obj.object === 'payment_intent' ? obj.id : obj.payment_intent;
   if (typeof id === 'string' && /^pi_[A-Za-z0-9]+$/.test(id)) {
     subs.refreshPayment(id).catch((e) => console.error('[subs stripe webhook]', e.message));

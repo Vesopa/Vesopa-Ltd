@@ -27,9 +27,28 @@ router.get('/hardware', (_req, res) => res.render('hardware', {
   hardware,
 }));
 
+/** Card-machine compatibility pages (2026-12-01): /card-machines and /dojo-compatible-epos etc. */
+const cardMachines = require('../card-machines');
+router.get('/card-machines', (_req, res) => res.render('card-machines', {
+  title: 'EPOS compatible card machines: Dojo, Teya and Barclaycard | Vesopa EPOS',
+  description: 'Vesopa EPOS works with Dojo, Teya and Barclaycard card machines: the till sends the amount to the machine, with tips, split bills and refunds, on your own merchant account.',
+  ogUrl: '/card-machines',
+  extraFiles: [], bytes, p: null, providers: cardMachines.LIST, common: cardMachines.COMMON,
+}));
+for (const cm of cardMachines.LIST) {
+  router.get(`/${cm.slug}`, (_req, res) => res.render('card-machines', {
+    title: cm.title, description: cm.description, ogUrl: `/${cm.slug}`,
+    extraFiles: [], bytes, p: cm, providers: cardMachines.LIST, common: cardMachines.COMMON, faqLd: cardMachines.faqLd(cm),
+  }));
+}
+// The searches people type, sent to the page that answers them.
+for (const [from, to] of [['/dojo-compatible-pos', '/dojo-compatible-epos'], ['/teya-compatible-pos', '/teya-compatible-epos'], ['/barclaycard-compatible-pos', '/barclaycard-compatible-epos']]) {
+  router.get(from, (_req, res) => res.redirect(301, to));
+}
+
 /** Simple content pages: one route, one template, one <title>. */
 const STATIC_PAGES = [
-  ['/pricing', 'pricing', 'Vesopa EPOS Pricing: Purchase with Paypal, Card, or Bitcoin'],
+  ['/pricing', 'pricing', 'Vesopa EPOS Pricing: plans from £60 a month, 14 days free'],
   ['/about', 'about', 'Vesopa EPOS | About Us'],
   ['/help', 'help', 'Vesopa EPOS | Need Support? Contact Us'],
   ['/training', 'training', 'Vesopa EPOS | Book Training'],
@@ -117,12 +136,21 @@ router.get('/download', async (_req, res) => {
   });
 });
 
-/**
- * Checkout for one of the three subscription periods.
- * An unrecognised ?period falls back to the popular 12-month plan rather than
- * erroring, which is what the PHP did.
+/*
+ * The old subscription checkout (PayPal sandbox, crypto, UnionPay and a
+ * redirect to Stripe's own page) is retired (owner, 2026-12-01: "why the
+ * checkout old page is there ... Direct everything with stripe custom
+ * checkout"). Every plan now starts on /trial: a card, Google Pay, Apple Pay,
+ * PayPal or Link saved on our own page with Stripe, nothing taken until the
+ * trial ends. Old links and bookmarks land on the same plan there.
  */
 router.get('/checkout', (req, res) => {
+  res.redirect(301, `/trial?period=${encodeURIComponent(resolvePeriod(req.query.period))}`);
+});
+
+/** The retired checkout page, kept for reference only (not routed). */
+// eslint-disable-next-line no-unused-vars
+function oldCheckout(req, res) {
   const period = resolvePeriod(req.query.period);
   const all = pricingPlans();
 
@@ -160,7 +188,7 @@ router.get('/checkout', (req, res) => {
      */
     paypalSandbox: Boolean(paypalClientId()) && !paypalIsLive,
   });
-});
+}
 
 /** Receipt page a customer lands on after PayPal approves. */
 router.get('/payment-status', async (req, res, next) => {
@@ -191,11 +219,125 @@ router.get('/payment-status', async (req, res, next) => {
 // res.locals.SITE_URL rather than the imported config value: server.js falls
 // back to the request's own origin when SITE_URL is unset or points at
 // localhost, and a sitemap full of localhost URLs is worse than no sitemap.
+// AI crawlers are welcome (owner, 2026-11-30: "allow all AI bots"): they are
+// named so nobody reads the file as an oversight, and each is pointed at
+// /llms.txt. Admin, account and order pages stay out for everyone.
+const AI_BOTS = [
+  'GPTBot', 'OAI-SearchBot', 'ChatGPT-User', 'ClaudeBot', 'Claude-SearchBot', 'Claude-User', 'anthropic-ai',
+  'PerplexityBot', 'Perplexity-User', 'Google-Extended', 'Applebot-Extended', 'CCBot', 'Bytespider',
+  'Amazonbot', 'meta-externalagent', 'DuckAssistBot', 'MistralAI-User', 'cohere-ai',
+];
+const PRIVATE_PATHS = ['/admin', '/hardware/order/', '/hardware/checkout'];
+
 router.get('/robots.txt', (_req, res) => {
-  res.type('text/plain').send(
-    ['User-agent: *', 'Disallow: /admin', '', `Sitemap: ${res.locals.SITE_URL}/sitemap.xml`, ''].join('\n')
-  );
+  const SITE = res.locals.SITE_URL;
+  const block = (agents) => [...agents.map((a) => `User-agent: ${a}`), ...PRIVATE_PATHS.map((p) => `Disallow: ${p}`), 'Allow: /', ''];
+  res.type('text/plain').send([
+    '# Vesopa EPOS. A summary for AI assistants: ' + SITE + '/llms.txt (full detail: ' + SITE + '/llms-full.txt)',
+    '',
+    ...block(['*']),
+    ...block(AI_BOTS),
+    `Sitemap: ${SITE}/sitemap.xml`,
+    '',
+  ].join('\n'));
 });
+
+// ---- Google Merchant Center feed and the AI text files ----------------------
+//
+// /merchant-feed.xml: every product as Merchant Center reads it (added there
+// once as a scheduled fetch). /llms.txt and /llms-full.txt (llmstxt.org): what
+// Vesopa is, what it sells and for how much, in plain Markdown, built from the
+// same catalogue and live plans as the pages, so they can never disagree.
+
+router.get('/merchant-feed.xml', (_req, res) => {
+  res.set('Cache-Control', 'public, max-age=3600');
+  res.type('application/xml').send(hardware.merchantFeed(res.locals.SITE_URL));
+});
+
+const { CONTACT, PLAN_INCLUDES, ADD_ONS } = require('../config');
+
+function llmsText(SITE, full) {
+  const money = (n) => '£' + Number(n).toLocaleString('en-GB', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  const inc = (n) => money(n * (1 + hardware.VAT_RATE));
+  const out = [];
+  out.push('# Vesopa EPOS', '');
+  out.push('> Vesopa EPOS is a till system (EPOS) for UK pubs, bars, rugby and sports clubs, cafés, restaurants and takeaways, made by Vesopa Software Ltd in Wales. It includes the till software, a back office, a kitchen screen app, a customer display, a self-service kiosk app, loyalty with Apple and Google Wallet cards, and the hardware to run it. Card payments go through Dojo, Teya or Barclaycard on the venue\'s own merchant account.', '');
+  out.push('Key facts:', '');
+  out.push(`- Company: ${CONTACT.company}, company number ${CONTACT.company_number}, ${CONTACT.address_line1}, ${CONTACT.address_line2}, United Kingdom.`);
+  out.push(`- Contact: ${CONTACT.email}, support ${CONTACT.support_email}, phone ${CONTACT.phone}.`);
+  out.push('- Free trial: 14 days on every plan, at ' + SITE + '/trial. Nothing is charged to start: a card, Google Pay, Apple Pay, PayPal or Link is saved with Stripe and the first payment is taken when the trial ends. 30-day money-back guarantee.');
+  out.push('- Online payments for plans and hardware are taken by Stripe on vesopaepos.com: card, Google Pay, Apple Pay, PayPal and Link.');
+  out.push('- Works with Dojo, Teya and Barclaycard card machines (see the compatibility pages below).');
+  out.push('- The till keeps trading when the internet drops and syncs when it is back.');
+  out.push('- Hardware: all in stock in the UK, free UK delivery (usually 1 to 3 working days), 12-month warranty, set up by Vesopa. Unused hardware can be returned within 14 days of delivery.');
+  out.push('- Prices below are in pounds sterling; hardware prices are shown ex VAT and inc VAT (20%).', '');
+
+  out.push('## Software plans', '');
+  for (const p of planList()) {
+    const term = p.period === '1' || p.period_months === 1 ? 'monthly, rolling' : `${p.period} months`;
+    out.push(`- ${p.name}: ${money(p.price_per_month)} a month ex VAT (${term}). Start a free trial: ${SITE}/trial?period=${p.period}`);
+  }
+  out.push(`- Every plan includes: ${PLAN_INCLUDES.join('; ')}.`);
+  for (const a of ADD_ONS) out.push(`- Add-on, ${a.name}: ${money(a.price_per_month)} a month (${a.note.toLowerCase()}). ${a.blurb}`);
+  out.push(`- Plans and prices: ${SITE}/pricing`, '');
+
+  out.push('## Hardware', '');
+  for (const p of hardware.PRODUCTS) {
+    out.push(`- [${p.name}](${SITE}/hardware/${p.slug}) (model ${p.sku}): ${money(p.price)} ex VAT, ${inc(p.price)} inc VAT, ${p.stock === 'in' ? 'in stock in the UK, free delivery' : 'ships from the supplier'}. ${p.headline} Runs ${p.runs}.`);
+  }
+  out.push(`- All hardware: ${SITE}/hardware`, '');
+
+  if (full) {
+    for (const p of hardware.PRODUCTS) {
+      out.push(`### ${p.name}`, '');
+      out.push(`Model ${p.sku}. ${money(p.price)} ex VAT (${inc(p.price)} inc VAT). ${p.stock === 'in' ? 'In stock in the UK, free UK delivery.' : 'Ships from the supplier.'} Runs ${p.runs}. ${SITE}/hardware/${p.slug}`, '');
+      out.push(p.headline, '');
+      for (const h of p.highlights || []) out.push(`- ${h}`);
+      if (p.photoNote) out.push(`- ${p.photoNote}`);
+      if (p.features && p.features.length) {
+        out.push('', 'Features:', '');
+        for (const f of p.features) out.push(`- ${f.title}: ${f.text}`);
+      }
+      out.push('', `Spec sheet (PDF): ${SITE}/assets/v2/spec/${p.slug}.pdf`);
+      out.push('', 'Specification:', '');
+      for (const [k, v] of p.specs || []) out.push(`- ${k}: ${v}`);
+      if (p.inBox && p.inBox.length) out.push('', `What you get: ${p.inBox.join('; ')}.`);
+      out.push('');
+    }
+  }
+
+  out.push('## Pages', '');
+  out.push(`- [Home](${SITE}/): what Vesopa EPOS does`);
+  out.push(`- [Pricing](${SITE}/pricing): software plans and add-ons`);
+  out.push(`- [Hardware](${SITE}/hardware): tills, kitchen screens, printers, scanners and kiosks, with checkout`);
+  out.push(`- [Free trial](${SITE}/trial)`);
+  out.push(`- [Download](${SITE}/download): the Vesopa apps`);
+  out.push(`- [Help and support](${SITE}/help)`);
+  out.push(`- [Blog and release notes](${SITE}/blog)`);
+  out.push(`- [About](${SITE}/about)`, '');
+  out.push('## Card machines (compatibility)', '');
+  out.push(`- [Card machines](${SITE}/card-machines): Vesopa EPOS works with Dojo, Teya and Barclaycard; the till sends the amount to the machine, on the venue's own merchant account`);
+  for (const cm of cardMachines.LIST) out.push(`- [${cm.h1}](${SITE}/${cm.slug}): ${cm.description}`);
+  out.push('');
+  out.push('## Policies', '');
+  out.push(`- [Refunds and returns](${SITE}/refund)`);
+  out.push(`- [Terms](${SITE}/terms)`);
+  out.push(`- [Privacy](${SITE}/privacy)`);
+  out.push(`- [Payments and card security](${SITE}/payments-security)`);
+  out.push(`- [Company information](${SITE}/company)`, '');
+  out.push('## Optional', '');
+  if (!full) out.push(`- [Full detail](${SITE}/llms-full.txt): every product's full specification`);
+  out.push(`- [Product feed](${SITE}/merchant-feed.xml): Google Merchant Center feed (XML)`);
+  out.push(`- [Sitemap](${SITE}/sitemap.xml)`, '');
+  return out.join('\n');
+}
+
+for (const [path, full] of [['/llms.txt', false], ['/llms-full.txt', true]]) {
+  router.get(path, (_req, res) => {
+    res.set('Cache-Control', 'public, max-age=3600');
+    res.type('text/markdown; charset=utf-8').send(llmsText(res.locals.SITE_URL, full));
+  });
+}
 
 router.get('/sitemap.xml', async (_req, res, next) => {
   const SITE_URL = res.locals.SITE_URL;
@@ -204,6 +346,8 @@ router.get('/sitemap.xml', async (_req, res, next) => {
     ['/pricing', '0.9'],
     ['/hardware', '0.9'],
     ['/trial', '0.9'],
+    ['/card-machines', '0.8'],
+    ...cardMachines.LIST.map((cm) => [`/${cm.slug}`, '0.8']),
     ['/assets/v2/Vesopa-EPOS-Hardware-Brochure.pdf', '0.5'],
     ['/help', '0.9'],
     ['/blog', '0.8'],
@@ -227,9 +371,8 @@ router.get('/sitemap.xml', async (_req, res, next) => {
   for (const p of hardware.PRODUCTS) pages.push([`/hardware/${p.slug}`, '0.8']);
   pages.push(['/account', '0.3']);
 
-  for (const plan of planList()) {
-    pages.push([`/checkout?period=${plan.period}`, '0.5']);
-  }
+  // Plans start on /trial (already listed); /trial?period= is a version of it
+  // with /trial as its canonical, so not listed again (2026-12-01).
 
   const today = new Date().toISOString().slice(0, 10);
 
@@ -242,6 +385,9 @@ router.get('/sitemap.xml', async (_req, res, next) => {
     for (const post of posts) {
       pages.push([`/blog/${post.slug}`, '0.6', new Date(post.lastmod).toISOString().slice(0, 10)]);
     }
+    // Each tag's own page (/blog/tag/<slug>), which replaced /blog?tag=.
+    const { liveTags } = require('./blog-pages');
+    for (const slug of Object.keys(await liveTags())) pages.push([`/blog/tag/${encodeURIComponent(slug)}`, '0.4']);
   } catch (e) {
     // A sitemap missing the blog beats a 500 on /sitemap.xml.
     console.error('[sitemap] could not list posts:', e.message);

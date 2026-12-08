@@ -1,0 +1,22 @@
+{
+  "name": "loughorrfc-website",
+  "version": "1.0.0",
+  "private": true,
+  "description": "loughorrfc.site: Loughor RFC's website, menu and ordering from Vesopa EPOS, and the club AI helper.",
+  "main": "src/server.js",
+  "scripts": {
+    "start": "node src/server.js",
+    "dev": "node --watch src/server.js",
+    "test": "node --test test/*.test.js"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "dependencies": {
+    "dotenv": "^16.6.1",
+    "express": "^4.22.2",
+    "multer": "^2.5.0",
+    "sanitize-html": "^2.18.1",
+    "sharp": "^0.35.5"
+  }
+}

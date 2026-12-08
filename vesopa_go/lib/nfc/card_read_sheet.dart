@@ -13,12 +13,24 @@ import 'dart:io';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../data/session.dart' show apiProvider;
+import '../reader/vesopa_reader.dart';
 import '../ui/pages/scan_sheet.dart';
 import '../ui/theme.dart';
+import '../ui/tv.dart';
 import 'staff_card.dart';
 
 const _useCamera = '\u0000camera';
+
+/// What a typing reader sent, trimmed, if it looks like a card: at least four
+/// characters, no spaces inside.
+@visibleForTesting
+String? readerCode(String typed) {
+  final t = typed.trim();
+  return t.length >= 4 && !t.contains(RegExp(r'\s')) ? t : null;
+}
 
 /// Reads one card. Answers with its id (NFC), its code (camera) or what was
 /// typed; null when the clerk closed the sheet.
@@ -37,7 +49,7 @@ Future<String?> readCard(
     context: context,
     isScrollControlled: true,
     showDragHandle: true,
-    builder: (_) => _CardReadSheet(title: title, hint: hint, camera: camera, typing: typing),
+    builder: (_) => _CardReadSheet(title: title, hint: hint, camera: camera && GoDevice.hasCamera, typing: typing),
   );
   if (answer != _useCamera) return answer;
   if (!context.mounted) return null;
@@ -63,10 +75,69 @@ class _CardReadSheetState extends State<_CardReadSheet> with SingleTickerProvide
   var _state = _Reading.starting;
   bool _closed = false;
 
+  // A reader that types what it reads, over USB or Bluetooth, as a barcode
+  // scanner does: Google Wallet Smart Tap and Apple Wallet NFC readers hand
+  // the till the pass's card number this way (owner, 2026-11-19: "hold near
+  // reader" for the club's Wallet cards). A quick burst of characters ending
+  // in Enter is a card.
+  final _burst = StringBuffer();
+  DateTime _lastKey = DateTime.fromMillisecondsSinceEpoch(0);
+
   @override
   void initState() {
     super.initState();
+    HardwareKeyboard.instance.addHandler(_readerKey);
     unawaited(_listen());
+    unawaited(_listenVesopaReader());
+  }
+
+  // This device's Vesopa Reader (ESP32 + PN532, lib/reader/vesopa_reader.dart),
+  // when it has one: a card tapped on it is read here as well.
+  final _readerStop = Completer<void>();
+  String? _readerName;
+
+  Future<void> _listenVesopaReader() async {
+    await VesopaReaders.load();
+    final r = VesopaReaders.current;
+    if (r == null || !mounted || _closed) return;
+    final ProviderContainer scope;
+    try {
+      scope = ProviderScope.containerOf(context, listen: false);
+    } catch (_) {
+      return;
+    }
+    setState(() => _readerName = r.name);
+    final until = DateTime.now().add(const Duration(minutes: 2));
+    ReaderResult res;
+    do {
+      res = await VesopaReaders.run(scope.read(apiProvider), r, kind: 'read', cancel: _readerStop.future, limit: until.difference(DateTime.now()));
+      // A phone's id changes every tap: not a card number, so keep listening.
+    } while (mounted && !_closed && res.status == 'read' && res.phone && DateTime.now().isBefore(until));
+    if (!mounted || _closed || res.status != 'read' || res.uid == null || res.phone) return;
+    setState(() => _state = _Reading.read);
+    unawaited(HapticFeedback.mediumImpact());
+    await Future<void>.delayed(const Duration(milliseconds: 450));
+    if (mounted && !_closed) _finish(res.uid);
+  }
+
+  bool _readerKey(KeyEvent event) {
+    if (event is! KeyDownEvent || _closed) return false;
+    final now = DateTime.now();
+    if (now.difference(_lastKey) > const Duration(milliseconds: 400)) _burst.clear();
+    _lastKey = now;
+    final key = event.logicalKey;
+    if (key == LogicalKeyboardKey.enter || key == LogicalKeyboardKey.numpadEnter) {
+      final code = readerCode(_burst.toString());
+      _burst.clear();
+      if (code == null) return false;
+      setState(() => _state = _Reading.read);
+      unawaited(HapticFeedback.mediumImpact());
+      _finish(code);
+      return true;
+    }
+    final c = event.character;
+    if (c != null && c.length == 1 && c.codeUnitAt(0) >= 0x20) _burst.write(c);
+    return false;
   }
 
   @override
@@ -106,6 +177,8 @@ class _CardReadSheetState extends State<_CardReadSheet> with SingleTickerProvide
   @override
   void dispose() {
     _closed = true;
+    if (!_readerStop.isCompleted) _readerStop.complete();
+    HardwareKeyboard.instance.removeHandler(_readerKey);
     unawaited(StaffCardReader.cancel());
     _pulse.dispose();
     _typed.dispose();
@@ -159,9 +232,11 @@ class _CardReadSheetState extends State<_CardReadSheet> with SingleTickerProvide
           Text(_status, style: t.titleMedium?.copyWith(color: accent, fontWeight: FontWeight.w700), textAlign: TextAlign.center),
           const SizedBox(height: 4),
           Text(
-            _state == _Reading.off
-                ? (widget.camera ? 'Use the camera or type the number instead.' : 'Turn NFC on in the phone\'s settings, then try again.')
-                : widget.hint,
+            _readerName != null && _state != _Reading.read
+                ? 'Tap the card on $_readerName${_state == _Reading.off ? '' : ', or hold it against the phone'}.'
+                : _state == _Reading.off
+                    ? (widget.camera ? 'Use the camera or type the number instead.' : 'Turn NFC on in the phone\'s settings, then try again.')
+                    : widget.hint,
             style: t.bodyMedium?.copyWith(color: context.goMuted),
             textAlign: TextAlign.center,
           ),

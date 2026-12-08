@@ -32,6 +32,11 @@ int APIENTRY wWinMain(_In_ HINSTANCE instance, _In_opt_ HINSTANCE prev,
   }
   window.SetQuitOnClose(true);
 
+  // A customer display never goes dark (2026-11-30, Pontardawe RFC's lounge:
+  // its monitor sleeping and reconnecting is what moved windows and touch
+  // input onto the till's screen). Windows lets go when the app closes.
+  ::SetThreadExecutionState(ES_CONTINUOUS | ES_DISPLAY_REQUIRED | ES_SYSTEM_REQUIRED);
+
   ::MSG msg;
   while (::GetMessage(&msg, nullptr, 0, 0)) {
     ::TranslateMessage(&msg);

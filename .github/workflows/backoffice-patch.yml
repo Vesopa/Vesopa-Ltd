@@ -22,6 +22,9 @@
 #   VESOPA_SSH_PASSWORD        the server's SSH password (deploy.sh asks for it)
 #   GOOGLE_WALLET_ISSUER_ID    for settings google-wallet: the Issuer ID from
 #                              the Google Pay & Wallet Console
+#   STRIPE_READER_TEST_KEY     for settings stripe-reader-test: the sk_test_ key
+#                              of Vesopa's own Stripe account, for the Vesopa
+#                              Reader's Stripe test-mode run (src/reader_stripe_test.js)
 #   PLAY_SERVICE_ACCOUNT_JSON  for settings google-wallet: the service account
 #                              that signs the cards (it must be added as a user
 #                              in the Wallet Console, and the Google Wallet API
@@ -33,18 +36,27 @@ on:
   workflow_dispatch:
     inputs:
       target:
-        description: Which server app
+        description: Which server app (website = vesopaepos.com, files under vesopa_web)
         type: choice
-        options: [staging, live]
+        options: [staging, live, website]
         default: staging
       files:
-        description: Files under vesopa_server to copy, space-separated (empty = settings only)
+        description: Files under vesopa_server (vesopa_web for website) to copy, space-separated (empty = settings only)
         required: false
         default: src/loyalty_app.js
       settings:
         description: Also set in the server's .env
         type: choice
-        options: [none, google-wallet, apns-pontardawe, both]
+        options: [none, google-wallet, apns-pontardawe, both, stripe-reader-test]
+        default: none
+      reader_test_key:
+        description: For settings stripe-reader-test when the STRIPE_READER_TEST_KEY secret is not set — a Stripe sk_test_ key only (owner, 2026-12-08)
+        required: false
+        default: ''
+      run:
+        description: After the deploy, run one of the server's set-up tools (back office targets only)
+        type: choice
+        options: [none, kitchen-display-adverts, pontardawe-force-update, pontardawe-till-soft-update, pontardawe-soft-update, go-stripe-live, reader-code]
         default: none
       confirm:
         description: Type deploy to change the live server
@@ -73,6 +85,7 @@ jobs:
       TARGET: ${{ inputs.target }}
       FILES: ${{ inputs.files }}
       SETTINGS: ${{ inputs.settings }}
+      RUN_TOOL: ${{ inputs.run }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -83,15 +96,21 @@ jobs:
           CONFIRM: ${{ inputs.confirm }}
           SSHPW: ${{ secrets.VESOPA_SSH_PASSWORD }}
         run: |
-          if [ "$TARGET" = live ] && [ "$CONFIRM" != deploy ]; then
+          if [ "$TARGET" != staging ] && [ "$CONFIRM" != deploy ]; then
             echo "::error::The live server needs 'deploy' typed in the confirm box."; exit 1
           fi
           [ -n "$SSHPW" ] || { echo "::error::VESOPA_SSH_PASSWORD is not set in the 'App Store Connect API' environment."; exit 1; }
+          src=vesopa_server
           case "$TARGET" in
             live)    domain=backoffice.vesopaepos.com ;;
             staging) domain=staging.backoffice.vesopaepos.com ;;
+            # The public website (owner, 2026-11-19: vesopaepos.com's product
+            # listings and indexing), on the same box since the move off the
+            # old AWS one (tool/migrate_old_box.py): pm2 "vesopaepos.com".
+            website) domain=vesopaepos.com; src=vesopa_web ;;
           esac
           {
+            echo "SRC=$src"
             echo "DOMAIN=$domain"
             echo "PM2_APP=$domain"
             echo "REMOTE_APP=/home/$APP_USER/web/$domain/private/nodeapp"
@@ -113,20 +132,35 @@ jobs:
           ssh -n "$SERVER" "test -d '$REMOTE_APP'" || { echo "::error::$REMOTE_APP not found on the server"; exit 1; }
           : > "$RUNNER_TEMP/to-copy"
           for f in $FILES; do
-            case "$f" in *..*|/*) echo "::error::Not a path inside vesopa_server: $f"; exit 1;; esac
-            local_path="vesopa_server/$f"
+            case "$f" in *..*|/*) echo "::error::Not a path inside $SRC: $f"; exit 1;; esac
+            local_path="$SRC/$f"
             [ -f "$local_path" ] || { echo "::error::$local_path is not in the repository"; exit 1; }
             new=$(git rev-parse "HEAD:$local_path")
             last=$(git log -1 --format=%H -- "$local_path")
-            before=$(git rev-parse "$last^:$local_path" 2>/dev/null || echo none)
-            remote=$(ssh -n "$SERVER" "cat '$REMOTE_APP/$f' 2>/dev/null" | git hash-object --stdin)
+            before=$(git rev-parse --verify --quiet "$last^:$local_path" || echo none)
+            exists=$(ssh -n "$SERVER" "test -e '$REMOTE_APP/$f' && echo yes || echo no")
+            if [ "$exists" = no ] && [ "$before" = none ]; then
+              # A file new in git that the server does not have yet.
+              echo "$f: new, will be added"
+              echo "$f" >> "$RUNNER_TEMP/to-copy"
+              continue
+            fi
+            # Line endings aside: a text file copied up from Windows with CRLF
+            # is still the same version as git's LF one (2026-12-01). Binary
+            # files are compared byte for byte.
+            case "$f" in
+              *.js|*.ejs|*.css|*.json|*.html|*.txt|*.sql|*.md|*.xml|*.svg)
+                remote=$( { ssh -n "$SERVER" "cat '$REMOTE_APP/$f' 2>/dev/null" || true; } | tr -d '\r' | git hash-object --stdin) ;;
+              *)
+                remote=$( { ssh -n "$SERVER" "cat '$REMOTE_APP/$f' 2>/dev/null" || true; } | git hash-object --stdin) ;;
+            esac
             if [ "$remote" = "$new" ]; then
               echo "$f: already the new version, left as it is"
             elif [ "$remote" = "$before" ]; then
               echo "$f: the version before ${last:0:8}, will be replaced"
               echo "$f" >> "$RUNNER_TEMP/to-copy"
             else
-              known=$(git log --format=%H -- "$local_path" | while read c; do [ "$(git rev-parse "$c:$local_path" 2>/dev/null)" = "$remote" ] && { echo "${c:0:8}"; break; }; done)
+              known=$(git log --format=%H -- "$local_path" | while read c; do [ "$(git rev-parse "$c:$local_path" 2>/dev/null)" = "$remote" ] && { echo "${c:0:8}"; break; }; done || true)
               echo "::error::$f on the server is not the version this change was made from (it matches ${known:-no version in git, so it was edited on the server}). Nothing was changed; deploy it with deploy.sh from the build PC instead."
               exit 1
             fi
@@ -137,6 +171,7 @@ jobs:
           VESOPA_SSH_PASSWORD: ${{ secrets.VESOPA_SSH_PASSWORD }}
           ISSUER: ${{ secrets.GOOGLE_WALLET_ISSUER_ID }}
           SA_JSON: ${{ secrets.PLAY_SERVICE_ACCOUNT_JSON }}
+          READER_TEST_KEY: ${{ secrets.STRIPE_READER_TEST_KEY }}
         run: |
           set -u
           ts=$(date -u +%Y%m%d%H%M%S)
@@ -152,14 +187,14 @@ jobs:
           R "cp -p '$app/.env' '$app/.env.bak-$ts'"
           while read -r f; do
             [ -n "$f" ] || continue
-            R "cp -p '$app/$f' '$app/$f.bak-$ts'"
+            R "if [ -e '$app/$f' ]; then cp -p '$app/$f' '$app/$f.bak-$ts'; fi"
           done < "$RUNNER_TEMP/to-copy"
           rollback() {
             echo "::error::Restoring the backups ($ts)."
             R "cp -p '$app/.env.bak-$ts' '$app/.env'" || true
             while read -r f; do
               [ -n "$f" ] || continue
-              R "cp -p '$app/$f.bak-$ts' '$app/$f'" || true
+              R "if [ -e '$app/$f.bak-$ts' ]; then cp -p '$app/$f.bak-$ts' '$app/$f'; else rm -f '$app/$f'; fi" || true
             done < "$RUNNER_TEMP/to-copy"
             restart || true
             exit 1
@@ -168,7 +203,8 @@ jobs:
 
           while read -r f; do
             [ -n "$f" ] || continue
-            ssh "$SERVER" "cat > '$app/$f.new' && chown $APP_USER:$APP_USER '$app/$f.new' && mv '$app/$f.new' '$app/$f'" < "vesopa_server/$f"
+            R "mkdir -p \"\$(dirname '$app/$f')\" && chown $APP_USER:$APP_USER \"\$(dirname '$app/$f')\""
+            ssh "$SERVER" "cat > '$app/$f.new' && chown $APP_USER:$APP_USER '$app/$f.new' && mv '$app/$f.new' '$app/$f'" < "$SRC/$f"
             echo "copied $f"
           done < "$RUNNER_TEMP/to-copy"
 
@@ -186,6 +222,20 @@ jobs:
             setenv GOOGLE_WALLET_ISSUER_ID "$ISSUER"
             setenv GOOGLE_WALLET_SA_FILE "$sa"
             setenv GOOGLE_WALLET_ORIGINS "https://$DOMAIN,https://loyalty.vesopa.com"
+            ;;
+          esac
+          case "$SETTINGS" in stripe-reader-test)
+            # The input is read from the event file, not the step's env: GitHub prints
+            # a step's env in the log before any mask, and only masks secrets itself.
+            if [ -z "$READER_TEST_KEY" ]; then READER_TEST_KEY=$(jq -r '.inputs.reader_test_key // ""' "$GITHUB_EVENT_PATH"); fi
+            [ -n "$READER_TEST_KEY" ] && echo "::add-mask::$READER_TEST_KEY"
+            # Only a Stripe test key, and nothing a shell or sed could read as code.
+            case "$READER_TEST_KEY" in
+              sk_test_*|rk_test_*) ;;
+              *) echo "::error::STRIPE_READER_TEST_KEY is not set, or is not a Stripe test key"; false ;;
+            esac
+            printf '%s' "$READER_TEST_KEY" | grep -qE '^[A-Za-z0-9_]+$' || { echo "::error::STRIPE_READER_TEST_KEY has unexpected characters"; false; }
+            setenv STRIPE_READER_TEST_KEY "$READER_TEST_KEY"
             ;;
           esac
           case "$SETTINGS" in apns-pontardawe|both)
@@ -211,6 +261,63 @@ jobs:
           [ "${ok:-}" = 1 ] || { echo "::error::https://$DOMAIN/health did not answer after the restart"; false; }
           trap - ERR
           echo "Healthy: https://$DOMAIN/health"
+
+          # One of the server's own set-up tools, from a fixed list (never a
+          # free command): as the app's user, with the app's .env.
+          case "$RUN_TOOL" in
+            none|'') ;;
+            kitchen-display-adverts)
+              [ "$SRC" = vesopa_server ] || { echo "::error::$RUN_TOOL is a back office tool"; exit 1; }
+              R "su - $APP_USER -c 'cd $app && node tool/kitchen-display-adverts.js'"
+              ;;
+            reader-code)
+              # A Vesopa Reader pairing code for The Vesopa Kitchen (owner,
+              # 2026-12-07), printed only encrypted for the session that
+              # asked (tool/reader-code.js). Copy the tool with the files box
+              # the first time.
+              [ "$TARGET" = live ] || { echo "::error::$RUN_TOOL is for the live back office"; exit 1; }
+              R "su - $APP_USER -c 'cd $app && node tool/reader-code.js'"
+              ;;
+            go-stripe-live)
+              # The Vesopa Kitchen on live Stripe for Vesopa Go, and the ID
+              # check opened again for owners sent to step 3 while Stripe
+              # would not run Identity (owner, 2026-11-26). Copy
+              # tool/go-stripe-live.js with the files box the first time.
+              [ "$TARGET" = live ] || { echo "::error::$RUN_TOOL is for the live back office"; exit 1; }
+              R "su - $APP_USER -c 'cd $app && node tool/go-stripe-live.js --apply'" | tee "$RUNNER_TEMP/go-stripe-live.out"
+              [ "${PIPESTATUS[0]}" = 0 ] || { echo "::error::go-stripe-live stopped (see above)"; exit 1; }
+              if grep -q '^restart: yes' "$RUNNER_TEMP/go-stripe-live.out"; then
+                restart > /dev/null
+                sleep 6
+                curl -fsS --max-time 10 "https://$DOMAIN/health" > /dev/null && echo "Restarted with the new .env: healthy"
+              fi
+              ;;
+            pontardawe-force-update|pontardawe-till-soft-update|pontardawe-soft-update)
+              # Pontardawe RFC to the newest installers on admin.vesopa.com
+              # (Versions), on the owner's say-so each time
+              # (tool/update_venue_versions.py).
+              #   force: tills, kitchen screens and customer displays install
+              #          now, even with a bill open (the bill is kept)
+              #   till soft: the tills only, asked on screen: Update now, or
+              #          On next start. Nothing installs while they carry on
+              #          (owner, 2026-11-23: "Soft update request ... Can
+              #          ignore if they want")
+              [ "$TARGET" = live ] || { echo "::error::$RUN_TOOL is for the live back office"; exit 1; }
+              if [ "$RUN_TOOL" = pontardawe-force-update ]; then
+                python3 tool/update_venue_versions.py --force --stage "$RUNNER_TEMP/pins"
+              elif [ "$RUN_TOOL" = pontardawe-soft-update ]; then
+                # Tills and customer displays, asked on screen (owner, 2026-11-30)
+                python3 tool/update_venue_versions.py --only till,display --stage "$RUNNER_TEMP/pins"
+              else
+                python3 tool/update_venue_versions.py --only till --stage "$RUNNER_TEMP/pins"
+              fi
+              admin_app="/home/$APP_USER/web/admin.vesopa.com/private/nodeapp"
+              ssh "$SERVER" "cat > '$admin_app/zz_rel.js' && chown $APP_USER '$admin_app/zz_rel.js'" < "$RUNNER_TEMP/pins/zz_rel.js"
+              ssh "$SERVER" "cat > '$app/zz_pin.js' && chown $APP_USER '$app/zz_pin.js'" < "$RUNNER_TEMP/pins/zz_pin.js"
+              R "(cd '$admin_app' && sudo -u $APP_USER node zz_rel.js) && (cd '$app' && sudo -u $APP_USER node zz_pin.js); rc=\$?; rm -f '$admin_app/zz_rel.js' '$app/zz_pin.js' /tmp/.vesopa_pins.json; exit \$rc"
+              ;;
+            *) echo "::error::Unknown tool $RUN_TOOL"; exit 1 ;;
+          esac
           echo "### Back office patch ($TARGET)" >> "$GITHUB_STEP_SUMMARY"
           echo "Backups on the server end in .bak-$ts" >> "$GITHUB_STEP_SUMMARY"
           if [ "$TARGET" = live ]; then

@@ -63,6 +63,28 @@ Future<RedemptionResult?> showGiftCardDialog(
 /// up, so the clerk only presses Take.
 final pendingGiftCode = ValueNotifier<String?>(null);
 
+/// The open Gift Card dialog, waiting for a card to be swiped or scanned.
+///
+/// The till's card reader is heard by the shell's swipe listener, not by the
+/// focused text field, so a gift card swiped into this dialog went to the
+/// general card handler instead: it showed the balance ("take the payment and
+/// choose Gift Card") and the dialog stayed empty with Take greyed out
+/// (Pontardawe, 2026-12-02). While the dialog is open it takes the swipe first,
+/// as the manager approval and the staff sheet do.
+class GiftCardCapture {
+  GiftCardCapture._();
+
+  static void Function(String code)? _sink;
+
+  /// Hand [code] to the open Gift Card dialog. False when none is open.
+  static bool offer(String code) {
+    final sink = _sink;
+    if (sink == null) return false;
+    sink(code);
+    return true;
+  }
+}
+
 class _GiftCardDialog extends StatefulWidget {
   const _GiftCardDialog({
     required this.commerce,
@@ -87,6 +109,7 @@ class _GiftCardDialogState extends State<_GiftCardDialog> {
   @override
   void initState() {
     super.initState();
+    GiftCardCapture._sink = _swiped;
     final given = widget.initialCode?.trim() ?? '';
     if (given.isNotEmpty) {
       _code.text = given;
@@ -96,8 +119,16 @@ class _GiftCardDialogState extends State<_GiftCardDialog> {
 
   @override
   void dispose() {
+    if (GiftCardCapture._sink == _swiped) GiftCardCapture._sink = null;
     _code.dispose();
     super.dispose();
+  }
+
+  /// A card swiped or scanned while this dialog is open: its code, looked up.
+  void _swiped(String code) {
+    if (!mounted) return;
+    _code.text = code.trim();
+    _lookup();
   }
 
   Future<void> _lookup() async {

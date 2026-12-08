@@ -147,9 +147,10 @@ function secretPath(platform) {
 }
 
 class TapError extends Error {
-  constructor(status, message) {
+  constructor(status, message, extra = {}) {
     super(message);
     this.status = status;
+    this.extra = extra;
   }
 }
 
@@ -405,7 +406,7 @@ function tapRoutes({ pool, secret, fetchImpl, verifyIdToken, signInDevice }) {
   }
 
   const who = (req) => String(req.seatId || req.terminal.jti || req.terminal.commissionedBy || 'tap').slice(0, 128);
-  const send = (res, e, next) => (e instanceof TapError ? res.status(e.status).json({ error: e.message }) : next(e));
+  const send = (res, e, next) => (e instanceof TapError ? res.status(e.status).json({ error: e.message, ...e.extra }) : next(e));
   const view = (row) => ({
     id: row.id,
     intent_id: row.intent_id,
@@ -629,6 +630,93 @@ function tapRoutes({ pool, secret, fetchImpl, verifyIdToken, signInDevice }) {
   });
 
   /** The online menu shows the product's new photo too (its dine-in items for that PLU). */
+  // ---- Every back-office report on Go (owner, 2026-11-26: "Vesopa Go should
+  // be capable to do everything ... without touching the back office") -------
+  //
+  // The back office's own report engine (reports.js runReport), for the venue
+  // the terminal token proves: the same reports, periods, terminals and
+  // filters as Reports in the back office, answered in the same JSON. Run by a
+  // member of staff whose PIN is checked here, not only on the phone: a
+  // manager, one whose group may read the X report, or anyone when the venue
+  // lets clerks open Reports (Vesopa Go options).
+  async function reportReader(office, body) {
+    const b = body || {};
+    let clerk = null;
+    try {
+      [[clerk]] = await pool.query(
+        `SELECT c.clark_name AS name, c.pin_code AS pin, c.permission_group_id AS grp, g.is_manager, g.can_x_report
+           FROM bo_clarks c
+           LEFT JOIN epos_permission_groups g ON g.id = c.permission_group_id AND g.email = c.email
+          WHERE c.id = ? AND c.email = ? AND COALESCE(c.active, 1) = 1`,
+        [Number(b.clerk_id) || 0, office]);
+    } catch (e) {
+      if (e.code !== 'ER_BAD_FIELD_ERROR') throw e;
+      [[clerk]] = await pool.query(
+        'SELECT clark_name AS name, pin_code AS pin, NULL AS grp, 1 AS is_manager, 1 AS can_x_report FROM bo_clarks WHERE id = ? AND email = ?',
+        [Number(b.clerk_id) || 0, office]);
+    }
+    if (!clerk || String(clerk.pin) !== String(b.pin || '')) throw new TapError(403, 'Sign on again to read the reports.');
+    const allowed = clerk.grp == null || Number(clerk.is_manager) || Number(clerk.can_x_report)
+      || (await goOptionsFor(pool, office)).reports_clerks;
+    if (!allowed) throw new TapError(403, 'Reports are for managers at this venue.');
+    return clerk;
+  }
+
+  router.get('/api/tap/reports/catalogue', terminal, async (req, res, next) => {
+    try {
+      const r = require('./reports');
+      const office = req.office;
+      res.set('Cache-Control', 'no-store');
+      res.json({
+        groups: Object.entries(r.GROUPS).map(([key, label]) => ({ key, label })),
+        reports: Object.entries(r.REPORTS).map(([key, v]) => ({ key, label: v.label, description: v.description, group: v.group, filters: v.filters || [] })),
+        ranges: Object.entries(r.RANGES).map(([key, v]) => ({ key, label: v.label })),
+        terminals: await r.terminalsInUse({ pool, office }).catch(() => []),
+        clerks: await r.clerksInUse({ pool, office }).catch(() => []),
+        departments: await r.departmentsOf({ pool, office }).catch(() => []),
+      });
+    } catch (e) { send(res, e, next); }
+  });
+
+  router.post('/api/tap/reports/run', terminal, express.json(), async (req, res, next) => {
+    try {
+      const r = require('./reports');
+      const b = req.body || {};
+      await reportReader(req.office, b);
+      const [[o]] = await pool.query('SELECT name FROM offices WHERE contact_email = ?', [req.office]);
+      let report;
+      try {
+        report = await r.runReport({
+          pool,
+          office: req.office,
+          siteName: (o && o.name) || req.office,
+          report: b.report,
+          period: b.period,
+          from: b.from,
+          to: b.to,
+          terminal: b.terminal,
+          filters: b.filters || {},
+        });
+      } catch (e) {
+        if (/No such report|date range/.test(e.message)) throw new TapError(400, e.message);
+        throw e;
+      }
+      res.json({
+        ...report,
+        from: report.from.toISOString(),
+        to: report.to.toISOString(),
+        generatedAt: report.generatedAt.toISOString(),
+        header: r.reportHeader(report),
+        sections: report.sections.map((part) => ({
+          title: part.title,
+          columns: part.columns,
+          rows: part.rows.map((row) => ({ values: part.columns.map((c) => r.formatCell(row, c)) })),
+          total: part.total ? { values: part.columns.map((c) => r.formatCell(part.total, c)) } : null,
+        })),
+      });
+    } catch (e) { send(res, e, next); }
+  });
+
   // ---- Today across the venue (owner, 2026-10-28: live reports on Go) ---------
   //
   // Every till's and every Go device's closed sales today, as the back
@@ -1464,15 +1552,64 @@ function tapRoutes({ pool, secret, fetchImpl, verifyIdToken, signInDevice }) {
   // ---- A new venue, from the app ---------------------------------------------------
 
   /**
-   * "Register a new venue" in Vesopa Tap: a Vesopa ID token (verified email)
-   * becomes an office on Vesopa Tap alone, its first back-office user, and
-   * this phone as its first till. One venue per email; the account has no
-   * usable password (it signs in with Vesopa). Dojo starts on sandbox until
-   * the venue connects its own account in the back office.
+   * A new venue on Vesopa Go: its office, its first back-office user (no
+   * usable password; it signs in with Vesopa) and Go's settings. One venue
+   * per email. Used by the app's register below and by go.vesopa.com's
+   * sign-up (go_onboarding.js), so both make a venue the same way.
+   */
+  async function createVenue({ email, personName, venueName, businessType, postcode }) {
+    email = String(email || '').trim().toLowerCase();
+    if (!email) throw new TapError(403, 'Your Vesopa account needs a confirmed email address.');
+    const name = String(venueName || '').trim().replace(/\s+/g, ' ').slice(0, 120);
+    if (name.length < 2) throw new TapError(400, 'Give the venue a name.');
+    const pc = String(postcode || '').trim().toUpperCase().slice(0, 10);
+    const type = String(businessType || '').trim().slice(0, 60);
+    const conn = await pool.getConnection();
+    try {
+      const [[user]] = await conn.query('SELECT id, office_id FROM backoffice_users WHERE email = ?', [email]);
+      const [[office]] = await conn.query('SELECT id, name FROM offices WHERE contact_email = ?', [email]);
+      if (user || office) {
+        // Named, so the app can say which account and venue it is and offer
+        // to open it or sign up with another account (owner, 2026-11-17: a
+        // registration "failed" and opened Vesopa EPOS Ltd instead).
+        let venue = office && office.name;
+        if (!venue && user && user.office_id) {
+          const [[o]] = await conn.query('SELECT name FROM offices WHERE id = ?', [user.office_id]);
+          venue = o && o.name;
+        }
+        throw new TapError(409, `${email} already has a Vesopa venue${venue ? `, ${venue}` : ''}. One Vesopa account has one venue: `
+          + 'open it, or sign up with another email to register a new venue.', { code: 'account_has_venue', email, venue: venue || null });
+      }
+      await conn.beginTransaction();
+      const [o] = await conn.execute(
+        "INSERT INTO offices (name, contact_email, plan, status) VALUES (?, ?, 'tap', 'active')", [name, email]);
+      const unusable = await bcrypt.hash(crypto.randomBytes(32).toString('hex'), 10);
+      await conn.execute(
+        `INSERT INTO backoffice_users (email, password, name, company, approved, role, office_id)
+         VALUES (?, ?, ?, ?, 'Y', 'office', ?)`,
+        [email, unusable, String(personName || name).slice(0, 120), name, o.insertId]);
+      await conn.execute(
+        `INSERT INTO epos_tap_settings (office, enabled, tips_enabled, tip_percents, service_percents, allow_cash, receipt_email, updated_by)
+         VALUES (?, 1, 1, ?, ?, 1, 1, ?)`,
+        [email, DEFAULTS.tip_percents, DEFAULTS.service_percents, `register:${type || 'tap'}${pc ? ' ' + pc : ''}`.slice(0, 255)]);
+      await conn.commit();
+      return { email, name, officeId: o.insertId };
+    } catch (e) {
+      await conn.rollback().catch(() => {});
+      throw e;
+    } finally {
+      conn.release();
+    }
+  }
+  router.createVenue = createVenue;
+
+  /**
+   * "Register a new venue" in Vesopa Go: a Vesopa ID token (verified email)
+   * becomes a venue (createVenue) and this phone its first till. Card payments
+   * are then set up in the app's sign-up (go_onboarding.js): Stripe by default.
    */
   const registered = new Map(); // ip -> [times], a brake on scripted sign-ups
   router.post('/api/tap/register', express.json(), async (req, res, next) => {
-    const conn = await pool.getConnection();
     try {
       const ip = String(req.ip || '');
       const recent = (registered.get(ip) || []).filter((t) => Date.now() - t < 3600e3);
@@ -1488,45 +1625,21 @@ function tapRoutes({ pool, secret, fetchImpl, verifyIdToken, signInDevice }) {
       }
       const email = String(claims.email || '').trim().toLowerCase();
       if (!email || claims.email_verified === false) throw new TapError(403, 'Your Vesopa account needs a confirmed email address.');
-      const name = String(b.venue_name || '').trim().replace(/\s+/g, ' ').slice(0, 120);
-      if (name.length < 2) throw new TapError(400, 'Give the venue a name.');
-      const postcode = String(b.postcode || '').trim().toUpperCase().slice(0, 10);
-      const type = String(b.business_type || '').trim().slice(0, 60);
-
-      const [[user]] = await conn.query('SELECT id FROM backoffice_users WHERE email = ?', [email]);
-      const [[office]] = await conn.query('SELECT id FROM offices WHERE contact_email = ?', [email]);
-      if (user || office) {
-        throw new TapError(409, 'That Vesopa account already has a venue. Use Continue with Vesopa instead.');
-      }
-
-      await conn.beginTransaction();
-      const [o] = await conn.execute(
-        "INSERT INTO offices (name, contact_email, plan, status) VALUES (?, ?, 'tap', 'active')", [name, email]);
-      const unusable = await bcrypt.hash(crypto.randomBytes(32).toString('hex'), 10);
-      await conn.execute(
-        `INSERT INTO backoffice_users (email, password, name, company, approved, role, office_id)
-         VALUES (?, ?, ?, ?, 'Y', 'office', ?)`,
-        [email, unusable, String(claims.name || name).slice(0, 120), name, o.insertId]);
-      await conn.execute(
-        `INSERT INTO epos_tap_settings (office, enabled, tips_enabled, tip_percents, service_percents, allow_cash, receipt_email, updated_by)
-         VALUES (?, 1, 1, ?, ?, 1, 1, ?)`,
-        [email, DEFAULTS.tip_percents, DEFAULTS.service_percents, `register:${type || 'tap'}${postcode ? ' ' + postcode : ''}`.slice(0, 255)]);
-      await conn.commit();
+      const made = await createVenue({
+        email, personName: claims.name, venueName: b.venue_name, businessType: b.business_type, postcode: b.postcode,
+      });
       registered.set(ip, [...recent, Date.now()]);
 
-      const owner = { officeEmail: email, officeId: o.insertId, email, officeName: name };
+      const owner = { officeEmail: made.email, officeId: made.officeId, email: made.email, officeName: made.name };
       const seatId = signInDevice
         ? await signInDevice(pool, {
-          office: email, kind: 'till', deviceId: String(b.device_id || '').slice(0, 64) || null,
-          deviceName: String(b.name || 'Phone (Vesopa Tap)').slice(0, 120), by: email,
+          office: made.email, kind: 'till', deviceId: String(b.device_id || '').slice(0, 64) || null,
+          deviceName: String(b.name || 'Phone (Vesopa Go)').slice(0, 120), by: made.email,
         })
         : null;
       res.status(201).json({ terminalToken: issueTerminalToken(owner, secret, undefined, seatId), user: owner });
     } catch (e) {
-      await conn.rollback().catch(() => {});
       send(res, e, next);
-    } finally {
-      conn.release();
     }
   });
 

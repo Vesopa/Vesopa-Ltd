@@ -305,6 +305,55 @@ class ReceiptBuilder {
     );
   }
 
+  /// The venue's logo as one-bit raster lines (GS v 0), centred.
+  ///
+  /// Not the package's `image()` (ESC * column format): for some PNGs -- a
+  /// palette image, or one with a clear background -- it sent a byte count in
+  /// the header that did not match the data after it, and the printer printed
+  /// the rest of the picture as letters. Pontardawe RFC's reprinted customer
+  /// receipt came out as a long strip of symbols (2026-12-04, Meirion). Here
+  /// every size is worked out from the bytes actually sent, transparency is
+  /// white, and the picture goes in bands of at most 128 rows so no printer's
+  /// buffer is asked to hold it whole. A logo that cannot be read prints
+  /// nothing rather than stopping the receipt.
+  @visibleForTesting
+  List<int> logoBytes(Uint8List logo) {
+    img.Image? decoded;
+    try {
+      decoded = img.decodeImage(logo);
+    } catch (_) {
+      return const [];
+    }
+    if (decoded == null || decoded.width == 0 || decoded.height == 0) {
+      return const [];
+    }
+    final rgba = decoded.convert(format: img.Format.uint8, numChannels: 4);
+    final dots = columns <= 32 ? 360 : 512;
+    final width = rgba.width < dots ? rgba.width : dots;
+    final scaled = rgba.width == width
+        ? rgba
+        : img.copyResize(rgba, width: width, interpolation: img.Interpolation.average);
+    final bytesWide = (width + 7) ~/ 8;
+    final out = <int>[0x1B, 0x61, 0x01]; // centre
+    const band = 128;
+    for (var top = 0; top < scaled.height; top += band) {
+      final rows = (scaled.height - top) < band ? scaled.height - top : band;
+      out.addAll([0x1D, 0x76, 0x30, 0x00, bytesWide & 0xFF, bytesWide >> 8, rows & 0xFF, rows >> 8]);
+      for (var y = top; y < top + rows; y++) {
+        final row = Uint8List(bytesWide);
+        for (var x = 0; x < width; x++) {
+          final p = scaled.getPixel(x, y);
+          final a = p.a / 255;
+          final light = (p.r * 0.3 + p.g * 0.59 + p.b * 0.11) * a + 255 * (1 - a);
+          if (light < 128) row[x >> 3] |= 0x80 >> (x & 7);
+        }
+        out.addAll(row);
+      }
+    }
+    out.addAll(const [0x1B, 0x61, 0x00]); // back to the left
+    return out;
+  }
+
   /// Characters that fit on one double-width line.
   int get _wideColumns => columns ~/ 2;
 
@@ -380,18 +429,12 @@ class ReceiptBuilder {
     String? footer,
     Uint8List? logo,
     String? heading,
+    List<GiftCardBalance> giftCards = const [],
+    String? tableName,
   }) {
     final bytes = _begin();
 
-    if (logo != null) {
-      final decoded = img.decodeImage(logo);
-      if (decoded != null) {
-        // Thermal printers are 1-bit: shrink to the roll width and let the
-        // library dither, or the logo prints as a black block.
-        final resized = img.copyResize(decoded, width: 360);
-        bytes.addAll(_generator.image(resized));
-      }
-    }
+    if (logo != null) bytes.addAll(logoBytes(logo));
 
     if (shopName != null) {
       bytes.addAll(_shopName(shopName));
@@ -424,7 +467,8 @@ class ReceiptBuilder {
     if (order.tableNumber != null) {
       bytes.addAll(
         _text(
-          'Table ${order.tableNumber}',
+          // "Bar 1" in a venue with rooms (data/table_names.dart).
+          tableName ?? 'Table ${order.tableNumber}',
           styles: const PosStyles(align: PosAlign.center),
         ),
       );
@@ -508,6 +552,19 @@ class ReceiptBuilder {
       bytes.addAll(_row('CHANGE', _money(change)));
     }
 
+    // Gift cards topped up or spent on this bill, and what each holds now
+    // (Pontardawe RFC, 2026-11-25: "When we top up or redeem a gift card can
+    // we have an automatic receipt please").
+    if (giftCards.isNotEmpty) {
+      bytes.addAll(_hr());
+      for (final g in giftCards) {
+        bytes.addAll(_text('GIFT CARD ${GiftCardBalance.masked(g.code)}', styles: const PosStyles(bold: true)));
+        if (g.loadedMinor > 0) bytes.addAll(_row('  Topped up', _money(g.loadedMinor)));
+        if (g.spentMinor > 0) bytes.addAll(_row('  Spent', _money(g.spentMinor)));
+        if (g.balanceMinor != null) bytes.addAll(_row('  Balance now', _money(g.balanceMinor!)));
+      }
+    }
+
     if (footer != null) {
       bytes.addAll(_generator.feed(1));
       bytes.addAll(
@@ -539,13 +596,7 @@ class ReceiptBuilder {
     final bytes = _begin();
     final summary = detail.summary;
 
-    if (logo != null) {
-      final decoded = img.decodeImage(logo);
-      if (decoded != null) {
-        final resized = img.copyResize(decoded, width: 360);
-        bytes.addAll(_generator.image(resized));
-      }
-    }
+    if (logo != null) bytes.addAll(logoBytes(logo));
 
     if (shopName != null && shopName.isNotEmpty) {
       bytes.addAll(_shopName(shopName));
@@ -1652,3 +1703,27 @@ String _tenderName(String method) => switch (method) {
       'account' => 'On account',
       _ => method.isEmpty ? 'Other' : '${method[0].toUpperCase()}${method.substring(1)}',
     };
+
+/// A gift card a bill topped up or spent, for the receipt.
+class GiftCardBalance {
+  const GiftCardBalance({
+    required this.code,
+    this.loadedMinor = 0,
+    this.spentMinor = 0,
+    this.balanceMinor,
+  });
+
+  final String code;
+  final int loadedMinor;
+  final int spentMinor;
+
+  /// What the card holds after this bill; null when it could not be read.
+  final int? balanceMinor;
+
+  /// The card's number as a receipt shows it: the last four only, so a
+  /// receipt left on a table cannot be used to spend the card.
+  static String masked(String code) {
+    final c = code.trim();
+    return c.length <= 4 ? c : '****${c.substring(c.length - 4)}';
+  }
+}

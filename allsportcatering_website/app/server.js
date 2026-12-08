@@ -1,0 +1,380 @@
+'use strict';
+/**
+ * Scrum V Café & Bistro (scrumvcafe.site): the website and its small
+ * admin, run with pm2 as "scrumvcafe.site" behind the Hestia NodeJS
+ * proxy on the Vesopa Cloud box. Node's own modules only (no npm install).
+ *
+ *   PORT=5097 DATA_DIR=/path/to/data node server.js            serve
+ *   DATA_DIR=... node server.js --test-mail                    test email to the admin address
+ *
+ * Public:  /                   the site (public/index.html)
+ *          GET  /api/site      menu, opening hours, notice (what the admin set)
+ *          POST /api/orders    order request (prices worked out here, not trusted from the page)
+ *          POST /api/bookings  table booking request
+ *          POST /api/messages  contact form
+ * Admin:   /admin              sign in with a 6-digit code emailed to an ADMIN_EMAILS address
+ *                               (no password; owner, 2026-12-08)
+ *          /api/admin/*        orders, bookings, messages, menu, hours, settings
+ *
+ * Data lives in DATA_DIR (outside the app folder, so a redeploy keeps it):
+ * site.json, orders.json, bookings.json, messages.json. Every write is
+ * atomic (temp file + rename).
+ *
+ * New orders, bookings and messages are emailed (best effort, local sendmail)
+ * to the notify address set in the admin (hello@scrumvcafe.site).
+ *
+ * The old address, allsportcatering.co.uk (and www.), points at this same app
+ * and gets a 301 to SITE_URL (REDIRECT_HOSTS). Its hello@ mailbox is untouched.
+ */
+const http = require('http');
+const fs = require('fs');
+const path = require('path');
+const crypto = require('crypto');
+const { spawn } = require('child_process');
+
+const PORT = Number(process.env.PORT || 5097);
+const DATA = process.env.DATA_DIR || path.join(__dirname, 'data');
+const PUBLIC = path.join(__dirname, 'public');
+// Who may sign in (owner, 2026-12-08: "remove password, sign in with mail", hello@ only).
+// Mail to hello@scrumvcafe.site is delivered on the box itself.
+const ADMIN_EMAILS = (process.env.ADMIN_EMAILS || 'hello@scrumvcafe.site').split(',').map((e) => e.trim().toLowerCase()).filter(Boolean);
+const ADMIN_EMAIL = ADMIN_EMAILS[0];
+const SITE_URL = process.env.SITE_URL || 'https://scrumvcafe.site';
+// The box's outgoing relay (SMTP2GO) refuses mail from the café's own domains
+// (bounced 2026-12-08), so the site sends as the Vesopa address it accepts.
+const FROM = process.env.MAIL_FROM || 'Scrum V website <info@vesopasoftware.com>';
+const FROM_ADDR = (FROM.match(/<([^>]+)>/) || [null, FROM])[1].trim();
+const NOTIFY = (process.env.NOTIFY_EMAIL || 'hello@scrumvcafe.site').toLowerCase();
+const OLD_NOTIFY = 'hello@allsportcatering.co.uk';
+const REDIRECT_HOSTS = (process.env.REDIRECT_HOSTS || 'allsportcatering.co.uk,www.allsportcatering.co.uk')
+  .split(',').map((h) => h.trim().toLowerCase()).filter(Boolean);
+const SENDMAIL = process.env.SENDMAIL || '/usr/sbin/sendmail';
+
+const ALLERGENS = ['celery', 'gluten', 'crustaceans', 'eggs', 'fish', 'lupin', 'milk', 'molluscs',
+  'mustard', 'peanuts', 'sesame', 'soya', 'sulphites', 'treenuts'];
+const DAYS = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
+
+// ---------------------------------------------------------------- storage
+fs.mkdirSync(DATA, { recursive: true, mode: 0o700 });
+const file = (n) => path.join(DATA, n + '.json');
+function load(n, fallback) {
+  try { return JSON.parse(fs.readFileSync(file(n), 'utf8')); } catch (e) { return fallback; }
+}
+function save(n, value) {
+  const tmp = file(n) + '.' + process.pid + '.tmp';
+  fs.writeFileSync(tmp, JSON.stringify(value, null, 1), { mode: 0o600 });
+  fs.renameSync(tmp, file(n));
+}
+
+const DEFAULT_SITE = {
+  notice: '',
+  notifyEmail: NOTIFY,
+  menuConfirmed: false,
+  hours: DAYS.map((d, i) => ({ day: d, closed: i > 4, open: '09:00', close: '18:00' })),
+  menu: [
+    { cat: 'Breakfast', items: [
+      { id: 'full', name: 'Full breakfast', desc: 'Eggs, bacon, sausage, beans, mushrooms, toast', price: 8.5 },
+      { id: 'bacon', name: 'Bacon roll', desc: 'Smoked bacon in a soft white roll', price: 3.5 },
+      { id: 'pancake', name: 'Pancake stack', desc: 'Banana, syrup', price: 5.5 }] },
+    { cat: 'Hot food', items: [
+      { id: 'burger', name: 'Club burger', desc: 'Beef patty, cheese, salad, chips', price: 9 },
+      { id: 'pie', name: 'Steak pie', desc: 'Slow-cooked beef in gravy, with chips or mash', price: 7.5 },
+      { id: 'curry', name: 'Chicken curry', desc: 'Mild curry with rice and naan', price: 8 },
+      { id: 'chips', name: 'Chips', desc: 'With salt, or curry sauce', price: 3 }] },
+    { cat: 'Sandwiches & wraps', items: [
+      { id: 'wrap', name: 'Chicken wrap', desc: 'Grilled chicken, salad and garlic mayo', price: 5.5 },
+      { id: 'club', name: 'Club sandwich', desc: 'Chicken, bacon, egg and salad', price: 6.5 }] },
+    { cat: 'Drinks', items: [
+      { id: 'tea', name: 'Tea or coffee', desc: 'Hot drinks', price: 2.2 },
+      { id: 'soft', name: 'Soft drink', desc: 'Cans and bottles', price: 1.8 }] },
+  ].map((s) => ({ ...s, items: s.items.map((i) => ({ available: true, allergens: null, ...i })) })),
+};
+function site() { return load('site', DEFAULT_SITE); }
+
+// ---------------------------------------------------------------- helpers
+const str = (v, max) => (typeof v === 'string' ? v.replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f]/g, '').trim().slice(0, max) : '');
+const id = () => Date.now().toString(36) + crypto.randomBytes(3).toString('hex');
+const nowIso = () => new Date().toISOString();
+
+function send(res, code, body, headers = {}) {
+  const json = typeof body !== 'string';
+  res.writeHead(code, {
+    'Content-Type': json ? 'application/json; charset=utf-8' : 'text/plain; charset=utf-8',
+    'Cache-Control': 'no-store',
+    ...SECURITY, ...headers,
+  });
+  res.end(json ? JSON.stringify(body) : body);
+}
+const SECURITY = {
+  'X-Content-Type-Options': 'nosniff',
+  'Referrer-Policy': 'strict-origin-when-cross-origin',
+  'X-Frame-Options': 'DENY',
+  'Strict-Transport-Security': 'max-age=31536000',
+  'Permissions-Policy': 'camera=(), microphone=(), geolocation=()',
+};
+
+function readBody(req, limit = 32 * 1024) {
+  return new Promise((resolve, reject) => {
+    let size = 0; const chunks = [];
+    req.on('data', (c) => { size += c.length; if (size > limit) { reject(new Error('too large')); req.destroy(); } else chunks.push(c); });
+    req.on('end', () => { try { resolve(JSON.parse(Buffer.concat(chunks).toString('utf8') || '{}')); } catch (e) { reject(new Error('bad json')); } });
+    req.on('error', reject);
+  });
+}
+
+function ip(req) { return String(req.headers['x-real-ip'] || req.headers['x-forwarded-for'] || req.socket.remoteAddress || '').split(',')[0].trim(); }
+const buckets = new Map();
+function limited(key, max, windowMs) {
+  const now = Date.now();
+  const b = (buckets.get(key) || []).filter((t) => now - t < windowMs);
+  b.push(now); buckets.set(key, b);
+  return b.length > max;
+}
+setInterval(() => { const now = Date.now(); for (const [k, v] of buckets) if (!v.some((t) => now - t < 3600e3)) buckets.delete(k); }, 600e3).unref();
+
+function mail(to, subject, text) {
+  if (!to || !fs.existsSync(SENDMAIL)) return false;
+  try {
+    const p = spawn(SENDMAIL, ['-f', FROM_ADDR, '-t', '-i'], { stdio: ['pipe', 'ignore', 'ignore'] });
+    p.on('error', () => {});
+    const clean = (s) => String(s).replace(/[\r\n]+/g, ' ');
+    p.stdin.end(`From: ${FROM}\nTo: ${clean(to)}\nSubject: ${clean(subject)}\nContent-Type: text/plain; charset=utf-8\n\n${text}\n`);
+    return true;
+  } catch (e) { return false; }
+}
+
+// ---------------------------------------------------------------- admin auth
+// One-time sign-in codes: 6 digits, 10 minutes, 5 tries, kept as a hash in memory.
+const codes = new Map(); // email -> { hash, until, tries }
+const sha = (v) => crypto.createHash('sha256').update(String(v)).digest();
+function newCode(email) {
+  const code = String(crypto.randomInt(0, 1e6)).padStart(6, '0');
+  codes.set(email, { hash: sha(email + ':' + code), until: Date.now() + 10 * 60e3, tries: 0 });
+  return code;
+}
+function useCode(email, code) {
+  const c = codes.get(email);
+  if (!c || c.until < Date.now()) { codes.delete(email); return false; }
+  c.tries += 1;
+  const ok = /^\d{6}$/.test(code) && crypto.timingSafeEqual(sha(email + ':' + code), c.hash);
+  if (ok || c.tries >= 5) codes.delete(email);
+  return ok;
+}
+const sessions = new Map(); // token -> expiry
+const SESSION_MS = 12 * 3600e3;
+function cookies(req) {
+  const out = {};
+  for (const part of String(req.headers.cookie || '').split(';')) { const i = part.indexOf('='); if (i > 0) out[part.slice(0, i).trim()] = part.slice(i + 1).trim(); }
+  return out;
+}
+function authed(req) {
+  const t = cookies(req).scrumv_admin;
+  const exp = t && sessions.get(t);
+  if (!exp || exp < Date.now()) { if (t) sessions.delete(t); return false; }
+  return true;
+}
+const COOKIE = (v, age) => `scrumv_admin=${v}; Path=/; HttpOnly; Secure; SameSite=Strict; Max-Age=${age}`;
+
+// ---------------------------------------------------------------- validation
+function cleanMenu(menu) {
+  if (!Array.isArray(menu)) throw new Error('menu must be a list');
+  const seen = new Set();
+  return menu.slice(0, 30).map((s) => ({
+    cat: str(s.cat, 60) || 'Menu',
+    items: (Array.isArray(s.items) ? s.items : []).slice(0, 80).map((i) => {
+      let iid = str(i.id, 40).toLowerCase().replace(/[^a-z0-9-]/g, '') || id();
+      while (seen.has(iid)) iid += '-2';
+      seen.add(iid);
+      const price = Math.round(Number(i.price) * 100) / 100;
+      return {
+        id: iid,
+        name: str(i.name, 80) || 'Item',
+        desc: str(i.desc, 200),
+        price: Number.isFinite(price) && price >= 0 && price < 1000 ? price : 0,
+        available: i.available !== false,
+        // null = not confirmed yet; a list = confirmed (may be empty: none of the 14)
+        allergens: Array.isArray(i.allergens) ? ALLERGENS.filter((a) => i.allergens.includes(a)) : null,
+      };
+    }),
+  }));
+}
+const TIME = /^([01]\d|2[0-3]):[0-5]\d$/;
+function cleanHours(hours) {
+  if (!Array.isArray(hours) || hours.length !== 7) throw new Error('hours must have 7 days');
+  return hours.map((h, i) => ({
+    day: DAYS[i], closed: !!h.closed,
+    open: TIME.test(h.open) ? h.open : '09:00', close: TIME.test(h.close) ? h.close : '18:00',
+  }));
+}
+
+function publicSite() {
+  const s = site();
+  return {
+    notice: s.notice || '', menuConfirmed: !!s.menuConfirmed, hours: s.hours, live: true,
+    menu: s.menu.map((c) => ({ cat: c.cat, items: c.items.filter((i) => i.available) })).filter((c) => c.items.length),
+  };
+}
+
+// ---------------------------------------------------------------- public posts
+function honeypot(b) { return str(b.website, 100) !== ''; }
+const PHONE = /^[+0-9 ()-]{6,20}$/;
+const EMAIL = /^[^\s@]{1,64}@[^\s@]{1,190}\.[^\s@]{2,}$/;
+
+async function postOrder(req, res) {
+  const b = await readBody(req);
+  if (honeypot(b)) return send(res, 200, { ok: true, ref: id() });
+  const name = str(b.name, 80), phone = str(b.phone, 20), time = str(b.time, 40), notes = str(b.notes, 500);
+  if (!name || !PHONE.test(phone) || !time) return send(res, 400, { error: 'Please give your name, a phone number and a collection time.' });
+  const items = {}; for (const c of site().menu) for (const i of c.items) if (i.available) items[i.id] = i;
+  const lines = [];
+  for (const l of Array.isArray(b.items) ? b.items.slice(0, 40) : []) {
+    const it = items[str(l.id, 40)]; const qty = Math.min(20, Math.max(0, parseInt(l.qty, 10) || 0));
+    if (it && qty) lines.push({ id: it.id, name: it.name, qty, price: it.price });
+  }
+  if (!lines.length) return send(res, 400, { error: 'Your basket is empty, or its items are no longer on the menu.' });
+  const total = Math.round(lines.reduce((t, l) => t + l.qty * l.price, 0) * 100) / 100;
+  const order = { id: id(), at: nowIso(), status: 'new', name, phone, time, notes, lines, total };
+  const all = load('orders', []); all.unshift(order); save('orders', all.slice(0, 5000));
+  mail(site().notifyEmail, `New order: ${name}, £${total.toFixed(2)} (${time})`,
+    `${lines.map((l) => `${l.qty} x ${l.name}  £${(l.qty * l.price).toFixed(2)}`).join('\n')}\nTotal £${total.toFixed(2)}\n\nName: ${name}\nPhone: ${phone}\nCollection: ${time}\nNotes: ${notes || '-'}\n\nOpen the admin: ${SITE_URL}/admin`);
+  send(res, 200, { ok: true, ref: order.id.slice(-6).toUpperCase(), total });
+}
+
+async function postBooking(req, res) {
+  const b = await readBody(req);
+  if (honeypot(b)) return send(res, 200, { ok: true });
+  const name = str(b.name, 80), phone = str(b.phone, 20), date = str(b.date, 10), time = str(b.time, 5);
+  const guests = str(b.guests, 10), occasion = str(b.occasion, 80), notes = str(b.notes, 500);
+  if (!name || !PHONE.test(phone) || !/^\d{4}-\d{2}-\d{2}$/.test(date) || !TIME.test(time) || !guests) {
+    return send(res, 400, { error: 'Please fill in your name, phone, date, time and number of guests.' });
+  }
+  const booking = { id: id(), at: nowIso(), status: 'new', name, phone, date, time, guests, occasion, notes };
+  const all = load('bookings', []); all.unshift(booking); save('bookings', all.slice(0, 5000));
+  mail(site().notifyEmail, `New table request: ${name}, ${guests} on ${date} at ${time}`,
+    `Name: ${name}\nPhone: ${phone}\nDate: ${date} ${time}\nGuests: ${guests}\nOccasion: ${occasion || '-'}\nNotes: ${notes || '-'}\n\nOpen the admin: ${SITE_URL}/admin`);
+  send(res, 200, { ok: true });
+}
+
+async function postMessage(req, res) {
+  const b = await readBody(req);
+  if (honeypot(b)) return send(res, 200, { ok: true });
+  const name = str(b.name, 80), email = str(b.email, 200), message = str(b.message, 2000);
+  if (!name || !EMAIL.test(email) || !message) return send(res, 400, { error: 'Please give your name, email and a message.' });
+  const m = { id: id(), at: nowIso(), status: 'new', name, email, message };
+  const all = load('messages', []); all.unshift(m); save('messages', all.slice(0, 5000));
+  mail(site().notifyEmail, `Website message from ${name}`, `From: ${name} <${email}>\n\n${message}\n\nOpen the admin: ${SITE_URL}/admin`);
+  send(res, 200, { ok: true });
+}
+
+// ---------------------------------------------------------------- admin api
+const STATUSES = { orders: ['new', 'accepted', 'ready', 'collected', 'cancelled'], bookings: ['new', 'confirmed', 'declined', 'cancelled'], messages: ['new', 'read', 'replied'] };
+
+async function admin(req, res, sub) {
+  if (sub === 'code' && req.method === 'POST') {
+    if (limited('code:' + ip(req), 6, 15 * 60e3)) return send(res, 429, { error: 'Too many codes asked for. Wait 15 minutes.' });
+    const b = await readBody(req); const email = str(b.email, 200).toLowerCase();
+    // Same answer whether or not the address may sign in.
+    if (ADMIN_EMAILS.includes(email) && !limited('code:' + email, 5, 15 * 60e3)) {
+      const code = newCode(email);
+      mail(email, `Scrum V admin sign-in code: ${code}`,
+        `Your sign-in code for the Scrum V Café & Bistro admin is:\n\n    ${code}\n\nIt works once, for 10 minutes, at ${SITE_URL}/admin\n\nIf you didn't ask for it, ignore this email.`);
+    }
+    return send(res, 200, { ok: true });
+  }
+  if (sub === 'login' && req.method === 'POST') {
+    if (limited('login:' + ip(req), 10, 15 * 60e3)) return send(res, 429, { error: 'Too many tries. Wait 15 minutes.' });
+    const b = await readBody(req); const email = str(b.email, 200).toLowerCase();
+    if (!ADMIN_EMAILS.includes(email) || !useCode(email, str(b.code, 12).replace(/\s/g, ''))) {
+      return send(res, 401, { error: 'That code is wrong or has expired. Ask for a new one.' });
+    }
+    const t = crypto.randomBytes(32).toString('hex'); sessions.set(t, Date.now() + SESSION_MS);
+    return send(res, 200, { ok: true }, { 'Set-Cookie': COOKIE(t, SESSION_MS / 1000) });
+  }
+
+  if (!authed(req)) return send(res, 401, { error: 'Please sign in.' });
+  if (req.method !== 'GET' && req.headers['x-scrumv'] !== '1') return send(res, 403, { error: 'Bad request.' });
+
+  if (sub === 'logout') { sessions.delete(cookies(req).scrumv_admin); return send(res, 200, { ok: true }, { 'Set-Cookie': COOKIE('', 0) }); }
+  if (sub === 'state' && req.method === 'GET') {
+    return send(res, 200, { email: ADMIN_EMAILS.join(', '), site: site(), allergens: ALLERGENS,
+      orders: load('orders', []).slice(0, 300), bookings: load('bookings', []).slice(0, 300), messages: load('messages', []).slice(0, 300) });
+  }
+  const m = /^(orders|bookings|messages)\/([a-z0-9]+)$/.exec(sub);
+  if (m && req.method === 'POST') {
+    const b = await readBody(req);
+    if (!STATUSES[m[1]].includes(b.status)) return send(res, 400, { error: 'Unknown status.' });
+    const all = load(m[1], []); const row = all.find((r) => r.id === m[2]);
+    if (!row) return send(res, 404, { error: 'Not found.' });
+    row.status = b.status; row.updatedAt = nowIso(); save(m[1], all);
+    return send(res, 200, { ok: true });
+  }
+  if (sub === 'site' && req.method === 'POST') {
+    const b = await readBody(req, 256 * 1024); const s = site();
+    try {
+      if ('menu' in b) s.menu = cleanMenu(b.menu);
+      if ('hours' in b) s.hours = cleanHours(b.hours);
+      if ('notice' in b) s.notice = str(b.notice, 300);
+      if ('menuConfirmed' in b) s.menuConfirmed = !!b.menuConfirmed;
+      if ('notifyEmail' in b) { const e = str(b.notifyEmail, 200); if (e && !EMAIL.test(e)) throw new Error('That email address does not look right.'); s.notifyEmail = e; }
+    } catch (e) { return send(res, 400, { error: e.message }); }
+    save('site', s); return send(res, 200, { ok: true, site: s });
+  }
+  send(res, 404, { error: 'Not found.' });
+}
+
+// ---------------------------------------------------------------- static
+const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.txt': 'text/plain; charset=utf-8', '.xml': 'application/xml', '.webp': 'image/webp', '.png': 'image/png', '.ico': 'image/x-icon', '.svg': 'image/svg+xml' };
+function serveFile(res, p, cache) {
+  fs.readFile(p, (err, buf) => {
+    if (err) return send(res, 404, 'Not found');
+    res.writeHead(200, { 'Content-Type': TYPES[path.extname(p)] || 'application/octet-stream', 'Cache-Control': cache, ...SECURITY });
+    res.end(buf);
+  });
+}
+
+const server = http.createServer(async (req, res) => {
+  const host = String(req.headers.host || '').toLowerCase().replace(/:\d+$/, '');
+  if (REDIRECT_HOSTS.includes(host)) {
+    // The old address: everything moves to the café's own domain.
+    res.writeHead(301, { Location: SITE_URL + (req.url.startsWith('/') ? req.url : '/'), 'Cache-Control': 'max-age=3600' });
+    return res.end();
+  }
+  const url = new URL(req.url, 'http://x');
+  const p = decodeURIComponent(url.pathname);
+  try {
+    if (p === '/health') return send(res, 200, 'ok');
+    if (p === '/api/site' && req.method === 'GET') return send(res, 200, publicSite());
+    if (req.method === 'POST' && ['/api/orders', '/api/bookings', '/api/messages'].includes(p)) {
+      if (limited('post:' + ip(req), 12, 10 * 60e3)) return send(res, 429, { error: 'Too many requests. Please call us instead.' });
+      if (p === '/api/orders') return await postOrder(req, res);
+      if (p === '/api/bookings') return await postBooking(req, res);
+      return await postMessage(req, res);
+    }
+    if (p.startsWith('/api/admin/')) return await admin(req, res, p.slice('/api/admin/'.length));
+    if (p === '/admin' || p === '/admin/') return serveFile(res, path.join(__dirname, 'admin', 'index.html'), 'no-store');
+    if (req.method !== 'GET' && req.method !== 'HEAD') return send(res, 405, 'Method not allowed');
+    const rel = p === '/' ? 'index.html' : p.slice(1);
+    const full = path.normalize(path.join(PUBLIC, rel));
+    if (!full.startsWith(PUBLIC + path.sep)) return send(res, 404, 'Not found');
+    return serveFile(res, full, rel === 'index.html' ? 'no-cache' : 'public, max-age=86400');
+  } catch (e) {
+    return send(res, /too large|bad json/.test(e.message) ? 400 : 500, { error: 'Something went wrong. Please call us.' });
+  }
+});
+
+if (process.argv.includes('--test-mail')) {
+  // A harmless test to the admin address (no code, no secret).
+  const sent = mail(ADMIN_EMAIL, 'Scrum V Café & Bistro: test email from the website',
+    `This is a test from ${SITE_URL}. If it reached you, sign-in codes for ${SITE_URL}/admin will too.`);
+  console.log('test email: ' + (sent ? 'handed to the mail server for ' + ADMIN_EMAIL : 'NOT sent (no sendmail here)'));
+  setTimeout(() => process.exit(0), 1500);
+} else {
+  // Passwords are gone (sign-in is by emailed code): drop the old ones.
+  for (const f of ['first-admin-password.txt', 'admin.json']) { try { fs.unlinkSync(path.join(DATA, f)); } catch (e) { /* none */ } }
+  const s0 = load('site', null);
+  if (!s0) save('site', DEFAULT_SITE);
+  // Moved to scrumvcafe.site (owner, 2026-12-08): notices that still go to the
+  // old default address follow the move; an address the admin chose is kept.
+  else if (String(s0.notifyEmail || '').toLowerCase() === OLD_NOTIFY && NOTIFY !== OLD_NOTIFY) save('site', { ...s0, notifyEmail: NOTIFY });
+  server.listen(PORT, '127.0.0.1', () => console.log(`scrumv site on 127.0.0.1:${PORT}`));
+}

@@ -144,7 +144,23 @@ async function startTrial({ period, addons, venue, name, email, phone }) {
     [publicId, venue, String(name || '').trim().slice(0, 120) || null, email, String(phone || '').trim().slice(0, 40) || null,
       q.plan.slug, q.plan.name, q.plan.period_months, q.firstTerm, q.renewal, JSON.stringify(q.addons), q.addonsMinor, q.setup, dojo.mode()]);
   const sub = await subById(r.insertId);
-  // The owner (2026-10-24): "£1 charge and return to start the trial". A £1
+  // The owner (2026-12-01): "trial version should not charge £1 anymore". With
+  // Stripe the card (or Apple Pay, Google Pay, PayPal, Link) is saved with a
+  // SetupIntent on our own page: the bank checks it, nothing is taken, and the
+  // first charge after the trial is taken from it (chargeInvoice).
+  if (dojo.canSaveCards()) {
+    const seti = await dojo.saveCard({
+      email, name: String(name || '').trim(), phone: String(phone || '').trim(), venue,
+      reference: `Trial ${publicId} ${venue}`.slice(0, 120),
+      description: `Vesopa EPOS ${q.plan.name}: card saved for after the ${TRIAL_DAYS}-day free trial`,
+      redirectUrl: `${siteUrl()}/trial/done?s=${publicId}`,
+      kind: 'trial',
+    });
+    await pool.query('UPDATE web_subscriptions SET setup_intent_id = ? WHERE id = ?', [seti.id, sub.id]);
+    await event(sub.id, 'signup', `${q.plan.name}; first charge ${gbp(q.first.total)} after the trial from the saved card; Stripe ${dojo.mode()}`, 'customer');
+    return { publicId, url: dojo.setupUrl(seti.id) };
+  }
+  // Before Stripe (2026-10-24): "£1 charge and return to start the trial". A £1
   // Dojo payment proves the card (or Apple Pay / Google Pay) is real; it is
   // refunded the moment it lands and the trial starts.
   const pi = await dojo.createPaymentIntent({
@@ -204,6 +220,12 @@ async function cardCheckState(publicId) {
   const sub = await confirmCard(publicId);
   if (!sub) return { sub: null, state: 'missing' };
   if (sub.status !== 'pending_card') return { sub, state: ['trial', 'active'].includes(sub.status) ? 'paid' : 'gone' };
+  if (dojo.isSavedCardId(sub.setup_intent_id)) {
+    try {
+      const seti = await dojo.savedCard(sub.setup_intent_id);
+      return { sub, state: seti.status === 'processing' ? 'waiting' : 'unpaid' };
+    } catch (e) { return { sub, state: 'waiting', error: e.message }; }
+  }
   try {
     const pi = await dojo.getPaymentIntent(sub.verify_intent_id);
     const st = String(pi.status || '').toLowerCase();
@@ -217,7 +239,25 @@ async function cardCheckState(publicId) {
 /** Try again after a failed or cancelled card check: same intent, fresh client session (Dojo checklist). */
 async function retryCardCheck(publicId) {
   const sub = await subByPublic(publicId);
-  if (!sub || sub.status !== 'pending_card' || !sub.verify_intent_id) return null;
+  if (!sub || sub.status !== 'pending_card') return null;
+  // A saved-card sign-up: the same SetupIntent can be tried again until it succeeds.
+  if (dojo.isSavedCardId(sub.setup_intent_id)) {
+    const seti = await dojo.savedCard(sub.setup_intent_id).catch(() => null);
+    if (seti && seti.status !== 'canceled' && seti.status !== 'succeeded') {
+      await event(sub.id, 'card.retry', null, 'customer');
+      return dojo.setupUrl(seti.id);
+    }
+    const fresh = await dojo.saveCard({
+      email: sub.email, name: sub.contact_name || '', phone: sub.phone || '', venue: sub.venue_name,
+      reference: `Trial ${publicId} ${sub.venue_name}`.slice(0, 120),
+      description: `Vesopa EPOS ${sub.plan_name}: card saved for after the ${TRIAL_DAYS}-day free trial`,
+      redirectUrl: `${siteUrl()}/trial/done?s=${publicId}`, kind: 'trial',
+    });
+    await pool.query('UPDATE web_subscriptions SET setup_intent_id = ? WHERE id = ?', [fresh.id, sub.id]);
+    await event(sub.id, 'card.new_setup', seti ? seti.status : 'unreadable', 'customer');
+    return dojo.setupUrl(fresh.id);
+  }
+  if (!sub.verify_intent_id) return null;
   try { await dojo.refreshClientSecret(sub.verify_intent_id); } catch (e) {
     // The intent can no longer be paid (expired or cancelled): start a fresh one.
     const pi = await dojo.createPaymentIntent({
@@ -246,7 +286,25 @@ async function cancelSignup(publicId) {
 async function confirmCard(publicId) {
   const sub = await subByPublic(publicId);
   if (!sub) return null;
-  if (sub.status !== 'pending_card' || !sub.verify_intent_id) return sub;
+  if (sub.status !== 'pending_card') return sub;
+  // Saved with Stripe (2026-12-01): nothing was taken, so nothing to refund.
+  if (dojo.isSavedCardId(sub.setup_intent_id)) {
+    const seti = await dojo.savedCard(sub.setup_intent_id);
+    if (seti.status !== 'succeeded') return sub;
+    const trialEnd = new Date(Date.now() + TRIAL_DAYS * DAY);
+    const label = dojo.savedCardLabel(seti);
+    const [u] = await pool.query("UPDATE web_subscriptions SET status = 'trial', trial_ends_at = ?, card_label = ? WHERE id = ? AND status = 'pending_card'",
+      [sql(trialEnd), label, sub.id]);
+    if (!u.affectedRows) return subById(sub.id);
+    const addons = JSON.parse(sub.addons_json || '[]');
+    const bill = lines(sub, sub.first_term_minor, addons, sub.setup_fee_minor);
+    const inv = await newInvoice(sub, 'first', trialEnd, addMonths(trialEnd, sub.period_months), bill, trialEnd);
+    await event(sub.id, 'trial.started', `${label || 'card'} saved, nothing taken; first charge ${gbp(bill.total)} on ${longDate(trialEnd)}`, 'customer');
+    const fresh = await subById(sub.id);
+    await notify(fresh, 'trial_started', { amount: gbp(bill.total), date: longDate(trialEnd), invoice: inv.number, card: label });
+    return fresh;
+  }
+  if (!sub.verify_intent_id) return sub;
   const pi = await dojo.getPaymentIntent(sub.verify_intent_id);
   if (!dojo.isPaid(pi)) return sub;
   const trialEnd = new Date(Date.now() + TRIAL_DAYS * DAY);
@@ -329,8 +387,31 @@ async function chargeInvoice(inv) {
     if (inv.payment_intent_id) {
       const pi = await dojo.getPaymentIntent(inv.payment_intent_id);
       if (dojo.isPaid(pi)) return markPaid(inv, pi);
+      if (String(pi.status || '').toLowerCase() === 'authorized') return; // the bank is still finishing
       if (inv.attempts === 0 && new Date() < fromSql(inv.due_at)) return; // not due yet
       return failed(inv, sub, 'not paid yet');
+    }
+    // The card saved with Stripe at sign-up (2026-12-01): the first charge after
+    // the trial and every renewal are taken from it with nobody present. A
+    // decline, or a bank that wants the customer to confirm, falls through to
+    // failed(): a pay link by email and the usual retries.
+    if (dojo.isSavedCardId(sub.setup_intent_id) && inv.attempts === 0) {
+      if (new Date() < fromSql(inv.due_at)) return; // not due yet
+      const charged = await dojo.chargeSaved({
+        setupIntentId: sub.setup_intent_id, amountMinor: inv.total_minor,
+        description: `Vesopa EPOS ${sub.plan_name} (${inv.number})`, reference: `${inv.number} ${sub.venue_name}`.slice(0, 80),
+        email: sub.email, redirectUrl: `${siteUrl()}/subscribe/return?i=${encodeURIComponent(inv.number)}`, kind: 'subscription',
+      });
+      if (dojo.isPaid(charged)) {
+        await pool.query('UPDATE web_sub_invoices SET payment_intent_id = ? WHERE id = ?', [charged.id, inv.id]);
+        return markPaid(inv, await dojo.getPaymentIntent(charged.id).catch(() => charged));
+      }
+      if (String(charged.stripe_status) === 'processing') {
+        await pool.query('UPDATE web_sub_invoices SET payment_intent_id = ? WHERE id = ?', [charged.id, inv.id]);
+        return; // the webhook or the next sweep sees it land
+      }
+      await event(sub.id, 'charge.saved_failed', `${inv.number}: ${charged.decline || charged.stripe_status}`);
+      return failed(inv, sub, charged.decline || 'the saved card was not accepted');
     }
     // The first charge after the trial: the card Dojo saved at sign-up.
     if (inv.kind === 'first' && sub.setup_intent_id && inv.attempts === 0) {
@@ -357,6 +438,12 @@ async function chargeInvoice(inv) {
 
 /** A Dojo notification or a customer back from checkout: re-read the payment. */
 async function refreshPayment(paymentIntentId) {
+  // A card saved for a trial (seti_...): start the trial if it went through.
+  if (dojo.isSavedCardId(paymentIntentId)) {
+    const p = await one("SELECT public_id FROM web_subscriptions WHERE setup_intent_id = ? AND status = 'pending_card'", [paymentIntentId]);
+    if (p) await confirmCard(p.public_id);
+    return null;
+  }
   // The £1 card check: the trial switches on the moment Dojo has the money,
   // whether or not the customer ever comes back to our page.
   const pending = await one("SELECT public_id FROM web_subscriptions WHERE verify_intent_id = ? AND status = 'pending_card'", [paymentIntentId]);
@@ -401,13 +488,18 @@ async function refreshByNumber(number) {
 async function sweep() {
   if (!dojo.configured()) return;
   // 0. card checks paid but not yet seen (customer closed the page, webhook missed): start those trials
-  const [waiting] = await pool.query("SELECT public_id FROM web_subscriptions WHERE status = 'pending_card' AND verify_intent_id IS NOT NULL AND created_at > UTC_TIMESTAMP() - INTERVAL 2 DAY");
+  const [waiting] = await pool.query("SELECT public_id FROM web_subscriptions WHERE status = 'pending_card' AND (verify_intent_id IS NOT NULL OR setup_intent_id IS NOT NULL) AND created_at > UTC_TIMESTAMP() - INTERVAL 2 DAY");
   for (const w of waiting) { try { await confirmCard(w.public_id); } catch (e) { console.error('[subscriptions] confirm', e.message); } }
   // 1. trial ending in 3 days: one reminder
   const [ending] = await pool.query(`SELECT s.* FROM web_subscriptions s WHERE s.status = 'trial' AND s.trial_ends_at <= UTC_TIMESTAMP() + INTERVAL 3 DAY
      AND NOT EXISTS (SELECT 1 FROM web_sub_events e WHERE e.subscription_id = s.id AND e.kind = 'mail.trial_ending')`);
   for (const s of ending) {
     const inv = await one("SELECT * FROM web_sub_invoices WHERE subscription_id = ? AND kind = 'first' ORDER BY id DESC LIMIT 1", [s.id]);
+    if (dojo.isSavedCardId(s.setup_intent_id)) {
+      // A saved card: a reminder only; the charge is taken on the day (chargeInvoice).
+      await notify(s, 'trial_ending_saved', { amount: inv ? gbp(inv.total_minor) : '', date: longDate(fromSql(s.trial_ends_at)), invoice: inv && inv.number, card: s.card_label });
+      continue;
+    }
     let url = null;
     if (inv && inv.status === 'open' && !inv.payment_intent_id) {
       try { url = await payLink(inv, s); } catch (e) { await event(s.id, 'paylink.failed', e.message); }
@@ -422,6 +514,11 @@ async function sweep() {
     const start = fromSql(s.period_end);
     const bill = lines(s, s.renewal_minor, JSON.parse(s.addons_json || '[]'), 0);
     const inv = await newInvoice(s, 'renewal', start, addMonths(start, s.period_months), bill, start);
+    if (dojo.isSavedCardId(s.setup_intent_id)) {
+      // Taken from the saved card on the day; this is the week's notice.
+      await notify(s, 'renewal_due_saved', { amount: gbp(bill.total), date: longDate(start), invoice: inv.number, card: s.card_label });
+      continue;
+    }
     try {
       const url = await payLink(inv, s);
       await notify(s, 'renewal_due', { amount: gbp(bill.total), date: longDate(start), invoice: inv.number, url });

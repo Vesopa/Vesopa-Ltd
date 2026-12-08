@@ -25,7 +25,7 @@ const { attachAccess, requirePermission } = require('./permissions');
 
 const USES = ['tap', 'online', 'memberships'];
 
-function stripeRoutes({ pool, broadcast = () => {}, secret, client = stripe }) {
+function stripeRoutes({ pool, broadcast = () => {}, secret, client = stripe, capCheck = null, onEvent = null }) {
   // Helpers a stand-in client (tests) leaves out come from the real one.
   client = { ...stripe, ...client };
   const router = express.Router();
@@ -214,6 +214,20 @@ function stripeRoutes({ pool, broadcast = () => {}, secret, client = stripe }) {
     return row;
   }
 
+  /**
+   * A new Vesopa Go venue whose sign-up checks are not all done is capped
+   * (go_onboarding.js): £250 a payment, £1,000 a day. True when the payment
+   * may go ahead; otherwise the answer is sent.
+   */
+  async function withinCap(req, res, row, amount) {
+    const hook = router.capCheck || capCheck;
+    if (!hook) return true;
+    const why = await hook(req.office, row, amount);
+    if (!why) return true;
+    res.status(409).json({ error: why, code: 'onboarding_limit' });
+    return false;
+  }
+
   router.get('/till/stripe/config', terminal, async (req, res, next) => {
     try { res.json(view(await settingsFor(req.office))); } catch (e) { fail(res, e, next); }
   });
@@ -233,6 +247,7 @@ function stripeRoutes({ pool, broadcast = () => {}, secret, client = stripe }) {
       if (!row) return;
       const amount = Math.round(Number(req.body && req.body.amount_minor));
       if (!Number.isInteger(amount) || amount < 30) return res.status(400).json({ error: 'At least 30p.' });
+      if (!(await withinCap(req, res, row, amount))) return;
       const pi = await client.createTerminalPayment(row.account_id, {
         amountMinor: amount,
         reference: req.body.reference ? String(req.body.reference).slice(0, 80) : undefined,
@@ -259,6 +274,7 @@ function stripeRoutes({ pool, broadcast = () => {}, secret, client = stripe }) {
       const token = String((req.body && req.body.token) || '');
       if (!Number.isInteger(amount) || amount < 30) return res.status(400).json({ error: 'At least 30p.' });
       if (!/^tok_\w{4,}$/.test(token)) return res.status(400).json({ error: 'Google Pay gave no card.' });
+      if (!(await withinCap(req, res, row, amount))) return;
       const pi = await client.createWalletPayment(row.account_id, {
         amountMinor: amount,
         token,
@@ -315,12 +331,20 @@ function stripeRoutes({ pool, broadcast = () => {}, secret, client = stripe }) {
 
   // ---- Card readers (an iPad, or any device the venue sends to a reader) -------
 
+  /**
+   * The readers Stripe lets a server drive (process_payment_intent): the only
+   * kind Go can send a payment to. Anything else (an M2, a phone's own Tap to
+   * Pay) answers "This device type does not support the server-driven
+   * integration mode" (owner, 2026-12-08), so it is marked and refused here.
+   */
+  const SERVER_DRIVEN = new Set(['bbpos_wisepos_e', 'stripe_s700', 'stripe_s710', 'simulated_wisepos_e', 'simulated_stripe_s700']);
   const readerView = (r) => ({
     id: r.id,
     label: r.label || r.serial_number || r.id,
     device_type: r.device_type,
     status: r.status,
     simulated: String(r.device_type || '').startsWith('simulated'),
+    server_driven: SERVER_DRIVEN.has(String(r.device_type || '')),
   });
 
   router.get('/till/stripe/readers', terminal, async (req, res, next) => {
@@ -377,6 +401,15 @@ function stripeRoutes({ pool, broadcast = () => {}, secret, client = stripe }) {
       if (!reader.startsWith('tmr_')) return res.status(400).json({ error: 'Which reader?' });
       const amount = Math.round(Number(b.amount_minor));
       if (!Number.isInteger(amount) || amount < 30) return res.status(400).json({ error: 'At least 30p.' });
+      if (!(await withinCap(req, res, row, amount))) return;
+      // Before any payment exists: a reader Stripe will not let a server drive is refused in words.
+      const target = await client.retrieveReader(row.account_id, reader, client.optsFor(row)).catch(() => null);
+      if (target && target.device_type && !SERVER_DRIVEN.has(String(target.device_type))) {
+        return res.status(409).json({
+          error: "This Stripe reader can't take a payment sent from Vesopa Go (only a WisePOS E, S700 or S710 can). Use Tap to Pay, QR Pay or cash.",
+          code: 'not_server_driven',
+        });
+      }
       const pi = await client.createTerminalPayment(row.account_id, {
         amountMinor: amount,
         reference: b.reference ? String(b.reference).slice(0, 80) : undefined,
@@ -504,12 +537,17 @@ function stripeRoutes({ pool, broadcast = () => {}, secret, client = stripe }) {
           }, { office: row.office });
         }
       }
+      // Vesopa Go sign-ups (go_onboarding.js): identity checks and licences.
+      const hook = router.onStripeEvent || onEvent;
+      if (hook) await hook(event);
     } catch (e) {
       console.error('stripe webhook', e && e.message);
     }
     res.json({ received: true });
   });
 
+  // For go_onboarding.js, which makes a new venue's account and reads its state.
+  router.settings = { settingsFor, save, refresh, view };
   return router;
 }
 
