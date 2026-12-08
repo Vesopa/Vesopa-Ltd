@@ -265,6 +265,14 @@ each; kept encrypted under the server secret, never shown again).
   screen has a **Vesopa Reader Training** key (last, as in the spec) when
   a reader is paired: a training payment of the amount on the pad; no money
   is taken and the bill stays open.
+- **Sell in Stripe test mode (Go 1.2.84; owner, 2026-12-08: "it's a test
+  card payment and it should work also"):** on a venue whose Stripe is the
+  sandbox, with no reader Go can drive and a Vesopa Reader paired, Card (or
+  the "Vesopa Reader (test)" key) takes the sale on the Vesopa Reader. The
+  server runs it again in Stripe's sandbox (`reader_stripe_test.js`), and
+  once Stripe says succeeded the bill closes with a card tender whose
+  reference is `test:pi_…` (never treated as real money). In live mode it
+  is refused with a clear message: the reader is not a certified terminal.
 
 ## How it talks
 

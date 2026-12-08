@@ -546,6 +546,7 @@ extension on StripeTapToPay {
     // Only a reader Stripe lets a server drive (stripe_machines.dart).
     final readers = all.where(StripeMachines.serverDriven).toList();
     StripeMachines.usable.value = readers.isNotEmpty;
+    StripeMachines.environment = listed['environment'] as String? ?? StripeMachines.environment;
     if (readers.isEmpty && all.isNotEmpty) {
       return const PaymentOutcome(
         PayResult.unavailable,
