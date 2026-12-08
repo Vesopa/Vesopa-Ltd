@@ -5,12 +5,21 @@ after build.py has made index.html.
 
     python3 allsportcatering_website/deploy.py check   # what is there now; changes nothing
     python3 allsportcatering_website/deploy.py live    # set up / update, back up first, check
+    python3 allsportcatering_website/deploy.py fix-dns # only: drop a www A record that sits beside a www CNAME
 
 Owner, 2026-12-08: the site moves to scrumvcafe.site; allsportcatering.co.uk
 (and www.) forwards visitors there (301, done by the app itself) and keeps its
 hello@ mailbox and DNS untouched. The site shows hello@scrumvcafe.site and new
-orders, bookings and messages are emailed there; live stops before changing
-anything if that mailbox is not on the box.
+orders, bookings and messages are emailed there. If that mailbox is not on
+the box, live makes it as the panel user (owner, 2026-12-08: "You create it")
+with a generated password that is emailed only to info@vesopasoftware.com
+and never printed.
+
+fix-dns (owner, 2026-12-08: "Yes, delete #24 now"): an earlier run added a
+www A record to the allsportcatering.co.uk zone beside its www CNAME; the
+zone then failed to load and the domain (site and hello@ mail) went dark.
+This deletes a www A record only when a www CNAME is also there, by its
+record id, and nothing else; live does the same first.
 
 Made as a panel user does it, never by changing the panel or the mail set-up
 (standing rule: "Do not alter coding in cloud Vesopa or mailbox, only create
@@ -118,6 +127,39 @@ def redirect_of(url):
 
 def mailbox_there(user):
     return yes(H + f"v-list-mail-accounts {user} {DOMAIN} plain 2>/dev/null | cut -f1 | grep -qx {MAILBOX}")
+
+
+def fix_dns(user, domain):
+    """Delete a www A record that sits beside a www CNAME (a name cannot have
+    both; the zone will not load). Nothing else is touched."""
+    rows = [r.split("\t") for r in sh(H + f"v-list-dns-records {user} {domain} plain", check=False).splitlines()]
+    www = [(r[0], r[2]) for r in rows if len(r) > 2 and r[1] == "www"]
+    a_ids = [i for i, t in www if t == "A"]
+    if not any(t == "CNAME" for _, t in www) or not a_ids:
+        print(f"  {domain}: no www A beside a www CNAME; nothing to delete")
+        return
+    for i in a_ids:
+        if not i.isdigit():
+            raise SystemExit("! unexpected record id")
+        sh(H + f"v-delete-dns-record {user} {domain} {i}")
+        print(f"  {domain}: deleted record #{i} (www A); the www CNAME stays")
+    sh(H + "v-restart-dns >/dev/null 2>&1 || true", check=False)
+
+
+def make_mailbox(user):
+    """hello@DOMAIN as the panel user; the password is made on the box, emailed
+    to ACCOUNT, kept in a mode-600 file, and never printed."""
+    note = f"/home/{user}/web/{DOMAIN}/private/{MAILBOX}-mailbox-password.txt"
+    sh(f"""set -e
+umask 077
+pw=$(openssl rand -base64 30 | tr -dc 'A-Za-z0-9' | cut -c1-20)
+{H}v-add-mail-account {user} {DOMAIN} {MAILBOX} "$pw" >/dev/null
+mkdir -p /home/{user}/web/{DOMAIN}/private
+printf '%s\n' "$pw" > {note}; chown {user}:{user} {note}; chmod 600 {note}
+if [ -x /usr/sbin/sendmail ]; then
+printf 'From: Scrum V website <no-reply@{DOMAIN}>\nTo: {ACCOUNT}\nSubject: Scrum V: the {MAILBOX}@{DOMAIN} mailbox\n\nThe mailbox {MAILBOX}@{DOMAIN} is ready. New website orders, bookings and messages go there.\n\nEmail: {MAILBOX}@{DOMAIN}\nPassword: %s\nMail server (IMAP and SMTP): mail.{DOMAIN}\n\nChange the password in the Vesopa Cloud panel (Mail).\n' "$pw" | /usr/sbin/sendmail -t -i
+fi""")
+    print(f"  {MAILBOX}@{DOMAIN}: made; password handed to the mail server for {ACCOUNT} (copy in a mode-600 file on the box)")
 
 
 def pm2(user, args):
@@ -271,6 +313,14 @@ def main(mode):
         for name in (DOMAIN, OLD):
             print(f"  pm2 {name}: {'running' if pm2_has(account, name) else 'no'}")
         print(f"  health on {PORT}: {health() or 'no answer'}")
+    if mode == "fix-dns":
+        if not account or not old["dns"] or set(old["dns"]) != {account}:
+            raise SystemExit(f"! {OLD}'s DNS is not under {ACCOUNT}'s panel user")
+        print("== fix DNS")
+        fix_dns(account, OLD)
+        time.sleep(5)
+        dns_records(account, OLD)
+        return
     if mode != "live":
         return
 
@@ -282,10 +332,16 @@ def main(mode):
                              "deleting and re-creating it, which this never does: move it in the panel, then run again")
     if not old["web"]:
         raise SystemExit(f"! {OLD} has no web domain on the box: nothing to forward")
-    if not new["mail"] or not mailbox_there(account):
-        raise SystemExit(f"! {MAILBOX}@{DOMAIN} is not on the box. The site shows it and sends orders to it: "
-                         "make the mailbox in the panel (Mail), then run again. Nothing was changed.")
+    if not new["mail"]:
+        raise SystemExit(f"! {DOMAIN} has no mail domain on the box: add it in the panel (Mail), then run again. Nothing was changed.")
     user = account
+    print("== DNS and mail")
+    if old["dns"]:
+        fix_dns(user, OLD)
+    if mailbox_there(user):
+        print(f"  {MAILBOX}@{DOMAIN}: there")
+    else:
+        make_mailbox(user)
     folder = f"/home/{user}/web/{DOMAIN}/public_html"
 
     print("== domain")
@@ -347,6 +403,6 @@ def main(mode):
 
 if __name__ == "__main__":
     m = sys.argv[1] if len(sys.argv) > 1 else ""
-    if m not in ("check", "live"):
+    if m not in ("check", "live", "fix-dns"):
         raise SystemExit(__doc__)
     main(m)

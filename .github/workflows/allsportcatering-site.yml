@@ -7,7 +7,10 @@
 #   live    scrumvcafe.site web domain if missing, back up, upload index.html
 #           and the Node app (orders, bookings, messages, admin at /admin;
 #           pm2 "scrumvcafe.site" on port 5097), allsportcatering.co.uk
-#           forwarding to it (its mail untouched), HTTPS, check
+#           forwarding to it (its mail untouched), HTTPS, check; makes
+#           hello@scrumvcafe.site if missing (password emailed to info@ only)
+#   fix-dns only: delete a www A record that sits beside a www CNAME in the
+#           allsportcatering.co.uk zone (it stops the zone loading)
 #
 # Runs on main only (the "App Store Connect API" environment, which holds the
 # server login). The repository and its logs are public: the run prints the
@@ -20,7 +23,7 @@ on:
     inputs:
       mode:
         type: choice
-        options: [check, live]
+        options: [check, live, fix-dns]
         default: check
 
 permissions:
