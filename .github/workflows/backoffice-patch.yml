@@ -49,6 +49,10 @@ on:
         type: choice
         options: [none, google-wallet, apns-pontardawe, both, stripe-reader-test]
         default: none
+      reader_test_key:
+        description: For settings stripe-reader-test when the STRIPE_READER_TEST_KEY secret is not set — a Stripe sk_test_ key only (owner, 2026-12-08)
+        required: false
+        default: ''
       run:
         description: After the deploy, run one of the server's set-up tools (back office targets only)
         type: choice
@@ -167,7 +171,7 @@ jobs:
           VESOPA_SSH_PASSWORD: ${{ secrets.VESOPA_SSH_PASSWORD }}
           ISSUER: ${{ secrets.GOOGLE_WALLET_ISSUER_ID }}
           SA_JSON: ${{ secrets.PLAY_SERVICE_ACCOUNT_JSON }}
-          READER_TEST_KEY: ${{ secrets.STRIPE_READER_TEST_KEY }}
+          READER_TEST_KEY: ${{ secrets.STRIPE_READER_TEST_KEY || inputs.reader_test_key }}
         run: |
           set -u
           ts=$(date -u +%Y%m%d%H%M%S)
@@ -221,6 +225,7 @@ jobs:
             ;;
           esac
           case "$SETTINGS" in stripe-reader-test)
+            [ -n "$READER_TEST_KEY" ] && echo "::add-mask::$READER_TEST_KEY"
             # Only a Stripe test key, and nothing a shell or sed could read as code.
             case "$READER_TEST_KEY" in
               sk_test_*|rk_test_*) ;;
