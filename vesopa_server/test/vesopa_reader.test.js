@@ -17,10 +17,10 @@ const tillToken = (office) => jwt.sign({ scope: 'terminal', office, officeId: 1 
 // A back-office user signed in to a venue: no scope.
 const userToken = (email) => jwt.sign({ email, role: 'manager' }, SECRET);
 
-async function withServer(run, limit) {
+async function withServer(run, limit, extra = {}) {
   let clock = 1_000_000;
   const app = express();
-  const routes = vesopaReaderRoutes({ secret: SECRET, now: () => clock, limit, officeOf: async (u) => u.email });
+  const routes = vesopaReaderRoutes({ secret: SECRET, now: () => clock, limit, officeOf: async (u) => u.email, ...extra });
   app.use(routes);
   const server = http.createServer(app);
   server.on('upgrade', (req, socket, head) => { if (!routes.upgrade(req, socket, head)) socket.destroy(); });
@@ -335,4 +335,88 @@ test('a removed reader is refused, and a token from before it was paired again i
     assert.equal((await call(again, 'POST', '/api/reader/hello', {})).status, 200);
     assert.equal((await call(first, 'POST', '/api/reader/hello', {})).status, 401);
   });
+});
+
+test('an approved test payment runs again in Stripe test mode, and can be refunded; Wi-Fi payments too', async () => {
+  const made = [];
+  const refunds = [];
+  const stripeTest = {
+    enabled: () => true,
+    createTestPayment: async (p) => {
+      made.push(p);
+      return { id: `pi_test_${made.length}`, status: 'succeeded', amount: p.amountMinor, currency: 'gbp' };
+    },
+    refundTestPayment: async (id) => { refunds.push(id); return { id: 're_test_1', status: 'succeeded' }; },
+  };
+  await withServer(async (call) => {
+    const go = tillToken('kitchen@x');
+    const reader = (await call(go, 'POST', '/api/go/readers/pair', { reader_id: 'VR-STRIPE1', name: 'Bar', device_id: 'p1' })).body.token;
+    await call(reader, 'POST', '/api/reader/hello', { fw: '0.6.2' });
+
+    // Through the server: the result goes to Stripe's sandbox by itself.
+    await call(go, 'POST', '/api/go/readers/VR-STRIPE1/jobs', { id: 'job-s-0001', kind: 'pay', amount_minor: 150 });
+    await call(reader, 'GET', '/api/reader/jobs');
+    await call(reader, 'POST', '/api/reader/jobs/job-s-0001/result', { status: 'approved', card: { scheme: 'mastercard', last4: '5454', wallet: true } });
+    await new Promise((r) => setImmediate(r));
+    let job = (await call(go, 'GET', '/api/go/readers/VR-STRIPE1/jobs/job-s-0001')).body.job;
+    assert.equal(job.result.stripe.state, 'succeeded');
+    assert.equal(job.result.stripe.id, 'pi_test_1');
+    assert.match(job.result.stripe.dashboard, /dashboard\.stripe\.com\/test\/payments\/pi_test_1/);
+    assert.deepEqual(
+      { office: made[0].office, readerId: made[0].readerId, jobId: made[0].jobId, amountMinor: made[0].amountMinor, scheme: made[0].card.scheme, last4: made[0].card.last4 },
+      { office: 'kitchen@x', readerId: 'VR-STRIPE1', jobId: 'job-s-0001', amountMinor: 150, scheme: 'mastercard', last4: '5454' });
+
+    // A read, a decline and a second report of the same result make nothing more.
+    await call(go, 'POST', '/api/go/readers/VR-STRIPE1/jobs', { id: 'job-s-0002', kind: 'pay', amount_minor: 99 });
+    await call(reader, 'GET', '/api/reader/jobs');
+    await call(reader, 'POST', '/api/reader/jobs/job-s-0002/result', { status: 'declined', message: 'Card not read' });
+    await new Promise((r) => setImmediate(r));
+    assert.equal(made.length, 1);
+
+    // Refund from the back office; twice is still one refund.
+    const bo = userToken('kitchen@x');
+    let r = await call(bo, 'POST', '/api/backoffice/readers/VR-STRIPE1/jobs/job-s-0001/refund');
+    assert.equal(r.status, 200);
+    assert.equal(r.body.job.result.stripe.state, 'refunded');
+    r = await call(bo, 'POST', '/api/backoffice/readers/VR-STRIPE1/jobs/job-s-0001/refund');
+    assert.equal(r.status, 200);
+    assert.deepEqual(refunds, ['pi_test_1']);
+    // Another venue cannot refund it.
+    r = await call(userToken('other@x'), 'POST', '/api/backoffice/readers/VR-STRIPE1/jobs/job-s-0001/refund');
+    assert.equal(r.status, 404);
+
+    // Over the Wi-Fi: Go reports it and gets the same.
+    r = await call(go, 'POST', '/api/go/readers/VR-STRIPE1/stripe-test', { job_id: 'job-w-0001', amount_minor: 120, card: { scheme: 'visa', last4: '4242' } });
+    assert.equal(r.status, 200);
+    await new Promise((r2) => setImmediate(r2));
+    job = (await call(go, 'GET', '/api/go/readers/VR-STRIPE1/jobs/job-w-0001')).body.job;
+    assert.equal(job.result.stripe.id, 'pi_test_2');
+    // A card number is refused there too, and another venue's reader is not found.
+    r = await call(go, 'POST', '/api/go/readers/VR-STRIPE1/stripe-test', { job_id: 'job-w-0002', amount_minor: 120, card: { label: '4111 1111 1111 1111' } });
+    assert.equal(r.status, 400);
+    r = await call(tillToken('other@x'), 'POST', '/api/go/readers/VR-STRIPE1/stripe-test', { job_id: 'job-w-0003', amount_minor: 120 });
+    assert.equal(r.status, 404);
+    assert.equal(made.length, 2);
+  }, undefined, { stripeTest });
+});
+
+test('Stripe test payments: only a test key is ever used', async () => {
+  const st = require('../src/reader_stripe_test');
+  const keep = process.env.STRIPE_SECRET_KEY;
+  try {
+    process.env.STRIPE_SECRET_KEY = 'sk_live_abc';
+    assert.equal(st.enabled(), false);
+    await assert.rejects(st.createTestPayment({ office: 'o', readerId: 'VR-1', jobId: 'j1', amountMinor: 100 }, async () => { throw new Error('must not call Stripe'); }));
+    process.env.STRIPE_SECRET_KEY = 'sk_test_abc';
+    let seen;
+    await st.createTestPayment({ office: 'o', readerId: 'VR-1', jobId: 'j1', amountMinor: 100, card: { scheme: 'amex', last4: '0005' } }, async (m, path, o) => { seen = { m, path, o }; return { id: 'pi_1' }; });
+    assert.equal(seen.path, '/v1/payment_intents');
+    assert.equal(seen.o.key, 'sk_test_abc');
+    assert.equal(seen.o.body.payment_method, 'pm_card_amex');
+    assert.equal(seen.o.body.amount, 100);
+    assert.equal(seen.o.body.metadata.read_last4, '0005');
+    assert.ok(!JSON.stringify(seen.o.body).includes('"o"'), 'the venue is only a hash');
+  } finally {
+    if (keep === undefined) delete process.env.STRIPE_SECRET_KEY; else process.env.STRIPE_SECRET_KEY = keep;
+  }
 });

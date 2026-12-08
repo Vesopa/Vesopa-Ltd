@@ -36,6 +36,28 @@ function readerResultText(job) {
   }
 }
 
+/** The Stripe sandbox run of an approved test payment (src/reader_stripe_test.js), as HTML. */
+function readerStripeHtml(readerId, job) {
+  const st = job && job.result && job.result.stripe;
+  if (!st) return '';
+  if (st.state === 'pending') return ' <span class="pill">Stripe test mode: sending…</span>';
+  if (st.state === 'error') return ' <span class="pill bad">Stripe test mode: ' + esc(st.message || 'failed') + '</span>';
+  const link = st.dashboard ? ' <a href="' + esc(st.dashboard) + '" target="_blank" rel="noopener">' + esc(st.id) + '</a>' : '';
+  const refund = st.state === 'succeeded'
+    ? ' <button class="btn small" data-reader-refund="' + esc(readerId) + '" data-job="' + esc(job.id) + '">Refund</button>' : '';
+  return ' <span class="pill ' + (st.state === 'succeeded' ? 'on' : '') + '">Stripe test mode: ' + esc(st.state) + '</span>' + link + refund;
+}
+
+async function readerRefund(readerId, jobId) {
+  try {
+    await api('/backoffice/readers/' + encodeURIComponent(readerId) + '/jobs/' + encodeURIComponent(jobId) + '/refund', { method: 'POST' });
+    toast('Refunded in Stripe test mode');
+  } catch (e) {
+    toast(e.message, 'error');
+  }
+  loadReaders().catch(() => {});
+}
+
 function readerAgo(iso) {
   if (!iso) return 'never';
   const s = Math.max(0, Math.round((Date.now() - new Date(iso).getTime()) / 1000));
@@ -79,7 +101,7 @@ function renderReaders() {
   $('readers-recent').innerHTML = recent.length
     ? '<h4 style="margin:12px 0 6px">Recent results</h4><table class="table small"><tbody>' + recent.map((h) => '<tr><td class="muted">'
       + esc(new Date(h.at).toLocaleTimeString('en-GB')) + '</td><td>' + esc(h.kind === 'pay' ? 'Test payment' : 'Read') + '</td><td>'
-      + esc(readerResultText(h)) + '</td></tr>').join('') + '</tbody></table>'
+      + esc(readerResultText(h)) + readerStripeHtml(r.reader_id, h) + '</td></tr>').join('') + '</tbody></table>'
     : '';
   // A pairing code that has been used (a new reader appeared) or has run out is taken off the page.
   if (readerPage.code && (Date.now() > readerPage.code.until || readerPage.rows.length > readerPage.code.count)) {
@@ -161,7 +183,10 @@ async function readerRun(kind) {
         return;
       }
       if (j.state === 'done') {
-        out.textContent = readerResultText(j);
+        // An approved payment goes on to Stripe's sandbox: wait a little for it.
+        const st = j.result && j.result.stripe;
+        if (st && st.state === 'pending' && Date.now() < until) continue;
+        out.innerHTML = esc(readerResultText(j)) + readerStripeHtml(id, j);
         return;
       }
     }
@@ -240,6 +265,13 @@ function bindReaders() {
     }
   });
   $('readers-read').addEventListener('click', () => readerRun('read'));
+  // Refund buttons, in the result line and the recent results.
+  document.addEventListener('click', (e) => {
+    const b = e.target.closest && e.target.closest('[data-reader-refund]');
+    if (!b) return;
+    b.disabled = true;
+    readerRefund(b.dataset.readerRefund, b.dataset.job);
+  });
   $('readers-pay').addEventListener('click', () => readerRun('pay'));
   $('readers-refresh').addEventListener('click', () => loadReaders());
   $('readers-cancel').addEventListener('click', () => readerCancel());

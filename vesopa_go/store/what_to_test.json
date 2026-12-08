@@ -1,6 +1,6 @@
 {
   "_comment": "One place for what testers read on each build: TestFlight's What to Test (tool/testflight.py) and Play's release notes (tool/play_upload.py). Change it with the version in pubspec.yaml; a build whose version is not this one says so in its notes instead of repeating an old release's.",
-  "version": "1.2.81",
-  "what_to_test": "Vesopa Reader, encrypted Bluetooth set-up and reconnecting: 1. Update the reader to firmware 0.6.0. 2. More > Vesopa Reader Connect > Add new reader: pick it, choose the Wi-Fi and type the password; the password and pairing key go encrypted. 3. Switch the reader's Wi-Fi off (or move it away) for 2 minutes: Vesopa Reader Connect shows Reconnect over Bluetooth; use it to give the reader a Wi-Fi again, with no reset. 4. Read a card and take a TEST payment (no money moves).",
-  "release_notes": "Vesopa Reader: Bluetooth set-up is now encrypted, and a reader that loses its Wi-Fi can be reconnected from Vesopa Go over Bluetooth without a reset."
+  "version": "1.2.82",
+  "what_to_test": "Vesopa Reader to Stripe test mode: 1. More > Vesopa Reader Connect > Take a test payment, e.g. £1.50. 2. Tap a card or Apple Pay / Google Pay on the reader. 3. Once approved (test), the sheet shows Stripe test mode: payment succeeded with its pi_ id; find it in the Stripe Dashboard with Test mode on. 4. Refund in Stripe test mode from the sheet. No real money moves.",
+  "release_notes": "Vesopa Reader: approved test payments now also run in Stripe test mode, with a refund button, so the whole payment path can be tried before go-live."
 }

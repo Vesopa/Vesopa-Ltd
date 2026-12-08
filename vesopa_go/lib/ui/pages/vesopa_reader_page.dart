@@ -236,6 +236,31 @@ class _RunSheetState extends State<_RunSheet> {
   String _via = '';
   ReaderResult? _result;
 
+  /// The approved test payment's run in Stripe's sandbox; null until it starts.
+  ReaderStripeTest? _stripe;
+  bool _refunding = false;
+
+  Future<void> _stripeTest(ReaderResult r) async {
+    setState(() => _stripe = const ReaderStripeTest('pending'));
+    final st = await VesopaReaders.stripeTest(widget.api, widget.reader, r, widget.amountMinor);
+    if (mounted) setState(() => _stripe = st);
+  }
+
+  Future<void> _refund() async {
+    final jobId = _result?.jobId;
+    if (jobId == null) return;
+    setState(() => _refunding = true);
+    try {
+      final j = (await widget.api.refundReaderJob(widget.reader.id, jobId))['job'];
+      final st = ReaderStripeTest.fromJson(j is Map && j['result'] is Map ? (j['result'] as Map)['stripe'] : null);
+      if (mounted) setState(() => _stripe = st);
+    } on TapApiError catch (e) {
+      if (mounted) setState(() => _stripe = ReaderStripeTest('error', id: _stripe?.id, message: e.message));
+    } finally {
+      if (mounted) setState(() => _refunding = false);
+    }
+  }
+
   @override
   void initState() {
     super.initState();
@@ -261,6 +286,7 @@ class _RunSheetState extends State<_RunSheet> {
     if (!mounted) return;
     unawaited(r.approved || r.status == 'read' ? HapticFeedback.mediumImpact() : HapticFeedback.heavyImpact());
     setState(() => _result = r);
+    if (widget.kind == 'pay' && r.approved) unawaited(_stripeTest(r));
   }
 
   @override
@@ -321,6 +347,33 @@ class _RunSheetState extends State<_RunSheet> {
                 padding: const EdgeInsets.only(top: 8),
                 child: Text('No money was taken: this was a test.', style: t.bodySmall?.copyWith(color: context.goMuted), textAlign: TextAlign.center),
               ),
+            if (pay && r.approved && _stripe != null) ...[
+              const SizedBox(height: 12),
+              Card(
+                child: Padding(
+                  padding: const EdgeInsets.all(12),
+                  child: Column(children: [
+                    Text(
+                      switch (_stripe!.state) {
+                        'pending' => 'Stripe test mode: sending…',
+                        'succeeded' => 'Stripe test mode: payment succeeded',
+                        'refunded' => 'Stripe test mode: refunded',
+                        'error' => 'Stripe test mode: ${_stripe!.message ?? 'failed'}',
+                        'none' => 'Stripe test mode: not run',
+                        _ => 'Stripe test mode: ${_stripe!.state}',
+                      },
+                      style: t.titleSmall,
+                      textAlign: TextAlign.center,
+                    ),
+                    if (_stripe!.id != null) SelectableText(_stripe!.id!, style: t.bodySmall, textAlign: TextAlign.center),
+                    Text('In the Stripe Dashboard with Test mode on (Stripe\'s test card, not the card tapped).',
+                        style: t.bodySmall?.copyWith(color: context.goMuted), textAlign: TextAlign.center),
+                    if (_stripe!.state == 'succeeded')
+                      TextButton(onPressed: _refunding ? null : _refund, child: Text(_refunding ? 'Refunding…' : 'Refund in Stripe test mode')),
+                  ]),
+                ),
+              ),
+            ],
             const SizedBox(height: 20),
             FilledButton(onPressed: () => Navigator.pop(context, r), child: const Text('Done')),
           ],

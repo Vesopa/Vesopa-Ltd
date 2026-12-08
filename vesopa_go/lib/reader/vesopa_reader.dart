@@ -60,9 +60,9 @@ class PairedReader {
 
 /// What the reader said about a card.
 class ReaderResult {
-  const ReaderResult(this.status, {this.scheme, this.last4, this.expiry, this.label, this.wallet = false, this.phone = false, this.uid, this.message, this.via});
+  const ReaderResult(this.status, {this.scheme, this.last4, this.expiry, this.label, this.wallet = false, this.phone = false, this.uid, this.message, this.via, this.jobId});
 
-  factory ReaderResult.fromJson(Object? j, {String? via}) {
+  factory ReaderResult.fromJson(Object? j, {String? via, String? jobId}) {
     if (j is! Map) return ReaderResult('error', message: 'The reader did not say.', via: via);
     final c = j['card'] is Map ? Map<String, dynamic>.from(j['card'] as Map) : const <String, dynamic>{};
     return ReaderResult(
@@ -76,8 +76,20 @@ class ReaderResult {
       uid: c['uid'] as String?,
       message: j['message'] as String?,
       via: via,
+      jobId: jobId,
     );
   }
+
+  /// The job's id: the Stripe test-mode run of an approved payment is found by it.
+  final String? jobId;
+
+  /// What the server may hear about the card (no card number is ever here).
+  Map<String, Object?> get cardJson => {
+        if (scheme != null) 'scheme': scheme,
+        if (last4 != null) 'last4': last4,
+        if (expiry != null) 'expiry': expiry,
+        if (wallet) 'wallet': true,
+      };
 
   /// approved, declined, cancelled, timeout, error, read
   final String status;
@@ -114,9 +126,46 @@ class ReaderResult {
   }
 }
 
+/// An approved test payment's run in Stripe's sandbox (owner, 2026-12-08).
+class ReaderStripeTest {
+  const ReaderStripeTest(this.state, {this.id, this.message});
+  factory ReaderStripeTest.fromJson(Object? j) => j is Map
+      ? ReaderStripeTest('${j['state'] ?? 'unknown'}', id: j['id'] as String?, message: j['message'] as String?)
+      : const ReaderStripeTest('none');
+
+  /// pending, succeeded, refunded, error (or Stripe's own status), none
+  final String state;
+  final String? id;
+  final String? message;
+}
+
 /// This device's readers, and the way to them.
 class VesopaReaders {
   VesopaReaders._();
+
+  /// Runs an approved test payment again in Stripe's sandbox and waits for
+  /// it (up to 20 s). Through the server it starts by itself; on the Wi-Fi
+  /// Go reports it first.
+  static Future<ReaderStripeTest> stripeTest(TapApi api, PairedReader r, ReaderResult result, int amountMinor) async {
+    final jobId = result.jobId;
+    if (!result.approved || jobId == null) return const ReaderStripeTest('none');
+    try {
+      if (result.via == 'wifi') {
+        await api.readerStripeTest(r.id, jobId: jobId, amountMinor: amountMinor, card: result.cardJson);
+      }
+      final until = DateTime.now().add(const Duration(seconds: 20));
+      var st = const ReaderStripeTest('none');
+      while (DateTime.now().isBefore(until)) {
+        final j = (await api.readerJobStatus(r.id, jobId))['job'];
+        st = ReaderStripeTest.fromJson(j is Map && j['result'] is Map ? (j['result'] as Map)['stripe'] : null);
+        if (st.state != 'pending' && st.state != 'none') return st;
+        await Future<void>.delayed(const Duration(milliseconds: 800));
+      }
+      return st.state == 'none' ? const ReaderStripeTest('error', message: 'Stripe test mode did not answer in time.') : st;
+    } on TapApiError catch (e) {
+      return ReaderStripeTest('error', message: e.message);
+    }
+  }
 
   static final paired = ValueNotifier<List<PairedReader>>(const []);
 
@@ -264,7 +313,7 @@ class VesopaReaders {
           continue;
         }
         misses = 0;
-        if (s['state'] == 'done') return ReaderResult.fromJson(s['result'], via: 'wifi');
+        if (s['state'] == 'done') return ReaderResult.fromJson(s['result'], via: 'wifi', jobId: id);
         if (s['prompt'] is String) onPrompt?.call(s['prompt'] as String, 'wifi');
       }
       // Out of time: let the reader go, as the server path does.
@@ -299,7 +348,7 @@ class VesopaReaders {
       await Future<void>.delayed(const Duration(milliseconds: 800));
       try {
         final j = (await api.readerJobStatus(r.id, id))['job'];
-        if (j is Map && j['state'] == 'done') return ReaderResult.fromJson(j['result'], via: 'vesopa');
+        if (j is Map && j['state'] == 'done') return ReaderResult.fromJson(j['result'], via: 'vesopa', jobId: id);
       } on TapApiError catch (e) {
         if (e.status == 404) return ReaderResult('error', message: 'The reader lost the job.', via: 'vesopa');
       }
