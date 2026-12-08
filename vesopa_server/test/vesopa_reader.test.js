@@ -553,3 +553,91 @@ test('staff cards: the back office card names them; clock in and out; a manager 
     assert.equal((await call(go, 'POST', '/api/go/readers/VR-ST0001/jobs/job-st-02/approve', { action: 'void' })).status, 404);
   }, undefined, { staff });
 });
+
+test('always-on roles: check-in, staff clock and kiosk taps over the live link, queued taps in order', async () => {
+  const { memoryStaff } = require('../src/reader_staff');
+  const creds = require('../src/reader_credentials');
+  const roles = require('../src/reader_roles');
+  const staff = memoryStaff([{ office: 'kitchen@x', id: 7, name: 'Mo Manager', card: '04AABBCCDDEE01' }]);
+  const credentials = creds.credentialStore(null, { now: () => Date.now() });
+  const checkins = roles.checkinStore(null);
+  const member = '11111111-2222-3333-4444-555555555555';
+  await withServer(async (call) => {
+    const go = tillToken('kitchen@x');
+    const bo = userToken('kitchen@x');
+    const { body: { token } } = await call(go, 'POST', '/api/go/readers/pair', { reader_id: 'VR-ROLE01' });
+    const memberCard = { type: 'uid', value: '04CCDDEEFF0011', tech: 'ntag215' };
+    await credentials.link('kitchen@x', creds.credentialOf(memberCard), { holderKind: 'member', holderId: member, by: 'test' });
+    const ws = await openLink(token);
+    try {
+      // An older reader (no "roles" in its hello) gets no config.
+      ws.say({ t: 'hello', fw: '0.7.0' });
+      assert.deepEqual(await ws.next(), { t: 'hello', cancel: [] });
+      ws.say({ t: 'hello', fw: '0.8.0', roles: 1 });
+      await ws.next();
+      assert.deepEqual(await ws.next(), { t: 'config', role: 'till', buzzer: -1 });
+
+      // Till (the default): a tap on its own is not taken.
+      ws.say({ t: 'tap', id: 'a1', credential: memberCard, ts: 0 });
+      assert.equal((await ws.next()).reason, 'till');
+
+      // The back office sets the role and a buzzer; the reader hears at once.
+      assert.equal((await call(bo, 'PATCH', '/api/backoffice/readers/VR-ROLE01', { role: 'door' })).status, 400);
+      assert.equal((await call(bo, 'PATCH', '/api/backoffice/readers/VR-ROLE01', { buzzer: 21 })).status, 400, 'the PN532 is on 21');
+      const set = await call(bo, 'PATCH', '/api/backoffice/readers/VR-ROLE01', { role: 'checkin', buzzer: 4 });
+      assert.deepEqual(set.body, { ok: true, name: 'Vesopa Reader', role: 'checkin', buzzer: 4 });
+      assert.deepEqual(await ws.next(), { t: 'config', role: 'checkin', buzzer: 4 });
+
+      ws.say({ t: 'tap', id: 'b1', credential: memberCard, ts: Date.now() / 1000 });
+      let r = await ws.next();
+      assert.deepEqual([r.t, r.id, r.outcome], ['tap_result', 'b1', 'ok']);
+      // The same tap again (its answer lost): answered, not checked in twice.
+      ws.say({ t: 'tap', id: 'b1', credential: memberCard, ts: Date.now() / 1000 });
+      assert.equal((await ws.next()).outcome, 'ok');
+      assert.equal(checkins.list.length, 1);
+      assert.equal(checkins.list[0].customerId, member);
+      ws.say({ t: 'tap', id: 'b2', credential: { type: 'uid', value: '04AABBCCDDEE01', tech: 'classic' } });
+      assert.equal((await ws.next()).outcome, 'unknown', 'a staff swipe card is not a member');
+      ws.say({ t: 'tap', id: 'b3', credential: { type: 'phone', value: '08112233' } });
+      assert.equal((await ws.next()).reason, 'phone');
+      const recent = (await call(bo, 'GET', '/api/backoffice/reader-checkins')).body.checkins;
+      assert.equal(recent.length, 1);
+
+      // Staff clock: two taps made offline come later, in order, with the time they were made.
+      await call(bo, 'PATCH', '/api/backoffice/readers/VR-ROLE01', { role: 'clock', buzzer: null });
+      assert.deepEqual(await ws.next(), { t: 'config', role: 'clock', buzzer: -1 });
+      const staffCard = { type: 'uid', value: '04AABBCCDDEE01', tech: 'classic' };
+      const t1 = Math.floor(Date.now() / 1000) - 3600;
+      ws.say({ t: 'tap', id: 'c1', credential: staffCard, ts: t1, queued: true });
+      ws.say({ t: 'tap', id: 'c2', credential: staffCard, ts: t1 + 1800, queued: true });
+      r = await ws.next();
+      assert.deepEqual([r.id, r.outcome, r.message], ['c1', 'ok', 'Mo Manager clocked in.']);
+      r = await ws.next();
+      assert.deepEqual([r.id, r.message], ['c2', 'Mo Manager clocked out.']);
+      assert.deepEqual(staff.clocks.map((c) => c.at), [t1 * 1000, (t1 + 1800) * 1000]);
+      ws.say({ t: 'tap', id: 'c3', credential: memberCard });
+      assert.equal((await ws.next()).reason, 'not_staff');
+      ws.say({ t: 'tap', id: 'c4', credential: staffCard, ts: t1 - 30 * 24 * 3600, queued: true });
+      assert.equal((await ws.next()).reason, 'too_old');
+
+      // Kiosk: known or not; a blocked card is refused.
+      await call(bo, 'PATCH', '/api/backoffice/readers/VR-ROLE01', { role: 'kiosk' });
+      await ws.next();
+      ws.say({ t: 'tap', id: 'd1', credential: memberCard });
+      assert.equal((await ws.next()).outcome, 'ok');
+      await credentials.setStatus('kitchen@x', credentials.list('kitchen@x', 'member', member)[0].ref, 'blocked');
+      ws.say({ t: 'tap', id: 'd2', credential: memberCard });
+      assert.equal((await ws.next()).outcome, 'refused');
+      ws.say({ t: 'tap', id: 'd3', credential: { type: 'uid', value: '04000000000000' } });
+      assert.equal((await ws.next()).outcome, 'unknown');
+
+      const row = (await call(bo, 'GET', '/api/backoffice/readers')).body.readers[0];
+      assert.equal(row.role, 'kiosk');
+      assert.equal(row.taps[0].outcome, 'unknown');
+      // Another venue cannot set it.
+      assert.equal((await call(userToken('other@x'), 'PATCH', '/api/backoffice/readers/VR-ROLE01', { role: 'till' })).status, 404);
+    } finally {
+      ws.close();
+    }
+  }, undefined, { staff, credentials, checkins, now: () => Date.now() });
+});

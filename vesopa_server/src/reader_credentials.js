@@ -35,6 +35,8 @@ const crypto = require('node:crypto');
 const TYPES = new Set(['uid', 'sun', 'phone', 'wallet_fp']);
 const TECHS = new Set(['ntag213', 'ntag215', 'ntag216', 'ntag', 'ultralight', 'ntag424', 'classic', 'isodep', 'phone', 'tag']);
 const PURPOSES = new Set(['member', 'loyalty', 'staff', 'enrol', 'any']);
+/** A tap's purpose in its history: an identify job's, or an always-on reader's role (reader_roles.js). */
+const TAP_PURPOSES = new Set([...PURPOSES, 'checkin', 'clock', 'kiosk']);
 const HOLDERS = new Set(['member', 'staff']);
 const STATUSES = new Set(['active', 'blocked', 'lost']);
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -168,7 +170,7 @@ function credentialStore(pool, { now = () => Date.now() } = {}) {
         write(q('UPDATE bo_reader_credentials SET last_seen_at = ?, last_reader = ? WHERE office = ? AND cred_hash = ?', [new Date(at), readerId, office, hash]));
       }
       write(q(`INSERT INTO bo_reader_taps (office, at, reader_id, cred_hash, purpose, outcome, holder_kind, holder_id)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?)`, [office, new Date(at), readerId, hash, PURPOSES.has(purpose) ? purpose : 'any', outcome,
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?)`, [office, new Date(at), readerId, hash, TAP_PURPOSES.has(purpose) ? purpose : 'any', outcome,
         holder ? holder.holder_kind : null, holder ? holder.holder_id : null]));
     },
     /**

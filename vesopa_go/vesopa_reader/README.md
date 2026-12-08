@@ -23,6 +23,11 @@ ESP32 (ESP-32S, 30-pin, ESP32-D0WD-V3) and a PN532 V3 module over I2C.
 | SDA | D22 (GPIO22) |
 | SCL | D21 (GPIO21) |
 
+Buzzer (optional, firmware 0.8.0; off until the back office names a pin):
+an **active** 3.3 V buzzer, + to the chosen GPIO (GPIO4 suggested), − to GND.
+Pins it may use: 4, 5, 12–19, 23, 25–27, 32, 33 (not 21/22, the PN532; not 2,
+the LED; not 0, BOOT).
+
 SDA and SCL are the reverse of the usual ESP32 pins; `PIN_SDA` / `PIN_SCL`
 in the sketch match the wiring. PN532 DIP switch for I2C: 1 ON, 2 OFF
 (unplug and replug after changing it). The PN532 answers at 0x24.
@@ -186,6 +191,33 @@ An identify job stays `resolving` until the server knows whose it is.
   server checks the approver's permission group (the key, or Is manager; no
   group = every key) and logs it in `bo_reader_audit`, as PIN approvals are
   (`POST /api/go/audit`). Back office: Devices › Card readers › Approvals.
+
+**Always-on roles (phase 4, firmware 0.8.0, `src/reader_roles.js`):** a
+back-office setting per reader (Devices › Card readers › a reader › Role,
+Buzzer). **Till** is the default and changes nothing: the reader waits for
+jobs from Go. The others listen all the time, between Go's jobs:
+- **Check-in**: a member's linked card checks them in at the door
+  (`bo_reader_checkins`; `GET /api/backoffice/reader-checkins`).
+- **Staff clock**: a staff card (linked, or the tills' swipe card) clocks
+  in or out, as Go's lock screen does (`epos_time_clock`, terminal
+  `reader:<id>`).
+- **Kiosk**: says whether a card is known (member or staff).
+- Link frames: the server sends `{"t":"config","role","buzzer"}` after a
+  hello carrying `"roles":1` (0.8.0; older readers get nothing new) and at
+  once when the back office changes it. Each tap goes up as `{"t":"tap",
+  "id","credential","ts"}` (the same card again within 3 s is one tap); the
+  answer is `{"t":"tap_result","id","outcome":"ok|refused|unknown",
+  "message"}`. A tap id seen before is answered without acting again.
+- Beeps (and the blue LED with them): one short, ok; three, refused; one
+  long, unknown.
+- Offline: check-in and clock taps the server could not answer within 4 s
+  are kept, up to 200, in NVS (kept over a restart), and sent oldest first
+  with `"queued":true` and the time they were made, so a shift starts when
+  the card was tapped. The reader gives one short beep for a kept tap (it
+  cannot yet know the answer). A kept tap older than 7 days is refused; a
+  kept clock-out from before the open shift began is left out. A kiosk tap
+  with no answer gets the long beep. Changing the role lets go of kept
+  taps.
 
 **Charge screen (phase 6):**
 - Card machine only where it can work. Go sends a payment to a Stripe

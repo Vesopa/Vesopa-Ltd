@@ -4308,6 +4308,23 @@
                   <button class="btn btn-small" id="readers-rename">Rename</button>
                   <button class="btn btn-small danger-ghost" id="readers-remove">Remove from venue</button>
                 </div>
+                <div id="readers-setup" hidden class="dv-actions small" style="gap:8px;align-items:center">
+                  <label>Role <select id="readers-role">
+                    <option value="till">Till (waits for Vesopa Go)</option>
+                    <option value="checkin">Check-in (members at the door)</option>
+                    <option value="clock">Staff clock (in and out)</option>
+                    <option value="kiosk">Kiosk (says if a card is known)</option>
+                  </select></label>
+                  <label>Buzzer <select id="readers-buzzer">
+                    <option value="">None</option>
+                    <option value="4">GPIO 4</option><option value="5">GPIO 5</option><option value="13">GPIO 13</option>
+                    <option value="14">GPIO 14</option><option value="16">GPIO 16</option><option value="17">GPIO 17</option>
+                    <option value="18">GPIO 18</option><option value="19">GPIO 19</option><option value="23">GPIO 23</option>
+                    <option value="25">GPIO 25</option><option value="26">GPIO 26</option><option value="27">GPIO 27</option>
+                    <option value="32">GPIO 32</option><option value="33">GPIO 33</option>
+                  </select></label>
+                  <span class="muted" id="readers-setup-note"></span>
+                </div>
                 <div class="small dv-result" id="readers-result"></div>
                 <div id="readers-recent"></div>
                 <h4 style="margin:12px 0 6px">Approvals (manager card or PIN)</h4>
