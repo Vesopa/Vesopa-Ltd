@@ -36,7 +36,10 @@ const DATA = process.env.DATA_DIR || path.join(__dirname, 'data');
 const PUBLIC = path.join(__dirname, 'public');
 const ADMIN_EMAIL = (process.env.ADMIN_EMAIL || 'info@vesopasoftware.com').toLowerCase();
 const SITE_URL = process.env.SITE_URL || 'https://scrumvcafe.site';
-const FROM = process.env.MAIL_FROM || 'Scrum V website <no-reply@scrumvcafe.site>';
+// The box's outgoing relay (SMTP2GO) refuses mail from the café's own domains
+// (bounced 2026-12-08), so the site sends as the Vesopa address it accepts.
+const FROM = process.env.MAIL_FROM || 'Scrum V website <info@vesopasoftware.com>';
+const FROM_ADDR = (FROM.match(/<([^>]+)>/) || [null, FROM])[1].trim();
 const NOTIFY = (process.env.NOTIFY_EMAIL || 'hello@scrumvcafe.site').toLowerCase();
 const OLD_NOTIFY = 'hello@allsportcatering.co.uk';
 const REDIRECT_HOSTS = (process.env.REDIRECT_HOSTS || 'allsportcatering.co.uk,www.allsportcatering.co.uk')
@@ -128,7 +131,7 @@ setInterval(() => { const now = Date.now(); for (const [k, v] of buckets) if (!v
 function mail(to, subject, text) {
   if (!to || !fs.existsSync(SENDMAIL)) return false;
   try {
-    const p = spawn(SENDMAIL, ['-t', '-i'], { stdio: ['pipe', 'ignore', 'ignore'] });
+    const p = spawn(SENDMAIL, ['-f', FROM_ADDR, '-t', '-i'], { stdio: ['pipe', 'ignore', 'ignore'] });
     p.on('error', () => {});
     const clean = (s) => String(s).replace(/[\r\n]+/g, ' ');
     p.stdin.end(`From: ${FROM}\nTo: ${clean(to)}\nSubject: ${clean(subject)}\nContent-Type: text/plain; charset=utf-8\n\n${text}\n`);
@@ -367,7 +370,13 @@ const server = http.createServer(async (req, res) => {
   }
 });
 
-if (process.argv.includes('--init-admin')) {
+if (process.argv.includes('--test-mail')) {
+  // A test like the "Forgot password" email, to ADMIN_EMAIL (no link, no secret).
+  const sent = mail(ADMIN_EMAIL, 'Scrum V Café & Bistro: test email from the website',
+    `This is a test from ${SITE_URL}. If it reached you, "Forgot password" on ${SITE_URL}/admin works too.`);
+  console.log('test email: ' + (sent ? 'handed to the mail server for ' + ADMIN_EMAIL : 'NOT sent (no sendmail here)'));
+  setTimeout(() => process.exit(0), 1500);
+} else if (process.argv.includes('--init-admin')) {
   // First admin password: only when none is set. Emailed to ADMIN_EMAIL, never printed.
   if (load('admin', null)) { console.log('admin password: already set (kept)'); process.exit(0); }
   const pw = strongPassword(); setPassword(pw, true);
