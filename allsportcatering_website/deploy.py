@@ -7,6 +7,7 @@ after build.py has made index.html.
     python3 allsportcatering_website/deploy.py live    # set up / update, back up first, check
     python3 allsportcatering_website/deploy.py fix-dns # only: drop a www A record that sits beside a www CNAME
     python3 allsportcatering_website/deploy.py resend-passwords  # re-email both first passwords to RESEND_TO
+    python3 allsportcatering_website/deploy.py test-mail # only: the app's test email to info@, and what the relay did
 
 Owner, 2026-12-08: the site moves to scrumvcafe.site; allsportcatering.co.uk
 (and www.) forwards visitors there (301, done by the app itself) and keeps its
@@ -210,6 +211,22 @@ echo "$sent"
              f"{LOGFMT.replace('{{', '{').replace('}}', '}')} || true", check=False) or "  nothing logged yet")
 
 
+def test_mail(user, app, env):
+    """Send the app's test email to ACCOUNT the way "Forgot password" does
+    (as the app's user), then show what the mail log says happened to it."""
+    out = sh(f"su - {user} -c 'cd {app} && {env} node server.js --test-mail'", check=False)
+    print("  " + (out.splitlines()[-1] if out else "test email: no answer"))
+    time.sleep(30)
+    log = "$(ls /var/log/exim4/mainlog /var/log/exim/main.log 2>/dev/null | head -1)"
+    res = sh(f"f={log}; [ -n \"$f\" ] && grep -E ' (=>|\\*\\*|==) {ACCOUNT} ' $f | tail -1 | "
+             "sed -E 's/ X=[^ ]+//; s/ CV=yes//' | awk '{$1=\"\"; $3=\"\"; print $0}' | cut -c1-400 || true", check=False)
+    print("  test email in the mail log:" + (" " + res.strip() if res.strip() else " nothing yet"))
+    if " => " in f" {res} ":
+        print("  -> delivered: Forgot password emails will arrive")
+    elif "**" in res:
+        print("  ! bounced: Forgot password emails will not arrive (the relay's answer is above)")
+
+
 def pm2(user, args):
     """pm2 as the panel user, by name only (never 'restart all')."""
     return f"su - {user} -c 'PM2_HOME=/home/{user}/.pm2 pm2 {args}'"
@@ -307,6 +324,7 @@ def deploy_app(user):
     env = f"PORT={PORT} DATA_DIR={data} SITE_URL=https://{DOMAIN} NOTIFY_EMAIL={MAILBOX}@{DOMAIN}"
     out = sh(f"su - {user} -c 'cd {app} && {env} node server.js --init-admin'", check=False)
     print("  " + (out.splitlines()[-1] if out else "admin password: no answer from --init-admin"))
+    test_mail(user, app, env)
 
     if old:
         sh(pm2(user, f"delete {OLD}") + " >/dev/null")
@@ -373,6 +391,13 @@ def main(mode):
         if not account:
             raise SystemExit(f"! no single panel user has the contact email {ACCOUNT}")
         resend_passwords(account)
+        return
+    if mode == "test-mail":
+        if not account:
+            raise SystemExit(f"! no single panel user has the contact email {ACCOUNT}")
+        base = f"/home/{account}/web/{DOMAIN}/private"
+        print("== test email")
+        test_mail(account, f"{base}/nodeapp", f"PORT={PORT} DATA_DIR={base}/scrumv-data SITE_URL=https://{DOMAIN}")
         return
     if mode != "live":
         return
@@ -456,6 +481,6 @@ def main(mode):
 
 if __name__ == "__main__":
     m = sys.argv[1] if len(sys.argv) > 1 else ""
-    if m not in ("check", "live", "fix-dns", "resend-passwords"):
+    if m not in ("check", "live", "fix-dns", "resend-passwords", "test-mail"):
         raise SystemExit(__doc__)
     main(m)

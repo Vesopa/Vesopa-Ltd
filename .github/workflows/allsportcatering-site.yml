@@ -14,6 +14,8 @@
 #   resend-passwords  re-email the hello@scrumvcafe.site and first admin
 #           passwords, sent as info@vesopasoftware.com, to the address in
 #           the secret SCRUMV_RESEND_TO (never printed)
+#   test-mail  the site's test email to info@vesopasoftware.com, and what the
+#           mail relay did with it (live runs this too)
 #
 # Runs on main only (the "App Store Connect API" environment, which holds the
 # server login). The repository and its logs are public: the run prints the
@@ -26,7 +28,7 @@ on:
     inputs:
       mode:
         type: choice
-        options: [check, live, fix-dns, resend-passwords]
+        options: [check, live, fix-dns, resend-passwords, test-mail]
         default: check
 
 permissions:
