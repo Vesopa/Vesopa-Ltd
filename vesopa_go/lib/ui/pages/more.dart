@@ -11,6 +11,7 @@ import 'link_screen_page.dart';
 import '../../data/api.dart';
 import '../../data/models.dart';
 import '../../data/session.dart';
+import '../../reader/staff_tap.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../../config/constants.dart' show authIssuer;
@@ -84,7 +85,15 @@ class _MorePageState extends ConsumerState<MorePage> {
           const SizedBox(height: 10),
           TextField(controller: reason, decoration: const InputDecoration(labelText: 'Reason')),
           const SizedBox(height: 10),
-          TextField(controller: pin, obscureText: true, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: 'Manager\'s PIN')),
+          TextField(
+            controller: pin,
+            obscureText: true,
+            keyboardType: TextInputType.number,
+            decoration: InputDecoration(
+              labelText: 'Manager\'s PIN',
+              helperText: canTapStaff(ref) ? 'Or leave it empty and tap a manager card on the reader' : null,
+            ),
+          ),
         ]),
         actions: [
           TextButton(onPressed: () => Navigator.pop(c, false), child: const Text('Cancel')),
@@ -95,9 +104,18 @@ class _MorePageState extends ConsumerState<MorePage> {
     if (ok != true || !mounted) return;
     final messenger = ScaffoldMessenger.of(context);
     final notifier = ref.read(tapProvider.notifier);
-    final manager = (ref.read(tapProvider).clerk?.can(TillPermission.refund) ?? false) && pin.text.trim().isEmpty
+    final self = (ref.read(tapProvider).clerk?.can(TillPermission.refund) ?? false) && pin.text.trim().isEmpty;
+    // No PIN, no refund key of their own, and a Vesopa Reader here: "Manager approval: tap card".
+    final byCard = !self && pin.text.trim().isEmpty && canTapStaff(ref);
+    final detail = 'Refund £${amount.text.trim()} on ${r.billName}';
+    final manager = self
         ? ref.read(tapProvider).clerk
-        : notifier.managerByPin(pin.text.trim(), TillPermission.refund);
+        : byCard
+            ? await approveByTap(context, ref, TillPermission.refund, detail: detail)
+            : notifier.managerByPin(pin.text.trim(), TillPermission.refund);
+    if (!mounted) return;
+    if (manager != null && !self && !byCard) logPinApproval(ref, TillPermission.refund, manager, detail: detail);
+    if (byCard && manager == null) return;
     if (manager == null) {
       messenger.showSnackBar(const SnackBar(content: Text('That is not a manager\'s PIN. Nothing was refunded.')));
       return;

@@ -173,7 +173,21 @@ tap so a block works on every reader at once. Taps are logged in
   (`earn_mode`, `stamps_per_visit`). A stamp is a point, so the minimum to
   redeem is the stamps for a reward and the point value makes up the reward.
 
-Coming: staff cards and manager approval (3), always-on
+**Staff (phase 3):** a staff card is a card linked under Staff › a person
+› Cards (back office), or the staff card the tills already keep
+(`bo_clarks.swipe_card`, matched by the server for purpose `staff`/`any`).
+An identify job stays `resolving` until the server knows whose it is.
+- Sign in: Go's lock screen › Staff card on the reader.
+- Clock in or out: Go's lock screen › Clock in or out (`POST
+  …/jobs/:job/clock`; the open shift decides, as `/till/clock`; one use per
+  tap). Timesheets as before (corrections stamped `adjusted_by`).
+- Manager approval: void and refund in Go take a manager's PIN, or with it
+  left empty "Manager approval: tap card" (`POST …/jobs/:job/approve`): the
+  server checks the approver's permission group (the key, or Is manager; no
+  group = every key) and logs it in `bo_reader_audit`, as PIN approvals are
+  (`POST /api/go/audit`). Back office: Devices › Card readers › Approvals.
+
+Coming: always-on
 roles with buzzer and offline queue (4), NTAG 424 DNA `sun` (5), the charge
 screen tidy-up (6).
 

@@ -695,6 +695,20 @@ class TapApi {
         if (purpose != null) 'purpose': purpose, if (prompt != null) 'prompt': prompt,
       });
 
+  /// Clocks in or out the member of staff an identify job named (the server's state decides which).
+  Future<Map<String, dynamic>> readerClock(String readerId, String jobId) =>
+      _send('POST', '/api/go/readers/${Uri.encodeComponent(readerId)}/jobs/${Uri.encodeComponent(jobId)}/clock', {'terminal': 'Vesopa Go'});
+
+  /// A manager's approval by the card an identify job read: the server checks
+  /// their keys and logs it (403 when they may not).
+  Future<Map<String, dynamic>> readerApprove(String readerId, String jobId, {required String action, String? askedBy, String? detail}) =>
+      _send('POST', '/api/go/readers/${Uri.encodeComponent(readerId)}/jobs/${Uri.encodeComponent(jobId)}/approve',
+          {'action': action, 'asked_by': ?askedBy, 'detail': ?detail});
+
+  /// An approval by PIN, for the same log as the card ones.
+  Future<void> auditApproval({required String action, String? askedBy, required String approvedBy, int? approvedById, String? detail}) =>
+      _send('POST', '/api/go/audit', {'action': action, 'asked_by': ?askedBy, 'approved_by': approvedBy, 'approved_by_id': ?approvedById, 'detail': ?detail, 'via': 'pin'});
+
   /// The cards and tags linked to a member (or staff): type, status, ref; never the card's id.
   Future<List<Map<String, dynamic>>> holderCards(String holderId, {String holderKind = 'member'}) async {
     final r = await _send('GET', '/api/go/credentials?holder_kind=$holderKind&holder_id=${Uri.encodeQueryComponent(holderId)}');
