@@ -18,7 +18,13 @@ same user with the panel's own v-add-web-domain (www. as its alias), any
 missing @ / www A record with v-add-dns-record, and a Let's Encrypt
 certificate with v-add-letsencrypt-domain. Mail and existing DNS records are
 not touched. Nothing on the server is deleted: the site's folder is backed up
-first and only index.html is written.
+first and only index.html is written. The Node app (app/server.js, the
+site's orders, bookings, messages and admin) goes in private/nodeapp, its
+data in private/scrumv-data (kept across deploys, backed up first), runs
+under pm2 as the panel user by name, on 127.0.0.1:5097, behind the panel's
+NodeJS proxy template with a nodeapp.conf include as the club sites do. The
+first admin password is made once, emailed to info@vesopasoftware.com and
+never printed.
 
 The repository and its logs are public: this prints domains, counts and
 status codes only.
@@ -42,6 +48,13 @@ IP = go_site.HOST.split("@", 1)[1]
 H = go_site.H
 sh, status = go_site.sh, go_site.status
 FILES = {"index.html": HERE / "index.html"}
+# The Node app (app/server.js: the site's orders, bookings, messages and its
+# small admin at /admin). Node's own modules only, so no npm install.
+PORT = 5097  # 5090 Pontardawe, 5091 Loughor, 5095 admin console, 5085 Metric
+APP_FILES = {"server.js": HERE / "app" / "server.js",
+             "admin/index.html": HERE / "app" / "admin" / "index.html",
+             "public/index.html": HERE / "index.html"}
+MODEL = "/home/vesopasoftware/conf/web/auth.vesopa.com/nodeapp.conf"  # as PontardaweRFC/website/scripts/remote-install.sh
 
 
 def find(pattern):
@@ -58,6 +71,75 @@ def account_user():
         return None, 0
     found = [u for u, v in users.items() if str(v.get("CONTACT", "")).strip().lower() == ACCOUNT]
     return (found[0] if len(found) == 1 else None), len(found)
+
+
+def pm2(user, args):
+    """pm2 as the panel user, by name only (never 'restart all')."""
+    return f"su - {user} -c 'PM2_HOME=/home/{user}/.pm2 pm2 {args}'"
+
+
+def app_report(user):
+    print("== app")
+    print("  pm2 " + DOMAIN + ": " + ("running" if sh(pm2(user, f"describe {DOMAIN}") + " >/dev/null 2>&1 && echo yes || true", check=False) == "yes" else "not yet"))
+    print(f"  port {PORT}: " + ("in use" if sh(f"ss -ltn | grep -q ':{PORT} ' && echo yes || true", check=False) == "yes" else "free"))
+    print("  proxy template: " + (sh(H + f"v-list-web-domain {user} {DOMAIN} shell 2>/dev/null | awk '/^PROXY:/{{print $2}}'", check=False) or "none"))
+    print(f"  health: {sh(f'curl -s -o /dev/null -w %{{http_code}} http://127.0.0.1:{PORT}/health || true', check=False) or 'no answer'}")
+
+
+def deploy_app(user):
+    """Upload the Node app, start it with pm2 and point the domain at it."""
+    base = f"/home/{user}/web/{DOMAIN}/private"
+    app, data = f"{base}/nodeapp", f"{base}/scrumv-data"
+    print("== app")
+    running = sh(pm2(user, f"describe {DOMAIN}") + " >/dev/null 2>&1 && echo yes || true", check=False) == "yes"
+    if not running and sh(f"ss -ltn | grep -q ':{PORT} ' && echo yes || true", check=False) == "yes":
+        raise SystemExit(f"! port {PORT} is taken by something else; pick another PORT in deploy.py")
+    if sh(f"su - {user} -c 'command -v node' >/dev/null 2>&1 && echo yes || true", check=False) != "yes":
+        raise SystemExit(f"! node is not on {user}'s PATH")
+    stamp = time.strftime("%Y%m%d-%H%M%S")
+    sh(f"if [ -d {app} ] || [ -d {data} ]; then tar -czf /home/{user}/backups/scrumv-app-{stamp}.tgz -C {base} "
+       f"$(cd {base} && ls -d nodeapp scrumv-data 2>/dev/null) && chown {user}:{user} /home/{user}/backups/scrumv-app-{stamp}.tgz; fi")
+    buf = io.BytesIO()
+    with tarfile.open(fileobj=buf, mode="w:gz") as tar:
+        for rel, p in APP_FILES.items():
+            tar.add(p, arcname=rel)
+    sh(f"mkdir -p {app} {data} && cd {app} && tar -xzf - --no-same-owner && chown -R {user}:{user} {app} {data} "
+       f"&& chmod 700 {data} && find {app} -type f -exec chmod 644 {{}} +", data=buf.getvalue())
+    print(f"  {len(APP_FILES)} files up; data kept in {data} (mode 700)")
+
+    env = f"PORT={PORT} DATA_DIR={data} SITE_URL=https://{DOMAIN}"
+    # The first admin password: only if none is set yet. server.js emails it to
+    # info@vesopasoftware.com and prints only whether it was handed to the mail server.
+    out = sh(f"su - {user} -c 'cd {app} && {env} node server.js --init-admin'", check=False)
+    print("  " + (out.splitlines()[-1] if out else "admin password: no answer from --init-admin"))
+
+    if running:
+        sh(f"su - {user} -c 'cd {app} && {env} PM2_HOME=/home/{user}/.pm2 pm2 restart {DOMAIN} --update-env' >/dev/null")
+        print(f"  pm2 {DOMAIN}: restarted")
+    else:
+        sh(f"su - {user} -c 'cd {app} && {env} PM2_HOME=/home/{user}/.pm2 pm2 start {app}/server.js --name {DOMAIN} --cwd {app} --max-memory-restart 150M' >/dev/null")
+        print(f"  pm2 {DOMAIN}: started")
+    sh(pm2(user, "save") + " >/dev/null")
+
+    if sh(H + f"v-list-web-domain {user} {DOMAIN} shell 2>/dev/null | awk '/^PROXY:/{{print $2}}'", check=False) != "NodeJS":
+        sh(H + f"v-change-web-domain-proxy-tpl {user} {DOMAIN} NodeJS")
+        print("  proxy template: NodeJS")
+    conf = f"/home/{user}/conf/web/{DOMAIN}/nodeapp.conf"
+    if sh(f"grep -qs '127.0.0.1:{PORT}' {conf} && echo yes || true", check=False) != "yes":
+        if sh(f"[ -f {MODEL} ] && echo yes || true", check=False) != "yes":
+            raise SystemExit(f"! no nginx include to copy; point {DOMAIN} at 127.0.0.1:{PORT} by hand")
+        sh(f"mkdir -p /home/{user}/conf/web/{DOMAIN} && sed -E 's/127\\.0\\.0\\.1:[0-9]+/127.0.0.1:{PORT}/g; "
+           f"s/localhost:[0-9]+/127.0.0.1:{PORT}/g; s/auth\\.vesopa\\.com/{DOMAIN}/g' {MODEL} > {conf}")
+        print(f"  nginx: {DOMAIN} -> 127.0.0.1:{PORT}")
+    sh(H + "v-restart-proxy >/dev/null 2>&1 || systemctl reload nginx || true; " + H + "v-restart-web >/dev/null 2>&1 || true", check=False)
+    for _ in range(10):
+        code = sh(f"curl -s -o /dev/null -w %{{http_code}} http://127.0.0.1:{PORT}/health || true", check=False)
+        if code == "200":
+            break
+        time.sleep(2)
+    if code != "200":
+        raise SystemExit(f"! the app is not answering on {PORT} (pm2 logs {DOMAIN} as {user})")
+    print("  health: 200")
 
 
 def resolves(host):
@@ -107,6 +189,8 @@ def main(mode):
         print(f"  https://{h}/: {status(f'https://{h}/')}")
     if dns:
         dns_report(dns[0])
+    if web:
+        app_report(web[0])
     if mode != "live":
         return
     if not account:
@@ -152,7 +236,9 @@ def main(mode):
         for rel, p in FILES.items():
             tar.add(p, arcname=rel)
     sh(f"cd {folder} && tar -xzf - --no-same-owner && chown {user}:{user} {' '.join(FILES)} && chmod 644 {' '.join(FILES)}", data=buf.getvalue())
-    print(f"== upload\n  {len(FILES)} file up")
+    print(f"== upload\n  {len(FILES)} file up (public_html; the Node app serves the site)")
+
+    deploy_app(user)
 
     print("== HTTPS")
     ssl = lambda: '"yes"' in sh(H + f"v-list-web-domain {user} {DOMAIN} json | grep '\"SSL\"' || true", check=False)  # noqa: E731
@@ -181,6 +267,12 @@ def main(mode):
     if "Scrum V" not in go_site.page(f"https://{DOMAIN}/"):
         raise SystemExit("! the live page is not the café site")
     print("  live page is the café site")
+    for path, want in (("/api/site", 200), ("/admin", 200), ("/health", 200)):
+        code = status(f"https://{DOMAIN}{path}")
+        print(f"  https://{DOMAIN}{path}: {code}")
+        bad += code != want
+    if bad:
+        raise SystemExit("! the app's pages did not all answer 200")
 
 
 if __name__ == "__main__":

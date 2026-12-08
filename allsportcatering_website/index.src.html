@@ -222,6 +222,56 @@ footer a{color:var(--text)}
 .cta .mark{position:absolute;right:-30px;bottom:-40px;width:220px;height:220px;opacity:.08}
 .cta h2{font-size:clamp(1.7rem,5vw,2.6rem)}
 
+/* ---------- basket button, drawer, allergen filter, notice ---------- */
+.nav-right{display:flex;align-items:center;gap:8px}
+.basket-btn{position:relative;display:inline-flex;align-items:center;gap:8px;min-height:44px;padding:8px 12px;border-radius:10px;border:1px solid var(--line);background:none;color:var(--text);font:600 .9rem var(--sans);cursor:pointer}
+.basket-btn:hover{border-color:var(--neon)}
+.basket-btn svg{width:22px;height:22px}
+.basket-btn .count{position:absolute;top:-6px;right:-6px;min-width:20px;height:20px;border-radius:999px;background:var(--neon);color:#000;font:600 .72rem var(--mono);display:grid;place-items:center;padding:0 5px}
+.basket-btn .count[hidden]{display:none}
+@media (max-width:420px){.basket-btn .lbl{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}}
+@media (min-width:900px){.nav{flex-wrap:nowrap}.nav-right{order:3}}
+.fab{position:fixed;right:16px;bottom:16px;z-index:30;display:none;align-items:center;gap:10px;background:var(--neon);color:#000;border:0;border-radius:999px;padding:12px 18px;font:800 1rem var(--sans);box-shadow:0 12px 30px rgba(0,0,0,.5);cursor:pointer;min-height:52px}
+.fab.show{display:inline-flex}
+.fab svg{width:22px;height:22px}
+.scrim{position:fixed;inset:0;background:rgba(0,0,0,.6);z-index:45;opacity:0;pointer-events:none;transition:opacity .25s}
+.scrim.show{opacity:1;pointer-events:auto}
+.drawer{position:fixed;top:0;right:0;bottom:0;width:min(420px,100%);background:var(--deep);border-left:1px solid var(--line);z-index:50;transform:translateX(100%);transition:transform .3s ease;display:flex;flex-direction:column;visibility:hidden}
+.drawer.open{transform:none;visibility:visible}
+.drawer-head{display:flex;justify-content:space-between;align-items:center;padding:16px;border-bottom:1px solid var(--line)}
+.drawer-body{flex:1;overflow:auto;padding:8px 16px}
+.drawer-foot{padding:16px;border-top:1px solid var(--line)}
+.icon-btn{width:40px;height:40px;border-radius:10px;border:1px solid var(--line);background:var(--panel);color:var(--text);cursor:pointer;display:grid;place-items:center;font-size:1.2rem}
+.icon-btn svg{width:18px;height:18px}
+.icon-btn.del{color:#E4761B}
+.icon-btn:hover{border-color:var(--neon)}
+.line{display:grid;grid-template-columns:1fr auto;gap:6px 10px;padding:12px 0;border-bottom:1px solid var(--line)}
+.line .name{font-weight:700}
+.line .ctrl{grid-column:1 / -1;display:flex;align-items:center;justify-content:space-between;gap:8px}
+.line .qty{display:inline-flex;align-items:center;gap:6px}
+.line .qty b{min-width:22px;text-align:center}
+.linkish{background:none;border:0;color:var(--muted);text-decoration:underline;cursor:pointer;font:inherit;padding:6px 0}
+.filter{margin:0 0 24px;border:1px solid var(--line);border-radius:var(--radius);background:var(--panel)}
+.filter summary{cursor:pointer;list-style:none;display:flex;justify-content:space-between;align-items:center;gap:12px;padding:14px 16px;font-weight:700;min-height:48px}
+.filter summary::-webkit-details-marker{display:none}
+.filter summary .sel{font:500 .75rem var(--mono);color:var(--neon)}
+.filter .chips{display:flex;flex-wrap:wrap;gap:8px;padding:0 16px 8px}
+.chip{border:1px solid var(--line);background:var(--deep);color:var(--text);border-radius:999px;padding:7px 12px;cursor:pointer;font:600 .85rem var(--sans);min-height:38px}
+.chip[aria-pressed="true"]{background:var(--neon);color:#000;border-color:var(--neon)}
+.filter .fine{padding:0 16px 14px;font-size:.82rem;color:var(--muted)}
+.item.blocked{opacity:.45}
+.item.blocked .add{border-color:var(--line);color:var(--muted)}
+.allergy{display:block;font:500 .72rem var(--mono);letter-spacing:.04em;color:var(--muted);margin-top:4px}
+.allergy.warn{color:#E4761B}
+.site-notice{background:var(--neon);color:#000;text-align:center;font-weight:700;padding:10px 16px}
+.site-notice[hidden]{display:none}
+.map-card{position:relative;border:1px solid var(--line);border-radius:12px;overflow:hidden;min-height:200px;padding:20px;display:flex;flex-direction:column;justify-content:flex-end;gap:12px;background:
+  linear-gradient(90deg,#1c2018 1px,transparent 1px) 0 0/34px 34px,linear-gradient(#1c2018 1px,transparent 1px) 0 0/34px 34px,
+  radial-gradient(circle at 70% 35%,rgba(156,214,19,.25),transparent 40%),var(--deep)}
+.map-card .pin{position:absolute;left:70%;top:35%;width:26px;height:26px;margin:-26px 0 0 -13px;background:var(--neon);border-radius:50% 50% 50% 0;transform:rotate(-45deg);box-shadow:0 0 0 6px rgba(156,214,19,.2)}
+.map-card .pin::after{content:"";position:absolute;inset:8px;border-radius:50%;background:var(--deep)}
+.hp{position:absolute;left:-5000px;width:1px;height:1px;overflow:hidden}
+
 @media (prefers-reduced-motion:reduce){
   html{scroll-behavior:auto}
   *,*::before,*::after{animation:none!important;transition:none!important}
@@ -259,7 +309,10 @@ footer a{color:var(--text)}
       <svg aria-hidden="true"><use href="#sv-mark"/></svg>
       <span class="wm"><b>SCRUM <i>V</i></b><small>CAFÉ &amp; BISTRO</small></span>
     </a>
-    <button class="menu-btn" aria-expanded="false" aria-controls="site-nav"><span class="bars" aria-hidden="true"></span>Menu</button>
+    <div class="nav-right">
+      <button class="basket-btn" type="button" id="basket-btn" aria-haspopup="dialog" aria-controls="drawer"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 7h12l-1 13H7L6 7z"/><path d="M9 7V6a3 3 0 0 1 6 0v1"/></svg><span class="lbl">Basket</span><span class="count" id="basket-count" hidden>0</span></button>
+      <button class="menu-btn" aria-expanded="false" aria-controls="site-nav"><span class="bars" aria-hidden="true"></span>Menu</button>
+    </div>
     <nav id="site-nav" aria-label="Main">
       <ul>
         <li><a href="#home" data-link="home">Home</a></li>
@@ -272,6 +325,7 @@ footer a{color:var(--text)}
     </nav>
   </div>
 </header>
+<div class="site-notice" id="site-notice" role="status" hidden></div>
 
 <main id="main" tabindex="-1">
 
@@ -290,7 +344,7 @@ footer a{color:var(--text)}
           <div class="facts">
             <span>Mon–Fri 9:00–18:00</span>
             <span><a href="tel:+441792864811" style="color:inherit">+44 1792 864811</a></span>
-            <span>Pontardawe, Wales</span>
+            <span>Ynysderw Road, Pontardawe SA8 4EG</span>
           </div>
         </div>
         <div class="stage" id="stage" aria-hidden="true">
@@ -346,7 +400,7 @@ footer a{color:var(--text)}
             <div class="body"><h3>Steak pie</h3><p class="muted">Slow-cooked beef in gravy, with chips or mash.</p>
             <div class="row"><span class="price">£7.50</span><button class="add" type="button" data-add="pie" aria-label="Add Steak pie to basket">Add</button></div></div></article>
         </div>
-        <p class="photo-note"><span class="placeholder">Sample dishes and prices until the café confirms its menu.</span></p>
+        <p class="photo-note" data-sample><span class="placeholder">Sample dishes and prices until the café confirms its menu.</span></p>
       </div>
 
       <!-- How ordering ahead works -->
@@ -377,7 +431,7 @@ footer a{color:var(--text)}
           <p class="kicker">Questions</p>
           <h2>Good to know</h2>
           <div style="margin-top:14px">
-            <details><summary>Where are you?</summary><p>Inside Pontardawe RFC, Pontardawe. <span class="placeholder">Full address and postcode to come.</span></p></details>
+            <details><summary>Where are you?</summary><p>At Pontardawe RFC, Ynysderw Road, Pontardawe, Swansea SA8 4EG. <a href="https://www.google.com/maps/search/?api=1&amp;query=Scrum+V+Cafe+%26+Bistro%2C+Pontardawe+RFC%2C+Ynysderw+Road%2C+Pontardawe%2C+SA8+4EG" target="_blank" rel="noopener">Open in Google Maps</a>.</p></details>
             <details><summary>When are you open?</summary><p>Monday to Friday, 9:00 to 18:00 (UK time). We're closed on Saturdays and Sundays.</p></details>
             <details><summary>Can I order online?</summary><p>Online ordering isn't connected yet, so the order form on this site is a demo and sends nothing. Call <a href="tel:+441792864811">+44 1792 864811</a> and we'll have it ready for you.</p></details>
             <details><summary>Can I book a table for a team?</summary><p>Yes. For 9 or more people, or anything special, please call us so we can set things up.</p></details>
@@ -409,10 +463,15 @@ footer a{color:var(--text)}
         <div>
           <p class="kicker">Food &amp; drink</p>
           <h1 id="menu-h">Our <span class="neon">menu</span></h1>
-          <p class="lead" style="margin-bottom:0"><span class="placeholder">Sample menu: items and prices are placeholders until the café confirms them.</span></p>
+          <p class="lead" style="margin-bottom:0" data-sample><span class="placeholder">Sample menu: items and prices are placeholders until the café confirms them.</span></p>
         </div>
         <div class="pic"><img src="{{IMG:burger}}" alt="3D illustration of a cheeseburger" width="560" height="700" style="object-position:50% 55%" loading="lazy"></div>
       </div>
+      <details class="filter" data-filter>
+        <summary><span>Allergen filter</span><span class="sel" data-filter-sel>None selected</span></summary>
+        <div class="chips" data-chips></div>
+        <p class="fine">Dishes containing what you pick are greyed out. Dishes whose allergens the café hasn't confirmed yet are greyed out too. Always tell staff about allergies when you order.</p>
+      </details>
       <div id="menu-list"></div>
       <a class="btn" href="#order">Go to your basket →</a>
     </div>
@@ -424,15 +483,20 @@ footer a{color:var(--text)}
       <p class="kicker">Order ahead</p>
       <h1 id="order-h">Order <span class="neon">ahead</span></h1>
       <p class="lead">Pick your food, choose a collection time and pay at the counter.</p>
-      <div class="demo-banner" role="note"><span class="tag">DEMO</span><span><strong>Online ordering isn't connected yet.</strong> This form checks your order but doesn't send it to the café. To order now, call <a href="tel:+441792864811">+44 1792 864811</a> (Mon–Fri, 9:00–18:00).</span></div>
+      <div class="demo-banner" role="note" data-mode-note="order"><span class="tag">DEMO</span><span><strong>Online ordering isn't connected on this preview.</strong> This form checks your order but doesn't send it. To order now, call <a href="tel:+441792864811">+44 1792 864811</a>.</span></div>
       <div class="order-layout">
-        <div id="order-items"></div>
+        <div><details class="filter" data-filter>
+        <summary><span>Allergen filter</span><span class="sel" data-filter-sel>None selected</span></summary>
+        <div class="chips" data-chips></div>
+        <p class="fine">Dishes containing what you pick are greyed out. Dishes whose allergens the café hasn't confirmed yet are greyed out too. Always tell staff about allergies when you order.</p>
+      </details><div id="order-items"></div></div>
         <aside class="card cart sticky" aria-labelledby="basket-h">
           <h2 id="basket-h" style="font-size:1.4rem">Your basket</h2>
           <ul id="cart-list"></ul>
           <div class="total"><span>Total</span><span id="cart-total">£0.00</span></div>
-          <p class="muted" style="font-size:.82rem"><span class="placeholder">Prices are samples.</span> Payment is taken when you collect.</p>
+          <p class="muted" style="font-size:.82rem"><span class="placeholder" data-sample>Prices are samples. </span>Pay when you collect.</p>
           <form id="order-form" novalidate>
+            <div class="hp" aria-hidden="true"><label for="o-web">Leave this empty</label><input id="o-web" tabindex="-1" autocomplete="off"></div>
             <label for="o-name">Name</label>
             <input id="o-name" name="name" autocomplete="name" required>
             <label for="o-phone">Phone</label>
@@ -448,7 +512,7 @@ footer a{color:var(--text)}
             </select>
             <label for="o-notes">Notes and allergies (optional)</label>
             <textarea id="o-notes"></textarea>
-            <button class="btn" type="submit" style="width:100%;margin-top:14px">Check my order</button>
+            <button class="btn" type="submit" style="width:100%;margin-top:14px" data-submit-order>Check my order</button>
           </form>
           <div class="notice" id="order-notice" role="status" aria-live="polite"></div>
         </aside>
@@ -463,8 +527,9 @@ footer a{color:var(--text)}
       <h1 id="book-h">Book a <span class="neon">table</span></h1>
       <p class="lead">Planning a team meal or a family day out? We're open Monday to Friday, 9:00 to 18:00.</p>
       <div class="card" style="max-width:680px">
-        <div class="demo-banner" role="note"><span class="tag">DEMO</span><span><strong>Booking isn't connected yet.</strong> This form checks your details but doesn't send them. To book now, call <a href="tel:+441792864811">+44 1792 864811</a>.</span></div>
+        <div class="demo-banner" role="note" data-mode-note="book"><span class="tag">DEMO</span><span><strong>Booking isn't connected on this preview.</strong> This form checks your details but doesn't send them. To book now, call <a href="tel:+441792864811">+44 1792 864811</a>.</span></div>
         <form id="book-form" novalidate>
+          <div class="hp" aria-hidden="true"><label for="b-web">Leave this empty</label><input id="b-web" tabindex="-1" autocomplete="off"></div>
           <div class="two">
             <div><label for="b-name">Name</label><input id="b-name" autocomplete="name" required></div>
             <div><label for="b-phone">Phone</label><input id="b-phone" type="tel" autocomplete="tel" inputmode="tel" required></div>
@@ -484,7 +549,7 @@ footer a{color:var(--text)}
           </div>
           <label for="b-notes">Special requests (optional)</label>
           <textarea id="b-notes"></textarea>
-          <button class="btn" type="submit" style="margin-top:16px">Check my booking</button>
+          <button class="btn" type="submit" style="margin-top:16px" data-submit-book>Check my booking</button>
         </form>
         <div class="notice" id="book-notice" role="status" aria-live="polite"></div>
       </div>
@@ -519,14 +584,31 @@ footer a{color:var(--text)}
           <div class="card" style="margin-bottom:16px">
             <h3>Call us</h3>
             <a class="big-link" href="tel:+441792864811">+44 1792 864811</a>
-            <p class="muted" style="font-size:.9rem">Monday to Friday, 9:00 to 18:00 (UK time)</p>
+            <p class="muted" style="font-size:.9rem" data-hours-short>Monday to Friday, 9:00 to 18:00 (UK time)</p>
             <h3 style="margin-top:18px">Email us</h3>
             <a class="big-link" href="mailto:hello@allsportcatering.co.uk">hello@allsportcatering.co.uk</a>
           </div>
           <div class="card">
             <h3>Find us</h3>
-            <p class="muted" style="margin:6px 0 14px">Pontardawe RFC, Pontardawe, Wales<br><span class="placeholder">Full address and postcode to be confirmed.</span></p>
-            <div class="map"><span class="placeholder">Map to be added once the address is confirmed.</span></div>
+            <address style="font-style:normal;margin:6px 0 14px">Scrum V Café &amp; Bistro<br>Pontardawe RFC<br>Ynysderw Road<br>Pontardawe<br>Swansea<br>SA8 4EG</address>
+            <div class="map-card"><span class="pin" aria-hidden="true"></span>
+              <div class="btns">
+                <a class="btn" href="https://www.google.com/maps/search/?api=1&amp;query=Scrum+V+Cafe+%26+Bistro%2C+Pontardawe+RFC%2C+Ynysderw+Road%2C+Pontardawe%2C+SA8+4EG" target="_blank" rel="noopener">Open in Google Maps</a>
+                <a class="btn ghost" href="https://maps.apple.com/?q=Scrum+V+Cafe+%26+Bistro%2C+Pontardawe+RFC%2C+Ynysderw+Road%2C+Pontardawe%2C+SA8+4EG" target="_blank" rel="noopener">Apple Maps</a>
+              </div>
+            </div>
+          </div>
+          <div class="card" style="margin-top:16px">
+            <h3>Send us a message</h3>
+            <div class="demo-banner" role="note" data-mode-note="contact" style="margin-top:10px"><span class="tag">DEMO</span><span>This preview doesn't send messages. Email <a href="mailto:hello@allsportcatering.co.uk">hello@allsportcatering.co.uk</a> instead.</span></div>
+            <form id="contact-form" novalidate>
+              <div class="hp" aria-hidden="true"><label for="c-web">Leave this empty</label><input id="c-web" tabindex="-1" autocomplete="off"></div>
+              <label for="c-name">Name</label><input id="c-name" autocomplete="name" required>
+              <label for="c-email">Email</label><input id="c-email" type="email" autocomplete="email" required>
+              <label for="c-msg">Message</label><textarea id="c-msg" required></textarea>
+              <button class="btn" type="submit" style="margin-top:14px">Send message</button>
+            </form>
+            <div class="notice" id="contact-notice" role="status" aria-live="polite"></div>
           </div>
         </div>
         <div class="card sticky">
@@ -562,21 +644,35 @@ footer a{color:var(--text)}
         <h4>CONTACT</h4>
         <p><a href="tel:+441792864811">+44 1792 864811</a><br>
         <a href="mailto:hello@allsportcatering.co.uk">hello@allsportcatering.co.uk</a><br>
-        Pontardawe RFC, Pontardawe, Wales</p>
+        Pontardawe RFC, Ynysderw Road,<br>Pontardawe, Swansea SA8 4EG</p>
       </div>
       <div>
         <h4>HOURS</h4>
-        <p>Monday–Friday: 9:00–18:00<br>Saturday–Sunday: Closed</p>
+        <p id="foot-hours">Monday–Friday: 9:00–18:00<br>Saturday–Sunday: Closed</p>
       </div>
     </div>
     <div class="legal">
       <span>© <span id="year"></span> All Sport Catering, trading as Scrum V Café &amp; Bistro</span>
-      <span>Ordering and booking forms on this site are demos and send nothing.</span>
+      <span data-legal-mode>Ordering and booking forms on this preview are demos and send nothing.</span>
     </div>
   </div>
 </footer>
 
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+<button class="fab" type="button" id="fab" aria-haspopup="dialog" aria-controls="drawer"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 7h12l-1 13H7L6 7z"/><path d="M9 7V6a3 3 0 0 1 6 0v1"/></svg><span id="fab-text">Basket</span></button>
+<div class="scrim" id="scrim"></div>
+<aside class="drawer" id="drawer" role="dialog" aria-modal="true" aria-labelledby="drawer-h" aria-hidden="true">
+  <div class="drawer-head">
+    <h2 id="drawer-h" style="margin:0;font-size:1.4rem">Your basket</h2>
+    <button class="icon-btn" type="button" id="drawer-close" aria-label="Close basket">✕</button>
+  </div>
+  <div class="drawer-body"><ul id="drawer-list" style="list-style:none"></ul></div>
+  <div class="drawer-foot">
+    <div class="total" style="display:flex;justify-content:space-between;font-size:1.2rem;font-weight:800;margin-bottom:12px"><span>Total</span><span id="drawer-total">£0.00</span></div>
+    <a class="btn" href="#order" id="drawer-checkout" style="width:100%">Checkout</a>
+  </div>
+</aside>
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js" integrity="sha512-dLxUelApnYxpLt6K2iomGngnHO83iUvZytA3YjDUCjT0HDOHKXnVYdf3hU4JjM8uEhxf9nD1/ey98U3t2vZ0qQ==" crossorigin="anonymous" referrerpolicy="no-referrer" defer></script>
 <script>
@@ -584,40 +680,81 @@ footer a{color:var(--text)}
   'use strict';
   var reduce = window.matchMedia('(prefers-reduced-motion: reduce)');
 
-  // ---------- data (sample menu, placeholders) ----------
-  var MENU = [
-    {cat:'Breakfast', items:[
-      {id:'full', name:'Full breakfast', desc:'Eggs, bacon, sausage, beans, mushrooms, toast', price:8.50},
-      {id:'bacon', name:'Bacon roll', desc:'Smoked bacon in a soft white roll', price:3.50},
-      {id:'pancake', name:'Pancake stack', desc:'Banana, syrup', price:5.50}]},
-    {cat:'Hot food', items:[
-      {id:'burger', name:'Club burger', desc:'Beef patty, cheese, salad, chips', price:9.00},
-      {id:'pie', name:'Steak pie', desc:'Slow-cooked beef in gravy, with chips or mash', price:7.50},
-      {id:'curry', name:'Chicken curry', desc:'Mild curry with rice and naan', price:8.00},
-      {id:'chips', name:'Chips', desc:'With salt, or curry sauce', price:3.00}]},
-    {cat:'Sandwiches & wraps', items:[
-      {id:'wrap', name:'Chicken wrap', desc:'Grilled chicken, salad and garlic mayo', price:5.50},
-      {id:'club', name:'Club sandwich', desc:'Chicken, bacon, egg and salad', price:6.50}]},
-    {cat:'Drinks', items:[
-      {id:'tea', name:'Tea or coffee', desc:'Hot drinks', price:2.20},
-      {id:'soft', name:'Soft drink', desc:'Cans and bottles', price:1.80}]}
-  ];
+  // ---------- data: the built-in sample menu, replaced by the live one (/api/site) ----------
+  var SITE = {live:false, menuConfirmed:false, notice:'',
+    hours:['Monday','Tuesday','Wednesday','Thursday','Friday','Saturday','Sunday'].map(function(d, i){ return {day:d, closed:i > 4, open:'09:00', close:'18:00'}; }),
+    menu:[
+      {cat:'Breakfast', items:[
+        {id:'full', name:'Full breakfast', desc:'Eggs, bacon, sausage, beans, mushrooms, toast', price:8.50},
+        {id:'bacon', name:'Bacon roll', desc:'Smoked bacon in a soft white roll', price:3.50},
+        {id:'pancake', name:'Pancake stack', desc:'Banana, syrup', price:5.50}]},
+      {cat:'Hot food', items:[
+        {id:'burger', name:'Club burger', desc:'Beef patty, cheese, salad, chips', price:9.00},
+        {id:'pie', name:'Steak pie', desc:'Slow-cooked beef in gravy, with chips or mash', price:7.50},
+        {id:'curry', name:'Chicken curry', desc:'Mild curry with rice and naan', price:8.00},
+        {id:'chips', name:'Chips', desc:'With salt, or curry sauce', price:3.00}]},
+      {cat:'Sandwiches & wraps', items:[
+        {id:'wrap', name:'Chicken wrap', desc:'Grilled chicken, salad and garlic mayo', price:5.50},
+        {id:'club', name:'Club sandwich', desc:'Chicken, bacon, egg and salad', price:6.50}]},
+      {cat:'Drinks', items:[
+        {id:'tea', name:'Tea or coffee', desc:'Hot drinks', price:2.20},
+        {id:'soft', name:'Soft drink', desc:'Cans and bottles', price:1.80}]}
+    ]};
+  var ALLERGENS = [['celery','Celery'],['gluten','Gluten'],['crustaceans','Crustaceans'],['eggs','Eggs'],['fish','Fish'],['lupin','Lupin'],['milk','Milk'],['molluscs','Molluscs'],['mustard','Mustard'],['peanuts','Peanuts'],['sesame','Sesame'],['soya','Soya'],['sulphites','Sulphites'],['treenuts','Tree nuts']];
+  var ALABEL = {}; ALLERGENS.forEach(function(a){ ALABEL[a[0]] = a[1]; });
   var ITEMS = {};
-  MENU.forEach(function(s){ s.items.forEach(function(i){ ITEMS[i.id] = i; }); });
-  var fmt = function(n){ return '£' + n.toFixed(2); };
+  var fmt = function(n){ return '£' + Number(n).toFixed(2); };
   var esc = function(s){ return String(s).replace(/[&<>"]/g, function(c){ return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]; }); };
+  var avoid = [];
+  try { avoid = JSON.parse(localStorage.getItem('scrumv-avoid') || '[]').filter(function(a){ return ALABEL[a]; }); } catch (e) {}
 
-  function itemRow(i, withDesc){
-    return '<div class="item"><div><h3>' + esc(i.name) + '</h3>' + (withDesc ? '<p>' + esc(i.desc) + '</p>' : '') +
-      '</div><div class="right"><span class="price">' + fmt(i.price) + '</span><br>' +
-      '<button class="add" type="button" data-add="' + i.id + '" aria-label="Add ' + esc(i.name) + ' to basket">Add</button></div></div>';
+  function blockedBy(i){
+    if (!avoid.length) return null;
+    if (!Array.isArray(i.allergens)) return 'unknown';
+    var hit = avoid.filter(function(a){ return i.allergens.indexOf(a) >= 0; });
+    return hit.length ? hit : null;
   }
-  document.getElementById('menu-list').innerHTML = MENU.map(function(s){
-    return '<div class="menu-section"><h2>' + esc(s.cat) + '</h2>' + s.items.map(function(i){ return itemRow(i, true); }).join('') + '</div>';
-  }).join('');
-  document.getElementById('order-items').innerHTML = MENU.map(function(s){
-    return '<div class="menu-section"><h2>' + esc(s.cat) + '</h2>' + s.items.map(function(i){ return itemRow(i, false); }).join('') + '</div>';
-  }).join('');
+  function allergyLine(i){
+    var b = blockedBy(i);
+    if (b === 'unknown') return '<span class="allergy warn">Allergens not confirmed yet: ask staff</span>';
+    if (b) return '<span class="allergy warn">Contains ' + b.map(function(a){ return ALABEL[a]; }).join(', ').toLowerCase() + '</span>';
+    if (Array.isArray(i.allergens)) return '<span class="allergy">' + (i.allergens.length ? 'Contains: ' + i.allergens.map(function(a){ return ALABEL[a]; }).join(', ') : 'None of the 14 allergens') + '</span>';
+    return '';
+  }
+  function itemRow(i, withDesc){
+    var b = blockedBy(i);
+    return '<div class="item' + (b ? ' blocked' : '') + '"><div><h3>' + esc(i.name) + '</h3>' + (withDesc && i.desc ? '<p>' + esc(i.desc) + '</p>' : '') + allergyLine(i) +
+      '</div><div class="right"><span class="price">' + fmt(i.price) + '</span><br>' +
+      '<button class="add" type="button" data-add="' + esc(i.id) + '" aria-label="Add ' + esc(i.name) + ' to basket">Add</button></div></div>';
+  }
+  function renderMenus(){
+    ITEMS = {};
+    SITE.menu.forEach(function(s){ s.items.forEach(function(i){ ITEMS[i.id] = i; }); });
+    document.getElementById('menu-list').innerHTML = SITE.menu.map(function(s){
+      return '<div class="menu-section"><h2>' + esc(s.cat) + '</h2>' + s.items.map(function(i){ return itemRow(i, true); }).join('') + '</div>';
+    }).join('');
+    document.getElementById('order-items').innerHTML = SITE.menu.map(function(s){
+      return '<div class="menu-section"><h2>' + esc(s.cat) + '</h2>' + s.items.map(function(i){ return itemRow(i, false); }).join('') + '</div>';
+    }).join('');
+    document.querySelectorAll('[data-sample]').forEach(function(e){ e.hidden = !!SITE.menuConfirmed; });
+  }
+
+  // ---------- allergen filter (menu and order pages share one choice) ----------
+  function renderFilters(){
+    document.querySelectorAll('[data-filter]').forEach(function(f){
+      f.querySelector('[data-chips]').innerHTML = ALLERGENS.map(function(a){
+        return '<button type="button" class="chip" data-avoid="' + a[0] + '" aria-pressed="' + (avoid.indexOf(a[0]) >= 0) + '">' + a[1] + '</button>';
+      }).join('');
+      f.querySelector('[data-filter-sel]').textContent = avoid.length ? 'Avoiding ' + avoid.length : 'None selected';
+    });
+  }
+  document.addEventListener('click', function(e){
+    var c = e.target.closest('[data-avoid]'); if (!c) return;
+    var a = c.dataset.avoid, i = avoid.indexOf(a);
+    if (i >= 0) avoid.splice(i, 1); else avoid.push(a);
+    try { localStorage.setItem('scrumv-avoid', JSON.stringify(avoid)); } catch (err) {}
+    renderFilters(); renderMenus();
+  });
 
   // ---------- routing ----------
   var pages = ['home','menu','order','book','about','contact'];
@@ -648,88 +785,201 @@ footer a{color:var(--text)}
   route();
   document.getElementById('year').textContent = new Date().getFullYear();
 
-  // ---------- basket ----------
+  // ---------- basket: header button, floating button, drawer, order page ----------
   var cart = {};
+  try { cart = JSON.parse(sessionStorage.getItem('scrumv-cart') || '{}'); } catch (e) { cart = {}; }
   var toastEl = document.getElementById('toast'), toastT;
   function toast(html){
     toastEl.innerHTML = html; toastEl.classList.add('show');
     clearTimeout(toastT); toastT = setTimeout(function(){ toastEl.classList.remove('show'); }, 2600);
   }
+  function tidy(){ for (var k in cart) if (!ITEMS[k] || !(cart[k] > 0)) delete cart[k]; }
   function count(){ var n = 0; for (var k in cart) n += cart[k]; return n; }
   function total(){ var t = 0; for (var k in cart) t += cart[k] * ITEMS[k].price; return t; }
-  function renderCart(){
-    var list = document.getElementById('cart-list');
+  var BIN = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6h18M8 6V4h8v2M6 6l1 14h10l1-14"/></svg>';
+  function lines(){
     var keys = Object.keys(cart);
-    list.innerHTML = keys.length ? keys.map(function(k){
+    if (!keys.length) return '<li class="muted" style="padding:14px 0">Your basket is empty. Add something from the <a href="#menu">menu</a>.</li>';
+    return keys.map(function(k){
       var i = ITEMS[k];
-      return '<li><span>' + esc(i.name) + '</span><span class="qty">' +
-        '<button type="button" data-dec="' + k + '" aria-label="One fewer ' + esc(i.name) + '">−</button>' +
-        '<span aria-label="Quantity">' + cart[k] + '</span>' +
-        '<button type="button" data-inc="' + k + '" aria-label="One more ' + esc(i.name) + '">+</button>' +
-        '<span class="price" style="min-width:60px;text-align:right">' + fmt(cart[k] * i.price) + '</span></span></li>';
-    }).join('') : '<li class="muted">Your basket is empty.</li>';
-    document.getElementById('cart-total').textContent = fmt(total());
-    var chip = document.getElementById('cart-chip'); var n = count();
-    chip.hidden = !n; chip.textContent = n;
+      return '<li class="line"><span class="name">' + esc(i.name) + '</span><span class="price">' + fmt(cart[k] * i.price) + '</span>' +
+        '<span class="ctrl"><span class="qty">' +
+        '<button class="icon-btn" type="button" data-dec="' + esc(k) + '" aria-label="One fewer ' + esc(i.name) + '">−</button>' +
+        '<b aria-label="Quantity">' + cart[k] + '</b>' +
+        '<button class="icon-btn" type="button" data-inc="' + esc(k) + '" aria-label="One more ' + esc(i.name) + '">+</button></span>' +
+        '<button class="icon-btn del" type="button" data-remove="' + esc(k) + '" aria-label="Remove ' + esc(i.name) + ' from basket" title="Remove">' + BIN + '</button></span></li>';
+    }).join('') + '<li style="padding-top:6px"><button class="linkish" type="button" data-clear>Empty basket</button></li>';
   }
+  function renderCart(){
+    tidy();
+    try { sessionStorage.setItem('scrumv-cart', JSON.stringify(cart)); } catch (e) {}
+    var html = lines(), n = count();
+    document.getElementById('cart-list').innerHTML = html;
+    document.getElementById('drawer-list').innerHTML = html;
+    document.getElementById('cart-total').textContent = fmt(total());
+    document.getElementById('drawer-total').textContent = fmt(total());
+    ['cart-chip', 'basket-count'].forEach(function(id){ var c = document.getElementById(id); c.hidden = !n; c.textContent = n; });
+    document.getElementById('basket-btn').setAttribute('aria-label', 'Basket, ' + n + ' item' + (n === 1 ? '' : 's'));
+    document.getElementById('fab-text').textContent = n + ' item' + (n === 1 ? '' : 's') + ' · ' + fmt(total());
+    document.getElementById('fab').classList.toggle('show', n > 0 && location.hash !== '#order' && !drawerOpen);
+    document.getElementById('drawer-checkout').classList.toggle('hidden-btn', !n);
+    document.getElementById('drawer-checkout').style.display = n ? '' : 'none';
+  }
+  var drawer = document.getElementById('drawer'), scrim = document.getElementById('scrim'), drawerOpen = false, lastFocus = null;
+  function openDrawer(){
+    drawerOpen = true; lastFocus = document.activeElement;
+    drawer.classList.add('open'); scrim.classList.add('show'); drawer.setAttribute('aria-hidden', 'false');
+    renderCart(); document.getElementById('drawer-close').focus();
+  }
+  function closeDrawer(){
+    if (!drawerOpen) return;
+    drawerOpen = false; drawer.classList.remove('open'); scrim.classList.remove('show'); drawer.setAttribute('aria-hidden', 'true');
+    renderCart(); if (lastFocus && lastFocus.focus) lastFocus.focus();
+  }
+  document.getElementById('basket-btn').addEventListener('click', openDrawer);
+  document.getElementById('fab').addEventListener('click', openDrawer);
+  document.getElementById('drawer-close').addEventListener('click', closeDrawer);
+  scrim.addEventListener('click', closeDrawer);
+  document.getElementById('drawer-checkout').addEventListener('click', function(){ closeDrawer(); });
+  document.addEventListener('keydown', function(e){
+    if (!drawerOpen) return;
+    if (e.key === 'Escape') closeDrawer();
+    if (e.key === 'Tab') {
+      var f = drawer.querySelectorAll('button, a[href]'); if (!f.length) return;
+      if (e.shiftKey && document.activeElement === f[0]) { e.preventDefault(); f[f.length - 1].focus(); }
+      else if (!e.shiftKey && document.activeElement === f[f.length - 1]) { e.preventDefault(); f[0].focus(); }
+    }
+  });
   document.addEventListener('click', function(e){
     var b = e.target.closest('button'); if (!b) return;
     if (b.dataset.add){
-      var k = b.dataset.add; cart[k] = (cart[k] || 0) + 1; renderCart();
-      if (location.hash !== '#order') toast(esc(ITEMS[k].name) + ' added. <a href="#order">View basket</a>');
+      var k = b.dataset.add; if (!ITEMS[k]) return;
+      cart[k] = (cart[k] || 0) + 1; renderCart();
+      if (location.hash !== '#order' && !drawerOpen) toast(esc(ITEMS[k].name) + ' added. <a href="#" data-open-basket>View basket</a>');
     } else if (b.dataset.inc){ cart[b.dataset.inc]++; renderCart(); }
     else if (b.dataset.dec){ var d = b.dataset.dec; if (--cart[d] <= 0) delete cart[d]; renderCart(); }
+    else if (b.dataset.remove){ var r = b.dataset.remove, nm = ITEMS[r] ? ITEMS[r].name : 'Item'; delete cart[r]; renderCart(); toast(esc(nm) + ' removed.'); }
+    else if (b.hasAttribute('data-clear')){ if (count() && confirm('Empty your basket?')) { cart = {}; renderCart(); } }
   });
-  renderCart();
+  document.addEventListener('click', function(e){ if (e.target.closest('[data-open-basket]')) { e.preventDefault(); openDrawer(); } });
+  window.addEventListener('hashchange', function(){ closeDrawer(); renderCart(); });
 
-  // ---------- forms (demo only: nothing is sent anywhere) ----------
+  // ---------- forms: sent to the café's admin when live; checked only on the preview ----------
   function notify(id, msg, err){
     var n = document.getElementById(id);
     n.innerHTML = msg; n.classList.add('show'); n.classList.toggle('err', !!err);
   }
   function check(form){
-    var bad = Array.prototype.filter.call(form.querySelectorAll('[required]'), function(f){ return !f.value.trim(); });
+    var bad = Array.prototype.filter.call(form.querySelectorAll('[required]'), function(f){ return !f.value.trim() || (f.type === 'email' && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(f.value)); });
     form.querySelectorAll('[aria-invalid]').forEach(function(f){ f.removeAttribute('aria-invalid'); });
     bad.forEach(function(f){ f.setAttribute('aria-invalid', 'true'); });
     if (bad.length) bad[0].focus();
     return bad.length === 0;
   }
-  var CALL = ' To place it, call <a href="tel:+441792864811">+44 1792 864811</a> (Mon–Fri, 9:00–18:00).';
+  function post(path, body){
+    return fetch(path, {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify(body)})
+      .then(function(r){ return r.json().catch(function(){ return {}; }).then(function(j){ if (!r.ok) throw new Error(j.error || 'Something went wrong.'); return j; }); });
+  }
+  var CALL = ' Call <a href="tel:+441792864811">+44 1792 864811</a>.';
+  function busy(form, on){ var b = form.querySelector('[type=submit]'); b.disabled = on; b.style.opacity = on ? .6 : ''; }
+
   document.getElementById('order-form').addEventListener('submit', function(e){
-    e.preventDefault();
+    e.preventDefault(); var form = this;
     if (!count()) { notify('order-notice', 'Add at least one item to your basket.', true); return; }
-    if (!check(this)) { notify('order-notice', 'Please fill in your name, phone and collection time.', true); return; }
-    notify('order-notice', '<strong>Your order looks good: ' + count() + ' item' + (count() > 1 ? 's' : '') + ', ' + fmt(total()) + '.</strong><br>This is a demo, so <strong>nothing has been sent to the café</strong>.' + CALL);
+    if (!check(form)) { notify('order-notice', 'Please fill in your name, phone and collection time.', true); return; }
+    if (!SITE.live) {
+      notify('order-notice', '<strong>Your order looks good: ' + count() + ' item' + (count() > 1 ? 's' : '') + ', ' + fmt(total()) + '.</strong><br>This is the preview, so <strong>nothing has been sent to the café</strong>. To order, call <a href="tel:+441792864811">+44 1792 864811</a>.');
+      return;
+    }
+    busy(form, true);
+    post('/api/orders', {name:val('o-name'), phone:val('o-phone'), time:val('o-time'), notes:val('o-notes'), website:val('o-web'),
+      items:Object.keys(cart).map(function(k){ return {id:k, qty:cart[k]}; })})
+      .then(function(j){
+        notify('order-notice', '<strong>Order sent to the café (ref ' + esc(j.ref) + ', ' + fmt(j.total) + ').</strong><br>We\'ll call you if anything changes. Pay when you collect.');
+        cart = {}; renderCart(); form.reset();
+      })
+      .catch(function(err){ notify('order-notice', esc(err.message) + CALL, true); })
+      .then(function(){ busy(form, false); });
   });
+  function val(id){ return document.getElementById(id).value.trim(); }
 
   var bDate = document.getElementById('b-date');
   var t = new Date(); bDate.min = t.getFullYear() + '-' + String(t.getMonth() + 1).padStart(2, '0') + '-' + String(t.getDate()).padStart(2, '0');
   document.getElementById('book-form').addEventListener('submit', function(e){
-    e.preventDefault();
-    if (!check(this)) { notify('book-notice', 'Please fill in the highlighted fields.', true); return; }
-    var d = new Date(bDate.value + 'T12:00:00'), day = d.getDay();
+    e.preventDefault(); var form = this;
+    if (!check(form)) { notify('book-notice', 'Please fill in the highlighted fields.', true); return; }
     if (bDate.value < bDate.min) { notify('book-notice', 'Please choose today or a later date.', true); bDate.focus(); return; }
-    if (day === 0 || day === 6) { notify('book-notice', 'We\'re closed at weekends. Please choose a day from Monday to Friday.', true); bDate.focus(); return; }
-    var tm = document.getElementById('b-time').value;
-    if (tm < '09:00' || tm > '17:00') { notify('book-notice', 'Please choose a time between 9:00 and 17:00.', true); document.getElementById('b-time').focus(); return; }
-    notify('book-notice', '<strong>Your details look good.</strong><br>This is a demo, so <strong>no booking has been made or sent</strong>.' + CALL.replace('place it', 'book'));
+    var d = new Date(bDate.value + 'T12:00:00'), h = SITE.hours[(d.getDay() + 6) % 7];
+    if (h.closed) { notify('book-notice', 'We\'re closed on ' + h.day + 's. Please choose another day.', true); bDate.focus(); return; }
+    var tm = val('b-time');
+    if (tm < h.open || tm >= h.close) { notify('book-notice', 'On ' + h.day + 's we\'re open ' + h.open + ' to ' + h.close + '. Please choose a time in those hours.', true); document.getElementById('b-time').focus(); return; }
+    if (!SITE.live) { notify('book-notice', '<strong>Your details look good.</strong><br>This is the preview, so <strong>no booking has been made or sent</strong>. To book, call <a href="tel:+441792864811">+44 1792 864811</a>.'); return; }
+    busy(form, true);
+    post('/api/bookings', {name:val('b-name'), phone:val('b-phone'), date:bDate.value, time:tm, guests:val('b-guests'), occasion:val('b-occasion'), notes:val('b-notes'), website:val('b-web')})
+      .then(function(){ notify('book-notice', '<strong>Table request sent to the café.</strong><br>It isn\'t confirmed yet: we\'ll call you to confirm.'); form.reset(); })
+      .catch(function(err){ notify('book-notice', esc(err.message) + CALL, true); })
+      .then(function(){ busy(form, false); });
   });
 
-  // ---------- opening hours ----------
-  var HOURS = [['Monday','9:00–18:00'],['Tuesday','9:00–18:00'],['Wednesday','9:00–18:00'],['Thursday','9:00–18:00'],['Friday','9:00–18:00'],['Saturday','Closed'],['Sunday','Closed']];
-  var uk = new Intl.DateTimeFormat('en-GB', {timeZone:'Europe/London', weekday:'long', hour:'2-digit', minute:'2-digit', hour12:false}).formatToParts(new Date());
-  var part = function(t){ var p = uk.find(function(x){ return x.type === t; }); return p ? p.value : ''; };
-  var today = part('weekday'), mins = (+part('hour') % 24) * 60 + (+part('minute'));
-  document.getElementById('hours-body').innerHTML = HOURS.map(function(h){
-    var c = h[0] === today ? ' class="today"' : '';
-    return '<tr' + c + '><th scope="row">' + h[0] + (c ? ' (today)' : '') + '</th><td>' + h[1] + '</td></tr>';
-  }).join('');
-  var weekday = ['Monday','Tuesday','Wednesday','Thursday','Friday'].indexOf(today) >= 0;
-  var open = weekday && mins >= 540 && mins < 1080;
-  document.querySelectorAll('.open-now').forEach(function(on){
-    on.classList.toggle('on', open);
-    on.querySelector('span').textContent = open ? 'Open now' : 'Closed now';
+  document.getElementById('contact-form').addEventListener('submit', function(e){
+    e.preventDefault(); var form = this;
+    if (!check(form)) { notify('contact-notice', 'Please give your name, a valid email and a message.', true); return; }
+    if (!SITE.live) { notify('contact-notice', 'This is the preview, so <strong>nothing has been sent</strong>. Email <a href="mailto:hello@allsportcatering.co.uk">hello@allsportcatering.co.uk</a>.'); return; }
+    busy(form, true);
+    post('/api/messages', {name:val('c-name'), email:val('c-email'), message:val('c-msg'), website:val('c-web')})
+      .then(function(){ notify('contact-notice', '<strong>Message sent.</strong> We\'ll reply by email.'); form.reset(); })
+      .catch(function(err){ notify('contact-notice', esc(err.message) + ' Email <a href="mailto:hello@allsportcatering.co.uk">hello@allsportcatering.co.uk</a>.', true); })
+      .then(function(){ busy(form, false); });
   });
+
+  // ---------- opening hours (from the admin when live) ----------
+  function hm(s){ var p = s.split(':'); return (+p[0]) * 60 + (+p[1]); }
+  function nice(s){ var p = s.split(':'); return (+p[0]) + ':' + p[1]; }
+  function renderHours(){
+    var uk = new Intl.DateTimeFormat('en-GB', {timeZone:'Europe/London', weekday:'long', hour:'2-digit', minute:'2-digit', hour12:false}).formatToParts(new Date());
+    var part = function(x){ var p = uk.find(function(y){ return y.type === x; }); return p ? p.value : ''; };
+    var today = part('weekday'), mins = (+part('hour') % 24) * 60 + (+part('minute'));
+    var label = function(h){ return h.closed ? 'Closed' : nice(h.open) + '–' + nice(h.close); };
+    document.getElementById('hours-body').innerHTML = SITE.hours.map(function(h){
+      var c = h.day === today ? ' class="today"' : '';
+      return '<tr' + c + '><th scope="row">' + h.day + (c ? ' (today)' : '') + '</th><td>' + label(h) + '</td></tr>';
+    }).join('');
+    var th = SITE.hours.filter(function(h){ return h.day === today; })[0];
+    var open = th && !th.closed && mins >= hm(th.open) && mins < hm(th.close);
+    document.querySelectorAll('.open-now').forEach(function(on){
+      on.classList.toggle('on', !!open);
+      on.querySelector('span').textContent = open ? 'Open now' : 'Closed now';
+    });
+    // footer: group days with the same hours
+    var groups = [];
+    SITE.hours.forEach(function(h){ var l = label(h), g = groups[groups.length - 1]; if (g && g.l === l) g.to = h.day; else groups.push({from:h.day, to:h.day, l:l}); });
+    document.getElementById('foot-hours').innerHTML = groups.map(function(g){ return (g.from === g.to ? g.from : g.from + '–' + g.to) + ': ' + g.l; }).join('<br>');
+  }
+
+  // ---------- live data ----------
+  function applyMode(){
+    document.querySelectorAll('[data-mode-note]').forEach(function(n){
+      if (!SITE.live) return;
+      var k = n.dataset.modeNote;
+      n.innerHTML = k === 'order' ? '<span class="tag">LIVE</span><span><strong>Orders go straight to the café.</strong> Pay when you collect. For anything urgent, call <a href="tel:+441792864811">+44 1792 864811</a>.</span>'
+        : k === 'book' ? '<span class="tag">LIVE</span><span><strong>This sends a table request to the café.</strong> It\'s confirmed when we call you back.</span>'
+        : '<span class="tag">LIVE</span><span>Messages go to the café\'s inbox. We reply by email.</span>';
+    });
+    if (SITE.live) {
+      document.querySelector('[data-submit-order]').textContent = 'Send my order';
+      document.querySelector('[data-submit-book]').textContent = 'Send table request';
+      document.querySelector('[data-legal-mode]').textContent = 'Orders and table requests are confirmed by the café. Payment is taken on collection.';
+    }
+    var nt = document.getElementById('site-notice'); nt.textContent = SITE.notice || ''; nt.hidden = !SITE.notice;
+  }
+  function renderAll(){ renderFilters(); renderMenus(); renderCart(); renderHours(); applyMode(); }
+  renderAll();
+  if (location.protocol.indexOf('http') === 0) {
+    fetch('/api/site', {headers:{'Accept':'application/json'}}).then(function(r){ return r.ok ? r.json() : null; }).then(function(j){
+      if (!j || !j.live || !Array.isArray(j.menu)) return;
+      SITE = j; renderAll();
+    }).catch(function(){});
+  }
 
   // ---------- 3D tilt on photo cards ----------
   document.querySelectorAll('.shot').forEach(function(el){

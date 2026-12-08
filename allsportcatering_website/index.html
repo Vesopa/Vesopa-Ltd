@@ -222,6 +222,56 @@ footer a{color:var(--text)}
 .cta .mark{position:absolute;right:-30px;bottom:-40px;width:220px;height:220px;opacity:.08}
 .cta h2{font-size:clamp(1.7rem,5vw,2.6rem)}
 
+/* ---------- basket button, drawer, allergen filter, notice ---------- */
+.nav-right{display:flex;align-items:center;gap:8px}
+.basket-btn{position:relative;display:inline-flex;align-items:center;gap:8px;min-height:44px;padding:8px 12px;border-radius:10px;border:1px solid var(--line);background:none;color:var(--text);font:600 .9rem var(--sans);cursor:pointer}
+.basket-btn:hover{border-color:var(--neon)}
+.basket-btn svg{width:22px;height:22px}
+.basket-btn .count{position:absolute;top:-6px;right:-6px;min-width:20px;height:20px;border-radius:999px;background:var(--neon);color:#000;font:600 .72rem var(--mono);display:grid;place-items:center;padding:0 5px}
+.basket-btn .count[hidden]{display:none}
+@media (max-width:420px){.basket-btn .lbl{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}}
+@media (min-width:900px){.nav{flex-wrap:nowrap}.nav-right{order:3}}
+.fab{position:fixed;right:16px;bottom:16px;z-index:30;display:none;align-items:center;gap:10px;background:var(--neon);color:#000;border:0;border-radius:999px;padding:12px 18px;font:800 1rem var(--sans);box-shadow:0 12px 30px rgba(0,0,0,.5);cursor:pointer;min-height:52px}
+.fab.show{display:inline-flex}
+.fab svg{width:22px;height:22px}
+.scrim{position:fixed;inset:0;background:rgba(0,0,0,.6);z-index:45;opacity:0;pointer-events:none;transition:opacity .25s}
+.scrim.show{opacity:1;pointer-events:auto}
+.drawer{position:fixed;top:0;right:0;bottom:0;width:min(420px,100%);background:var(--deep);border-left:1px solid var(--line);z-index:50;transform:translateX(100%);transition:transform .3s ease;display:flex;flex-direction:column;visibility:hidden}
+.drawer.open{transform:none;visibility:visible}
+.drawer-head{display:flex;justify-content:space-between;align-items:center;padding:16px;border-bottom:1px solid var(--line)}
+.drawer-body{flex:1;overflow:auto;padding:8px 16px}
+.drawer-foot{padding:16px;border-top:1px solid var(--line)}
+.icon-btn{width:40px;height:40px;border-radius:10px;border:1px solid var(--line);background:var(--panel);color:var(--text);cursor:pointer;display:grid;place-items:center;font-size:1.2rem}
+.icon-btn svg{width:18px;height:18px}
+.icon-btn.del{color:#E4761B}
+.icon-btn:hover{border-color:var(--neon)}
+.line{display:grid;grid-template-columns:1fr auto;gap:6px 10px;padding:12px 0;border-bottom:1px solid var(--line)}
+.line .name{font-weight:700}
+.line .ctrl{grid-column:1 / -1;display:flex;align-items:center;justify-content:space-between;gap:8px}
+.line .qty{display:inline-flex;align-items:center;gap:6px}
+.line .qty b{min-width:22px;text-align:center}
+.linkish{background:none;border:0;color:var(--muted);text-decoration:underline;cursor:pointer;font:inherit;padding:6px 0}
+.filter{margin:0 0 24px;border:1px solid var(--line);border-radius:var(--radius);background:var(--panel)}
+.filter summary{cursor:pointer;list-style:none;display:flex;justify-content:space-between;align-items:center;gap:12px;padding:14px 16px;font-weight:700;min-height:48px}
+.filter summary::-webkit-details-marker{display:none}
+.filter summary .sel{font:500 .75rem var(--mono);color:var(--neon)}
+.filter .chips{display:flex;flex-wrap:wrap;gap:8px;padding:0 16px 8px}
+.chip{border:1px solid var(--line);background:var(--deep);color:var(--text);border-radius:999px;padding:7px 12px;cursor:pointer;font:600 .85rem var(--sans);min-height:38px}
+.chip[aria-pressed="true"]{background:var(--neon);color:#000;border-color:var(--neon)}
+.filter .fine{padding:0 16px 14px;font-size:.82rem;color:var(--muted)}
+.item.blocked{opacity:.45}
+.item.blocked .add{border-color:var(--line);color:var(--muted)}
+.allergy{display:block;font:500 .72rem var(--mono);letter-spacing:.04em;color:var(--muted);margin-top:4px}
+.allergy.warn{color:#E4761B}
+.site-notice{background:var(--neon);color:#000;text-align:center;font-weight:700;padding:10px 16px}
+.site-notice[hidden]{display:none}
+.map-card{position:relative;border:1px solid var(--line);border-radius:12px;overflow:hidden;min-height:200px;padding:20px;display:flex;flex-direction:column;justify-content:flex-end;gap:12px;background:
+  linear-gradient(90deg,#1c2018 1px,transparent 1px) 0 0/34px 34px,linear-gradient(#1c2018 1px,transparent 1px) 0 0/34px 34px,
+  radial-gradient(circle at 70% 35%,rgba(156,214,19,.25),transparent 40%),var(--deep)}
+.map-card .pin{position:absolute;left:70%;top:35%;width:26px;height:26px;margin:-26px 0 0 -13px;background:var(--neon);border-radius:50% 50% 50% 0;transform:rotate(-45deg);box-shadow:0 0 0 6px rgba(156,214,19,.2)}
+.map-card .pin::after{content:"";position:absolute;inset:8px;border-radius:50%;background:var(--deep)}
+.hp{position:absolute;left:-5000px;width:1px;height:1px;overflow:hidden}
+
 @media (prefers-reduced-motion:reduce){
   html{scroll-behavior:auto}
   *,*::before,*::after{animation:none!important;transition:none!important}
@@ -259,7 +309,10 @@ footer a{color:var(--text)}
       <svg aria-hidden="true"><use href="#sv-mark"/></svg>
       <span class="wm"><b>SCRUM <i>V</i></b><small>CAFÉ &amp; BISTRO</small></span>
     </a>
-    <button class="menu-btn" aria-expanded="false" aria-controls="site-nav"><span class="bars" aria-hidden="true"></span>Menu</button>
+    <div class="nav-right">
+      <button class="basket-btn" type="button" id="basket-btn" aria-haspopup="dialog" aria-controls="drawer"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 7h12l-1 13H7L6 7z"/><path d="M9 7V6a3 3 0 0 1 6 0v1"/></svg><span class="lbl">Basket</span><span class="count" id="basket-count" hidden>0</span></button>
+      <button class="menu-btn" aria-expanded="false" aria-controls="site-nav"><span class="bars" aria-hidden="true"></span>Menu</button>
+    </div>
     <nav id="site-nav" aria-label="Main">
       <ul>
         <li><a href="#home" data-link="home">Home</a></li>
@@ -272,6 +325,7 @@ footer a{color:var(--text)}
     </nav>
   </div>
 </header>
+<div class="site-notice" id="site-notice" role="status" hidden></div>
 
 <main id="main" tabindex="-1">
 
@@ -290,7 +344,7 @@ footer a{color:var(--text)}
           <div class="facts">
             <span>Mon–Fri 9:00–18:00</span>
             <span><a href="tel:+441792864811" style="color:inherit">+44 1792 864811</a></span>
-            <span>Pontardawe, Wales</span>
+            <span>Ynysderw Road, Pontardawe SA8 4EG</span>
           </div>
         </div>
         <div class="stage" id="stage" aria-hidden="true">
@@ -346,7 +400,7 @@ footer a{color:var(--text)}
             <div class="body"><h3>Steak pie</h3><p class="muted">Slow-cooked beef in gravy, with chips or mash.</p>
             <div class="row"><span class="price">£7.50</span><button class="add" type="button" data-add="pie" aria-label="Add Steak pie to basket">Add</button></div></div></article>
         </div>
-        <p class="photo-note"><span class="placeholder">Sample dishes and prices until the café confirms its menu.</span></p>
+        <p class="photo-note" data-sample><span class="placeholder">Sample dishes and prices until the café confirms its menu.</span></p>
       </div>
 
       <!-- How ordering ahead works -->
@@ -377,7 +431,7 @@ footer a{color:var(--text)}
           <p class="kicker">Questions</p>
           <h2>Good to know</h2>
           <div style="margin-top:14px">
-            <details><summary>Where are you?</summary><p>Inside Pontardawe RFC, Pontardawe. <span class="placeholder">Full address and postcode to come.</span></p></details>
+            <details><summary>Where are you?</summary><p>At Pontardawe RFC, Ynysderw Road, Pontardawe, Swansea SA8 4EG. <a href="https://www.google.com/maps/search/?api=1&amp;query=Scrum+V+Cafe+%26+Bistro%2C+Pontardawe+RFC%2C+Ynysderw+Road%2C+Pontardawe%2C+SA8+4EG" target="_blank" rel="noopener">Open in Google Maps</a>.</p></details>
             <details><summary>When are you open?</summary><p>Monday to Friday, 9:00 to 18:00 (UK time). We're closed on Saturdays and Sundays.</p></details>
             <details><summary>Can I order online?</summary><p>Online ordering isn't connected yet, so the order form on this site is a demo and sends nothing. Call <a href="tel:+441792864811">+44 1792 864811</a> and we'll have it ready for you.</p></details>
             <details><summary>Can I book a table for a team?</summary><p>Yes. For 9 or more people, or anything special, please call us so we can set things up.</p></details>
@@ -409,10 +463,15 @@ footer a{color:var(--text)}
         <div>
           <p class="kicker">Food &amp; drink</p>
           <h1 id="menu-h">Our <span class="neon">menu</span></h1>
-          <p class="lead" style="margin-bottom:0"><span class="placeholder">Sample menu: items and prices are placeholders until the café confirms them.</span></p>
+          <p class="lead" style="margin-bottom:0" data-sample><span class="placeholder">Sample menu: items and prices are placeholders until the café confirms them.</span></p>
         </div>
         <div class="pic"><img src="data:image/webp;base64,UklGRjY0AABXRUJQVlA4ICo0AABQQQGdASowArwCPnk8mkmko6KtI/KpKaAPCWVu3MC7Bf78Ly2hxEdO8fDhnzSjHDr/eDZ73N/s+7NjX4N+3/zXqL8b+Mfv3VjxqfWs1/331gPmD/yfVB+hf/J/iPgM8r3p6/sHob/qX+//dD34/Sr/r/UI/yH+k9fv1VPQd85r/4/uv8Sv95/7/7me2x19/Rr+eft96gvnvbzrisSf1W517I/zP+E8YPn+QnOUdAX5z/hfWRnQ/tNHJlcHnfClqL9NsYxPL987H752P3zsfvnY/fOx++dj987H752P3zsfvnY/fOx++dj987H752P3zsfvnY/fOx++dj987H752P3zsfvnY/fOx++dj987H752P3zsfvnY/fOx++dj987H752P3zsfvnY/fOx++dj987H752P3zsfvnY/fOx++dj987H752P3zsfvnY/fOx++dj987H752P3zsfvnY/fOx++dj987H752P3zsfvnY/fOx++X2bdGB+vYW8EPp+bH+bDQHbIGd7J0cyDnOoTQ71e/rMzMaIrMoa2uTOhQdWsY++dj962eX/4pk3/7Vw3exhUEUQ+gu6y/D7cHMHmgR3vONMbaJf2H/JrylF3zsfvnY/fOw7y9INgr///5JXA4fMRzIIpDtjtHZe2jEROx++dj986LlQ94btKDCsjNe6lN3QkWjyAl4riLQ9kGQZzG86W6ajoiMzXYe5WewOtde9oWFB1axj7z2VRwCyipTfOU75pFDtfyg+LrcAgLmCjr2O27nYuewi17cqkhNmQmipRPc+USS2+nWHPObaC9BaGkZxUHVrDqJigeuPcn/Xas9WgzrNlktuHpeX8e5HlDzSQ+ZfgySlVQx27m5ql+1L+f6+ZLmj4td87JceF4RA4sRKxaunJvrUCL1NeepKba5wLT3gnc2KCwuMCIXTQijEAQye4ki62HS7wkRNhkGvvzTRvippPqqwDAF28x09Nr799bpvZp5uwnhvx3LVKUdUbnEa9Dd1zBCpTNl67K4HhdJLTPp3jJxjDArrRA64U6PU9jzFw+coOkmtn/6RqoGOeRW/WoPkXx5kF11KfbE9OVPciyce3pNlRPb+ckQYPtMUgaxJB/FnRgk/fOO0g2Ky3ObS3cEVSKihWYj1Cl72NgLsYFh04uY7aSO16+3UHxyi8fd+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" alt="3D illustration of a cheeseburger" width="560" height="700" style="object-position:50% 55%" loading="lazy"></div>
       </div>
+      <details class="filter" data-filter>
+        <summary><span>Allergen filter</span><span class="sel" data-filter-sel>None selected</span></summary>
+        <div class="chips" data-chips></div>
+        <p class="fine">Dishes containing what you pick are greyed out. Dishes whose allergens the café hasn't confirmed yet are greyed out too. Always tell staff about allergies when you order.</p>
+      </details>
       <div id="menu-list"></div>
       <a class="btn" href="#order">Go to your basket →</a>
     </div>
@@ -424,15 +483,20 @@ footer a{color:var(--text)}
       <p class="kicker">Order ahead</p>
       <h1 id="order-h">Order <span class="neon">ahead</span></h1>
       <p class="lead">Pick your food, choose a collection time and pay at the counter.</p>
-      <div class="demo-banner" role="note"><span class="tag">DEMO</span><span><strong>Online ordering isn't connected yet.</strong> This form checks your order but doesn't send it to the café. To order now, call <a href="tel:+441792864811">+44 1792 864811</a> (Mon–Fri, 9:00–18:00).</span></div>
+      <div class="demo-banner" role="note" data-mode-note="order"><span class="tag">DEMO</span><span><strong>Online ordering isn't connected on this preview.</strong> This form checks your order but doesn't send it. To order now, call <a href="tel:+441792864811">+44 1792 864811</a>.</span></div>
       <div class="order-layout">
-        <div id="order-items"></div>
+        <div><details class="filter" data-filter>
+        <summary><span>Allergen filter</span><span class="sel" data-filter-sel>None selected</span></summary>
+        <div class="chips" data-chips></div>
+        <p class="fine">Dishes containing what you pick are greyed out. Dishes whose allergens the café hasn't confirmed yet are greyed out too. Always tell staff about allergies when you order.</p>
+      </details><div id="order-items"></div></div>
         <aside class="card cart sticky" aria-labelledby="basket-h">
           <h2 id="basket-h" style="font-size:1.4rem">Your basket</h2>
           <ul id="cart-list"></ul>
           <div class="total"><span>Total</span><span id="cart-total">£0.00</span></div>
-          <p class="muted" style="font-size:.82rem"><span class="placeholder">Prices are samples.</span> Payment is taken when you collect.</p>
+          <p class="muted" style="font-size:.82rem"><span class="placeholder" data-sample>Prices are samples. </span>Pay when you collect.</p>
           <form id="order-form" novalidate>
+            <div class="hp" aria-hidden="true"><label for="o-web">Leave this empty</label><input id="o-web" tabindex="-1" autocomplete="off"></div>
             <label for="o-name">Name</label>
             <input id="o-name" name="name" autocomplete="name" required>
             <label for="o-phone">Phone</label>
@@ -448,7 +512,7 @@ footer a{color:var(--text)}
             </select>
             <label for="o-notes">Notes and allergies (optional)</label>
             <textarea id="o-notes"></textarea>
-            <button class="btn" type="submit" style="width:100%;margin-top:14px">Check my order</button>
+            <button class="btn" type="submit" style="width:100%;margin-top:14px" data-submit-order>Check my order</button>
           </form>
           <div class="notice" id="order-notice" role="status" aria-live="polite"></div>
         </aside>
@@ -463,8 +527,9 @@ footer a{color:var(--text)}
       <h1 id="book-h">Book a <span class="neon">table</span></h1>
       <p class="lead">Planning a team meal or a family day out? We're open Monday to Friday, 9:00 to 18:00.</p>
       <div class="card" style="max-width:680px">
-        <div class="demo-banner" role="note"><span class="tag">DEMO</span><span><strong>Booking isn't connected yet.</strong> This form checks your details but doesn't send them. To book now, call <a href="tel:+441792864811">+44 1792 864811</a>.</span></div>
+        <div class="demo-banner" role="note" data-mode-note="book"><span class="tag">DEMO</span><span><strong>Booking isn't connected on this preview.</strong> This form checks your details but doesn't send them. To book now, call <a href="tel:+441792864811">+44 1792 864811</a>.</span></div>
         <form id="book-form" novalidate>
+          <div class="hp" aria-hidden="true"><label for="b-web">Leave this empty</label><input id="b-web" tabindex="-1" autocomplete="off"></div>
           <div class="two">
             <div><label for="b-name">Name</label><input id="b-name" autocomplete="name" required></div>
             <div><label for="b-phone">Phone</label><input id="b-phone" type="tel" autocomplete="tel" inputmode="tel" required></div>
@@ -484,7 +549,7 @@ footer a{color:var(--text)}
           </div>
           <label for="b-notes">Special requests (optional)</label>
           <textarea id="b-notes"></textarea>
-          <button class="btn" type="submit" style="margin-top:16px">Check my booking</button>
+          <button class="btn" type="submit" style="margin-top:16px" data-submit-book>Check my booking</button>
         </form>
         <div class="notice" id="book-notice" role="status" aria-live="polite"></div>
       </div>
@@ -519,14 +584,31 @@ footer a{color:var(--text)}
           <div class="card" style="margin-bottom:16px">
             <h3>Call us</h3>
             <a class="big-link" href="tel:+441792864811">+44 1792 864811</a>
-            <p class="muted" style="font-size:.9rem">Monday to Friday, 9:00 to 18:00 (UK time)</p>
+            <p class="muted" style="font-size:.9rem" data-hours-short>Monday to Friday, 9:00 to 18:00 (UK time)</p>
             <h3 style="margin-top:18px">Email us</h3>
             <a class="big-link" href="mailto:hello@allsportcatering.co.uk">hello@allsportcatering.co.uk</a>
           </div>
           <div class="card">
             <h3>Find us</h3>
-            <p class="muted" style="margin:6px 0 14px">Pontardawe RFC, Pontardawe, Wales<br><span class="placeholder">Full address and postcode to be confirmed.</span></p>
-            <div class="map"><span class="placeholder">Map to be added once the address is confirmed.</span></div>
+            <address style="font-style:normal;margin:6px 0 14px">Scrum V Café &amp; Bistro<br>Pontardawe RFC<br>Ynysderw Road<br>Pontardawe<br>Swansea<br>SA8 4EG</address>
+            <div class="map-card"><span class="pin" aria-hidden="true"></span>
+              <div class="btns">
+                <a class="btn" href="https://www.google.com/maps/search/?api=1&amp;query=Scrum+V+Cafe+%26+Bistro%2C+Pontardawe+RFC%2C+Ynysderw+Road%2C+Pontardawe%2C+SA8+4EG" target="_blank" rel="noopener">Open in Google Maps</a>
+                <a class="btn ghost" href="https://maps.apple.com/?q=Scrum+V+Cafe+%26+Bistro%2C+Pontardawe+RFC%2C+Ynysderw+Road%2C+Pontardawe%2C+SA8+4EG" target="_blank" rel="noopener">Apple Maps</a>
+              </div>
+            </div>
+          </div>
+          <div class="card" style="margin-top:16px">
+            <h3>Send us a message</h3>
+            <div class="demo-banner" role="note" data-mode-note="contact" style="margin-top:10px"><span class="tag">DEMO</span><span>This preview doesn't send messages. Email <a href="mailto:hello@allsportcatering.co.uk">hello@allsportcatering.co.uk</a> instead.</span></div>
+            <form id="contact-form" novalidate>
+              <div class="hp" aria-hidden="true"><label for="c-web">Leave this empty</label><input id="c-web" tabindex="-1" autocomplete="off"></div>
+              <label for="c-name">Name</label><input id="c-name" autocomplete="name" required>
+              <label for="c-email">Email</label><input id="c-email" type="email" autocomplete="email" required>
+              <label for="c-msg">Message</label><textarea id="c-msg" required></textarea>
+              <button class="btn" type="submit" style="margin-top:14px">Send message</button>
+            </form>
+            <div class="notice" id="contact-notice" role="status" aria-live="polite"></div>
           </div>
         </div>
         <div class="card sticky">
@@ -562,21 +644,35 @@ footer a{color:var(--text)}
         <h4>CONTACT</h4>
         <p><a href="tel:+441792864811">+44 1792 864811</a><br>
         <a href="mailto:hello@allsportcatering.co.uk">hello@allsportcatering.co.uk</a><br>
-        Pontardawe RFC, Pontardawe, Wales</p>
+        Pontardawe RFC, Ynysderw Road,<br>Pontardawe, Swansea SA8 4EG</p>
       </div>
       <div>
         <h4>HOURS</h4>
-        <p>Monday–Friday: 9:00–18:00<br>Saturday–Sunday: Closed</p>
+        <p id="foot-hours">Monday–Friday: 9:00–18:00<br>Saturday–Sunday: Closed</p>
       </div>
     </div>
     <div class="legal">
       <span>© <span id="year"></span> All Sport Catering, trading as Scrum V Café &amp; Bistro</span>
-      <span>Ordering and booking forms on this site are demos and send nothing.</span>
+      <span data-legal-mode>Ordering and booking forms on this preview are demos and send nothing.</span>
     </div>
   </div>
 </footer>
 
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+<button class="fab" type="button" id="fab" aria-haspopup="dialog" aria-controls="drawer"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 7h12l-1 13H7L6 7z"/><path d="M9 7V6a3 3 0 0 1 6 0v1"/></svg><span id="fab-text">Basket</span></button>
+<div class="scrim" id="scrim"></div>
+<aside class="drawer" id="drawer" role="dialog" aria-modal="true" aria-labelledby="drawer-h" aria-hidden="true">
+  <div class="drawer-head">
+    <h2 id="drawer-h" style="margin:0;font-size:1.4rem">Your basket</h2>
+    <button class="icon-btn" type="button" id="drawer-close" aria-label="Close basket">✕</button>
+  </div>
+  <div class="drawer-body"><ul id="drawer-list" style="list-style:none"></ul></div>
+  <div class="drawer-foot">
+    <div class="total" style="display:flex;justify-content:space-between;font-size:1.2rem;font-weight:800;margin-bottom:12px"><span>Total</span><span id="drawer-total">£0.00</span></div>
+    <a class="btn" href="#order" id="drawer-checkout" style="width:100%">Checkout</a>
+  </div>
+</aside>
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js" integrity="sha512-dLxUelApnYxpLt6K2iomGngnHO83iUvZytA3YjDUCjT0HDOHKXnVYdf3hU4JjM8uEhxf9nD1/ey98U3t2vZ0qQ==" crossorigin="anonymous" referrerpolicy="no-referrer" defer></script>
 <script>
@@ -584,40 +680,81 @@ footer a{color:var(--text)}
   'use strict';
   var reduce = window.matchMedia('(prefers-reduced-motion: reduce)');
 
-  // ---------- data (sample menu, placeholders) ----------
-  var MENU = [
-    {cat:'Breakfast', items:[
-      {id:'full', name:'Full breakfast', desc:'Eggs, bacon, sausage, beans, mushrooms, toast', price:8.50},
-      {id:'bacon', name:'Bacon roll', desc:'Smoked bacon in a soft white roll', price:3.50},
-      {id:'pancake', name:'Pancake stack', desc:'Banana, syrup', price:5.50}]},
-    {cat:'Hot food', items:[
-      {id:'burger', name:'Club burger', desc:'Beef patty, cheese, salad, chips', price:9.00},
-      {id:'pie', name:'Steak pie', desc:'Slow-cooked beef in gravy, with chips or mash', price:7.50},
-      {id:'curry', name:'Chicken curry', desc:'Mild curry with rice and naan', price:8.00},
-      {id:'chips', name:'Chips', desc:'With salt, or curry sauce', price:3.00}]},
-    {cat:'Sandwiches & wraps', items:[
-      {id:'wrap', name:'Chicken wrap', desc:'Grilled chicken, salad and garlic mayo', price:5.50},
-      {id:'club', name:'Club sandwich', desc:'Chicken, bacon, egg and salad', price:6.50}]},
-    {cat:'Drinks', items:[
-      {id:'tea', name:'Tea or coffee', desc:'Hot drinks', price:2.20},
-      {id:'soft', name:'Soft drink', desc:'Cans and bottles', price:1.80}]}
-  ];
+  // ---------- data: the built-in sample menu, replaced by the live one (/api/site) ----------
+  var SITE = {live:false, menuConfirmed:false, notice:'',
+    hours:['Monday','Tuesday','Wednesday','Thursday','Friday','Saturday','Sunday'].map(function(d, i){ return {day:d, closed:i > 4, open:'09:00', close:'18:00'}; }),
+    menu:[
+      {cat:'Breakfast', items:[
+        {id:'full', name:'Full breakfast', desc:'Eggs, bacon, sausage, beans, mushrooms, toast', price:8.50},
+        {id:'bacon', name:'Bacon roll', desc:'Smoked bacon in a soft white roll', price:3.50},
+        {id:'pancake', name:'Pancake stack', desc:'Banana, syrup', price:5.50}]},
+      {cat:'Hot food', items:[
+        {id:'burger', name:'Club burger', desc:'Beef patty, cheese, salad, chips', price:9.00},
+        {id:'pie', name:'Steak pie', desc:'Slow-cooked beef in gravy, with chips or mash', price:7.50},
+        {id:'curry', name:'Chicken curry', desc:'Mild curry with rice and naan', price:8.00},
+        {id:'chips', name:'Chips', desc:'With salt, or curry sauce', price:3.00}]},
+      {cat:'Sandwiches & wraps', items:[
+        {id:'wrap', name:'Chicken wrap', desc:'Grilled chicken, salad and garlic mayo', price:5.50},
+        {id:'club', name:'Club sandwich', desc:'Chicken, bacon, egg and salad', price:6.50}]},
+      {cat:'Drinks', items:[
+        {id:'tea', name:'Tea or coffee', desc:'Hot drinks', price:2.20},
+        {id:'soft', name:'Soft drink', desc:'Cans and bottles', price:1.80}]}
+    ]};
+  var ALLERGENS = [['celery','Celery'],['gluten','Gluten'],['crustaceans','Crustaceans'],['eggs','Eggs'],['fish','Fish'],['lupin','Lupin'],['milk','Milk'],['molluscs','Molluscs'],['mustard','Mustard'],['peanuts','Peanuts'],['sesame','Sesame'],['soya','Soya'],['sulphites','Sulphites'],['treenuts','Tree nuts']];
+  var ALABEL = {}; ALLERGENS.forEach(function(a){ ALABEL[a[0]] = a[1]; });
   var ITEMS = {};
-  MENU.forEach(function(s){ s.items.forEach(function(i){ ITEMS[i.id] = i; }); });
-  var fmt = function(n){ return '£' + n.toFixed(2); };
+  var fmt = function(n){ return '£' + Number(n).toFixed(2); };
   var esc = function(s){ return String(s).replace(/[&<>"]/g, function(c){ return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]; }); };
+  var avoid = [];
+  try { avoid = JSON.parse(localStorage.getItem('scrumv-avoid') || '[]').filter(function(a){ return ALABEL[a]; }); } catch (e) {}
 
-  function itemRow(i, withDesc){
-    return '<div class="item"><div><h3>' + esc(i.name) + '</h3>' + (withDesc ? '<p>' + esc(i.desc) + '</p>' : '') +
-      '</div><div class="right"><span class="price">' + fmt(i.price) + '</span><br>' +
-      '<button class="add" type="button" data-add="' + i.id + '" aria-label="Add ' + esc(i.name) + ' to basket">Add</button></div></div>';
+  function blockedBy(i){
+    if (!avoid.length) return null;
+    if (!Array.isArray(i.allergens)) return 'unknown';
+    var hit = avoid.filter(function(a){ return i.allergens.indexOf(a) >= 0; });
+    return hit.length ? hit : null;
   }
-  document.getElementById('menu-list').innerHTML = MENU.map(function(s){
-    return '<div class="menu-section"><h2>' + esc(s.cat) + '</h2>' + s.items.map(function(i){ return itemRow(i, true); }).join('') + '</div>';
-  }).join('');
-  document.getElementById('order-items').innerHTML = MENU.map(function(s){
-    return '<div class="menu-section"><h2>' + esc(s.cat) + '</h2>' + s.items.map(function(i){ return itemRow(i, false); }).join('') + '</div>';
-  }).join('');
+  function allergyLine(i){
+    var b = blockedBy(i);
+    if (b === 'unknown') return '<span class="allergy warn">Allergens not confirmed yet: ask staff</span>';
+    if (b) return '<span class="allergy warn">Contains ' + b.map(function(a){ return ALABEL[a]; }).join(', ').toLowerCase() + '</span>';
+    if (Array.isArray(i.allergens)) return '<span class="allergy">' + (i.allergens.length ? 'Contains: ' + i.allergens.map(function(a){ return ALABEL[a]; }).join(', ') : 'None of the 14 allergens') + '</span>';
+    return '';
+  }
+  function itemRow(i, withDesc){
+    var b = blockedBy(i);
+    return '<div class="item' + (b ? ' blocked' : '') + '"><div><h3>' + esc(i.name) + '</h3>' + (withDesc && i.desc ? '<p>' + esc(i.desc) + '</p>' : '') + allergyLine(i) +
+      '</div><div class="right"><span class="price">' + fmt(i.price) + '</span><br>' +
+      '<button class="add" type="button" data-add="' + esc(i.id) + '" aria-label="Add ' + esc(i.name) + ' to basket">Add</button></div></div>';
+  }
+  function renderMenus(){
+    ITEMS = {};
+    SITE.menu.forEach(function(s){ s.items.forEach(function(i){ ITEMS[i.id] = i; }); });
+    document.getElementById('menu-list').innerHTML = SITE.menu.map(function(s){
+      return '<div class="menu-section"><h2>' + esc(s.cat) + '</h2>' + s.items.map(function(i){ return itemRow(i, true); }).join('') + '</div>';
+    }).join('');
+    document.getElementById('order-items').innerHTML = SITE.menu.map(function(s){
+      return '<div class="menu-section"><h2>' + esc(s.cat) + '</h2>' + s.items.map(function(i){ return itemRow(i, false); }).join('') + '</div>';
+    }).join('');
+    document.querySelectorAll('[data-sample]').forEach(function(e){ e.hidden = !!SITE.menuConfirmed; });
+  }
+
+  // ---------- allergen filter (menu and order pages share one choice) ----------
+  function renderFilters(){
+    document.querySelectorAll('[data-filter]').forEach(function(f){
+      f.querySelector('[data-chips]').innerHTML = ALLERGENS.map(function(a){
+        return '<button type="button" class="chip" data-avoid="' + a[0] + '" aria-pressed="' + (avoid.indexOf(a[0]) >= 0) + '">' + a[1] + '</button>';
+      }).join('');
+      f.querySelector('[data-filter-sel]').textContent = avoid.length ? 'Avoiding ' + avoid.length : 'None selected';
+    });
+  }
+  document.addEventListener('click', function(e){
+    var c = e.target.closest('[data-avoid]'); if (!c) return;
+    var a = c.dataset.avoid, i = avoid.indexOf(a);
+    if (i >= 0) avoid.splice(i, 1); else avoid.push(a);
+    try { localStorage.setItem('scrumv-avoid', JSON.stringify(avoid)); } catch (err) {}
+    renderFilters(); renderMenus();
+  });
 
   // ---------- routing ----------
   var pages = ['home','menu','order','book','about','contact'];
@@ -648,88 +785,201 @@ footer a{color:var(--text)}
   route();
   document.getElementById('year').textContent = new Date().getFullYear();
 
-  // ---------- basket ----------
+  // ---------- basket: header button, floating button, drawer, order page ----------
   var cart = {};
+  try { cart = JSON.parse(sessionStorage.getItem('scrumv-cart') || '{}'); } catch (e) { cart = {}; }
   var toastEl = document.getElementById('toast'), toastT;
   function toast(html){
     toastEl.innerHTML = html; toastEl.classList.add('show');
     clearTimeout(toastT); toastT = setTimeout(function(){ toastEl.classList.remove('show'); }, 2600);
   }
+  function tidy(){ for (var k in cart) if (!ITEMS[k] || !(cart[k] > 0)) delete cart[k]; }
   function count(){ var n = 0; for (var k in cart) n += cart[k]; return n; }
   function total(){ var t = 0; for (var k in cart) t += cart[k] * ITEMS[k].price; return t; }
-  function renderCart(){
-    var list = document.getElementById('cart-list');
+  var BIN = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6h18M8 6V4h8v2M6 6l1 14h10l1-14"/></svg>';
+  function lines(){
     var keys = Object.keys(cart);
-    list.innerHTML = keys.length ? keys.map(function(k){
+    if (!keys.length) return '<li class="muted" style="padding:14px 0">Your basket is empty. Add something from the <a href="#menu">menu</a>.</li>';
+    return keys.map(function(k){
       var i = ITEMS[k];
-      return '<li><span>' + esc(i.name) + '</span><span class="qty">' +
-        '<button type="button" data-dec="' + k + '" aria-label="One fewer ' + esc(i.name) + '">−</button>' +
-        '<span aria-label="Quantity">' + cart[k] + '</span>' +
-        '<button type="button" data-inc="' + k + '" aria-label="One more ' + esc(i.name) + '">+</button>' +
-        '<span class="price" style="min-width:60px;text-align:right">' + fmt(cart[k] * i.price) + '</span></span></li>';
-    }).join('') : '<li class="muted">Your basket is empty.</li>';
-    document.getElementById('cart-total').textContent = fmt(total());
-    var chip = document.getElementById('cart-chip'); var n = count();
-    chip.hidden = !n; chip.textContent = n;
+      return '<li class="line"><span class="name">' + esc(i.name) + '</span><span class="price">' + fmt(cart[k] * i.price) + '</span>' +
+        '<span class="ctrl"><span class="qty">' +
+        '<button class="icon-btn" type="button" data-dec="' + esc(k) + '" aria-label="One fewer ' + esc(i.name) + '">−</button>' +
+        '<b aria-label="Quantity">' + cart[k] + '</b>' +
+        '<button class="icon-btn" type="button" data-inc="' + esc(k) + '" aria-label="One more ' + esc(i.name) + '">+</button></span>' +
+        '<button class="icon-btn del" type="button" data-remove="' + esc(k) + '" aria-label="Remove ' + esc(i.name) + ' from basket" title="Remove">' + BIN + '</button></span></li>';
+    }).join('') + '<li style="padding-top:6px"><button class="linkish" type="button" data-clear>Empty basket</button></li>';
   }
+  function renderCart(){
+    tidy();
+    try { sessionStorage.setItem('scrumv-cart', JSON.stringify(cart)); } catch (e) {}
+    var html = lines(), n = count();
+    document.getElementById('cart-list').innerHTML = html;
+    document.getElementById('drawer-list').innerHTML = html;
+    document.getElementById('cart-total').textContent = fmt(total());
+    document.getElementById('drawer-total').textContent = fmt(total());
+    ['cart-chip', 'basket-count'].forEach(function(id){ var c = document.getElementById(id); c.hidden = !n; c.textContent = n; });
+    document.getElementById('basket-btn').setAttribute('aria-label', 'Basket, ' + n + ' item' + (n === 1 ? '' : 's'));
+    document.getElementById('fab-text').textContent = n + ' item' + (n === 1 ? '' : 's') + ' · ' + fmt(total());
+    document.getElementById('fab').classList.toggle('show', n > 0 && location.hash !== '#order' && !drawerOpen);
+    document.getElementById('drawer-checkout').classList.toggle('hidden-btn', !n);
+    document.getElementById('drawer-checkout').style.display = n ? '' : 'none';
+  }
+  var drawer = document.getElementById('drawer'), scrim = document.getElementById('scrim'), drawerOpen = false, lastFocus = null;
+  function openDrawer(){
+    drawerOpen = true; lastFocus = document.activeElement;
+    drawer.classList.add('open'); scrim.classList.add('show'); drawer.setAttribute('aria-hidden', 'false');
+    renderCart(); document.getElementById('drawer-close').focus();
+  }
+  function closeDrawer(){
+    if (!drawerOpen) return;
+    drawerOpen = false; drawer.classList.remove('open'); scrim.classList.remove('show'); drawer.setAttribute('aria-hidden', 'true');
+    renderCart(); if (lastFocus && lastFocus.focus) lastFocus.focus();
+  }
+  document.getElementById('basket-btn').addEventListener('click', openDrawer);
+  document.getElementById('fab').addEventListener('click', openDrawer);
+  document.getElementById('drawer-close').addEventListener('click', closeDrawer);
+  scrim.addEventListener('click', closeDrawer);
+  document.getElementById('drawer-checkout').addEventListener('click', function(){ closeDrawer(); });
+  document.addEventListener('keydown', function(e){
+    if (!drawerOpen) return;
+    if (e.key === 'Escape') closeDrawer();
+    if (e.key === 'Tab') {
+      var f = drawer.querySelectorAll('button, a[href]'); if (!f.length) return;
+      if (e.shiftKey && document.activeElement === f[0]) { e.preventDefault(); f[f.length - 1].focus(); }
+      else if (!e.shiftKey && document.activeElement === f[f.length - 1]) { e.preventDefault(); f[0].focus(); }
+    }
+  });
   document.addEventListener('click', function(e){
     var b = e.target.closest('button'); if (!b) return;
     if (b.dataset.add){
-      var k = b.dataset.add; cart[k] = (cart[k] || 0) + 1; renderCart();
-      if (location.hash !== '#order') toast(esc(ITEMS[k].name) + ' added. <a href="#order">View basket</a>');
+      var k = b.dataset.add; if (!ITEMS[k]) return;
+      cart[k] = (cart[k] || 0) + 1; renderCart();
+      if (location.hash !== '#order' && !drawerOpen) toast(esc(ITEMS[k].name) + ' added. <a href="#" data-open-basket>View basket</a>');
     } else if (b.dataset.inc){ cart[b.dataset.inc]++; renderCart(); }
     else if (b.dataset.dec){ var d = b.dataset.dec; if (--cart[d] <= 0) delete cart[d]; renderCart(); }
+    else if (b.dataset.remove){ var r = b.dataset.remove, nm = ITEMS[r] ? ITEMS[r].name : 'Item'; delete cart[r]; renderCart(); toast(esc(nm) + ' removed.'); }
+    else if (b.hasAttribute('data-clear')){ if (count() && confirm('Empty your basket?')) { cart = {}; renderCart(); } }
   });
-  renderCart();
+  document.addEventListener('click', function(e){ if (e.target.closest('[data-open-basket]')) { e.preventDefault(); openDrawer(); } });
+  window.addEventListener('hashchange', function(){ closeDrawer(); renderCart(); });
 
-  // ---------- forms (demo only: nothing is sent anywhere) ----------
+  // ---------- forms: sent to the café's admin when live; checked only on the preview ----------
   function notify(id, msg, err){
     var n = document.getElementById(id);
     n.innerHTML = msg; n.classList.add('show'); n.classList.toggle('err', !!err);
   }
   function check(form){
-    var bad = Array.prototype.filter.call(form.querySelectorAll('[required]'), function(f){ return !f.value.trim(); });
+    var bad = Array.prototype.filter.call(form.querySelectorAll('[required]'), function(f){ return !f.value.trim() || (f.type === 'email' && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(f.value)); });
     form.querySelectorAll('[aria-invalid]').forEach(function(f){ f.removeAttribute('aria-invalid'); });
     bad.forEach(function(f){ f.setAttribute('aria-invalid', 'true'); });
     if (bad.length) bad[0].focus();
     return bad.length === 0;
   }
-  var CALL = ' To place it, call <a href="tel:+441792864811">+44 1792 864811</a> (Mon–Fri, 9:00–18:00).';
+  function post(path, body){
+    return fetch(path, {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify(body)})
+      .then(function(r){ return r.json().catch(function(){ return {}; }).then(function(j){ if (!r.ok) throw new Error(j.error || 'Something went wrong.'); return j; }); });
+  }
+  var CALL = ' Call <a href="tel:+441792864811">+44 1792 864811</a>.';
+  function busy(form, on){ var b = form.querySelector('[type=submit]'); b.disabled = on; b.style.opacity = on ? .6 : ''; }
+
   document.getElementById('order-form').addEventListener('submit', function(e){
-    e.preventDefault();
+    e.preventDefault(); var form = this;
     if (!count()) { notify('order-notice', 'Add at least one item to your basket.', true); return; }
-    if (!check(this)) { notify('order-notice', 'Please fill in your name, phone and collection time.', true); return; }
-    notify('order-notice', '<strong>Your order looks good: ' + count() + ' item' + (count() > 1 ? 's' : '') + ', ' + fmt(total()) + '.</strong><br>This is a demo, so <strong>nothing has been sent to the café</strong>.' + CALL);
+    if (!check(form)) { notify('order-notice', 'Please fill in your name, phone and collection time.', true); return; }
+    if (!SITE.live) {
+      notify('order-notice', '<strong>Your order looks good: ' + count() + ' item' + (count() > 1 ? 's' : '') + ', ' + fmt(total()) + '.</strong><br>This is the preview, so <strong>nothing has been sent to the café</strong>. To order, call <a href="tel:+441792864811">+44 1792 864811</a>.');
+      return;
+    }
+    busy(form, true);
+    post('/api/orders', {name:val('o-name'), phone:val('o-phone'), time:val('o-time'), notes:val('o-notes'), website:val('o-web'),
+      items:Object.keys(cart).map(function(k){ return {id:k, qty:cart[k]}; })})
+      .then(function(j){
+        notify('order-notice', '<strong>Order sent to the café (ref ' + esc(j.ref) + ', ' + fmt(j.total) + ').</strong><br>We\'ll call you if anything changes. Pay when you collect.');
+        cart = {}; renderCart(); form.reset();
+      })
+      .catch(function(err){ notify('order-notice', esc(err.message) + CALL, true); })
+      .then(function(){ busy(form, false); });
   });
+  function val(id){ return document.getElementById(id).value.trim(); }
 
   var bDate = document.getElementById('b-date');
   var t = new Date(); bDate.min = t.getFullYear() + '-' + String(t.getMonth() + 1).padStart(2, '0') + '-' + String(t.getDate()).padStart(2, '0');
   document.getElementById('book-form').addEventListener('submit', function(e){
-    e.preventDefault();
-    if (!check(this)) { notify('book-notice', 'Please fill in the highlighted fields.', true); return; }
-    var d = new Date(bDate.value + 'T12:00:00'), day = d.getDay();
+    e.preventDefault(); var form = this;
+    if (!check(form)) { notify('book-notice', 'Please fill in the highlighted fields.', true); return; }
     if (bDate.value < bDate.min) { notify('book-notice', 'Please choose today or a later date.', true); bDate.focus(); return; }
-    if (day === 0 || day === 6) { notify('book-notice', 'We\'re closed at weekends. Please choose a day from Monday to Friday.', true); bDate.focus(); return; }
-    var tm = document.getElementById('b-time').value;
-    if (tm < '09:00' || tm > '17:00') { notify('book-notice', 'Please choose a time between 9:00 and 17:00.', true); document.getElementById('b-time').focus(); return; }
-    notify('book-notice', '<strong>Your details look good.</strong><br>This is a demo, so <strong>no booking has been made or sent</strong>.' + CALL.replace('place it', 'book'));
+    var d = new Date(bDate.value + 'T12:00:00'), h = SITE.hours[(d.getDay() + 6) % 7];
+    if (h.closed) { notify('book-notice', 'We\'re closed on ' + h.day + 's. Please choose another day.', true); bDate.focus(); return; }
+    var tm = val('b-time');
+    if (tm < h.open || tm >= h.close) { notify('book-notice', 'On ' + h.day + 's we\'re open ' + h.open + ' to ' + h.close + '. Please choose a time in those hours.', true); document.getElementById('b-time').focus(); return; }
+    if (!SITE.live) { notify('book-notice', '<strong>Your details look good.</strong><br>This is the preview, so <strong>no booking has been made or sent</strong>. To book, call <a href="tel:+441792864811">+44 1792 864811</a>.'); return; }
+    busy(form, true);
+    post('/api/bookings', {name:val('b-name'), phone:val('b-phone'), date:bDate.value, time:tm, guests:val('b-guests'), occasion:val('b-occasion'), notes:val('b-notes'), website:val('b-web')})
+      .then(function(){ notify('book-notice', '<strong>Table request sent to the café.</strong><br>It isn\'t confirmed yet: we\'ll call you to confirm.'); form.reset(); })
+      .catch(function(err){ notify('book-notice', esc(err.message) + CALL, true); })
+      .then(function(){ busy(form, false); });
   });
 
-  // ---------- opening hours ----------
-  var HOURS = [['Monday','9:00–18:00'],['Tuesday','9:00–18:00'],['Wednesday','9:00–18:00'],['Thursday','9:00–18:00'],['Friday','9:00–18:00'],['Saturday','Closed'],['Sunday','Closed']];
-  var uk = new Intl.DateTimeFormat('en-GB', {timeZone:'Europe/London', weekday:'long', hour:'2-digit', minute:'2-digit', hour12:false}).formatToParts(new Date());
-  var part = function(t){ var p = uk.find(function(x){ return x.type === t; }); return p ? p.value : ''; };
-  var today = part('weekday'), mins = (+part('hour') % 24) * 60 + (+part('minute'));
-  document.getElementById('hours-body').innerHTML = HOURS.map(function(h){
-    var c = h[0] === today ? ' class="today"' : '';
-    return '<tr' + c + '><th scope="row">' + h[0] + (c ? ' (today)' : '') + '</th><td>' + h[1] + '</td></tr>';
-  }).join('');
-  var weekday = ['Monday','Tuesday','Wednesday','Thursday','Friday'].indexOf(today) >= 0;
-  var open = weekday && mins >= 540 && mins < 1080;
-  document.querySelectorAll('.open-now').forEach(function(on){
-    on.classList.toggle('on', open);
-    on.querySelector('span').textContent = open ? 'Open now' : 'Closed now';
+  document.getElementById('contact-form').addEventListener('submit', function(e){
+    e.preventDefault(); var form = this;
+    if (!check(form)) { notify('contact-notice', 'Please give your name, a valid email and a message.', true); return; }
+    if (!SITE.live) { notify('contact-notice', 'This is the preview, so <strong>nothing has been sent</strong>. Email <a href="mailto:hello@allsportcatering.co.uk">hello@allsportcatering.co.uk</a>.'); return; }
+    busy(form, true);
+    post('/api/messages', {name:val('c-name'), email:val('c-email'), message:val('c-msg'), website:val('c-web')})
+      .then(function(){ notify('contact-notice', '<strong>Message sent.</strong> We\'ll reply by email.'); form.reset(); })
+      .catch(function(err){ notify('contact-notice', esc(err.message) + ' Email <a href="mailto:hello@allsportcatering.co.uk">hello@allsportcatering.co.uk</a>.', true); })
+      .then(function(){ busy(form, false); });
   });
+
+  // ---------- opening hours (from the admin when live) ----------
+  function hm(s){ var p = s.split(':'); return (+p[0]) * 60 + (+p[1]); }
+  function nice(s){ var p = s.split(':'); return (+p[0]) + ':' + p[1]; }
+  function renderHours(){
+    var uk = new Intl.DateTimeFormat('en-GB', {timeZone:'Europe/London', weekday:'long', hour:'2-digit', minute:'2-digit', hour12:false}).formatToParts(new Date());
+    var part = function(x){ var p = uk.find(function(y){ return y.type === x; }); return p ? p.value : ''; };
+    var today = part('weekday'), mins = (+part('hour') % 24) * 60 + (+part('minute'));
+    var label = function(h){ return h.closed ? 'Closed' : nice(h.open) + '–' + nice(h.close); };
+    document.getElementById('hours-body').innerHTML = SITE.hours.map(function(h){
+      var c = h.day === today ? ' class="today"' : '';
+      return '<tr' + c + '><th scope="row">' + h.day + (c ? ' (today)' : '') + '</th><td>' + label(h) + '</td></tr>';
+    }).join('');
+    var th = SITE.hours.filter(function(h){ return h.day === today; })[0];
+    var open = th && !th.closed && mins >= hm(th.open) && mins < hm(th.close);
+    document.querySelectorAll('.open-now').forEach(function(on){
+      on.classList.toggle('on', !!open);
+      on.querySelector('span').textContent = open ? 'Open now' : 'Closed now';
+    });
+    // footer: group days with the same hours
+    var groups = [];
+    SITE.hours.forEach(function(h){ var l = label(h), g = groups[groups.length - 1]; if (g && g.l === l) g.to = h.day; else groups.push({from:h.day, to:h.day, l:l}); });
+    document.getElementById('foot-hours').innerHTML = groups.map(function(g){ return (g.from === g.to ? g.from : g.from + '–' + g.to) + ': ' + g.l; }).join('<br>');
+  }
+
+  // ---------- live data ----------
+  function applyMode(){
+    document.querySelectorAll('[data-mode-note]').forEach(function(n){
+      if (!SITE.live) return;
+      var k = n.dataset.modeNote;
+      n.innerHTML = k === 'order' ? '<span class="tag">LIVE</span><span><strong>Orders go straight to the café.</strong> Pay when you collect. For anything urgent, call <a href="tel:+441792864811">+44 1792 864811</a>.</span>'
+        : k === 'book' ? '<span class="tag">LIVE</span><span><strong>This sends a table request to the café.</strong> It\'s confirmed when we call you back.</span>'
+        : '<span class="tag">LIVE</span><span>Messages go to the café\'s inbox. We reply by email.</span>';
+    });
+    if (SITE.live) {
+      document.querySelector('[data-submit-order]').textContent = 'Send my order';
+      document.querySelector('[data-submit-book]').textContent = 'Send table request';
+      document.querySelector('[data-legal-mode]').textContent = 'Orders and table requests are confirmed by the café. Payment is taken on collection.';
+    }
+    var nt = document.getElementById('site-notice'); nt.textContent = SITE.notice || ''; nt.hidden = !SITE.notice;
+  }
+  function renderAll(){ renderFilters(); renderMenus(); renderCart(); renderHours(); applyMode(); }
+  renderAll();
+  if (location.protocol.indexOf('http') === 0) {
+    fetch('/api/site', {headers:{'Accept':'application/json'}}).then(function(r){ return r.ok ? r.json() : null; }).then(function(j){
+      if (!j || !j.live || !Array.isArray(j.menu)) return;
+      SITE = j; renderAll();
+    }).catch(function(){});
+  }
 
   // ---------- 3D tilt on photo cards ----------
   document.querySelectorAll('.shot').forEach(function(el){
