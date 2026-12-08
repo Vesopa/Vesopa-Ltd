@@ -505,3 +505,51 @@ test('identify: a reader before 0.7.0 answers with a plain read, still used', as
     assert.equal((await call(go, 'POST', '/api/go/readers/VR-ID0002/jobs', { id: 'job-old-2', kind: 'identify', purpose: 'nope' })).status, 400);
   });
 });
+
+test('staff cards: the back office card names them; clock in and out; a manager approves, a server does not', async () => {
+  const { memoryStaff } = require('../src/reader_staff');
+  const staff = memoryStaff([
+    { office: 'kitchen@x', id: 7, name: 'Mo Manager', card: '04:AA:BB:CC:DD:EE:01', group: 1, keys: { is_manager: 1 } },
+    { office: 'kitchen@x', id: 8, name: 'Sam Server', card: '04AABBCCDDEE02', group: 2, keys: { is_manager: 0, can_refund: 0 } },
+  ]);
+  await withServer(async (call) => {
+    const go = tillToken('kitchen@x');
+    const reader = (await call(go, 'POST', '/api/go/readers/pair', { reader_id: 'VR-ST0001' })).body.token;
+    await call(reader, 'POST', '/api/reader/hello', { fw: '0.7.0' });
+    const tap = async (jid, purpose, value) => {
+      await call(go, 'POST', '/api/go/readers/VR-ST0001/jobs', { id: jid, kind: 'identify', purpose });
+      await call(reader, 'GET', '/api/reader/jobs');
+      await call(reader, 'POST', `/api/reader/jobs/${jid}/result`, { status: 'read', credential: { type: 'uid', value, tech: 'ntag215' } });
+      for (let i = 0; i < 20; i++) {
+        const j = (await call(go, 'GET', `/api/go/readers/VR-ST0001/jobs/${jid}`)).body.job;
+        if (j.state === 'done') return j.result;
+        await new Promise((r) => setTimeout(r, 10));
+      }
+      throw new Error('never resolved');
+    };
+    let r = await tap('job-st-01', 'staff', '04AABBCCDDEE01');
+    assert.equal(r.outcome, 'ok');
+    assert.deepEqual([r.holder.kind, r.holder.id, r.holder.name], ['staff', '7', 'Mo Manager']);
+    // A member tap does not look at staff cards.
+    assert.equal((await tap('job-st-02', 'member', '04AABBCCDDEE01')).outcome, 'unknown');
+
+    let c = await call(go, 'POST', '/api/go/readers/VR-ST0001/jobs/job-st-01/clock', {});
+    assert.equal(c.body.state, 'in');
+    assert.equal((await call(go, 'POST', '/api/go/readers/VR-ST0001/jobs/job-st-01/clock', {})).status, 409, 'one tap, one use');
+    await tap('job-st-03', 'staff', '04AABBCCDDEE01');
+    c = await call(go, 'POST', '/api/go/readers/VR-ST0001/jobs/job-st-03/clock', {});
+    assert.equal(c.body.state, 'out');
+
+    await tap('job-st-04', 'staff', '04AABBCCDDEE02');
+    const no = await call(go, 'POST', '/api/go/readers/VR-ST0001/jobs/job-st-04/approve', { action: 'refund', asked_by: 'Sam Server' });
+    assert.equal(no.status, 403);
+    await tap('job-st-05', 'staff', '04AABBCCDDEE01');
+    const yes = await call(go, 'POST', '/api/go/readers/VR-ST0001/jobs/job-st-05/approve', { action: 'refund', asked_by: 'Sam Server', detail: 'Refund £4.50' });
+    assert.equal(yes.status, 200);
+    assert.equal(yes.body.approver.name, 'Mo Manager');
+    const audit = (await call(userToken('kitchen@x'), 'GET', '/api/backoffice/reader-audit')).body.audit;
+    assert.deepEqual(audit.map((a) => [a.action, a.asked_by, a.approved_by, a.via]), [['refund', 'Sam Server', 'Mo Manager', 'card']]);
+    // A member card cannot approve anything.
+    assert.equal((await call(go, 'POST', '/api/go/readers/VR-ST0001/jobs/job-st-02/approve', { action: 'void' })).status, 404);
+  }, undefined, { staff });
+});

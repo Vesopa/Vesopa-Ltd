@@ -2985,6 +2985,7 @@ async function loadStaff() {
             : ''
         }</td>
         <td class="right nowrap">
+          <button type="button" class="btn btn-small" data-staff-cards="${esc(`${c.id}|${c.clark_name}`)}" title="Cards for the Vesopa Reader: clock in, sign in, approve">Cards</button>
           ${rowCardActions({ kind: 'staff', id: c.id, name: c.clark_name })}
           ${iconBtn('edit', 'Edit', `data-edit-staff='${payload}'`)}
           ${iconBtn('del', 'Delete', `data-del-staff="${c.id}"`, 'danger')}

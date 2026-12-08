@@ -77,6 +77,7 @@ async function loadReaders() {
   if (!readerPage.open && readerPage.rows.length) readerPage.open = (readerPage.rows.find((r) => r.online) || readerPage.rows[0]).reader_id;
   renderReaders();
   readerWatch();
+  loadReaderAudit();
 }
 
 function renderReaders() {
@@ -298,13 +299,17 @@ function readerIdentifyText(res) {
 }
 
 /** Fills #cust-cards for one member. */
-async function memberCards(customerId) {
-  const box = $('cust-cards');
+function memberCards(customerId) { return holderCards('member', customerId, 'cust-cards'); }
+
+/** The cards of one holder (member or staff) into the box [boxId], with Link, Block, Lost, Remove. */
+async function holderCards(kind, holderId, boxId) {
+  const box = $(boxId);
   if (!box) return;
+  const refresh = () => holderCards(kind, holderId, boxId);
   let rows = [];
   let readers = [];
   try {
-    rows = (await api('/backoffice/credentials?holder_kind=member&holder_id=' + encodeURIComponent(customerId))).credentials || [];
+    rows = (await api('/backoffice/credentials?holder_kind=' + kind + '&holder_id=' + encodeURIComponent(holderId))).credentials || [];
     readers = ((await api('/backoffice/readers')).readers || []).filter((r) => r.online);
   } catch (e) {
     box.innerHTML = '<p class="muted small">' + esc(e.message) + '</p>';
@@ -320,29 +325,28 @@ async function memberCards(customerId) {
           + '<button type="button" class="btn ghost small" data-card-status="lost" data-ref="' + esc(r.ref) + '">Lost</button>'
         : '<button type="button" class="btn ghost small" data-card-status="active" data-ref="' + esc(r.ref) + '">Unblock</button>')
       + '<button type="button" class="btn ghost small" data-card-remove="' + esc(r.ref) + '">Remove</button></span></div>').join('')
-    : '<p class="muted small">No card or tag linked. Link one to tap in at the till.</p>')
+    : '<p class="muted small">' + (kind === 'staff' ? 'No card linked here (a card set on the tills still works). Link one to clock in, sign in and approve.' : 'No card or tag linked. Link one to tap in at the till.') + '</p>')
     + (readers.length
       ? '<div class="row"><select id="cust-card-reader">' + readers.map((r) => '<option value="' + esc(r.reader_id) + '">' + esc(r.name || r.reader_id) + '</option>').join('')
-        + '</select> <button type="button" class="btn" id="cust-card-link">Link a card</button></div><p class="muted small" id="cust-card-msg"></p>'
+        + '</select> <button type="button" class="btn" data-card-link>Link a card</button></div><p class="muted small" data-card-msg></p>'
       : '<p class="muted small">To link a card, plug in a Vesopa Reader (Devices › Vesopa Readers).</p>');
   box.querySelectorAll('[data-card-status]').forEach((b) => b.addEventListener('click', async () => {
     try {
       await api('/backoffice/credentials/' + encodeURIComponent(b.dataset.ref) + '/status', { method: 'POST', body: JSON.stringify({ status: b.dataset.cardStatus }) });
     } catch (e) { toast(e.message); }
-    memberCards(customerId);
+    refresh();
   }));
   box.querySelectorAll('[data-card-remove]').forEach((b) => b.addEventListener('click', async () => {
-    if (!window.confirm('Remove this card from the member? It will no longer work at the till.')) return;
+    if (!window.confirm('Remove this card? It will no longer work on the readers.')) return;
     try { await api('/backoffice/credentials/' + encodeURIComponent(b.dataset.cardRemove), { method: 'DELETE' }); } catch (e) { toast(e.message); }
-    memberCards(customerId);
+    refresh();
   }));
-  const link = $('cust-card-link');
-  if (link) link.addEventListener('click', () => memberCardLink(customerId, $('cust-card-reader').value));
+  const link = box.querySelector('[data-card-link]');
+  if (link) link.addEventListener('click', () => holderCardLink(kind, holderId, box.querySelector('select').value, box.querySelector('[data-card-msg]'), refresh));
 }
 
 /** Link a card: an identify job (purpose enrol) on the reader, then link what was tapped. */
-async function memberCardLink(customerId, readerId) {
-  const msg = $('cust-card-msg');
+async function holderCardLink(kind, holderId, readerId, msg, refresh) {
   const say = (t) => { if (msg) msg.textContent = t; };
   const job = 'bo-' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
   const base = '/backoffice/readers/' + encodeURIComponent(readerId) + '/jobs/';
@@ -361,15 +365,50 @@ async function memberCardLink(customerId, readerId) {
   if (!j || j.state !== 'done') return say('No card was tapped in time.');
   if (res.status !== 'read') return say(readerResultText(j));
   if (res.reason === 'phone') return say(readerIdentifyText(res));
-  if (res.holder && res.holder.kind === 'member' && res.holder.id === customerId) return say('That card is already this member\'s.');
-  const send = (move) => api(base + job + '/link', { method: 'POST', body: JSON.stringify({ holder_kind: 'member', holder_id: customerId, move }) });
+  if (res.holder && res.holder.kind === kind && String(res.holder.id) === String(holderId)) return say('That card is already theirs.');
+  const send = (move) => api(base + job + '/link', { method: 'POST', body: JSON.stringify({ holder_kind: kind, holder_id: String(holderId), move }) });
   try {
     await send(false);
   } catch (e) {
     if (!/already linked/i.test(e.message)) return say(e.message);
-    if (!window.confirm('This card belongs to someone else. Move it to this member?')) return say('Not moved.');
+    if (!window.confirm('This card belongs to someone else. Move it here?')) return say('Not moved.');
     try { await send(true); } catch (e2) { return say(e2.message); }
   }
   toast('Card linked');
-  memberCards(customerId);
+  refresh();
 }
+
+/** Staff › a member of staff › Cards: a small window with their cards. */
+function staffCards(id, name) {
+  const root = $('modal-root');
+  root.innerHTML = '<div class="modal-back" data-sc-close><div class="modal" role="dialog" aria-label="Cards">'
+    + '<h3>' + esc(name) + ': cards</h3><div class="cust-history" id="staff-cards"><p class="muted small">Loading…</p></div>'
+    + '<div class="cust-profile-foot"><button type="button" class="btn" data-sc-close>Close</button></div></div></div>';
+  root.querySelectorAll('[data-sc-close]').forEach((el) => el.addEventListener('click', (e) => { if (e.target === el) root.innerHTML = ''; }));
+  holderCards('staff', id, 'staff-cards');
+}
+
+/** Approvals by card or PIN (src/reader_staff.js), newest first. */
+async function loadReaderAudit() {
+  const box = $('readers-audit');
+  if (!box) return;
+  try {
+    const rows = (await api('/backoffice/reader-audit')).audit || [];
+    const WHAT = { refund: 'Refund', void: 'Void', no_sale: 'No sale', price: 'Price change', discount: 'Discount', other: 'Manager key' };
+    box.innerHTML = rows.length
+      ? '<table class="table small"><thead><tr><th>When</th><th>What</th><th>Asked by</th><th>Approved by</th><th>How</th><th>Detail</th></tr></thead><tbody>'
+        + rows.map((a) => '<tr><td>' + esc(new Date(a.at).toLocaleString('en-GB', { dateStyle: 'short', timeStyle: 'short' })) + '</td><td>' + esc(WHAT[a.action] || a.action)
+          + '</td><td>' + esc(a.asked_by || '—') + '</td><td>' + esc(a.approved_by || '—') + '</td><td>' + esc(a.via === 'card' ? 'Card' : 'PIN')
+          + '</td><td>' + esc(a.detail || '') + '</td></tr>').join('') + '</tbody></table>'
+      : '<p class="muted small">No approvals yet.</p>';
+  } catch (e) {
+    box.innerHTML = '<p class="muted small">' + esc(e.message) + '</p>';
+  }
+}
+
+document.addEventListener('click', (e) => {
+  const b = e.target.closest && e.target.closest('[data-staff-cards]');
+  if (!b) return;
+  const [id, ...name] = b.dataset.staffCards.split('|');
+  staffCards(id, name.join('|'));
+});
