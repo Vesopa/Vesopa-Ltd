@@ -1,7 +1,10 @@
-/// A Vesopa Loyalty member on the bill: scan the code their app shows, or
-/// type the number on their card. Their standing discount applies at once
-/// and the sale earns them points, by the till's own rules.
+/// A Vesopa Loyalty member on the bill: tap their card on the Vesopa Reader,
+/// scan the code their app shows, or type the number on their card. Their
+/// standing discount applies at once and the sale earns them points, by the
+/// till's own rules.
 library;
+
+import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -11,6 +14,7 @@ import 'package:mobile_scanner/mobile_scanner.dart';
 import '../../data/api.dart';
 import '../../data/models.dart';
 import '../../data/session.dart';
+import '../../reader/vesopa_reader.dart';
 import '../theme.dart';
 
 class MemberSheet extends ConsumerStatefulWidget {
@@ -26,6 +30,94 @@ class _MemberSheetState extends ConsumerState<MemberSheet> {
   bool _busy = false;
   String? _error;
   Member? _found;
+
+  // Vesopa Reader (owner, 2026-12-08: "Vesopa Reader modes"): a tap names the member when the
+  // card is linked; an unlinked card can be linked to the member found next.
+  bool _tapping = false;
+  String? _tapPrompt;
+  String? _unlinkedJob;
+  Completer<void>? _tapCancel;
+
+  Future<void> _tapCard() async {
+    final reader = VesopaReaders.current;
+    if (reader == null || _tapping) return;
+    final cancel = Completer<void>();
+    setState(() {
+      _tapping = true;
+      _tapPrompt = 'Tap the member card on the reader';
+      _error = null;
+      _unlinkedJob = null;
+      _tapCancel = cancel;
+    });
+    final res = await VesopaReaders.identify(ref.read(apiProvider), reader, purpose: 'member', prompt: 'Tap member card',
+        cancel: cancel.future, onPrompt: (p, _) { if (mounted) setState(() => _tapPrompt = p); });
+    if (!mounted) return;
+    setState(() {
+      _tapping = false;
+      _tapCancel = null;
+    });
+    if (res.status != 'read') {
+      if (res.status != 'cancelled') setState(() => _error = res.message ?? 'No card was read.');
+      return;
+    }
+    if (res.isPhoneTap) {
+      setState(() => _error = 'That was a phone: its ID changes on every tap. Scan the member QR in their app instead.');
+    } else if (res.outcome == 'ok' && res.holderKind == 'member' && res.holderId != null) {
+      await _look(res.holderId!);
+    } else if (res.outcome == 'refused') {
+      setState(() => _error = 'This card is ${res.reason ?? 'blocked'}. Find the member by number or QR.');
+    } else {
+      setState(() {
+        _unlinkedJob = res.jobId;
+        _error = 'This card is not linked to a member yet. Find them below, then link it.';
+      });
+    }
+  }
+
+  Future<void> _linkTapped(Member m) async {
+    final reader = VesopaReaders.current;
+    final job = _unlinkedJob;
+    if (reader == null || job == null) return;
+    final api = ref.read(apiProvider);
+    try {
+      await api.linkReaderCard(reader.id, job, holderId: m.id);
+    } on TapApiError catch (e) {
+      if (e.status != 409 || !mounted) {
+        if (mounted) setState(() => _error = e.message);
+        return;
+      }
+      final move = await showDialog<bool>(
+        context: context,
+        builder: (c) => AlertDialog(
+          title: const Text('Move this card?'),
+          content: Text('This card belongs to someone else. Move it to ${m.name}?'),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(c, false), child: const Text('No')),
+            FilledButton(onPressed: () => Navigator.pop(c, true), child: const Text('Move it here')),
+          ],
+        ),
+      );
+      if (move != true) return;
+      try {
+        await api.linkReaderCard(reader.id, job, holderId: m.id, move: true);
+      } on TapApiError catch (e2) {
+        if (mounted) setState(() => _error = e2.message);
+        return;
+      }
+    }
+    if (!mounted) return;
+    setState(() {
+      _unlinkedJob = null;
+      _error = null;
+    });
+    ScaffoldMessenger.maybeOf(context)?.showSnackBar(SnackBar(content: Text('Card linked to ${m.name}')));
+  }
+
+  @override
+  void dispose() {
+    if (_tapCancel != null && !_tapCancel!.isCompleted) _tapCancel!.complete();
+    super.dispose();
+  }
 
   Future<void> _look(String number) async {
     final n = number.trim();
@@ -71,6 +163,10 @@ class _MemberSheetState extends ConsumerState<MemberSheet> {
                 ].join(' · ')),
               ),
             ),
+            if (_unlinkedJob != null) ...[
+              const SizedBox(height: 8),
+              OutlinedButton.icon(onPressed: () => _linkTapped(m), icon: const Icon(Icons.nfc_rounded), label: Text('Link the tapped card to ${m.name}')),
+            ],
             const SizedBox(height: 12),
             FilledButton(
               onPressed: () {
@@ -92,7 +188,18 @@ class _MemberSheetState extends ConsumerState<MemberSheet> {
                 ),
               ),
             )
-          else ...[
+          else if (_tapping) ...[
+            const SizedBox(height: 8),
+            const Center(child: Icon(Icons.nfc_rounded, size: 56)),
+            const SizedBox(height: 8),
+            Text(_tapPrompt ?? 'Tap the member card on the reader', textAlign: TextAlign.center, style: t.titleMedium),
+            const SizedBox(height: 12),
+            OutlinedButton(onPressed: () { final c = _tapCancel; if (c != null && !c.isCompleted) c.complete(); }, child: const Text('Cancel')),
+          ] else ...[
+            if (VesopaReaders.current != null && !ref.read(tapProvider).demo) ...[
+              FilledButton.tonalIcon(onPressed: _tapCard, icon: const Icon(Icons.nfc_rounded), label: const Text('Tap member card')),
+              const SizedBox(height: 12),
+            ],
             TextField(
               controller: _number,
               keyboardType: TextInputType.number,

@@ -60,11 +60,14 @@ class PairedReader {
 
 /// What the reader said about a card.
 class ReaderResult {
-  const ReaderResult(this.status, {this.scheme, this.last4, this.expiry, this.label, this.wallet = false, this.phone = false, this.uid, this.message, this.via, this.jobId});
+  const ReaderResult(this.status, {this.scheme, this.last4, this.expiry, this.label, this.wallet = false, this.phone = false, this.uid, this.message, this.via, this.jobId,
+      this.credentialType, this.tech, this.outcome, this.reason, this.holderKind, this.holderId});
 
   factory ReaderResult.fromJson(Object? j, {String? via, String? jobId}) {
     if (j is! Map) return ReaderResult('error', message: 'The reader did not say.', via: via);
     final c = j['card'] is Map ? Map<String, dynamic>.from(j['card'] as Map) : const <String, dynamic>{};
+    final cr = j['credential'] is Map ? Map<String, dynamic>.from(j['credential'] as Map) : const <String, dynamic>{};
+    final h = j['holder'] is Map ? Map<String, dynamic>.from(j['holder'] as Map) : const <String, dynamic>{};
     return ReaderResult(
       '${j['status'] ?? 'error'}',
       scheme: c['scheme'] as String?,
@@ -77,8 +80,27 @@ class ReaderResult {
       message: j['message'] as String?,
       via: via,
       jobId: jobId,
+      credentialType: cr['type'] as String?,
+      tech: cr['tech'] as String?,
+      outcome: j['outcome'] as String?,
+      reason: j['reason'] as String?,
+      holderKind: h['kind'] as String?,
+      holderId: h['id'] as String?,
     );
   }
+
+  // An identify job's answer (firmware 0.7.0; the server says who it is).
+  /// uid, sun or phone
+  final String? credentialType;
+  final String? tech;
+
+  /// ok (a holder, active), refused (blocked or lost), unknown (not linked, or a phone)
+  final String? outcome;
+  final String? reason;
+  final String? holderKind;
+  final String? holderId;
+
+  bool get isPhoneTap => credentialType == 'phone' || reason == 'phone';
 
   /// The job's id: the Stripe test-mode run of an approved payment is found by it.
   final String? jobId;
@@ -166,6 +188,11 @@ class VesopaReaders {
       return ReaderStripeTest('error', message: e.message);
     }
   }
+
+  /// Who is this card? An identify tap (firmware 0.7.0) through Vesopa: [purpose]
+  /// member, loyalty, staff, enrol or any.
+  static Future<ReaderResult> identify(TapApi api, PairedReader r, {required String purpose, String? prompt, void Function(String prompt, String via)? onPrompt, Future<void>? cancel}) =>
+      run(api, r, kind: 'identify', purpose: purpose, prompt: prompt, onPrompt: onPrompt, cancel: cancel, limit: const Duration(seconds: 60));
 
   static final paired = ValueNotifier<List<PairedReader>>(const []);
 
@@ -283,6 +310,8 @@ class VesopaReaders {
     void Function(String prompt, String via)? onPrompt,
     Future<void>? cancel,
     Duration limit = const Duration(seconds: 70),
+    String? purpose,
+    String? prompt,
   }) async {
     // No time left (the card sheet passes what remains of its own window): start nothing, so the
     // reader is not left holding a job nobody waits for.
@@ -295,8 +324,9 @@ class VesopaReaders {
     if (cancelled) return const ReaderResult('cancelled', message: 'Cancelled');
     final until = DateTime.now().add(limit);
 
-    // 1. Straight to it on the venue's Wi-Fi.
-    final started = await _secure(r, 'job', {'id': id, 'kind': kind, 'amount_minor': amountMinor, 'currency': 'GBP'});
+    // 1. Straight to it on the venue's Wi-Fi. Not for identify: who a card belongs to is the
+    // server's to say, so that tap goes through Vesopa (the live link: about as quick).
+    final started = kind == 'identify' ? null : await _secure(r, 'job', {'id': id, 'kind': kind, 'amount_minor': amountMinor, 'currency': 'GBP'});
     if (started != null && started['_status'] == 200) {
       onPrompt?.call('${started['prompt'] ?? 'Tap a card or phone'}', 'wifi');
       var misses = 0;
@@ -329,11 +359,11 @@ class VesopaReaders {
 
     // 2. Through the Vesopa server.
     try {
-      await api.readerJob(r.id, id: id, kind: kind, amountMinor: amountMinor);
+      await api.readerJob(r.id, id: id, kind: kind, amountMinor: amountMinor, purpose: purpose, prompt: prompt);
     } on TapApiError catch (e) {
       return ReaderResult('error', message: e.message, via: 'vesopa');
     }
-    onPrompt?.call(kind == 'pay' ? 'Tap a card or phone' : 'Tap a card', 'vesopa');
+    onPrompt?.call(kind == 'pay' ? 'Tap a card or phone' : (prompt ?? 'Tap a card'), 'vesopa');
     var cancelSent = false;
     while (DateTime.now().isBefore(until)) {
       if (cancelled && !cancelSent) {

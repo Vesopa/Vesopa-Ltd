@@ -679,9 +679,17 @@ class TapApi {
       [for (final r in ((await _send('GET', '/api/go/readers'))['readers'] as List? ?? const [])) if (r is Map) Map<String, dynamic>.from(r)];
 
   /// A job for a reader through the Vesopa server: `pay` (a TEST payment) or `read`.
-  Future<Map<String, dynamic>> readerJob(String readerId, {required String id, required String kind, int amountMinor = 0}) =>
-      _send('POST', '/api/go/readers/${Uri.encodeComponent(readerId)}/jobs',
-          {'id': id, 'kind': kind, if (kind == 'pay') 'amount_minor': amountMinor, 'currency': 'GBP'});
+  Future<Map<String, dynamic>> readerJob(String readerId, {required String id, required String kind, int amountMinor = 0, String? purpose, String? prompt}) =>
+      _send('POST', '/api/go/readers/${Uri.encodeComponent(readerId)}/jobs', {
+        'id': id, 'kind': kind, if (kind == 'pay') 'amount_minor': amountMinor, 'currency': 'GBP',
+        if (purpose != null) 'purpose': purpose, if (prompt != null) 'prompt': prompt,
+      });
+
+  /// Links the card an identify job read to a member (epos_customers.id) or a
+  /// member of staff. 409 when someone else has it: ask, then [move].
+  Future<Map<String, dynamic>> linkReaderCard(String readerId, String jobId, {required String holderId, String holderKind = 'member', bool move = false}) =>
+      _send('POST', '/api/go/readers/${Uri.encodeComponent(readerId)}/jobs/${Uri.encodeComponent(jobId)}/link',
+          {'holder_kind': holderKind, 'holder_id': holderId, 'move': move});
   Future<Map<String, dynamic>> readerJobStatus(String readerId, String id) =>
       _send('GET', '/api/go/readers/${Uri.encodeComponent(readerId)}/jobs/${Uri.encodeComponent(id)}');
   Future<Map<String, dynamic>> cancelReaderJob(String readerId, String id) =>

@@ -120,6 +120,49 @@ the reader during the minute of set-up. `ble_crypto.h` is the reader's side,
 Python's `cryptography`), and `test/ble_bench.py` checks a real reader.
 The USB serial set-up stays as it is (someone with the reader in their hands).
 
+## Reader modes (firmware 0.7.0: membership, loyalty, staff, till)
+
+Owner, 2026-12-08. The reader never takes real money (an ESP32 + PN532 is
+not a certified terminal): "act as terminal" means it runs the checkout
+steps around a certified payment (who the member is, points, staff
+approval). It only reports **what** was tapped; the server decides **who**
+(`vesopa_server/src/reader_credentials.js`). The full card number never
+leaves the reader.
+
+**Identify job** (phase 1): `{kind: "identify", purpose:
+member|loyalty|staff|enrol|any, prompt?}` (through Vesopa only: the live
+link or the HTTPS poll). The answer:
+
+    {"status":"read","credential":{"type":"uid|sun|phone","value":"...","tech":"ntag213|ntag215|ntag216|ntag|ultralight|classic|isodep|phone"}}
+
+- `uid`: a tag's or plain card's id. NTAG21x is told apart by GET_VERSION
+  (InCommunicateThru). Easy to copy: for earning and check-in.
+- `phone`: a phone or watch (4-byte random id starting 0x08, new every
+  tap). Never names anyone; the member QR in the app is the way.
+- `sun` (phase 5): an NTAG 424 DNA's SUN record, passed on unchanged and
+  checked by the server (CMAC and counter).
+
+The server keeps only HMAC-SHA256(type:value) under a random per-venue key
+(`bo_reader_credentials`), with one holder (a member: `epos_customers.id`;
+or staff, phase 3) and a status (active, blocked, lost), checked on every
+tap so a block works on every reader at once. Taps are logged in
+`bo_reader_taps`. The value never goes back out: Go and the back office see
+`{credential: {type, tech}, outcome: ok|refused|unknown, holder?}`.
+
+- Link: back office Customers › a member › Cards › Link a card, or Go's
+  Member sheet › Tap member card › (not linked) find the member › Link the
+  tapped card. Linked to someone else: "Move it here?". Phones refused.
+- Routes: `POST /api/{go,backoffice}/readers/:id/jobs/:job/link`,
+  `GET /api/{go,backoffice}/credentials?holder_kind=&holder_id=`,
+  `POST …/credentials/:ref/status`, `DELETE /api/backoffice/credentials/:ref`,
+  `GET /api/backoffice/credentials/:ref/taps`.
+- A reader before 0.7.0 answers an identify job as a plain read; the
+  server takes its tag id as a `uid` credential.
+
+Coming: loyalty (phase 2), staff cards and manager approval (3), always-on
+roles with buzzer and offline queue (4), NTAG 424 DNA `sun` (5), the charge
+screen tidy-up (6).
+
 ## How it talks
 
 1. **Bluetooth set-up** (service `6e7a0001-0f6b-4b3e-9a4c-5645534f5041`,

@@ -9,6 +9,23 @@ import 'package:vesopa_go/data/api.dart';
 import 'package:vesopa_go/reader/vesopa_reader.dart';
 
 void main() {
+  test('an identify tap: who it is comes from the server, never the card value', () {
+    final r = ReaderResult.fromJson({
+      'status': 'read',
+      'credential': {'type': 'uid', 'tech': 'ntag215'},
+      'outcome': 'ok',
+      'holder': {'kind': 'member', 'id': '11111111-2222-3333-4444-555555555555', 'status': 'active'},
+    }, via: 'vesopa', jobId: 'j1');
+    expect(r.outcome, 'ok');
+    expect(r.holderKind, 'member');
+    expect(r.holderId, '11111111-2222-3333-4444-555555555555');
+    expect(r.tech, 'ntag215');
+    expect(r.isPhoneTap, isFalse);
+    final phone = ReaderResult.fromJson({'status': 'read', 'credential': {'type': 'phone', 'tech': 'phone'}, 'outcome': 'unknown', 'reason': 'phone'});
+    expect(phone.isPhoneTap, isTrue);
+    expect(phone.holderId, isNull);
+  });
+
   test('an approved test payment says the card, never more than the last four', () {
     final r = ReaderResult.fromJson({
       'status': 'approved',

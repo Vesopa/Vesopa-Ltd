@@ -136,6 +136,20 @@ inline int apdu(const uint8_t *c, size_t len, uint8_t *out, size_t cap) {
   return n - 1;
 }
 
+// A raw frame to a tag that is not ISO 14443-4 (NTAG, Ultralight): InCommunicateThru. -1 on failure.
+inline int thru(const uint8_t *c, size_t len, uint8_t *out, size_t cap) {
+  if (len > 60) return -1;
+  uint8_t cmd[64];
+  cmd[0] = 0x42;
+  memcpy(cmd + 1, c, len);
+  uint8_t r[64];
+  const int n = call(cmd, len + 1, r, sizeof(r), 300);
+  if (n < 1 || (r[0] & 0x3F) != 0) return -1;
+  if ((size_t)(n - 1) > cap) return -1;
+  memcpy(out, r + 1, n - 1);
+  return n - 1;
+}
+
 inline void release() {
   const uint8_t cmd[] = {0x52, 0x00};
   uint8_t r[2];

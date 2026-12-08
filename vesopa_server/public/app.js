@@ -3159,6 +3159,8 @@ async function openCustomerProfile(id) {
           <dt>Membership</dt><dd>${c.membership_expiry ? `Runs to ${date(String(c.membership_expiry).slice(0, 10))}` : 'None'}</dd>
           ${scheme ? `<dt>Scheme gives</dt><dd>${esc(scheme.summary || '')}</dd>` : ''}
         </dl>
+        <h4>Cards</h4>
+        <div class="cust-history" id="cust-cards"><p class="muted small">Loading…</p></div>
         <h4>Points history</h4>
         <div class="cust-history" id="cust-history"><p class="muted small">Loading…</p></div>
         <div class="cust-profile-foot">
@@ -3170,6 +3172,8 @@ async function openCustomerProfile(id) {
     if (e.target === el) root.innerHTML = '';
   }));
   root.querySelector('button[data-profile-close]').addEventListener('click', () => { root.innerHTML = ''; });
+  // Cards and tags for the Vesopa Reader (public/readers.js).
+  if (typeof memberCards === 'function') memberCards(String(c.id));
   const KIND = { earn: 'Earned on a sale', redeem: 'Spent', adjust: 'Adjusted', expire: 'Expired' };
   try {
     const rows = await api(`/loyalty/customer/${encodeURIComponent(c.id)}/transactions`);
