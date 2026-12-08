@@ -641,3 +641,55 @@ test('always-on roles: check-in, staff clock and kiosk taps over the live link, 
     }
   }, undefined, { staff, credentials, checkins, now: () => Date.now() });
 });
+
+test('secure tags (NTAG 424 DNA): keys set in the back office, an identify tap checked, linked, a copy refused', async () => {
+  const crypto = require('node:crypto');
+  const { cmac } = require('../src/reader_sun');
+  const meta = crypto.randomBytes(16);
+  const file = crypto.randomBytes(16);
+  const uid = '04A1B2C3D4E5F6';
+  const sunUrl = (ctr) => {
+    const u = Buffer.from(uid, 'hex');
+    const cb = Buffer.from([ctr, 0, 0]);
+    const c = crypto.createCipheriv('aes-128-cbc', meta, Buffer.alloc(16));
+    c.setAutoPadding(false);
+    const picc = Buffer.concat([c.update(Buffer.concat([Buffer.from([0xc7]), u, cb, Buffer.alloc(5)])), c.final()]);
+    const full = cmac(cmac(file, Buffer.concat([Buffer.from([0x3c, 0xc3, 0, 1, 0, 0x80]), u, cb])), Buffer.alloc(0));
+    return `https://t.example/?picc_data=${picc.toString('hex')}&cmac=${Buffer.from([1, 3, 5, 7, 9, 11, 13, 15].map((i) => full[i])).toString('hex')}`;
+  };
+  await withServer(async (call) => {
+    const go = tillToken('kitchen@x');
+    const bo = userToken('kitchen@x');
+    const reader = (await call(go, 'POST', '/api/go/readers/pair', { reader_id: 'VR-SUN001' })).body.token;
+    await call(reader, 'POST', '/api/reader/hello', { fw: '0.8.0' });
+    const tap = async (jid, ctr) => {
+      await call(go, 'POST', '/api/go/readers/VR-SUN001/jobs', { id: jid, kind: 'identify', purpose: 'member' });
+      await call(reader, 'GET', '/api/reader/jobs');
+      await call(reader, 'POST', `/api/reader/jobs/${jid}/result`, { status: 'read', credential: { type: 'sun', value: sunUrl(ctr), uid, tech: 'ntag424' } });
+      for (let i = 0; i < 20; i++) {
+        const j = (await call(go, 'GET', `/api/go/readers/VR-SUN001/jobs/${jid}`)).body.job;
+        if (j.state === 'done') return j.result;
+        await new Promise((r) => setTimeout(r, 10));
+      }
+      throw new Error('never resolved');
+    };
+    // No keys yet: the tag's plain id.
+    assert.deepEqual((await tap('job-sun-01', 1)).credential, { type: 'uid', tech: 'ntag424' });
+    assert.deepEqual((await call(bo, 'GET', '/api/backoffice/reader-sun-keys')).body, { set: false });
+    assert.equal((await call(bo, 'PUT', '/api/backoffice/reader-sun-keys', { meta_key: 'nope', file_key: 'nope' })).status, 400);
+    const set = await call(bo, 'PUT', '/api/backoffice/reader-sun-keys', { meta_key: meta.toString('hex'), file_key: file.toString('hex') });
+    assert.equal(set.body.set, true);
+    assert.equal(JSON.stringify(set.body).includes(meta.toString('hex')), false, 'never sent back');
+
+    let r = await tap('job-sun-02', 2);
+    assert.deepEqual([r.credential.type, r.outcome], ['sun', 'unknown']);
+    const member = '11111111-2222-3333-4444-555555555555';
+    assert.equal((await call(go, 'POST', '/api/go/readers/VR-SUN001/jobs/job-sun-02/link', { holder_kind: 'member', holder_id: member })).status, 200);
+    r = await tap('job-sun-03', 3);
+    assert.deepEqual([r.outcome, r.holder.id], ['ok', member]);
+    r = await tap('job-sun-04', 3);
+    assert.deepEqual([r.outcome, r.reason], ['refused', 'replayed']);
+    assert.equal((await call(go, 'POST', '/api/go/readers/VR-SUN001/jobs/job-sun-04/link', { holder_kind: 'member', holder_id: member })).status >= 400, true);
+    assert.equal((await call(userToken('other@x'), 'GET', '/api/backoffice/reader-sun-keys')).body.set, false);
+  });
+});

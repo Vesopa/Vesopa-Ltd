@@ -40,7 +40,7 @@
 #include "lan_crypto.h"
 #include "ble_crypto.h"
 
-#define FW_VERSION "0.8.0"
+#define FW_VERSION "0.9.0"
 
 static const int PIN_SDA = 22;  // as wired on the bench (the reverse of the usual pins)
 static const int PIN_SCL = 21;
@@ -127,20 +127,22 @@ static bool buzzerPinOk(int p) {
   return false;
 }
 
-static const char *TECHS[] = {"tag", "phone", "classic", "ntag213", "ntag215", "ntag216", "ntag", "ultralight", "isodep"};
+static const char *TECHS[] = {"tag", "phone", "classic", "ntag213", "ntag215", "ntag216", "ntag", "ultralight", "isodep", "ntag424"};
 static uint8_t techIndex(const char *t) {
   for (uint8_t i = 0; i < sizeof(TECHS) / sizeof(*TECHS); i++) if (!strcmp(TECHS[i], t)) return i;
   return 0;
 }
 
-struct Tap {           // 24 bytes, as kept in NVS
+struct Tap {           // 48 bytes, as kept in NVS
   uint32_t ts;         // when, in seconds (NTP), or 0 when the clock was not set
   uint32_t id;         // random: the server answers a tap sent twice only once
   uint8_t tech;        // TECHS
-  uint8_t flags;       // 1: phone, 2: kept offline (queued)
+  uint8_t flags;       // 1: phone, 2: kept offline (queued), 4: an NTAG 424 SUN message (picc, mac)
   uint8_t len;
   uint8_t uid[10];
-  uint8_t pad;
+  uint8_t pad[3];
+  uint8_t picc[16];    // NTAG 424 DNA: the encrypted id and counter
+  uint8_t mac[8];      // and its CMAC (reader_sun.js on the server checks both)
 };
 static const size_t TAPQ_MAX = 200;
 static Tap tapQ[TAPQ_MAX];
@@ -153,11 +155,13 @@ struct TapGuard {
   ~TapGuard() { xSemaphoreGive(tapLock); }
 };
 
+static void rlog(const char *fmt, ...) __attribute__((format(printf, 1, 2)));  // below
+
 // Under TapGuard. Only check-in and clock taps are worth keeping over a restart.
 static void saveTaps() {
   if (role != ROLE_CHECKIN && role != ROLE_CLOCK) return;
-  if (tapN) prefs.putBytes("taps", tapQ, tapN * sizeof(Tap));
-  else prefs.remove("taps");
+  if (!tapN) { prefs.remove("taps2"); return; }
+  if (prefs.putBytes("taps2", tapQ, tapN * sizeof(Tap)) != tapN * sizeof(Tap)) rlog("could not keep %u taps in flash: they are kept until a restart", (unsigned)tapN);
 }
 
 static void dropTap(size_t i) {
@@ -292,7 +296,7 @@ static void finish(const char *status, const char *message, const emv::Card *car
 
 // An identify job's answer: what was tapped, never who (the server decides that).
 // {"status":"read","credential":{"type":"uid|sun|phone","value":"...","tech":"..."}}
-static void finishCredential(const char *type, const String &value, const char *tech) {
+static void finishCredential(const char *type, const String &value, const char *tech, const String &uid = "") {
   JsonDocument d;
   d["status"] = "read";
   d["test"] = true;
@@ -300,6 +304,7 @@ static void finishCredential(const char *type, const String &value, const char *
   c["type"] = type;
   c["value"] = value;
   c["tech"] = tech;
+  if (uid.length()) c["uid"] = uid;  // sun: the plain id too, used while the venue has no keys set
   String out;
   serializeJson(d, out);
   Guard g;
@@ -364,6 +369,64 @@ static const char *techOf(const pn532::Target &t, bool &phone) {
   return "tag";
 }
 
+// NTAG 424 DNA (0.9.0, phase 5): the URL in its NDEF file, which carries the SUN message (the
+// encrypted id and tap counter, and a CMAC) when the tag is set up for it; "" otherwise, or for a
+// bank card or anything else that has no NDEF application. Only the server can check it.
+static String readSunUrl() {
+  uint8_t r[220];
+  static const uint8_t selApp[] = {0x00, 0xA4, 0x04, 0x00, 0x07, 0xD2, 0x76, 0x00, 0x00, 0x85, 0x01, 0x01, 0x00};
+  int n = pn532::apdu(selApp, sizeof(selApp), r, sizeof(r));
+  if (n < 2 || r[n - 2] != 0x90) return "";
+  static const uint8_t selFile[] = {0x00, 0xA4, 0x00, 0x0C, 0x02, 0xE1, 0x04};
+  n = pn532::apdu(selFile, sizeof(selFile), r, sizeof(r));
+  if (n < 2 || r[n - 2] != 0x90) return "";
+  static const uint8_t len2[] = {0x00, 0xB0, 0x00, 0x00, 0x02};
+  n = pn532::apdu(len2, sizeof(len2), r, sizeof(r));
+  if (n != 4 || r[2] != 0x90) return "";
+  const size_t nlen = (r[0] << 8) | r[1];
+  if (nlen < 6 || nlen > 200) return "";
+  const uint8_t body[] = {0x00, 0xB0, 0x00, 0x02, (uint8_t)nlen};
+  n = pn532::apdu(body, sizeof(body), r, sizeof(r));
+  if (n != (int)nlen + 2 || r[nlen] != 0x90) return "";
+  // One short URI record: header (SR set), type length 1, payload length, [id length], "U", payload.
+  const uint8_t hdr = r[0];
+  if (!(hdr & 0x10) || r[1] != 1) return "";
+  size_t off = 3 + ((hdr & 0x08) ? 1 : 0);
+  const size_t idLen = (hdr & 0x08) ? r[3] : 0;
+  if (off >= nlen || r[off] != 'U') return "";
+  off += 1 + idLen;
+  const size_t pl = r[2];
+  if (!pl || off + pl > nlen) return "";
+  static const char *PREFIX[] = {"", "http://www.", "https://www.", "http://", "https://"};
+  String url = r[off] < 5 ? PREFIX[r[off]] : "";
+  for (size_t i = 1; i < pl; i++) {
+    const char c = (char)r[off + i];
+    if (c <= ' ' || c > '~' || c == '"' || c == '\'' || c == '<' || c == '>') return "";
+    url += c;
+  }
+  return url.indexOf('=') >= 0 ? url : "";
+}
+
+// The hex after "name=" in the URL, into out (n bytes). False when it is not there.
+static bool urlHex(const String &url, const char *const *names, uint8_t *out, size_t n) {
+  for (const char *const *nm = names; *nm; nm++) {
+    for (const char *sep : {"?", "&"}) {
+      const int at = url.indexOf(String(sep) + *nm + "=");
+      if (at < 0) continue;
+      const int from = at + strlen(*nm) + 2;
+      if ((int)url.length() < from + (int)n * 2) return false;
+      for (size_t i = 0; i < n; i++) {
+        char h[3] = {url[from + i * 2], url[from + i * 2 + 1], 0};
+        char *end;
+        out[i] = (uint8_t)strtoul(h, &end, 16);
+        if (*end) return false;
+      }
+      return true;
+    }
+  }
+  return false;
+}
+
 static void cardTick() {
   if (job.state != WAITING || !pn532Ok) return;
   if (job.cancel) { rlog("cancelled"); finish("cancelled", "Cancelled", nullptr, ""); return; }
@@ -376,10 +439,13 @@ static void cardTick() {
   if (job.kind == "identify") {
     bool phone;
     const char *tech = techOf(t, phone);
+    const String sun = !phone && t.isoDep() && t.uidLen == 7 ? readSunUrl() : String();
     pn532::release();
     if (phone) rlog("phone or watch: its id is new on every tap, so the member QR in the app is the way");
+    else if (sun.length()) rlog("identify: NTAG 424 DNA secure tap read (the server checks it)");
     else rlog("identify: %s tag read (%u-byte id)", tech, (unsigned)t.uidLen);
-    finishCredential(phone ? "phone" : "uid", uid, tech);
+    if (sun.length()) finishCredential("sun", sun, "ntag424", uid);
+    else finishCredential(phone ? "phone" : "uid", uid, tech);
     ledUntil = millis() + 800;
     return;
   }
@@ -454,6 +520,16 @@ static void roleTick() {
   if (!pn532::find(t)) return;
   bool phone;
   const char *tech = techOf(t, phone);
+  // An NTAG 424 DNA's SUN message, kept as its two parts (the queue keeps 48 bytes a tap).
+  static const char *const PICC[] = {"picc_data", "e", "p", nullptr};
+  static const char *const MAC[] = {"cmac", "c", "m", nullptr};
+  uint8_t picc[16], mac[8];
+  bool sun = false;
+  if (!phone && t.isoDep() && t.uidLen == 7) {
+    const String url = readSunUrl();
+    sun = url.length() && urlHex(url, PICC, picc, 16) && urlHex(url, MAC, mac, 8);
+    if (sun) tech = "ntag424";
+  }
   pn532::release();
   // The same card again within 3 s (still on the reader, or tapped twice): one tap.
   static uint8_t lastUid[10];
@@ -470,9 +546,10 @@ static void roleTick() {
   tap.ts = now > 1600000000 ? (uint32_t)now : 0;
   tap.id = esp_random() | 1;
   tap.tech = techIndex(tech);
-  tap.flags = phone ? 1 : 0;
+  tap.flags = (phone ? 1 : 0) | (sun ? 4 : 0);
   tap.len = t.uidLen;
   memcpy(tap.uid, t.uid, t.uidLen);
+  if (sun) { memcpy(tap.picc, picc, 16); memcpy(tap.mac, mac, 8); }
   {
     TapGuard g;
     if (tapN == TAPQ_MAX) { dropTap(0); rlog("tap queue full: the oldest tap was dropped"); }
@@ -676,7 +753,7 @@ static void onLinkText(const char *text, size_t len) {
       prefs.putUChar("role", want);
       rlog("role: %s%s", ROLE_NAMES[want], want == ROLE_TILL ? " (waits for Vesopa Go)" : " (listening for taps)");
       // Taps kept under the old role would be read under the new one: they are let go.
-      { TapGuard g; tapN = 0; liveTapId = 0; prefs.remove("taps"); }
+      { TapGuard g; tapN = 0; liveTapId = 0; prefs.remove("taps2"); }
     }
     if (newPin != buzzPin) {
       const int old = buzzPin;
@@ -747,8 +824,15 @@ static void linkTick() {
       d["t"] = "tap";
       d["id"] = idHex;
       JsonObject c = d["credential"].to<JsonObject>();
-      c["type"] = head.flags & 1 ? "phone" : "uid";
-      c["value"] = hexOf(head.uid, head.len);
+      if (head.flags & 4) {
+        // "PICC:CMAC" (the CMAC over nothing, as NXP's example tags are set up: reader_sun.js).
+        c["type"] = "sun";
+        c["value"] = hexOf(head.picc, 16) + ":" + hexOf(head.mac, 8);
+        c["uid"] = hexOf(head.uid, head.len);
+      } else {
+        c["type"] = head.flags & 1 ? "phone" : "uid";
+        c["value"] = hexOf(head.uid, head.len);
+      }
       c["tech"] = TECHS[head.tech < sizeof(TECHS) / sizeof(*TECHS) ? head.tech : 0];
       d["ts"] = head.ts;
       if (head.flags & 2) d["queued"] = true;
@@ -1189,9 +1273,9 @@ void setup() {
   }
   {
     // Taps kept while the server could not be reached, from before a restart.
-    const size_t bytes = prefs.isKey("taps") ? prefs.getBytesLength("taps") : 0;
+    const size_t bytes = prefs.isKey("taps2") ? prefs.getBytesLength("taps2") : 0;
     if (bytes && bytes % sizeof(Tap) == 0 && bytes <= sizeof(tapQ)) {
-      prefs.getBytes("taps", tapQ, bytes);
+      prefs.getBytes("taps2", tapQ, bytes);
       tapN = bytes / sizeof(Tap);
     }
   }

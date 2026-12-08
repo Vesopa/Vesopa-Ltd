@@ -79,6 +79,7 @@ const { requireTerminal, requireAuth } = require('./auth');
 const creds = require('./reader_credentials');
 const staffCards = require('./reader_staff');
 const roles = require('./reader_roles');
+const { sunStore } = require('./reader_sun');
 
 const ALIVE_MS = 30 * 1000;
 const JOB_MS = 5 * 60 * 1000;
@@ -244,9 +245,9 @@ async function customerOf(pool, office, id) {
   return !!row;
 }
 
-function vesopaReaderRoutes({ secret, pool = null, now = () => Date.now(), limit = {}, officeOf = (user) => officeOfUser(pool, user), store = readerStore(pool), stripeTest = require('./reader_stripe_test'), credentials = creds.credentialStore(pool, { now }), customerExists = (office, id) => customerOf(pool, office, id), staff = pool ? staffCards.readerStaff(pool) : staffCards.memoryStaff(), checkins = roles.checkinStore(pool) }) {
+function vesopaReaderRoutes({ secret, pool = null, now = () => Date.now(), limit = {}, officeOf = (user) => officeOfUser(pool, user), store = readerStore(pool), stripeTest = require('./reader_stripe_test'), credentials = creds.credentialStore(pool, { now }), customerExists = (office, id) => customerOf(pool, office, id), staff = pool ? staffCards.readerStaff(pool) : staffCards.memoryStaff(), checkins = roles.checkinStore(pool), sun = sunStore(pool, secret, { now }) }) {
   const router = express.Router();
-  router.use(['/api/go/readers', '/api/reader', '/api/backoffice/readers', '/api/go/credentials', '/api/backoffice/credentials', '/api/go/audit', '/api/backoffice/reader-audit', '/api/backoffice/reader-checkins'], readerRateLimit(limit));
+  router.use(['/api/go/readers', '/api/reader', '/api/backoffice/readers', '/api/go/credentials', '/api/backoffice/credentials', '/api/go/audit', '/api/backoffice/reader-audit', '/api/backoffice/reader-checkins', '/api/backoffice/reader-sun-keys'], readerRateLimit(limit));
   const terminal = requireTerminal(secret);
   const signedIn = requireAuth(secret);
   const backOffice = async (req, res, next) => {
@@ -423,9 +424,19 @@ function vesopaReaderRoutes({ secret, pool = null, now = () => Date.now(), limit
     let cred = creds.credentialOf(b.credential);
     // A reader older than 0.7.0 answers an identify job as a plain read.
     if (!cred && b.card && b.card.uid) cred = creds.credentialOf({ type: b.card.phone ? 'phone' : 'uid', value: b.card.uid, tech: b.card.phone ? 'phone' : '' });
-    job.credential = cred;
     const r = job.result;
     delete r.card;
+    // An NTAG 424 DNA tap (phase 5): checked here, or taken by its plain id while the venue has no keys.
+    const checked = r.status === 'read' && cred ? sun.check(reader.office, cred) : { cred };
+    if (cred && !checked.cred) {
+      job.credential = null;
+      r.credential = { type: cred.type, tech: cred.tech };
+      r.outcome = checked.outcome;
+      r.reason = checked.reason;
+      return;
+    }
+    cred = checked.cred;
+    job.credential = cred;
     if (r.status !== 'read' || !cred) return;
     let who = credentials.resolve(reader.office, cred);
     // Not linked here: a staff card the back office already keeps (bo_clarks.swipe_card).
@@ -468,7 +479,7 @@ function vesopaReaderRoutes({ secret, pool = null, now = () => Date.now(), limit
     const queued = m.queued === true;
     let r;
     if (role === 'till') r = { outcome: 'refused', reason: 'till', message: 'This reader takes taps from Vesopa Go only.' };
-    else r = await roles.roleTap({ office: reader.office, readerId: reader.id, role, credential: m.credential, at, queued, credentials, staff, checkins, now });
+    else r = await roles.roleTap({ office: reader.office, readerId: reader.id, role, credential: m.credential, at, queued, credentials, staff, checkins, sun, now });
     const out = { t: 'tap_result', id, outcome: r.outcome, message: r.message };
     if (r.reason) out.reason = r.reason;
     if (id) {
@@ -940,6 +951,30 @@ function vesopaReaderRoutes({ secret, pool = null, now = () => Date.now(), limit
       if (out.error) return res.status(out.status).json({ error: out.error });
       res.json({ ok: true });
     } catch (e) { next(e); }
+  });
+  // Secure tags (NTAG 424 DNA, phase 5): the venue's SDM keys. Set or removed, never shown again.
+  router.get('/api/backoffice/reader-sun-keys', signedIn, backOffice, async (req, res) => {
+    await sun.ready;
+    res.set('Cache-Control', 'no-store');
+    res.json(sun.status(req.office));
+  });
+  router.put('/api/backoffice/reader-sun-keys', signedIn, backOffice, json, async (req, res, next) => {
+    try {
+      const b = req.body || {};
+      const out = await sun.setKeys(req.office, String(b.meta_key || '').trim(), String(b.file_key || '').trim(), clamp(req.user && req.user.email, 190));
+      if (out.error) return res.status(out.status).json({ error: out.error });
+      res.json(sun.status(req.office));
+    } catch (e) {
+      next(e);
+    }
+  });
+  router.delete('/api/backoffice/reader-sun-keys', signedIn, backOffice, async (req, res, next) => {
+    try {
+      await sun.clearKeys(req.office);
+      res.json(sun.status(req.office));
+    } catch (e) {
+      next(e);
+    }
   });
   router.get('/api/backoffice/reader-checkins', signedIn, backOffice, async (req, res, next) => {
     try {

@@ -78,6 +78,7 @@ async function loadReaders() {
   renderReaders();
   readerWatch();
   loadReaderAudit();
+  loadSunKeys();
 }
 
 function renderReaders() {
@@ -423,6 +424,48 @@ function staffCards(id, name) {
 }
 
 /** Approvals by card or PIN (src/reader_staff.js), newest first. */
+// ---- Secure tags (NTAG 424 DNA SUN, phase 5; src/reader_sun.js) ----
+
+function renderSunKeys(st) {
+  const el = $('readers-sun-state');
+  if (!el) return;
+  el.textContent = st.set
+    ? 'Keys set ' + new Date(st.set_at).toLocaleString('en-GB') + ': secure tags are checked on every tap.' + (st.factory ? ' These are the factory keys (all zeros), which anyone knows: use your own for real cards.' : '')
+    : 'No keys set: secure tags are read by their plain id.';
+  $('readers-sun-clear').hidden = !st.set;
+}
+
+async function loadSunKeys() {
+  if (!$('readers-sun')) return;
+  try {
+    renderSunKeys(await api('/backoffice/reader-sun-keys'));
+  } catch (e) {
+    $('readers-sun-state').textContent = e.message;
+  }
+  const save = $('readers-sun-save');
+  if (save.dataset.bound) return;
+  save.dataset.bound = '1';
+  save.addEventListener('click', async () => {
+    try {
+      const st = await api('/backoffice/reader-sun-keys', { method: 'PUT', body: JSON.stringify({ meta_key: $('readers-sun-meta').value.trim(), file_key: $('readers-sun-file').value.trim() }) });
+      $('readers-sun-meta').value = '';
+      $('readers-sun-file').value = '';
+      renderSunKeys(st);
+      toast('Secure-tag keys saved.');
+    } catch (e) {
+      toast(e.message, 'error');
+    }
+  });
+  $('readers-sun-clear').addEventListener('click', async () => {
+    if (!window.confirm('Remove the secure-tag keys? Cards linked by a secure tap will be refused until they are set again.')) return;
+    try {
+      renderSunKeys(await api('/backoffice/reader-sun-keys', { method: 'DELETE' }));
+    } catch (e) {
+      toast(e.message, 'error');
+    }
+  });
+}
+
 async function loadReaderAudit() {
   const box = $('readers-audit');
   if (!box) return;

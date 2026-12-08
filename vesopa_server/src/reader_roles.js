@@ -77,14 +77,20 @@ function checkinStore(pool) {
  * One tap on a reader in an always-on role: { outcome, reason?, message }.
  * at: when the card was tapped (ms); the reader's own clock for a queued tap.
  */
-async function roleTap({ office, readerId, role, credential, at, queued, credentials, staff, checkins, now }) {
-  const cred = creds.credentialOf(credential);
+async function roleTap({ office, readerId, role, credential, at, queued, credentials, staff, checkins, sun, now }) {
+  let cred = creds.credentialOf(credential);
   if (!cred) return { outcome: 'unknown', reason: 'unreadable', message: 'That card could not be read.' };
   if (cred.type === 'phone') {
     credentials.noteTap(office, readerId, cred, role, 'unknown', null);
     return { outcome: 'unknown', reason: 'phone', message: 'A phone gives a new id on every tap: use a card.' };
   }
   if (queued && now() - at > QUEUED_MAX_MS) return { outcome: 'refused', reason: 'too_old', message: 'Tapped too long ago.' };
+  // An NTAG 424 DNA tap: checked with the venue's keys (reader_sun.js), or its plain id without them.
+  if (sun) {
+    const c = sun.check(office, cred);
+    if (!c.cred) return { outcome: c.outcome, reason: c.reason, message: c.reason === 'replayed' ? 'That tap was seen before: a copy?' : 'That secure tag did not check out.' };
+    cred = c.cred;
+  }
   let who = credentials.resolve(office, cred);
   // The back office's own staff cards (bo_clarks.swipe_card) count for the clock.
   if (who.outcome === 'unknown' && role === 'clock' && cred.type === 'uid') {

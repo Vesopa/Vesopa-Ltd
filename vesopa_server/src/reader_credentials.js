@@ -54,8 +54,11 @@ function credentialOf(v) {
     // 4, 7 or 10 bytes in hex.
     if (!/^(?:[0-9A-F]{8}|[0-9A-F]{14}|[0-9A-F]{20})$/.test(value)) return null;
   } else if (type === 'sun') {
-    // The NDEF record exactly as the tag gave it (a URL with the PICC data and CMAC). Checked in phase 5.
+    // The NDEF record exactly as the tag gave it (a URL with the PICC data and CMAC), checked in
+    // reader_sun.js; and the tag's plain id, used as a uid tap while the venue has no keys set.
     if (!value || /[\s<>"']/.test(value)) return null;
+    const uid = clamp(v.uid, 14).toUpperCase();
+    return { type, value, tech: 'ntag424', ...(/^[0-9A-F]{14}$/.test(uid) ? { uid } : {}) };
   }
   return { type, value, tech: TECHS.has(tech) ? tech : ({ phone: 'phone', sun: 'ntag424' }[type] || 'tag') };
 }
@@ -154,8 +157,12 @@ function credentialStore(pool, { now = () => Date.now() } = {}) {
      */
     resolve(office, cred) {
       if (!cred || cred.type === 'phone') return { outcome: 'unknown', reason: 'phone' };
+      // A SUN tap is only named once reader_sun.js has checked it.
+      if (cred.type === 'sun' && !cred.verified) return { outcome: 'unknown', reason: 'sun_unchecked' };
       const r = rows.get(k(office, hashOf(office, cred)));
       if (!r) return { outcome: 'unknown', reason: 'not_linked' };
+      // Linked by a checked NTAG 424 tap: its plain id alone (which a copy can show) is not enough.
+      if (r.type === 'sun' && cred.type !== 'sun') return { outcome: 'refused', reason: 'needs_sun', holder: publicRow(r) };
       if (r.status !== 'active') return { outcome: 'refused', reason: r.status, holder: publicRow(r) };
       return { outcome: 'ok', holder: publicRow(r) };
     },
@@ -180,6 +187,7 @@ function credentialStore(pool, { now = () => Date.now() } = {}) {
     async link(office, cred, { holderKind, holderId, label = null, by = null, move = false }) {
       if (!cred) return { status: 400, error: 'No card was read.' };
       if (cred.type === 'phone') return { status: 400, error: 'A phone gives a new id on every tap, so it cannot be a member or staff card. Use the app QR instead.' };
+      if (cred.type === 'sun' && !cred.verified) return { status: 400, error: 'This secure tag could not be checked. Set the secure-tag keys first.' };
       if (!HOLDERS.has(holderKind) || !clamp(holderId, 64)) return { status: 400, error: 'Link it to whom?' };
       if (holderKind === 'member' && !UUID.test(holderId)) return { status: 400, error: 'Which member?' };
       const hash = hashOf(office, cred);
