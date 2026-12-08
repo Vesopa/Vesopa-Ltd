@@ -35,15 +35,25 @@ extension ProductPricing on Product {
   int priceAt(int level) => prices.at(level);
 }
 
+/// Where a product sits in the catalogue, for offers that name a department
+/// or a group rather than products.
+typedef ProductPlace = ({String? department, String? group});
+
 class OrderRepository {
   OrderRepository(
     this._db, {
     List<Promotion> Function()? promotions,
     bool Function()? trainingMode,
     bool Function()? inDemoVenue,
+    DateTime Function()? now,
   })  : promotionsAvailable = promotions ?? _noPromotions,
         _training = trainingMode ?? _notTraining,
-        _inDemo = inDemoVenue ?? _notTraining;
+        _inDemo = inDemoVenue ?? _notTraining,
+        _now = now ?? DateTime.now;
+
+  /// The clock offers are judged by. A happy hour is 17:00-19:00 on the till's
+  /// clock; injectable so a test can stand inside it.
+  final DateTime Function() _now;
 
   final AppDatabase _db;
 
@@ -820,8 +830,69 @@ class OrderRepository {
     final lines = await (_db.select(_db.orderLines)
           ..where((l) => l.orderId.equals(orderId)))
         .get();
-    return (await mixMatch()).apply(lines);
+    return _dealsFor(lines, await placesOf(lines.map((l) => l.pluId)));
   }
+
+  /// The deals on [lines], leaving out every product a line offer has already
+  /// discounted. Without that a bottle in the happy hour's department AND in a
+  /// "3 for £10" deal was discounted twice, and the two reductions together
+  /// could take the bill below what the venue meant to charge.
+  Future<MixMatchResult> _dealsFor(
+    List<OrderLine> lines,
+    Map<int, ProductPlace> places,
+  ) async {
+    final engine = await mixMatch();
+    if (engine.deals.isEmpty) return MixMatchResult.none;
+    final promoted = PricingEngine(
+      promotions: promotionsAvailable(),
+      now: _now(),
+    ).promotedPlus(pricedLines(lines, places));
+    return engine.apply(lines, excludePlus: promoted);
+  }
+
+  /// Which department and group each of these PLUs is in.
+  ///
+  /// A promotion can name a department ("Happy hour drinks": 20% off Drinks)
+  /// or a group. The order lines do not hold either, so every pricing of a
+  /// bill looks them up here; without them `Promotion.covers` never matched
+  /// and the button's "20% OFF" badge sat over a bill charged in full.
+  Future<Map<int, ProductPlace>> placesOf(Iterable<int> plus) async {
+    final wanted = plus.toSet();
+    if (wanted.isEmpty) return const {};
+    final rows = await (_db.select(_db.products)
+          ..where((p) => p.pluId.isIn(wanted)))
+        .get();
+    return {
+      for (final p in rows)
+        p.pluId: (department: p.departmentName, group: p.groupName),
+    };
+  }
+
+  /// The order's lines in the pricing engine's shape. The one place this is
+  /// done, for the stored total, the sale screen, the payment screen and the
+  /// sale sent to the back office, so all four see the same offers.
+  static List<PricedLine> pricedLines(
+    List<OrderLine> lines,
+    Map<int, ProductPlace> places,
+  ) =>
+      [
+        for (final l in lines)
+          PricedLine(
+            id: l.id,
+            pluid: l.pluId,
+            name: l.name,
+            quantity: l.quantity,
+            unitPriceMinor: l.unitPriceMinor,
+            taxPercentage: l.taxPercentage,
+            department: places[l.pluId]?.department,
+            group: places[l.pluId]?.group,
+            note: l.notes,
+            addedBy: l.addedBy,
+            addedAt: l.addedAt,
+            parentLineId: l.parentLineId,
+            lineDiscountMinor: l.lineDiscountMinor,
+          ),
+      ];
 
   /// A discount keyed in by the clerk. Recorded separately from the automatic
   /// deal savings so the two never compound.
@@ -1173,35 +1244,7 @@ class OrderRepository {
         await (_db.select(_db.orders)..where((o) => o.id.equals(orderId)))
             .getSingle();
 
-    // Mix & match deals from the back office, worked out on the whole basket
-    // before anything is priced: a deal reprices the items themselves.
-    final dealSaving = (await mixMatch()).apply(lines).totalSavingMinor;
-
-    final totals = PricingEngine(promotions: promotionsAvailable()).price(
-      [
-        for (final l in lines)
-          PricedLine(
-            id: l.id,
-            pluid: l.pluId,
-            name: l.name,
-            quantity: l.quantity,
-            unitPriceMinor: l.unitPriceMinor,
-            taxPercentage: l.taxPercentage,
-            note: l.notes,
-            parentLineId: l.parentLineId,
-            lineDiscountMinor: l.lineDiscountMinor,
-          ),
-      ],
-      dealMinor: dealSaving,
-      manualDiscountMinor: order.manualDiscountMinor,
-      customerDiscountMinor: customerDiscountOn(
-        order,
-        lines,
-        departments: order.customerScheme == null
-            ? const {}
-            : await departmentsOf(lines.map((l) => l.pluId)),
-      ),
-    );
+    final totals = await _price(order, lines);
 
     await (_db.update(_db.orders)..where((o) => o.id.equals(orderId))).write(
       OrdersCompanion(
@@ -1211,6 +1254,32 @@ class OrderRepository {
         discountMinor: Value(totals.grossMinor - totals.totalMinor),
         taxMinor: Value(totals.taxMinor),
         totalMinor: Value(totals.totalMinor),
+      ),
+    );
+  }
+
+  /// The engine's answer for [order], with deals, offers and the customer's
+  /// discount -- the stored total and the sale sent to the back office both
+  /// come from here.
+  Future<BasketTotals> _price(Order order, List<OrderLine> lines) async {
+    final places = await placesOf(lines.map((l) => l.pluId));
+    final now = _now();
+
+    // Mix & match deals from the back office, worked out on the whole basket
+    // before anything is priced: a deal reprices the items themselves.
+    final dealSaving = (await _dealsFor(lines, places)).totalSavingMinor;
+
+    return PricingEngine(promotions: promotionsAvailable(), now: now).price(
+      pricedLines(lines, places),
+      dealMinor: dealSaving,
+      manualDiscountMinor: order.manualDiscountMinor,
+      customerDiscountMinor: customerDiscountOn(
+        order,
+        lines,
+        departments: order.customerScheme == null
+            ? const {}
+            : {for (final e in places.entries) e.key: e.value.department},
+        now: now,
       ),
     );
   }
@@ -1385,6 +1454,13 @@ class OrderRepository {
           ..where((pay) => pay.orderId.equals(orderId)))
         .get();
 
+    // What each line's offer took off, so the back office's Promotions chart,
+    // its discount report and a reprinted receipt can say which offer fired.
+    // The till never sent these, so the chart was always empty.
+    final offers = {
+      for (final l in (await _price(order, lines)).lines) l.id: l,
+    };
+
     final payload = jsonEncode({
       'id': order.id,
       'table_number': order.tableNumber,
@@ -1436,6 +1512,9 @@ class OrderRepository {
             // answer "who served this table?" per item rather than per sale.
             'added_by': l.addedBy,
             'added_at': l.addedAt?.toIso8601String(),
+            'discount_minor': offers[l.id]?.discountMinor ?? 0,
+            'promotion_id': offers[l.id]?.promotionId,
+            'promotion_name': offers[l.id]?.promotionName,
           },
       ],
       'payments': [

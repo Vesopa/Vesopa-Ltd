@@ -2315,9 +2315,26 @@ function commerceRoutes({ pool, broadcast, secret }) {
     } catch (e) { next(e); }
   });
 
+  /**
+   * Whether promotion [id] is this office's. The products of a promotion are
+   * keyed by its id alone, so without this a manager of one venue could
+   * rewrite or delete the product list of another venue's offer by guessing
+   * its id, and read the offer back from the PUT's reply.
+   */
+  async function ownsPromotion(id, office) {
+    const [[row]] = await pool.query(
+      'SELECT id FROM epos_promotions WHERE id = ? AND office = ?',
+      [id, office]
+    );
+    return !!row;
+  }
+
   router.put('/promotions/:id', auth, async (req, res, next) => {
     try {
       const office = await tenantEmail(req);
+      if (!(await ownsPromotion(req.params.id, office))) {
+        return res.status(404).json({ error: 'No such promotion' });
+      }
       const given = PROMO_FIELDS.filter((f) =>
         Object.prototype.hasOwnProperty.call(req.body, f));
 
@@ -2332,8 +2349,9 @@ function commerceRoutes({ pool, broadcast, secret }) {
         await setPromoProducts(req.params.id, req.body.products);
       }
 
-      const [[row]] = await pool.query('SELECT * FROM epos_promotions WHERE id = ?',
-        [req.params.id]);
+      const [[row]] = await pool.query(
+        'SELECT * FROM epos_promotions WHERE id = ? AND office = ?',
+        [req.params.id, office]);
       broadcast({ type: 'promotions' });
       res.json(row);
     } catch (e) { next(e); }
@@ -2342,6 +2360,9 @@ function commerceRoutes({ pool, broadcast, secret }) {
   router.delete('/promotions/:id', auth, async (req, res, next) => {
     try {
       const office = await tenantEmail(req);
+      if (!(await ownsPromotion(req.params.id, office))) {
+        return res.status(404).json({ error: 'No such promotion' });
+      }
       await pool.execute('DELETE FROM epos_promotions WHERE id = ? AND office = ?',
         [req.params.id, office]);
       await pool.execute('DELETE FROM epos_promotion_products WHERE promotion_id = ?',

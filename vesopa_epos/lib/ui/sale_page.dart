@@ -851,27 +851,19 @@ class SalePage extends ConsumerWidget {
                                             promotionsProvider,
                                           ),
                                         ).price(
-                                          [
-                                            for (final l in lines)
-                                              PricedLine(
-                                                id: l.id,
-                                                pluid: l.pluId,
-                                                name: l.name,
-                                                quantity: l.quantity,
-                                                unitPriceMinor:
-                                                    l.unitPriceMinor,
-                                                taxPercentage: l.taxPercentage,
-                                                note: l.notes,
-                                                // Carried through so the check can
-                                                // head each run of items with who
-                                                // rang them and when.
-                                                addedBy: l.addedBy,
-                                                addedAt: l.addedAt,
-                                                parentLineId: l.parentLineId,
-                                                lineDiscountMinor:
-                                                    l.lineDiscountMinor,
-                                              ),
-                                          ],
+                                          // The same lines the stored total is
+                                          // priced from, department and group
+                                          // included, so a department offer
+                                          // shows here as it is charged.
+                                          OrderRepository.pricedLines(
+                                            lines,
+                                            ref
+                                                    .watch(
+                                                      productPlacesProvider,
+                                                    )
+                                                    .value ??
+                                                const {},
+                                          ),
                                           // What the venue's deals save on this
                                           // basket. Zero until the answer lands,
                                           // which is one frame -- and the stored

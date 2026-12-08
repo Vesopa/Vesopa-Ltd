@@ -929,6 +929,18 @@ final loyaltySchemesProvider = Provider<List<LoyaltyScheme>>(
   (ref) => ref.watch(commerceRepositoryProvider).schemes,
 );
 
+/// Which department and group every product is in, for offers that name one
+/// ("Happy hour drinks": 20% off the Drinks department). Without it the
+/// screens priced every line as if it had neither, and the button's badge sat
+/// over a bill charged in full.
+final productPlacesProvider = StreamProvider<Map<int, ProductPlace>>((ref) {
+  final db = ref.watch(databaseProvider);
+  return db.select(db.products).watch().map((rows) => {
+        for (final p in rows)
+          p.pluId: (department: p.departmentName, group: p.groupName),
+      });
+});
+
 /// Which department every product is in, for a loyalty scheme's discount on
 /// some departments only. Read from the till's own catalogue, so it works with
 /// the network down.

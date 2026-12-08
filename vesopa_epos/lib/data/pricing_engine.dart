@@ -315,18 +315,26 @@ class PricingEngine {
     // Whole-sale offers, applied to what is left after line offers, deals and
     // anything the clerk took off by hand.
     final afterLines = gross - promoTotal - deal - keyed;
+    var wholeSaleApplied = false;
     for (final promo in live.where((p) => p.scope == 'order')) {
       if (promo.minSpendMinor > 0 && afterLines < promo.minSpendMinor) continue;
+      // A second whole-sale offer only joins one that stacks, and only if it
+      // stacks itself: "Can combine with other offers" unticked means it does
+      // not combine, whichever of the two ranks higher.
+      if (wholeSaleApplied && !promo.stackable) continue;
+      // What is left on the bill at this point. A second stacking 10% is ten
+      // per cent of what the first left, not of the bill before it.
+      final headroom = gross - promoTotal - deal - keyed;
       final discount = switch (promo.kind) {
-        'percent' => (afterLines * promo.value / 1000).round(),
+        'percent' => (headroom * promo.value / 1000).round(),
         'amount' => promo.value,
         _ => 0,
       };
       if (discount > 0) {
         // Never take off more than is left on the bill at this point.
-        final headroom = gross - promoTotal - deal - keyed;
         promoTotal += discount.clamp(0, headroom);
         applied.add(promo.name);
+        wholeSaleApplied = true;
         // Only the best whole-sale offer applies unless it stacks.
         if (!promo.stackable) break;
       }
@@ -434,6 +442,15 @@ class PricingEngine {
         return 0;
     }
   }
+
+  /// The products on [lines] that a line offer discounts right now.
+  ///
+  /// Mix & match leaves these out, so one item is never discounted by an
+  /// offer and a deal both.
+  Set<int> promotedPlus(List<PricedLine> lines) => {
+        for (final l in price(lines, dealMinor: 0).lines)
+          if (l.discountMinor > 0) l.pluid,
+      };
 
   /// The badge to paint on a product button, if any offer covers it now.
   Promotion? badgeFor({

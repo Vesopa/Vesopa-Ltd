@@ -1269,27 +1269,13 @@ class _PaymentPageState extends ConsumerState<PaymentPage> {
   bool get _canAmend => _tender.tenders.isEmpty;
 
   /// Turns the order's lines into the pricing engine's shape.
-  List<PricedLine> _priced(List<OrderLine> lines) => [
-        for (final l in lines)
-          PricedLine(
-            id: l.id,
-            pluid: l.pluId,
-            name: l.name,
-            quantity: l.quantity,
-            unitPriceMinor: l.unitPriceMinor,
-            taxPercentage: l.taxPercentage,
-            note: l.notes,
-            // The payment screen shows the same check as the sale screen, so it
-            // carries the same attribution.
-            addedBy: l.addedBy,
-            addedAt: l.addedAt,
-            parentLineId: l.parentLineId,
-            // What the clerk took off this line by hand. It reached the stored
-            // total and never reached here, so a pound off a line reduced the
-            // Pay key and the customer was still charged the full amount.
-            lineDiscountMinor: l.lineDiscountMinor,
-          ),
-      ];
+  ///
+  /// Through the same builder as the stored total, so a department or group
+  /// offer comes off here exactly as it does on the Pay key.
+  List<PricedLine> _priced(List<OrderLine> lines) => OrderRepository.pricedLines(
+        lines,
+        ref.watch(productPlacesProvider).value ?? const {},
+      );
 
   BasketTotals _totals(List<OrderLine> lines, Order? order) {
     final settings = ref.read(tenderSettingsProvider);
