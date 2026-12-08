@@ -171,7 +171,7 @@ jobs:
           VESOPA_SSH_PASSWORD: ${{ secrets.VESOPA_SSH_PASSWORD }}
           ISSUER: ${{ secrets.GOOGLE_WALLET_ISSUER_ID }}
           SA_JSON: ${{ secrets.PLAY_SERVICE_ACCOUNT_JSON }}
-          READER_TEST_KEY: ${{ secrets.STRIPE_READER_TEST_KEY || inputs.reader_test_key }}
+          READER_TEST_KEY: ${{ secrets.STRIPE_READER_TEST_KEY }}
         run: |
           set -u
           ts=$(date -u +%Y%m%d%H%M%S)
@@ -225,6 +225,9 @@ jobs:
             ;;
           esac
           case "$SETTINGS" in stripe-reader-test)
+            # The input is read from the event file, not the step's env: GitHub prints
+            # a step's env in the log before any mask, and only masks secrets itself.
+            if [ -z "$READER_TEST_KEY" ]; then READER_TEST_KEY=$(jq -r '.inputs.reader_test_key // ""' "$GITHUB_EVENT_PATH"); fi
             [ -n "$READER_TEST_KEY" ] && echo "::add-mask::$READER_TEST_KEY"
             # Only a Stripe test key, and nothing a shell or sed could read as code.
             case "$READER_TEST_KEY" in
