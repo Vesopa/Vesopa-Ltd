@@ -1025,11 +1025,8 @@ footer a{color:var(--text)}
     // handle: a low-poly ring
     var hg = new THREE.TorusGeometry(.48, .12, 6, 10, Math.PI * 1.2); var handle = new THREE.Group(); faceted(hg, lime, handle);
     handle.position.set(1.38, -.1, 0); handle.rotation.z = -Math.PI * .6; cup.add(handle);
-    // coffee: a dark faceted disc just under the lip, with a lime rim line
+    // coffee: a dark faceted disc just under the lip
     var coffee = new THREE.Mesh(new THREE.CircleGeometry(1.29, 12), dark); coffee.rotation.x = -Math.PI / 2; coffee.position.y = .72; cup.add(coffee);
-    var cremaPts = []; for (i = 0; i < 12; i++) { var a = i / 12 * Math.PI * 2; cremaPts.push(new THREE.Vector3(Math.cos(a) * .7, .735, Math.sin(a) * .7)); }
-    var cremaLine = new THREE.LineLoop(new THREE.BufferGeometry().setFromPoints(cremaPts), new THREE.LineBasicMaterial({color:0x9CD613, transparent:true, opacity:.55}));
-    cup.add(cremaLine);
     // the café's mark on the cup: a dark V band
     for (i = -1; i <= 1; i += 2) {
       var st = new THREE.Mesh(new THREE.BoxGeometry(.09, .6, .06), dark);
