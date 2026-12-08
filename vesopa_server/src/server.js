@@ -535,6 +535,8 @@ app.use(vesopaReader);
 app.use(require('./display_adverts').displayAdvertRoutes({ pool, secret: JWT_SECRET, auth: requireAuth(JWT_SECRET) }));
 // DeepSeek's suggested layout for a till screen, for the back office and Go (src/layout_ai.js).
 app.use(require('./layout_ai').layoutAiRoutes({ pool, secret: JWT_SECRET, auth: requireAuth(JWT_SECRET) }));
+// Vesopa AI Business Advisor: answers from the venue's own figures, for the back office and Go (src/ai_advisor.js).
+app.use(require('./ai_advisor').aiRoutes({ pool, secret: JWT_SECRET }));
 // Each printer's place online: what goes in prints there (src/print_drive.js).
 app.use(require('./print_drive').printDriveRoutes({
   pool,
