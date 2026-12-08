@@ -67,15 +67,19 @@ function readerStaff(pool) {
       return rows[0] || null;
     },
     /** In or out, decided by the open shift (as /till/clock). */
-    async clock(office, staff, terminal) {
+    /** at: when the card was tapped, for a tap the reader kept while it was offline (else now). */
+    async clock(office, staff, terminal, at = null) {
+      const when = at instanceof Date && !Number.isNaN(at.getTime()) ? at : null;
       const [[shift]] = await q(`SELECT id, clocked_in_at FROM epos_time_clock
         WHERE office = ? AND staff_id = ? AND clocked_out_at IS NULL ORDER BY clocked_in_at DESC LIMIT 1`, [office, Number(staff.id)]);
       if (shift) {
-        await q('UPDATE epos_time_clock SET clocked_out_at = NOW(), out_terminal = ? WHERE id = ?', [terminal, shift.id]);
+        // A queued tap from before the shift began cannot end it: it is taken as a clock-in that was missed.
+        if (when && when < new Date(shift.clocked_in_at)) return { state: 'skipped', shift_id: shift.id };
+        await q('UPDATE epos_time_clock SET clocked_out_at = COALESCE(?, NOW()), out_terminal = ? WHERE id = ?', [when, terminal, shift.id]);
         return { state: 'out', shift_id: shift.id, clocked_in_at: shift.clocked_in_at };
       }
       const [r] = await q(`INSERT INTO epos_time_clock (office, staff_id, staff_name, clocked_in_at, in_terminal)
-        VALUES (?, ?, ?, NOW(), ?)`, [office, Number(staff.id), staff.name || null, terminal]);
+        VALUES (?, ?, ?, COALESCE(?, NOW()), ?)`, [office, Number(staff.id), staff.name || null, when, terminal]);
       return { state: 'in', shift_id: r.insertId };
     },
     async audit(office, row) {
@@ -105,6 +109,7 @@ function mayApprove(row, action) {
 function memoryStaff(list = []) {
   const shifts = new Map();
   const log = [];
+  const clocks = [];
   return {
     async byCard(office, uid) {
       const s = list.find((x) => x.office === office && x.card && normaliseCard(x.card) === normaliseCard(uid));
@@ -114,10 +119,12 @@ function memoryStaff(list = []) {
       const s = list.find((x) => x.office === office && String(x.id) === String(id));
       return s ? { id: s.id, clark_name: s.name, permission_group_id: s.group ?? null, ...(s.keys || {}) } : null;
     },
-    async clock(office, staff) {
+    async clock(office, staff, terminal, at = null) {
       const k = `${office}|${staff.id}`;
+      const when = at ? at.getTime() : Date.now();
+      clocks.push({ office, staff: String(staff.id), at: when, terminal });
       if (shifts.has(k)) { shifts.delete(k); return { state: 'out' }; }
-      shifts.set(k, Date.now());
+      shifts.set(k, when);
       return { state: 'in' };
     },
     async audit(office, row) { log.push({ office, ...row }); },
@@ -127,6 +134,7 @@ function memoryStaff(list = []) {
       }));
     },
     log,
+    clocks,
   };
 }
 

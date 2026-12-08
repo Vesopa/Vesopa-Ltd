@@ -99,12 +99,29 @@ function renderReaders() {
   $('readers-actions').hidden = !r;
   $('readers-cancel').hidden = !(r && (r.waiting || []).length);
   $('readers-log-title').textContent = r ? 'Live log: ' + r.name + (r.online ? '' : ' (offline: the last lines it sent)') : '';
+  // Role and buzzer (phase 4): an always-on reader listens for taps on its own.
+  $('readers-setup').hidden = !r;
+  if (r) {
+    $('readers-role').value = r.role || 'till';
+    $('readers-buzzer').value = r.buzzer == null ? '' : String(r.buzzer);
+    const fw = String(r.fw || '0').split('.').map(Number);
+    const knowsRoles = fw[0] > 0 || fw[1] >= 8;
+    $('readers-setup-note').textContent = knowsRoles ? '' : 'Roles and the buzzer need firmware 0.8.0 or newer.';
+  }
+  const taps = (r && r.taps) || [];
+  const TAP_ROLE = { checkin: 'Check-in', clock: 'Staff clock', kiosk: 'Kiosk', till: 'Till' };
+  const TAP_OUT = { ok: 'OK', refused: 'Refused', unknown: 'Not known' };
+  const tapsHtml = taps.length
+    ? '<h4 style="margin:12px 0 6px">Recent taps</h4><table class="table small"><tbody>' + taps.map((t) => '<tr><td class="muted">'
+      + esc(new Date(t.at).toLocaleTimeString('en-GB')) + (t.queued ? ' (kept offline)' : '') + '</td><td>' + esc(TAP_ROLE[t.role] || t.role) + '</td><td>'
+      + esc(TAP_OUT[t.outcome] || t.outcome) + '</td><td>' + esc(t.message || '') + '</td></tr>').join('') + '</tbody></table>'
+    : '';
   const recent = (r && r.recent) || [];
   $('readers-recent').innerHTML = recent.length
     ? '<h4 style="margin:12px 0 6px">Recent results</h4><table class="table small"><tbody>' + recent.map((h) => '<tr><td class="muted">'
       + esc(new Date(h.at).toLocaleTimeString('en-GB')) + '</td><td>' + esc(h.kind === 'pay' ? 'Training payment' : h.kind === 'identify' ? 'Identify' : 'Read') + '</td><td>'
-      + esc(readerResultText(h)) + readerStripeHtml(r.reader_id, h) + '</td></tr>').join('') + '</tbody></table>'
-    : '';
+      + esc(readerResultText(h)) + readerStripeHtml(r.reader_id, h) + '</td></tr>').join('') + '</tbody></table>' + tapsHtml
+    : tapsHtml;
   // A pairing code that has been used (a new reader appeared) or has run out is taken off the page.
   if (readerPage.code && (Date.now() > readerPage.code.until || readerPage.rows.length > readerPage.code.count)) {
     readerPage.code = null;
@@ -279,6 +296,23 @@ function bindReaders() {
   $('readers-cancel').addEventListener('click', () => readerCancel());
   $('readers-rename').addEventListener('click', () => readerRename());
   $('readers-remove').addEventListener('click', () => readerRemove());
+  $('readers-role').addEventListener('change', () => readerSetup({ role: $('readers-role').value }));
+  $('readers-buzzer').addEventListener('change', () => readerSetup({ buzzer: $('readers-buzzer').value === '' ? null : Number($('readers-buzzer').value) }));
+}
+
+/** Role or buzzer for the open reader; on the live link it takes them at once. */
+async function readerSetup(change) {
+  const r = readerPage.rows.find((x) => x.reader_id === readerPage.open);
+  if (!r) return;
+  try {
+    const out = await api('/backoffice/readers/' + encodeURIComponent(r.reader_id), { method: 'PATCH', body: JSON.stringify(change) });
+    r.role = out.role;
+    r.buzzer = out.buzzer;
+    toast(r.live ? 'Saved: the reader has it now.' : 'Saved: the reader takes it when it is next online.');
+  } catch (e) {
+    toast(e.message, 'error');
+    renderReaders();
+  }
 }
 
 // ---- Member cards (owner, 2026-12-08: Vesopa Reader modes; src/reader_credentials.js) ----
