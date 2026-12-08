@@ -22,6 +22,9 @@
 #   VESOPA_SSH_PASSWORD        the server's SSH password (deploy.sh asks for it)
 #   GOOGLE_WALLET_ISSUER_ID    for settings google-wallet: the Issuer ID from
 #                              the Google Pay & Wallet Console
+#   STRIPE_READER_TEST_KEY     for settings stripe-reader-test: the sk_test_ key
+#                              of Vesopa's own Stripe account, for the Vesopa
+#                              Reader's Stripe test-mode run (src/reader_stripe_test.js)
 #   PLAY_SERVICE_ACCOUNT_JSON  for settings google-wallet: the service account
 #                              that signs the cards (it must be added as a user
 #                              in the Wallet Console, and the Google Wallet API
@@ -44,7 +47,7 @@ on:
       settings:
         description: Also set in the server's .env
         type: choice
-        options: [none, google-wallet, apns-pontardawe, both]
+        options: [none, google-wallet, apns-pontardawe, both, stripe-reader-test]
         default: none
       run:
         description: After the deploy, run one of the server's set-up tools (back office targets only)
@@ -164,6 +167,7 @@ jobs:
           VESOPA_SSH_PASSWORD: ${{ secrets.VESOPA_SSH_PASSWORD }}
           ISSUER: ${{ secrets.GOOGLE_WALLET_ISSUER_ID }}
           SA_JSON: ${{ secrets.PLAY_SERVICE_ACCOUNT_JSON }}
+          READER_TEST_KEY: ${{ secrets.STRIPE_READER_TEST_KEY }}
         run: |
           set -u
           ts=$(date -u +%Y%m%d%H%M%S)
@@ -214,6 +218,16 @@ jobs:
             setenv GOOGLE_WALLET_ISSUER_ID "$ISSUER"
             setenv GOOGLE_WALLET_SA_FILE "$sa"
             setenv GOOGLE_WALLET_ORIGINS "https://$DOMAIN,https://loyalty.vesopa.com"
+            ;;
+          esac
+          case "$SETTINGS" in stripe-reader-test)
+            # Only a Stripe test key, and nothing a shell or sed could read as code.
+            case "$READER_TEST_KEY" in
+              sk_test_*|rk_test_*) ;;
+              *) echo "::error::STRIPE_READER_TEST_KEY is not set, or is not a Stripe test key"; false ;;
+            esac
+            printf '%s' "$READER_TEST_KEY" | grep -qE '^[A-Za-z0-9_]+$' || { echo "::error::STRIPE_READER_TEST_KEY has unexpected characters"; false; }
+            setenv STRIPE_READER_TEST_KEY "$READER_TEST_KEY"
             ;;
           esac
           case "$SETTINGS" in apns-pontardawe|both)

@@ -30,10 +30,18 @@ const TEST_CARD = {
   unionpay: 'pm_card_unionpay',
 };
 
-/** The sandbox key, or '' when the server has none (a live key never counts). */
+/**
+ * The sandbox key, or '' when the server has none (a live key never counts).
+ * STRIPE_READER_TEST_KEY first: the test key of Vesopa's own Stripe account,
+ * kept apart from STRIPE_SECRET_KEY, which the sandbox venues' connected
+ * accounts belong to (owner, 2026-12-08: "Nothing has reached to the Stripe").
+ */
 function testKey() {
-  const k = String(process.env.STRIPE_SECRET_KEY || '').trim();
-  return /^(sk|rk)_test_/.test(k) ? k : '';
+  for (const name of ['STRIPE_READER_TEST_KEY', 'STRIPE_SECRET_KEY']) {
+    const k = String(process.env[name] || '').trim();
+    if (/^(sk|rk)_test_/.test(k)) return k;
+  }
+  return '';
 }
 
 const enabled = () => Boolean(testKey());

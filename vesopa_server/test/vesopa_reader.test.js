@@ -416,7 +416,15 @@ test('Stripe test payments: only a test key is ever used', async () => {
     assert.equal(seen.o.body.amount, 100);
     assert.equal(seen.o.body.metadata.read_last4, '0005');
     assert.ok(!JSON.stringify(seen.o.body).includes('"o"'), 'the venue is only a hash');
+    // The reader's own test key wins over the venues' one; a live one never counts.
+    process.env.STRIPE_READER_TEST_KEY = 'sk_test_reader';
+    await st.createTestPayment({ office: 'o', readerId: 'VR-1', jobId: 'j2', amountMinor: 100 }, async (m, path, o) => { seen = { o }; return { id: 'pi_2' }; });
+    assert.equal(seen.o.key, 'sk_test_reader');
+    process.env.STRIPE_READER_TEST_KEY = 'sk_live_reader';
+    await st.createTestPayment({ office: 'o', readerId: 'VR-1', jobId: 'j3', amountMinor: 100 }, async (m, path, o) => { seen = { o }; return { id: 'pi_3' }; });
+    assert.equal(seen.o.key, 'sk_test_abc');
   } finally {
     if (keep === undefined) delete process.env.STRIPE_SECRET_KEY; else process.env.STRIPE_SECRET_KEY = keep;
+    delete process.env.STRIPE_READER_TEST_KEY;
   }
 });
