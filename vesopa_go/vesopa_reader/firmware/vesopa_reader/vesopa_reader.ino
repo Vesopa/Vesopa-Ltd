@@ -40,7 +40,7 @@
 #include "lan_crypto.h"
 #include "ble_crypto.h"
 
-#define FW_VERSION "0.6.2"
+#define FW_VERSION "0.7.0"
 
 static const int PIN_SDA = 22;  // as wired on the bench (the reverse of the usual pins)
 static const int PIN_SCL = 21;
@@ -88,6 +88,7 @@ static void bleHold(uint32_t ms) {
 enum JobState { IDLE, WAITING, DONE };
 struct Job {
   String id, kind, currency;
+  String purpose;  // identify: member, loyalty, staff, enrol or any
   uint32_t amount = 0;
   bool fromCloud = false;
   bool reported = false;
@@ -148,21 +149,24 @@ static size_t takeLogs(String *out, size_t max) {
   return n;
 }
 
-static bool startJob(const String &id, const String &kind, uint32_t amount, const String &currency, bool fromCloud) {
+static bool startJob(const String &id, const String &kind, uint32_t amount, const String &currency, bool fromCloud,
+                     const String &purpose = "", const String &prompt = "") {
   Guard g;
   if (job.state == WAITING) return job.id == id;  // the same job twice is fine
   job.id = id;
   job.kind = kind;
+  job.purpose = purpose.length() ? purpose : "any";
   job.amount = amount;
   job.currency = currency.length() == 3 ? currency : "GBP";
   job.fromCloud = fromCloud;
   job.reported = false;
   job.started = millis();
   job.cancel = false;
-  job.prompt = kind == "pay" ? "Tap a card or phone" : "Tap a card";
+  job.prompt = kind == "pay" ? "Tap a card or phone" : (kind == "identify" && prompt.length()) ? prompt.substring(0, 60) : "Tap a card";
   job.result = "";
   job.state = WAITING;
   if (kind == "pay") rlog("test payment of %lu.%02lu %s started (%s): waiting for a tap", (unsigned long)(amount / 100), (unsigned long)(amount % 100), job.currency.c_str(), fromCloud ? "through Vesopa" : "on the Wi-Fi");
+  else if (kind == "identify") rlog("identify (%s) started (%s): waiting for a tap", job.purpose.c_str(), fromCloud ? "through Vesopa" : "on the Wi-Fi");
   else rlog("card read started (%s): waiting for a tap", fromCloud ? "through Vesopa" : "on the Wi-Fi");
   return true;
 }
@@ -187,6 +191,25 @@ static void finish(const char *status, const char *message, const emv::Card *car
     c["uid"] = uid;
     if (phone) c["phone"] = true;
   }
+  String out;
+  serializeJson(d, out);
+  Guard g;
+  job.result = out;
+  job.state = DONE;
+  job.prompt = "";
+  quietUntil = millis() + 2000;
+}
+
+// An identify job's answer: what was tapped, never who (the server decides that).
+// {"status":"read","credential":{"type":"uid|sun|phone","value":"...","tech":"..."}}
+static void finishCredential(const char *type, const String &value, const char *tech) {
+  JsonDocument d;
+  d["status"] = "read";
+  d["test"] = true;
+  JsonObject c = d["credential"].to<JsonObject>();
+  c["type"] = type;
+  c["value"] = value;
+  c["tech"] = tech;
   String out;
   serializeJson(d, out);
   Guard g;
@@ -241,6 +264,31 @@ static void cardTick() {
   if (!pn532::find(t)) return;
   const String uid = hexOf(t.uid, t.uidLen);
   rlog("card in the field: id %s, %s", uid.c_str(), t.isoDep() ? "bank card or phone" : "tag or plain card");
+  if (job.kind == "identify") {
+    // A random id: a phone or watch. A new one every tap, so it names nobody.
+    const bool phone = t.uidLen == 4 && t.uid[0] == 0x08;
+    const char *tech = "tag";
+    if (phone) tech = "phone";
+    else if (t.sak == 0x08 || t.sak == 0x18 || t.sak == 0x09) tech = "classic";
+    else if (t.sak == 0x00 && t.uidLen == 7) {
+      // NTAG21x / Ultralight: GET_VERSION says which (byte 6: 0x0F 213, 0x11 215, 0x13 216).
+      const uint8_t gv[] = {0x60};
+      uint8_t v[16];
+      const int n = pn532::thru(gv, sizeof(gv), v, sizeof(v));
+      if (n >= 8 && v[2] == 0x04) tech = v[6] == 0x0F ? "ntag213" : v[6] == 0x11 ? "ntag215" : v[6] == 0x13 ? "ntag216" : "ntag";
+      else tech = "ultralight";
+    } else if (t.isoDep() && t.uidLen == 7) {
+      tech = "isodep";  // NTAG 424 DNA among them: its SUN message comes in 0.8 (phase 5)
+    } else if (t.isoDep()) {
+      tech = "isodep";
+    }
+    pn532::release();
+    if (phone) rlog("phone or watch: its id is new on every tap, so the member QR in the app is the way");
+    else rlog("identify: %s tag read (%u-byte id)", tech, (unsigned)t.uidLen);
+    finishCredential(phone ? "phone" : "uid", uid, tech);
+    ledUntil = millis() + 800;
+    return;
+  }
   if (job.kind == "read") {
     pn532::release();
     // A random id: a phone or watch (or a bank card that hides its id). It changes on every tap.
@@ -358,11 +406,11 @@ static void setupWeb() {
     } else if (op == "job") {
       const String id = d["id"] | "", kind = d["kind"] | "";
       const uint32_t amount = d["amount_minor"] | 0;
-      if (id.length() < 4 || id.length() > 40 || (kind != "pay" && kind != "read") || (kind == "pay" && amount == 0)) {
+      if (id.length() < 4 || id.length() > 40 || (kind != "pay" && kind != "read" && kind != "identify") || (kind == "pay" && amount == 0)) {
         code = 400, out = "{\"error\":\"Which job?\"}";
       } else if (!pn532Ok) {
         code = 503, out = "{\"error\":\"The reader's NFC board is not answering. Check its wiring.\"}";
-      } else if (!startJob(id, kind, amount, d["currency"] | "GBP", false)) {
+      } else if (!startJob(id, kind, amount, d["currency"] | "GBP", false, d["purpose"] | "", d["prompt"] | "")) {
         code = 409, out = "{\"error\":\"The reader is busy with another payment.\"}";
       } else {
         out = jobJson();
@@ -446,7 +494,7 @@ static void onLinkText(const char *text, size_t len) {
   const String t = m["t"] | "";
   if (t == "job") {
     const String id = m["id"] | "";
-    if (!startJob(id, m["kind"] | "pay", m["amount_minor"] | 0, m["currency"] | "GBP", true)) {
+    if (!startJob(id, m["kind"] | "pay", m["amount_minor"] | 0, m["currency"] | "GBP", true, m["purpose"] | "", m["prompt"] | "")) {
       JsonDocument d;
       d["t"] = "result";
       d["id"] = id;
@@ -636,7 +684,7 @@ static void cloudTask(void *) {
       if (!deserializeJson(r, reply) && r["job"].is<JsonObject>()) {
         JsonObject j = r["job"];
         const String id = j["id"] | "";
-        if (!startJob(id, j["kind"] | "pay", j["amount_minor"] | 0, j["currency"] | "GBP", true)) {
+        if (!startJob(id, j["kind"] | "pay", j["amount_minor"] | 0, j["currency"] | "GBP", true, j["purpose"] | "", j["prompt"] | "")) {
           String b = "{\"status\":\"error\",\"message\":\"The reader is busy with another payment.\"}";
           cloudCall("POST", "/api/reader/jobs/" + id + "/result", b, reply, 10000);
         }

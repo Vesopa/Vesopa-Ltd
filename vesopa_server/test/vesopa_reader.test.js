@@ -428,3 +428,80 @@ test('Stripe test payments: only a test key is ever used', async () => {
     delete process.env.STRIPE_READER_TEST_KEY;
   }
 });
+
+test('identify: enrol a card to a member, then a tap names them; blocked and phone taps do not', async () => {
+  await withServer(async (call) => {
+    const go = tillToken('kitchen@x');
+    const bo = userToken('kitchen@x');
+    const reader = (await call(go, 'POST', '/api/go/readers/pair', { reader_id: 'VR-ID0001' })).body.token;
+    await call(reader, 'POST', '/api/reader/hello', { fw: '0.7.0' });
+    const member = '11111111-2222-3333-4444-555555555555';
+    const tap = async (jid, purpose, credential) => {
+      const made = await call(go, 'POST', '/api/go/readers/VR-ID0001/jobs', { id: jid, kind: 'identify', purpose, prompt: 'Tap member card' });
+      assert.equal(made.status, 200);
+      const next = await call(reader, 'GET', '/api/reader/jobs');
+      assert.deepEqual(next.body.job, { id: jid, kind: 'identify', amount_minor: 0, currency: 'GBP', test: true, purpose, prompt: 'Tap member card' });
+      // An all-digit 7-byte id is a tag id, not a card number.
+      assert.equal((await call(reader, 'POST', `/api/reader/jobs/${jid}/result`, { status: 'read', credential })).status, 200);
+      return (await call(go, 'GET', `/api/go/readers/VR-ID0001/jobs/${jid}`)).body.job.result;
+    };
+    const card = { type: 'uid', value: '04123456789012', tech: 'ntag215' };
+
+    let r = await tap('job-id-01', 'enrol', card);
+    assert.equal(r.outcome, 'unknown');
+    assert.deepEqual(r.credential, { type: 'uid', tech: 'ntag215' });
+    assert.ok(!JSON.stringify(r).includes('04123456789012'), 'the value never goes back out');
+    const linked = await call(bo, 'POST', '/api/backoffice/readers/VR-ID0001/jobs/job-id-01/link', { holder_kind: 'member', holder_id: member });
+    assert.equal(linked.status, 200);
+    const ref = linked.body.credential.ref;
+
+    r = await tap('job-id-02', 'member', card);
+    assert.equal(r.outcome, 'ok');
+    assert.equal(r.holder.id, member);
+    assert.equal(r.holder.kind, 'member');
+
+    // Someone else: asks before moving it.
+    r = await tap('job-id-03', 'enrol', card);
+    const other = '99999999-2222-3333-4444-555555555555';
+    const clash = await call(go, 'POST', '/api/go/readers/VR-ID0001/jobs/job-id-03/link', { holder_kind: 'member', holder_id: other });
+    assert.equal(clash.status, 409);
+    assert.equal(clash.body.holder.holder_id, member);
+    const moved = await call(go, 'POST', '/api/go/readers/VR-ID0001/jobs/job-id-03/link', { holder_kind: 'member', holder_id: other, move: true });
+    assert.equal(moved.status, 200);
+    assert.equal(moved.body.moved, true);
+    assert.equal((await call(bo, 'GET', `/api/backoffice/credentials?holder_kind=member&holder_id=${member}`)).body.credentials.length, 0);
+    assert.equal((await call(bo, 'GET', `/api/backoffice/credentials?holder_kind=member&holder_id=${other}`)).body.credentials.length, 1);
+
+    // Blocked: refused on every reader at once.
+    assert.equal((await call(bo, 'POST', `/api/backoffice/credentials/${moved.body.credential.ref}/status`, { status: 'blocked' })).status, 200);
+    r = await tap('job-id-04', 'member', card);
+    assert.equal(r.outcome, 'refused');
+    assert.equal(r.reason, 'blocked');
+
+    // A phone: never names anyone, never linked.
+    r = await tap('job-id-05', 'enrol', { type: 'phone', value: '08AABBCC', tech: 'phone' });
+    assert.equal(r.outcome, 'unknown');
+    assert.equal(r.reason, 'phone');
+    assert.equal((await call(go, 'POST', '/api/go/readers/VR-ID0001/jobs/job-id-05/link', { holder_kind: 'member', holder_id: member })).status, 400);
+
+    // Another venue knows nothing of it.
+    assert.equal((await call(userToken('other@x'), 'GET', `/api/backoffice/credentials?holder_kind=member&holder_id=${other}`)).body.credentials.length, 0);
+    assert.equal((await call(userToken('other@x'), 'POST', `/api/backoffice/credentials/${ref}/status`, { status: 'active' })).status, 404);
+  });
+});
+
+test('identify: a reader before 0.7.0 answers with a plain read, still used', async () => {
+  await withServer(async (call) => {
+    const go = tillToken('kitchen@x');
+    const reader = (await call(go, 'POST', '/api/go/readers/pair', { reader_id: 'VR-ID0002' })).body.token;
+    await call(reader, 'POST', '/api/reader/hello', { fw: '0.6.2' });
+    await call(go, 'POST', '/api/go/readers/VR-ID0002/jobs', { id: 'job-old-1', kind: 'identify', purpose: 'member' });
+    await call(reader, 'GET', '/api/reader/jobs');
+    await call(reader, 'POST', '/api/reader/jobs/job-old-1/result', { status: 'read', card: { scheme: 'tag', uid: '04A1B2C3D4E5F6' } });
+    const r = (await call(go, 'GET', '/api/go/readers/VR-ID0002/jobs/job-old-1')).body.job.result;
+    assert.deepEqual(r.credential, { type: 'uid', tech: 'tag' });
+    assert.equal(r.outcome, 'unknown');
+    assert.equal(r.card, undefined);
+    assert.equal((await call(go, 'POST', '/api/go/readers/VR-ID0002/jobs', { id: 'job-old-2', kind: 'identify', purpose: 'nope' })).status, 400);
+  });
+});

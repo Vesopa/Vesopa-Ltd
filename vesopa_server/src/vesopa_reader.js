@@ -76,6 +76,7 @@ const { WebSocketServer } = require('ws');
 const jwt = require('jsonwebtoken');
 const { rateLimit, ipKeyGenerator } = require('express-rate-limit');
 const { requireTerminal, requireAuth } = require('./auth');
+const creds = require('./reader_credentials');
 
 const ALIVE_MS = 30 * 1000;
 const JOB_MS = 5 * 60 * 1000;
@@ -88,7 +89,7 @@ const SOCKET_MESSAGES_PER_MIN = 240;
 const clamp = (v, n) => String(v == null ? '' : v).trim().slice(0, n);
 const ID = /^[A-Za-z0-9_-]{4,40}$/;
 const IPV4 = /^(?:\d{1,3}\.){3}\d{1,3}$/;
-const KINDS = new Set(['pay', 'read']);
+const KINDS = new Set(['pay', 'read', 'identify']);
 const STATES = new Set(['approved', 'declined', 'cancelled', 'timeout', 'error', 'read']);
 const SCHEMES = new Set(['visa', 'mastercard', 'amex', 'maestro', 'discover', 'jcb', 'unionpay', 'diners', 'other', 'tag']);
 // A run of 12 or more digits, with or without spaces: a card number. Never kept.
@@ -217,9 +218,17 @@ async function officeOfUser(pool, user) {
   return user && user.email;
 }
 
-function vesopaReaderRoutes({ secret, pool = null, now = () => Date.now(), limit = {}, officeOf = (user) => officeOfUser(pool, user), store = readerStore(pool), stripeTest = require('./reader_stripe_test') }) {
+/** Is there such a member (epos_customers, by id) at this venue? True without a database (tests). */
+async function customerOf(pool, office, id) {
+  if (!pool) return true;
+  if (!/^[0-9a-f-]{36}$/i.test(String(id || ''))) return false;
+  const [[row]] = await pool.query('SELECT id FROM epos_customers WHERE email_key = ? AND id = ? LIMIT 1', [office, id]);
+  return !!row;
+}
+
+function vesopaReaderRoutes({ secret, pool = null, now = () => Date.now(), limit = {}, officeOf = (user) => officeOfUser(pool, user), store = readerStore(pool), stripeTest = require('./reader_stripe_test'), credentials = creds.credentialStore(pool, { now }), customerExists = (office, id) => customerOf(pool, office, id) }) {
   const router = express.Router();
-  router.use(['/api/go/readers', '/api/reader', '/api/backoffice/readers'], readerRateLimit(limit));
+  router.use(['/api/go/readers', '/api/reader', '/api/backoffice/readers', '/api/go/credentials', '/api/backoffice/credentials'], readerRateLimit(limit));
   const terminal = requireTerminal(secret);
   const signedIn = requireAuth(secret);
   const backOffice = async (req, res, next) => {
@@ -252,7 +261,12 @@ function vesopaReaderRoutes({ secret, pool = null, now = () => Date.now(), limit
   };
   const nextJob = (reader) => [...reader.jobs.values()].find((j) => j.state === 'pending');
   const socketOpen = (reader) => !!(reader.socket && reader.socket.readyState === reader.socket.OPEN);
-  const jobMessage = (job) => ({ t: 'job', id: job.id, kind: job.kind, amount_minor: job.amount_minor, currency: job.currency, test: true });
+  const jobBody = (job) => {
+    const m = { id: job.id, kind: job.kind, amount_minor: job.amount_minor, currency: job.currency, test: true };
+    if (job.kind === 'identify') { m.purpose = job.purpose; if (job.prompt) m.prompt = job.prompt; }
+    return m;
+  };
+  const jobMessage = (job) => ({ t: 'job', ...jobBody(job) });
   const sendTo = (reader, msg) => {
     try {
       if (socketOpen(reader)) { reader.socket.send(JSON.stringify(msg)); return true; }
@@ -311,7 +325,7 @@ function vesopaReaderRoutes({ secret, pool = null, now = () => Date.now(), limit
 
   /** A finished job, kept for the back office's list of recent results. */
   function remember(reader, job) {
-    reader.history.unshift({ id: job.id, kind: job.kind, amount_minor: job.amount_minor, at: new Date(now()).toISOString(), result: job.result });
+    reader.history.unshift({ id: job.id, kind: job.kind, purpose: job.purpose, amount_minor: job.amount_minor, at: new Date(now()).toISOString(), result: job.result });
     if (reader.history.length > 20) reader.history.length = 20;
   }
 
@@ -360,15 +374,56 @@ function vesopaReaderRoutes({ secret, pool = null, now = () => Date.now(), limit
   function takeResult(reader, jid, b) {
     const job = reader.jobs.get(clamp(jid, 40));
     if (!job) return [404, 'No such job.'];
-    if (PANISH.test(JSON.stringify(b || {}))) return [400, 'A whole card number never leaves the reader.'];
+    // A tag's id or a SUN record is hex and may be all digits: it is checked on its own (cardOf, credentialOf).
+    const scan = { ...(b || {}), credential: undefined, card: b && b.card && typeof b.card === 'object' ? { ...b.card, uid: undefined } : b && b.card };
+    if (PANISH.test(JSON.stringify(scan))) return [400, 'A whole card number never leaves the reader.'];
     const status = clamp(b.status, 12);
     if (!STATES.has(status)) return [400, 'How did it go?'];
     job.state = 'done';
     job.result = { status, card: cardOf(b.card), message: clamp(b.message, 140) || null, test: true };
+    if (job.kind === 'identify') identified(reader, job, b);
     remember(reader, job);
     reader.seen = now();
     startStripeTest(reader, job);
     return null;
+  }
+
+  /**
+   * An identify job's tap: who it is (reader_credentials.js). The credential's
+   * value stays with the job for a link (enrol) and never goes back out; the
+   * answer carries its type and tech, and the holder when there is one.
+   */
+  function identified(reader, job, b) {
+    let cred = creds.credentialOf(b.credential);
+    // A reader older than 0.7.0 answers an identify job as a plain read.
+    if (!cred && b.card && b.card.uid) cred = creds.credentialOf({ type: b.card.phone ? 'phone' : 'uid', value: b.card.uid, tech: b.card.phone ? 'phone' : '' });
+    job.credential = cred;
+    const r = job.result;
+    delete r.card;
+    if (r.status !== 'read' || !cred) return;
+    const who = credentials.resolve(reader.office, cred);
+    r.credential = { type: cred.type, tech: cred.tech };
+    r.outcome = who.outcome;
+    if (who.reason) r.reason = who.reason;
+    if (who.holder) r.holder = { kind: who.holder.holder_kind, id: who.holder.holder_id, status: who.holder.status, ref: who.holder.ref };
+    if (cred.type === 'phone') r.message = 'A phone gives a new id on every tap. Use the member QR in the app instead.';
+    credentials.noteTap(reader.office, reader.id, cred, job.purpose, who.outcome, who.holder);
+  }
+
+  /** Links the card an identify job read to a holder; answers like a route. */
+  async function linkFromJob(office, readerId, jid, b, by, res) {
+    const reader = readersOf(office).get(clamp(readerId, 40));
+    let job = reader && reader.jobs.get(clamp(jid, 40));
+    if (!job || job.kind !== 'identify' || !job.result || job.result.status !== 'read') return res.status(404).json({ error: 'Tap the card on the reader first.' });
+    if (!job.credential) return res.status(400).json({ error: 'That tap gave nothing to link.' });
+    const holderKind = clamp(b.holder_kind, 8) || 'member';
+    const holderId = clamp(b.holder_id, 64);
+    if (holderKind === 'member' && !(await customerExists(office, holderId))) return res.status(404).json({ error: 'No such member.' });
+    const out = await credentials.link(office, job.credential, { holderKind, holderId, label: b.label, by, move: b.move === true });
+    if (out.error) return res.status(out.status).json({ error: out.error, holder: out.holder || undefined });
+    job.result.outcome = 'ok';
+    job.result.holder = { kind: out.row.holder_kind, id: out.row.holder_id, status: out.row.status, ref: out.row.ref };
+    return res.json({ ok: true, credential: out.row, moved: out.moved });
   }
 
   /** Log lines from a reader, for the back office. A card number never reaches a log. */
@@ -397,6 +452,7 @@ function vesopaReaderRoutes({ secret, pool = null, now = () => Date.now(), limit
 
   const publicJob = (job) => ({
     id: job.id, kind: job.kind, amount_minor: job.amount_minor, currency: job.currency, test: true,
+    ...(job.kind === 'identify' ? { purpose: job.purpose } : {}),
     state: job.state, result: job.result || null,
   });
 
@@ -442,6 +498,8 @@ function vesopaReaderRoutes({ secret, pool = null, now = () => Date.now(), limit
     const jid = clamp(b.id, 40);
     if (!ID.test(id) || !ID.test(jid) || !KINDS.has(kind)) return res.status(400).json({ error: 'Which job?' });
     const amount = Number(b.amount_minor);
+    const purpose = clamp(b.purpose, 8) || 'any';
+    if (kind === 'identify' && !creds.PURPOSES.has(purpose)) return res.status(400).json({ error: 'What is the tap for?' });
     if (kind === 'pay' && !(Number.isInteger(amount) && amount > 0 && amount <= 1000000)) {
       return res.status(400).json({ error: 'How much?' });
     }
@@ -455,6 +513,7 @@ function vesopaReaderRoutes({ secret, pool = null, now = () => Date.now(), limit
         id: jid, kind, amount_minor: kind === 'pay' ? amount : 0,
         currency: /^[A-Z]{3}$/.test(clamp(b.currency, 3)) ? clamp(b.currency, 3) : 'GBP',
         state: 'pending', at: now(),
+        ...(kind === 'identify' ? { purpose, prompt: clamp(b.prompt, 60).replace(/[^\x20-\x7E£]/g, '') || null } : {}),
       });
     }
     wake(reader);
@@ -526,6 +585,12 @@ function vesopaReaderRoutes({ secret, pool = null, now = () => Date.now(), limit
 
   // ---- The reader ---------------------------------------------------------
 
+  // Cards linked to people (reader_credentials.js): enrol from an identify job, list, block, unlink.
+  router.post('/api/go/readers/:id/jobs/:job/link', terminal, json, (req, res, next) =>
+    linkFromJob(req.office, req.params.id, req.params.job, req.body || {}, 'go', res).catch(next));
+  router.get('/api/go/credentials', terminal, (req, res) => credentialList(req, res));
+  router.post('/api/go/credentials/:ref/status', terminal, json, (req, res, next) => credentialStatus(req, res).catch(next));
+
   router.post('/api/reader/hello', requireReader, json, (req, res) => {
     const cancel = takeHello(readerFor(req.office, req.readerId), req.body || {});
     res.json({ ok: true, cancel });
@@ -539,7 +604,7 @@ function vesopaReaderRoutes({ secret, pool = null, now = () => Date.now(), limit
     res.set('Cache-Control', 'no-store');
     const send = (job) => {
       job.state = 'sent';
-      res.json({ job: { id: job.id, kind: job.kind, amount_minor: job.amount_minor, currency: job.currency, test: true } });
+      res.json({ job: jobBody(job) });
     };
     const ready = nextJob(reader);
     if (ready) return send(ready);
@@ -707,6 +772,34 @@ function vesopaReaderRoutes({ secret, pool = null, now = () => Date.now(), limit
     if (!job && reader) job = reader.history.find((h) => h.id === clamp(req.params.job, 40)) || null;
     if (!job) return res.status(404).json({ error: 'No such job.' });
     return refundStripeTest(reader, job, res);
+  });
+
+  function credentialList(req, res) {
+    const kind = clamp(req.query.holder_kind, 8) || 'member';
+    const id = clamp(req.query.holder_id, 64);
+    if (!creds.HOLDERS.has(kind) || !id) return res.status(400).json({ error: 'Whose cards?' });
+    res.set('Cache-Control', 'no-store');
+    res.json({ credentials: credentials.list(req.office, kind, id) });
+  }
+  async function credentialStatus(req, res) {
+    const out = await credentials.setStatus(req.office, req.params.ref, clamp((req.body || {}).status, 8));
+    if (out.error) return res.status(out.status).json({ error: out.error });
+    res.json({ credential: out.row });
+  }
+
+  router.post('/api/backoffice/readers/:id/jobs/:job/link', signedIn, backOffice, json, (req, res, next) =>
+    linkFromJob(req.office, req.params.id, req.params.job, req.body || {}, clamp(req.user && (req.user.email || req.user.sub), 191) || 'back office', res).catch(next));
+  router.get('/api/backoffice/credentials', signedIn, backOffice, (req, res) => credentialList(req, res));
+  router.post('/api/backoffice/credentials/:ref/status', signedIn, backOffice, json, (req, res, next) => credentialStatus(req, res).catch(next));
+  router.delete('/api/backoffice/credentials/:ref', signedIn, backOffice, async (req, res, next) => {
+    try {
+      const out = await credentials.unlink(req.office, req.params.ref);
+      if (out.error) return res.status(out.status).json({ error: out.error });
+      res.json({ ok: true });
+    } catch (e) { next(e); }
+  });
+  router.get('/api/backoffice/credentials/:ref/taps', signedIn, backOffice, async (req, res, next) => {
+    try { res.json({ taps: await credentials.taps(req.office, req.params.ref) }); } catch (e) { next(e); }
   });
 
   // ---- The live link (WebSocket) ------------------------------------------
