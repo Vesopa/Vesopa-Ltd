@@ -155,6 +155,8 @@ struct TapGuard {
   ~TapGuard() { xSemaphoreGive(tapLock); }
 };
 
+static void rlog(const char *fmt, ...) __attribute__((format(printf, 1, 2)));  // below
+
 // Under TapGuard. Only check-in and clock taps are worth keeping over a restart.
 static void saveTaps() {
   if (role != ROLE_CHECKIN && role != ROLE_CLOCK) return;
