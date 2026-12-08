@@ -253,13 +253,26 @@ each; kept encrypted under the server secret, never shown again).
   - The server marks each reader `server_driven` and refuses the rest
     (409 `not_server_driven`) before any payment exists.
   - Go never picks one, greys it out under Card reader, and hides the
-    Card machine key when the venue has none.
+    Card machine key when the venue has none. From Go 1.2.84 the main
+    Card key is never the card machine either, even on a device set to
+    "Card machine" (the owner's £0.66, 2026-12-08: the setting sent it to
+    an M2); it is Tap to Pay where the device has it. With no reader Go
+    can drive and no Tap to Pay, Card says so at once, before anything is
+    sent.
 - The reader's own payments are **Training payments** (no money): the
   ESP32 + PN532 is not a certified terminal. The charge goes through Tap to
-  Pay, a supported Stripe machine, QR Pay or cash.
-
-Coming: always-on roles with buzzer and offline queue (4), NTAG 424 DNA
-`sun` (5).
+  Pay, a supported Stripe machine, QR Pay or cash. From Go 1.2.84 the charge
+  screen has a **Vesopa Reader Training** key (last, as in the spec) when
+  a reader is paired: a training payment of the amount on the pad; no money
+  is taken and the bill stays open.
+- **Sell in Stripe test mode (Go 1.2.84; owner, 2026-12-08: "it's a test
+  card payment and it should work also"):** on a venue whose Stripe is the
+  sandbox, with no reader Go can drive and a Vesopa Reader paired, Card (or
+  the "Vesopa Reader (test)" key) takes the sale on the Vesopa Reader. The
+  server runs it again in Stripe's sandbox (`reader_stripe_test.js`), and
+  once Stripe says succeeded the bill closes with a card tender whose
+  reference is `test:pi_…` (never treated as real money). In live mode it
+  is refused with a clear message: the reader is not a certified terminal.
 
 ## How it talks
 

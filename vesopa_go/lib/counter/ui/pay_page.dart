@@ -21,6 +21,9 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../payments/go_terminal.dart';
 import '../../payments/stripe_machines.dart';
 import '../../reader/tap_to_earn.dart';
+import '../../reader/vesopa_reader.dart';
+import '../../ui/pages/vesopa_reader_page.dart' show showReaderRun;
+import '../../ui/tv.dart' show GoDevice;
 import 'package:pay/pay.dart' show Pay;
 import 'package:vesopa_go/data/api.dart';
 import 'package:vesopa_go/data/models.dart';
@@ -179,6 +182,8 @@ class _PayPageState extends ConsumerState<PayPage> {
       if (ref.read(tapProvider).config.tapProvider == 'stripe' && !ref.read(tapProvider).demo) {
         StripeMachines.refresh(ref.read(apiProvider)).then((_) { if (mounted) setState(() {}); });
       }
+      // A paired Vesopa Reader: the Vesopa Reader Training key.
+      VesopaReaders.load().then((_) { if (mounted) setState(() {}); });
     });
   }
 
@@ -289,9 +294,86 @@ class _PayPageState extends ConsumerState<PayPage> {
     );
   }
 
+  /// A Stripe venue with no reader Go can send a payment to (stripe_machines.dart).
+  bool _noMachine(TapConfig config) =>
+      config.tapProvider == 'stripe' && GoTerminalChoice.current == null && StripeMachines.usable.value == false;
+
+  /// Stripe's sandbox, no reader Go can drive, and a paired Vesopa Reader: Card takes the sale
+  /// on the Vesopa Reader (owner, 2026-12-08: "it's a test card payment and it should work also").
+  /// Never in live mode: the reader is not a certified card machine.
+  bool _readerSaleReady(TapConfig config) =>
+      _noMachine(config) && StripeMachines.environment == 'sandbox' && VesopaReaders.current != null;
+
+  /// A sale paid on the Vesopa Reader in Stripe test mode: the reader reads the card, the server
+  /// makes the same payment in Stripe's sandbox (reader_stripe_test.js), and once Stripe says
+  /// succeeded the bill takes it as a test tender (reference test:pi_…, never refunded as money).
+  Future<void> _readerSale(int amount) async {
+    final r = VesopaReaders.current;
+    final bill = _bill;
+    if (r == null || bill == null || _busy) return;
+    final api = ref.read(apiProvider);
+    final cancel = Completer<void>();
+    final prompt = ValueNotifier<String>('Starting the Vesopa Reader…');
+    setState(() {
+      _busy = true;
+      _problem = null;
+    });
+    unawaited(showDialog<void>(
+      context: context,
+      barrierDismissible: false,
+      builder: (c) => AlertDialog(
+        title: Text('Vesopa Reader ${money(amount)} (Stripe test mode)'),
+        content: ValueListenableBuilder<String>(valueListenable: prompt, builder: (_, p, __) => Text(p)),
+        actions: [TextButton(onPressed: () { if (!cancel.isCompleted) cancel.complete(); }, child: const Text('Cancel'))],
+      ),
+    ));
+    var st = const ReaderStripeTest('none');
+    final res = await VesopaReaders.run(api, r, kind: 'pay', amountMinor: amount, cancel: cancel.future, onPrompt: (p, _) => prompt.value = p);
+    if (res.approved) {
+      prompt.value = 'Approved on the reader. Stripe test mode…';
+      st = await VesopaReaders.stripeTest(api, r, res, amount);
+    }
+    if (mounted) Navigator.of(context, rootNavigator: true).pop();
+    prompt.dispose();
+    if (!mounted) return;
+    setState(() => _busy = false);
+    if (!res.approved) {
+      setState(() => _problem = res.status == 'cancelled' ? null : (res.message ?? 'The Vesopa Reader did not approve it. Try again.'));
+      return;
+    }
+    if (st.state != 'succeeded' || st.id == null) {
+      setState(() => _problem = 'The reader approved it, but Stripe test mode said: ${st.message ?? st.state}. The bill is still open: try again.');
+      return;
+    }
+    final id = 'vr-${DateTime.now().microsecondsSinceEpoch}';
+    _take(Tender(id: id, amountMinor: amount, kind: 'machine', at: DateTime.now(), clerk: ref.read(tapProvider).clerk?.name ?? '', reference: 'test:${st.id}'));
+  }
+
+  /// Vesopa Reader Training: a test payment on the venue's Vesopa Reader. No money is taken and
+  /// the bill stays open, so it is never a tender.
+  Future<void> _training(int amount) async {
+    final r = VesopaReaders.current;
+    if (r == null || _busy) return;
+    await showReaderRun(context, ref.read(apiProvider), r, kind: 'pay', amountMinor: amount);
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Training only: no money was taken and the bill is still open.')));
+  }
+
   Future<void> _card(String via, {int? amount}) async {
     final bill = _bill;
     if (bill == null || _busy) return;
+    if (via == 'machine' && ref.read(tapProvider).config.tapProvider == 'stripe' && GoTerminalChoice.current == null) {
+      // Not asked yet this session: ask before sending anything.
+      if (StripeMachines.usable.value == null) await StripeMachines.refresh(ref.read(apiProvider));
+      if (!mounted) return;
+      if (_noMachine(ref.read(tapProvider).config)) {
+        if (_readerSaleReady(ref.read(tapProvider).config)) return _readerSale(amount ?? bill.dueMinor);
+        setState(() => _problem = VesopaReaders.current != null && StripeMachines.environment == 'live'
+            ? "The Vesopa Reader takes test payments only: it is not a certified card machine, so it can't take real money. Use Tap to Pay, QR Pay or cash."
+            : "This venue's Stripe reader can't take a payment sent from Vesopa Go (only a WisePOS E, S700 or S710 can). Use Tap to Pay, QR Pay or cash.");
+        return;
+      }
+    }
     _via = via;
     final payments = ref.read(paymentsProvider);
     if (via == 'tap') {
@@ -867,7 +949,12 @@ class _PayPageState extends ConsumerState<PayPage> {
     // Without Apple's Tap to Pay entitlement in this build, an iPhone offers
     // the card machine and QR Pay instead (tapToPayOnThisPlatform).
     final iPhoneTap = defaultTargetPlatform == TargetPlatform.iOS && !_isIpad(context) && !teya && tapToPayOnThisPlatform;
-    final via = iPhoneTap ? 'tap' : cardVia(settings, config, tablet: MediaQuery.sizeOf(context).shortestSide >= 600);
+    var via = iPhoneTap ? 'tap' : cardVia(settings, config, tablet: MediaQuery.sizeOf(context).shortestSide >= 600);
+    // A Stripe venue whose readers Go cannot drive (an M2, a phone listed as a reader): the Card key
+    // is never the card machine, even when this device's setting says so (owner's £0.66, 2026-12-08).
+    // In Stripe's sandbox a paired Vesopa Reader stands in for the card machine (_readerSale).
+    final readerSale = _readerSaleReady(config);
+    if (via == 'machine' && _noMachine(config) && !readerSale && !GoDevice.isTv && tapToPayOnThisPlatform && !_isIpad(context) && !teya) via = 'tap';
     final other = via == 'tap' ? 'machine' : 'tap';
     final notes = CashNote.listFrom(config.cashNotes);
     final board = TillPayBoard(
@@ -883,11 +970,12 @@ class _PayPageState extends ConsumerState<PayPage> {
         // Tap to Pay on iPhone is not in iPadOS (Apple's guidelines): an
         // iPad offers it only as a test venue's pretend payment.
         otherCard: teya || (other == 'tap' && (_isIpad(context) || !tapToPayOnThisPlatform) && !config.testVenue) ||
-                (other == 'machine' && config.tapProvider == 'stripe' && StripeMachines.usable.value == false)
+                (other == 'machine' && config.tapProvider == 'stripe' && StripeMachines.usable.value == false && !readerSale)
             ? null
             : (amount) => _card(other, amount: amount),
-        otherCardLabel: other == 'machine' ? 'Card machine' : (_isIpad(context) ? 'Test payment' : 'Tap to Pay'),
+        otherCardLabel: other == 'machine' ? (readerSale ? 'Vesopa Reader (test)' : 'Card machine') : (_isIpad(context) ? 'Test payment' : 'Tap to Pay'),
         qrPay: _qr,
+        training: VesopaReaders.current == null ? null : _training,
         googlePay: _googlePay != null || _debugShowGooglePay ? _takeGooglePay : null,
         manualCard: _manualCard,
         split: _split,

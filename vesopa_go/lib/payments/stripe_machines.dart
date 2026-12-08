@@ -24,9 +24,14 @@ class StripeMachines {
   /// true: at least one reader Go can use; false: none; null: not asked yet (or could not ask).
   static final usable = ValueNotifier<bool?>(null);
 
+  /// The venue's Stripe money: 'sandbox' or 'live' (null: not asked yet). In the sandbox, a
+  /// paired Vesopa Reader may take the card instead (owner, 2026-12-08).
+  static String? environment;
+
   static Future<void> refresh(TapApi api) async {
     try {
       final r = await api.stripeReaders();
+      environment = r['environment'] as String?;
       usable.value = [for (final x in (r['readers'] as List? ?? const [])) if (x is Map) Map<String, dynamic>.from(x)].any(serverDriven);
     } catch (_) {
       // Not a Stripe venue, or offline: leave it as it was.
