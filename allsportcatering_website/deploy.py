@@ -43,8 +43,8 @@ domain's web, DNS or mail sits under another panel user it stops and says so
     by name first
   * both domains use the panel's NodeJS proxy template with a nodeapp.conf
     include pointing at 5097, as the club sites do
-  * the first admin password is made only if there is none, emailed to
-    info@vesopasoftware.com and never printed
+  * the admin has no password: sign-in is by a 6-digit code emailed to
+    hello@scrumvcafe.site (owner, 2026-12-08); old password files are removed
 
 The repository and its logs are public: this prints domains, counts and
 status codes only.
@@ -212,19 +212,27 @@ echo "$sent"
 
 
 def test_mail(user, app, env):
-    """Send the app's test email to ACCOUNT the way "Forgot password" does
+    """Send the app's test email to the admin address the way sign-in codes go
     (as the app's user), then show what the mail log says happened to it."""
+    log = "$(ls /var/log/exim4/mainlog /var/log/exim/main.log 2>/dev/null | head -1)"
+    start = sh(f"f={log}; [ -n \"$f\" ] && wc -l < $f || echo 0", check=False).strip() or "0"
     out = sh(f"su - {user} -c 'cd {app} && {env} node server.js --test-mail'", check=False)
     print("  " + (out.splitlines()[-1] if out else "test email: no answer"))
     time.sleep(30)
-    log = "$(ls /var/log/exim4/mainlog /var/log/exim/main.log 2>/dev/null | head -1)"
-    res = sh(f"f={log}; [ -n \"$f\" ] && grep -E ' (=>|\\*\\*|==) {ACCOUNT} ' $f | tail -1 | "
-             "sed -E 's/ X=[^ ]+//; s/ CV=yes//' | awk '{$1=\"\"; $3=\"\"; print $0}' | cut -c1-400 || true", check=False)
-    print("  test email in the mail log:" + (" " + res.strip() if res.strip() else " nothing yet"))
+    # Every log line of the messages this test made (its own and any bounce),
+    # found by message id; only lines about info@ or this box's sender.
+    trace = sh(f"f={log}; [ -n \"$f\" ] || exit 0; tail -n +$(({start}+1)) $f > /tmp/scrumv-mailtest.$$; "
+               f"ids=$(grep -E '<= .*({ACCOUNT}|<>|{user}@|{MAILBOX}@{DOMAIN})' /tmp/scrumv-mailtest.$$ | awk '{{print $3}}' | sort -u | tr '\\n' '|' | sed 's/|$//'); "
+               f"[ -n \"$ids\" ] && grep -E \" ($ids) \" /tmp/scrumv-mailtest.$$ | grep -vE ' (SMTP connection|no host name)' | "
+               "sed -E 's/ X=[^ ]+//g; s/ CV=yes//; s/ P=[^ ]+//; s/ S=[0-9]+//; s/ id=[^ ]+//; s/ T=\"[^\"]*\"//' | "
+               "awk '{$1=\"\"; print $0}' | cut -c1-300 | tail -12; rm -f /tmp/scrumv-mailtest.$$", check=False)
+    print("  mail log for the test (<= arrived, => delivered, ** bounced, == deferred):")
+    print("\n".join("    " + ln.strip() for ln in trace.splitlines()) or "    nothing logged")
+    res = trace
     if " => " in f" {res} ":
-        print("  -> delivered: Forgot password emails will arrive")
+        print(f"  -> delivered: sign-in codes to {MAILBOX}@{DOMAIN} will arrive")
     elif "**" in res:
-        print("  ! bounced: Forgot password emails will not arrive (the relay's answer is above)")
+        print("  ! bounced: sign-in codes will not arrive (the mail log's answer is above)")
 
 
 def pm2(user, args):
@@ -315,15 +323,15 @@ def deploy_app(user):
         for rel, p in APP_FILES.items():
             tar.add(p, arcname=rel)
     sh(f"mkdir -p {app} && cd {app} && tar -xzf - --no-same-owner", data=buf.getvalue())
-    if not yes(f"[ -s {data}/admin.json ]") and yes(f"[ -s {old_data}/admin.json ]"):
+    # Only a brand-new data folder takes the copy from the old domain (orders, menu).
+    if not yes(f"[ -s {data}/site.json ]") and yes(f"[ -s {old_data}/site.json ]"):
         sh(f"mkdir -p {data} && cp -a {old_data}/. {data}/")
-        print(f"  data copied from {OLD} (admin login, orders, menu); the old copy is left where it was")
+        print(f"  data copied from {OLD} (orders, menu); the old copy is left where it was")
     sh(f"mkdir -p {data} && chown -R {user}:{user} {app} {data} && chmod 700 {data} && find {app} -type f -exec chmod 644 {{}} +")
     print(f"  {len(APP_FILES)} files up; data in {data} (mode 700)")
 
-    env = f"PORT={PORT} DATA_DIR={data} SITE_URL=https://{DOMAIN} NOTIFY_EMAIL={MAILBOX}@{DOMAIN}"
-    out = sh(f"su - {user} -c 'cd {app} && {env} node server.js --init-admin'", check=False)
-    print("  " + (out.splitlines()[-1] if out else "admin password: no answer from --init-admin"))
+    # Sign-in is by a code emailed to hello@ (owner, 2026-12-08): no password to make.
+    env = f"PORT={PORT} DATA_DIR={data} SITE_URL=https://{DOMAIN} NOTIFY_EMAIL={MAILBOX}@{DOMAIN} ADMIN_EMAILS={MAILBOX}@{DOMAIN}"
     test_mail(user, app, env)
 
     if old:
@@ -397,7 +405,7 @@ def main(mode):
             raise SystemExit(f"! no single panel user has the contact email {ACCOUNT}")
         base = f"/home/{account}/web/{DOMAIN}/private"
         print("== test email")
-        test_mail(account, f"{base}/nodeapp", f"PORT={PORT} DATA_DIR={base}/scrumv-data SITE_URL=https://{DOMAIN}")
+        test_mail(account, f"{base}/nodeapp", f"PORT={PORT} DATA_DIR={base}/scrumv-data SITE_URL=https://{DOMAIN} ADMIN_EMAILS={MAILBOX}@{DOMAIN}")
         return
     if mode != "live":
         return
