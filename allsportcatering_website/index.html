@@ -436,7 +436,7 @@ footer a{color:var(--text)}
             <details><summary>Can I order online?</summary><p>Online ordering isn't connected yet, so the order form on this site is a demo and sends nothing. Call <a href="tel:+441792864811">+44 1792 864811</a> and we'll have it ready for you.</p></details>
             <details><summary>Can I book a table for a team?</summary><p>Yes. For 9 or more people, or anything special, please call us so we can set things up.</p></details>
             <details><summary>Do you cater for allergies?</summary><p>Please tell us about any allergies before you order and ask the team what's in a dish.</p></details>
-            <details><summary>Do you do catering for events?</summary><p>Yes: platters, buffets and packed lunches for clubs, events and private functions. Call or email <a href="mailto:hello@allsportcatering.co.uk">hello@allsportcatering.co.uk</a>.</p></details>
+            <details><summary>Do you do catering for events?</summary><p>Yes: platters, buffets and packed lunches for clubs, events and private functions. Call or email <a href="mailto:hello@scrumvcafe.site">hello@scrumvcafe.site</a>.</p></details>
           </div>
         </div>
       </div>
@@ -586,7 +586,7 @@ footer a{color:var(--text)}
             <a class="big-link" href="tel:+441792864811">+44 1792 864811</a>
             <p class="muted" style="font-size:.9rem" data-hours-short>Monday to Friday, 9:00 to 18:00 (UK time)</p>
             <h3 style="margin-top:18px">Email us</h3>
-            <a class="big-link" href="mailto:hello@allsportcatering.co.uk">hello@allsportcatering.co.uk</a>
+            <a class="big-link" href="mailto:hello@scrumvcafe.site">hello@scrumvcafe.site</a>
           </div>
           <div class="card">
             <h3>Find us</h3>
@@ -600,7 +600,7 @@ footer a{color:var(--text)}
           </div>
           <div class="card" style="margin-top:16px">
             <h3>Send us a message</h3>
-            <div class="demo-banner" role="note" data-mode-note="contact" style="margin-top:10px"><span class="tag">DEMO</span><span>This preview doesn't send messages. Email <a href="mailto:hello@allsportcatering.co.uk">hello@allsportcatering.co.uk</a> instead.</span></div>
+            <div class="demo-banner" role="note" data-mode-note="contact" style="margin-top:10px"><span class="tag">DEMO</span><span>This preview doesn't send messages. Email <a href="mailto:hello@scrumvcafe.site">hello@scrumvcafe.site</a> instead.</span></div>
             <form id="contact-form" novalidate>
               <div class="hp" aria-hidden="true"><label for="c-web">Leave this empty</label><input id="c-web" tabindex="-1" autocomplete="off"></div>
               <label for="c-name">Name</label><input id="c-name" autocomplete="name" required>
@@ -619,7 +619,7 @@ footer a{color:var(--text)}
           </table>
           <p class="muted" style="font-size:.82rem;margin-top:10px">Café and phone lines, UK time. Closed on bank holidays unless we say otherwise.</p>
           <a class="btn" href="tel:+441792864811" style="width:100%;margin-top:16px">Call the café</a>
-          <a class="btn ghost" href="mailto:hello@allsportcatering.co.uk" style="width:100%;margin-top:10px">Send an email</a>
+          <a class="btn ghost" href="mailto:hello@scrumvcafe.site" style="width:100%;margin-top:10px">Send an email</a>
         </div>
       </div>
     </div>
@@ -643,7 +643,7 @@ footer a{color:var(--text)}
       <div>
         <h4>CONTACT</h4>
         <p><a href="tel:+441792864811">+44 1792 864811</a><br>
-        <a href="mailto:hello@allsportcatering.co.uk">hello@allsportcatering.co.uk</a><br>
+        <a href="mailto:hello@scrumvcafe.site">hello@scrumvcafe.site</a><br>
         Pontardawe RFC, Ynysderw Road,<br>Pontardawe, Swansea SA8 4EG</p>
       </div>
       <div>
@@ -924,11 +924,11 @@ footer a{color:var(--text)}
   document.getElementById('contact-form').addEventListener('submit', function(e){
     e.preventDefault(); var form = this;
     if (!check(form)) { notify('contact-notice', 'Please give your name, a valid email and a message.', true); return; }
-    if (!SITE.live) { notify('contact-notice', 'This is the preview, so <strong>nothing has been sent</strong>. Email <a href="mailto:hello@allsportcatering.co.uk">hello@allsportcatering.co.uk</a>.'); return; }
+    if (!SITE.live) { notify('contact-notice', 'This is the preview, so <strong>nothing has been sent</strong>. Email <a href="mailto:hello@scrumvcafe.site">hello@scrumvcafe.site</a>.'); return; }
     busy(form, true);
     post('/api/messages', {name:val('c-name'), email:val('c-email'), message:val('c-msg'), website:val('c-web')})
       .then(function(){ notify('contact-notice', '<strong>Message sent.</strong> We\'ll reply by email.'); form.reset(); })
-      .catch(function(err){ notify('contact-notice', esc(err.message) + ' Email <a href="mailto:hello@allsportcatering.co.uk">hello@allsportcatering.co.uk</a>.', true); })
+      .catch(function(err){ notify('contact-notice', esc(err.message) + ' Email <a href="mailto:hello@scrumvcafe.site">hello@scrumvcafe.site</a>.', true); })
       .then(function(){ busy(form, false); });
   });
 
