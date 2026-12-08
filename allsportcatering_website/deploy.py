@@ -6,6 +6,7 @@ after build.py has made index.html.
     python3 allsportcatering_website/deploy.py check   # what is there now; changes nothing
     python3 allsportcatering_website/deploy.py live    # set up / update, back up first, check
     python3 allsportcatering_website/deploy.py fix-dns # only: drop a www A record that sits beside a www CNAME
+    python3 allsportcatering_website/deploy.py resend-passwords  # re-email both first passwords to RESEND_TO
 
 Owner, 2026-12-08: the site moves to scrumvcafe.site; allsportcatering.co.uk
 (and www.) forwards visitors there (301, done by the app itself) and keeps its
@@ -160,6 +161,39 @@ if [ -x /usr/sbin/sendmail ]; then
 printf 'From: Scrum V website <no-reply@{DOMAIN}>\nTo: {ACCOUNT}\nSubject: Scrum V: the {MAILBOX}@{DOMAIN} mailbox\n\nThe mailbox {MAILBOX}@{DOMAIN} is ready. New website orders, bookings and messages go there.\n\nEmail: {MAILBOX}@{DOMAIN}\nPassword: %s\nMail server (IMAP and SMTP): mail.{DOMAIN}\n\nChange the password in the Vesopa Cloud panel (Mail).\n' "$pw" | /usr/sbin/sendmail -t -i
 fi""")
     print(f"  {MAILBOX}@{DOMAIN}: made; password handed to the mail server for {ACCOUNT} (copy in a mode-600 file on the box)")
+
+
+RESEND_TO = "support@vesopasoftware.com"  # owner, 2026-12-08: the info@ emails did not reach them; "Re-send to support@"
+
+
+def resend_passwords(user):
+    """Re-email the hello@ mailbox password and the first admin password (from
+    their mode-600 files on the box) to RESEND_TO. Prints only what was sent
+    and the mail log's delivery lines (status and recipient, no content)."""
+    box = f"/home/{user}/web/{DOMAIN}/private/{MAILBOX}-mailbox-password.txt"
+    adm = f"/home/{user}/web/{DOMAIN}/private/scrumv-data/first-admin-password.txt"
+    print("== earlier password emails (mail log)")
+    log = "$(ls /var/log/exim4/mainlog /var/log/exim/main.log 2>/dev/null | head -1)"
+    print(sh(f"f={log}; [ -n \"$f\" ] && grep -E 'no-reply@{DOMAIN}|{ACCOUNT}' $f | grep -E ' (=>|\\*\\*|==|->) ' | tail -6 | "
+             "awk '{print \"  \"$2\" \"$4\" \"$5\" \"$6\" \"$7\" \"$8\" \"$9\" \"$10\" \"$11}' | cut -c1-200 || echo '  no mail log found'", check=False) or "  nothing in the mail log")
+    print("== re-send")
+    out = sh(f"""umask 077
+sent=""
+body="Passwords for Scrum V Café & Bistro (scrumvcafe.site), sent again because the first emails to {ACCOUNT} did not arrive.\n"
+if [ -s {box} ]; then body="$body\nMailbox: {MAILBOX}@{DOMAIN}\nPassword: $(head -1 {box})\nMail server (IMAP and SMTP): mail.{DOMAIN}\n"; sent="$sent mailbox"; fi
+if [ -s {adm} ]; then body="$body\nWebsite admin: https://{DOMAIN}/admin\nEmail: {ACCOUNT}\nPassword: $(head -1 {adm})\n"; sent="$sent admin"; fi
+[ -z "$sent" ] && {{ echo none; exit 0; }}
+body="$body\nChange both after signing in (panel > Mail for the mailbox; Settings in the admin).\n"
+printf 'From: Scrum V website <no-reply@{DOMAIN}>\nTo: {RESEND_TO}\nSubject: Scrum V: your passwords (sent again)\nContent-Type: text/plain; charset=utf-8\n\n%b' "$body" | /usr/sbin/sendmail -t -i
+echo "$sent"
+""", check=False)
+    if out.strip() == "none":
+        print("  no password files left on the box (both were already changed): use the panel for the mailbox, Forgot password for the admin")
+        return
+    print(f"  sent to {RESEND_TO}:{out.strip() and ' ' + out.strip()} (handed to the mail server)")
+    time.sleep(20)
+    print("== delivery of this email (mail log)")
+    print(sh(f"f={log}; [ -n \"$f\" ] && grep -E '{RESEND_TO}' $f | tail -3 | awk '{{print \"  \"$2\" \"$4\" \"$5\" \"$6\" \"$7\" \"$8\" \"$9\" \"$10\" \"$11}}' | cut -c1-200 || true", check=False) or "  nothing logged yet")
 
 
 def pm2(user, args):
@@ -321,6 +355,11 @@ def main(mode):
         time.sleep(5)
         dns_records(account, OLD)
         return
+    if mode == "resend-passwords":
+        if not account:
+            raise SystemExit(f"! no single panel user has the contact email {ACCOUNT}")
+        resend_passwords(account)
+        return
     if mode != "live":
         return
 
@@ -403,6 +442,6 @@ def main(mode):
 
 if __name__ == "__main__":
     m = sys.argv[1] if len(sys.argv) > 1 else ""
-    if m not in ("check", "live", "fix-dns"):
+    if m not in ("check", "live", "fix-dns", "resend-passwords"):
         raise SystemExit(__doc__)
     main(m)

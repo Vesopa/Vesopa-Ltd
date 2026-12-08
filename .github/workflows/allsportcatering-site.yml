@@ -11,6 +11,8 @@
 #           hello@scrumvcafe.site if missing (password emailed to info@ only)
 #   fix-dns only: delete a www A record that sits beside a www CNAME in the
 #           allsportcatering.co.uk zone (it stops the zone loading)
+#   resend-passwords  re-email the hello@scrumvcafe.site and first admin
+#           passwords to support@vesopasoftware.com (never printed)
 #
 # Runs on main only (the "App Store Connect API" environment, which holds the
 # server login). The repository and its logs are public: the run prints the
@@ -23,7 +25,7 @@ on:
     inputs:
       mode:
         type: choice
-        options: [check, live, fix-dns]
+        options: [check, live, fix-dns, resend-passwords]
         default: check
 
 permissions:
