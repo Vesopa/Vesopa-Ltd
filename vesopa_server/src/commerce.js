@@ -1305,7 +1305,21 @@ function commerceRoutes({ pool, broadcast, secret }) {
     // Null is a real answer — the till then rings a plain line at the fee above
     // with no VAT on it, and the settings form says so.
     membership_plu: null,
+    // Stamps instead of points per £ (Vesopa Reader loyalty, owner 2026-12-08: "points
+    // per £, with a stamps option"). A stamp is a point earned per paid visit, so the
+    // rest is the points machinery as it is: "N stamps for a reward" is the minimum
+    // and step to redeem, and the reward's value is N × the value of a point.
+    earn_mode: 'points',
+    stamps_per_visit: 1,
   };
+
+  // The two stamp settings, on a database from before them (the ALTER fails once they exist).
+  if (pool) {
+    for (const sql of ["ALTER TABLE epos_loyalty_settings ADD COLUMN earn_mode VARCHAR(8) NOT NULL DEFAULT 'points'",
+      'ALTER TABLE epos_loyalty_settings ADD COLUMN stamps_per_visit INT NOT NULL DEFAULT 1']) {
+      Promise.resolve().then(() => pool.query(sql)).catch(() => {});
+    }
+  }
 
   async function readLoyalty(office) {
     const [[row]] = await pool.query(
@@ -1420,6 +1434,11 @@ function commerceRoutes({ pool, broadcast, secret }) {
           // else goes through `money`, which turns null into 0 — and a PLU of
           // 0 is a product nobody has, so the till would look one up, fail to
           // find it, and fall back silently for ever.
+          if (f === 'earn_mode') return v === 'stamps' ? 'stamps' : 'points';
+          if (f === 'stamps_per_visit') {
+            const n = Math.round(Number(v));
+            return Number.isFinite(n) && n >= 1 && n <= 10 ? n : 1;
+          }
           if (f === 'membership_plu') {
             const plu = Number(v);
             return v === null || v === '' || !Number.isFinite(plu) || plu <= 0
@@ -2026,6 +2045,23 @@ function commerceRoutes({ pool, broadcast, secret }) {
         });
       }
 
+      // One earn per sale. Vesopa Go credits a member's points after payment, and
+      // "tap loyalty card to earn" can come after that (Vesopa Reader, owner
+      // 2026-12-08): the second must not pay out twice, whichever came first.
+      if (kind === 'earn' && req.body.order_id) {
+        const [[already]] = await conn.query(
+          "SELECT id FROM epos_loyalty_txns WHERE office = ? AND order_id = ? AND kind = 'earn' LIMIT 1",
+          [office, String(req.body.order_id)]);
+        if (already) {
+          await conn.rollback();
+          return res.status(409).json({
+            error: 'Points for this sale have already been given.',
+            code: 'already_earned',
+            points_balance: customer.points_balance,
+          });
+        }
+      }
+
       // The tier the customer is on *now* is what earns — a promotion applies
       // from the next sale, not retrospectively to the one that triggered it.
       const tier = settings.tiers.find((t) => t.name === customer.tier_name);
@@ -2037,6 +2073,8 @@ function commerceRoutes({ pool, broadcast, secret }) {
       let points = round5(req.body.points);
       if (kind === 'earn') {
         points = Math.round(Number(req.body.points) || 0);
+        // Stamps: so many a paid visit, whatever was spent (the minimum spend still counts, below).
+        if (settings.earn_mode === 'stamps') points = Math.max(1, Number(settings.stamps_per_visit) || 1);
         if (!points) {
           // Earned from the spend when the till does not compute it itself.
           points = Math.floor(earningSpend / 100) * settings.points_per_pound;

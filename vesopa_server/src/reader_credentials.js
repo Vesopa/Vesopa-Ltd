@@ -35,6 +35,8 @@ const crypto = require('node:crypto');
 const TYPES = new Set(['uid', 'sun', 'phone', 'wallet_fp']);
 const TECHS = new Set(['ntag213', 'ntag215', 'ntag216', 'ntag', 'ultralight', 'ntag424', 'classic', 'isodep', 'phone', 'tag']);
 const PURPOSES = new Set(['member', 'loyalty', 'staff', 'enrol', 'any']);
+/** A tap's purpose in its history: an identify job's, or an always-on reader's role (reader_roles.js). */
+const TAP_PURPOSES = new Set([...PURPOSES, 'checkin', 'clock', 'kiosk']);
 const HOLDERS = new Set(['member', 'staff']);
 const STATUSES = new Set(['active', 'blocked', 'lost']);
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -52,8 +54,11 @@ function credentialOf(v) {
     // 4, 7 or 10 bytes in hex.
     if (!/^(?:[0-9A-F]{8}|[0-9A-F]{14}|[0-9A-F]{20})$/.test(value)) return null;
   } else if (type === 'sun') {
-    // The NDEF record exactly as the tag gave it (a URL with the PICC data and CMAC). Checked in phase 5.
+    // The NDEF record exactly as the tag gave it (a URL with the PICC data and CMAC), checked in
+    // reader_sun.js; and the tag's plain id, used as a uid tap while the venue has no keys set.
     if (!value || /[\s<>"']/.test(value)) return null;
+    const uid = clamp(v.uid, 14).toUpperCase();
+    return { type, value, tech: 'ntag424', ...(/^[0-9A-F]{14}$/.test(uid) ? { uid } : {}) };
   }
   return { type, value, tech: TECHS.has(tech) ? tech : ({ phone: 'phone', sun: 'ntag424' }[type] || 'tag') };
 }
@@ -152,8 +157,12 @@ function credentialStore(pool, { now = () => Date.now() } = {}) {
      */
     resolve(office, cred) {
       if (!cred || cred.type === 'phone') return { outcome: 'unknown', reason: 'phone' };
+      // A SUN tap is only named once reader_sun.js has checked it.
+      if (cred.type === 'sun' && !cred.verified) return { outcome: 'unknown', reason: 'sun_unchecked' };
       const r = rows.get(k(office, hashOf(office, cred)));
       if (!r) return { outcome: 'unknown', reason: 'not_linked' };
+      // Linked by a checked NTAG 424 tap: its plain id alone (which a copy can show) is not enough.
+      if (r.type === 'sun' && cred.type !== 'sun') return { outcome: 'refused', reason: 'needs_sun', holder: publicRow(r) };
       if (r.status !== 'active') return { outcome: 'refused', reason: r.status, holder: publicRow(r) };
       return { outcome: 'ok', holder: publicRow(r) };
     },
@@ -168,7 +177,7 @@ function credentialStore(pool, { now = () => Date.now() } = {}) {
         write(q('UPDATE bo_reader_credentials SET last_seen_at = ?, last_reader = ? WHERE office = ? AND cred_hash = ?', [new Date(at), readerId, office, hash]));
       }
       write(q(`INSERT INTO bo_reader_taps (office, at, reader_id, cred_hash, purpose, outcome, holder_kind, holder_id)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?)`, [office, new Date(at), readerId, hash, PURPOSES.has(purpose) ? purpose : 'any', outcome,
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?)`, [office, new Date(at), readerId, hash, TAP_PURPOSES.has(purpose) ? purpose : 'any', outcome,
         holder ? holder.holder_kind : null, holder ? holder.holder_id : null]));
     },
     /**
@@ -178,6 +187,7 @@ function credentialStore(pool, { now = () => Date.now() } = {}) {
     async link(office, cred, { holderKind, holderId, label = null, by = null, move = false }) {
       if (!cred) return { status: 400, error: 'No card was read.' };
       if (cred.type === 'phone') return { status: 400, error: 'A phone gives a new id on every tap, so it cannot be a member or staff card. Use the app QR instead.' };
+      if (cred.type === 'sun' && !cred.verified) return { status: 400, error: 'This secure tag could not be checked. Set the secure-tag keys first.' };
       if (!HOLDERS.has(holderKind) || !clamp(holderId, 64)) return { status: 400, error: 'Link it to whom?' };
       if (holderKind === 'member' && !UUID.test(holderId)) return { status: 400, error: 'Which member?' };
       const hash = hashOf(office, cred);

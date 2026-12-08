@@ -536,6 +536,16 @@ class TapApi {
     return b is num ? b.toDouble() : double.tryParse('${b ?? ''}') ?? 0;
   }
 
+  /// Gives a member the points for a paid sale (one earn per sale: the server
+  /// answers 409 `already_earned` for a second); answers the new balance.
+  Future<double> earnPoints(String customerId, {required int points, required int spendMinor, required String orderId}) async {
+    final r = await _send('POST', '/api/loyalty/points', {
+      'office': office, 'customer_id': customerId, 'kind': 'earn', 'points': points, 'spend_minor': spendMinor, 'order_id': orderId,
+    });
+    final b = r['points_balance'];
+    return b is num ? b.toDouble() : double.tryParse('${b ?? ''}') ?? 0;
+  }
+
   Future<Map<String, dynamic>> deposit(String reference) =>
       _send('GET', '/api/deposits/lookup?office=$_o&reference=${Uri.encodeQueryComponent(reference)}');
 
@@ -684,6 +694,26 @@ class TapApi {
         'id': id, 'kind': kind, if (kind == 'pay') 'amount_minor': amountMinor, 'currency': 'GBP',
         if (purpose != null) 'purpose': purpose, if (prompt != null) 'prompt': prompt,
       });
+
+  /// Clocks in or out the member of staff an identify job named (the server's state decides which).
+  Future<Map<String, dynamic>> readerClock(String readerId, String jobId) =>
+      _send('POST', '/api/go/readers/${Uri.encodeComponent(readerId)}/jobs/${Uri.encodeComponent(jobId)}/clock', {'terminal': 'Vesopa Go'});
+
+  /// A manager's approval by the card an identify job read: the server checks
+  /// their keys and logs it (403 when they may not).
+  Future<Map<String, dynamic>> readerApprove(String readerId, String jobId, {required String action, String? askedBy, String? detail}) =>
+      _send('POST', '/api/go/readers/${Uri.encodeComponent(readerId)}/jobs/${Uri.encodeComponent(jobId)}/approve',
+          {'action': action, 'asked_by': ?askedBy, 'detail': ?detail});
+
+  /// An approval by PIN, for the same log as the card ones.
+  Future<void> auditApproval({required String action, String? askedBy, required String approvedBy, int? approvedById, String? detail}) =>
+      _send('POST', '/api/go/audit', {'action': action, 'asked_by': ?askedBy, 'approved_by': approvedBy, 'approved_by_id': ?approvedById, 'detail': ?detail, 'via': 'pin'});
+
+  /// The cards and tags linked to a member (or staff): type, status, ref; never the card's id.
+  Future<List<Map<String, dynamic>>> holderCards(String holderId, {String holderKind = 'member'}) async {
+    final r = await _send('GET', '/api/go/credentials?holder_kind=$holderKind&holder_id=${Uri.encodeQueryComponent(holderId)}');
+    return [for (final c in r['credentials'] as List? ?? const []) if (c is Map) Map<String, dynamic>.from(c)];
+  }
 
   /// Links the card an identify job read to a member (epos_customers.id) or a
   /// member of staff. 409 when someone else has it: ask, then [move].

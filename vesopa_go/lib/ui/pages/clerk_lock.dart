@@ -10,6 +10,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../data/clerk_auth.dart';
 import '../../data/session.dart';
 import '../../nfc/staff_card.dart';
+import '../../reader/staff_tap.dart';
 import '../theme.dart';
 
 class ClerkLockPage extends ConsumerStatefulWidget {
@@ -60,6 +61,12 @@ class _ClerkLockPageState extends ConsumerState<ClerkLockPage> {
     } else {
       setState(() => _error = 'That card is not anyone\'s staff card. Set it in the back office under Staff.');
     }
+  }
+
+  // The Vesopa Reader (phase 3): the server says whose card it is.
+  Future<void> _readerCard() async {
+    final clerk = await staffByTap(context, ref);
+    if (clerk != null && mounted) ref.read(tapProvider.notifier).signOn(clerk);
   }
 
   Future<void> _face() async {
@@ -117,6 +124,11 @@ class _ClerkLockPageState extends ConsumerState<ClerkLockPage> {
             const SizedBox(height: 8),
             if (_nfc)
               TextButton.icon(onPressed: _card, icon: const Icon(Icons.badge_rounded), label: const Text('Tap your staff card')),
+            if (canTapStaff(ref))
+              Wrap(alignment: WrapAlignment.center, spacing: 8, children: [
+                TextButton.icon(onPressed: _readerCard, icon: const Icon(Icons.nfc_rounded), label: const Text('Staff card on the reader')),
+                TextButton.icon(onPressed: () => clockByTap(context, ref), icon: const Icon(Icons.schedule_rounded), label: const Text('Clock in or out')),
+              ]),
             if (s.demo) Text('Demo PINs: 1111 Sam · 2222 Alex · 3333 Priya', style: t.bodySmall),
           ]),
         ),
