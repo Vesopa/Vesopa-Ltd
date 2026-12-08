@@ -1,7 +1,7 @@
 'use strict';
 /**
- * Scrum V Café & Bistro (allsportcatering.co.uk): the website and its small
- * admin, run with pm2 as "allsportcatering.co.uk" behind the Hestia NodeJS
+ * Scrum V Café & Bistro (scrumvcafe.site): the website and its small
+ * admin, run with pm2 as "scrumvcafe.site" behind the Hestia NodeJS
  * proxy on the Vesopa Cloud box. Node's own modules only (no npm install).
  *
  *   PORT=5097 DATA_DIR=/path/to/data node server.js            serve
@@ -20,7 +20,10 @@
  * hash only). Every write is atomic (temp file + rename).
  *
  * New orders, bookings and messages are emailed (best effort, local sendmail)
- * to the notify address set in the admin (hello@allsportcatering.co.uk).
+ * to the notify address set in the admin (hello@scrumvcafe.site).
+ *
+ * The old address, allsportcatering.co.uk (and www.), points at this same app
+ * and gets a 301 to SITE_URL (REDIRECT_HOSTS). Its hello@ mailbox is untouched.
  */
 const http = require('http');
 const fs = require('fs');
@@ -32,8 +35,12 @@ const PORT = Number(process.env.PORT || 5097);
 const DATA = process.env.DATA_DIR || path.join(__dirname, 'data');
 const PUBLIC = path.join(__dirname, 'public');
 const ADMIN_EMAIL = (process.env.ADMIN_EMAIL || 'info@vesopasoftware.com').toLowerCase();
-const SITE_URL = process.env.SITE_URL || 'https://allsportcatering.co.uk';
-const FROM = process.env.MAIL_FROM || 'Scrum V website <no-reply@allsportcatering.co.uk>';
+const SITE_URL = process.env.SITE_URL || 'https://scrumvcafe.site';
+const FROM = process.env.MAIL_FROM || 'Scrum V website <no-reply@scrumvcafe.site>';
+const NOTIFY = (process.env.NOTIFY_EMAIL || 'hello@scrumvcafe.site').toLowerCase();
+const OLD_NOTIFY = 'hello@allsportcatering.co.uk';
+const REDIRECT_HOSTS = (process.env.REDIRECT_HOSTS || 'allsportcatering.co.uk,www.allsportcatering.co.uk')
+  .split(',').map((h) => h.trim().toLowerCase()).filter(Boolean);
 const SENDMAIL = process.env.SENDMAIL || '/usr/sbin/sendmail';
 
 const ALLERGENS = ['celery', 'gluten', 'crustaceans', 'eggs', 'fish', 'lupin', 'milk', 'molluscs',
@@ -54,7 +61,7 @@ function save(n, value) {
 
 const DEFAULT_SITE = {
   notice: '',
-  notifyEmail: 'hello@allsportcatering.co.uk',
+  notifyEmail: NOTIFY,
   menuConfirmed: false,
   hours: DAYS.map((d, i) => ({ day: d, closed: i > 4, open: '09:00', close: '18:00' })),
   menu: [
@@ -331,6 +338,12 @@ function serveFile(res, p, cache) {
 }
 
 const server = http.createServer(async (req, res) => {
+  const host = String(req.headers.host || '').toLowerCase().replace(/:\d+$/, '');
+  if (REDIRECT_HOSTS.includes(host)) {
+    // The old address: everything moves to the café's own domain.
+    res.writeHead(301, { Location: SITE_URL + (req.url.startsWith('/') ? req.url : '/'), 'Cache-Control': 'max-age=3600' });
+    return res.end();
+  }
   const url = new URL(req.url, 'http://x');
   const p = decodeURIComponent(url.pathname);
   try {
@@ -361,11 +374,15 @@ if (process.argv.includes('--init-admin')) {
   const out = path.join(DATA, 'first-admin-password.txt');
   fs.writeFileSync(out, pw + '\n', { mode: 0o600 });
   const sent = mail(ADMIN_EMAIL, 'Scrum V Café & Bistro: your admin login',
-    `The admin for allsportcatering.co.uk is ready.\n\nSign in at ${SITE_URL}/admin\nEmail: ${ADMIN_EMAIL}\nPassword: ${pw}\n\nChange it under Settings after you sign in. If you lose it, use "Forgot password" on the sign-in page.`);
+    `The admin for ${SITE_URL.replace(/^https?:\/\//, '')} is ready.\n\nSign in at ${SITE_URL}/admin\nEmail: ${ADMIN_EMAIL}\nPassword: ${pw}\n\nChange it under Settings after you sign in. If you lose it, use "Forgot password" on the sign-in page.`);
   console.log('admin password: set; ' + (sent ? 'handed to the mail server for ' + ADMIN_EMAIL : 'NOT emailed (no sendmail here)') +
     '; a copy is in first-admin-password.txt (mode 600) in the data folder until the password is changed');
   setTimeout(() => process.exit(0), 1500);
 } else {
-  if (!load('site', null)) save('site', DEFAULT_SITE);
+  const s0 = load('site', null);
+  if (!s0) save('site', DEFAULT_SITE);
+  // Moved to scrumvcafe.site (owner, 2026-12-08): notices that still go to the
+  // old default address follow the move; an address the admin chose is kept.
+  else if (String(s0.notifyEmail || '').toLowerCase() === OLD_NOTIFY && NOTIFY !== OLD_NOTIFY) save('site', { ...s0, notifyEmail: NOTIFY });
   server.listen(PORT, '127.0.0.1', () => console.log(`scrumv site on 127.0.0.1:${PORT}`));
 }

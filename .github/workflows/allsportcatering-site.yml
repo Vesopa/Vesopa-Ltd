@@ -1,14 +1,13 @@
-# allsportcatering.co.uk: Scrum V Café & Bistro, the café at Pontardawe RFC,
+# scrumvcafe.site (allsportcatering.co.uk forwards there): Scrum V Café & Bistro, the café at Pontardawe RFC,
 # run by All Sport Catering, from allsportcatering_website onto the Vesopa Cloud box.
 # All of it is allsportcatering_website/deploy.py; read its top for what it does.
 #
 # Actions > "All Sport Catering - site" > Run workflow:
 #   check   where the domain lives and what it serves now; changes nothing
-#   live    web domain if missing (as the panel user that has the domain's DNS
-#           and mail), back up, upload index.html and the Node app (orders,
-#           bookings, messages, admin at /admin; pm2 "allsportcatering.co.uk"
-#           on port 5097), first admin password emailed to
-#           info@vesopasoftware.com (never printed), HTTPS if missing, check
+#   live    scrumvcafe.site web domain if missing, back up, upload index.html
+#           and the Node app (orders, bookings, messages, admin at /admin;
+#           pm2 "scrumvcafe.site" on port 5097), allsportcatering.co.uk
+#           forwarding to it (its mail untouched), HTTPS, check
 #
 # Runs on main only (the "App Store Connect API" environment, which holds the
 # server login). The repository and its logs are public: the run prints the
@@ -58,7 +57,7 @@ jobs:
           printf 'Host *\n  StrictHostKeyChecking accept-new\n  ConnectTimeout 20\n  ServerAliveInterval 30\n  ControlMaster auto\n  ControlPath %s/cm-%%r@%%h\n  ControlPersist 30m\n' "$RUNNER_TEMP/ssh" > ~/.ssh/config
           printf '#!/bin/sh\nprintf "%%s\n" "$VESOPA_SSH_PASSWORD"\n' > "$RUNNER_TEMP/ssh/askpass"; chmod 700 "$RUNNER_TEMP/ssh/askpass"
 
-      - name: allsportcatering.co.uk (${{ inputs.mode }})
+      - name: scrumvcafe.site (${{ inputs.mode }})
         env:
           VESOPA_SSH_PASSWORD: ${{ secrets.VESOPA_SSH_PASSWORD }}
           SSH_ASKPASS: ${{ runner.temp }}/ssh/askpass
