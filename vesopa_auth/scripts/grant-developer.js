@@ -48,11 +48,14 @@ async function main() {
     process.exit(1);
   }
 
-  const application = await db.one(
-    'SELECT id, name, client_id, organisation_id FROM applications WHERE slug = ? AND deleted_at IS NULL',
-    [slug],
-  );
-  if (!application) {
+  // `all`: every application (support's access to the whole portal, 2026-12-09).
+  const applications = slug === 'all'
+    ? await db.query('SELECT id, name, slug, client_id FROM applications WHERE deleted_at IS NULL ORDER BY slug')
+    : await db.query(
+      'SELECT id, name, slug, client_id FROM applications WHERE slug = ? AND deleted_at IS NULL',
+      [slug],
+    );
+  if (!applications.length) {
     const all = await db.query('SELECT slug FROM applications WHERE deleted_at IS NULL ORDER BY slug');
     console.error(`no application with slug "${slug}". There is: ${all.map((r) => r.slug).join(', ')}`);
     process.exit(1);
@@ -91,26 +94,28 @@ async function main() {
 
   await db.execute('UPDATE users SET is_developer = 1 WHERE id = ?', [user.id]);
 
-  await db.execute(
-    `INSERT INTO application_developers (application_id, user_id, role, granted_by)
-     VALUES (?, ?, ?, NULL)
-     ON DUPLICATE KEY UPDATE role = VALUES(role)`,
-    [application.id, user.id, role],
-  );
+  for (const application of applications) {
+    await db.execute(
+      `INSERT INTO application_developers (application_id, user_id, role, granted_by)
+       VALUES (?, ?, ?, NULL)
+       ON DUPLICATE KEY UPDATE role = VALUES(role)`,
+      [application.id, user.id, role],
+    );
 
-  /*
-   * Recorded, like every other grant. A developer who can rotate a client
-   * secret is a person who can take an application down, and "who gave them
-   * that, and when" should never be a matter of memory.
-   */
-  await db.execute(
-    `INSERT INTO audit_log (actor_user_id, actor_type, action, target_type, target_id,
-                            application_id, detail, ip, user_agent)
-     VALUES (NULL, 'system', 'application.developer_granted', 'application', ?, ?, ?, '', 'grant-developer.js')`,
-    [application.client_id, application.id, JSON.stringify({ user: user.public_id, role })],
-  );
+    /*
+     * Recorded, like every other grant. A developer who can rotate a client
+     * secret is a person who can take an application down, and "who gave them
+     * that, and when" should never be a matter of memory.
+     */
+    await db.execute(
+      `INSERT INTO audit_log (actor_user_id, actor_type, action, target_type, target_id,
+                              application_id, detail, ip, user_agent)
+       VALUES (NULL, 'system', 'application.developer_granted', 'application', ?, ?, ?, '', 'grant-developer.js')`,
+      [application.client_id, application.id, JSON.stringify({ user: user.public_id, role })],
+    );
 
-  console.log(`  ${email} is now ${role} on ${application.name} (${slug})`);
+    console.log(`  ${email} is now ${role} on ${application.name} (${application.slug})`);
+  }
   console.log(`  they will see it at https://auth.vesopa.com/developers`);
 
   await db.close();
