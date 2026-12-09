@@ -1,0 +1,254 @@
+/**
+ * The new back office at /v2/, in a browser (2026-12-09).
+ *
+ * Headless Chrome against a stub API; SKIPPED when there is no Chromium.
+ * With SHOT=<folder> it saves a picture of each area.
+ *
+ *   - the new menu replaces the old one, and every page it lists opens at its
+ *     /v2/ address (nothing removed);
+ *   - a role sees the same pages in both menus;
+ *   - Till & Printers is shown a tab at a time, every card still there;
+ *   - Find anything opens a page, or the tab holding a setting;
+ *   - feedback: the button, and the question after a save, reach the server;
+ *   - Classic and Try the new back office move between the two, same page.
+ */
+const assert = require('assert');
+const fs = require('fs');
+const http = require('http');
+const path = require('path');
+
+const WebSocket = require('ws');
+const { launch, sleep } = require('./lib/chrome');
+const { toV2 } = require('../src/v2_shell');
+
+const PUBLIC = path.join(__dirname, '..', 'public');
+const STAFF_ROLE = ['dashboard.view', 'catalogue.products', 'people.customers'];
+
+function startStub() {
+  const state = { feedback: [], role: null };
+  const types = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.woff2': 'font/woff2', '.png': 'image/png' };
+  const index = () => fs.readFileSync(path.join(PUBLIC, 'index.html'), 'utf8');
+  const server = http.createServer((req, res) => {
+    const url = new URL(req.url, 'http://127.0.0.1');
+    const send = (code, body) => {
+      res.writeHead(code, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify(body));
+    };
+    if (url.pathname === '/e2e-boot') {
+      res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
+      return res.end(
+        '<!doctype html><meta charset="utf-8"><script>' +
+          "localStorage.clear(); sessionStorage.clear();" +
+          "localStorage.setItem('vesopa_token', 'stub-token');" +
+          "localStorage.setItem('vesopa_user', JSON.stringify({" +
+          "id: 1, name: 'Store Manager', role: 'office', officeId: 9," +
+          "officeName: 'The Vesopa Kitchen', email: 'manager@vesopa.co.uk'," +
+          "officeEmail: 'manager@vesopa.co.uk'}));" +
+          `location.replace(${JSON.stringify(url.searchParams.get('to') || '/v2/')});` +
+          '</script>'
+      );
+    }
+    if (url.pathname.startsWith('/api/')) {
+      let body = '';
+      req.on('data', (c) => (body += c));
+      return req.on('end', () => {
+        const json = body ? JSON.parse(body) : {};
+        if (url.pathname === '/api/me/access') {
+          return send(200, state.role ? { unrestricted: false, role: 'Staff', permissions: state.role } : { unrestricted: true });
+        }
+        if (url.pathname === '/api/feedback' && req.method === 'POST') { state.feedback.push(json); return send(201, { ok: true }); }
+        if (url.pathname === '/api/live') return send(200, { recent: [] });
+        if (url.pathname === '/api/modules') return send(200, ['gym_door', 'memberships', 'events'].map((key) => ({ key, allowed: true })));
+        return send(200, req.method === 'GET' ? {} : { ok: true });
+      });
+    }
+    if (url.pathname === '/' || url.pathname === '/v2' || url.pathname.startsWith('/v2/') || !path.extname(url.pathname)) {
+      const html = /^\/v2(\/|$)/.test(url.pathname) ? toV2(index()) : index();
+      res.writeHead(200, { 'Content-Type': types['.html'] });
+      return res.end(html);
+    }
+    const file = path.join(PUBLIC, url.pathname);
+    if (!file.startsWith(PUBLIC) || !fs.existsSync(file)) { res.writeHead(404); return res.end('not found'); }
+    res.writeHead(200, { 'Content-Type': types[path.extname(file)] || 'application/octet-stream' });
+    return res.end(fs.readFileSync(file));
+  });
+  const wss = new WebSocket.Server({ server, path: '/ws' });
+  wss.on('connection', (s) => s.on('message', () => {}));
+  return new Promise((resolve) => server.listen(0, '127.0.0.1', () => resolve({ server, wss, state })));
+}
+
+async function main() {
+  console.log('Back office v2 (/v2/), in a browser\n');
+  const { server, wss, state } = await startStub();
+  const port = server.address().port;
+  const base = `http://127.0.0.1:${port}`;
+  const b = await launch(`${base}/e2e-boot?to=/v2/`, { width: 1440, height: 900 });
+  if (!b) {
+    console.log('  -- skipped: no Chrome or Edge on this machine');
+    wss.close();
+    server.close();
+    return;
+  }
+  const { cdp } = b;
+  let passed = 0;
+  const check = async (name, fn) => {
+    try {
+      await fn();
+      passed++;
+      console.log(`  ok  ${name}`);
+    } catch (e) {
+      console.log(`FAIL  ${name}\n      ${e.message}`);
+      process.exitCode = 1;
+    }
+  };
+  const shot = async (name) => {
+    if (!process.env.SHOT) return;
+    fs.mkdirSync(process.env.SHOT, { recursive: true });
+    await sleep(350);
+    const s = await cdp.send('Page.captureScreenshot', { format: 'png' });
+    fs.writeFileSync(path.join(process.env.SHOT, `${name}.png`), Buffer.from(s.data, 'base64'));
+  };
+  const go = async (to) => {
+    await cdp.send('Page.navigate', { url: `${base}/e2e-boot?to=${encodeURIComponent(to)}` });
+    await cdp.until(`return location.pathname === ${JSON.stringify(to)} && !!document.getElementById('v2-rail') && !document.getElementById('app').hidden;`, { tries: 100, every: 150 });
+  };
+
+  try {
+    const ready = await cdp.until(`return !!document.getElementById('v2-rail') && !document.getElementById('app').hidden;`, { tries: 100, every: 200 });
+    assert.ok(ready, `the new back office never drew${cdp.thrown.length ? ` — ${cdp.thrown.join(' ; ')}` : ''}`);
+
+    await check('the new menu replaces the old one: ten areas, the classic menu hidden', async () => {
+      assert.strictEqual(await cdp.eval(`return getComputedStyle(document.getElementById('rail')).display;`), 'none');
+      const areas = await cdp.eval(`return [...document.querySelectorAll('.v2-area')].filter((b) => !b.hidden).map((b) => b.getAttribute('aria-label'));`);
+      assert.deepStrictEqual(areas.slice(0, 9), ['Home', 'Sales & Reports', 'Menu & Products', 'Till Setup', 'Stock', 'Customers & Loyalty', 'Payments', 'Devices & Apps', 'Team']);
+      assert.strictEqual(await cdp.eval(`return document.querySelector('#v2-crumb b').textContent;`), 'Dashboard');
+      assert.ok(await cdp.eval(`return !!document.querySelector('#v2-quick .v2-job[data-view="products"]');`), 'quick jobs');
+      assert.ok(await cdp.eval(`return !!document.querySelector('#v2-panel #site-switch') && !!document.querySelector('#v2-panel #logout');`), 'site switch and sign out moved over');
+    });
+    await shot('home');
+
+    await check('an area opens its first page at its /v2/ address', async () => {
+      await cdp.clickOn('.v2-area[data-area="menu"]');
+      await cdp.until(`return location.pathname === '/v2/products' && !document.getElementById('view-products').hidden;`);
+      assert.strictEqual(await cdp.eval(`return document.querySelector('.v2-page.active').dataset.view;`), 'products');
+    });
+    await shot('menu-products');
+
+    await check('every page in the new menu opens, at /v2/ (nothing removed)', async () => {
+      const views = await cdp.eval(`return [...document.querySelectorAll('#rail .nav[data-view]')].filter((b) => !b.hidden && !b.closest('[hidden]')).map((b) => b.dataset.view);`);
+      assert.ok(views.length >= 60, `only ${views.length} pages visible`);
+      const bad = [];
+      for (const v of views) {
+        const okd = await cdp.eval(`show(${JSON.stringify(v)}); return !document.getElementById('view-' + ${JSON.stringify(v)}).hidden && location.pathname.startsWith('/v2/') && document.querySelector('.v2-page.active')?.dataset.view === ${JSON.stringify(v)};`);
+        if (!okd) bad.push(v);
+      }
+      assert.deepStrictEqual(bad, []);
+    });
+
+    await check('Till & Printers: a tab at a time, every card still on the page', async () => {
+      await go('/v2/idle-screen');
+      await cdp.until(`return document.querySelectorAll('#view-idle .v2-tab').length > 0;`);
+      const tabs = await cdp.eval(`return [...document.querySelectorAll('#view-idle .v2-tab')].map((t) => t.textContent);`);
+      assert.deepStrictEqual(tabs, ['Look', 'Sign off', 'Printing', 'Customer screen', 'Buttons & bill', 'Cash', 'Notifications']);
+      assert.strictEqual(await cdp.eval(`return document.querySelectorAll('#view-idle .rd-card').length;`), 12);
+      await cdp.clickOn('#view-idle .v2-tab:nth-child(3)');
+      const shown = await cdp.eval(`return [...document.querySelectorAll('#view-idle .rd-card')].filter((c) => getComputedStyle(c).display !== 'none').map((c) => c.querySelector('h3').textContent.trim());`);
+      assert.deepStrictEqual(shown, ['Receipt printing', 'Printer names']);
+    });
+    await shot('till-printers-tabs');
+
+    await check('Find anything (Ctrl+K) takes you to the tab holding a setting', async () => {
+      await go('/v2/');
+      await cdp.key('k', 'KeyK', 75);
+      await cdp.eval(`document.dispatchEvent(new KeyboardEvent('keydown', { key: 'k', ctrlKey: true })); return true;`);
+      await cdp.until(`return !!document.getElementById('v2-find-input');`);
+      await cdp.eval(`const i = document.getElementById('v2-find-input'); i.value = 'cash declaration'; i.dispatchEvent(new Event('input')); return true;`);
+      await shot('find-anything');
+      await cdp.clickOn('.v2-find-item');
+      await cdp.until(`return location.pathname === '/v2/idle-screen';`);
+      const onCash = await cdp.until(`return document.querySelector('#view-idle .v2-tab[aria-selected="true"]')?.textContent === 'Cash';`, { tries: 30, every: 100 });
+      assert.ok(onCash, 'the Cash tab was not opened');
+    });
+
+    await check('the Feedback button sends a rating and a comment with the page', async () => {
+      state.feedback.length = 0;
+      await cdp.clickOn('#v2-feedback-open');
+      await cdp.clickOn('#v2-fb .v2-fb-stars button:nth-child(4)');
+      await cdp.eval(`document.querySelector('#v2-fb textarea').value = 'Much easier to find things'; return true;`);
+      await shot('feedback');
+      await cdp.clickOn('#v2-fb .v2-btn.ink');
+      await cdp.until(`return document.querySelector('#v2-fb') === null || /Thank you/.test(document.getElementById('v2-fb').textContent);`);
+      await sleep(200);
+      assert.strictEqual(state.feedback.length, 1);
+      assert.deepStrictEqual(
+        { view: state.feedback[0].view, rating: state.feedback[0].rating, comment: state.feedback[0].comment, trigger: state.feedback[0].trigger },
+        { view: 'idle', rating: 4, comment: 'Much easier to find things', trigger: 'button' });
+    });
+
+    await check('after a save, it asks once about that page', async () => {
+      await go('/v2/promotions');
+      await cdp.eval(`api('/promotions', { method: 'POST', body: '{}' }); return true;`);
+      const asked = await cdp.until(`return !!document.getElementById('v2-fb') && /Promotions/.test(document.getElementById('v2-fb').textContent);`, { tries: 40, every: 150 });
+      assert.ok(asked, 'no question after the save');
+      await cdp.clickOn('#v2-fb .v2-fb-close');
+      await cdp.eval(`api('/promotions', { method: 'POST', body: '{}' }); return true;`);
+      await sleep(2000);
+      assert.strictEqual(await cdp.eval(`return !!document.getElementById('v2-fb');`), false, 'asked twice in one visit');
+    });
+
+    await check('a role sees the same pages in both menus', async () => {
+      state.role = STAFF_ROLE;
+      await go('/v2/');
+      const pages = await cdp.eval(`
+        const seen = [];
+        for (const a of document.querySelectorAll('.v2-area')) { if (a.hidden) continue; a.click(); seen.push(...[...document.querySelectorAll('#v2-pages .v2-page')].map((p) => p.dataset.view)); }
+        return seen.sort();`);
+      const classic = await cdp.eval(`return [...document.querySelectorAll('#rail .nav[data-view]')].filter((b) => !b.hidden && !b.closest('[hidden]')).map((b) => b.dataset.view).sort();`);
+      assert.deepStrictEqual(pages, classic);
+      assert.ok(!pages.includes('staff') && pages.includes('products'), pages.join(','));
+      state.role = null;
+    });
+
+    await check('Classic back office opens the same page in the classic one, and stays there', async () => {
+      await go('/v2/products');
+      await cdp.clickOn('#v2-classic');
+      await cdp.until(`return location.pathname === '/products' && !document.getElementById('app').hidden;`, { tries: 100, every: 150 });
+      assert.strictEqual(await cdp.eval(`return document.documentElement.dataset.shell || '';`), '');
+      assert.strictEqual(await cdp.eval(`return localStorage.getItem('vesopa.shell');`), 'classic');
+      assert.strictEqual(await cdp.eval(`return getComputedStyle(document.getElementById('try-v2')).display !== 'none';`), true);
+    });
+    await shot('classic-with-try');
+
+    await check('Try the new back office opens the same page at /v2/, and is remembered', async () => {
+      await cdp.clickOn('#try-v2');
+      await cdp.until(`return location.pathname === '/v2/products' && !!document.getElementById('v2-rail');`, { tries: 100, every: 150 });
+      await cdp.send('Page.navigate', { url: `${base}/stock` });
+      await cdp.until(`return location.pathname === '/v2/stock';`, { tries: 100, every: 150 });
+    });
+
+    await check('Night: the new back office follows the Day / Night switch', async () => {
+      await go('/v2/');
+      await cdp.eval(`document.documentElement.dataset.theme = 'dark'; return true;`);
+      const night = await cdp.until(`return getComputedStyle(document.body).backgroundColor === 'rgb(11, 14, 10)';`, { tries: 30, every: 100 });
+      assert.ok(night, 'the page did not turn to Night');
+    });
+    await go('/v2/idle-screen');
+    await cdp.eval(`document.documentElement.dataset.theme = 'dark'; return true;`);
+    await shot('till-printers-night');
+
+    await check('nothing in the new back office threw', async () => {
+      const mine = cdp.thrown.filter((t) => /v2\.js|VESOPA_V2|v2-/.test(t));
+      assert.deepStrictEqual(mine, []);
+    });
+  } finally {
+    await b.close();
+    wss.close();
+    server.close();
+  }
+  console.log(`\n${passed} checks passed`);
+}
+
+main().catch((e) => {
+  console.error(e);
+  process.exitCode = 1;
+});

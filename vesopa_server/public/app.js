@@ -373,6 +373,7 @@ const ROUTES = {
   rules: '/rules',
   templates: '/templates',
   subscriptions: '/subscriptions',
+  feedback: '/feedback',
   offices: '/offices',
   licences: '/licences',
   admin_modules: '/admin-modules',
@@ -409,8 +410,32 @@ function adminConsoleNote(view) {
   else section.prepend(note);
 }
 
+/*
+ * The new back office (/v2/, 2026-12-09) is this same app in another shell:
+ * server.js marks it with data-shell="v2" and every address gains /v2 in
+ * front. Classic is '' and nothing changes there.
+ */
+const SHELL_BASE = document.documentElement.dataset.shell === 'v2' ? '/v2' : '';
+const pathInShell = (path) =>
+  (SHELL_BASE && (path === SHELL_BASE || path.startsWith(SHELL_BASE + '/'))
+    ? path.slice(SHELL_BASE.length) || '/'
+    : path);
+
+// Somebody who chose the new back office goes back to it (v2.js remembers the
+// choice; its "Classic back office" button forgets it). Not for sign-in and
+// password links, which only the classic address handles.
+if (!SHELL_BASE) {
+  try {
+    if (localStorage.getItem('vesopa.shell') === 'v2'
+      && /^\/[a-z0-9/-]*$/.test(location.pathname)
+      && !/^\/(reset|auth|vesopa-ai\/invite)(\/|$)/.test(location.pathname)) {
+      location.replace(`/v2${location.pathname === '/' ? '/' : location.pathname}${location.search}`);
+    }
+  } catch { /* storage off: stay on classic */ }
+}
+
 const viewForPath = (path) =>
-  Object.keys(ROUTES).find((v) => ROUTES[v] === path) || 'dashboard';
+  Object.keys(ROUTES).find((v) => ROUTES[v] === pathInShell(path)) || 'dashboard';
 
 function show(view, { push = true, userInitiated = false } = {}) {
   if (!$(`view-${view}`)) view = 'dashboard';
@@ -440,7 +465,7 @@ function show(view, { push = true, userInitiated = false } = {}) {
       show(view, { push, userInitiated });
       spLeaveConfirmed = false;
     });
-    if (!push) history.pushState({ view: 'screens' }, '', ROUTES.screens);
+    if (!push) history.pushState({ view: 'screens' }, '', SHELL_BASE + ROUTES.screens);
     return;
   }
 
@@ -459,7 +484,7 @@ function show(view, { push = true, userInitiated = false } = {}) {
   // declarations further down have been evaluated.
   try { boTrack('screen', view); } catch { /* not ready yet */ }
 
-  const path = ROUTES[view] || '/dashboard';
+  const path = SHELL_BASE + (ROUTES[view] || '/dashboard');
   if (push && location.pathname !== path) {
     history.pushState({ view }, '', path);
   }
@@ -501,6 +526,8 @@ function show(view, { push = true, userInitiated = false } = {}) {
   }
 
   render();
+  // The /v2/ shell (v2.js) follows the page: its menu, tabs and feedback.
+  document.dispatchEvent(new CustomEvent('vesopa:shown', { detail: { view } }));
 }
 
 // The browser's back and forward buttons drive the view, rather than leaving
@@ -1418,6 +1445,7 @@ const VIEW_LOADERS = {
     rules: loadRules,
     templates: loadTemplates,
     subscriptions: loadSubscriptions,
+    feedback: loadFeedback,
   };
 
 /**
@@ -3595,6 +3623,37 @@ async function bkDownload(path, name) {
   a.href = url; a.download = name; document.body.appendChild(a); a.click(); a.remove();
   setTimeout(() => URL.revokeObjectURL(url), 30000);
 }
+
+// ---- Feedback on the new back office (platform admin) ---------------------
+
+let fbRows = [];
+async function loadFeedback() {
+  const d = await api('/admin/feedback');
+  fbRows = d.rows || [];
+  const name = (v) => {
+    const b = v && document.querySelector(`#rail .nav[data-view="${v}"]`);
+    return b ? b.textContent.trim() : (v || 'The whole back office');
+  };
+  $('fb-pages').innerHTML = (d.pages || []).map((p) => `<tr><td>${esc(name(p.view))}</td>
+    <td class="right">${p.answers}</td><td class="right">${p.average == null ? '—' : Number(p.average).toFixed(1)}</td>
+    <td class="right">${p.comments}</td></tr>`).join('') || '<tr><td colspan="4" class="empty">No feedback yet.</td></tr>';
+  $('fb-rows').innerHTML = fbRows.map((r) => `<tr><td class="nowrap">${date(r.created_at)} ${time(r.created_at)}</td>
+    <td>${esc(r.office_name || r.office || '')}</td><td>${esc(r.person || '')}</td><td>${esc(name(r.view))}</td>
+    <td>${esc({ button: 'Feedback button', saved: 'After a save', time: 'After 2 minutes' }[r.trigger_by] || '')}</td>
+    <td class="right">${r.rating ?? '—'}</td><td>${esc(r.comment || '')}</td></tr>`).join('')
+    || '<tr><td colspan="7" class="empty">No feedback yet.</td></tr>';
+}
+$('fb-csv')?.addEventListener('click', () => downloadCsv('vesopa-feedback.csv',
+  [['When', 'Venue', 'Person', 'Shell', 'Page', 'Asked', 'Rating', 'Comment']].concat(fbRows.map((r) => [
+    new Date(r.created_at).toISOString(), r.office_name || r.office, r.person, r.shell, r.view, r.trigger_by, r.rating, r.comment,
+  ].map((c) => (/^[=+\-@]/.test(String(c ?? '')) ? `'${c}` : c))))));
+
+// The classic menu's "Try the new back office": the same page, at /v2/.
+$('try-v2')?.addEventListener('click', (e) => {
+  e.preventDefault();
+  try { localStorage.setItem('vesopa.shell', 'v2'); } catch { /* private mode */ }
+  location.href = `/v2${ROUTES[currentView] || '/dashboard'}`;
+});
 
 async function loadBackups() {
   clearTimeout(bkPoll);
@@ -7983,7 +8042,7 @@ function signOut() {
   $('theme-corner-login').hidden = false;
   $('login-note').hidden = true;
   showLoginPanel('login-form');
-  history.replaceState({}, '', '/');
+  history.replaceState({}, '', SHELL_BASE + '/');
   document.title = 'Vesopa EPOS — Back Office';
 }
 
@@ -8013,7 +8072,7 @@ $('forgot-back').addEventListener('click', () => {
   showLoginPanel('login-form');
 });
 $('reset-back').addEventListener('click', () => {
-  history.replaceState({}, '', '/');
+  history.replaceState({}, '', SHELL_BASE + '/');
   $('login-note').hidden = true;
   showLoginPanel('login-form');
 });
@@ -8084,7 +8143,7 @@ $('reset-form').addEventListener('submit', async (e) => {
 
     // Straight back to sign-in rather than auto-signing them in: the token
     // came from an email, and a link in an inbox should not be a session.
-    history.replaceState({}, '', '/');
+    history.replaceState({}, '', SHELL_BASE + '/');
     $('login-error').textContent = '';
     $('password').value = '';
     $('login-note').textContent = 'Password updated. Sign in with your new password.';

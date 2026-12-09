@@ -1,0 +1,46 @@
+<%- include('_top') %>
+<% if (error) { %><div class="flash bad">The back office did not answer: <%= error %></div><% } %>
+<div class="bar">
+  <span class="muted">What people say about the new back office at /v2/. They are asked once after using a page, and can press Feedback any time.</span>
+  <nav class="chips">
+    <a class="chip <%= !office ? 'on' : '' %>" href="/feedback<%= view ? '?view=' + encodeURIComponent(view) : '' %>">Every venue</a>
+    <% for (const [key, name] of venues) { %><a class="chip <%= office === key ? 'on' : '' %>" href="/feedback?office=<%= encodeURIComponent(key) %>"><%= name %></a><% } %>
+    <a class="chip" href="/feedback?<%= office ? 'office=' + encodeURIComponent(office) + '&' : '' %><%= view ? 'view=' + encodeURIComponent(view) + '&' : '' %>format=csv">Download CSV</a>
+  </nav>
+</div>
+<section class="card flush">
+  <table class="list">
+    <thead><tr><th>Page</th><th>Answers</th><th>Average (1-5)</th><th>Comments</th></tr></thead>
+    <tbody>
+    <% for (const p of pages) { %>
+      <tr>
+        <td><a href="/feedback?<%= office ? 'office=' + encodeURIComponent(office) + '&' : '' %>view=<%= encodeURIComponent(p.view || '') %>"><%= p.view || 'The whole back office' %></a></td>
+        <td><%= p.answers %></td>
+        <td><%= p.average == null ? '—' : Number(p.average).toFixed(1) %></td>
+        <td><%= p.comments %></td>
+      </tr>
+    <% } %>
+    <% if (!pages.length) { %><tr><td colspan="4" class="muted">No feedback yet.</td></tr><% } %>
+    </tbody>
+  </table>
+</section>
+<section class="card flush">
+  <table class="list">
+    <thead><tr><th>When</th><th>Venue</th><th>Person</th><th>Page</th><th>Asked</th><th>Rating</th><th>Comment</th></tr></thead>
+    <tbody>
+    <% for (const r of rows) { %>
+      <tr>
+        <td title="<%= r.created_at %>"><%= when ? when(r.created_at) : r.created_at %></td>
+        <td><%= r.office_name || r.office || '' %></td>
+        <td><%= r.person || '' %></td>
+        <td><%= r.view || '' %></td>
+        <td><%= ({ button: 'Feedback button', saved: 'After a save', time: 'After 2 minutes' })[r.trigger_by] || '' %></td>
+        <td><%= r.rating == null ? '—' : r.rating %></td>
+        <td class="detail"><%= r.comment || '' %></td>
+      </tr>
+    <% } %>
+    <% if (!rows.length) { %><tr><td colspan="7" class="muted">Nothing yet.</td></tr><% } %>
+    </tbody>
+  </table>
+</section>
+<%- include('_bottom') %>
