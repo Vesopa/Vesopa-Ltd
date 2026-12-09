@@ -181,6 +181,8 @@ function cleanMenu(menu) {
         name: str(i.name, 80) || 'Item',
         desc: str(i.desc, 200),
         ...(/^img\/[a-z0-9-]+\.webp$/.test(str(i.img, 60)) ? { img: str(i.img, 60) } : {}),
+        ...(str(i.credit, 200) ? { credit: str(i.credit, 200) } : {}),
+        ...(/^https:\/\/[^\s"<>]+$/.test(str(i.creditUrl, 300)) ? { creditUrl: str(i.creditUrl, 300) } : {}),
         price: Number.isFinite(price) && price >= 0 && price < 1000 ? price : 0,
         available: i.available !== false,
         // null = not confirmed yet; a list = confirmed (may be empty: none of the 14)
