@@ -137,6 +137,7 @@ const whatsNewByVersion = <String, List<String>>{
     'The bill shows Deals as well as Offers, so the lines add up to the total.',
     'Offers keep working when the till starts without the internet.',
   ],
+  '1.16.65': ['Vesopa EPOS starts on older Windows 10 tills, Windows 10 IoT 2016 included.'],
 };
 
 /// The notes to show once after an update to [VesopaBrand.appVersion], or
