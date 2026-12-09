@@ -3,6 +3,7 @@
  *
  *     node tool/venue-login.js <email>          read only
  *     node tool/venue-login.js <email> --fix    make it work
+ *     node tool/venue-login.js <email> --fix --twin   also add the other Gmail spelling
  *
  * Signing in with Vesopa (src/backoffice_auth.js linkAndFind) finds the
  * back-office user by its linked Vesopa subject, else by the exact email
@@ -10,9 +11,10 @@
  * Vesopa token says name@gmail.com (Google's own spelling) matches nothing.
  * Both spellings are looked at here.
  *
- * --fix, and only for this address: an unapproved user is approved; when the
- * only user is under the other Gmail spelling, a second login under this
- * spelling is added at the same venue (the original is left as it is); when
+ * --fix, and only for this address: an unapproved user is approved; with
+ * --twin, when the only user is under the other Gmail spelling, a second login
+ * under this spelling is added at the same venue (only when the Vesopa token
+ * is known to carry that spelling: auth's scripts/login-check.js); when
  * there is none but a venue has this address as its contact, the venue's
  * login is created as admin.js does at venue set-up (no password: Vesopa
  * only). Nothing else is changed.
@@ -22,6 +24,7 @@ const mysql = require('mysql2/promise');
 
 const email = String(process.argv[2] || '').trim().toLowerCase();
 const fix = process.argv.includes('--fix');
+const twin = process.argv.includes('--twin');
 
 function spellings(e) {
   const [local, domain] = e.split('@');
@@ -57,6 +60,7 @@ async function main() {
     }
     for (const s of all) {
       if (users.some((u) => u.email.toLowerCase() === s)) continue;
+      if (users.length && !twin) continue;
       const twin = users.find((u) => u.office_id);
       const venue = twin ? { id: twin.office_id, name: twin.office_name } : offices[0];
       if (!venue) continue;
