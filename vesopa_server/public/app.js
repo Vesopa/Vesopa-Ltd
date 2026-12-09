@@ -13125,7 +13125,14 @@ const MODULE_VIEWS = { gym: 'gym_door', memberships: 'memberships', events: 'eve
 
 async function applyModules() {
   try {
-    venueModules = await api('/modules');
+    const list = await api('/modules');
+    // start() awaits this before it shows the first view, so an answer that
+    // is not a list (an older server, a proxy's error page read as {}) must
+    // not throw below: venueModules.filter would leave the whole back office
+    // on a blank page. Treat it like a failed request: the menu stays whole,
+    // as applyAccess does for an unreadable role.
+    if (!Array.isArray(list)) throw new Error('modules: not a list');
+    venueModules = list;
   } catch {
     venueModules = [];
     return;
