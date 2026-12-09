@@ -91,6 +91,11 @@ const NAV_PERMISSION = {
   tender: 'commerce.tender',
   card_payments: 'commerce.tender',
   rules: 'commerce.rules',
+  // The server already asks for these keys (src/tap.js, src/print_drive.js);
+  // without them here a role was shown a page that could only fail
+  // (staging test, 2026-12-09).
+  tap: 'commerce.tender',
+  virtual_printers: 'programming.devices',
 };
 
 /** True when the signed-in user holds [key]. */

@@ -96,14 +96,16 @@
     tender: 'each',
   };
 
+  // [what it says, the page, the key it needs to be done there (null: seeing the page is enough)]
   const QUICK_JOBS = [
-    ['Change a price', 'products'],
-    ['Add a member of staff', 'staff'],
-    ['Run a report', 'run_report'],
-    ['Start a promotion', 'promotions'],
-    ['Find a bill', 'bill_report'],
-    ['Sign a till out', 'devices'],
+    ['Change a price', 'products', 'catalogue.edit'],
+    ['Add a member of staff', 'staff', 'people.edit'],
+    ['Run a report', 'run_report', null],
+    ['Start a promotion', 'promotions', 'commerce.edit'],
+    ['Find a bill', 'bill_report', null],
+    ['Sign a till out', 'devices', 'programming.devices'],
   ];
+  const mayDo = (key) => !key || typeof may !== 'function' || may(key);
 
   const $ = (id) => document.getElementById(id);
   const el = (tag, attrs = {}, ...kids) => {
@@ -327,8 +329,8 @@
       (head || section.firstElementChild).after(box);
     }
     box.querySelectorAll('.v2-job').forEach((b) => b.remove());
-    for (const [name, view] of QUICK_JOBS) {
-      if (visible(view)) box.append(el('button', { type: 'button', class: 'v2-job', 'data-view': view, text: name }));
+    for (const [name, view, key] of QUICK_JOBS) {
+      if (visible(view) && mayDo(key)) box.append(el('button', { type: 'button', class: 'v2-job', 'data-view': view, text: name }));
     }
     box.hidden = !box.querySelector('.v2-job');
   }

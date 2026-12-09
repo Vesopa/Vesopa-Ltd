@@ -206,6 +206,9 @@ async function main() {
       const classic = await cdp.eval(`return [...document.querySelectorAll('#rail .nav[data-view]')].filter((b) => !b.hidden && !b.closest('[hidden]')).map((b) => b.dataset.view).sort();`);
       assert.deepStrictEqual(pages, classic);
       assert.ok(!pages.includes('staff') && pages.includes('products'), pages.join(','));
+      assert.ok(!pages.includes('tap') && !pages.includes('virtual_printers'), 'pages the server would refuse are not offered');
+      const jobs = await cdp.eval(`return [...document.querySelectorAll('#v2-quick .v2-job')].map((j) => j.dataset.view);`);
+      assert.ok(!jobs.includes('products') && !jobs.includes('promotions'), `quick jobs it cannot do: ${jobs}`);
       state.role = null;
     });
 
