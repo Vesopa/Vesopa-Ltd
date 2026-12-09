@@ -478,6 +478,14 @@ def main(mode):
     if "Scrum V" not in go_site.page(f"https://{DOMAIN}/"):
         bad += 1
         print("  ! the live page is not the café site")
+    try:
+        cats = [c["cat"] for c in json.loads(go_site.page(f"https://{DOMAIN}/api/site"))["menu"]]
+    except Exception as e:  # noqa: BLE001
+        cats = [f"unreadable ({e.__class__.__name__})"]
+    print(f"  live menu: {', '.join(cats)}")
+    if "Loaded Fries" not in cats:
+        bad += 1
+        print("  ! the live menu is not the café's real menu")
     for h in (OLD, "www." + OLD):
         c, loc = redirect_of(f"https://{h}/menu")
         ok = c == 301 and loc == f"https://{DOMAIN}/menu"
