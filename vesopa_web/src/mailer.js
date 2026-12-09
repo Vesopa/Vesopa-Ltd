@@ -63,7 +63,7 @@ async function sendMail({ to, subject, html, replyTo }) {
     });
     return true;
   } catch (e) {
-    console.error(`[mail] failed to send "${subject}":`, e.message);
+    console.error('[mail] failed to send "%s":', subject, e.message);
     return false;
   }
 }

@@ -1175,7 +1175,7 @@ document.addEventListener('click', function (e) {
   var ua = navigator.userAgent || '';
   var ios = /iPhone|iPad|iPod/.test(ua) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
   var to = ios ? a.getAttribute('data-app-ios') : (/Android/.test(ua) ? a.getAttribute('data-app-android') : null);
-  if (to) { e.preventDefault(); location.href = to; }
+  if (to && /^https:\/\//.test(to)) { e.preventDefault(); location.href = to; }
 });
 </script>
 <script type="module" src="js/site.js"></script>

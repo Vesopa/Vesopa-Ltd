@@ -7,6 +7,12 @@ const { requireAuth, requireTerminal } = require('./auth');
 const A = require('./wallet_apple');
 const G = require('./wallet_google');
 const QR = require('./qr');
+
+/** [v] if it is a #rgb, #rgba, #rrggbb or #rrggbbaa colour, else [fallback]. */
+const hexColour = (v, fallback) => {
+  const s = String(v || '').trim();
+  return /^#(?:[0-9a-f]{3,4}|[0-9a-f]{6}|[0-9a-f]{8})$/i.test(s) ? s : fallback;
+};
 const P = require('./wallet_apple_push');
 const { appleWebServiceRoutes } = require('./wallet_apple_webservice');
 const { PAGE_FOR, pageLink } = require('./wallet_pages');
@@ -584,8 +590,9 @@ function appleWalletRoutes({ pool, secret, core }) {
         .send(
           QR.svg(text, {
             size,
-            dark: String(req.query.dark || '#111111'),
-            light: String(req.query.light || '#ffffff'),
+            // Only a hex colour reaches the SVG's fill attributes.
+            dark: hexColour(req.query.dark, '#111111'),
+            light: hexColour(req.query.light, '#ffffff'),
           })
         );
     } catch (e) {

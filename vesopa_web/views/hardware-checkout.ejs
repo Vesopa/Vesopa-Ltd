@@ -156,7 +156,7 @@
         if (window.VesopaCart) sync(); else document.addEventListener('DOMContentLoaded', sync);
         function reload(next, del) {
           var p = []; for (var k in next) if (next[k] > 0) p.push(k + ':' + next[k]);
-          location.href = '/hardware/checkout?c=' + encodeURIComponent(p.join(',')) + (del ? '&d=' + del : '');
+          location.href = '/hardware/checkout?c=' + encodeURIComponent(p.join(',')) + (del ? '&d=' + encodeURIComponent(del) : '');
         }
         var chosen = function () { var r = document.querySelector('[data-co-del]:checked'); return r ? r.value : ''; };
         document.addEventListener('click', function (e) {

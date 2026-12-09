@@ -510,8 +510,8 @@ function memberWebRoutes({ secret, flutterPage }) {
   };
 
   pages.post('/signin/:step', wrap(async (req, res, next) => {
-    const step = SIGN_IN[req.params.step];
-    if (!step) return next();
+    const step = Object.prototype.hasOwnProperty.call(SIGN_IN, req.params.step) ? SIGN_IN[req.params.step] : null;
+    if (typeof step !== 'function') return next();
     return step(req, res, req.body || {});
   }));
 
@@ -792,8 +792,8 @@ function memberWebRoutes({ secret, flutterPage }) {
       return res.redirect(303, `${req.member.base}account`);
     }
 
-    const ask = ACCOUNT[action];
-    if (!ask) return next();
+    const ask = Object.prototype.hasOwnProperty.call(ACCOUNT, action) ? ACCOUNT[action] : null;
+    if (typeof ask !== 'function') return next();
     if (action === 'name' && !String(b.name || '').trim()) return accountPage(req, res, { error: 'Please give a name for the card.' }, 400);
     const [method, url, body] = ask(b);
     const answer = await api(req, method, url, body);
@@ -817,11 +817,12 @@ function memberWebRoutes({ secret, flutterPage }) {
   pages.post('/venue/:what', wrap(async (req, res, next) => {
     if (!req.member.token) return res.status(401).json({ error: 'Please sign in again.' });
     const b = req.body || {};
-    const ask = {
+    const asks = {
       push: () => ['POST', '/loyalty/v1/me/push', { kind: 'webpush', subscription: b.subscription }],
       'push-off': () => ['DELETE', '/loyalty/v1/me/push', { endpoint: String(b.endpoint || '') }],
-    }[req.params.what];
-    if (!ask) return next();
+    };
+    const ask = Object.prototype.hasOwnProperty.call(asks, req.params.what) ? asks[req.params.what] : null;
+    if (typeof ask !== 'function') return next();
     const [method, url, body] = ask();
     const answer = await api(req, method, url, body);
     res.status(answer.status).set('Cache-Control', 'no-store').json(answer.body);

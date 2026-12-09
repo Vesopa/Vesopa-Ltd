@@ -346,10 +346,15 @@ async function productDetails(db, email, items) {
       }
     };
     for (const r of rows) {
-      const text = String(r.description || '')
-        .replace(/<(br|\/p|\/li|\/h3|\/h4)\s*\/?>/gi, '\n')
-        .replace(/<[^>]*>/g, '')
-        .replace(/&nbsp;/g, ' ').replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>')
+      // Plain text: tags stripped until none is left, and &amp; decoded last
+      // so "&amp;lt;" stays the text "&lt;" rather than becoming "<".
+      let text = String(r.description || '').replace(/<(br|\/p|\/li|\/h3|\/h4)\s*\/?>/gi, '\n');
+      for (let prev = null; prev !== text;) {
+        prev = text;
+        text = text.replace(/<[^>]*>/g, '');
+      }
+      text = text
+        .replace(/&nbsp;/g, ' ').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&')
         .replace(/\n{2,}/g, '\n').trim();
       out.set(Number(r.pluid), {
         description: r.short_description || text || null,

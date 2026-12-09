@@ -203,9 +203,8 @@ function walletCore({ pool, secret }) {
 
   /** Six characters from the reduced alphabet. */
   function randomSlug() {
-    const bytes = crypto.randomBytes(6);
     let out = '';
-    for (const b of bytes) out += SLUG_ALPHABET[b % SLUG_ALPHABET.length];
+    for (let i = 0; i < 6; i += 1) out += SLUG_ALPHABET[crypto.randomInt(SLUG_ALPHABET.length)];
     return out;
   }
 
@@ -1395,8 +1394,14 @@ function walletRoutes({ pool, broadcast, secret, core }) {
         // each a random name; this is the only place the pair becomes a pair.
         const base = path.basename(one.filename, '.png');
         const dir = path.dirname(one.path);
+        // Both names are multer's own randomUUID() (see `artwork` above); refuse
+        // anything else rather than rename across directories.
+        const UUID_PNG = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\.png$/;
+        if (!UUID_PNG.test(one.filename) || !UUID_PNG.test(two.filename) || path.dirname(two.path) !== dir) {
+          return res.status(500).json({ error: 'Could not store the artwork' });
+        }
         try {
-          fs.renameSync(two.path, path.join(dir, `${base}@2x.png`));
+          fs.renameSync(path.join(dir, two.filename), path.join(dir, `${base}@2x.png`));
         } catch (e) {
           return res.status(500).json({ error: `Could not store the artwork: ${e.message}` });
         }

@@ -24,7 +24,7 @@ const SUGGESTIONS = [
    nodes, never innerHTML, and only these destinations are let through, so a
    model that wanders cannot put a script, a tracking pixel or a lookalike
    domain on the page. */
-const SAFE_LINK = /^(?:https:\/\/(?:[a-z0-9-]+\.)*(?:vesopa\.com|vesopasoftware\.com|vesopaepos\.com|apps\.microsoft\.com)(?:[/?#][^\s<>"']*)?|\/[A-Za-z0-9#/_.?=&-]*|#[a-z0-9-]+|mailto:[^\s<>"']+)$/i;
+const SAFE_LINK = /^(?:https:\/\/(?:[a-z0-9-]+\.)*(?:vesopa\.com|vesopasoftware\.com|vesopaepos\.com|apps\.microsoft\.com)(?:[/?#][^\s<>"']*)?|\/(?!\/)[A-Za-z0-9#/_.?=&-]*|#[a-z0-9-]+|mailto:[^\s<>"']+)$/i;
 const SAFE_IMAGE = /^\/assets\/(?:screenshots|photo|still|story)\/[A-Za-z0-9_.-]+\.(?:webp|png|jpg)$/;
 const TOKEN = /!\[([^\]\n]*)\]\(([^)\s]+)\)|\[([^\]\n]+)\]\(([^)\s]+)\)|\*\*([^*\n]+)\*\*|(https:\/\/[^\s<>()"']+[^\s<>()"'.,;:!?])|([A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)+)/g;
 
@@ -79,6 +79,8 @@ function render(el, text) {
 }
 
 function link(label, href) {
+  // Checked here too, so no caller can hand this a javascript: or data: URL.
+  if (!SAFE_LINK.test(href)) return document.createTextNode(label);
   const a = document.createElement("a");
   a.href = href;
   a.textContent = label;

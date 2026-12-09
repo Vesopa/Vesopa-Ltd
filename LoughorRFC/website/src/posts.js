@@ -81,7 +81,7 @@ function cleanHtml(html) {
 
 /** Plain text of a post's body, for summaries and search. */
 const textOf = (html) => sanitizeHtml(String(html || '').replace(/<\/(p|h2|h3|li|blockquote)>/g, ' '), { allowedTags: [], allowedAttributes: {} })
-  .replace(/&nbsp;/g, ' ').replace(/&amp;/g, '&').replace(/&#39;|&#x27;/g, "'").replace(/&quot;/g, '"').replace(/\s+/g, ' ').trim();
+  .replace(/&nbsp;/g, ' ').replace(/&#39;|&#x27;/g, "'").replace(/&quot;/g, '"').replace(/&amp;/g, '&').replace(/\s+/g, ' ').trim(); // &amp; last, so it is undone only once
 
 /** The old posts' paragraphs as HTML: a numbered line ("1. The role") is a heading. */
 const paragraphsToHtml = (ps) => (ps || []).map((p) => (/^\d+\.\s|^\d+\.[A-Z]/.test(p) ? `<h2>${escText(p)}</h2>` : `<p>${escText(p)}</p>`)).join('\n');
