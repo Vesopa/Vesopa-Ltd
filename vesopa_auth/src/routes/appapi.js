@@ -353,7 +353,26 @@ router.post('/api/app/entitlements', async (req, res, next) => {
  * first-party ones (authenticate() already refuses public clients). Its own
  * rate limit, so it never spends a venue's invitation budget.
  */
-router.post('/api/app/venue-access', async (req, res, next) => {
+/**
+ * Limited by address BEFORE the client secret is checked, so this door cannot
+ * be used to guess a secret: 600 tries an hour from one address (admin.vesopa.com's
+ * own calls, page loads and the 10-minute sync, stay well inside it). (The per
+ * client budget below is checked after.)
+ */
+async function venueAccessByAddress(req, res, next) {
+  try {
+    const attempt = await rateLimit.hit('app-venue-access-ip', String(req.clientIp || req.ip || ''), {
+      limit: 600,
+      windowSeconds: 3600,
+    });
+    if (!attempt.allowed) return problem(res, 429, 'rate_limited', 'Too many attempts from this address.');
+    return next();
+  } catch (error) {
+    return next(error);
+  }
+}
+
+router.post('/api/app/venue-access', venueAccessByAddress, async (req, res, next) => {
   try {
     const auth = await authenticate(req);
     if (auth.error) return problem(res, 401, auth.error, auth.description || 'Client authentication failed.');
