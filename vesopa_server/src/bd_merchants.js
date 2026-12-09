@@ -99,11 +99,39 @@ function requireAdmin(req, res, next) {
  * @param o.secret
  * @param o.onboarding  go_onboarding's router (decide, listBD, rowFor, openPayout)
  */
-function bdMerchantRoutes({ pool, secret, onboarding }) {
+function bdMerchantRoutes({ pool, secret, onboarding, regions }) {
   const router = express.Router();
+  regions = regions || require('./region').regionStore(pool);
   const admin = [requireAuth(secret), requireAdmin];
   const by = (req) => String((req.user && req.user.email) || 'admin').slice(0, 190);
   const fail = (res, e, next) => (e && e.status ? res.status(e.status).json({ error: e.message }) : next(e));
+
+  /**
+   * The signed-in venue's country, currency and payment options, so the back
+   * office shows a Bangladesh venue its own dashboard: QR Pay through
+   * BosheBoshe only, no Stripe, Tap to Pay, Dojo or Teya.
+   */
+  router.get('/venue/region', requireAuth(secret), async (req, res, next) => {
+    try {
+      let office = String(req.query.office || '').toLowerCase();
+      if (req.user.role !== 'admin' || !office) {
+        const [[o]] = req.user.officeId
+          ? await pool.query('SELECT contact_email FROM offices WHERE id = ?', [req.user.officeId])
+          : [[null]];
+        office = String((o && o.contact_email) || req.user.email || '').toLowerCase();
+      }
+      const region = await regions.regionFor(office);
+      const bd = region.country === 'BD';
+      const row = bd ? await onboarding.rowFor(office).catch(() => null) : null;
+      res.json({
+        office,
+        ...region,
+        payments: bd
+          ? { qr: 'bosheboshe', cards: false, tap_to_pay: false, card_machine: false, approval: (row && row.approval_status) || 'not_started' }
+          : { qr: 'dojo', cards: true, tap_to_pay: true, card_machine: true },
+      });
+    } catch (e) { fail(res, e, next); }
+  });
 
   router.get('/admin/bd/merchants', admin, async (req, res, next) => {
     try { res.json({ merchants: await onboarding.listBD({ status: req.query.status || null }) }); } catch (e) { fail(res, e, next); }

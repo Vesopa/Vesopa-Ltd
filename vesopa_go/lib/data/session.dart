@@ -416,6 +416,8 @@ final apiProvider = Provider<TapApi>((ref) => TapApi());
 final paymentsProvider = Provider<PaymentService>((ref) {
   final demo = ref.watch(tapProvider.select((s) => s.demo));
   if (demo) return DemoPayments();
+  // Bangladesh: QR Pay through BosheBoshe only, no Stripe, Dojo or Teya.
+  if (ref.watch(tapProvider.select((s) => s.config.bangladesh))) return QrOnlyPayments();
   // Stripe where the venue or this device chose it (Who takes the cards, Terminals).
   if (ref.watch(tapProvider.select((s) => s.config.tapProvider)) == 'stripe') {
     return StripeTapToPay(ref.watch(apiProvider));

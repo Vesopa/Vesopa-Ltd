@@ -38,6 +38,16 @@ class CardsPage extends ConsumerWidget {
           ]),
         );
     return ListView(padding: const EdgeInsets.only(bottom: 24), children: [
+      // Bangladesh: customers pay by QR through BosheBoshe; no machine or reader.
+      if (ref.watch(tapProvider.select((s) => s.config.bangladesh)))
+        group('Payments', const [
+          ListTile(
+            leading: Icon(Icons.qr_code_2_rounded),
+            title: Text('QR Pay with BosheBoshe'),
+            subtitle: Text('Customers scan the bill\'s QR and pay with bKash, Nagad, Rocket or a card. Take it from Pay on any bill.'),
+          ),
+        ])
+      else
       group('Payment cards', [
         // Dojo's and Teya's machines, or a Stripe venue's readers.
         if (ref.watch(cardGatewayProvider) == CardGateway.stripe)

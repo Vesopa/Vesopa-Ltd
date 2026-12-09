@@ -410,7 +410,7 @@ stripeVenues.onStripeEvent = goOnboarding.onStripeEvent;
 app.use('/api', goOnboarding);
 // Bangladesh merchants (src/bd_merchants.js, 2026-12-09): Vesopa's admin
 // approves each venue; the ledger of QR takings Vesopa owes them, and payouts.
-app.use('/api', require('./bd_merchants').bdMerchantRoutes({ pool, secret: JWT_SECRET, onboarding: goOnboarding }));
+app.use('/api', require('./bd_merchants').bdMerchantRoutes({ pool, secret: JWT_SECRET, onboarding: goOnboarding, regions: tapPhones.regions }));
 
 // Teya, the second card acquirer (src/teya.js): off for every venue until a
 // manager turns it on. Its payment webhook settles menu orders through

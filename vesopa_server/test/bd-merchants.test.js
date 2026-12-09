@@ -153,7 +153,7 @@ async function call(server, method, path, { body, token, form } = {}) {
   const app = express();
   app.use(express.json());
   app.use('/api', go);
-  app.use('/api', bdMerchantRoutes({ pool, secret: SECRET, onboarding: go }));
+  app.use('/api', bdMerchantRoutes({ pool, secret: SECRET, onboarding: go, regions: bdRegion }));
   app.use(qrPay);
   app.use((err, _req, res, _next) => res.status(500).json({ error: String(err && err.stack) }));
   const server = await listen(app);
@@ -233,6 +233,11 @@ async function call(server, method, path, { body, token, form } = {}) {
     const entry = pool.ledger.find((l) => l.qr_id === 'qr_live_0001');
     ok(entry && entry.gross_minor === 125000 && entry.gateway_fee_minor === 3125 && entry.net_minor === 121875 && entry.method === 'bKash', 'ledger: gross, gateway fee, net');
     s2.close();
+
+    // ---- The venue's own dashboard: QR Pay only ----
+    r = await call(server, 'GET', '/api/venue/region', { token: userTok });
+    ok(r.status === 200 && r.body.country === 'BD' && r.body.currency === 'BDT' && r.body.payments.qr === 'bosheboshe'
+      && r.body.payments.tap_to_pay === false && r.body.payments.cards === false && r.body.payments.approval === 'approved', 'back office told: QR Pay only');
 
     // ---- Paying the venue ----
     r = await call(server, 'POST', '/api/admin/bd/payouts', { token: adminTok, body: { office: OFFICE } });

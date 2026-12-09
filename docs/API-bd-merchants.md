@@ -32,6 +32,29 @@ Every `/api/admin/bd/*` route needs a back office JWT for a user with `role: 'ad
 
 The region is stored in table `bo_venue_region`, keyed by venue email. A venue with no row is UK (GB, GBP, Europe/London, en-GB). Money is in minor units, which are **poisha** for BDT (৳1 = 100). Display taka with lakh grouping: `৳1,23,450.50`.
 
+## A Bangladesh venue's own dashboard
+
+A Bangladesh venue takes payment **only by QR through BosheBoshe**, which runs on SSLCommerz. It has no Stripe, no Tap to Pay, no card machine, no Teya and no Vesopa Reader.
+
+**Vesopa Go** already shows this reduced dashboard:
+- The Pay screen offers QR Pay only.
+- Settings and Cards show "QR Pay with BosheBoshe", with Practice or Live.
+- More has no Tap to Pay card.
+- The Account checks steps are business, identity, payout, approval and PIN.
+
+**The new back office** should do the same. On sign-in it calls:
+
+| Call | Gives |
+| --- | --- |
+| `GET /api/venue/region` (any back office JWT; an admin can add `?office=`) | `{ office, country, currency, timezone, locale, district, area, payments }` |
+
+For a Bangladesh venue, `payments` is `{ qr: 'bosheboshe', cards: false, tap_to_pay: false, card_machine: false, approval }`. For a UK venue it is `{ qr: 'dojo', cards: true, tap_to_pay: true, card_machine: true }`.
+
+When `country` is `BD`, the back office should:
+- hide the Stripe, Dojo, Teya, card reader and Tap to Pay settings;
+- show taka (৳);
+- show the venue's approval status, and that QR payments are practice until it is approved.
+
 ## Merchant approvals
 
 | Call | Body | Gives |
