@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <meta name="robots" content="noindex, nofollow">
-<title>Admin · Scrum V Café &amp; Bistro</title>
+<title>Admin · Scrum Five</title>
 <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%230A0B09'/%3E%3Cpolygon points='8,10 20,10 34,54 24,54' fill='%239CD613'/%3E%3Cpolygon points='44,10 56,10 40,54 30,54' fill='%239CD613'/%3E%3C/svg%3E">
 <style>
 :root{--bg:#11140E;--panel:#171A14;--deep:#0A0B09;--line:#2A2E25;--text:#F3F5F0;--muted:#C9CCC5;--neon:#9CD613;--warn:#E4761B;
@@ -190,7 +190,7 @@ pre{white-space:pre-wrap;font:inherit}
       var b = $('n-' + k); b.textContent = n; b.classList.toggle('hidden', !n);
     });
     var n = state.orders.filter(function(r){ return r.status === 'new'; }).length + state.bookings.filter(function(r){ return r.status === 'new'; }).length;
-    document.title = (n ? '(' + n + ') ' : '') + 'Admin · Scrum V Café & Bistro';
+    document.title = (n ? '(' + n + ') ' : '') + 'Admin · Scrum Five';
   }
   function render(){
     if (!state) return;
@@ -226,7 +226,7 @@ pre{white-space:pre-wrap;font:inherit}
         if (r.occasion) body.push(el('p', {class:'small', text:'Occasion: ' + r.occasion}));
         if (r.notes) body.push(el('p', {class:'small', text:'Requests: ' + r.notes}));
       } else {
-        body.push(el('p', {}, [el('a', {href:'mailto:' + r.email + '?subject=' + encodeURIComponent('Re: your message to Scrum V Café & Bistro'), text:r.email})]));
+        body.push(el('p', {}, [el('a', {href:'mailto:' + r.email + '?subject=' + encodeURIComponent('Re: your message to Scrum Five'), text:r.email})]));
         body.push(el('pre', {class:'small', text:r.message}));
       }
       var actions = el('div', {class:'row', style:'margin-top:10px'});
@@ -249,6 +249,9 @@ pre{white-space:pre-wrap;font:inherit}
       var delCat = el('button', {class:'btn warn', type:'button', text:'Remove section'});
       delCat.addEventListener('click', function(){ if (confirm('Remove the section "' + c.cat + '" and its ' + c.items.length + ' dishes?')) { state.site.menu.splice(ci, 1); renderMenu(); } });
       card.appendChild(el('div', {class:'row'}, [el('div', {class:'grow'}, [cat]), delCat]));
+      var note = el('input', {value:c.note || '', placeholder:'Section note, e.g. meal deal prices (optional)', 'aria-label':'Section note'});
+      note.addEventListener('input', function(){ c.note = note.value; });
+      card.appendChild(el('div', {style:'margin-top:8px'}, [note]));
       c.items.forEach(function(it, ii){
         var name = el('input', {value:it.name, 'aria-label':'Dish name'}), price = el('input', {value:Number(it.price).toFixed(2), inputmode:'decimal', 'aria-label':'Price in pounds', style:'max-width:110px'});
         var desc = el('input', {value:it.desc || '', 'aria-label':'Description'});

@@ -74,8 +74,11 @@ sh, status = go_site.sh, go_site.status
 PORT = 5097  # 5090 Pontardawe, 5091 Loughor, 5095 admin console, 5085 Metric
 FILES = {"index.html": HERE / "index.html"}
 APP_FILES = {"server.js": HERE / "app" / "server.js",
+             "menu.json": HERE / "app" / "menu.json",
              "admin/index.html": HERE / "app" / "admin" / "index.html",
-             "public/index.html": HERE / "index.html"}
+             "public/index.html": HERE / "index.html",
+             # dish photos (make_photos.py), served at /img/<id>.webp
+             **{f"public/img/{p.name}": p for p in sorted((HERE / "app" / "public-img").glob("*.webp"))}}
 MODEL = "/home/vesopasoftware/conf/web/auth.vesopa.com/nodeapp.conf"  # as PontardaweRFC/website/scripts/remote-install.sh
 
 
@@ -474,9 +477,17 @@ def main(mode):
         code = status(url)
         bad += code != 200
         print(f"  {url}: {code}")
-    if "Scrum V" not in go_site.page(f"https://{DOMAIN}/"):
+    if "Scrum Five" not in go_site.page(f"https://{DOMAIN}/"):
         bad += 1
         print("  ! the live page is not the café site")
+    try:
+        cats = [c["cat"] for c in json.loads(go_site.page(f"https://{DOMAIN}/api/site"))["menu"]]
+    except Exception as e:  # noqa: BLE001
+        cats = [f"unreadable ({e.__class__.__name__})"]
+    print(f"  live menu: {', '.join(cats)}")
+    if "Loaded Fries" not in cats:
+        bad += 1
+        print("  ! the live menu is not the café's real menu")
     for h in (OLD, "www." + OLD):
         c, loc = redirect_of(f"https://{h}/menu")
         ok = c == 301 and loc == f"https://{DOMAIN}/menu"
