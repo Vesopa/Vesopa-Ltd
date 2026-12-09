@@ -25,6 +25,10 @@
 #   STRIPE_READER_TEST_KEY     for settings stripe-reader-test: the sk_test_ key
 #                              of Vesopa's own Stripe account, for the Vesopa
 #                              Reader's Stripe test-mode run (src/reader_stripe_test.js)
+#   BOSHEBOSHE_API_KEY         for settings bosheboshe: Vesopa's BosheBoshe (SSLCommerz)
+#   BOSHEBOSHE_API_SECRET      merchant key and secret, for Bangladesh venues' QR Pay
+#                              (src/bosheboshe.js). Without both, QR Pay in Bangladesh
+#                              stays in practice mode (no money moves)
 #   PLAY_SERVICE_ACCOUNT_JSON  for settings google-wallet: the service account
 #                              that signs the cards (it must be added as a user
 #                              in the Wallet Console, and the Google Wallet API
@@ -47,7 +51,7 @@ on:
       settings:
         description: Also set in the server's .env
         type: choice
-        options: [none, google-wallet, apns-pontardawe, both, stripe-reader-test]
+        options: [none, google-wallet, apns-pontardawe, both, stripe-reader-test, bosheboshe]
         default: none
       reader_test_key:
         description: For settings stripe-reader-test when the STRIPE_READER_TEST_KEY secret is not set — a Stripe sk_test_ key only (owner, 2026-12-08)
@@ -232,6 +236,8 @@ jobs:
           ISSUER: ${{ secrets.GOOGLE_WALLET_ISSUER_ID }}
           SA_JSON: ${{ secrets.PLAY_SERVICE_ACCOUNT_JSON }}
           READER_TEST_KEY: ${{ secrets.STRIPE_READER_TEST_KEY }}
+          BB_KEY: ${{ secrets.BOSHEBOSHE_API_KEY }}
+          BB_SECRET: ${{ secrets.BOSHEBOSHE_API_SECRET }}
         run: |
           set -u
           ts=$(date -u +%Y%m%d%H%M%S)
@@ -296,6 +302,19 @@ jobs:
             esac
             printf '%s' "$READER_TEST_KEY" | grep -qE '^[A-Za-z0-9_]+$' || { echo "::error::STRIPE_READER_TEST_KEY has unexpected characters"; false; }
             setenv STRIPE_READER_TEST_KEY "$READER_TEST_KEY"
+            ;;
+          esac
+          case "$SETTINGS" in bosheboshe)
+            # Bangladesh QR Pay (2026-12-09): Vesopa's one BosheBoshe account.
+            # Secrets only (never an input), masked, and nothing a shell could run.
+            [ -n "$BB_KEY" ] && [ -n "$BB_SECRET" ] || { echo "::error::BOSHEBOSHE_API_KEY and BOSHEBOSHE_API_SECRET must both be set"; false; }
+            echo "::add-mask::$BB_KEY"; echo "::add-mask::$BB_SECRET"
+            for v in "$BB_KEY" "$BB_SECRET"; do
+              printf '%s' "$v" | grep -qE '^[A-Za-z0-9_.@-]+$' || { echo "::error::a BosheBoshe secret has unexpected characters"; false; }
+            done
+            setenv BOSHEBOSHE_API_KEY "$BB_KEY"
+            setenv BOSHEBOSHE_API_SECRET "$BB_SECRET"
+            setenv BOSHEBOSHE_MODE live
             ;;
           esac
           case "$SETTINGS" in apns-pontardawe|both)

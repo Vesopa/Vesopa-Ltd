@@ -350,7 +350,7 @@ const tapPhones = require('./tap').tapRoutes({
 // (dinein.js settleIntent), as well as from the tracker and the sweep.
 const dojoEventHooks = [];
 dojoEventHooks.push((e) => tapPhones.onDojoEvent(e));
-const qrPay = require('./qr_pay').qrPayRoutes({ pool, broadcast, secret: JWT_SECRET });
+const qrPay = require('./qr_pay').qrPayRoutes({ pool, broadcast, secret: JWT_SECRET, regions: tapPhones.regions });
 dojoEventHooks.push((e) => qrPay.onDojoEvent(e));
 tapPhones.qrSettings = qrPay.phoneSettings;
 // Vesopa's own subscriptions (vesopaepos.com, the "Vesopa" Dojo account) share
@@ -398,6 +398,7 @@ const goOnboarding = require('./go_onboarding').goOnboardingRoutes({
   secret: JWT_SECRET,
   stripeSettings: stripeVenues.settings,
   createVenue: (v) => tapPhones.createVenue(v),
+  regions: tapPhones.regions,
   verifyIdToken: require('./terminal_vesopa').verifyTillToken,
   goClient: () => ({
     issuer: (process.env.VESOPA_AUTH_ISSUER || 'https://auth.vesopa.com').replace(/\/+$/, ''),
@@ -407,6 +408,9 @@ const goOnboarding = require('./go_onboarding').goOnboardingRoutes({
 stripeVenues.capCheck = goOnboarding.capCheck;
 stripeVenues.onStripeEvent = goOnboarding.onStripeEvent;
 app.use('/api', goOnboarding);
+// Bangladesh merchants (src/bd_merchants.js, 2026-12-09): Vesopa's admin
+// approves each venue; the ledger of QR takings Vesopa owes them, and payouts.
+app.use('/api', require('./bd_merchants').bdMerchantRoutes({ pool, secret: JWT_SECRET, onboarding: goOnboarding, regions: tapPhones.regions }));
 
 // Teya, the second card acquirer (src/teya.js): off for every venue until a
 // manager turns it on. Its payment webhook settles menu orders through

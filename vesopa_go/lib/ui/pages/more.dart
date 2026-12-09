@@ -175,8 +175,12 @@ class _MorePageState extends ConsumerState<MorePage> {
             leading: Icon(pending > 0 ? Icons.schedule_rounded : Icons.verified_user_rounded, color: pending > 0 ? Tp.amber : null),
             title: const Text('Account checks'),
             subtitle: Text(pending > 0
-                ? '$pending check${pending == 1 ? '' : 's'} left for later. Card payments stay limited until they are done.'
-                : 'Your identity, business, bank and licence, for live card payments'),
+                ? s.config.bangladesh
+                    ? '$pending step${pending == 1 ? '' : 's'} still to come. QR payments are practice until Vesopa approves the venue.'
+                    : '$pending check${pending == 1 ? '' : 's'} left for later. Card payments stay limited until they are done.'
+                : s.config.bangladesh
+                    ? 'Your identity, business and payout account, approved by Vesopa'
+                    : 'Your identity, business, bank and licence, for live card payments'),
             trailing: const Icon(Icons.chevron_right_rounded),
             onTap: () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const OnboardingPage())),
           ),
@@ -185,7 +189,7 @@ class _MorePageState extends ConsumerState<MorePage> {
       const SizedBox(height: 12),
       // Vesopa AI (2026-11-16): managers only, first thing on More.
       const VesopaAiTile(),
-      _TapToPayCard(status: _tapStatus),
+      if (!s.config.bangladesh) _TapToPayCard(status: _tapStatus),
       if (!ref.watch(tapProvider.select((s) => s.demo))) const AddPrintersTile(),
       const SizedBox(height: 12),
       Card(

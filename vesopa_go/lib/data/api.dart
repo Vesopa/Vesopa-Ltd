@@ -234,12 +234,18 @@ class TapApi {
     required String postcode,
     required String device,
     required String deviceId,
+    String country = 'GB',
+    String? district,
+    String? area,
   }) =>
       _send('POST', '/api/tap/register', {
         'id_token': idToken,
         'venue_name': venueName,
         'business_type': businessType,
         'postcode': postcode,
+        'country': country,
+        'district': ?district,
+        'area': ?area,
         'name': device,
         'device_id': deviceId,
       });
@@ -299,13 +305,19 @@ class TapApi {
     required String legalName,
     required int expectedMonthlyMinor,
     required int averageSaleMinor,
+    String? tradeLicence,
   }) =>
       _send('PUT', '/api/go/onboarding/business', {
         'business_type': type,
         'legal_name': legalName,
         'expected_monthly_minor': expectedMonthlyMinor,
         'average_sale_minor': averageSaleMinor,
+        'trade_licence': ?tradeLicence,
       });
+
+  /// Bangladesh (2026-12-09): where Vesopa pays the venue's QR takings, a
+  /// bKash, Nagad or Rocket wallet or a bank account. Returns the status.
+  Future<Map<String, dynamic>> savePayout(Map<String, String> details) => _send('PUT', '/api/go/onboarding/payout', details);
 
   /// A Stripe Identity session for the owner's ID and selfie, with the
   /// ephemeral key Stripe's mobile sheet needs.
