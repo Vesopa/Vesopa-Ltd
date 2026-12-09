@@ -236,6 +236,71 @@ async function main() {
     await cdp.eval(`document.documentElement.dataset.theme = 'dark'; return true;`);
     await shot('till-printers-night');
 
+    // Found in the independent review (2026-12-09).
+    await check('a laptop (1366 wide): no sideways scroll, and the top bar stays when the page scrolls', async () => {
+      await cdp.send('Emulation.setDeviceMetricsOverride', { width: 1366, height: 768, deviceScaleFactor: 1, mobile: false });
+      await go('/v2/idle-screen');
+      await cdp.eval(`document.documentElement.dataset.theme = 'light'; return true;`);
+      assert.ok(await cdp.eval(`return document.documentElement.scrollWidth <= window.innerWidth;`), 'the page scrolls sideways');
+      await cdp.eval(`window.scrollTo(0, 600); return true;`);
+      await sleep(200);
+      const top = await cdp.eval(`return Math.round(document.getElementById('v2-bar').getBoundingClientRect().top);`);
+      assert.strictEqual(top, 0, `the bar scrolled away (top ${top})`);
+    });
+
+    await check('a phone (390 wide): the old top bar is gone, Find and Feedback can be pressed', async () => {
+      await cdp.send('Emulation.setDeviceMetricsOverride', { width: 390, height: 844, deviceScaleFactor: 2, mobile: true });
+      await go('/v2/');
+      assert.strictEqual(await cdp.eval(`return getComputedStyle(document.querySelector('.topbar')).display;`), 'none');
+      for (const id of ['v2-find-open', 'v2-feedback-open']) {
+        const hit = await cdp.eval(`const r = document.getElementById('${id}').getBoundingClientRect();
+          const el = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+          return !!el && !!el.closest('#${id}');`);
+        assert.ok(hit, `${id} is covered`);
+      }
+      await shot('phone-home');
+      await cdp.send('Emulation.clearDeviceMetricsOverride');
+    });
+
+    await check('signing in, or a sign-in page call, never brings up the question', async () => {
+      await go('/v2/');
+      await sleep(2200);
+      const before = await cdp.eval(`const f = document.getElementById('v2-fb'); return f ? f.textContent : '';`);
+      const posts = await cdp.eval(`return performance.getEntriesByType('resource').filter((e) => e.initiatorType === 'fetch').map((e) => new URL(e.name).pathname).join(' ');`);
+      assert.strictEqual(before, '', `asked on its own after opening: ${posts}`);
+      await cdp.eval(`window.__w = []; const f0 = window.fetch; window.fetch = (i, o) => { const m = (o && o.method) || 'GET'; if (m !== 'GET') window.__w.push(m + ' ' + (typeof i === 'string' ? i : i.url)); return f0(i, o); }; return true;`);
+      await cdp.eval(`sessionStorage.clear(); localStorage.removeItem('vesopa.v2.fb.dashboard');
+        fetch('/api/login', { method: 'POST', body: '{}' }); fetch('/api/password/forgot', { method: 'POST', body: '{}' }); return true;`);
+      await sleep(2200);
+      const after = await cdp.eval(`const f = document.getElementById('v2-fb'); return f ? f.textContent + ' | writes: ' + window.__w.join(', ') : '';`);
+      assert.strictEqual(after, '');
+    });
+
+    await check('Find leaves out settings inside the hidden panels of a page', async () => {
+      await cdp.eval(`document.dispatchEvent(new KeyboardEvent('keydown', { key: 'k', ctrlKey: true })); return true;`);
+      await cdp.until(`return !!document.getElementById('v2-find-input');`);
+      await cdp.eval(`const i = document.getElementById('v2-find-input'); i.value = 'apple wallet'; i.dispatchEvent(new Event('input')); return true;`);
+      const titles = await cdp.eval(`return [...document.querySelectorAll('.v2-find-item b')].map((b) => b.textContent);`);
+      assert.ok(!titles.includes('Apple Wallet'), titles.join(', '));
+      await cdp.key('Escape', 'Escape', 27);
+      await cdp.eval(`document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' })); return true;`);
+    });
+
+    await check('the screen editor window of its own stays classic, with no new frame', async () => {
+      await cdp.eval(`localStorage.setItem('vesopa.shell', 'v2'); return true;`);
+      await cdp.send('Page.navigate', { url: `${base}/screen-programming?popup=1` });
+      await sleep(1500);
+      assert.strictEqual(await cdp.eval(`return location.pathname;`), '/screen-programming');
+      assert.strictEqual(await cdp.eval(`return !!document.getElementById('v2-rail');`), false);
+    });
+
+    await check('opening a /v2/ link does not change where the classic address goes', async () => {
+      await go('/v2/');
+      await cdp.eval(`localStorage.removeItem('vesopa.shell'); return true;`);
+      await go('/v2/products');
+      assert.strictEqual(await cdp.eval(`return localStorage.getItem('vesopa.shell');`), null);
+    });
+
     await check('nothing in the new back office threw', async () => {
       const mine = cdp.thrown.filter((t) => /v2\.js|VESOPA_V2|v2-/.test(t));
       assert.deepStrictEqual(mine, []);

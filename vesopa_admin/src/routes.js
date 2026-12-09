@@ -638,7 +638,7 @@ router.get('/feedback', signedIn, allow('audit.view'), async (req, res, next) =>
     if (req.query.format === 'csv') {
       const cell = (v) => {
         const s = String(v == null ? '' : v);
-        const safe = /^[=+\-@]/.test(s) ? `'${s}` : s; // never a formula in a spreadsheet
+        const safe = /^[=+\-@\t\r]/.test(s) ? `'${s}` : s; // never a formula in a spreadsheet
         return `"${safe.replace(/"/g, '""')}"`;
       };
       res.type('text/csv').set('Content-Disposition', 'attachment; filename="back-office-feedback.csv"');

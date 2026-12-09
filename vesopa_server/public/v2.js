@@ -145,7 +145,11 @@
 
   // ---- The frame ----------------------------------------------------------
 
+  // The screen editor's own window (screens.js spPopOut) keeps the whole screen.
+  const popup = /[?&]popup=1(&|$)/.test(location.search);
+
   function build() {
+    if (popup) return;
     const app = $('app');
     const rail = $('rail');
     if (!app || !rail || $('v2-rail')) return;
@@ -202,10 +206,20 @@
     $('v2-feedback-open').addEventListener('click', () => openFeedback('button'));
     document.addEventListener('keydown', (e) => {
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); openFind(); }
-      if (e.key === 'Escape') { closeFind(); document.body.classList.remove('v2-panel-open'); }
+      if (e.key === 'Escape') {
+        closeFind();
+        document.body.classList.remove('v2-panel-open');
+        const fb = $('v2-fb');
+        if (fb) fb.querySelector('.v2-fb-close').click();
+      }
     });
     panel.addEventListener('click', (e) => {
       if (e.target.closest('[data-view]')) document.body.classList.remove('v2-panel-open');
+    });
+    document.addEventListener('click', (e) => {
+      if (document.body.classList.contains('v2-panel-open') && !e.target.closest('#v2-panel, #v2-rail')) {
+        document.body.classList.remove('v2-panel-open');
+      }
     });
   }
 
@@ -331,8 +345,11 @@
       out.push({ view, title: page, where: area, text: `${page} ${area}`.toLowerCase() });
       const section = $(`view-${view}`);
       if (!section) continue;
-      for (const h of section.querySelectorAll('.card h3, .rd-card h3, .panel h3, .page-head h2 + p')) {
-        if (h.matches('p')) continue;
+      for (const h of section.querySelectorAll('.card h3, .rd-card h3, .panel h3')) {
+        // A card in one of the page's own hidden panels (Wallet, Gym, Express
+        // tabs, previews) cannot be landed on: leave it out.
+        const shut = h.closest('[hidden]');
+        if (shut && shut !== section) continue;
         const t = h.textContent.replace(/\s+/g, ' ').trim();
         if (t && t.length < 60) out.push({ view, title: t, where: `${page}, ${area}`, card: h.closest('.rd-card, .card'), text: `${t} ${page}`.toLowerCase() });
       }
@@ -340,8 +357,10 @@
     return out;
   }
 
+  let findFrom = null;
   function openFind() {
     if ($('v2-find')) return $('v2-find-input').focus();
+    findFrom = document.activeElement;
     const all = index();
     const list = el('div', { class: 'v2-find-list', role: 'listbox', id: 'v2-find-list' });
     const input = el('input', { id: 'v2-find-input', type: 'search', placeholder: 'Find a page or a setting', autocomplete: 'off', 'aria-label': 'Find anything', 'aria-controls': 'v2-find-list' });
@@ -389,7 +408,10 @@
 
   function closeFind() {
     const f = $('v2-find');
-    if (f) f.remove();
+    if (!f) return;
+    f.remove();
+    if (findFrom && document.contains(findFrom)) findFrom.focus();
+    findFrom = null;
   }
 
   // ---- Feedback ------------------------------------------------------------
@@ -443,11 +465,14 @@
       }
     });
     document.body.append(box);
+    stars.querySelector('button').focus();
   }
 
   /** Asked once, after the page has been used: never twice in a visit, never twice in a fortnight for one page. */
+  const signedIn = () => typeof token !== 'undefined' && !!token && $('app') && !$('app').hidden;
+
   function maybeAsk(trigger) {
-    if (askedThisVisit() || askedRecently(current) || $('v2-fb') || $('v2-find')) return;
+    if (!signedIn() || askedThisVisit() || askedRecently(current) || $('v2-fb') || $('v2-find')) return;
     if (document.querySelector('.modal-backdrop:not([hidden]), #modal-root > *')) return; // never over a form
     openFeedback(trigger);
   }
@@ -459,7 +484,8 @@
     try {
       const url = String(typeof input === 'string' ? input : input.url);
       const method = String((init && init.method) || (input && input.method) || 'GET').toUpperCase();
-      if (res.ok && method !== 'GET' && url.includes('/api/') && !/\/api\/(feedback|dashboard\/layout|activity)/.test(url)) {
+      if (res.ok && method !== 'GET' && url.includes('/api/') && signedIn()
+        && !/\/api\/(feedback|dashboard\/layout|activity|login|password|public|sites\/switch)\b/.test(url)) {
         const view = current;
         setTimeout(() => { if (current === view) maybeAsk('saved'); }, 1500);
       }
@@ -482,7 +508,21 @@
   }
 
   document.addEventListener('vesopa:shown', (e) => onShown(e.detail.view));
-  try { localStorage.setItem('vesopa.shell', 'v2'); } catch { /* private mode */ }
+  // Signed out (or the session ran out): nothing of ours stays over the sign-in page.
+  document.addEventListener('DOMContentLoaded', () => {
+    const app = $('app');
+    if (!app) return;
+    new MutationObserver(() => {
+      if (!app.hidden) return;
+      clearTimeout(timer);
+      const fb = $('v2-fb');
+      if (fb) fb.remove();
+      closeFind();
+    }).observe(app, { attributes: true, attributeFilter: ['hidden'] });
+  });
+  // The choice is remembered only when the person makes it: "Try the new back
+  // office" in classic sets it, "Classic back office" here clears it. Opening a
+  // /v2/ link someone sent does not change where they land next time.
 
   // For the tests.
   window.VESOPA_V2 = { GROUPS, TABS, QUICK_JOBS, unplaced, visible };

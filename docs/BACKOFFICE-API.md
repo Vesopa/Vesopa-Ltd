@@ -604,8 +604,8 @@ Columns:
 | PUT | `/api/express/kiosks/:id` | session | yes | programming.edit |
 | DELETE | `/api/express/kiosks/:id` | session | yes | programming.edit |
 | GET | `/api/express/terminals` | session | yes |  |
-| GET | `/api/express/orders` | session | yes | open |
-| POST | `/api/express/orders/:id/:action` | session | yes | programming.edit |
+| GET | `/api/express/orders` | session | yes |  |
+| POST | `/api/express/orders/:id/:action` | session | yes |  |
 | POST | `/api/express/commission` | public |  |  |
 | GET | `/api/express/kiosk/config` | device |  |  |
 | POST | `/api/express/kiosk/passcode` | device |  |  |
@@ -912,7 +912,7 @@ Columns:
 | DELETE | `/loyalty/v1/me` | customer |  |  |
 | GET | `/api/loyalty-app` | public | yes | open |
 | PUT | `/api/loyalty-app` | public | yes | commerce.edit |
-| POST | `/api/loyalty-app/audience` | public | yes | commerce.edit |
+| POST | `/api/loyalty-app/audience` | public | yes | open |
 | GET | `/api/loyalty-app/messages` | public | yes | open |
 | POST | `/api/loyalty-app/messages` | public | yes | commerce.edit |
 | POST | `/api/loyalty-app/messages/:id/cancel` | public | yes | commerce.edit |
@@ -1272,9 +1272,9 @@ Columns:
 
 | Method | Path | Who | Page | Server checks |
 |---|---|---|---|---|
-| GET | `/api/reports/catalogue` | session | yes | reports.* or dashboard.view |
-| POST | `/api/reports/run` | session | yes | reports.* or dashboard.view |
-| POST | `/api/reports/export` | session | yes | reports.* or dashboard.view |
+| GET | `/api/reports/catalogue` | session | yes | reports.* |
+| POST | `/api/reports/run` | session | yes | reports.* |
+| POST | `/api/reports/export` | session | yes | reports.* |
 
 ### screen_schedules
 
@@ -1764,7 +1764,7 @@ Columns:
 | GET | `/api/wallet/apple/events` | session | yes | open |
 | GET | `/api/wallet/apple/status` | session | yes | open |
 | GET | `/api/qr.svg` | session | yes |  |
-| POST | `/api/wallet/apple/:kind/:subjectId` | session | yes | commerce.edit |
+| POST | `/api/wallet/apple/:kind/:subjectId` | session | yes | commerce.edit or people.customers |
 | POST | `/api/wallet/apple/:kind/:subjectId/push` | session | yes | commerce.edit |
 | GET | `/till/wallet/passes` | public |  |  |
 
