@@ -59,4 +59,7 @@ module.exports = {
   fleet: (officeId, as) => get(`/fleet${officeId ? `?office_id=${Number(officeId)}` : ''}`, as),
   fleetLogs: (q, as) => get(`/fleet/logs?${new URLSearchParams(q).toString()}`, as),
   setVenueSelfUpdates: (ids, on, as) => put('/venue-self-updates', { office_ids: ids, on: !!on }, as),
+  // What people say about the new back office at /v2/ (src/feedback.js there, 2026-12-09).
+  feedback: (q, as) => get(`/feedback?${new URLSearchParams(Object.entries(q || {})
+    .filter(([k, v]) => ['office', 'view'].includes(k) && v)).toString()}`, as),
 };

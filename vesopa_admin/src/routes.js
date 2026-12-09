@@ -655,6 +655,33 @@ router.get('/audit', signedIn, allow('audit.view'), async (req, res, next) => {
   } catch (e) { next(e); }
 });
 
+// ---- Feedback on the new back office (/v2/, 2026-12-09) ---------------------
+//
+// Read from the back office (src/feedback.js there) with the service key. Who
+// may read it: whoever may read the audit log.
+
+router.get('/feedback', signedIn, allow('audit.view'), async (req, res, next) => {
+  try {
+    const office = String(req.query.office || '').trim().slice(0, 190);
+    const view = /^[a-z0-9_-]{1,64}$/i.test(String(req.query.view || '')) ? String(req.query.view) : '';
+    let data = { rows: [], pages: [] };
+    let error = null;
+    try { data = await epos.feedback({ office, view }, req.me.email); } catch (e) { error = e.message; }
+    if (req.query.format === 'csv') {
+      const cell = (v) => {
+        const s = String(v == null ? '' : v);
+        const safe = /^[=+\-@]/.test(s) ? `'${s}` : s; // never a formula in a spreadsheet
+        return `"${safe.replace(/"/g, '""')}"`;
+      };
+      res.type('text/csv').set('Content-Disposition', 'attachment; filename="back-office-feedback.csv"');
+      return res.send(['when,venue,person,shell,page,asked,rating,comment', ...data.rows.map((r) =>
+        [r.created_at, r.office_name || r.office, r.person, r.shell, r.view, r.trigger_by, r.rating, r.comment].map(cell).join(','))].join('\n'));
+    }
+    const venues = [...new Map(data.rows.filter((r) => r.office).map((r) => [r.office, r.office_name || r.office])).entries()];
+    page(req, res, 'feedback', { title: 'Feedback', rows: data.rows, pages: data.pages, venues, office, view, error });
+  } catch (e) { next(e); }
+});
+
 // ---- Admins -----------------------------------------------------------------
 
 router.get('/admins', signedIn, allow('admins.manage'), async (req, res, next) => {

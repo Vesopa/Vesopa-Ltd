@@ -8477,3 +8477,13 @@ tr.ls-off td { opacity: .55; }
   .vai-div-track { grid-column: 1 / -1; grid-row: 2; }
   .vai-q span { max-width: 92%; }
 }
+
+/* "Try the new back office" (2026-12-09): the way into /v2/ from the classic
+   menu. Hidden in /v2/ itself (v2.css). */
+.try-v2 {
+  display: flex; flex-direction: column; gap: 3px; margin: 0 16px 14px; padding: 12px 14px;
+  border-radius: 12px; background: #A5C715; color: #0B0E0A; text-decoration: none; font-size: 12.5px; line-height: 1.4;
+}
+.try-v2 b { font-size: 13.5px; }
+.try-v2:hover { filter: brightness(1.05); }
+.try-v2:focus-visible { outline: 2px solid var(--text); outline-offset: 2px; }

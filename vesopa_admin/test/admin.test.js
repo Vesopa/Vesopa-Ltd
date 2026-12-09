@@ -149,6 +149,12 @@ test('admin.vesopa.com end to end', async (t) => {
     holds[req.params.item] = { item: req.params.item, state: req.body.action === 'remove' ? 'removed' : 'paused', stopped: false, graceUntil: new Date(Date.now() + req.body.grace_hours * 3600e3).toISOString(), reason: req.body.reason };
     res.json({ ok: true, hold: holds[req.params.item] });
   });
+  // Feedback on the new back office (/v2/, 2026-12-09).
+  eposApp.get('/api/admin/feedback', (req, res) => res.json({
+    rows: [{ id: 1, office: 'arms@pub.test', office_name: 'The Arms', person: 'm@pub.test', shell: 'v2', view: 'idle', trigger_by: 'saved', rating: 4, comment: '=cmd tabs are better', created_at: new Date().toISOString() }]
+      .filter((r) => !req.query.office || r.office === req.query.office),
+    pages: [{ view: 'idle', answers: 1, average: 4, comments: 1 }],
+  }));
   eposApp.get('/api/admin/modules', (_req, res) => res.json([{ key: 'memberships', label: 'Memberships', price_minor: 2900, active: true, venues: 0 }]));
   // Versions (2026-10-05): what the back office holds, and what it was sent.
   const pins = [];
@@ -446,6 +452,15 @@ test('admin.vesopa.com end to end', async (t) => {
       const versions = await call(server, 'GET', '/versions?app=till', { cookie: owner.cookie });
       assert.match(versions.text, /1\.15\.1 · Store only/);
       assert.match(versions.text, /1\.15\.0 · EXE \+ Store/);
+    });
+
+    await t.test('Feedback: what people say about /v2/, per page, as a page or a CSV', async () => {
+      const shown = await call(server, 'GET', '/feedback', { cookie: owner.cookie });
+      assert.strictEqual(shown.status, 200);
+      assert.match(shown.text, /The Arms/);
+      assert.match(shown.text, /After a save/);
+      const csv = await call(server, 'GET', '/feedback?office=arms%40pub.test&format=csv', { cookie: owner.cookie });
+      assert.match(csv.text, /"'=cmd tabs are better"/, 'a formula never reaches a spreadsheet');
     });
   } finally {
     server.close();

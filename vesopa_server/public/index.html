@@ -298,6 +298,13 @@
           <button type="button" class="btn small" id="demo-leave">Back to the live venue</button>
         </div>
 
+        <!-- The new back office (2026-12-09): same pages, new menu, at /v2/.
+             app.js opens the same page there and remembers the choice. -->
+        <a class="try-v2" id="try-v2" href="/v2/">
+          <b>Try the new back office</b>
+          <span>Same pages and settings, tidier menu. Switch back any time.</span>
+        </a>
+
         <div class="rail-find">
           <svg class="rail-find-icon" viewBox="0 0 24 24" fill="none"
                stroke="currentColor" stroke-width="2" aria-hidden="true">
@@ -401,6 +408,7 @@
             <button class="nav" data-view="backups">Backups</button>
             <button class="nav" data-view="templates">Templates</button>
             <button class="nav" data-view="subscriptions">Subscriptions</button>
+            <button class="nav" data-view="feedback">Feedback</button>
           </div>
         </nav>
 
@@ -5237,6 +5245,23 @@
         </section>
 
         <!-- Subscriptions (super admin) -->
+        <!-- Feedback on the new back office (/v2/, 2026-12-09): src/feedback.js.
+             Also on admin.vesopa.com > Feedback. -->
+        <section id="view-feedback" class="view" hidden>
+          <div class="page-head">
+            <div><h2>Feedback</h2><p class="muted small">What people say about the new back office at /v2/, per page. Newest first.</p></div>
+            <div class="rd-head-actions"><button class="btn ghost" id="fb-csv" type="button">Download CSV</button></div>
+          </div>
+          <div class="card"><table>
+            <thead><tr><th>Page</th><th class="right">Answers</th><th class="right">Average (1-5)</th><th class="right">Comments</th></tr></thead>
+            <tbody id="fb-pages"></tbody>
+          </table></div>
+          <div class="card"><table>
+            <thead><tr><th>When</th><th>Venue</th><th>Person</th><th>Page</th><th>Asked</th><th class="right">Rating</th><th>Comment</th></tr></thead>
+            <tbody id="fb-rows"></tbody>
+          </table></div>
+        </section>
+
         <section id="view-subscriptions" class="view" hidden>
           <div class="page-head">
             <div><h2>Subscriptions</h2><p class="muted small">Joined date, monthly fee and next due date for every office.</p></div>
