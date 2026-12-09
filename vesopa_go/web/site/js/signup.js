@@ -30,7 +30,20 @@
     set: function (k, v) { try { if (v == null) sessionStorage.removeItem('go-signup-' + k); else sessionStorage.setItem('go-signup-' + k, v); } catch (e) { /* private window */ } },
   };
 
-  var state = { status: null, error: null, busy: null, signupToken: store.get('signup'), email: store.get('email') };
+  // Bangladesh merchants (2026-12-09): go.vesopa.com/bd links here with
+  // ?country=BD, kept through the Vesopa sign-in.
+  var qsCountry = new URLSearchParams(location.search).get('country');
+  if (qsCountry === 'BD' || qsCountry === 'GB') store.set('country', qsCountry);
+  var state = { status: null, error: null, busy: null, signupToken: store.get('signup'), email: store.get('email'), country: store.get('country') || 'GB' };
+  var TESTFLIGHT = 'https://testflight.apple.com/join/zgg5YSn8';
+  var PLAY_TEST = 'https://play.google.com/apps/testing/com.vesopa.go';
+  var BD_DISTRICTS = ['Bagerhat', 'Bandarban', 'Barguna', 'Barishal', 'Bhola', 'Bogura', 'Brahmanbaria', 'Chandpur', 'Chapai Nawabganj',
+    'Chattogram', 'Chuadanga', "Cox's Bazar", 'Cumilla', 'Dhaka', 'Dinajpur', 'Faridpur', 'Feni', 'Gaibandha', 'Gazipur',
+    'Gopalganj', 'Habiganj', 'Jamalpur', 'Jashore', 'Jhalokati', 'Jhenaidah', 'Joypurhat', 'Khagrachhari', 'Khulna',
+    'Kishoreganj', 'Kurigram', 'Kushtia', 'Lakshmipur', 'Lalmonirhat', 'Madaripur', 'Magura', 'Manikganj', 'Meherpur',
+    'Moulvibazar', 'Munshiganj', 'Mymensingh', 'Naogaon', 'Narail', 'Narayanganj', 'Narsingdi', 'Natore', 'Netrokona',
+    'Nilphamari', 'Noakhali', 'Pabna', 'Panchagarh', 'Patuakhali', 'Pirojpur', 'Rajbari', 'Rajshahi', 'Rangamati',
+    'Rangpur', 'Satkhira', 'Shariatpur', 'Sherpur', 'Sirajganj', 'Sunamganj', 'Sylhet', 'Tangail', 'Thakurgaon'];
 
   // ---- Talking to the back office ----
 
@@ -156,11 +169,15 @@
     state.busy = 'venue';
     render();
     var d = new FormData(form);
+    var bd = state.country === 'BD';
     api('POST', '/api/go/onboarding/web/register', {
       signup_token: state.signupToken,
       venue_name: d.get('venue_name'),
       business_type: d.get('venue_type'),
-      postcode: String(d.get('postcode') || '').toUpperCase(),
+      country: bd ? 'BD' : 'GB',
+      postcode: bd ? undefined : String(d.get('postcode') || '').toUpperCase(),
+      district: bd ? d.get('district') : undefined,
+      area: bd ? d.get('area') : undefined,
     }, null).then(function (j) {
       store.set('token', j.token);
       store.set('signup', null);
@@ -171,7 +188,7 @@
   }
 
   function pence(v) {
-    var n = parseFloat(String(v || '').replace(/[£,\s]/g, ''));
+    var n = parseFloat(String(v || '').replace(/[£৳,\s]/g, ''));
     return isFinite(n) ? Math.round(n * 100) : 0;
   }
 
@@ -182,6 +199,7 @@
     api('PUT', '/api/go/onboarding/business', {
       business_type: d.get('business_type'),
       legal_name: d.get('legal_name'),
+      trade_licence: d.get('trade_licence') || undefined,
       expected_monthly_minor: pence(d.get('monthly')),
       average_sale_minor: pence(d.get('average')),
     }).then(function (s) {
@@ -201,7 +219,7 @@
     api('POST', '/api/go/onboarding/identity', { return_url: REDIRECT }).then(function (s) {
       // Stripe will not run Identity for Vesopa's account: the ID is checked
       // in step 3 with the business and bank checks, and the sign-up goes on.
-      if (s.via_connect) return null;
+      if (s.via_connect || s.manual_review) return null;
       return stripeFor(s.publishable_key).verifyIdentity(s.client_secret);
     }).then(function (r) {
       state.busy = null;
@@ -297,9 +315,29 @@
     return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; });
   }
 
+  /** Money in the venue's currency: £ in the UK, ৳ (lakh grouping) in Bangladesh. */
   function pounds(minor) {
     var p = (minor || 0) / 100;
-    return '£' + p.toLocaleString('en-GB', { minimumFractionDigits: p % 1 === 0 ? 0 : 2, maximumFractionDigits: 2 });
+    var bd = (state.status && state.status.currency === 'BDT') || (!state.status && state.country === 'BD');
+    return (bd ? '৳' : '£') + p.toLocaleString(bd ? 'en-IN' : 'en-GB', { minimumFractionDigits: p % 1 === 0 ? 0 : 2, maximumFractionDigits: 2 });
+  }
+
+  // ---- Bangladesh: payout details ----
+
+  function savePayout(form) {
+    state.busy = 'payout';
+    render();
+    var d = new FormData(form);
+    var body = { method: d.get('method'), account_name: d.get('account_name') };
+    if (body.method === 'bank') {
+      body.bank_name = d.get('bank_name'); body.branch = d.get('branch');
+      body.routing_number = d.get('routing_number'); body.account_number = d.get('account_number');
+    } else {
+      body.wallet_number = d.get('wallet_number');
+    }
+    api('PUT', '/api/go/onboarding/payout', body).then(function (s) {
+      state.status = s; state.busy = null; state.page = null; render();
+    }).catch(fail);
   }
 
   function dateOf(iso) {
@@ -396,7 +434,14 @@
         + '<label>Type of venue<select name="venue_type">'
         + ['Pub or bar', 'Restaurant', 'Café', 'Club', 'Market stall or pop-up', 'Events'].map(function (t) { return '<option>' + esc(t) + '</option>'; }).join('')
         + '</select></label>'
-        + '<label>Postcode<input name="postcode" required pattern="[A-Za-z]{1,2}[0-9][A-Za-z0-9]? ?[0-9][A-Za-z]{2}" autocomplete="postal-code" placeholder="SA8 4EG"></label>'
+        + '<label>Country<select name="country" id="country-select">'
+        + '<option value="GB"' + (state.country === 'GB' ? ' selected' : '') + '>United Kingdom</option>'
+        + '<option value="BD"' + (state.country === 'BD' ? ' selected' : '') + '>Bangladesh (বাংলাদেশ)</option></select></label>'
+        + (state.country === 'BD'
+          ? '<label>District<select name="district" required><option value="">Choose…</option>'
+            + BD_DISTRICTS.map(function (d) { return '<option>' + esc(d) + '</option>'; }).join('') + '</select></label>'
+            + '<label>Area or thana<input name="area" required minlength="2" maxlength="120" placeholder="Gulshan 2"></label>'
+          : '<label>Postcode<input name="postcode" required pattern="[A-Za-z]{1,2}[0-9][A-Za-z0-9]? ?[0-9][A-Za-z]{2}" autocomplete="postal-code" placeholder="SA8 4EG"></label>')
         + '<div class="act"><button class="btn primary small" type="submit"' + (state.busy ? ' disabled' : '') + '>' + (state.busy === 'venue' ? 'Setting up…' : 'Create my venue') + '</button></div>'
         + '</form>', '', true);
       app.innerHTML = h;
@@ -405,6 +450,7 @@
 
     var s = state.status;
     if (!s) { app.innerHTML = h + '<p>Loading your checks…</p>'; return bind(); }
+    if (s.country === 'BD') { app.innerHTML = h + renderBD(s); return bind(); }
     var st = s.steps;
     var modeText = {
       test: ['Test mode', 'Everything works, but card payments are pretend until your business is checked.'],
@@ -540,6 +586,117 @@
     bind();
   }
 
+  /**
+   * A Bangladesh venue (2026-12-09): business, identity (ID only), where Vesopa
+   * pays its QR takings, Vesopa's approval, the PIN. No Stripe checks and no
+   * licence card: Vesopa Go is free there while it is in testing.
+   */
+  function renderBD(s) {
+    var st = s.steps, h = '', sk = s.skipped || [];
+    var idOk = st.identity === 'verified' || st.identity === 'manual_review';
+    var approved = st.approval === 'approved';
+    if (s.ready_to_use) {
+      h += '<section class="su-done"><div class="burst" aria-hidden="true">' + new Array(28).join('<i></i>') + '</div>'
+        + '<div class="tick" aria-hidden="true">✓</div><h2>You\'re all set!</h2><p>স্বাগতম! Your venue is on Vesopa Go.</p>'
+        + '<p>' + (approved ? 'Approved: customers can pay by scanning the QR code Vesopa Go shows.' : 'Vesopa is checking your details. Until then QR payments are practice only and no money moves; we\'ll email you.') + '</p>'
+        + '<p><a class="btn primary" href="' + PLAY_TEST + '">Android test app</a> <a class="btn ghost" href="' + TESTFLIGHT + '">iPhone (TestFlight)</a></p>'
+        + '<p class="small">Vesopa Go is free for venues in Bangladesh while it is in testing.</p></section>';
+    }
+    var parts = [
+      ['Business', st.business ? 'done' : 'todo'],
+      ['Identity', idOk ? 'done' : (st.identity === 'processing' || sk.indexOf('identity') >= 0) ? 'waiting' : s.identity_error ? 'problem' : 'todo'],
+      ['Payout', st.payout === 'complete' ? 'done' : 'todo'],
+      ['Approval', approved ? 'done' : st.approval === 'rejected' ? 'problem' : st.approval === 'pending' ? 'waiting' : 'todo'],
+      ['PIN', s.owner_pin_set ? 'done' : 'todo'],
+    ];
+    var order = ['business', 'identity', 'payout', 'approval', 'pin'];
+    var cur = state.page != null ? state.page : (s.next ? Math.max(0, order.indexOf(s.next)) : s.owner_pin_set ? 3 : 4);
+    var done = parts.filter(function (p) { return p[1] === 'done'; }).length;
+    if (!s.ready_to_use) {
+      h += '<div class="su-progress" role="list" aria-label="' + done + ' of 5 steps done">'
+        + parts.map(function (p, i) { return '<a href="#" class="seg ' + p[1] + (i === cur ? ' cur' : '') + '" role="listitem" data-do="page-' + i + '"><span></span><small>' + p[0] + '</small></a>'; }).join('')
+        + '</div><p class="su-count">' + done + ' of 5 done</p>';
+      h += '<div class="mode ' + (approved ? 'live' : 'test') + '"><span class="dot"></span><div><b>' + (approved ? 'Live' : 'Practice mode') + '</b>'
+        + (approved ? 'Customers pay by QR with bKash, Nagad, Rocket or any card.' : 'Everything works; QR payments are practice until Vesopa approves your venue.') + '</div></div>';
+    }
+    var steps = [];
+    var b = s.business || {};
+    var typeLabel = (s.business_types || []).filter(function (t) { return t.id === b.type; }).map(function (t) { return t.label; })[0] || '';
+    var bizBody = (!st.business || state.editing)
+      ? '<form class="f" id="business-form"><div class="types">'
+        + (s.business_types || []).map(function (t) { return '<label><input type="radio" name="business_type" value="' + esc(t.id) + '" required' + (t.id === b.type ? ' checked' : '') + '>' + esc(t.label) + '</label>'; }).join('')
+        + '</div>'
+        + '<label>Legal name<span class="hint">Your full name as on your NID or passport for a proprietorship; otherwise the registered name</span><input name="legal_name" required minlength="2" maxlength="190" value="' + esc(b.legal_name || '') + '"></label>'
+        + '<label>Trade licence number <span class="hint">(optional while testing)</span><input name="trade_licence" maxlength="60" value="' + esc(b.trade_licence || '') + '"></label>'
+        + '<label>Takings you expect a month (৳)<input name="monthly" required inputmode="decimal" value="' + (b.expected_monthly_minor ? b.expected_monthly_minor / 100 : '') + '"></label>'
+        + '<label>Average sale (৳)<input name="average" required inputmode="decimal" value="' + (b.average_sale_minor ? b.average_sale_minor / 100 : '') + '"></label>'
+        + '<div class="act"><button class="btn primary small" type="submit"' + (state.busy ? ' disabled' : '') + '>' + (state.busy === 'business' ? 'Saving…' : 'Save') + '</button></div></form>'
+      : '<p>' + esc(typeLabel) + ' · ' + esc(b.legal_name) + (b.trade_licence ? ' · trade licence ' + esc(b.trade_licence) : '') + ' · about ' + pounds(b.expected_monthly_minor) + ' a month</p>';
+    steps.push(step(1, 'Your business', st.business ? 'done' : 'todo', st.business ? 'Done' : 'To do', bizBody,
+      st.business && !state.editing && !approved ? btn('edit-business', 'Change', false) : '', s.next === 'business'));
+
+    var idTag = idOk ? ['done', st.identity === 'manual_review' ? 'Checked by Vesopa' : 'Done'] : st.identity === 'processing' ? ['waiting', 'Being checked'] : s.identity_error ? ['problem', 'Needs you'] : sk.indexOf('identity') >= 0 ? ['waiting', 'Left for later'] : ['todo', 'To do'];
+    var idBody = st.identity === 'verified' ? '<p>Verified.</p>'
+      : st.identity === 'manual_review' ? '<p>Vesopa checks your ID when it approves your venue.</p>'
+      : st.identity === 'processing' ? '<p>Your ID is being checked; this page updates by itself.</p>'
+      : '<p>' + esc(s.identity_error || 'A photo of your NID card or passport and a live selfie, taken with your camera.') + '</p>';
+    steps.push(step(2, 'Your identity', idTag[0], idTag[1], idBody,
+      st.business && !idOk && st.identity !== 'processing'
+        ? btn('identity', state.busy === 'identity' ? 'Opening the secure check…' : (s.identity_error ? 'Try again' : 'Verify my identity'), s.next === 'identity', !!state.busy)
+          + (sk.indexOf('identity') >= 0 ? '' : btn('skip-identity', 'Skip for now', false, !!state.busy)) : '', s.next === 'identity'));
+
+    var po = s.payout;
+    var method = state.payoutMethod || (po && po.method) || 'bkash';
+    var methods = s.payout_methods || [];
+    var wallet = method !== 'bank';
+    var poBody = (po && !state.editingPayout)
+      ? '<p>Vesopa pays your QR takings to <b>' + esc(po.hint || po.label) + '</b>.</p>'
+      : '<p>Customers\' QR payments are collected by Vesopa through BosheBoshe; Vesopa pays them to you here.</p>'
+        + '<form class="f" id="payout-form"><div class="types">'
+        + methods.map(function (m) { return '<label><input type="radio" name="method" value="' + esc(m.id) + '"' + (m.id === method ? ' checked' : '') + ' data-method>' + esc(m.label) + '</label>'; }).join('')
+        + '</div>'
+        + '<label>Account name<input name="account_name" required minlength="2" maxlength="120"></label>'
+        + (wallet
+          ? '<label>Wallet mobile number<input name="wallet_number" required inputmode="tel" pattern="(\\+?880)?0?1[3-9][0-9]{8}" placeholder="01712345678"></label>'
+          : '<label>Bank<input name="bank_name" required maxlength="80" placeholder="BRAC Bank"></label>'
+            + '<label>Branch<input name="branch" required maxlength="80"></label>'
+            + '<label>Routing number<input name="routing_number" required inputmode="numeric" pattern="[0-9]{9}"></label>'
+            + '<label>Account number<input name="account_number" required inputmode="numeric" pattern="[0-9 -]{6,24}"></label>')
+        + '<div class="act"><button class="btn primary small" type="submit"' + (state.busy ? ' disabled' : '') + '>' + (state.busy === 'payout' ? 'Saving…' : 'Save') + '</button></div></form>';
+    steps.push(step(3, 'Where we pay you', po ? 'done' : 'todo', po ? 'Done' : 'To do', poBody,
+      po && !state.editingPayout ? btn('edit-payout', 'Change', false) : '', s.next === 'payout'));
+
+    var ap = s.approval || {};
+    var apBody = approved ? '<p>Approved. Customers can pay by QR.</p>'
+      : st.approval === 'rejected' ? '<p>' + esc(ap.note ? 'Vesopa needs a change: ' + ap.note : 'Vesopa needs a change to your details.') + ' Change the step above and we\'ll look again.</p>'
+      : st.approval === 'pending' ? '<p>Vesopa is checking your details, usually within one working day. Meanwhile you can set up your menu and take practice payments.</p>'
+      : '<p>Once your payout details are in, Vesopa checks them and approves your venue.</p>';
+    steps.push(step(4, 'Vesopa\'s approval', approved ? 'done' : st.approval === 'rejected' ? 'problem' : st.approval === 'pending' ? 'waiting' : 'todo',
+      approved ? 'Approved' : st.approval === 'rejected' ? 'Needs you' : st.approval === 'pending' ? 'Being checked' : 'To do', apBody, st.approval === 'pending' ? btn('refresh', 'Check again', false, !!state.busy) : '', false));
+
+    var pinBody = s.owner_pin_set ? '<p>Set. Staff sign in to EPOS with their own PIN.</p>'
+      : s.complete
+        ? '<p>Choose the PIN you will sign in to EPOS with. You become the venue\'s first manager.</p>'
+          + '<form class="f" id="pin-form">'
+          + '<label>Your name, as staff will see it<input name="name" required minlength="2" maxlength="60" autocomplete="name"></label>'
+          + '<label>PIN (4 to 6 digits)<input name="pin" required inputmode="numeric" pattern="[0-9]{4,6}" type="password" autocomplete="new-password"></label>'
+          + '<label>The same PIN again<input name="again" required inputmode="numeric" pattern="[0-9]{4,6}" type="password" autocomplete="new-password"></label>'
+          + '<div class="act"><button class="btn primary small" type="submit"' + (state.busy ? ' disabled' : '') + '>' + (state.busy === 'pin' ? 'Saving…' : 'Set my PIN') + '</button></div></form>'
+        : '<p>Once the steps above are done, choose the PIN you sign in to EPOS with.</p>';
+    steps.push(step(5, 'Your manager PIN', s.owner_pin_set ? 'done' : 'todo', s.owner_pin_set ? 'Done' : 'To do', pinBody, '', s.complete && !s.owner_pin_set));
+
+    if (!s.ready_to_use) {
+      h += steps[cur];
+      var nav = '';
+      if (cur > 0) nav += '<a href="#" class="su-nav" data-do="page-' + (cur - 1) + '">← Back</a>';
+      if (cur < 4 && st.business) nav += '<a href="#" class="su-nav next" data-do="page-' + (cur + 1) + '">Next step →</a>';
+      if (nav) h += '<div class="su-navs">' + nav + '</div>';
+      h += '<p class="small">You can stop at any point and come back here, or finish in the Vesopa Go app (More, Account checks).</p>';
+    }
+    h += '<p class="small">Signed in as ' + esc(state.email || '') + ' · <a href="#" data-do="signout">Sign out</a></p>';
+    return h;
+  }
+
   function bind() {
     app.querySelectorAll('[data-do]').forEach(function (el) {
       el.addEventListener('click', function (e) {
@@ -549,6 +706,7 @@
         if (what === 'signup') signIn(true);
         else if (what === 'signin') signIn(false);
         else if (what === 'edit-business') { state.editing = true; render(); }
+        else if (what === 'edit-payout') { state.editingPayout = true; render(); }
         else if (what === 'skip-identity') skip('identity');
         else if (what === 'skip-stripe') skip('stripe');
         else if (what === 'unskip-identity') unskip('identity');
@@ -566,6 +724,13 @@
         }
       });
     });
+    var cs = document.getElementById('country-select');
+    if (cs) cs.addEventListener('change', function () { state.country = cs.value; store.set('country', cs.value); render(); });
+    app.querySelectorAll('[data-method]').forEach(function (r) {
+      r.addEventListener('change', function () { state.payoutMethod = r.value; render(); });
+    });
+    var pof = document.getElementById('payout-form');
+    if (pof) pof.addEventListener('submit', function (e) { e.preventDefault(); state.editingPayout = false; savePayout(pof); });
     var vf = document.getElementById('venue-form');
     if (vf) vf.addEventListener('submit', function (e) { e.preventDefault(); registerVenue(vf); });
     var pf = document.getElementById('pin-form');
