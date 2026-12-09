@@ -16,13 +16,19 @@
     "id": "hooker",
     "name": "Hooker",
     "desc": "Toast, 2 eggs, 2 bacon, 2 sausages, black pudding, mushrooms, hash brown, and beans or tinned tomatoes",
-    "price": 10.95
+    "price": 10.95,
+    "img": "img/hooker.webp",
+    "credit": "Photo: peasap, CC BY 2.0, background removed",
+    "creditUrl": "https://www.flickr.com/photos/21314760@N00/3016306391"
    },
    {
     "id": "scrum-half",
     "name": "Scrum Half",
     "desc": "Toast, egg, bacon, sausage, black pudding, mushrooms, hash brown, and beans or tinned tomatoes. Veggie option available",
-    "price": 9.95
+    "price": 9.95,
+    "img": "img/scrum-half.webp",
+    "credit": "Photo: Taylor and Kevin, CC BY 2.0, background removed",
+    "creditUrl": "https://www.flickr.com/photos/23612670@N00/943635751"
    },
    {
     "id": "steak-eggs",
@@ -64,7 +70,10 @@
     "id": "american-breakfast",
     "name": "American Breakfast",
     "desc": "Scrambled egg, 2 fluffy pancakes, smoked streaky bacon and maple syrup",
-    "price": 7.5
+    "price": 7.5,
+    "img": "img/american-breakfast.webp",
+    "credit": "Photo: unknown, CC0, background removed",
+    "creditUrl": "https://www.rawpixel.com/image/3282846/free-photo-image-comida-bread-bacon-and-eggs"
    },
    {
     "id": "mushrooms-toast",
@@ -112,13 +121,19 @@
     "id": "toast-jam",
     "name": "Toast with Jam or Marmalade",
     "desc": "",
-    "price": 3
+    "price": 3,
+    "img": "img/toast-jam.webp",
+    "credit": "Photo: moriza, CC BY 2.0, background removed",
+    "creditUrl": "https://www.flickr.com/photos/44373968@N00/2390513602"
    },
    {
     "id": "toast",
     "name": "Two Slices of Toast",
     "desc": "",
-    "price": 2
+    "price": 2,
+    "img": "img/toast.webp",
+    "credit": "Photo: Ruth and Dave, CC BY 2.0, background removed",
+    "creditUrl": "https://www.flickr.com/photos/95142644@N00/10294904906"
    }
   ]
  },
@@ -130,7 +145,10 @@
     "id": "pancakes-bacon",
     "name": "Bacon & Maple Syrup",
     "desc": "Topped with smoked streaky bacon and maple syrup",
-    "price": 6.5
+    "price": 6.5,
+    "img": "img/pancakes-bacon.webp",
+    "credit": "Photo: vwcampin, CC BY 2.0, background removed",
+    "creditUrl": "https://www.flickr.com/photos/125112383@N06/36501789931"
    },
    {
     "id": "pancakes-berries",
@@ -151,19 +169,28 @@
     "id": "fries-tikka",
     "name": "Chicken Tikka with Mint Sauce",
     "desc": "",
-    "price": 7.5
+    "price": 7.5,
+    "img": "img/fries-tikka.webp",
+    "credit": "Photo: StickerGiant, CC BY 2.0, background removed",
+    "creditUrl": "https://www.flickr.com/photos/24192350@N03/3201835273"
    },
    {
     "id": "fries-curry",
     "name": "Chinese Chicken Curry",
     "desc": "",
-    "price": 7.5
+    "price": 7.5,
+    "img": "img/fries-curry.webp",
+    "credit": "Photo: seamus_walsh, CC BY 2.0, background removed",
+    "creditUrl": "https://www.flickr.com/photos/95158910@N00/3253979538"
    },
    {
     "id": "fries-beef",
     "name": "Slow Cooked Beef with Pepper Sauce",
     "desc": "",
-    "price": 7.5
+    "price": 7.5,
+    "img": "img/fries-beef.webp",
+    "credit": "Photo: sheilaellen, CC BY 2.0, background removed",
+    "creditUrl": "https://www.flickr.com/photos/66691654@N00/105537506"
    },
    {
     "id": "fries-hot-honey",
@@ -190,31 +217,46 @@
     "id": "wrap-tikka",
     "name": "Chicken Tikka with Mint Sauce",
     "desc": "",
-    "price": 6.5
+    "price": 6.5,
+    "img": "img/wrap-tikka.webp",
+    "credit": "Photo: Thriving Vegetarian, CC BY 2.0, background removed",
+    "creditUrl": "https://www.flickr.com/photos/90155432@N02/8462205332"
    },
    {
     "id": "wrap-tuna",
     "name": "Tuna Melt with Cheese",
     "desc": "",
-    "price": 6.5
+    "price": 6.5,
+    "img": "img/wrap-tuna.webp",
+    "credit": "Photo: franksteiner, CC BY 2.0, background removed",
+    "creditUrl": "https://www.flickr.com/photos/21500897@N07/5844049561"
    },
    {
     "id": "wrap-beef",
     "name": "Slow Cooked Beef with Pepper Sauce",
     "desc": "",
-    "price": 6.5
+    "price": 6.5,
+    "img": "img/wrap-beef.webp",
+    "credit": "Photo: Jessie Pearl, CC BY 2.0, background removed",
+    "creditUrl": "https://www.flickr.com/photos/21656109@N00/1085903173"
    },
    {
     "id": "wrap-chicken",
     "name": "Crispy Chicken Strips with Hot Honey",
     "desc": "",
-    "price": 6.5
+    "price": 6.5,
+    "img": "img/wrap-chicken.webp",
+    "credit": "Photo: Discover Lehigh Valley, PA, CC BY 2.0, background removed",
+    "creditUrl": "https://www.flickr.com/photos/32075561@N06/8830622816"
    },
    {
     "id": "wrap-halloumi",
     "name": "Halloumi Sticks with Hot Honey",
     "desc": "",
-    "price": 6.5
+    "price": 6.5,
+    "img": "img/wrap-halloumi.webp",
+    "credit": "Photo: deborah's perspective, CC BY 2.0, background removed",
+    "creditUrl": "https://www.flickr.com/photos/38911919@N00/49930076681"
    },
    {
     "id": "wrap-deal",
@@ -250,7 +292,10 @@
     "id": "basket-scampi",
     "name": "Whole Tail Scampi",
     "desc": "Breaded whole tail scampi with tartare sauce",
-    "price": 7.5
+    "price": 7.5,
+    "img": "img/basket-scampi.webp",
+    "credit": "Photo: tedesco57, CC BY 2.0, background removed",
+    "creditUrl": "https://www.flickr.com/photos/10621515@N05/5320052424"
    },
    {
     "id": "basket-deal",
@@ -277,25 +322,37 @@
     "id": "jacket-curry",
     "name": "Chinese Chicken Curry",
     "desc": "",
-    "price": 7.5
+    "price": 7.5,
+    "img": "img/jacket-curry.webp",
+    "credit": "Photo: Andy Li, CC0, background removed",
+    "creditUrl": "https://commons.wikimedia.org/wiki/File:Baked_potato_with_coronation_chicken_-_Audit_Room_Caf%C3%A9,_Petworth_House_2026-05-04.jpg"
    },
    {
     "id": "jacket-tuna",
     "name": "Tuna Mayo with Cheese",
     "desc": "",
-    "price": 7.5
+    "price": 7.5,
+    "img": "img/jacket-tuna.webp",
+    "credit": "Photo: Andy Li, CC0, background removed",
+    "creditUrl": "https://commons.wikimedia.org/wiki/File:Baked_potato_with_tuna,_sweetcorn_and_mayonnaise_-_Waitrose_caf%C3%A9,_Worthing_2025-12-11.jpg"
    },
    {
     "id": "jacket-beef",
     "name": "Slow Cooked Beef with Pepper Sauce",
     "desc": "",
-    "price": 7.5
+    "price": 7.5,
+    "img": "img/jacket-beef.webp",
+    "credit": "Photo: Whiplus, CC BY 2.0, background removed",
+    "creditUrl": "https://commons.wikimedia.org/wiki/File:Amtrak_signature_steak,_not_that_bad._Having_dinner_with_an_old_couple_who_are_the_big_fans_of_Amtrak.jpg"
    },
    {
     "id": "jacket-cheese-beans",
     "name": "Cheese & Beans",
     "desc": "",
-    "price": 7.5
+    "price": 7.5,
+    "img": "img/jacket-cheese-beans.webp",
+    "credit": "Photo: Andy Li, CC0, background removed",
+    "creditUrl": "https://commons.wikimedia.org/wiki/File:Baked_Beans_%26_Mature_Cheddar_Jacket_-_Jonny%27s_2026-06-12.jpg"
    },
    {
     "id": "jacket-deal",
