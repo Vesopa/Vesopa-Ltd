@@ -117,8 +117,17 @@ class TapConfig {
     this.fontSlug = '',
     this.qrPay = const QrPaySettings(),
     this.testVenue = false,
+    this.country = 'GB',
+    this.currency = 'GBP',
   });
   final String environment;
+
+  /// The venue's country and currency (server region.js, 2026-12-09). A
+  /// Bangladesh venue takes payment by QR Pay through BosheBoshe, in taka:
+  /// no Tap to Pay, card machine or Google Pay.
+  final String country;
+  final String currency;
+  bool get bangladesh => country == 'BD';
 
   /// QR Pay (back office, Card Payments > Online checkout): the customer pays
   /// the bill on their own phone.
@@ -216,6 +225,10 @@ class TapConfig {
   bool get stacks => switch (go.stackLines) { 'on' => true, 'off' => false, _ => consolidateLines };
 
   factory TapConfig.fromJson(Map<String, dynamic> j) {
+    final region = j['region'] is Map ? Map<String, dynamic>.from(j['region'] as Map) : const <String, dynamic>{};
+    final currency = '${region['currency'] ?? 'GBP'}';
+    // Every price Go shows follows the venue's currency.
+    setMoneyCurrency(currency);
     final till = j['till'] is Map ? Map<String, dynamic>.from(j['till'] as Map) : const <String, dynamic>{};
     // This device's own screen saver (back office, Vesopa Go > Screens),
     // else the venue's idle picture.
@@ -253,6 +266,8 @@ class TapConfig {
       fontSlug: '${till['font_family'] ?? ''}'.trim(),
       qrPay: QrPaySettings.fromJson(j['qr_pay']),
       testVenue: j['test_venue'] == true,
+      country: '${region['country'] ?? 'GB'}',
+      currency: currency,
       goLayouts: {
         for (final form in const ['tablet', 'phone'])
           if (j['layouts'] is Map && (j['layouts'] as Map)[form] is Map) form: Map<String, dynamic>.from((j['layouts'] as Map)[form] as Map),
