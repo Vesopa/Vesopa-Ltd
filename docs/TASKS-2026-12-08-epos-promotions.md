@@ -107,9 +107,12 @@ Coca-Cola, Mojito, Espresso Martini and 3 Chips: Subtotal £34.50, Offers
   apply, as before.
 - [x] **Decided 2026-12-08: keep the price rung at.** Built (bug 15). A repeat
   tap merged into an earlier line keeps that line's ring time.
-- [x] **Release (owner, 2026-12-08: merge, deploy, Pontardawe soft update):**
-  till 1.16.64; Back office - patch of `src/commerce.js` and `public/app.js`;
-  `pontardawe-till-soft-update` (ask on screen). See OWNER-REQUESTS.md.
+- [x] **Released 2026-12-08** (owner: merge, deploy, Pontardawe soft update):
+  till 1.16.64 on admin.vesopa.com/downloads (unsigned, Store off);
+  `src/commerce.js` live; Pontardawe tills asked on screen to update.
+- [ ] **`public/app.js` not live** (editor days and times, bug 12): it can only
+  go with the Vesopa AI deploy (#7), whose page code it carries. Until then
+  set "Weekday lunch 10%" hours some other way or leave it all day.
 - [ ] **Vesopa Go does not apply promotions at all** (only mix & match:
   `vesopa_go/lib/data/mix_match_engine.dart`). The same Coca-Cola in happy hour
   is £2.00 on the till and £2.50 on Go. Owner's rule is that Go does
