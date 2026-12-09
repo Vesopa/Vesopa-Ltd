@@ -32,11 +32,12 @@ MODEL = os.environ.get("GEMINI_IMAGE_MODEL", "gemini-2.5-flash-image")
 URL = f"https://generativelanguage.googleapis.com/v1beta/models/{MODEL}:generateContent"
 
 STYLE = (
-    "Professional, realistic food photograph for a British café menu. "
+    "Professional, realistic food photograph for a British rugby-club café menu. Generous, hearty portion. "
     "One portion, plated as a real café would serve it, on a plain white plate or in a simple white bowl or basket where fitting. "
     "Isolated on a pure white seamless background (#FFFFFF), soft natural studio light, gentle shadow under the plate, "
     "camera at a 40-degree angle, sharp focus, appetising, true-to-life colours and portion size. "
-    "No text, no logos, no hands, no cutlery clutter, no extra props, no other dishes."
+    "The whole background must be pure white with nothing else in frame: no table, no wood, no cloth. "
+    "No text, no writing, no logos, no hands, no people, no cutlery clutter, no extra props, no other dishes."
 )
 
 
@@ -93,7 +94,7 @@ def to_webp(raw, path):
     w, h = im.size  # crop to 4:3, then 800 x 600
     tw, th = (w, round(w * 3 / 4)) if w * 3 / 4 <= h else (round(h * 4 / 3), h)
     im = im.crop(((w - tw) // 2, (h - th) // 2, (w + tw) // 2, (h + th) // 2)).resize((800, 600), Image.LANCZOS)
-    im.save(path, "WEBP", quality=80, method=6)
+    im.save(path, "WEBP", quality=78, method=6)
 
 
 def main(args):
@@ -115,6 +116,8 @@ def main(args):
             print(f"  {sec['cat']}: {it['name']} ...", flush=True)
             to_webp(generate(prompt_for(sec["cat"], it)), path)
             it["img"] = f"img/{it['id']}.webp"
+            it["credit"] = "AI-generated illustration"
+            it.pop("creditUrl", None)
             made += 1
             MENU.write_text(json.dumps(menu, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
     MENU.write_text(json.dumps(menu, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
