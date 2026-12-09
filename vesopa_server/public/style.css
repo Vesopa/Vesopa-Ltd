@@ -8477,3 +8477,34 @@ tr.ls-off td { opacity: .55; }
   .vai-div-track { grid-column: 1 / -1; grid-row: 2; }
   .vai-q span { max-width: 92%; }
 }
+
+/* Colour by type in the screen designer (Nicky, 2026-12-09). Painted over the
+   key's own colour in the designer only; !important because the key's own
+   colour is an inline style. Pictures keep showing, with a coloured frame. */
+:root {
+  --kind-product: #2f6fdb;
+  --kind-page: #7c4ddb;
+  --kind-function: #e59a0b;
+  --kind-modifier: #0f9e8e;
+}
+.sp-grid.by-type .sp-cell.kind-product  { background: var(--kind-product)  !important; color: #fff !important; }
+.sp-grid.by-type .sp-cell.kind-page     { background: var(--kind-page)     !important; color: #fff !important; }
+.sp-grid.by-type .sp-cell.kind-function { background: var(--kind-function) !important; color: #1a1300 !important; }
+.sp-grid.by-type .sp-cell.kind-modifier { background: var(--kind-modifier) !important; color: #fff !important; }
+.sp-grid.by-type .sp-cell.kind-product  .sp-face-fill { box-shadow: inset 0 0 0 4px var(--kind-product); }
+.sp-grid.by-type .sp-cell.kind-page     .sp-face-fill { box-shadow: inset 0 0 0 4px var(--kind-page); }
+.sp-grid.by-type .sp-cell.kind-function .sp-face-fill { box-shadow: inset 0 0 0 4px var(--kind-function); }
+.sp-grid.by-type .sp-cell.kind-modifier .sp-face-fill { box-shadow: inset 0 0 0 4px var(--kind-modifier); }
+.sp-bytype-btn[aria-pressed="true"] { border-color: var(--kind-product); box-shadow: inset 0 0 0 1px var(--kind-product); }
+.sp-kind-legend { display: inline-flex; gap: 6px; align-items: center; font-size: 11px; }
+.sp-kind-legend[hidden] { display: none; }
+.sp-kind-legend i,
+.sp-palette-kind.kind-product, .sp-palette-kind.kind-page,
+.sp-palette-kind.kind-function, .sp-palette-kind.kind-modifier {
+  font-style: normal; font-weight: 700; padding: 2px 7px; border-radius: 999px; opacity: 1;
+  text-align: center;
+}
+.sp-kind-legend .kind-product,  .sp-palette-kind.kind-product  { background: var(--kind-product);  color: #fff; }
+.sp-kind-legend .kind-page,     .sp-palette-kind.kind-page     { background: var(--kind-page);     color: #fff; }
+.sp-kind-legend .kind-function, .sp-palette-kind.kind-function { background: var(--kind-function); color: #1a1300; }
+.sp-kind-legend .kind-modifier, .sp-palette-kind.kind-modifier { background: var(--kind-modifier); color: #fff; }

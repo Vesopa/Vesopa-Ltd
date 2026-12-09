@@ -623,7 +623,7 @@ function spOpenPalette() {
       ? shown
           .map(
             (e, i) => `<li class="sp-palette-row${i === cursor ? ' on' : ''}" data-i="${i}">
-              <span class="sp-palette-kind">${spEsc(e.group)}</span>
+              <span class="sp-palette-kind kind-${e.group === 'Navigation' ? 'page' : spEsc(e.group.toLowerCase())}">${spEsc(e.group)}</span>
               <span class="sp-palette-label">${spEsc(e.label)}</span>
               <span class="sp-palette-note muted small">${spEsc(e.note || '')}</span>
               ${e.price ? `<span class="sp-palette-price">${spEsc(e.price)}</span>` : ''}
@@ -2449,6 +2449,26 @@ function spRenderPerScreenBars() {
 // The grid
 // ---------------------------------------------------------------------------
 
+/**
+ * Colour by type (Nicky, 2026-12-09: "colour code this on screen pages,
+ * products one colour, functions another colour, and navigation another").
+ * A view in the designer only: each key is painted by its kind, the venue's
+ * own colours are kept and saved as they are, and the till draws those. Off,
+ * or in Preview, the keys show their real colours. Remembered per browser.
+ */
+let spByType = (() => {
+  try { return localStorage.getItem('sp.byType') !== '0'; } catch { return true; }
+})();
+
+function spApplyByType() {
+  const on = spByType && !spPreview;
+  document.querySelectorAll('.sp-grid').forEach((g) => g.classList.toggle('by-type', on));
+  const btn = $('sp-bytype');
+  if (btn) btn.setAttribute('aria-pressed', spByType ? 'true' : 'false');
+  const legend = $('sp-kind-legend');
+  if (legend) legend.hidden = !on;
+}
+
 function spRenderGrid() {
   const box = $('sp-grid');
   spCells = new Map();
@@ -2536,6 +2556,7 @@ function spRenderGrid() {
         // dashed edge, so "I have not finished this one" stays readable across
         // a screen that is half laid out.
         cell.classList.add(b.kind === 'blank' ? 'reserved' : 'filled');
+        cell.classList.add(`kind-${b.kind}`);
         if (spMissing(b)) cell.classList.add('missing');
         cell.title = spCellTitle(b);
       }
@@ -2625,6 +2646,7 @@ function spRenderGrid() {
   box.append(fragment);
   spPaintSelection();
   spApplyTypeScale();
+  spApplyByType();
 }
 
 /**
@@ -3870,6 +3892,11 @@ function spBind() {
   $('sp-schedule')?.addEventListener('click', spScheduleOpen);
   $('sp-schedules')?.addEventListener('click', async () => { await spLoadSchedules(); spSchedulesOpen(); });
   $('sp-undo').addEventListener('click', spUndo);
+  $('sp-bytype')?.addEventListener('click', () => {
+    spByType = !spByType;
+    try { localStorage.setItem('sp.byType', spByType ? '1' : '0'); } catch { /* private window */ }
+    spApplyByType();
+  });
   $('sp-redo').addEventListener('click', spRedo);
   $('sp-up').addEventListener('click', () => spReorder(-1));
   $('sp-down').addEventListener('click', () => spReorder(1));

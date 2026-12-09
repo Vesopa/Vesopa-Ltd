@@ -683,6 +683,46 @@ check('the grid draws one key per cell, and none for the ones a 2x2 swallows', a
   assert.strictEqual(drawn, 17, 'the covered cells were drawn as empty keys');
 });
 
+// Nicky, 2026-12-09: "colour code this on screen pages, products one colour,
+// functions another colour, and navigation another". A designer view only:
+// the key's own colour is what is saved and what the till draws.
+check('keys are coloured by type in the designer, and keep their own colour', async (cdp) => {
+  await reset(cdp);
+  const got = await cdp.eval(`
+    localStorage.removeItem('sp.byType');
+    spByType = true;
+    spCurrent.buttons.push({ id: 99, row: 3, col: 0, rowSpan: 1, colSpan: 1, kind: 'page',
+      targetScreenId: 2, pluId: null, functionKey: null, label: null, fill: '#a5c715', ink: null });
+    spRenderGrid();
+    const bg = (r, c) => getComputedStyle(
+      document.querySelector('#sp-grid .sp-cell[data-row="' + r + '"][data-col="' + c + '"]')).backgroundColor;
+    const on = { product: bg(0, 0), page: bg(3, 0), fn: bg(3, 4),
+      legend: !document.getElementById('sp-kind-legend').hidden };
+    document.getElementById('sp-bytype').click();
+    const off = { product: bg(0, 0), page: bg(3, 0), stored: localStorage.getItem('sp.byType'),
+      legend: !document.getElementById('sp-kind-legend').hidden };
+    document.getElementById('sp-bytype').click();
+    const fill = spCurrent.buttons.find((b) => b.id === 1).fill;
+    return { on, off, fill };`);
+  assert.strictEqual(got.on.product, 'rgb(47, 111, 219)', 'a product key is blue');
+  assert.strictEqual(got.on.page, 'rgb(124, 77, 219)', 'a navigation key is purple');
+  assert.strictEqual(got.on.fn, 'rgb(229, 154, 11)', 'a function key is amber');
+  assert.ok(got.on.legend, 'the legend says which colour is which');
+  assert.strictEqual(got.off.product, 'rgb(75, 87, 232)', 'switched off, the key shows its own colour');
+  assert.strictEqual(got.off.page, 'rgb(165, 199, 21)');
+  assert.strictEqual(got.off.stored, '0', 'the choice is remembered');
+  assert.ok(!got.off.legend);
+  assert.strictEqual(got.fill, '#4b57e8', 'the colour saved for the till is untouched');
+  if (process.env.SHOT) {
+    fs.mkdirSync(process.env.SHOT, { recursive: true });
+    await cdp.eval(`document.getElementById('sp-preview').scrollIntoView({ block: 'start' });
+      window.scrollBy(0, -60); return true;`);
+    await sleep(200);
+    const shot = await cdp.send('Page.captureScreenshot', { format: 'png' });
+    fs.writeFileSync(path.join(process.env.SHOT, 'editor-colour-by-type.png'), Buffer.from(shot.data, 'base64'));
+  }
+});
+
 check('a mouse drag selects the box it was dragged across', async (cdp) => {
   await reset(cdp);
   const from = await cdp.cell(2, 0);
