@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:http/http.dart' as http;
+import 'package:shared_preferences/shared_preferences.dart';
 
 import 'customer_repository.dart' show parseMembershipDay;
 import 'lan/lan_link.dart' show LanUnavailable;
@@ -190,10 +191,19 @@ class Promotion {
     this.stackable = false,
     this.priority = 0,
     this.products = const [],
+    this.startsOn,
+    this.endsOn,
   });
 
   final int id;
   final String name;
+
+  /// The first and last day the offer runs, as yyyy-mm-dd, or null for no
+  /// limit. The server sends only offers live on the day it is asked, but a
+  /// till left on overnight keeps that list: checked here as well, so an offer
+  /// whose last day was yesterday stops at midnight.
+  final String? startsOn;
+  final String? endsOn;
 
   /// 'percent' | 'amount' | 'fixed_price' | 'multibuy' | 'bogof'
   final String kind;
@@ -226,20 +236,51 @@ class Promotion {
   /// the day and time window has to be checked on the till, because a happy
   /// hour starts while the terminal is already running.
   bool activeAt(DateTime now) {
-    // DateTime.weekday is 1=Monday, matching the mask's order.
-    if (daysOfWeek.length == 7) {
-      if (daysOfWeek[now.weekday - 1] != '1') return false;
-    }
     final from = _minutes(startTime);
     final to = _minutes(endTime);
-    if (from == null || to == null) return true;
-
     final nowMins = now.hour * 60 + now.minute;
-    // A window that ends before it starts runs over midnight.
-    return to >= from
-        ? nowMins >= from && nowMins <= to
-        : nowMins >= from || nowMins <= to;
+
+    // A window that ends before it starts runs over midnight, and the small
+    // hours belong to the evening it started: a Friday 22:00-02:00 late bar is
+    // still Friday's offer at 01:00 on Saturday.
+    final overnight = from != null && to != null && to < from;
+    final day = overnight && nowMins < to
+        ? now.subtract(const Duration(days: 1))
+        : now;
+
+    if (!_withinDates(day)) return false;
+
+    // DateTime.weekday is 1=Monday, matching the mask's order.
+    if (daysOfWeek.length == 7) {
+      if (daysOfWeek[day.weekday - 1] != '1') return false;
+    }
+    if (from == null || to == null || from == to) return true;
+
+    // The end time is when it stops: a happy hour to 19:00 is over at 19:00.
+    return overnight
+        ? nowMins >= from || nowMins < to
+        : nowMins >= from && nowMins < to;
   }
+
+  bool _withinDates(DateTime day) {
+    final d = _ymd(day);
+    final start = _day(startsOn);
+    final end = _day(endsOn);
+    if (start != null && d.compareTo(start) < 0) return false;
+    if (end != null && d.compareTo(end) > 0) return false;
+    return true;
+  }
+
+  static String _ymd(DateTime d) =>
+      '${d.year.toString().padLeft(4, '0')}-'
+      '${d.month.toString().padLeft(2, '0')}-'
+      '${d.day.toString().padLeft(2, '0')}';
+
+  /// The date part of what MySQL sends for a DATE: "2026-12-27" or
+  /// "2026-12-27T00:00:00.000Z". Only the first ten characters are read, so
+  /// a time zone on the end cannot move the day.
+  static String? _day(String? v) =>
+      (v == null || v.length < 10) ? null : v.substring(0, 10);
 
   static int? _minutes(String? hhmm) {
     if (hhmm == null || hhmm.isEmpty) return null;
@@ -285,6 +326,8 @@ class Promotion {
         products: ((j['products'] as List?) ?? const [])
             .map((p) => (p as num).toInt())
             .toList(),
+        startsOn: j['starts_on'] as String?,
+        endsOn: j['ends_on'] as String?,
       );
 }
 
@@ -817,19 +860,42 @@ class CommerceRepository {
     }
   }
 
+  /// The venue's offers. Kept on the till as well as in memory: a till that
+  /// started without the internet used to have none at all, and charged full
+  /// price all through happy hour while its deals (in the database) still
+  /// worked.
   Future<List<Promotion>> loadPromotions() async {
     try {
       final res = await _client
           .get(Uri.parse('$apiBase/api/promotions/public?$_officeParam'),
               headers: _headers())
           .timeout(_timeout);
-      if (res.statusCode != 200) return promotions;
-      return _promotions = (jsonDecode(res.body) as List)
+      if (res.statusCode != 200) return _promotions ??= await _cachedPromotions();
+      final list = (jsonDecode(res.body) as List).cast<Map<String, dynamic>>();
+      _promotions = list.map(Promotion.fromJson).toList();
+      try {
+        final prefs = await SharedPreferences.getInstance();
+        await prefs.setString(_promotionsKey, res.body);
+      } catch (_) {/* the in-memory copy still works */}
+      return promotions;
+    } catch (_) {
+      return _promotions ??= await _cachedPromotions();
+    }
+  }
+
+  String get _promotionsKey => 'promotions_cache:$office';
+
+  Future<List<Promotion>> _cachedPromotions() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final raw = prefs.getString(_promotionsKey);
+      if (raw == null) return const [];
+      return (jsonDecode(raw) as List)
           .cast<Map<String, dynamic>>()
           .map(Promotion.fromJson)
           .toList();
     } catch (_) {
-      return promotions;
+      return const [];
     }
   }
 

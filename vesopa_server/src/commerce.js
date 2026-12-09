@@ -2,6 +2,7 @@ const crypto = require('crypto');
 const express = require('express');
 const jwt = require('jsonwebtoken');
 const { requireAuth } = require('./auth');
+const { rateLimit, ipKeyGenerator } = require('express-rate-limit');
 const applePush = require('./wallet_apple_push');
 const memberPush = require('./loyalty_push');
 const { ensureMemberNumber } = require('./member_numbers');
@@ -2295,7 +2296,20 @@ function commerceRoutes({ pool, broadcast, secret }) {
     } catch (e) { next(e); }
   });
 
-  router.post('/promotions', auth, async (req, res, next) => {
+  // Editing offers is a manager at a screen: a generous limit, per signed-in
+  // user, that only stops a runaway or hostile client.
+  const promoWrites = rateLimit({
+    windowMs: 60 * 1000,
+    limit: 120,
+    standardHeaders: 'draft-8',
+    legacyHeaders: false,
+    keyGenerator: (req) => {
+      const a = String(req.headers.authorization || '');
+      return a ? `t:${a.slice(-48)}` : `ip:${ipKeyGenerator(req.ip || '')}`;
+    },
+  });
+
+  router.post('/promotions', promoWrites, auth, async (req, res, next) => {
     try {
       const office = await tenantEmail(req);
       const given = PROMO_FIELDS.filter((f) =>
@@ -2315,9 +2329,26 @@ function commerceRoutes({ pool, broadcast, secret }) {
     } catch (e) { next(e); }
   });
 
-  router.put('/promotions/:id', auth, async (req, res, next) => {
+  /**
+   * Whether promotion [id] is this office's. The products of a promotion are
+   * keyed by its id alone, so without this a manager of one venue could
+   * rewrite or delete the product list of another venue's offer by guessing
+   * its id, and read the offer back from the PUT's reply.
+   */
+  async function ownsPromotion(id, office) {
+    const [[row]] = await pool.query(
+      'SELECT id FROM epos_promotions WHERE id = ? AND office = ?',
+      [id, office]
+    );
+    return !!row;
+  }
+
+  router.put('/promotions/:id', promoWrites, auth, async (req, res, next) => {
     try {
       const office = await tenantEmail(req);
+      if (!(await ownsPromotion(req.params.id, office))) {
+        return res.status(404).json({ error: 'No such promotion' });
+      }
       const given = PROMO_FIELDS.filter((f) =>
         Object.prototype.hasOwnProperty.call(req.body, f));
 
@@ -2332,16 +2363,20 @@ function commerceRoutes({ pool, broadcast, secret }) {
         await setPromoProducts(req.params.id, req.body.products);
       }
 
-      const [[row]] = await pool.query('SELECT * FROM epos_promotions WHERE id = ?',
-        [req.params.id]);
+      const [[row]] = await pool.query(
+        'SELECT * FROM epos_promotions WHERE id = ? AND office = ?',
+        [req.params.id, office]);
       broadcast({ type: 'promotions' });
       res.json(row);
     } catch (e) { next(e); }
   });
 
-  router.delete('/promotions/:id', auth, async (req, res, next) => {
+  router.delete('/promotions/:id', promoWrites, auth, async (req, res, next) => {
     try {
       const office = await tenantEmail(req);
+      if (!(await ownsPromotion(req.params.id, office))) {
+        return res.status(404).json({ error: 'No such promotion' });
+      }
       await pool.execute('DELETE FROM epos_promotions WHERE id = ? AND office = ?',
         [req.params.id, office]);
       await pool.execute('DELETE FROM epos_promotion_products WHERE promotion_id = ?',

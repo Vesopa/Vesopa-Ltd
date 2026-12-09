@@ -248,9 +248,25 @@ class PricingEngine {
     int gratuityBp = 0,
     bool gratuityApplies = false,
   }) {
-    final live = promotions.where((p) => p.activeAt(_now)).toList()
-      // Highest priority first, so a specific offer beats a general one.
+    // Highest priority first, so a specific offer beats a general one.
+    final ranked = [...promotions]
       ..sort((a, b) => b.priority.compareTo(a.priority));
+
+    // An item keeps the offers that were on when it was rung (owner,
+    // 2026-12-08): a drink rung at 18:50 in a happy hour to 19:00 keeps its
+    // happy-hour price when the bill is paid at 19:10. A whole-sale offer is
+    // judged at the time the bill's first item was rung. Lines with no ring
+    // time (none from this till) are judged now.
+    DateTime? billStart;
+    for (final l in rawLines) {
+      final at = l.addedAt;
+      if (at != null && (billStart == null || at.isBefore(billStart))) {
+        billStart = at;
+      }
+    }
+    final live = ranked
+        .where((p) => p.activeAt(p.scope == 'order' ? billStart ?? _now : _now))
+        .toList();
 
     final gross = rawLines.fold<int>(0, (s, l) => s + l.grossMinor);
 
@@ -260,9 +276,11 @@ class PricingEngine {
     for (final line in rawLines) {
       var best = 0;
       Promotion? bestPromo;
+      final rungAt = line.addedAt ?? _now;
 
-      for (final promo in live) {
+      for (final promo in ranked) {
         if (promo.scope == 'order') continue; // handled after the lines
+        if (!promo.activeAt(rungAt)) continue;
         if (!promo.covers(
           pluid: line.pluid,
           department: line.department,
@@ -315,18 +333,26 @@ class PricingEngine {
     // Whole-sale offers, applied to what is left after line offers, deals and
     // anything the clerk took off by hand.
     final afterLines = gross - promoTotal - deal - keyed;
+    var wholeSaleApplied = false;
     for (final promo in live.where((p) => p.scope == 'order')) {
       if (promo.minSpendMinor > 0 && afterLines < promo.minSpendMinor) continue;
+      // A second whole-sale offer only joins one that stacks, and only if it
+      // stacks itself: "Can combine with other offers" unticked means it does
+      // not combine, whichever of the two ranks higher.
+      if (wholeSaleApplied && !promo.stackable) continue;
+      // What is left on the bill at this point. A second stacking 10% is ten
+      // per cent of what the first left, not of the bill before it.
+      final headroom = gross - promoTotal - deal - keyed;
       final discount = switch (promo.kind) {
-        'percent' => (afterLines * promo.value / 1000).round(),
+        'percent' => (headroom * promo.value / 1000).round(),
         'amount' => promo.value,
         _ => 0,
       };
       if (discount > 0) {
         // Never take off more than is left on the bill at this point.
-        final headroom = gross - promoTotal - deal - keyed;
         promoTotal += discount.clamp(0, headroom);
         applied.add(promo.name);
+        wholeSaleApplied = true;
         // Only the best whole-sale offer applies unless it stacks.
         if (!promo.stackable) break;
       }
@@ -434,6 +460,15 @@ class PricingEngine {
         return 0;
     }
   }
+
+  /// The products on [lines] that a line offer discounts right now.
+  ///
+  /// Mix & match leaves these out, so one item is never discounted by an
+  /// offer and a deal both.
+  Set<int> promotedPlus(List<PricedLine> lines) => {
+        for (final l in price(lines, dealMinor: 0).lines)
+          if (l.discountMinor > 0) l.pluid,
+      };
 
   /// The badge to paint on a product button, if any offer covers it now.
   Promotion? badgeFor({

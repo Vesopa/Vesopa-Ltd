@@ -9172,8 +9172,25 @@ function promoValue(r) {
 function promoWindow(r) {
   const from = r.starts_on ? new Date(r.starts_on).toLocaleDateString('en-GB') : null;
   const to = r.ends_on ? new Date(r.ends_on).toLocaleDateString('en-GB') : null;
-  if (!from && !to) return 'Always';
-  return `${from || '…'} → ${to || '…'}`;
+  const parts = [];
+  if (from || to) parts.push(`${from || '…'} → ${to || '…'}`);
+  const days = promoDays(r.days_of_week);
+  if (days) parts.push(days);
+  if (r.start_time && r.end_time) {
+    parts.push(`${String(r.start_time).slice(0, 5)}–${String(r.end_time).slice(0, 5)}`);
+  }
+  return parts.length ? parts.join(', ') : 'Always';
+}
+
+const PROMO_DAY_NAMES = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
+
+/** "Mon–Fri" style words for a days mask, or '' when it is every day. */
+function promoDays(mask) {
+  const m = /^[01]{7}$/.test(mask || '') ? mask : '1111111';
+  if (m === '1111111') return '';
+  if (m === '1111100') return 'Mon–Fri';
+  if (m === '0000011') return 'Sat–Sun';
+  return PROMO_DAY_NAMES.filter((_, i) => m[i] === '1').join(' ') || 'No days';
 }
 
 function promoFields(row = {}) {
@@ -9201,6 +9218,16 @@ function promoFields(row = {}) {
       value: row.min_spend_minor ?? 0 },
     { name: 'starts_on', label: 'Starts', type: 'date', value: dateVal(row.starts_on) },
     { name: 'ends_on', label: 'Ends', type: 'date', value: dateVal(row.ends_on) },
+    // The till has always honoured these; the editor never offered them, so a
+    // "Weekday lunch" offer ran every day at every hour.
+    ...PROMO_DAY_NAMES.map((d, i) => ({
+      name: `day_${i}`, label: `Runs on ${d}`, type: 'checkbox',
+      value: (/^[01]{7}$/.test(row.days_of_week || '') ? row.days_of_week : '1111111')[i] === '1',
+    })),
+    { name: 'start_time', label: 'From (time of day, empty = all day)', type: 'time',
+      value: row.start_time ? String(row.start_time).slice(0, 5) : '' },
+    { name: 'end_time', label: 'Until (stops at this time; earlier than From = runs past midnight)',
+      type: 'time', value: row.end_time ? String(row.end_time).slice(0, 5) : '' },
     { name: 'badge_text', label: 'Badge on the till button', value: row.badge_text || '' },
     { name: 'badge_colour', label: 'Badge colour', type: 'color',
       value: row.badge_colour || '#d81b60' },
@@ -9218,8 +9245,16 @@ function dateVal(v) {
 }
 
 function promoPayload(data) {
+  const days = PROMO_DAY_NAMES.map((_, i) => (ticked(data[`day_${i}`]) ? '1' : '0')).join('');
+  const rest = { ...data };
+  PROMO_DAY_NAMES.forEach((_, i) => delete rest[`day_${i}`]);
+  // A window needs both ends; one on its own is dropped rather than half-kept.
+  const timed = data.start_time && data.end_time;
   return {
-    ...data,
+    ...rest,
+    days_of_week: days,
+    start_time: timed ? data.start_time : '',
+    end_time: timed ? data.end_time : '',
     value: Number(data.value) || 0,
     buy_qty: Number(data.buy_qty) || 0,
     free_qty: Number(data.free_qty) || 0,

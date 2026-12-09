@@ -46,13 +46,19 @@ class MixMatchEngine {
   /// dealId -> the PLUs that qualify for it.
   final Map<int, Set<int>> membership;
 
-  MixMatchResult apply(List<OrderLine> lines) {
+  /// [excludePlus] are products a promotion has already discounted on this
+  /// bill; they are sold outside every deal, so nothing is discounted twice.
+  MixMatchResult apply(
+    List<OrderLine> lines, {
+    Set<int> excludePlus = const {},
+  }) {
     if (deals.isEmpty || lines.isEmpty) return MixMatchResult.none;
 
     // Expand the basket into individual units: a line of 3 is three chances to
     // qualify, not one.
     final units = <_Unit>[];
     for (final line in lines) {
+      if (excludePlus.contains(line.pluId)) continue;
       final qty = line.quantity.floor();
       for (var i = 0; i < qty; i++) {
         units.add(_Unit(line.pluId, line.unitPriceMinor));
@@ -64,9 +70,12 @@ class MixMatchEngine {
     var totalSaving = 0;
 
     // Best-paying deals first, so the customer is not left with a weak deal
-    // having eaten the items a stronger one needed.
+    // having eaten the items a stronger one needed. "Best" is what the deal
+    // saves on this basket: it used to be the dearest deal PRICE, so "2 for
+    // £11" (saving £1 on three £6 items) ate two of them before "3 for £10"
+    // (saving £8) could fire.
     final ordered = [...deals]
-      ..sort((a, b) => b.dealPriceMinor.compareTo(a.dealPriceMinor));
+      ..sort((a, b) => _bestSaving(b, units).compareTo(_bestSaving(a, units)));
 
     for (final deal in ordered) {
       if (!deal.active || deal.triggerQty < 1) continue;
@@ -110,6 +119,24 @@ class MixMatchEngine {
     }
 
     return MixMatchResult(deals: applied, totalSavingMinor: totalSaving);
+  }
+
+  /// What [deal] would save on its own on [units], dearest first.
+  int _bestSaving(MixMatchDeal deal, List<_Unit> units) {
+    if (!deal.active || deal.triggerQty < 1) return 0;
+    final qualifying = membership[deal.id] ?? const <int>{};
+    final prices = [
+      for (final u in units)
+        if (qualifying.contains(u.pluId)) u.priceMinor,
+    ]..sort((a, b) => b.compareTo(a));
+    var saving = 0;
+    for (var i = 0; i + deal.triggerQty <= prices.length; i += deal.triggerQty) {
+      final normal =
+          prices.sublist(i, i + deal.triggerQty).fold<int>(0, (s, p) => s + p);
+      if (deal.dealPriceMinor >= normal) break;
+      saving += normal - deal.dealPriceMinor;
+    }
+    return saving;
   }
 }
 

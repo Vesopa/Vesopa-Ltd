@@ -120,6 +120,7 @@ class _PosShellState extends ConsumerState<PosShell> {
   /// Held for [dispose], which cannot `ref.read` a container that may already
   /// have gone.
   String? _presenceDeviceId;
+  DisplayPairing? _presencePairing;
 
   /// Held rather than read through `ref` each time, because [dispose] needs it
   /// and a `ref.read` there is a read against a container that may already have
@@ -278,6 +279,7 @@ class _PosShellState extends ConsumerState<PosShell> {
     final deviceId = await terminalDeviceId();
     if (!mounted) return;
     _presenceDeviceId = deviceId;
+    _presencePairing = pairing;
 
     Future<void> beat() async {
       final session = ref.read(sessionControllerProvider).value;
@@ -612,9 +614,13 @@ class _PosShellState extends ConsumerState<PosShell> {
     // the moment the till closes rather than twenty seconds later. Best effort:
     // a till that loses power says nothing, which is why the display judges by
     // the timestamp and not by whether this file exists.
+    // Read in _startPresence: `ref` cannot be used here (it threw "Using ref
+    // when a widget is about to or has been unmounted", so the display was
+    // never told the till had gone).
     final deviceId = _presenceDeviceId;
-    if (deviceId != null) {
-      unawaited(ref.read(displayPairingProvider).withdrawPresence(deviceId));
+    final pairing = _presencePairing;
+    if (deviceId != null && pairing != null) {
+      unawaited(pairing.withdrawPresence(deviceId));
     }
     _displayFeed?.cancel();
     // Put the customer's screen back to adverts rather than leaving the last
