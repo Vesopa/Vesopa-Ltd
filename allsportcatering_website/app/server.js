@@ -66,28 +66,17 @@ function save(n, value) {
   fs.renameSync(tmp, file(n));
 }
 
+// The café's real menu (owner, 2026-12-09), shared with the website build.
+const MENU_VERSION = 2;
+const REAL_MENU = JSON.parse(fs.readFileSync(path.join(__dirname, 'menu.json'), 'utf8'))
+  .map((s) => ({ ...s, items: s.items.map((i) => ({ available: true, allergens: null, ...i })) }));
 const DEFAULT_SITE = {
   notice: '',
   notifyEmail: NOTIFY,
-  menuConfirmed: false,
+  menuConfirmed: true,
+  menuVersion: MENU_VERSION,
   hours: DAYS.map((d, i) => ({ day: d, closed: i > 4, open: '09:00', close: '18:00' })),
-  menu: [
-    { cat: 'Breakfast', items: [
-      { id: 'full', name: 'Full breakfast', desc: 'Eggs, bacon, sausage, beans, mushrooms, toast', price: 8.5 },
-      { id: 'bacon', name: 'Bacon roll', desc: 'Smoked bacon in a soft white roll', price: 3.5 },
-      { id: 'pancake', name: 'Pancake stack', desc: 'Banana, syrup', price: 5.5 }] },
-    { cat: 'Hot food', items: [
-      { id: 'burger', name: 'Club burger', desc: 'Beef patty, cheese, salad, chips', price: 9 },
-      { id: 'pie', name: 'Steak pie', desc: 'Slow-cooked beef in gravy, with chips or mash', price: 7.5 },
-      { id: 'curry', name: 'Chicken curry', desc: 'Mild curry with rice and naan', price: 8 },
-      { id: 'chips', name: 'Chips', desc: 'With salt, or curry sauce', price: 3 }] },
-    { cat: 'Sandwiches & wraps', items: [
-      { id: 'wrap', name: 'Chicken wrap', desc: 'Grilled chicken, salad and garlic mayo', price: 5.5 },
-      { id: 'club', name: 'Club sandwich', desc: 'Chicken, bacon, egg and salad', price: 6.5 }] },
-    { cat: 'Drinks', items: [
-      { id: 'tea', name: 'Tea or coffee', desc: 'Hot drinks', price: 2.2 },
-      { id: 'soft', name: 'Soft drink', desc: 'Cans and bottles', price: 1.8 }] },
-  ].map((s) => ({ ...s, items: s.items.map((i) => ({ available: true, allergens: null, ...i })) })),
+  menu: REAL_MENU,
 };
 function site() { return load('site', DEFAULT_SITE); }
 
@@ -181,6 +170,7 @@ function cleanMenu(menu) {
   const seen = new Set();
   return menu.slice(0, 30).map((s) => ({
     cat: str(s.cat, 60) || 'Menu',
+    note: str(s.note, 240),
     items: (Array.isArray(s.items) ? s.items : []).slice(0, 80).map((i) => {
       let iid = str(i.id, 40).toLowerCase().replace(/[^a-z0-9-]/g, '') || id();
       while (seen.has(iid)) iid += '-2';
@@ -211,7 +201,7 @@ function publicSite() {
   const s = site();
   return {
     notice: s.notice || '', menuConfirmed: !!s.menuConfirmed, hours: s.hours, live: true,
-    menu: s.menu.map((c) => ({ cat: c.cat, items: c.items.filter((i) => i.available) })).filter((c) => c.items.length),
+    menu: s.menu.map((c) => ({ cat: c.cat, note: c.note || '', items: c.items.filter((i) => i.available) })).filter((c) => c.items.length),
   };
 }
 
@@ -225,11 +215,11 @@ async function postOrder(req, res) {
   if (honeypot(b)) return send(res, 200, { ok: true, ref: id() });
   const name = str(b.name, 80), phone = str(b.phone, 20), time = str(b.time, 40), notes = str(b.notes, 500);
   if (!name || !PHONE.test(phone) || !time) return send(res, 400, { error: 'Please give your name, a phone number and a collection time.' });
-  const items = {}; for (const c of site().menu) for (const i of c.items) if (i.available) items[i.id] = i;
+  const items = {}; for (const c of site().menu) for (const i of c.items) if (i.available) items[i.id] = { ...i, cat: c.cat };
   const lines = [];
   for (const l of Array.isArray(b.items) ? b.items.slice(0, 40) : []) {
     const it = items[str(l.id, 40)]; const qty = Math.min(20, Math.max(0, parseInt(l.qty, 10) || 0));
-    if (it && qty) lines.push({ id: it.id, name: it.name, qty, price: it.price });
+    if (it && qty) lines.push({ id: it.id, name: `${it.name} (${it.cat})`, qty, price: it.price });
   }
   if (!lines.length) return send(res, 400, { error: 'Your basket is empty, or its items are no longer on the menu.' });
   const total = Math.round(lines.reduce((t, l) => t + l.qty * l.price, 0) * 100) / 100;
@@ -375,6 +365,16 @@ if (process.argv.includes('--test-mail')) {
   if (!s0) save('site', DEFAULT_SITE);
   // Moved to scrumvcafe.site (owner, 2026-12-08): notices that still go to the
   // old default address follow the move; an address the admin chose is kept.
-  else if (String(s0.notifyEmail || '').toLowerCase() === OLD_NOTIFY && NOTIFY !== OLD_NOTIFY) save('site', { ...s0, notifyEmail: NOTIFY });
+  else {
+    const s1 = { ...s0 };
+    if (String(s1.notifyEmail || '').toLowerCase() === OLD_NOTIFY && NOTIFY !== OLD_NOTIFY) s1.notifyEmail = NOTIFY;
+    // The café's real menu replaces the sample one once (owner, 2026-12-09);
+    // the old menu is kept beside it. Later admin edits are never replaced.
+    if ((s1.menuVersion || 1) < MENU_VERSION) {
+      save('site-menu-v' + (s1.menuVersion || 1), s1.menu);
+      Object.assign(s1, { menu: REAL_MENU, menuConfirmed: true, menuVersion: MENU_VERSION });
+    }
+    if (JSON.stringify(s1) !== JSON.stringify(s0)) save('site', s1);
+  }
   server.listen(PORT, '127.0.0.1', () => console.log(`scrumv site on 127.0.0.1:${PORT}`));
 }

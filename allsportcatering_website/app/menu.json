@@ -1,0 +1,64 @@
+[
+ {"cat":"Breakfast","note":"Veggie options available on the Scrum Half and the Breakfast Wrap.","items":[
+  {"id":"front-row","name":"The Front Row","desc":"Toast, fried bread, 3 eggs, 3 bacon, 3 black pudding, 3 sausages, 3 hash browns, mushrooms, beans, tomatoes and sauté potatoes","price":17.95},
+  {"id":"hooker","name":"Hooker","desc":"Toast, 2 eggs, 2 bacon, 2 sausages, black pudding, mushrooms, hash brown, and beans or tinned tomatoes","price":10.95},
+  {"id":"scrum-half","name":"Scrum Half","desc":"Toast, egg, bacon, sausage, black pudding, mushrooms, hash brown, and beans or tinned tomatoes. Veggie option available","price":9.95},
+  {"id":"steak-eggs","name":"Steak & Eggs","desc":"8oz rump steak, 2 eggs, 2 hash browns and grilled tomatoes, with garlic butter or chimichurri","price":14.95},
+  {"id":"breakfast-wrap","name":"Breakfast Wrap","desc":"Sausage, bacon, scrambled egg and cheese, with hash brown puffs and beans. Veggie option available","price":7.95},
+  {"id":"avocado-eggs","name":"Avocado Eggs","desc":"Smashed avocado on tiger bread toast with bacon, a poached egg and chilli sauce","price":7.95},
+  {"id":"breakfast-roll","name":"Breakfast Roll","desc":"Sausage patty, hash brown, streaky bacon, cheese and egg","price":6.5},
+  {"id":"american-breakfast","name":"American Breakfast","desc":"Scrambled egg, 2 fluffy pancakes, smoked streaky bacon and maple syrup","price":7.5},
+  {"id":"mushrooms-toast","name":"Mushrooms on Toast","desc":"Creamy garlic and herb mushrooms on toast with bacon and a poached egg","price":6.5},
+  {"id":"eggs-benedict","name":"Eggs Benedict","desc":"Toasted English muffin, two poached eggs and hollandaise, with ham, or mushrooms and avocado","price":7.95},
+  {"id":"eggs-benedict-salmon","name":"Eggs Benedict with Smoked Salmon","desc":"Toasted English muffin, two poached eggs, hollandaise and smoked salmon","price":8.95},
+  {"id":"bap","name":"Bacon or Sausage Bap","desc":"Tell us which when you order","price":4.5},
+  {"id":"egg-toast","name":"Egg on Toast","desc":"","price":4.5},
+  {"id":"toast-jam","name":"Toast with Jam or Marmalade","desc":"","price":3},
+  {"id":"toast","name":"Two Slices of Toast","desc":"","price":2}]},
+ {"cat":"Pancakes","note":"Three fluffy buttermilk pancakes.","items":[
+  {"id":"pancakes-bacon","name":"Bacon & Maple Syrup","desc":"Topped with smoked streaky bacon and maple syrup","price":6.5},
+  {"id":"pancakes-berries","name":"Mixed Berries","desc":"Topped with mixed fruit and honey, with a pot of cream or ice cream","price":6.5}]},
+ {"cat":"Loaded Fries","note":"£7.50 each. Make it a meal deal with a soft drink can of your choice for £8.","items":[
+  {"id":"fries-tikka","name":"Chicken Tikka with Mint Sauce","desc":"","price":7.5},
+  {"id":"fries-curry","name":"Chinese Chicken Curry","desc":"","price":7.5},
+  {"id":"fries-beef","name":"Slow Cooked Beef with Pepper Sauce","desc":"","price":7.5},
+  {"id":"fries-hot-honey","name":"Hot Honey with Crispy Chicken Strips","desc":"","price":7.5},
+  {"id":"fries-deal","name":"Make it a meal deal","desc":"Add a soft drink can of your choice, one per loaded fries","price":0.5}]},
+ {"cat":"Wraps","note":"£6.50 each. Make it a meal deal with a side salad and a soft drink can of your choice for £7.","items":[
+  {"id":"wrap-tikka","name":"Chicken Tikka with Mint Sauce","desc":"","price":6.5},
+  {"id":"wrap-tuna","name":"Tuna Melt with Cheese","desc":"","price":6.5},
+  {"id":"wrap-beef","name":"Slow Cooked Beef with Pepper Sauce","desc":"","price":6.5},
+  {"id":"wrap-chicken","name":"Crispy Chicken Strips with Hot Honey","desc":"","price":6.5},
+  {"id":"wrap-halloumi","name":"Halloumi Sticks with Hot Honey","desc":"","price":6.5},
+  {"id":"wrap-deal","name":"Make it a meal deal","desc":"Add a side salad and a soft drink can of your choice, one per wrap","price":0.5}]},
+ {"cat":"Basket Meals","note":"£7.50 each, all served with rustic skin-on fries. Make it a meal deal with a soft drink can of your choice for £8.","items":[
+  {"id":"basket-dragon","name":"Dragon Sausages with BBQ Ranch","desc":"Hot dragon sausages with BBQ ranch sauce","price":7.5},
+  {"id":"basket-wings","name":"Sticky Korean Chicken Wings","desc":"Crispy chicken wings in a sticky Korean glaze","price":7.5},
+  {"id":"basket-scampi","name":"Whole Tail Scampi","desc":"Breaded whole tail scampi with tartare sauce","price":7.5},
+  {"id":"basket-deal","name":"Make it a meal deal","desc":"Add a soft drink can of your choice, one per basket","price":0.5}]},
+ {"cat":"Jacket Potatoes","note":"£7.50 each. Make it a meal deal with a side salad and a soft drink can of your choice for £8.","items":[
+  {"id":"jacket-tikka","name":"Chicken Tikka with Mint Sauce","desc":"","price":7.5},
+  {"id":"jacket-curry","name":"Chinese Chicken Curry","desc":"","price":7.5},
+  {"id":"jacket-tuna","name":"Tuna Mayo with Cheese","desc":"","price":7.5},
+  {"id":"jacket-beef","name":"Slow Cooked Beef with Pepper Sauce","desc":"","price":7.5},
+  {"id":"jacket-cheese-beans","name":"Cheese & Beans","desc":"","price":7.5},
+  {"id":"jacket-deal","name":"Make it a meal deal","desc":"Add a side salad and a soft drink can of your choice, one per jacket","price":0.5}]},
+ {"cat":"Burgers","note":"All served in a brioche bun with chips.","items":[
+  {"id":"burger-double","name":"Double Cheese Burger","desc":"American style cheese, pickles, lettuce, tomato and burger sauce","price":8.95},
+  {"id":"burger-double-bacon","name":"Double Cheese Burger with Bacon","desc":"American style cheese, bacon, pickles, lettuce, tomato and burger sauce","price":9.95},
+  {"id":"burger-chicken","name":"Crispy Chicken Burger","desc":"American style cheese, chipotle mayo, lettuce, tomato and burger sauce","price":8.95},
+  {"id":"burger-halloumi","name":"Halloumi Burger","desc":"Avocado, garlic mayo, sweet chilli sauce, lettuce and tomato","price":8.95}]},
+ {"cat":"Sides","note":"","items":[
+  {"id":"side-chips","name":"Chips","desc":"","price":3},
+  {"id":"side-sweet-fries","name":"Sweet Potato Fries","desc":"","price":4},
+  {"id":"side-halloumi","name":"Halloumi Sticks","desc":"","price":3.5},
+  {"id":"side-pepper","name":"Pepper Sauce","desc":"","price":2.5}]},
+ {"cat":"Kids Menu","note":"Breakfast and lunch for children.","items":[
+  {"id":"kids-breakfast","name":"Child's Breakfast","desc":"Pick any 5 items to build their breakfast","price":4.5},
+  {"id":"kids-pancakes","name":"Child's Pancakes","desc":"With Nutella or maple syrup","price":3.5},
+  {"id":"kids-beans","name":"Child's Beans on Toast","desc":"","price":3.5},
+  {"id":"kids-egg","name":"Child's Egg on Toast","desc":"","price":3.5},
+  {"id":"kids-sausage","name":"Child's Sausage","desc":"With chips, and peas or beans","price":5},
+  {"id":"kids-nuggets","name":"Child's Nuggets","desc":"With chips, and peas or beans","price":5},
+  {"id":"kids-sandwich","name":"Child's Ham or Cheese Sandwich","desc":"With cucumber sticks","price":3}]}
+]

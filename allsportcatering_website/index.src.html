@@ -127,7 +127,44 @@ h3{font-weight:700;font-size:1.1rem;margin-bottom:6px}
 .strip .ico svg{width:22px;height:22px}
 
 /* ---------- menu & order ---------- */
-.menu-section{margin-bottom:36px}
+.menu-section{margin-bottom:36px;scroll-margin-top:140px}
+/* ---- menu page: printed-menu style ---- */
+.sec-nav{position:sticky;top:var(--hdr,68px);z-index:15;margin:0 -16px 26px;padding:10px 16px;background:rgba(10,11,9,.92);backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);border-bottom:1px solid var(--line);display:flex;gap:8px;overflow-x:auto;scrollbar-width:none}
+.sec-nav::-webkit-scrollbar{display:none}
+.sec-nav button{flex:none;background:none;border:1px solid var(--line);color:var(--muted);border-radius:999px;padding:8px 14px;min-height:38px;font:600 .82rem var(--sans);letter-spacing:.02em;cursor:pointer;white-space:nowrap;transition:color .2s,border-color .2s,background .2s}
+.sec-nav button:hover{color:var(--text);border-color:var(--muted)}
+.sec-nav button[aria-current="true"]{background:var(--neon);border-color:var(--neon);color:#0A0B09}
+.carte{display:grid;gap:18px}
+.course{position:relative;background:linear-gradient(180deg,var(--panel),rgba(23,26,20,.55));border:1px solid var(--line);border-radius:var(--radius);padding:26px 22px 14px;scroll-margin-top:140px;overflow:hidden}
+.course::after{content:"";position:absolute;inset:0 auto auto 0;width:100%;height:2px;background:linear-gradient(90deg,var(--neon),transparent 60%);opacity:.7}
+.course-head{display:grid;grid-template-columns:auto 1fr;gap:4px 16px;align-items:baseline;margin-bottom:10px}
+.course-no{font-family:var(--mono);color:var(--neon);font-size:.8rem;letter-spacing:.1em}
+.course-head h2{font-size:clamp(1.5rem,3.4vw,2.1rem);letter-spacing:-.02em;text-transform:uppercase;line-height:1}
+.course-note{grid-column:2;color:var(--muted);font-size:.92rem;font-style:italic}
+.dishes{display:grid;column-gap:44px}
+@media (min-width:900px){.course.wide .dishes{grid-template-columns:1fr 1fr}}
+.dish{display:grid;grid-template-columns:1fr auto;gap:2px 12px;padding:14px 0;border-bottom:1px solid rgba(255,255,255,.06);align-items:start}
+.dish:last-child{border-bottom:0}
+@media (min-width:900px){.course.wide .dish:nth-last-child(2):nth-child(odd){border-bottom:0}}
+.dish .ln{display:flex;align-items:baseline;gap:10px;min-width:0}
+.dish h3{font-size:1.02rem;font-weight:700;letter-spacing:.005em}
+.dish .dots{flex:1;min-width:16px;border-bottom:1px dotted rgba(201,204,197,.35);transform:translateY(-4px)}
+.dish .price{white-space:nowrap}
+.dish p{grid-column:1;color:var(--muted);font-size:.88rem;line-height:1.5}
+.dish .allergy{grid-column:1}
+.dish .plus{grid-row:1/span 3;grid-column:2;align-self:center;width:40px;height:40px;border-radius:50%;border:1px solid var(--neon);background:none;color:var(--neon);font:600 1.3rem/1 var(--sans);cursor:pointer;transition:background .2s,color .2s,transform .2s}
+.dish .plus:hover{background:var(--neon);color:#0A0B09;transform:rotate(90deg)}
+.dish.blocked{opacity:.45}.dish.blocked .plus{border-color:var(--line);color:var(--muted)}
+.deal{margin-top:10px;display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px;border:1px dashed rgba(156,214,19,.55);background:rgba(156,214,19,.06);border-radius:12px;padding:12px 14px}
+.deal b{color:var(--neon);font-family:var(--mono);font-size:.78rem;letter-spacing:.1em;text-transform:uppercase;display:block}
+.deal span{font-size:.9rem}
+.deal .add{margin:0}
+.specials{display:flex;gap:16px;align-items:center;border-radius:var(--radius);padding:22px;margin:22px 0;background:var(--neon);color:#0A0B09}
+.specials svg{flex:none;width:42px;height:42px}
+.specials h2{font-size:1.25rem;letter-spacing:-.01em}
+.specials p{font-size:.95rem}
+.menu-section .sec-note{color:var(--muted);font-size:.88rem;font-style:italic;margin:-4px 0 4px}
+.cart .from{display:block;color:var(--muted);font-size:.75rem}
 .menu-section h2{display:flex;align-items:center;gap:12px;font-size:1.4rem}
 .menu-section h2::before{content:"";width:6px;height:24px;background:var(--neon);transform:skewX(-18deg)}
 .item{display:flex;justify-content:space-between;align-items:center;gap:14px;padding:14px 0;border-bottom:1px dashed var(--line)}
@@ -361,8 +398,8 @@ footer a{color:var(--text)}
       <h2>Cooked fresh, served hot.</h2>
       <div class="reel" style="margin-top:22px">
         <figure class="shot"><img src="{{IMG:burger}}" alt="3D illustration of a cheeseburger with chips on a wooden board" width="560" height="700" loading="lazy"><figcaption>Burgers<small>3D ILLUSTRATION</small></figcaption></figure>
-        <figure class="shot"><img src="{{IMG:breakfast}}" alt="3D illustration of a full breakfast with a mug of tea" width="560" height="700" loading="lazy"><figcaption>Full breakfast<small>3D ILLUSTRATION</small></figcaption></figure>
-        <figure class="shot"><img src="{{IMG:pie}}" alt="3D illustration of a pie with mash, peas and gravy" width="560" height="700" loading="lazy"><figcaption>Pies &amp; hot food<small>3D ILLUSTRATION</small></figcaption></figure>
+        <figure class="shot"><img src="{{IMG:breakfast}}" alt="3D illustration of a full breakfast with a mug of tea" width="560" height="700" loading="lazy"><figcaption>The Front Row<small>3D ILLUSTRATION</small></figcaption></figure>
+        <figure class="shot"><img src="{{IMG:coffee}}" alt="3D illustration of a cup of coffee on a saucer" width="560" height="700" loading="lazy"><figcaption>Coffee &amp; brunch<small>3D ILLUSTRATION</small></figcaption></figure>
         <figure class="shot"><img src="{{IMG:chips}}" alt="3D illustration of a tray of chips with a dip" width="560" height="700" loading="lazy"><figcaption>Chips &amp; sides<small>3D ILLUSTRATION</small></figcaption></figure>
       </div>
       <p class="photo-note"><span class="placeholder">3D illustrations made for this site. The café's own photos can replace them.</span></p>
@@ -391,14 +428,14 @@ footer a{color:var(--text)}
         </div>
         <div class="picks">
           <article class="pick"><div class="img"><img src="{{IMG:breakfast}}" alt="3D illustration of a full breakfast" width="560" height="700" loading="lazy" style="object-position:50% 45%"></div>
-            <div class="body"><h3>Full breakfast</h3><p class="muted">Eggs, bacon, sausage, beans, mushrooms and toast.</p>
-            <div class="row"><span class="price">£8.50</span><button class="add" type="button" data-add="full" aria-label="Add Full breakfast to basket">Add</button></div></div></article>
+            <div class="body"><h3>The Front Row</h3><p class="muted">The big one: three of everything, with fried bread and sauté potatoes.</p>
+            <div class="row"><span class="price">£17.95</span><button class="add" type="button" data-add="front-row" aria-label="Add The Front Row to basket">Add</button></div></div></article>
           <article class="pick"><div class="img"><img src="{{IMG:burger}}" alt="3D illustration of a cheeseburger" width="560" height="700" loading="lazy" style="object-position:50% 55%"></div>
-            <div class="body"><h3>Club burger</h3><p class="muted">Beef patty, cheese and salad, with chips.</p>
-            <div class="row"><span class="price">£9.00</span><button class="add" type="button" data-add="burger" aria-label="Add Club burger to basket">Add</button></div></div></article>
-          <article class="pick"><div class="img"><img src="{{IMG:pie}}" alt="3D illustration of a pie with mash and peas" width="560" height="700" loading="lazy" style="object-position:50% 45%"></div>
-            <div class="body"><h3>Steak pie</h3><p class="muted">Slow-cooked beef in gravy, with chips or mash.</p>
-            <div class="row"><span class="price">£7.50</span><button class="add" type="button" data-add="pie" aria-label="Add Steak pie to basket">Add</button></div></div></article>
+            <div class="body"><h3>Double Cheese Burger</h3><p class="muted">American cheese, pickles and burger sauce in a brioche bun, with chips.</p>
+            <div class="row"><span class="price">£8.95</span><button class="add" type="button" data-add="burger-double" aria-label="Add Double Cheese Burger to basket">Add</button></div></div></article>
+          <article class="pick"><div class="img"><img src="{{IMG:chips}}" alt="3D illustration of a tray of fries" width="560" height="700" loading="lazy" style="object-position:50% 50%"></div>
+            <div class="body"><h3>Hot Honey Loaded Fries</h3><p class="muted">Crispy chicken strips and hot honey over fries. Meal deal with a can, £8.</p>
+            <div class="row"><span class="price">£7.50</span><button class="add" type="button" data-add="fries-hot-honey" aria-label="Add Hot Honey Loaded Fries to basket">Add</button></div></div></article>
         </div>
         <p class="photo-note" data-sample><span class="placeholder">Sample dishes and prices until the café confirms its menu.</span></p>
       </div>
@@ -421,7 +458,7 @@ footer a{color:var(--text)}
           <p class="kicker">A day at Scrum V</p>
           <h2>From first coffee to final whistle.</h2>
           <ol class="day" style="margin-top:22px">
-            <li><time>9:00</time><h3>Doors open</h3><p class="muted">Breakfasts, bacon rolls and a proper cup of tea or coffee.</p></li>
+            <li><time>9:00</time><h3>Doors open</h3><p class="muted">Breakfasts, bacon baps and a proper cup of tea or coffee.</p></li>
             <li><time>LUNCHTIME</time><h3>Hot food &amp; sandwiches</h3><p class="muted">Pies, burgers, curry, wraps and sandwiches, cooked to order.</p></li>
             <li><time>AFTERNOON</time><h3>Training &amp; team meals</h3><p class="muted">Feed the squad after training. Call ahead for big groups.</p></li>
             <li><time>18:00</time><h3>Kitchen closes</h3><p class="muted">Monday to Friday. We're closed at weekends.</p></li>
@@ -461,9 +498,9 @@ footer a{color:var(--text)}
     <div class="wrap">
       <div class="menu-head">
         <div>
-          <p class="kicker">Food &amp; drink</p>
+          <p class="kicker">Brunch · Bar · Coffee</p>
           <h1 id="menu-h">Our <span class="neon">menu</span></h1>
-          <p class="lead" style="margin-bottom:0" data-sample><span class="placeholder">Sample menu: items and prices are placeholders until the café confirms them.</span></p>
+          <p class="lead" style="margin-bottom:0">Hearty breakfasts named for the pack, loaded lunches and proper burgers, cooked fresh at Pontardawe RFC. Tap <b class="neon">+</b> to add a dish and collect it when it suits you.</p>
         </div>
         <div class="pic"><img src="{{IMG:burger}}" alt="3D illustration of a cheeseburger" width="560" height="700" style="object-position:50% 55%" loading="lazy"></div>
       </div>
@@ -472,6 +509,7 @@ footer a{color:var(--text)}
         <div class="chips" data-chips></div>
         <p class="fine">Dishes containing what you pick are greyed out. Dishes whose allergens the café hasn't confirmed yet are greyed out too. Always tell staff about allergies when you order.</p>
       </details>
+      <nav class="sec-nav" id="menu-nav" aria-label="Menu sections"></nav>
       <div id="menu-list"></div>
       <a class="btn" href="#order">Go to your basket →</a>
     </div>
@@ -489,7 +527,7 @@ footer a{color:var(--text)}
         <summary><span>Allergen filter</span><span class="sel" data-filter-sel>None selected</span></summary>
         <div class="chips" data-chips></div>
         <p class="fine">Dishes containing what you pick are greyed out. Dishes whose allergens the café hasn't confirmed yet are greyed out too. Always tell staff about allergies when you order.</p>
-      </details><div id="order-items"></div></div>
+      </details><nav class="sec-nav" id="order-nav" aria-label="Menu sections"></nav><div id="order-items"></div></div>
         <aside class="card cart sticky" aria-labelledby="basket-h">
           <h2 id="basket-h" style="font-size:1.4rem">Your basket</h2>
           <ul id="cart-list"></ul>
@@ -563,7 +601,7 @@ footer a{color:var(--text)}
       <h1 id="about-h">About <span class="neon">us</span></h1>
       <p class="lead">Scrum V Café &amp; Bistro is the café at Pontardawe RFC, run by All Sport Catering. We cook proper food for players, supporters and families on match days and every day in between.</p>
       <div class="feature" style="margin-top:8px">
-        <div class="pic"><img src="{{IMG:pie}}" alt="3D illustration of a pie with mash and peas" width="560" height="700" loading="lazy"></div>
+        <div class="pic"><img src="{{IMG:breakfast}}" alt="3D illustration of a full breakfast with a mug of tea" width="560" height="700" loading="lazy"></div>
         <div class="grid" style="grid-template-columns:1fr">
           <div class="card"><h3>Our kitchen</h3><p class="muted">Freshly prepared food, with local suppliers wherever we can.</p></div>
           <div class="card"><h3>Our team</h3><p class="muted"><span class="placeholder">Short introduction and team photo to come from the café.</span></p></div>
@@ -680,26 +718,10 @@ footer a{color:var(--text)}
   'use strict';
   var reduce = window.matchMedia('(prefers-reduced-motion: reduce)');
 
-  // ---------- data: the built-in sample menu, replaced by the live one (/api/site) ----------
-  var SITE = {live:false, menuConfirmed:false, notice:'',
+  // ---------- data: the café's menu (app/menu.json), replaced by the live one (/api/site) ----------
+  var SITE = {live:false, menuConfirmed:true, notice:'',
     hours:['Monday','Tuesday','Wednesday','Thursday','Friday','Saturday','Sunday'].map(function(d, i){ return {day:d, closed:i > 4, open:'09:00', close:'18:00'}; }),
-    menu:[
-      {cat:'Breakfast', items:[
-        {id:'full', name:'Full breakfast', desc:'Eggs, bacon, sausage, beans, mushrooms, toast', price:8.50},
-        {id:'bacon', name:'Bacon roll', desc:'Smoked bacon in a soft white roll', price:3.50},
-        {id:'pancake', name:'Pancake stack', desc:'Banana, syrup', price:5.50}]},
-      {cat:'Hot food', items:[
-        {id:'burger', name:'Club burger', desc:'Beef patty, cheese, salad, chips', price:9.00},
-        {id:'pie', name:'Steak pie', desc:'Slow-cooked beef in gravy, with chips or mash', price:7.50},
-        {id:'curry', name:'Chicken curry', desc:'Mild curry with rice and naan', price:8.00},
-        {id:'chips', name:'Chips', desc:'With salt, or curry sauce', price:3.00}]},
-      {cat:'Sandwiches & wraps', items:[
-        {id:'wrap', name:'Chicken wrap', desc:'Grilled chicken, salad and garlic mayo', price:5.50},
-        {id:'club', name:'Club sandwich', desc:'Chicken, bacon, egg and salad', price:6.50}]},
-      {cat:'Drinks', items:[
-        {id:'tea', name:'Tea or coffee', desc:'Hot drinks', price:2.20},
-        {id:'soft', name:'Soft drink', desc:'Cans and bottles', price:1.80}]}
-    ]};
+    menu:{{MENU}}};
   var ALLERGENS = [['celery','Celery'],['gluten','Gluten'],['crustaceans','Crustaceans'],['eggs','Eggs'],['fish','Fish'],['lupin','Lupin'],['milk','Milk'],['molluscs','Molluscs'],['mustard','Mustard'],['peanuts','Peanuts'],['sesame','Sesame'],['soya','Soya'],['sulphites','Sulphites'],['treenuts','Tree nuts']];
   var ALABEL = {}; ALLERGENS.forEach(function(a){ ALABEL[a[0]] = a[1]; });
   var ITEMS = {};
@@ -727,17 +749,63 @@ footer a{color:var(--text)}
       '</div><div class="right"><span class="price">' + fmt(i.price) + '</span><br>' +
       '<button class="add" type="button" data-add="' + esc(i.id) + '" aria-label="Add ' + esc(i.name) + ' to basket">Add</button></div></div>';
   }
+  function isDeal(i){ return /-deal$/.test(i.id); }
+  function slug(t){ return 'sec-' + String(t).toLowerCase().replace(/[^a-z0-9]+/g, '-'); }
+  function dish(i, cat){
+    var b = blockedBy(i);
+    return '<div class="dish' + (b ? ' blocked' : '') + '"><div class="ln"><h3>' + esc(i.name) + '</h3><span class="dots" aria-hidden="true"></span><span class="price">' + fmt(i.price) + '</span></div>' +
+      (i.desc ? '<p>' + esc(i.desc) + '</p>' : '') + allergyLine(i) +
+      '<button class="plus" type="button" data-add="' + esc(i.id) + '" aria-label="Add ' + esc(i.name) + ' (' + esc(cat) + ') to basket">+</button></div>';
+  }
+  function dealRow(i){
+    return '<div class="deal"><span><b>Meal deal +' + fmt(i.price) + '</b>' + esc(i.desc) + '</span>' +
+      '<button class="add" type="button" data-add="' + esc(i.id) + '" aria-label="Add a meal deal upgrade to basket">Add meal deal</button></div>';
+  }
+  function secNav(prefix){
+    return SITE.menu.map(function(s, n){ return '<button type="button" data-jump="' + prefix + slug(s.cat) + '"' + (n ? '' : ' aria-current="true"') + '>' + esc(s.cat) + '</button>'; }).join('');
+  }
+  var SPECIALS = '<div class="specials" role="note"><svg viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><rect x="7" y="9" width="34" height="24" rx="3"/><path d="M14 33l-4 8M34 33l4 8M14 17h20M14 24h12"/></svg>' +
+    '<div><h2>This week\u2019s specials</h2><p>See the specials board in the café, or ask our staff.</p></div></div>';
   function renderMenus(){
     ITEMS = {};
-    SITE.menu.forEach(function(s){ s.items.forEach(function(i){ ITEMS[i.id] = i; }); });
-    document.getElementById('menu-list').innerHTML = SITE.menu.map(function(s){
-      return '<div class="menu-section"><h2>' + esc(s.cat) + '</h2>' + s.items.map(function(i){ return itemRow(i, true); }).join('') + '</div>';
-    }).join('');
+    SITE.menu.forEach(function(s){ s.items.forEach(function(i){ ITEMS[i.id] = Object.assign({}, i, {cat:s.cat}); }); });
+    document.getElementById('menu-nav').innerHTML = secNav('m-');
+    document.getElementById('order-nav').innerHTML = secNav('o-');
+    document.getElementById('menu-list').innerHTML = '<div class="carte">' + SITE.menu.map(function(s, n){
+      var food = s.items.filter(function(i){ return !isDeal(i); }), deals = s.items.filter(isDeal);
+      return '<section class="course' + (food.length > 5 ? ' wide' : '') + '" id="m-' + slug(s.cat) + '" aria-labelledby="m-' + slug(s.cat) + '-h">' +
+        '<div class="course-head"><span class="course-no">' + (n < 9 ? '0' : '') + (n + 1) + '</span><h2 id="m-' + slug(s.cat) + '-h">' + esc(s.cat) + '</h2>' +
+        (s.note ? '<p class="course-note">' + esc(s.note) + '</p>' : '') + '</div>' +
+        '<div class="dishes">' + food.map(function(i){ return dish(i, s.cat); }).join('') + '</div>' + deals.map(dealRow).join('') + '</section>';
+    }).join('') + '</div>' + SPECIALS;
     document.getElementById('order-items').innerHTML = SITE.menu.map(function(s){
-      return '<div class="menu-section"><h2>' + esc(s.cat) + '</h2>' + s.items.map(function(i){ return itemRow(i, false); }).join('') + '</div>';
+      return '<div class="menu-section" id="o-' + slug(s.cat) + '"><h2>' + esc(s.cat) + '</h2>' + (s.note ? '<p class="sec-note">' + esc(s.note) + '</p>' : '') +
+        s.items.map(function(i){ return itemRow(i, isDeal(i)); }).join('') + '</div>';
     }).join('');
     document.querySelectorAll('[data-sample]').forEach(function(e){ e.hidden = !!SITE.menuConfirmed; });
+    spy();
   }
+  // Section bar: jump to a section, and light up the one in view.
+  document.addEventListener('click', function(e){
+    var j = e.target.closest('[data-jump]'); if (!j) return;
+    var t = document.getElementById(j.dataset.jump); if (t) t.scrollIntoView({behavior:'smooth', block:'start'});
+  });
+  function spy(){
+    var h = document.querySelector('header'); if (h) document.documentElement.style.setProperty('--hdr', h.offsetHeight + 'px');
+    ['menu-nav','order-nav'].forEach(function(nid){
+      var navEl = document.getElementById(nid); if (!navEl) return;
+      var btns = navEl.querySelectorAll('[data-jump]'), cur = btns[0];
+      btns.forEach(function(b){ var t = document.getElementById(b.dataset.jump); if (t && t.getBoundingClientRect().top < 180) cur = b; });
+      if (navEl.offsetParent && innerHeight + scrollY >= document.documentElement.scrollHeight - 4) { var last = btns[btns.length - 1]; var lt = last && document.getElementById(last.dataset.jump); if (lt && lt.getBoundingClientRect().top < innerHeight) cur = last; }
+      btns.forEach(function(b){ b.setAttribute('aria-current', String(b === cur)); });
+      if (cur && navEl.offsetParent && cur.getAttribute('data-was') !== '1') {
+        btns.forEach(function(b){ b.removeAttribute('data-was'); }); cur.setAttribute('data-was', '1');
+        navEl.scrollTo({left: cur.offsetLeft - navEl.clientWidth / 2 + cur.offsetWidth / 2, behavior:'smooth'});
+      }
+    });
+  }
+  window.addEventListener('scroll', function(){ if (!spy.t) spy.t = requestAnimationFrame(function(){ spy.t = 0; spy(); }); }, {passive:true});
+  window.addEventListener('resize', spy);
 
   // ---------- allergen filter (menu and order pages share one choice) ----------
   function renderFilters(){
@@ -802,7 +870,7 @@ footer a{color:var(--text)}
     if (!keys.length) return '<li class="muted" style="padding:14px 0">Your basket is empty. Add something from the <a href="#menu">menu</a>.</li>';
     return keys.map(function(k){
       var i = ITEMS[k];
-      return '<li class="line"><span class="name">' + esc(i.name) + '</span><span class="price">' + fmt(cart[k] * i.price) + '</span>' +
+      return '<li class="line"><span class="name">' + esc(i.name) + '<span class="from">' + esc(i.cat || '') + '</span></span><span class="price">' + fmt(cart[k] * i.price) + '</span>' +
         '<span class="ctrl"><span class="qty">' +
         '<button class="icon-btn" type="button" data-dec="' + esc(k) + '" aria-label="One fewer ' + esc(i.name) + '">−</button>' +
         '<b aria-label="Quantity">' + cart[k] + '</b>' +

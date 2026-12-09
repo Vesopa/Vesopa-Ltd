@@ -249,6 +249,9 @@ pre{white-space:pre-wrap;font:inherit}
       var delCat = el('button', {class:'btn warn', type:'button', text:'Remove section'});
       delCat.addEventListener('click', function(){ if (confirm('Remove the section "' + c.cat + '" and its ' + c.items.length + ' dishes?')) { state.site.menu.splice(ci, 1); renderMenu(); } });
       card.appendChild(el('div', {class:'row'}, [el('div', {class:'grow'}, [cat]), delCat]));
+      var note = el('input', {value:c.note || '', placeholder:'Section note, e.g. meal deal prices (optional)', 'aria-label':'Section note'});
+      note.addEventListener('input', function(){ c.note = note.value; });
+      card.appendChild(el('div', {style:'margin-top:8px'}, [note]));
       c.items.forEach(function(it, ii){
         var name = el('input', {value:it.name, 'aria-label':'Dish name'}), price = el('input', {value:Number(it.price).toFixed(2), inputmode:'decimal', 'aria-label':'Price in pounds', style:'max-width:110px'});
         var desc = el('input', {value:it.desc || '', 'aria-label':'Description'});

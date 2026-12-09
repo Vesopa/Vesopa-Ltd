@@ -74,6 +74,7 @@ sh, status = go_site.sh, go_site.status
 PORT = 5097  # 5090 Pontardawe, 5091 Loughor, 5095 admin console, 5085 Metric
 FILES = {"index.html": HERE / "index.html"}
 APP_FILES = {"server.js": HERE / "app" / "server.js",
+             "menu.json": HERE / "app" / "menu.json",
              "admin/index.html": HERE / "app" / "admin" / "index.html",
              "public/index.html": HERE / "index.html"}
 MODEL = "/home/vesopasoftware/conf/web/auth.vesopa.com/nodeapp.conf"  # as PontardaweRFC/website/scripts/remote-install.sh
