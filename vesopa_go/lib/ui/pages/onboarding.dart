@@ -20,14 +20,19 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:stripe_onboarding/stripe_onboarding.dart';
 
 import '../../data/api.dart';
+import '../../data/models.dart' show moneySymbol;
 import '../../data/session.dart';
 import '../../payments/payment_service.dart' show tapToPayOnThisPlatform;
 import '../theme.dart';
 
 String _pounds(num minor) {
   final p = minor / 100;
-  return p == p.roundToDouble() ? '£${p.toStringAsFixed(0)}' : '£${p.toStringAsFixed(2)}';
+  return p == p.roundToDouble() ? '$moneySymbol${p.toStringAsFixed(0)}' : '$moneySymbol${p.toStringAsFixed(2)}';
 }
+
+/// A venue in Bangladesh (2026-12-09): its steps are business, identity,
+/// payout, Vesopa's approval and the PIN, with no Stripe checks or licence.
+bool _isBD(Map<String, dynamic>? s) => s?['country'] == 'BD';
 
 /// Where a venue that signed up in Go or on go.vesopa.com stands, read once
 /// a device is signed in. Until its sign-up is finished and the owner's PIN
@@ -118,6 +123,19 @@ class _OnboardingPageState extends ConsumerState<OnboardingPage> {
     if (saved == true) await _load();
   }
 
+  Future<void> _payout() async {
+    final saved = await showModalBottomSheet<bool>(
+      context: context,
+      isScrollControlled: true,
+      useSafeArea: true,
+      builder: (_) => _PayoutSheet(status: _status ?? const {}),
+    );
+    if (saved == true) {
+      await _load();
+      if (mounted) setState(() => _page = null);
+    }
+  }
+
   Future<String?> _identity() async {
     final Map<String, dynamic> s;
     try {
@@ -128,6 +146,8 @@ class _OnboardingPageState extends ConsumerState<OnboardingPage> {
     // Stripe will not run Identity for Vesopa's account: the owner's ID is
     // checked in step 3 instead, and the sign-up goes on (server: via_connect).
     if (s['via_connect'] == true) return null;
+    // Bangladesh: Stripe would not check this ID, so Vesopa does at approval.
+    if (s['manual_review'] == true) return null;
     final r = await StripeOnboarding.verifyIdentity(
       sessionId: s['id'] as String,
       ephemeralKeySecret: s['ephemeral_key_secret'] as String,
@@ -207,12 +227,13 @@ class _OnboardingPageState extends ConsumerState<OnboardingPage> {
   int _shown = 0;
 
   static const _pages = ['business', 'identity', 'stripe', 'licence', 'pin'];
+  static const _pagesBD = ['business', 'identity', 'payout', 'approval', 'pin'];
 
   int _target(Map<String, dynamic> s) {
     if (s['ready_to_use'] == true) return 5;
     final next = s['next'] as String?;
     if (next == null) return 4;
-    return _pages.indexOf(next).clamp(0, 4);
+    return (_isBD(s) ? _pagesBD : _pages).indexOf(next).clamp(0, 4);
   }
 
   Future<void> _skip(String step) async {
@@ -294,6 +315,7 @@ class _OnboardingPageState extends ConsumerState<OnboardingPage> {
                 Padding(
                   padding: const EdgeInsets.fromLTRB(20, 4, 20, 0),
                   child: _Progress(
+                    names: _isBD(s) ? _Progress.namesBD : _Progress.namesGB,
                     states: states,
                     page: page,
                     onTap: (i) => setState(() => _page = i),
@@ -327,6 +349,25 @@ class _OnboardingPageState extends ConsumerState<OnboardingPage> {
 
   _State _stateOf(int i, Map<String, dynamic> s, Map<String, dynamic> steps, List<String> skipped) {
     final licence = ((s['licence'] as Map?)?['status']) as String?;
+    if (_isBD(s) && (i == 1 || i == 2 || i == 3)) {
+      switch (i) {
+        case 1:
+          final id = steps['identity'] as String? ?? 'not_started';
+          if (id == 'verified') return _State.done;
+          if (id == 'processing' || id == 'manual_review') return _State.waiting;
+          if (skipped.contains('identity')) return _State.skipped;
+          return s['identity_error'] != null ? _State.problem : _State.todo;
+        case 2:
+          return steps['payout'] == 'complete' ? _State.done : _State.todo;
+        default:
+          return switch (steps['approval']) {
+            'approved' => _State.done,
+            'pending' => _State.waiting,
+            'rejected' => _State.problem,
+            _ => _State.todo,
+          };
+      }
+    }
     switch (i) {
       case 0:
         return steps['business'] == true ? _State.done : _State.todo;
@@ -358,20 +399,24 @@ class _OnboardingPageState extends ConsumerState<OnboardingPage> {
     final licence = (s['licence'] as Map?)?.cast<String, dynamic>() ?? const {};
     final businessDone = steps['business'] == true;
     final complete = s['complete'] == true;
-    final mode = _ModeLine(mode: s['mode'] as String? ?? 'test', limits: (s['limits'] as Map?)?.cast<String, dynamic>());
+    final mode = _ModeLine(mode: s['mode'] as String? ?? 'test', limits: (s['limits'] as Map?)?.cast<String, dynamic>(), bd: _isBD(s));
     Widget? skipButton(String step) => state == _State.done || state == _State.waiting
         ? null
         : skipped.contains(step)
             ? null
             : TextButton(onPressed: _busy == null ? () => _skip(step) : null, child: const Text('Skip for now'));
+    if (_isBD(s) && (i == 1 || i == 2 || i == 3)) return _pageForBD(i, s, steps, skipped, state, skipButton);
     switch (i) {
       case 0:
         return _StepPage(
+          bd: _isBD(s),
           icon: Icons.storefront_rounded,
           title: 'Your business',
           body: businessDone
               ? '${_typeLabel(s)} · ${(s['business'] as Map?)?['legal_name'] ?? ''}'
-              : 'Tell us what kind of business it is, its legal name and the card takings you expect. It takes a minute.',
+              : _isBD(s)
+                  ? 'Tell us what kind of business it is, its name, its trade licence and the takings you expect. It takes a minute.'
+                  : 'Tell us what kind of business it is, its legal name and the card takings you expect. It takes a minute.',
           state: state,
           top: widget.justRegistered || widget.gate ? mode : null,
           error: _error,
@@ -383,12 +428,13 @@ class _OnboardingPageState extends ConsumerState<OnboardingPage> {
                   ? () => setState(() => _page = 1)
                   : _business,
           secondary: [
-            if (businessDone && steps['stripe'] == 'not_started') TextButton(onPressed: _business, child: const Text('Change the details')),
+            if (businessDone && (steps['stripe'] == 'not_started' || (_isBD(s) && steps['approval'] != 'approved'))) TextButton(onPressed: _business, child: const Text('Change the details')),
           ],
         );
       case 1:
         final id = steps['identity'] as String? ?? 'not_started';
         return _StepPage(
+          bd: _isBD(s),
           icon: Icons.badge_rounded,
           title: 'Verify your identity',
           body: switch (id) {
@@ -422,6 +468,7 @@ class _OnboardingPageState extends ConsumerState<OnboardingPage> {
         final st = steps['stripe'] as String? ?? 'not_started';
         final checklist = (s['checklist'] as Map?)?.cast<String, dynamic>();
         return _StepPage(
+          bd: _isBD(s),
           icon: Icons.account_balance_rounded,
           title: 'Business and bank checks',
           body: switch (st) {
@@ -465,6 +512,7 @@ class _OnboardingPageState extends ConsumerState<OnboardingPage> {
         // 2026-11-26). The trial's end date once it has started.
         final ends = licence['trial_end'];
         return _StepPage(
+          bd: _isBD(s),
           icon: Icons.workspace_premium_rounded,
           title: 'Start your free trial',
           body: state == _State.done
@@ -490,6 +538,7 @@ class _OnboardingPageState extends ConsumerState<OnboardingPage> {
       default:
         final pinSet = s['owner_pin_set'] == true;
         return _StepPage(
+          bd: _isBD(s),
           icon: Icons.pin_rounded,
           title: 'Your manager PIN',
           body: pinSet
@@ -515,6 +564,94 @@ class _OnboardingPageState extends ConsumerState<OnboardingPage> {
           secondary: [
             if (!complete)
               TextButton(onPressed: () => setState(() => _page = _target(s)), child: const Text('Back to what is left')),
+          ],
+        );
+    }
+  }
+
+  /// Bangladesh's middle steps: identity (Stripe Identity, or Vesopa's own
+  /// look at approval), where Vesopa pays the takings, and the approval.
+  Widget _pageForBD(int i, Map<String, dynamic> s, Map<String, dynamic> steps, List<String> skipped, _State state,
+      Widget? Function(String) skipButton) {
+    final businessDone = steps['business'] == true;
+    switch (i) {
+      case 1:
+        final id = steps['identity'] as String? ?? 'not_started';
+        return _StepPage(
+          bd: _isBD(s),
+          icon: Icons.badge_rounded,
+          title: 'Verify your identity',
+          body: switch (id) {
+            'verified' => 'Verified. Thank you.',
+            'processing' => 'Your ID is being checked. This usually takes a minute or two; you can carry on meanwhile.',
+            'manual_review' => 'Vesopa will check your ID when it reviews your venue. Carry on.',
+            'requires_input' when s['identity_error'] != null => s['identity_error'] as String,
+            _ => skipped.contains('identity')
+                ? 'Left for later. Vesopa checks your ID before approving the venue.'
+                : 'A photo of your NID card or passport, and a quick selfie. Have it with you.',
+          },
+          state: state,
+          error: _error,
+          bullets: state == _State.done || state == _State.waiting ? null : const [
+            (Icons.photo_camera_rounded, 'Your NID or passport, photographed in the app'),
+            (Icons.face_retouching_natural_rounded, 'A live selfie to match it'),
+            (Icons.lock_rounded, 'Sent securely to our ID partner, never kept on this device'),
+          ],
+          primary: state == _State.done || state == _State.waiting ? 'Continue' : (s['identity_error'] != null ? 'Try again' : 'Verify my identity'),
+          busy: _busy == 'identity',
+          onPrimary: _busy != null || !businessDone
+              ? null
+              : state == _State.done || state == _State.waiting
+                  ? () => setState(() => _page = 2)
+                  : () => _go('identity', _identity),
+          secondary: [?skipButton('identity')],
+        );
+      case 2:
+        final payout = (s['payout'] as Map?)?.cast<String, dynamic>();
+        return _StepPage(
+          bd: _isBD(s),
+          icon: Icons.account_balance_wallet_rounded,
+          title: 'Where we pay your takings',
+          body: payout != null
+              ? 'Paid to ${payout['hint'] ?? payout['label']}.'
+              : 'Customers pay by QR into Vesopa\'s BosheBoshe account, and Vesopa pays your takings to your bKash, Nagad or Rocket wallet or your bank account.',
+          state: state,
+          error: _error,
+          primary: payout != null ? 'Continue' : 'Add the account',
+          busy: false,
+          onPrimary: _busy != null || !businessDone
+              ? null
+              : payout != null
+                  ? () => setState(() => _page = 3)
+                  : _payout,
+          secondary: [
+            if (payout != null) TextButton(onPressed: _busy == null ? _payout : null, child: const Text('Change the account')),
+          ],
+        );
+      default:
+        final approval = (s['approval'] as Map?)?.cast<String, dynamic>() ?? const {};
+        final st = approval['status'] as String? ?? 'not_started';
+        return _StepPage(
+          bd: _isBD(s),
+          icon: Icons.verified_user_rounded,
+          title: 'Vesopa\'s approval',
+          body: switch (st) {
+            'approved' => 'Approved. QR payments are real: customers pay with bKash, Nagad, Rocket or a card.',
+            'pending' => 'Vesopa is reviewing your venue, usually within one working day. Until then QR payments are practice, so you can try everything. Carry on and set your PIN.',
+            'rejected' => 'Vesopa could not approve the venue yet${approval['note'] != null ? ': ${approval['note']}' : '.'} Change the details, then it is reviewed again.',
+            _ => 'Once your payout account is in, Vesopa reviews the venue. Until then QR payments are practice.',
+          },
+          state: state,
+          error: _error,
+          primary: 'Continue',
+          busy: false,
+          onPrimary: _busy != null ? null : () => setState(() => _page = 4),
+          secondary: [
+            TextButton.icon(
+              onPressed: _busy == null ? () => _load(refresh: true) : null,
+              icon: const Icon(Icons.refresh_rounded),
+              label: const Text('Check again'),
+            ),
           ],
         );
     }
@@ -551,13 +688,15 @@ extension on _State {
 /// -*-*-*-*-: one segment a step, filling as each is done, the current one
 /// lit. A tap goes to that step.
 class _Progress extends StatelessWidget {
-  const _Progress({required this.states, required this.page, required this.onTap, required this.enabled});
+  const _Progress({required this.names, required this.states, required this.page, required this.onTap, required this.enabled});
+  final List<String> names;
   final List<_State> states;
   final int page;
   final ValueChanged<int> onTap;
   final bool Function(int) enabled;
 
-  static const _names = ['Business', 'Identity', 'Checks', 'Trial', 'PIN'];
+  static const namesGB = ['Business', 'Identity', 'Checks', 'Trial', 'PIN'];
+  static const namesBD = ['Business', 'Identity', 'Payout', 'Approval', 'PIN'];
 
   @override
   Widget build(BuildContext context) {
@@ -571,7 +710,7 @@ class _Progress extends StatelessWidget {
           Expanded(
             child: Semantics(
               button: true,
-              label: 'Step ${i + 1}, ${_names[i]}: ${states[i].look(context).$3}',
+              label: 'Step ${i + 1}, ${names[i]}: ${states[i].look(context).$3}',
               child: InkWell(
                 borderRadius: BorderRadius.circular(8),
                 onTap: enabled(i) ? () => onTap(i) : null,
@@ -594,7 +733,7 @@ class _Progress extends StatelessWidget {
                     ),
                     if (wide) ...[
                       const SizedBox(height: 6),
-                      Text(_names[i],
+                      Text(names[i],
                           style: t.labelSmall?.copyWith(
                             color: i == page ? context.goText : context.goMuted,
                             fontWeight: i == page ? FontWeight.w800 : FontWeight.w500,
@@ -628,7 +767,9 @@ class _StepPage extends StatelessWidget {
     this.extra,
     this.top,
     this.error,
+    this.bd = false,
   });
+  final bool bd;
   final IconData icon;
   final String title;
   final String body;
@@ -707,7 +848,10 @@ class _StepPage extends StatelessWidget {
       ),
       for (final b in secondary) Padding(padding: const EdgeInsets.only(top: 6), child: b),
       const SizedBox(height: 18),
-      Text('Your ID, selfie, bank and card details go straight to our regulated payments partner and are never stored by Vesopa or on this device.',
+      Text(
+          bd
+              ? 'Your ID and selfie go straight to our ID partner and are never stored on this device. Your payout account is kept by Vesopa, encrypted.'
+              : 'Your ID, selfie, bank and card details go straight to our regulated payments partner and are never stored by Vesopa or on this device.',
           textAlign: TextAlign.center, style: t.bodySmall?.copyWith(color: context.goMuted)),
     ]);
   }
@@ -758,14 +902,17 @@ class _Hero extends StatelessWidget {
 
 /// Where the venue stands: test, live with limits, or live.
 class _ModeLine extends StatelessWidget {
-  const _ModeLine({required this.mode, required this.limits});
+  const _ModeLine({required this.mode, required this.limits, this.bd = false});
   final String mode;
+  final bool bd;
   final Map<String, dynamic>? limits;
 
   @override
   Widget build(BuildContext context) {
     final t = Theme.of(context).textTheme;
     final (icon, colour, words) = switch (mode) {
+      'live' when bd => (Icons.verified_rounded, Tp.green, 'Live: Vesopa has approved the venue, QR payments are real.'),
+      _ when bd => (Icons.science_rounded, Tp.blue, 'Practice mode: QR payments are pretend until Vesopa approves your venue.'),
       'live' => (Icons.verified_rounded, Tp.green, 'Live: every check has passed.'),
       'capped' => (
           Icons.speed_rounded,
@@ -900,7 +1047,9 @@ class _AllSetState extends State<_AllSet> with SingleTickerProviderStateMixin {
         Text('You\'re all set!', textAlign: TextAlign.center, style: t.headlineMedium?.copyWith(fontWeight: FontWeight.w900)),
         const SizedBox(height: 10),
         Text(
-          end == null
+          _isBD(s)
+              ? 'Your venue is ready on Vesopa Go, free while the app is in testing.'
+              : end == null
               ? 'Your venue is ready on Vesopa Go.'
               : 'Your 14 days free run until ${end.day} ${months[end.month - 1]}. We\'ve emailed you the details.',
           textAlign: TextAlign.center,
@@ -914,7 +1063,7 @@ class _AllSetState extends State<_AllSet> with SingleTickerProviderStateMixin {
           const SizedBox(width: 10),
           open(Icons.cast_rounded, 'Display'),
           const SizedBox(width: 10),
-          open(Icons.contactless_rounded, 'Card terminal'),
+          _isBD(s) ? open(Icons.qr_code_2_rounded, 'QR Pay') : open(Icons.contactless_rounded, 'Card terminal'),
         ]),
         if (pending.isNotEmpty) ...[
           const SizedBox(height: 18),
@@ -926,8 +1075,11 @@ class _AllSetState extends State<_AllSet> with SingleTickerProviderStateMixin {
               const SizedBox(width: 10),
               Expanded(
                 child: Text(
-                  'Still to finish: ${pending.map((p) => p == 'identity' ? 'your identity' : 'the business and bank checks').join(' and ')}. '
-                  'Card payments stay limited until then; More, Account checks takes you back.',
+                  _isBD(s)
+                      ? 'Still to come: ${pending.map((p) => p == 'identity' ? 'your identity' : 'Vesopa\'s approval').join(' and ')}. '
+                          'QR payments are practice until then; More, Account checks takes you back.'
+                      : 'Still to finish: ${pending.map((p) => p == 'identity' ? 'your identity' : 'the business and bank checks').join(' and ')}. '
+                          'Card payments stay limited until then; More, Account checks takes you back.',
                   style: t.bodyMedium,
                 ),
               ),
@@ -1003,12 +1155,14 @@ class _BusinessSheetState extends ConsumerState<_BusinessSheet> {
   late final _legal = TextEditingController(text: (widget.status['business'] as Map?)?['legal_name'] as String? ?? '');
   late final _monthly = TextEditingController(text: _poundsText((widget.status['business'] as Map?)?['expected_monthly_minor']));
   late final _average = TextEditingController(text: _poundsText((widget.status['business'] as Map?)?['average_sale_minor']));
+  late final _licence = TextEditingController(text: (widget.status['business'] as Map?)?['trade_licence'] as String? ?? '');
+  bool get _bd => _isBD(widget.status);
   bool _busy = false;
   String? _error;
 
   static String _poundsText(Object? minor) => minor is num ? (minor / 100).toStringAsFixed(minor % 100 == 0 ? 0 : 2) : '';
   static int? _minor(String text) {
-    final v = double.tryParse(text.replaceAll(RegExp(r'[£,\s]'), ''));
+    final v = double.tryParse(text.replaceAll(RegExp(r'[£৳,\s]'), ''));
     return v == null ? null : (v * 100).round();
   }
 
@@ -1024,6 +1178,7 @@ class _BusinessSheetState extends ConsumerState<_BusinessSheet> {
             legalName: _legal.text.trim(),
             expectedMonthlyMinor: _minor(_monthly.text)!,
             averageSaleMinor: _minor(_average.text)!,
+            tradeLicence: _bd && _licence.text.trim().isNotEmpty ? _licence.text.trim() : null,
           );
       if (mounted) Navigator.of(context).pop(true);
     } on TapApiError catch (e) {
@@ -1037,8 +1192,9 @@ class _BusinessSheetState extends ConsumerState<_BusinessSheet> {
   Widget build(BuildContext context) {
     final t = Theme.of(context).textTheme;
     final types = (widget.status['business_types'] as List? ?? const []).cast<Map>();
-    final sole = _type == 'sole_trader';
-    final money = [FilteringTextInputFormatter.allow(RegExp(r'[0-9.,£]'))];
+    final sole = _type == 'sole_trader' || _type == 'proprietorship';
+    final money = [FilteringTextInputFormatter.allow(RegExp(r'[0-9.,£৳]'))];
+    final prefix = '$moneySymbol ';
     return Padding(
       padding: EdgeInsets.only(bottom: MediaQuery.of(context).viewInsets.bottom),
       child: Form(
@@ -1065,24 +1221,37 @@ class _BusinessSheetState extends ConsumerState<_BusinessSheet> {
             textCapitalization: TextCapitalization.words,
             decoration: InputDecoration(
               labelText: sole ? 'Your full legal name' : 'Registered business name',
-              helperText: sole ? 'As it is on your ID' : _type == 'non_profit' ? 'As registered (charity or club name)' : 'As on Companies House',
+              helperText: sole
+                  ? (_bd ? 'As it is on your NID' : 'As it is on your ID')
+                  : _type == 'non_profit' || _type == 'ngo'
+                      ? 'As registered'
+                      : _bd
+                          ? 'As on your trade licence or RJSC certificate'
+                          : 'As on Companies House',
             ),
             validator: (v) => (v ?? '').trim().length < 2 ? 'Fill this in' : null,
           ),
+          if (_bd) ...[
+            const SizedBox(height: 12),
+            TextFormField(
+              controller: _licence,
+              decoration: const InputDecoration(labelText: 'Trade licence number', helperText: 'Optional while Vesopa Go is in testing'),
+            ),
+          ],
           const SizedBox(height: 12),
           TextFormField(
             controller: _monthly,
             keyboardType: const TextInputType.numberWithOptions(decimal: true),
             inputFormatters: money,
-            decoration: const InputDecoration(labelText: 'Card takings you expect a month', prefixText: '£ '),
-            validator: (v) => (_minor(v ?? '') ?? 0) < 100 ? 'Roughly how much a month, by card' : null,
+            decoration: InputDecoration(labelText: _bd ? 'Takings you expect a month' : 'Card takings you expect a month', prefixText: prefix),
+            validator: (v) => (_minor(v ?? '') ?? 0) < 100 ? (_bd ? 'Roughly how much a month' : 'Roughly how much a month, by card') : null,
           ),
           const SizedBox(height: 12),
           TextFormField(
             controller: _average,
             keyboardType: const TextInputType.numberWithOptions(decimal: true),
             inputFormatters: money,
-            decoration: const InputDecoration(labelText: 'Average sale', prefixText: '£ '),
+            decoration: InputDecoration(labelText: 'Average sale', prefixText: prefix),
             validator: (v) {
               final a = _minor(v ?? '') ?? 0;
               if (a < 50) return 'Roughly how much a customer spends';
@@ -1099,6 +1268,128 @@ class _BusinessSheetState extends ConsumerState<_BusinessSheet> {
   }
 }
 
+
+/// Bangladesh: the wallet or bank account Vesopa pays the venue's QR takings
+/// into. Kept encrypted on Vesopa's server; only the last digits come back.
+class _PayoutSheet extends ConsumerStatefulWidget {
+  const _PayoutSheet({required this.status});
+  final Map<String, dynamic> status;
+  @override
+  ConsumerState<_PayoutSheet> createState() => _PayoutSheetState();
+}
+
+class _PayoutSheetState extends ConsumerState<_PayoutSheet> {
+  final _form = GlobalKey<FormState>();
+  late String _method = ((widget.status['payout'] as Map?)?['method'] as String?) ?? 'bkash';
+  final _name = TextEditingController();
+  final _wallet = TextEditingController();
+  final _bank = TextEditingController();
+  final _branch = TextEditingController();
+  final _routing = TextEditingController();
+  final _account = TextEditingController();
+  bool _busy = false;
+  String? _error;
+
+  bool get _isWallet => _method != 'bank';
+
+  Future<void> _save() async {
+    if (!_form.currentState!.validate()) return;
+    setState(() {
+      _busy = true;
+      _error = null;
+    });
+    try {
+      await ref.read(apiProvider).savePayout({
+        'method': _method,
+        'account_name': _name.text.trim(),
+        if (_isWallet) 'wallet_number': _wallet.text.trim(),
+        if (!_isWallet) ...{
+          'bank_name': _bank.text.trim(),
+          'branch': _branch.text.trim(),
+          'routing_number': _routing.text.trim(),
+          'account_number': _account.text.trim(),
+        },
+      });
+      if (mounted) Navigator.of(context).pop(true);
+    } on TapApiError catch (e) {
+      setState(() => _error = e.message);
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final t = Theme.of(context).textTheme;
+    final methods = (widget.status['payout_methods'] as List? ?? const []).cast<Map>();
+    final digits = [FilteringTextInputFormatter.allow(RegExp(r'[0-9+ -]'))];
+    String? need(String? v, int min, String words) => (v ?? '').trim().length < min ? words : null;
+    return Padding(
+      padding: EdgeInsets.only(bottom: MediaQuery.of(context).viewInsets.bottom),
+      child: Form(
+        key: _form,
+        child: ListView(shrinkWrap: true, padding: const EdgeInsets.all(24), children: [
+          Text('Where we pay your takings', style: t.titleLarge),
+          const SizedBox(height: 6),
+          Text('Kept encrypted by Vesopa. Changing it later means Vesopa reviews the venue again.',
+              style: t.bodyMedium?.copyWith(color: context.goMuted)),
+          const SizedBox(height: 12),
+          RadioGroup<String>(
+            groupValue: _method,
+            onChanged: (v) => setState(() => _method = v ?? _method),
+            child: Column(children: [
+              for (final m in methods)
+                RadioListTile<String>(value: m['id'] as String, title: Text(m['label'] as String), contentPadding: EdgeInsets.zero),
+            ]),
+          ),
+          const SizedBox(height: 8),
+          TextFormField(
+            controller: _name,
+            textCapitalization: TextCapitalization.words,
+            decoration: const InputDecoration(labelText: 'Name the account is in'),
+            validator: (v) => need(v, 2, 'Fill this in'),
+          ),
+          const SizedBox(height: 12),
+          if (_isWallet)
+            TextFormField(
+              controller: _wallet,
+              keyboardType: TextInputType.phone,
+              inputFormatters: digits,
+              decoration: const InputDecoration(labelText: 'Wallet mobile number', hintText: '01712345678'),
+              validator: (v) {
+                final d = (v ?? '').replaceAll(RegExp(r'[\s-]'), '').replaceFirst(RegExp(r'^\+?880'), '0');
+                return RegExp(r'^01[3-9]\d{8}$').hasMatch(d) ? null : 'The 11-digit number, like 01712345678';
+              },
+            )
+          else ...[
+            TextFormField(controller: _bank, decoration: const InputDecoration(labelText: 'Bank'), validator: (v) => need(v, 2, 'Fill this in')),
+            const SizedBox(height: 12),
+            TextFormField(controller: _branch, decoration: const InputDecoration(labelText: 'Branch'), validator: (v) => need(v, 2, 'Fill this in')),
+            const SizedBox(height: 12),
+            TextFormField(
+              controller: _routing,
+              keyboardType: TextInputType.number,
+              inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+              decoration: const InputDecoration(labelText: 'Routing number', helperText: '9 digits'),
+              validator: (v) => RegExp(r'^\d{9}$').hasMatch((v ?? '').trim()) ? null : 'The routing number is 9 digits',
+            ),
+            const SizedBox(height: 12),
+            TextFormField(
+              controller: _account,
+              keyboardType: TextInputType.number,
+              inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+              decoration: const InputDecoration(labelText: 'Account number'),
+              validator: (v) => RegExp(r'^\d{6,20}$').hasMatch((v ?? '').trim()) ? null : 'Digits only, 6 to 20',
+            ),
+          ],
+          const SizedBox(height: 16),
+          if (_error != null) ...[Text(_error!, style: t.bodyMedium?.copyWith(color: Tp.danger)), const SizedBox(height: 12)],
+          FilledButton(onPressed: _busy ? null : _save, child: Text(_busy ? 'Saving…' : 'Save')),
+        ]),
+      ),
+    );
+  }
+}
 
 /// Step 5: the owner's name and manager PIN, typed twice.
 class _OwnerPinSheet extends ConsumerStatefulWidget {

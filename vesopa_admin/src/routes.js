@@ -18,6 +18,7 @@ const roles = require('./roles');
 const audit = require('./audit');
 const catalogue = require('./catalogue');
 const licences = require('./licences');
+const venueAccess = require('./venue_access');
 const serverStats = require('./server_stats');
 const releases = require('./releases');
 const epos = require('./apps/epos');
@@ -260,8 +261,17 @@ router.get('/venues/:id', signedIn, allow('licences.view', 'epos'), async (req, 
     let data = null;
     let error = null;
     try { data = await licences.venue(req.params.id, req.me.email); } catch (e) { if (e.status === 404) return next(); error = e.message; }
+    // Who can sign in (src/venue_access.js): the venue's own email is let in
+    // first if nobody has yet, so the page shows the state it will stay in.
+    let access = { people: [], connected: false, error: null };
+    if (data) {
+      try {
+        await venueAccess.sync([data.venue]);
+        access = await venueAccess.people(data.venue);
+      } catch (e) { access.error = e.message; }
+    }
     const history = await audit.recent({ limit: 30, venueId: Number(req.params.id) }).catch(() => []);
-    page(req, res, 'venue', { title: 'Venues', data, error, history, groups: catalogue.GROUPS, grace: catalogue.GRACE_HOURS });
+    page(req, res, 'venue', { title: 'Venues', data, error, history, access, groups: catalogue.GROUPS, grace: catalogue.GRACE_HOURS });
   } catch (e) { next(e); }
 });
 
@@ -491,6 +501,28 @@ router.post('/venues/:id/items/:item', signedIn, csrf, async (req, res) => {
   res.redirect(303, back);
 });
 
+/** Let an address into the venue's apps on auth.vesopa.com, or take it out. */
+router.post('/venues/:id/access', signedIn, csrf, allow('licences.sell', 'epos'), async (req, res) => {
+  const back = `/venues/${Number(req.params.id)}#access`;
+  const b = req.body || {};
+  try {
+    const { venue: v } = await licences.venue(req.params.id, req.me.email);
+    const email = String(b.email || '').trim();
+    if (b.action === 'remove') {
+      await venueAccess.remove(req.me, v, email);
+      flash(res, 'ok', `${email} can no longer sign in to ${v.name}'s apps.`);
+    } else {
+      const p = await venueAccess.grant(req.me, v, email);
+      flash(res, 'ok', p.created_account
+        ? `${email} can now sign in. They have no Vesopa account yet: they choose Continue with Vesopa and enter this address, and a code is emailed to them.`
+        : `${email} can now sign in to the back office, till, kitchen screen, customer display and kiosk.`);
+    }
+  } catch (e) {
+    flash(res, 'bad', e.message);
+  }
+  res.redirect(303, back);
+});
+
 /** One action on one item across several venues: the venues list's tick boxes. */
 router.post('/venues/bulk', signedIn, csrf, async (req, res) => {
   const b = req.body || {};
@@ -620,6 +652,33 @@ router.post('/subscriptions/:id/:action', signedIn, csrf, async (req, res) => {
 router.get('/audit', signedIn, allow('audit.view'), async (req, res, next) => {
   try {
     page(req, res, 'audit', { title: 'Audit log', rows: await audit.recent({ limit: 300 }) });
+  } catch (e) { next(e); }
+});
+
+// ---- Feedback on the new back office (/v2/, 2026-12-09) ---------------------
+//
+// Read from the back office (src/feedback.js there) with the service key. Who
+// may read it: whoever may read the audit log.
+
+router.get('/feedback', signedIn, allow('audit.view'), async (req, res, next) => {
+  try {
+    const office = String(req.query.office || '').trim().slice(0, 190);
+    const view = /^[a-z0-9_-]{1,64}$/i.test(String(req.query.view || '')) ? String(req.query.view) : '';
+    let data = { rows: [], pages: [] };
+    let error = null;
+    try { data = await epos.feedback({ office, view }, req.me.email); } catch (e) { error = e.message; }
+    if (req.query.format === 'csv') {
+      const cell = (v) => {
+        const s = String(v == null ? '' : v);
+        const safe = /^[=+\-@]/.test(s) ? `'${s}` : s; // never a formula in a spreadsheet
+        return `"${safe.replace(/"/g, '""')}"`;
+      };
+      res.type('text/csv').set('Content-Disposition', 'attachment; filename="back-office-feedback.csv"');
+      return res.send(['when,venue,person,shell,page,asked,rating,comment', ...data.rows.map((r) =>
+        [r.created_at, r.office_name || r.office, r.person, r.shell, r.view, r.trigger_by, r.rating, r.comment].map(cell).join(','))].join('\n'));
+    }
+    const venues = [...new Map(data.rows.filter((r) => r.office).map((r) => [r.office, r.office_name || r.office])).entries()];
+    page(req, res, 'feedback', { title: 'Feedback', rows: data.rows, pages: data.pages, venues, office, view, error });
   } catch (e) { next(e); }
 });
 

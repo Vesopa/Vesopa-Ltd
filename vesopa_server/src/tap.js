@@ -48,6 +48,7 @@ const dojoClient = require('./dojo_client');
 const { goOptionsFor, saveGoOptions, goLayoutsFor, saveGoLayout, FORMS } = require('./go_options');
 const { partnerIds } = dojoClient;
 const connectClient = require('./connect_client');
+const { regionStore, checkAddress } = require('./region');
 
 /**
  * A venue's Vesopa Tap settings (owner, 25 Oct 2026: tips are a venue
@@ -218,6 +219,7 @@ function cleanMinor(v, { allowZero = false } = {}) {
 const PAYMENT_ID = /^[A-Za-z0-9_-]{8,64}$/;
 
 function tapRoutes({ pool, secret, fetchImpl, verifyIdToken, signInDevice }) {
+  const regions = regionStore(pool);
   const router = express.Router();
   const terminal = requireTerminal(secret);
   const opts = { fetchImpl };
@@ -827,8 +829,12 @@ function tapRoutes({ pool, secret, fetchImpl, verifyIdToken, signInDevice }) {
   router.get('/api/tap/config', terminal, async (req, res, next) => {
     try {
       const { environment } = await keyFor(req.office);
+      // The venue's country (region.js): Go formats money in its currency and
+      // offers only the payments that work there (2026-12-09).
+      const region = await regions.regionFor(req.office);
       res.json({
         environment,
+        region,
         ios: true,
         android: Boolean(secretPath('android')),
         cards: ['visa', 'mastercard', 'maestro', 'amex'],
@@ -1557,12 +1563,15 @@ function tapRoutes({ pool, secret, fetchImpl, verifyIdToken, signInDevice }) {
    * per email. Used by the app's register below and by go.vesopa.com's
    * sign-up (go_onboarding.js), so both make a venue the same way.
    */
-  async function createVenue({ email, personName, venueName, businessType, postcode }) {
+  async function createVenue({ email, personName, venueName, businessType, postcode, country, district, area }) {
     email = String(email || '').trim().toLowerCase();
     if (!email) throw new TapError(403, 'Your Vesopa account needs a confirmed email address.');
     const name = String(venueName || '').trim().replace(/\s+/g, ' ').slice(0, 120);
     if (name.length < 2) throw new TapError(400, 'Give the venue a name.');
-    const pc = String(postcode || '').trim().toUpperCase().slice(0, 10);
+    // Bangladesh venues give a district and area in place of a postcode (2026-12-09).
+    const place = checkAddress({ country, postcode, district, area });
+    if (place.error) throw new TapError(400, place.error);
+    const pc = place.country === 'BD' ? `${place.district}, ${place.area}`.slice(0, 120) : place.postcode;
     const type = String(businessType || '').trim().slice(0, 60);
     const conn = await pool.getConnection();
     try {
@@ -1592,8 +1601,16 @@ function tapRoutes({ pool, secret, fetchImpl, verifyIdToken, signInDevice }) {
         `INSERT INTO epos_tap_settings (office, enabled, tips_enabled, tip_percents, service_percents, allow_cash, receipt_email, updated_by)
          VALUES (?, 1, 1, ?, ?, 1, 1, ?)`,
         [email, DEFAULTS.tip_percents, DEFAULTS.service_percents, `register:${type || 'tap'}${pc ? ' ' + pc : ''}`.slice(0, 255)]);
+      if (place.country !== 'GB') {
+        await regions.ensure();
+        await regions.setRegion(email, place, conn);
+        // No UK VAT outside the UK: the venue starts on one 0% rate it can change.
+        await conn.execute(
+          "INSERT INTO bo_tax_rates (office_id, name, percentage, is_default) VALUES (?, 'No VAT', 0, 1)", [o.insertId])
+          .catch((e) => console.warn('[tap] tax rate not seeded:', e.message));
+      }
       await conn.commit();
-      return { email, name, officeId: o.insertId };
+      return { email, name, officeId: o.insertId, country: place.country };
     } catch (e) {
       await conn.rollback().catch(() => {});
       throw e;
@@ -1602,6 +1619,7 @@ function tapRoutes({ pool, secret, fetchImpl, verifyIdToken, signInDevice }) {
     }
   }
   router.createVenue = createVenue;
+  router.regions = regions;
 
   /**
    * "Register a new venue" in Vesopa Go: a Vesopa ID token (verified email)
@@ -1627,6 +1645,7 @@ function tapRoutes({ pool, secret, fetchImpl, verifyIdToken, signInDevice }) {
       if (!email || claims.email_verified === false) throw new TapError(403, 'Your Vesopa account needs a confirmed email address.');
       const made = await createVenue({
         email, personName: claims.name, venueName: b.venue_name, businessType: b.business_type, postcode: b.postcode,
+        country: b.country, district: b.district, area: b.area,
       });
       registered.set(ip, [...recent, Date.now()]);
 

@@ -10,11 +10,19 @@ export 'mix_match_engine.dart';
 export 'till_permissions.dart';
 import 'package:flutter/foundation.dart';
 
-/// "£12.50" from 1250.
+/// The venue's currency symbol: '£', or '৳' for a venue in Bangladesh
+/// (/api/tap/config `region`, server region.js; 2026-12-09).
+String _moneySymbol = '£';
+String get moneySymbol => _moneySymbol;
+
+/// Set from the venue's config; anything but BDT is pounds, as before.
+void setMoneyCurrency(String? currency) => _moneySymbol = currency == 'BDT' ? '৳' : '£';
+
+/// "£12.50" from 1250 ("৳12.50" in Bangladesh).
 String money(int minor) {
   final sign = minor < 0 ? '-' : '';
   final v = minor.abs();
-  return '$sign£${v ~/ 100}.${(v % 100).toString().padLeft(2, '0')}';
+  return '$sign$_moneySymbol${v ~/ 100}.${(v % 100).toString().padLeft(2, '0')}';
 }
 
 /// How this phone is used.

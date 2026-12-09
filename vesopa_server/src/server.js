@@ -46,6 +46,9 @@ const { saveProductExtras, PRODUCT_EXTRA_FIELDS, OPEN_PRICE_FIELDS, STAFF_ITEM_F
 const { cleanAllergens } = require('./allergens');
 const { screenScheduleRoutes } = require('./screen_schedules');
 const { dashboardLayoutRoutes } = require('./dashboard_layout');
+const { permissionGate } = require('./permission_gate');
+const { feedbackRoutes } = require('./feedback');
+const { toV2 } = require('./v2_shell');
 const { fontsRoutes, tillFontRoutes } = require('./fonts');
 const { assetVersions, staticCache } = require('./assets');
 const { modifierRoutes, tillModifierRoutes } = require('./modifiers');
@@ -185,6 +188,10 @@ const activityLog = createActivityLog({
 const activity = activityRoutes({ pool, secret: JWT_SECRET, log: activityLog });
 app.use(activityLog.middleware({ identify: activity.identify, skip: skipActivity }));
 app.use(activity.router);
+
+// Every back-office permission key checked on the server, in front of every
+// /api route (2026-12-09; the policy is the table in src/permission_gate.js).
+app.use('/api', permissionGate({ pool, secret: JWT_SECRET }));
 activityLog.startMaintenance();
 
 const clients = new Set();
@@ -350,7 +357,7 @@ const tapPhones = require('./tap').tapRoutes({
 // (dinein.js settleIntent), as well as from the tracker and the sweep.
 const dojoEventHooks = [];
 dojoEventHooks.push((e) => tapPhones.onDojoEvent(e));
-const qrPay = require('./qr_pay').qrPayRoutes({ pool, broadcast, secret: JWT_SECRET });
+const qrPay = require('./qr_pay').qrPayRoutes({ pool, broadcast, secret: JWT_SECRET, regions: tapPhones.regions });
 dojoEventHooks.push((e) => qrPay.onDojoEvent(e));
 tapPhones.qrSettings = qrPay.phoneSettings;
 // Vesopa's own subscriptions (vesopaepos.com, the "Vesopa" Dojo account) share
@@ -398,6 +405,7 @@ const goOnboarding = require('./go_onboarding').goOnboardingRoutes({
   secret: JWT_SECRET,
   stripeSettings: stripeVenues.settings,
   createVenue: (v) => tapPhones.createVenue(v),
+  regions: tapPhones.regions,
   verifyIdToken: require('./terminal_vesopa').verifyTillToken,
   goClient: () => ({
     issuer: (process.env.VESOPA_AUTH_ISSUER || 'https://auth.vesopa.com').replace(/\/+$/, ''),
@@ -407,6 +415,9 @@ const goOnboarding = require('./go_onboarding').goOnboardingRoutes({
 stripeVenues.capCheck = goOnboarding.capCheck;
 stripeVenues.onStripeEvent = goOnboarding.onStripeEvent;
 app.use('/api', goOnboarding);
+// Bangladesh merchants (src/bd_merchants.js, 2026-12-09): Vesopa's admin
+// approves each venue; the ledger of QR takings Vesopa owes them, and payouts.
+app.use('/api', require('./bd_merchants').bdMerchantRoutes({ pool, secret: JWT_SECRET, onboarding: goOnboarding, regions: tapPhones.regions }));
 
 // Teya, the second card acquirer (src/teya.js): off for every venue until a
 // manager turns it on. Its payment webhook settles menu orders through
@@ -487,6 +498,7 @@ app.use('/api', kitchenAppRoutes({ pool, broadcast, secret: JWT_SECRET }));
 app.use('/api', screenScheduleRoutes({ pool, broadcast, secret: JWT_SECRET }));
 // Each person's dashboard: the cards in their own order (public/dashboard.js).
 app.use('/api', dashboardLayoutRoutes({ pool, secret: JWT_SECRET }));
+app.use('/api', feedbackRoutes({ pool, secret: JWT_SECRET }));
 app.use('/api', screensRoutes({ pool, broadcast, secret: JWT_SECRET }));
 app.use('/api', tillScreenRoutes({ pool }));
 // Beside the screens, and split the same way: the authed half for the back
@@ -2188,6 +2200,23 @@ const shell = assets.rewrite(
   ? `  <meta name="vesopa-admin-console" content="${ADMIN_CONSOLE_URL}">\n</head>`
   : '</head>');
 
+/*
+ * The new back office (owner, 2026-12-09: "an option now to try the new back
+ * office", at /v2/). The SAME page, pages and scripts as the classic one, so
+ * nothing can go missing; v2.css and v2.js give it the new menu and layout,
+ * and `data-shell="v2"` tells app.js its addresses start /v2/.
+ */
+const shellV2 = assets.rewrite(
+  toV2(fs.readFileSync(path.join(PUBLIC_DIR, 'index.html'), 'utf8'))
+).replace('</head>', ADMIN_CONSOLE_URL
+  ? `  <meta name="vesopa-admin-console" content="${ADMIN_CONSOLE_URL}">\n</head>`
+  : '</head>');
+
+function sendShellV2(_req, res) {
+  res.setHeader('Cache-Control', 'no-store, must-revalidate');
+  res.type('html').send(shellV2);
+}
+
 function sendShell(_req, res) {
   // `no-store`, not `no-cache`. This document is a few kilobytes and it is the
   // thing that names every other URL — a stale copy of it points at the old
@@ -2274,6 +2303,9 @@ app.use(async (req, res, next) => {
 });
 
 app.get(['/', '/index.html'], sendShell);
+// /v2 and every page under it (/v2/products, /v2/stock/orders): before the
+// catch-all at the end, which would hand them the classic shell.
+app.get(/^\/v2(?:\/[a-z0-9-]+)*\/?$/, sendShellV2);
 
 app.use(express.static(PUBLIC_DIR, { setHeaders: staticCache }));
 

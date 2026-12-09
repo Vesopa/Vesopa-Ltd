@@ -318,6 +318,17 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
           },
         ),
       ]),
+      if (s.config.bangladesh)
+        _group('Payments', [
+          ListTile(
+            leading: const Icon(Icons.qr_code_2_rounded),
+            title: const Text('QR Pay with BosheBoshe'),
+            subtitle: Text(s.config.qrPay.environment == 'live'
+                ? 'Live: customers scan the bill\'s QR and pay with bKash, Nagad, Rocket or a card'
+                : 'Practice until Vesopa approves the venue: nothing is charged'),
+          ),
+        ])
+      else
       _group('Card payments', [
         if (ref.watch(cardGatewayProvider) != null)
           const ListTile(title: Text('Payment gateway'), trailing: GatewayBadge(label: '')),

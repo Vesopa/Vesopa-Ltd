@@ -14,7 +14,7 @@
   // Sign-up, verification and account opening are Vesopa Passport's now
   // (owner, 2026-11-26). A browser coming back here from a sign-in or a bank
   // check it started here finishes on this page.
-  if (!/[?&](code|state|error|setup_intent)=/.test(location.search)) location.replace('https://passport.vesopa.com/');
+  if (!/[?&](code|state|error|setup_intent)=/.test(location.search)) location.replace(/[?&]country=BD/.test(location.search) ? 'https://passport.vesopa.com/flow/?new=1&country=BD' : 'https://passport.vesopa.com/');
 </script>
 <style>
   .doc .lead{font-size:1.08em}
@@ -95,7 +95,7 @@
   <noscript><p class="err">This page needs JavaScript switched on.</p></noscript>
 
   <h2>Your data</h2>
-  <p class="small">Your ID, selfie, bank and card details go straight to Stripe, who are regulated to check them, and are never stored by Vesopa. Read our <a href="/privacy">privacy policy</a> and <a href="/terms">terms</a>, and <a href="https://stripe.com/gb/privacy" rel="noopener">Stripe's privacy policy</a>.</p>
+  <p class="small">Your ID, selfie, bank and card details go straight to Stripe, who are regulated to check them, and are never stored by Vesopa. For a venue in Bangladesh, the bKash, Nagad, Rocket or bank account Vesopa pays its QR takings into is kept by Vesopa, encrypted. Read our <a href="/privacy">privacy policy</a> and <a href="/terms">terms</a>, and <a href="https://stripe.com/gb/privacy" rel="noopener">Stripe's privacy policy</a>.</p>
 </main>
 
 <footer class="bottom"><div class="wrap">
@@ -106,6 +106,6 @@
 <script src="https://js.stripe.com/v3/"></script>
 <script src="https://connect-js.stripe.com/v1.0/connect.js" async></script>
 <script src="/js/signup-config.js?v=2"></script>
-<script src="/js/signup.js?v=5"></script>
+<script src="/js/signup.js?v=6"></script>
 </body>
 </html>
