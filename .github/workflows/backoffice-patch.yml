@@ -56,8 +56,12 @@ on:
       run:
         description: After the deploy, run one of the server's set-up tools (back office targets only)
         type: choice
-        options: [none, kitchen-display-adverts, pontardawe-force-update, pontardawe-till-soft-update, pontardawe-soft-update, go-stripe-live, reader-code]
+        options: [none, kitchen-display-adverts, pontardawe-force-update, pontardawe-till-soft-update, pontardawe-soft-update, go-stripe-live, reader-code, grant-venue-apps]
         default: none
+      email:
+        description: For run grant-venue-apps — the Vesopa account (as shown on the "not been given access" page) to let into the back office, till, kitchen, display and kiosk
+        required: false
+        default: ''
       confirm:
         description: Type deploy to change the live server
         required: false
@@ -124,7 +128,34 @@ jobs:
           echo "SSH_ASKPASS_REQUIRE=force" >> "$GITHUB_ENV"
           echo "DISPLAY=:0" >> "$GITHUB_ENV"
 
+      # Let an existing Vesopa account into the venue applications on
+      # auth.vesopa.com (owner, 2026-12-09: Alltwen RFC's dylanking17 was
+      # turned away with "has just not been given access to Vesopa Back
+      # Office"). Runs vesopa_auth/scripts/grant-venue-apps.js: it never
+      # creates an account, only adds memberships, sends no email. Nothing
+      # else on the server is copied or restarted.
+      - name: Grant venue applications on auth.vesopa.com
+        if: inputs.run == 'grant-venue-apps'
+        env:
+          VESOPA_SSH_PASSWORD: ${{ secrets.VESOPA_SSH_PASSWORD }}
+        run: |
+          set -euo pipefail
+          # Read from the event file, never interpolated into the script.
+          email=$(jq -r '.inputs.email // ""' "$GITHUB_EVENT_PATH" | tr -d '[:space:]' | tr 'A-Z' 'a-z')
+          printf '%s' "$email" | grep -qE '^[a-z0-9._%+-]+@[a-z0-9.-]+\.[a-z]{2,}$' \
+            || { echo "::error::Give the account's email address in the email box."; exit 1; }
+          [ "$TARGET" = live ] || { echo "::error::grant-venue-apps is for the live server (target live)"; exit 1; }
+          R() { ssh -n "$SERVER" "$@"; }
+          AU=$(R "ls -d /home/*/web/auth.vesopa.com/private/nodeapp 2>/dev/null | head -1")
+          [ -n "$AU" ] || { echo "::error::auth.vesopa.com app not found on the server"; exit 1; }
+          owner=$(R "stat -c %U '$AU'")
+          ssh "$SERVER" "mkdir -p '$AU/scripts' && cat > '$AU/scripts/grant-venue-apps.js' && chown $owner:$owner '$AU/scripts/grant-venue-apps.js'" < vesopa_auth/scripts/grant-venue-apps.js
+          R "su - $owner -c \"cd '$AU' && node scripts/grant-venue-apps.js '$email'\"" 2>&1 | grep -v '^⚠' | tee "$RUNNER_TEMP/grant.out"
+          [ "${PIPESTATUS[0]}" = 0 ] || { echo "::error::grant-venue-apps stopped (see above)"; exit 1; }
+          { echo "### Venue applications granted"; echo '```'; cat "$RUNNER_TEMP/grant.out"; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+
       - name: The server's files match git (nothing is changed if not)
+        if: inputs.run != 'grant-venue-apps'
         env:
           VESOPA_SSH_PASSWORD: ${{ secrets.VESOPA_SSH_PASSWORD }}
         run: |
@@ -167,6 +198,7 @@ jobs:
           done
 
       - name: Back up, copy, settings, restart, check (restores on failure)
+        if: inputs.run != 'grant-venue-apps'
         env:
           VESOPA_SSH_PASSWORD: ${{ secrets.VESOPA_SSH_PASSWORD }}
           ISSUER: ${{ secrets.GOOGLE_WALLET_ISSUER_ID }}
