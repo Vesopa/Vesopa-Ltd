@@ -41,6 +41,7 @@ const invitations = require('../invitations');
 const events = require('../events');
 const rateLimit = require('../ratelimit');
 const { normaliseEmail } = require('../normalise');
+const venueAccess = require('../venue_access');
 
 const router = express.Router();
 
@@ -335,6 +336,50 @@ router.post('/api/app/entitlements', async (req, res, next) => {
       as_at: new Date().toISOString(),
     });
   } catch (error) {
+    return next(error);
+  }
+});
+
+// ---------------------------------------------------------------------------
+// Venue access, from admin.vesopa.com only (src/venue_access.js)
+// ---------------------------------------------------------------------------
+
+/**
+ * POST /api/app/venue-access
+ *   { action: 'status', emails: [..up to 50] }  -> { people: [...] }
+ *   { action: 'grant' | 'remove', email, actor } -> { person }
+ *
+ * Only the applications in ACCESS_MANAGERS, by slug, and only confidential
+ * first-party ones (authenticate() already refuses public clients). Its own
+ * rate limit, so it never spends a venue's invitation budget.
+ */
+router.post('/api/app/venue-access', async (req, res, next) => {
+  try {
+    const auth = await authenticate(req);
+    if (auth.error) return problem(res, 401, auth.error, auth.description || 'Client authentication failed.');
+    const application = auth.application;
+    if (!venueAccess.ACCESS_MANAGERS.has(application.slug) || !Number(application.is_first_party)) {
+      return problem(res, 403, 'forbidden', 'This application may not manage venue access.');
+    }
+    const attempt = await rateLimit.hit('app-venue-access', String(application.id), { limit: 1200, windowSeconds: 3600 });
+    if (!attempt.allowed) return problem(res, 429, 'rate_limited', 'Too many venue access calls this hour.');
+
+    const action = String(req.body.action || '');
+    if (action === 'status') {
+      const emails = (Array.isArray(req.body.emails) ? req.body.emails : []).slice(0, 50).map((e) => String(e || '').trim());
+      const people = [];
+      // eslint-disable-next-line no-await-in-loop -- a venue has a few people
+      for (const e of emails) people.push(await venueAccess.status(e));
+      return res.json({ people });
+    }
+    if (action === 'grant' || action === 'remove') {
+      const opts = { actor: req.body.actor || '', applicationId: application.id, ip: req.clientIp };
+      const person = await venueAccess[action](String(req.body.email || '').trim(), opts);
+      return res.json({ person });
+    }
+    return problem(res, 400, 'invalid_request', 'action must be status, grant or remove.');
+  } catch (error) {
+    if (error.status === 400) return problem(res, 400, 'invalid_request', error.message);
     return next(error);
   }
 });
