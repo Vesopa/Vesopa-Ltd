@@ -801,6 +801,15 @@ class _Totals extends StatelessWidget {
             if (t.promoMinor > 0)
               row('Offers', -t.promoMinor,
                   colour: scheme.tertiary, style: small),
+            // Mix & match and the clerk's line discounts. Both were in the
+            // TOTAL and on no row, so the Kitchen's check read Subtotal
+            // £34.50, Offers -£2.85, TOTAL £25.65: £6.00 of deals vanished.
+            if (t.dealMinor > 0)
+              row('Deals', -t.dealMinor,
+                  colour: scheme.tertiary, style: small),
+            if (t.lineDiscountMinor > 0)
+              row('Item discounts', -t.lineDiscountMinor,
+                  colour: scheme.tertiary, style: small),
             if (t.manualDiscountMinor > 0)
               row('Discount', -t.manualDiscountMinor,
                   colour: scheme.tertiary, style: small),

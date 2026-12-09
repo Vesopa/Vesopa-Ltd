@@ -130,6 +130,13 @@ const whatsNewByVersion = <String, List<String>>{
     'The tills\' tables stay in step: an older copy from the cloud no longer replaces a newer one from the other till.',
     'Settings > Local network > Independent: a till that shares nothing with the others, for venues that need no sharing.',
   ],
+  '1.16.63': ['The receipt logo prints as a picture on every printer.'],
+  '1.16.64': [
+    'Offers on a whole department or group, like a happy hour on drinks, now come off the bill.',
+    'A drink rung in happy hour keeps its price if the bill is paid after it ends.',
+    'The bill shows Deals as well as Offers, so the lines add up to the total.',
+    'Offers keep working when the till starts without the internet.',
+  ],
 };
 
 /// The notes to show once after an update to [VesopaBrand.appVersion], or

@@ -101,6 +101,26 @@ void main() {
       expect(order.totalMinor, 1700 - 100);
     });
 
+    // Owner, 2026-12-08: "Keep the price rung at".
+    test('a drink rung in happy hour keeps its price when paid after it',
+        () async {
+      var clock = DateTime(2026, 12, 4, 18, 50);
+      final repo = OrderRepository(
+        db,
+        promotions: () => const [happyHour],
+        now: () => clock,
+      );
+      final id = await repo.openOrder();
+      await repo.addLine(id, cola, qty: 2);
+      clock = DateTime(2026, 12, 4, 19, 10);
+      await repo.recalculate(id);
+      expect((await repo.watchOrder(id).first).totalMinor, 400);
+
+      // One rung after 19:00 is full price, on the same bill.
+      await repo.addLine(id, cola, consolidate: false);
+      expect((await repo.watchOrder(id).first).totalMinor, 400 + 250);
+    });
+
     test('a group offer comes off too', () async {
       final repo = OrderRepository(db, promotions: () => const [softDrinksGroup]);
       final id = await repo.openOrder();

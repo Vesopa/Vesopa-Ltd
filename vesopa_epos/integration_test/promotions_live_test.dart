@@ -117,14 +117,16 @@ void main() {
     expect(order.subtotalMinor, cola.priceMinor * 2);
     expect(order.totalMinor, (cola.priceMinor * 2 * 0.8).round());
 
-    // And at 19:00 it is over.
+    // At 19:00 it is over for anything rung now; the two rung at 17:30 keep
+    // their happy-hour price (owner, 2026-12-08: keep the price rung at).
     final late = OrderRepository(
       db,
       promotions: () => [happyHour],
       now: () => DateTime(2026, 12, 8, 19, 0),
     );
-    await late.recalculate(id);
-    expect((await late.watchOrder(id).first).totalMinor, cola.priceMinor * 2);
+    await late.addLine(id, cola, consolidate: false);
+    expect((await late.watchOrder(id).first).totalMinor,
+        (cola.priceMinor * 2 * 0.8).round() + cola.priceMinor);
   });
 
   // Every offer and deal the Kitchen runs, on one basket, through the same

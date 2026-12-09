@@ -215,7 +215,7 @@ class OrderRepository {
     int? unitPriceMinor,
   }) async {
     await _db.transaction(() async {
-      final now = DateTime.now();
+      final now = _now();
 
       // A member whose loyalty scheme is a price level is charged at that
       // level while its hours are on, whatever the room is on. Decided here
@@ -329,7 +329,7 @@ class OrderRepository {
               unitPriceMinor: amountMinor,
               taxPercentage: const Value(20),
               addedBy: Value(addedBy),
-              addedAt: Value(DateTime.now()),
+              addedAt: Value(_now()),
               notes: Value(note),
             ),
           );
@@ -366,7 +366,7 @@ class OrderRepository {
           .getSingleOrNull();
       if (parent == null || parent.parentLineId != null) return false;
 
-      final now = DateTime.now();
+      final now = _now();
       for (final choice in answers) {
         await _db.into(_db.orderLines).insert(
               OrderLinesCompanion.insert(
@@ -951,7 +951,7 @@ class OrderRepository {
     int revertLevel = minPriceLevel,
   }) async {
     if (membershipExpiry != null) {
-      final now = DateTime.now();
+      final now = _now();
       // The expiry day itself counts: a card that says 31 March works all of
       // the 31st. Compared as calendar days so British summer time cannot
       // expire somebody the evening before.

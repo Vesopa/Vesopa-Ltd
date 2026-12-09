@@ -1,0 +1,3 @@
+Version 1.16.64.0 - Offers and deals on the bill
+
+Offers on a whole department or group, such as a happy hour on drinks, now come off the bill. An item rung during an offer keeps its price if the bill is paid after the offer ends. The bill shows deals as well as offers, so every line adds up to the total. Offers keep working when the till starts without the internet.

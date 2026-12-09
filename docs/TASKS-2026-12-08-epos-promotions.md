@@ -71,6 +71,9 @@ Mix & match: 2 Cocktails for £16, Any 2 Coffees for £5, 3 Sides for £10,
 | 10 | **Mix & match picked deals by price, not saving**: "2 for £11" (saves £1) could eat items "3 for £10" (saves £8) needed | | deals are tried in order of what they save on the basket |
 | 11 | **Back office: a manager could change or delete another venue's promotion products** by id (PUT/DELETE `/api/promotions/:id` rewrote `epos_promotion_products` with no office check; PUT read the row back unscoped) | | both check the promotion is the venue's first; `vesopa_server/test/promotions-tenancy.test.js` |
 | 12 | **Back office editor had no days or times**, though the till honours them: "Weekday lunch 10%" runs every day, all day | Weekday lunch 10% applies to every Kitchen sale | Promotions editor: Runs on Mon..Sun ticks, From and Until times; the list shows them |
+| 13 | **The bill panels hid mix & match deals and item discounts**: both were in the TOTAL and on no row (sale screen and payment screen) | real till, signed on with a staff PIN: Subtotal £34.50, Offers -£2.85, TOTAL £25.65 (the £6.00 of deals shown nowhere) | Deals and Item discounts rows; after the fix the real till shows Deals -£6.00 and the rows add up |
+| 14 | **The till's main screen threw while closing** (`shell.dart` dispose used `ref`), so a customer display on the same PC was never told the till had gone | every close of the real app | the pairing is kept from start-up |
+| 15 | **Owner's decision: keep the price rung at.** A happy-hour drink rung at 18:50 and paid at 19:10 lost its offer | | item offers are judged at the time each item was rung (`addedAt`), whole-sale offers at the time the bill's first item was rung |
 
 Live result after the fix (Windows, signed in as the Kitchen's manager, 8 Dec):
 84 products, 12 offers read. 2 x Coca-Cola at 17:30: £5.00 down to £4.00.
@@ -83,6 +86,15 @@ Tests: `vesopa_epos/test/promotions_till_test.dart` (12),
 `vesopa_epos/integration_test/promotions_live_test.dart` (live, needs the
 account as `--dart-define`), `vesopa_server/test/promotions-tenancy.test.js`.
 
+## Real till on this PC (8 Dec)
+
+`integration_test/promotions_app_test.dart` starts the real app (it commissioned
+itself to the Kitchen from this PC's licence; the run signs in through the form
+when it is not), signs a clerk on with a PIN (`--dart-define=EPOS_TEST_PIN`),
+rings items on the Kitchen's own programmed keys and saves screenshots. With
+Coca-Cola, Mojito, Espresso Martini and 3 Chips: Subtotal £34.50, Offers
+-£2.85 (Weekday lunch 10%), Deals -£6.00, TOTAL £25.65, Pay £25.65.
+
 ## Left for the owner
 
 - [ ] **Kitchen data tidy-up** (in the back office, as a user): each offer is
@@ -90,16 +102,14 @@ account as `--dart-define`), `vesopa_server/test/promotions-tenancy.test.js`.
   2 get 1 free" name no products, so they never fire; "2 Teas for £2.50" deal
   has no products; set "Weekday lunch 10%" to Mon-Fri and lunch hours once the
   new editor is live.
-- [ ] **Decide:** should an offer with "Can combine with other offers" unticked
-  stop a whole-sale offer on the same bill? Today a 20% happy hour drink also
-  gets the 10% whole-sale offer on the rest of the bill. Not changed.
-- [ ] **Decide:** a bill open across the end of happy hour is repriced at the
-  moment it is paid (the offer drops off). Should an item keep the price it was
-  rung at? Not changed.
-- [ ] **Release:** the till fixes need a till build (Windows - till release);
-  the back office fixes need a Back office deploy of `src/commerce.js` and
-  `public/app.js`. Nothing has been deployed or released. Venues update only
-  when the owner says.
+- [x] **Decided 2026-12-08: keep both.** "Can combine" unticked only stops two
+  whole-sale offers combining; an item offer and one whole-sale offer both
+  apply, as before.
+- [x] **Decided 2026-12-08: keep the price rung at.** Built (bug 15). A repeat
+  tap merged into an earlier line keeps that line's ring time.
+- [x] **Release (owner, 2026-12-08: merge, deploy, Pontardawe soft update):**
+  till 1.16.64; Back office - patch of `src/commerce.js` and `public/app.js`;
+  `pontardawe-till-soft-update` (ask on screen). See OWNER-REQUESTS.md.
 - [ ] **Vesopa Go does not apply promotions at all** (only mix & match:
   `vesopa_go/lib/data/mix_match_engine.dart`). The same Coca-Cola in happy hour
   is £2.00 on the till and £2.50 on Go. Owner's rule is that Go does

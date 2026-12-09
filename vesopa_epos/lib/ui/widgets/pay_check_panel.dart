@@ -272,6 +272,10 @@ class PayCheckPanel extends StatelessWidget {
         children: [
           row('Subtotal', t.grossMinor),
           if (t.promoMinor > 0) row('Offers', -t.promoMinor, colour: teal),
+          // In the total and on no row until now: the rows did not add up.
+          if (t.dealMinor > 0) row('Deals', -t.dealMinor, colour: teal),
+          if (t.lineDiscountMinor > 0)
+            row('Item discounts', -t.lineDiscountMinor, colour: teal),
           if (t.manualDiscountMinor > 0)
             row('Discount', -t.manualDiscountMinor, colour: teal),
           if (t.customerDiscountMinor > 0)
