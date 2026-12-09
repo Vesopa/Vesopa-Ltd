@@ -351,7 +351,22 @@ footer a{color:#fff}
 .site-notice{background:var(--ink);color:#fff;text-align:center;font-weight:600;padding:10px 16px}
 .site-notice[hidden]{display:none}
 
+/* ---------- polish: reveal on scroll, header shadow, hero extras ---------- */
+.rv{opacity:0;transform:translateY(28px);transition:opacity .8s ease,transform .8s cubic-bezier(.2,.7,.2,1)}
+.rv.in{opacity:1;transform:none}
+header.scrolled{box-shadow:0 10px 30px -18px rgba(0,0,0,.35)}
+.hero .wm-bg{position:absolute;right:-2%;bottom:-6%;font:400 clamp(6rem,20vw,16rem)/1 var(--script);color:var(--paper);white-space:nowrap;pointer-events:none;user-select:none;z-index:0}
+.hero .wrap{position:relative;z-index:1}
+.hero-art .chip-f{position:absolute;display:inline-flex;align-items:center;gap:8px;background:#fff;border:1.5px solid var(--ink);border-radius:999px;padding:8px 14px;font:600 .78rem var(--sans);letter-spacing:.06em;text-transform:uppercase;box-shadow:0 14px 24px -16px rgba(0,0,0,.4);animation:bob 5s ease-in-out infinite}
+.hero-art .chip-f i{width:8px;height:8px;border-radius:50%;background:var(--red-bright)}
+.hero-art .chip-a{left:-2%;top:30%}
+.hero-art .chip-b{left:8%;bottom:12%;animation-delay:-2.5s}
+@keyframes bob{0%,100%{transform:translateY(0)}50%{transform:translateY(-8px)}}
+.dcard::before{content:"";position:absolute;left:18px;right:18px;top:0;height:3px;border-radius:0 0 3px 3px;background:var(--red-bright);transform:scaleX(0);transform-origin:left;transition:transform .35s ease}
+.dcard:hover::before{transform:scaleX(1)}
+.add.added{background:var(--red-bright);border-color:var(--red-bright);color:#fff}
 @media (prefers-reduced-motion:reduce){
+  .rv{opacity:1;transform:none}
   html{scroll-behavior:auto}
   *,*::before,*::after{animation:none!important;transition:none!important}
   .hero-art .steam path{opacity:.4}
@@ -461,6 +476,7 @@ footer a{color:#fff}
   <!-- HOME -->
   <section class="page" id="home" aria-labelledby="home-h">
     <div class="hero">
+      <div class="wm-bg" aria-hidden="true">Scrum Five</div>
       <div class="wrap hero-grid">
         <div>
           <p class="kicker">At Pontardawe RFC</p>
@@ -482,6 +498,8 @@ footer a{color:#fff}
           <svg class="steam" viewBox="0 0 120 60"><path d="M38 56c-10-12 10-18 0-32s8-18 2-24"/><path d="M60 56c-10-12 10-18 0-32s8-18 2-24"/><path d="M82 56c-10-12 10-18 0-32s8-18 2-24"/></svg>
           <svg class="cup" viewBox="0 0 120 100"><use href="#logo"/></svg>
           <div class="stamp"><div><span>The Front Row</span>£17.95</div></div>
+          <span class="chip-f chip-a"><i></i>Fresh coffee</span>
+          <span class="chip-f chip-b"><i></i>Cooked to order</span>
         </div>
       </div>
     </div>
@@ -950,7 +968,7 @@ footer a{color:#fff}
     ['menu-nav','order-nav'].forEach(function(nid){
       var navEl = document.getElementById(nid); if (!navEl) return;
       var btns = navEl.querySelectorAll('[data-jump]'), cur = btns[0];
-      btns.forEach(function(b){ var t = document.getElementById(b.dataset.jump); if (t && t.getBoundingClientRect().top < 180) cur = b; });
+      btns.forEach(function(b){ var t = document.getElementById(b.dataset.jump); if (t && t.getBoundingClientRect().top < 300) cur = b; });
       if (navEl.offsetParent && innerHeight + scrollY >= document.documentElement.scrollHeight - 4) { var last = btns[btns.length - 1]; var lt = last && document.getElementById(last.dataset.jump); if (lt && lt.getBoundingClientRect().top < innerHeight) cur = last; }
       btns.forEach(function(b){ b.setAttribute('aria-current', String(b === cur)); });
       if (cur && navEl.offsetParent && cur.getAttribute('data-was') !== '1') {
@@ -997,9 +1015,11 @@ footer a{color:#fff}
     nav.classList.remove('open'); menuBtn.setAttribute('aria-expanded', 'false');
     document.title = (id === 'home' ? '' : document.querySelector('#' + id + ' h1').textContent + ' · ') + 'Scrum Five · Brunch, Bar & Coffee';
     if (!first) { window.scrollTo(0, 0); document.getElementById('main').focus({preventScroll:true}); }
+    else { try { history.scrollRestoration = 'manual'; } catch (err) {} window.scrollTo(0, 0); setTimeout(function(){ window.scrollTo(0, 0); }, 0); }
     first = false;
   }
   window.addEventListener('hashchange', route);
+  window.addEventListener('load', function(){ if (scrollY < 200) window.scrollTo(0, 0); });
   menuBtn.addEventListener('click', function(){
     var open = nav.classList.toggle('open');
     menuBtn.setAttribute('aria-expanded', String(open));
@@ -1203,6 +1223,26 @@ footer a{color:#fff}
     }).catch(function(){});
   }
 
+  // ---------- polish: reveal sections as they scroll in, header shadow, "added" tick ----------
+  var hdr = document.querySelector('header');
+  window.addEventListener('scroll', function(){ hdr.classList.toggle('scrolled', scrollY > 8); }, {passive:true});
+  function reveal(){
+    if (!('IntersectionObserver' in window) || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    var io = reveal.io || (reveal.io = new IntersectionObserver(function(es){
+      es.forEach(function(e){ if (e.isIntersecting) { e.target.classList.add('in'); io.unobserve(e.target); } });
+    }, {rootMargin:'0px 0px -8% 0px'}));
+    document.querySelectorAll('.sec-head, .pick, .pack .p, .step, .ctile, .course-head, .dcard, .deal, .faq details, .cta, .quote, .day li, .specials').forEach(function(el, n){
+      if (el.classList.contains('rv')) return;
+      el.classList.add('rv'); el.style.transitionDelay = (n % 3) * 80 + 'ms'; io.observe(el);
+    });
+  }
+  reveal();
+  var _renderMenus = renderMenus; renderMenus = function(){ _renderMenus(); reveal(); };
+  document.addEventListener('click', function(e){
+    var b = e.target.closest('[data-add]'); if (!b || b.classList.contains('added')) return;
+    var t = b.textContent; b.classList.add('added'); b.textContent = 'Added ✓';
+    setTimeout(function(){ b.classList.remove('added'); b.textContent = t; }, 1100);
+  });
 })();
 </script>
 </body>

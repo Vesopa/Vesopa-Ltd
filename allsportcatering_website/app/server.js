@@ -180,6 +180,7 @@ function cleanMenu(menu) {
         id: iid,
         name: str(i.name, 80) || 'Item',
         desc: str(i.desc, 200),
+        ...(/^img\/[a-z0-9-]+\.webp$/.test(str(i.img, 60)) ? { img: str(i.img, 60) } : {}),
         price: Number.isFinite(price) && price >= 0 && price < 1000 ? price : 0,
         available: i.available !== false,
         // null = not confirmed yet; a list = confirmed (may be empty: none of the 14)
@@ -197,11 +198,15 @@ function cleanHours(hours) {
   }));
 }
 
+// A dish shows its photo when public/img/<id>.webp exists (make_photos.py).
+const PHOTOS = new Set();
+try { for (const f of fs.readdirSync(path.join(PUBLIC, 'img'))) if (/^[a-z0-9-]+\.webp$/.test(f)) PHOTOS.add(f.slice(0, -5)); } catch (e) { /* no photos yet */ }
+const withPhoto = (i) => (i.img || !PHOTOS.has(i.id) ? i : { ...i, img: `img/${i.id}.webp` });
 function publicSite() {
   const s = site();
   return {
     notice: s.notice || '', menuConfirmed: !!s.menuConfirmed, hours: s.hours, live: true,
-    menu: s.menu.map((c) => ({ cat: c.cat, note: c.note || '', items: c.items.filter((i) => i.available) })).filter((c) => c.items.length),
+    menu: s.menu.map((c) => ({ cat: c.cat, note: c.note || '', items: c.items.filter((i) => i.available).map(withPhoto) })).filter((c) => c.items.length),
   };
 }
 
