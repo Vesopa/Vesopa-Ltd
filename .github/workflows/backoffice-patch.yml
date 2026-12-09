@@ -40,9 +40,9 @@ on:
   workflow_dispatch:
     inputs:
       target:
-        description: Which server app (website = vesopaepos.com, files under vesopa_web)
+        description: Which server app (website = vesopaepos.com, files under vesopa_web; auth = auth.vesopa.com, files under vesopa_auth)
         type: choice
-        options: [staging, live, website]
+        options: [staging, live, website, auth]
         default: staging
       files:
         description: Files under vesopa_server (vesopa_web for website) to copy, space-separated (empty = settings only)
@@ -116,6 +116,9 @@ jobs:
             # listings and indexing), on the same box since the move off the
             # old AWS one (tool/migrate_old_box.py): pm2 "vesopaepos.com".
             website) domain=vesopaepos.com; src=vesopa_web ;;
+            # auth.vesopa.com, same box and Hestia user, pm2 "auth.vesopa.com"
+            # (vesopa_auth/scripts/deploy.py). Code files only: never .env or schema.
+            auth) domain=auth.vesopa.com; src=vesopa_auth ;;
           esac
           {
             echo "SRC=$src"

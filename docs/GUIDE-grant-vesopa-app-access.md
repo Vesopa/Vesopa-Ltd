@@ -14,7 +14,21 @@ The page shows "Signed in as …". Use that address exactly. If it is not the
 address the venue was set up with, they are signed in with the wrong account:
 tell them to press **Use a different account**.
 
-## Fix it: pick one
+## Since 2026-12-09: admin.vesopa.com does it
+
+A venue added or kept in admin.vesopa.com needs nothing on auth.vesopa.com.
+Every 10 minutes, and whenever its page is opened, the venue's own email is
+let in to all five apps with the manager roles (an address with no Vesopa
+account gets one, confirmed by the code emailed at the first sign-in).
+
+**admin.vesopa.com > Venues > the venue > Who can sign in** shows each address
+(Can sign in, Not let in, Taken out), with **Let in** / **Take out**, and
+**Someone else** to let in another manager or owner. An address taken out there
+is never let back in automatically.
+
+The ways below are still there for anything else.
+
+## Fix it by hand: pick one
 
 ### A. GitHub, one run (the venue's owner or manager, all five apps)
 
@@ -43,6 +57,17 @@ does not have to be involved.
 
 They press **Back to Vesopa Back Office** (or open the app again) and sign
 in. No new password, nothing to install.
+
+## Signed in to Vesopa but the till still refuses
+
+Actions > **Back office - patch**, run **venue-login**, email, target live,
+confirm deploy. It prints the Vesopa account (confirmed or not, each app) and
+the venue's back-office login, and approves that login if it was not.
+
+## Support's access to every app in auth.vesopa.com/developers
+
+Run **grant-developer-all** with the address (admin on every application).
+Done for support@vesopa.com on 2026-12-09.
 
 ## Still turned away?
 
