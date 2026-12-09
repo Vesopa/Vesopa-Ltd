@@ -56,10 +56,10 @@ on:
       run:
         description: After the deploy, run one of the server's set-up tools (back office targets only)
         type: choice
-        options: [none, kitchen-display-adverts, pontardawe-force-update, pontardawe-till-soft-update, pontardawe-soft-update, go-stripe-live, reader-code, grant-venue-apps]
+        options: [none, kitchen-display-adverts, pontardawe-force-update, pontardawe-till-soft-update, pontardawe-soft-update, go-stripe-live, reader-code, grant-venue-apps, venue-login, grant-developer-all]
         default: none
       email:
-        description: For run grant-venue-apps — the Vesopa account (as shown on the "not been given access" page) to let into the back office, till, kitchen, display and kiosk
+        description: For runs grant-venue-apps, venue-login and grant-developer-all — the Vesopa account (as shown on the "not been given access" page) to let into the back office, till, kitchen, display and kiosk
         required: false
         default: ''
       confirm:
@@ -134,8 +134,8 @@ jobs:
       # Office"). Runs vesopa_auth/scripts/grant-venue-apps.js: it never
       # creates an account, only adds memberships, sends no email. Nothing
       # else on the server is copied or restarted.
-      - name: Grant venue applications on auth.vesopa.com
-        if: inputs.run == 'grant-venue-apps'
+      - name: Account tools (venue access, sign-in check, developer access)
+        if: ${{ contains(fromJSON('["grant-venue-apps","venue-login","grant-developer-all"]'), inputs.run) }}
         env:
           VESOPA_SSH_PASSWORD: ${{ secrets.VESOPA_SSH_PASSWORD }}
         run: |
@@ -149,13 +149,31 @@ jobs:
           AU=$(R "ls -d /home/*/web/auth.vesopa.com/private/nodeapp 2>/dev/null | head -1")
           [ -n "$AU" ] || { echo "::error::auth.vesopa.com app not found on the server"; exit 1; }
           owner=$(R "stat -c %U '$AU'")
-          ssh "$SERVER" "mkdir -p '$AU/scripts' && cat > '$AU/scripts/grant-venue-apps.js' && chown $owner:$owner '$AU/scripts/grant-venue-apps.js'" < vesopa_auth/scripts/grant-venue-apps.js
-          R "su - $owner -c \"cd '$AU' && node scripts/grant-venue-apps.js '$email'\"" 2>&1 | grep -v '^⚠' | tee "$RUNNER_TEMP/grant.out"
-          [ "${PIPESTATUS[0]}" = 0 ] || { echo "::error::grant-venue-apps stopped (see above)"; exit 1; }
-          { echo "### Venue applications granted"; echo '```'; cat "$RUNNER_TEMP/grant.out"; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+          # Copy one of auth.vesopa.com's scripts up and run it as the app's user.
+          auth_script() {
+            ssh "$SERVER" "mkdir -p '$AU/scripts' && cat > '$AU/scripts/$1' && chown $owner:$owner '$AU/scripts/$1'" < "vesopa_auth/scripts/$1"
+            R "su - $owner -c \"cd '$AU' && node scripts/$*\"" 2>&1 | grep -v '^⚠'
+          }
+          case "$RUN_TOOL" in
+            grant-venue-apps)
+              auth_script grant-venue-apps.js "'$email'" | tee -a "$RUNNER_TEMP/out" ;;
+            grant-developer-all)
+              # Admin in auth.vesopa.com/developers on every application
+              # (owner, 2026-12-09: support@vesopa.com).
+              auth_script grant-developer.js "'$email'" all admin | tee -a "$RUNNER_TEMP/out" ;;
+            venue-login)
+              # Why can't they sign in to the till / back office? The auth side
+              # read only; the back office side fixed for this address only
+              # (vesopa_server/tool/venue-login.js --fix).
+              auth_script login-check.js "'$email'" | tee -a "$RUNNER_TEMP/out"
+              BO=/home/$APP_USER/web/backoffice.vesopaepos.com/private/nodeapp
+              ssh "$SERVER" "mkdir -p '$BO/tool' && cat > '$BO/tool/venue-login.js' && chown $APP_USER:$APP_USER '$BO/tool/venue-login.js'" < vesopa_server/tool/venue-login.js
+              R "su - $APP_USER -c \"cd '$BO' && node tool/venue-login.js '$email' --fix\"" 2>&1 | tee -a "$RUNNER_TEMP/out" ;;
+          esac
+          { echo "### $RUN_TOOL"; echo '```'; cat "$RUNNER_TEMP/out"; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
 
       - name: The server's files match git (nothing is changed if not)
-        if: inputs.run != 'grant-venue-apps'
+        if: ${{ !contains(fromJSON('["grant-venue-apps","venue-login","grant-developer-all"]'), inputs.run) }}
         env:
           VESOPA_SSH_PASSWORD: ${{ secrets.VESOPA_SSH_PASSWORD }}
         run: |
@@ -198,7 +216,7 @@ jobs:
           done
 
       - name: Back up, copy, settings, restart, check (restores on failure)
-        if: inputs.run != 'grant-venue-apps'
+        if: ${{ !contains(fromJSON('["grant-venue-apps","venue-login","grant-developer-all"]'), inputs.run) }}
         env:
           VESOPA_SSH_PASSWORD: ${{ secrets.VESOPA_SSH_PASSWORD }}
           ISSUER: ${{ secrets.GOOGLE_WALLET_ISSUER_ID }}
