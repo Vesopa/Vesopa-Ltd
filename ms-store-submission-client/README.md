@@ -1,5 +1,133 @@
 # Microsoft Store submission API client
 
+`ms-store-submission-client` is the Node.js tool that puts Vesopa's Windows apps
+on the Microsoft Store through Partner Center's submission API: it stages a
+submission (package, release notes, listing), uploads the `.msix`, commits it
+for certification and reports what the Store serves. Developers and the GitHub
+Actions workflow **Windows - till release** use it; nobody else does. It runs
+on the owner's PC or a GitHub runner (Node 18 or newer), never on a server.
+Package version 1.0.0 (`package.json`, private, ES modules). It manages five
+Store apps (`src/apps.config.js`):
+
+| Key | App | Store ID |
+|---|---|---|
+| `vesopa-epos` | Vesopa EPOS (till) | 9PDMNJXNFZCW |
+| `vesopa-kitchen` | Vesopa Kitchen | 9P29NN3R5PGS |
+| `vesopa-display` | Vesopa Customer Display | 9P8JCLQ5M3SQ |
+| `vesopa-express` | Vesopa Express (kiosk), reserved 2026-09-11 | 9N5W5VLP2948 |
+| `vesopa-loyalty` | Vesopa Loyalty (installs as "The Vesopa Kitchen" demo), reserved 2026-09-13 | 9N6VWPJ25VPH |
+
+## How it fits with the other Vesopa apps
+
+- The packages come from the Flutter apps: `vesopa_epos`, `vesopa_epos_kitchen`,
+  `vesopa_epos_display`, `vesopa_express`, `vesopa_loyalty`
+  (`dart run msix:create`, Store identity `CN=3AD172E6-...`).
+- The release notes come from `vesopa_epos/docs/store-listing-<version>.md`
+  and are written here as `notes-<msix version>-<app>.txt`.
+- [`.github/workflows/windows-till-release.yml`](../.github/workflows/windows-till-release.yml)
+  (input `store`) runs `npm ci`, `examples/cancel-pending.js`,
+  `examples/stage.js vesopa-epos <msix> notes-<version>-epos.txt` and
+  `examples/commit.js vesopa-epos`.
+- The older one-off release scripts in `tool/release_*.py` (for example
+  `tool/release_store_2026_11_16.py`, `tool/release_store_updates.py`,
+  `tool/publish_memberships.py`) call `stage.js` and `commit.js` from here.
+  The four `release_store_2026_11_*.py` scripts still name the old path `C:\Users\azureuser\develop\Vesopa-Ltd`.
+- The unsigned installers on admin.vesopa.com/downloads do not use this
+  client (`tool/build-installers.ps1`).
+
+## APIs and connections
+
+| Connection | Host | Direction | Authentication | Where in the code |
+|---|---|---|---|---|
+| Azure AD / Microsoft Entra token (client credentials) | `https://login.microsoftonline.com/<tenant>/oauth2/token` | client to Microsoft | `MS_STORE_TENANT_ID`, `MS_STORE_CLIENT_ID`, `MS_STORE_CLIENT_SECRET` (from `.env`, or GitHub secrets in the workflow) | `src/auth.js` |
+| Microsoft Store submission API (Partner Center) | `https://manage.devcenter.microsoft.com/v1.0/my/applications/...` | client to Microsoft | bearer token from the step above; the Entra app needs the Manager role in Partner Center | `src/client.js` |
+| Package upload | Azure blob SAS URL returned as `fileUploadUrl` | client to Microsoft storage | the SAS URL itself | `src/client.js` `zipAndUploadFiles` |
+
+Store IDs can be overridden with `VESOPA_EPOS_STORE_ID`,
+`VESOPA_KITCHEN_STORE_ID`, `VESOPA_DISPLAY_STORE_ID`, `VESOPA_EXPRESS_STORE_ID`,
+`VESOPA_LOYALTY_STORE_ID`. Other switches: `STAGE_VERSION`, `PUBLISH_MODE`
+(`Immediate`, else Manual), `CERT_NOTES_REPLACE`. In the workflow the secrets
+can also come from `MICROSOFT_TENANT_ID`/`AZURE_TENANT_ID`,
+`MICROSOFT_VESOPA_CLIENT_ID`/`MICROSOFT_APPLICATION_ID`/`AZURE_CLIENT_ID` and
+`MICROSOFT_VESOPA_CLIENT_KEY`/`MICROSOFT_VESOPA_CLIENT_SECRET`/`AZURE_CLIENT_SECRET`
+(`tool/ci_pick_secrets.sh`, `tool/ci_use_pair.sh`).
+
+## Structure
+
+```
+ms-store-submission-client/
+  package.json, package-lock.json   dependencies: archiver 8, dotenv
+  .env.example                 the variables to fill in; copy to .env
+  .env                         the real credentials (gitignored, on this PC only)
+  src/
+    auth.js                    Entra client-credentials token, cached
+    client.js                  StoreSubmissionClient: list/get apps, create/get/update/commit/delete submission, status, waitForStatus, zipAndUploadFiles
+    apps.config.js             app keys and Store IDs; resolveStoreId()
+    cli.js                     small CLI: list-apps, get-app, create-submission, status, commit, delete-submission
+    release-notes.js           checks a release note's shape (one paragraph per line)
+  examples/
+    stage.js                   stage a submission: package + notes, never commits
+    commit.js                  commit a staged submission (THIS ONE SHIPS) and watch it
+    set-notes.js               replace release notes on a staged submission
+    set-cert-notes.js          set the notes for certification on a draft
+    set-listing.js             fill a submission's listing from a JSON file in listings/
+    preflight.js               check everything lines up before submitting
+    whats-published.js         what the Store serves against what the code says
+    cancel-pending.js          cancel a submission in certification or waiting (owner, 2026-10-09)
+    delete-draft.js            delete a draft this client staged
+    flights.js                 package flights (private releases to named testers)
+    list-apps.js, get-token.mjs   read-only checks
+    create-submission.js       the original full example (commit commented out)
+  listings/                    express-1.0.0.0.json, express-eula.txt, loyalty-1.0.0.0.json: first submissions typed by hand
+  verify-listing.mjs           prints the loyalty app's pending submission listing and errors
+  notes-<version>-<app>.txt    release notes per version (131 files; .gitignore says generated, but most are committed)
+  _VesopaEPOS(Microsoft Graph format).json   the Entra app manifest of "VesopaEPOS" (no secret values in it)
+  node_modules/                generated by npm
+```
+
+## Build, run, test
+
+```bash
+cd ms-store-submission-client
+npm ci                                   # use ci: a plain install once left archiver 7 (see What's left)
+node src/cli.js list-apps                # read-only: proves the credentials
+node examples/preflight.js vesopa-epos
+STAGE_VERSION=1.16.63.0 node examples/stage.js vesopa-epos ../vesopa_epos/build/store/vesopa-epos-store.msix notes-1.16.63.0-epos.txt
+node examples/commit.js vesopa-epos      # sends it to certification
+node examples/whats-published.js
+```
+
+There are no automated tests in this folder. On GitHub: Actions >
+**Windows - till release** with `store` on. See also [RELEASING.md](../RELEASING.md)
+section 2.
+
+## Status
+
+- Working through the API from September 2026 until 2026-11-18 (till 1.16.55).
+  Every till release from 1.16.56 (2026-11-20) to 1.16.63 (2026-12-04) went to
+  admin.vesopa.com/downloads only; the Store upload failed for want of a working
+  client secret (docs/OWNER-REQUESTS.md).
+- 2026-11-27: the Store zip fixed for archiver 8 (#97).
+- 2026-12-03: `npm ci` fixed "does not provide an export named 'ZipArchive'"
+  (archiver 7.0.1 installed where the lockfile wants 8.0.0).
+- 2026-12-04: `vesopa_epos/build/store/vesopa-epos-store.msix` 1.16.63.0 built on
+  this PC for the owner to upload by hand in Partner Center.
+- 2026-12-07: dependency bump (minimatch 11.0.11).
+
+## What's left
+
+- [ ] API sign-in is blocked: the Entra app "Vesopa" (client 335a71ee...) is set to Microsoft Account users only (AADSTS9002346). The owner sets Supported account types back to this organisation's directory, or registers a separate Store app. Source: docs/OWNER-REQUESTS.md, 2026-11-30 and 2026-12-03. Waits on: owner (Microsoft Entra).
+- [ ] Make a new client secret for the Store submission app (VesopaEPOS) in Entra (App registrations > Certificates & secrets) and save it in GitHub as `MS_STORE_CLIENT_ID` and `MS_STORE_CLIENT_SECRET`, then re-run Windows - till release with store only. The old secret `MICROSOFT_VESOPA_CLIENT_KEY` is refused as invalid. Source: docs/OWNER-REQUESTS.md, 2026-11-20 and 2026-11-23. Waits on: owner.
+- [ ] Upload till 1.16.63.0 (`vesopa_epos/build/store/vesopa-epos-store.msix`) by hand in Partner Center, since the API cannot. Source: docs/OWNER-REQUESTS.md, 2026-12-04. Waits on: owner.
+- [ ] Store state of Vesopa Loyalty 1.0.14.0 and Express 1.0.16.0 (staged 2026-10-20 by `tool/release_express_loyalty_2026_10_20.py`) not checked here. Run `node examples/whats-published.js` once the API works. Waits on: owner (credentials), then code.
+- [ ] Old paths: `tool/release_store_2026_11_05.py`, `_11_12`, `_11_15` and `_11_16` name this folder as `C:\Users\azureuser\develop\Vesopa-Ltd\ms-store-submission-client`; the PC is now `C:\Users\Pontardawe\develop\Vesopa-Ltd`. Fix before using one of them again. Source: checked 2026-12-08. Waits on: code.
+- [ ] Two notes in the handover text below disagree: one says Vesopa's submissions are `Immediate`; the later one says every submission has been `Manual` since September 2026 (stage.js sets Manual unless `PUBLISH_MODE=Immediate`). The code agrees with Manual. Waits on: nothing (documentation).
+- [ ] The handover text below says "three apps" in places; the client now manages five (Express and Loyalty added in September 2026).
+
+## Handover notes
+
+The sections from here to the end are the original handover of this folder.
+
 A small, reusable Node.js client for the Microsoft Store submission API
 (Partner Center), set up for **Vesopa EPOS**, **Vesopa Display**, and
 **Vesopa Kitchen**. It wraps the REST calls to create/update/upload/commit

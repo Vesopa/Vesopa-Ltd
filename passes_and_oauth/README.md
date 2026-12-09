@@ -1,4 +1,110 @@
-# Apple Wallet signing material
+# passes_and_oauth: Apple Wallet signing material
+
+This folder holds the Apple Wallet pass type certificates of **Vesopa Software
+Ltd** (Apple team `G238FR2ZC9`). The back office (`vesopa_server`, on
+backoffice.vesopaepos.com) uses them to sign every venue's Apple Wallet cards:
+loyalty, membership, gift, staff and promotion cards, for every venue,
+including Pontardawe RFC and Loughor RFC. Developers use the folder on their own
+PC to make sample passes and to set up a new server. Only the five public
+`.cer` files are in git. The private signing material lives on this PC and on
+the server only. There is no version number: the certificates all expire on
+2027-10-02.
+
+## How it fits with the other Vesopa apps
+
+- `vesopa_server/src/wallet_apple.js` signs `.pkpass` files with the Pass Key
+  `.p12` (it checks at start-up which `.p12` matches the certificates).
+  `wallet.js` hands them out at `/wallet/s/...` and `/wallet/join/<venue>`.
+- The loyalty app and every club app built from it (`vesopa_loyalty`,
+  `PontardaweRFC`, `LoughorRFC`) ask `GET /loyalty/v1/me/wallet` for a
+  ten-minute link and open the pass from it (`vesopa_loyalty/lib/data/api.dart`
+  `applePass`, `lib/platform/wallet.dart`).
+- Push updates of a card in someone's Wallet: `wallet_apple_webservice.js`
+  (the `/v1/...` web service iOS calls) and `wallet_apple_push.js` (APNs),
+  authenticated with the same pass certificates.
+- Google Wallet passes are separate: issued by Vesopa Software Ltd (issuer
+  `BCR2DN6D3LQ5NWRK`, Google Cloud project `vesopa`) from
+  `vesopa_server/src/wallet_google.js`, with a service account. Nothing for
+  Google Wallet is kept in this folder.
+- The folder name says "oauth": the Google OAuth client secret was once kept
+  here locally. It is denied by `.gitignore` and is not in git.
+- `tool/install_wallet_certs.py` (`--check` first) copies the Pass Key `.p12`
+  (as `vesopa_wallet.p12`), the five `.cer` files and `wwdr.pem` from here to the
+  back office box's `private/wallet`, sets the three paths in the server's
+  `.env` and restarts it (written after "That card could not be issued",
+  Pontardawe RFC, 2026-10-15). It is the scripted form of "Moving to a new
+  server" below.
+
+## APIs and connections
+
+Nothing in this folder runs or connects anywhere. The code that uses this
+material connects as follows (all in `vesopa_server/src/`):
+
+| Connection | Host | Direction | Authentication | Where |
+|---|---|---|---|---|
+| Pass download | backoffice.vesopaepos.com `/wallet/s/<token>`, `/wallet/join/<venue>`; loyalty API `GET /loyalty/v1/me/wallet` | phone to back office | member token (app), short-lived signed link | `wallet.js`, `loyalty_app.js` |
+| Wallet web service (register device, get latest pass, log) | `APPLE_WALLET_WEB_SERVICE_URL` + `/v1/...` (https://backoffice.vesopaepos.com) | iPhone Wallet to back office | the pass's own authentication token | `wallet_apple_webservice.js` |
+| Push a card update | Apple Push Notification service, production host `api.push.apple.com` | back office to Apple | the pass type certificate and key in the Pass Key `.p12` | `wallet_apple_push.js` |
+| Signing | none (local `openssl`, OpenSSL 3 with `-legacy`) | local on the server | `APPLE_WALLET_DIR`, `APPLE_WALLET_CERT_DIR`, `APPLE_WWDR_CERT`, `APPLE_WALLET_P12_PASSWORD` in the server's `.env` | `wallet_apple.js` |
+| NFC "hold near reader" (off) | an Apple VAS reader at the venue | reader to pass | `APPLE_WALLET_NFC_KEY` (the reader's public key), `APPLE_WALLET_NFC_KINDS` | `wallet_apple.js` |
+| Apple Developer portal (renewal) | developer.apple.com | by hand | the owner's Apple account | not in code |
+
+## Structure
+
+```
+passes_and_oauth/
+  .gitignore                     denies everything, then allows the five .cer files and README back by name
+  README.md                      this file
+  loyalty_pass.cer               pass.com.vesopa.loyalty     (committed, public)
+  membership_pass.cer            pass.com.vesopa.membership  (committed, public)
+  giftcard_pass.cer              pass.com.vesopa.giftcard    (committed, public)
+  staffcard_pass.cer             pass.com.vesopa.staff       (committed, public)
+  promotion_pass.cer             pass.com.vesopa.promotions  (committed, public)
+  -- on this PC only, ignored by git --
+  Vesopa Software Ltd Pass Key.p12    the signing key bundle (secret; password not written here)
+  Vesopa Software Ltd Pass Key.pem    a public key export (cannot sign)
+  wwdr.pem                       Apple's WWDR G4 intermediate, fetched from Apple
+  CertificateSigningRequest.certSigningRequest   spent CSR
+  samples/                       sample .pkpass files made by vesopa_server/tools/make-sample-passes.js (generated)
+```
+
+## Build, run, test
+
+Nothing to build. The commands are in the handover notes below: verify a
+certificate (`openssl x509 ...`), fetch the WWDR intermediate, sign samples with
+`node tools/make-sample-passes.js` from `vesopa_server`, and the signing test
+`vesopa_server/test/wallet-apple-signing.test.js` (it runs against the real
+material when the three variables are set, and skips itself otherwise).
+Putting the material on a new server is done with `tool/install_wallet_certs.py` or by hand (SCP and the server's
+`.env`); no workflow deploys this folder.
+
+## Status
+
+- 2026-09-02: Apple Wallet push updates live on backoffice.vesopaepos.com
+  (commit 6a01d42), see [docs/WALLET-PUSH-VERIFY.md](../docs/WALLET-PUSH-VERIFY.md).
+- All five certificates valid until 2027-10-02. WWDR G4 valid until 2030-12-10.
+- 2026-11-19: Apple Wallet NFC ("hold near reader") is in the code
+  (`wallet_apple.js` `nfc`), switched off until Apple issues NFC-enabled pass
+  certificates.
+- Checked 2026-12-08: only `Vesopa Software Ltd Pass Key.p12` is in this folder
+  on this PC. The second `.p12` named below (`Certificate Key.p12`) is not here.
+  The two `.pem` files here are `Pass Key.pem` and `wwdr.pem`.
+
+## What's left
+
+- [ ] Apple Wallet NFC on the membership and loyalty cards: the owner asks Apple for NFC on the pass type IDs (developer.apple.com/contact/passkit); Apple issues NFC-enabled pass certificates (they go in this folder and on the server); a VAS reader gives the public key for `APPLE_WALLET_NFC_KEY`. Source: docs/OWNER-REQUESTS.md (Loughor RFC), 2026-11-19. Waits on: owner, then Apple.
+- [ ] Renew all five pass type certificates before 2027-10-02 (developer.apple.com, fresh CSR), then put them on the server. Source: this README. Waits on: owner (Apple account), then code/server.
+- [ ] Staff and promotion cards do not push updates (only loyalty points and gift-card balances do). Source: docs/WALLET-PUSH-VERIFY.md, 2026-09-02; not rechecked. Waits on: code.
+- [ ] Staff card `SHIFT` and `AUTHORISES` fields have no data behind them. Source: docs/WALLET-PUSH-VERIFY.md, 2026-09-02; not rechecked. Waits on: code.
+- [ ] `featuredActions` on passes not yet checked on a real iOS 27 device (`APPLE_WALLET_FEATURED_ACTIONS=off` turns it off). Source: docs/WALLET-PUSH-VERIFY.md, 2026-09-02. Waits on: a test on a device.
+- [ ] Venue photographs cannot reach an Apple strip image (needs a resize to Apple's exact size). Source: docs/WALLET-PUSH-VERIFY.md, 2026-09-02. Waits on: code.
+- [ ] docs/WALLET-PUSH-VERIFY.md lists credentials to rotate (shared on 2026-09-02, and old ones in another repository's history). Not checked whether this was done. Waits on: owner.
+- [ ] docs/WALLET-PUSH-VERIFY.md says Google Wallet was not configured on live (2026-09-02). Since 2026-11-19 Loughor's Google Wallet classes are live, so this is probably done; not checked here.
+
+## Handover notes
+
+The text below is the original handover of this folder. Its security rules
+stand as written.
 
 The five pass type certificates issued to **Vesopa Software Ltd**, team
 `G238FR2ZC9`, for the passes described in `vesopa_server/src/wallet_google.js`.

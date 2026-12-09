@@ -1,23 +1,228 @@
-# Vesopa Hosting
+# Vesopa Hosting (Vesopa Cloud)
 
-`hosting.vesopaepos.com` — domain registration, shared hosting and the customer
-control panel.
+Vesopa Hosting is the web shop and control panel for domains, web hosting and
+business email. Customers search and buy domains, buy a hosting or email plan,
+pay, and then run everything from one panel: domains and DNS, websites and
+SSL, mailboxes and webmail, files, a terminal, databases, one-click apps and
+Node processes, invoices and support tickets. HestiaCP does the work on the
+server, but customers never see it. Staff use the admin at `/admin`. The
+current product runs at **cloud.vesopa.com** on the Vesopa Cloud box (pm2 app
+`cloud.vesopa.com`, port 20001 behind nginx). An older copy still runs at
+**hosting.vesopaepos.com** (old box, pm2 app `vesopa_hosting`, port 5075).
+The site is in English and Bangla (`/bn/...`) and sells in GBP, USD, CAD and
+taka offers for Bangladesh. Node 22 (`.nvmrc`: v22.22.2), Express 5, EJS,
+mysql2, nodemailer, ws, pm2. No build step. `package.json` version: **1.0.0**
+(the number is never bumped; use git history for what changed).
 
-Same stack as `vesopa_web`: Express 5, EJS, mysql2, nodemailer, pm2. No build
-step, no framework, no CDN.
+> **Standing rule (owner, docs/OWNER-REQUESTS.md):** "Do not alter coding in
+> cloud Vesopa or mailbox, only create everything being a user." Do not deploy
+> code to cloud.vesopa.com, and do not change Exim, Hestia or the mail set-up,
+> unless the owner asks for that change. Create accounts, mailboxes and
+> domains through the panel as a customer would. See
+> [../docs/OWNER-REQUESTS.md](../docs/OWNER-REQUESTS.md).
 
----
+## How it fits with the other Vesopa apps
 
-## The product decision
+| Talks to | How | What for |
+| --- | --- | --- |
+| **auth.vesopa.com** (`vesopa_auth`) | OpenID Connect, client `vesopa-cloud` ([src/vesopa_oidc.js](src/vesopa_oidc.js), [src/routes/vesopa-sso.js](src/routes/vesopa-sso.js)) | The only sign-in for customers and staff. The client needs `allow_self_enroll = 1` (auth `schema_020`). [schema_vesopa_auth.sql](schema_vesopa_auth.sql) adds the link columns on this side. |
+| **HestiaCP** on the same Cloud box (hidden panel at `panel.vesopa.com:2083`) | Hestia API ([src/integrations/hestia.js](src/integrations/hestia.js)), phpMyAdmin hand-off ([src/integrations/hestia-sso.js](src/integrations/hestia-sso.js)) | Users, packages, web domains, DNS zones, mail domains, databases, certificates. Our own `v-*` commands live in [hestia-installer-script/bin](hestia-installer-script/bin). |
+| Three root brokers on the box | Unix sockets ([terminal/](terminal/), [files/](files/), [apps/](apps/)) | Shell, file manager, app installs and Node runtimes, each run as the customer. |
+| **Roundcube / Dovecot** at `mail.vesopa.com` | Signed single-use link + Roundcube plugin ([webmail/](webmail/), [src/webmail-sso.js](src/webmail-sso.js)) | One-click webmail from the panel. |
+| **DomainNameAPI** (registrar, reseller account) | [src/integrations/domainnameapi.js](src/integrations/domainnameapi.js) | Search, register, transfer, contacts. Balance is checked before a sale ([src/registrar-funds.js](src/registrar-funds.js)). |
+| Payment gateways | [src/integrations/](src/integrations/): `sslcommerz.js` (via BosheBoshe), `stripe.js`, `paypal.js`, `btcpay.js` (our BTCPay at pay.vesopaepos.com) | Checkout, IPN/return, reconciler in [src/jobs.js](src/jobs.js). |
+| **admin.vesopa.com** (`vesopa_admin`) | Calls `/api/admin/...` here with `ADMIN_SERVICE_KEY` ([src/routes/admin_api.js](src/routes/admin_api.js), since 2026-10-05) | Lists hosting services and suspends or restores one. |
+| **Vesopa AI** | [src/ai/](src/ai/) (DeepSeek, Gemini TTS, Bedrock adapters) | Website assistant, Cloud assistant and Vesopa Studio. `src/ai/vesopa_ai.js` is a copy kept in sync by `tool/sync-ai-client.sh` at the repo root; `vesopasoftware/server/lib/vesopa_ai.cjs` is the other copy. |
+| Back office online menu (`vesopa_server`) | Shown on customer domains through the "Show another website here" reverse proxy (2026-10-19) | e.g. pontardawerfcmenu.vesopa.com shows menu.pontardawerfc.com. |
+| ipwho.is | Server-side only ([src/geo.js](src/geo.js)) | First-visit currency and language. |
+| BulkSMSBD | [src/integrations/bulksmsbd.js](src/integrations/bulksmsbd.js) | SMS to Bangladeshi mobiles from `/admin/sms` (2026-10-29). |
+| SMTP at `mail.vesopa.com` as `no-reply@vesopa.com` | [src/mailer.js](src/mailer.js) | All customer email. Per notes of 2026-11-08 the box cannot send on port 25, so outbound mail relays through SMTP2GO. |
+| MySQL/MariaDB | [src/db.js](src/db.js) | Its own database (`vesopa_hostingdb` locally). It shares no tables with other apps. |
 
-We do not give customers cPanel. Like Hostinger, they get one interface we
-control, and HestiaCP is an implementation detail they never see. Everything
-Hestia can do is reached through `src/integrations/hestia.js` and nothing else
-in the codebase knows the node exists.
+Customers' sites (for example pontardawerfc.com, member.pontardawerfc.com,
+arpi.site) and their DNS zones live on this box as Hestia users.
 
----
+## APIs and connections
 
-## Running it locally
+### What it serves
+
+One Express process. It listens on `PORT` (default 5075; 20001 on the Cloud
+box) on `127.0.0.1` behind nginx. Public base URL: `https://cloud.vesopa.com`
+(`SITE_URL`); the older copy at `https://hosting.vesopaepos.com`.
+
+| Prefix | Code | Main endpoints | Who calls it | Auth |
+| --- | --- | --- | --- | --- |
+| `/`, `/bn/...` | `routes/pages.js`, `domains.js`, `legal.js`, `cart.js` | public pages, `/domains/*`, `/cart`, `/checkout`, `/lang/:code`, `/currency/:code`, `/i18n/:file`, `sitemap.xml`, `robots.txt` | browsers | none; cart is a cookie |
+| `/login`, `/auth/vesopa/*`, `/admin/auth/vesopa/start` | `routes/vesopa-sso.js`, `auth-routes.js` | `/login`, `/auth/vesopa/start`, `/auth/vesopa/callback`, `/auth/vesopa/enabled`; old `/register`, `/verify/:token` behind `VESOPA_AUTH_PANEL_ONLY=off` | browsers | OIDC with auth.vesopa.com |
+| `/api/domains` | `routes/domains-api.js` | `POST /check`, `POST /suggestions`, `GET /catalogue` | the site's own scripts | none (rate limited) |
+| `/pay` | `routes/pay.js` | `POST /pay/:id/start`, `GET /pay/return` (SSLCommerz), `/pay/stripe/return`, `/pay/paypal/return`, `/pay/crypto/return`, `POST /pay/crypto/webhook` (BTCPay), `POST /pay/ipn` (SSLCommerz), `/pay/mock/:tranId` (mock only) | browsers and gateways | gateway signatures (`SSLCZ_API_SECRET`, `BTCPAY_WEBHOOK_SECRET`); Stripe and PayPal are read back by API, no webhook |
+| `/panel` | `routes/panel*.js` | the customer panel | signed-in customers | signed session cookie (`SESSION_SECRET`) + CSRF |
+| `/panel/live` (WebSocket) | `src/panel-live.js` | live status for provisioning, setup runs, notifications | panel pages | session cookie |
+| `/panel/terminal/ws` (WebSocket) | `src/terminal.js` | the web terminal | terminal page | session cookie, active hosting |
+| `/admin` | `routes/admin.js` | staff admin | staff | Vesopa sign-in matched to `hosting_admins`; `ADMIN_SESSION_SECRET` |
+| `/api/admin` | `routes/admin_api.js` | `GET /services`, `POST /services/:id/suspend`, `POST /services/:id/unsuspend` | admin.vesopa.com | `ADMIN_SERVICE_KEY` (constant-time compare), person named in `X-Vesopa-Admin` |
+| `/ai` | `routes/ai.js` (mounted only when an AI key is set) | `GET /session`, `POST /turn`, `/speak`, `/hear`, `/forget`, `/import`, `/build/turn`, `/build/render`, `/build/photos`, `GET /build/domains`, `/build/source`, `GET+POST /build/draft`, `POST /build/publish` | the assistant widget and Studio | widget token per turn; publishing needs a signed-in customer with hosting |
+| `/build` | `routes/build.js` | Vesopa Studio page, `/build/frame`, `/build/site.css` | browsers | public; publish needs sign-in |
+
+### What it connects to
+
+| Service | Host | Direction | Auth (names only) | Code |
+| --- | --- | --- | --- | --- |
+| HestiaCP API | `HESTIA_HOST:2083/api/` (same Cloud box) | out | `HESTIA_ADMIN_USER` + `HESTIA_ADMIN_PASSWORD` or `HESTIA_API_KEY`; this server's IP on Hestia's API allow list | `src/integrations/hestia.js` |
+| phpMyAdmin / phpPgAdmin hand-off | `HESTIA_PMA_URL`, `HESTIA_PGA_URL` | browser redirect | `HESTIA_SSO_KEY` | `src/integrations/hestia-sso.js` |
+| Terminal, files, apps brokers | Unix sockets `/run/vesopa-terminal/broker.sock`, `/run/vesopa-files/broker.sock`, `/run/vesopa-apps/broker.sock` (`*_SOCKET`) | out (local) | socket file permissions; brokers run as root | `src/terminal.js`, `src/files.js`, `src/apps.js` |
+| Roundcube webmail | `WEBMAIL_URL` (default `https://mail.vesopa.com`) | browser redirect | `WEBMAIL_SSO_KEY`; mailbox secrets sealed with `MAILBOX_KEY` | `src/webmail-sso.js`, `src/mailbox-vault.js`, `webmail/` |
+| auth.vesopa.com | `VESOPA_AUTH_ISSUER` (`https://auth.vesopa.com`) | out (OIDC) | `VESOPA_AUTH_PANEL_CLIENT_ID` / `_SECRET` (client `vesopa-cloud`) | `src/vesopa_oidc.js`, `routes/vesopa-sso.js` |
+| admin.vesopa.com | calls in | in | `ADMIN_SERVICE_KEY` | `routes/admin_api.js` |
+| MySQL / MariaDB | `DB_HOST:DB_PORT`, database `DB_NAME` (default `vesopa_hostingdb`; the live name is in the server's `.env`, not checked) | out | `DB_USER` / `DB_PASSWORD` | `src/db.js` |
+| DomainNameAPI (registrar) | `api.domainresellerapi.com` (live), `ote.domainresellerapi.com` (test) | out | `DNA_RESELLER_ID`, `DNA_API_KEY`, `DNA_API_KEY_TEST`; `DNA_MODE` | `src/integrations/domainnameapi.js` |
+| SSLCommerz via BosheBoshe | `SSLCZ_BASE_URL` (bosheboshe.com) | out + IPN in | `SSLCZ_API_KEY`, `SSLCZ_API_SECRET`; `SSLCZ_MODE` | `src/integrations/sslcommerz.js` |
+| Stripe | `api.stripe.com` | out | `STRIPE_SECRET_KEY`, `STRIPE_PUBLISHABLE_KEY`; `STRIPE_MODE` (separate from the back office's Stripe keys) | `src/integrations/stripe.js` |
+| PayPal | `api-m.paypal.com` / `api-m.sandbox.paypal.com` | out | `PAYPAL_CLIENT_ID`, `PAYPAL_CLIENT_SECRET`; `PAYPAL_MODE` | `src/integrations/paypal.js` |
+| BTCPay (our own) | `BTCPAY_URL` (pay.vesopaepos.com) | out + webhook in | `BTCPAY_API_KEY`, `BTCPAY_STORE_ID`, `BTCPAY_WEBHOOK_SECRET`; `BTCPAY_MODE` | `src/integrations/btcpay.js` |
+| SMTP | `SMTP_HOST` (`mail.vesopa.com`), sending as `MAIL_FROM`; per notes of 2026-11-08 the box relays out through SMTP2GO | out | `SMTP_USER`, `SMTP_PASSWORD` | `src/mailer.js` |
+| BulkSMSBD | `bulksmsbd.net/api` | out | `BULKSMSBD_API_KEY`, `BULKSMSBD_SENDER_ID` | `src/integrations/bulksmsbd.js` |
+| ipwho.is | `GEO_ENDPOINT` (ipwho.is) | out, server only | none; addresses hashed with `GEO_SALT` | `src/geo.js` |
+| Public DNS | `DNS_RESOLVERS` (1.1.1.1, 8.8.8.8) | out | none | `src/nameservers.js` |
+| DeepSeek | `api.deepseek.com` | out | `DEEPSEEK_API_KEY` (or `AI_API_KEY` / `AI_BASE_URL`) | `src/ai/llm.js`, `src/ai/vesopa_ai.js` |
+| Google Gemini | `generativelanguage.googleapis.com` | out | `GEMINI_API_KEY`, `AI_TTS_API_KEY` | `src/ai/voice.js` |
+| Amazon Bedrock (OpenAI-compatible) | per `AI_BASE_URL` | out | `AI_API_KEY` | `src/ai/bedrock.js` |
+| Pexels, Unsplash | `api.pexels.com`, `api.unsplash.com` | out | `PEXELS_API_KEY`, `UNSPLASH_ACCESS_KEY` | `src/builder/photos.js` |
+
+Settings templates: [.env.example](.env.example) and
+[.env.production.example](.env.production.example). Secrets live only in each
+server's `.env` (never in git; deploys never upload it).
+
+## Structure
+
+`node_modules/` is generated by `npm install`. `logs/` is written by pm2. Both
+are not tracked.
+
+```
+vesopa_hosting/
+  package.json              scripts and dependencies (version 1.0.0)
+  ecosystem.config.cjs      pm2 config for the OLD box: app vesopa_hosting, fork mode, absolute log paths
+  .env.example              local settings template (no secrets)
+  .env.production.example   production settings template with comments on every variable
+  .env                      local secrets, not in git
+  schema.sql                the whole database, idempotent; ends with a collation repair pass
+  schema_vesopa_auth.sql    link columns for Vesopa sign-in (customers <-> auth.vesopa.com subject)
+  seed.sql                  plans, email plans, starter TLDs, currencies (idempotent)
+  deploy-cloud.sh           deploy to cloud.vesopa.com (the current product)
+  deploy.sh                 deploy to hosting.vesopaepos.com (the older box)
+  Tasks.md                  the owner's task list of 2026-08-30 (see What's left)
+  TasksImages/              five screenshots that go with Tasks.md (2026-08-30)
+  data/
+    dna-rate-card.csv       DomainNameAPI rate card, 715 extensions, read by scripts/import-tlds.js
+  src/
+    server.js               boot, middleware, CSP nonce, router 204 + X-Vesopa-Location, error pages, listens on PORT (5075 default)
+    config.js               constants, terms, company details, MAIL_HOSTNAME, WEBMAIL_URL, free-domain cap
+    db.js                   pool, transaction(), activity log, settings cache
+    activity_log.js         activity log writer shared with the other Vesopa apps
+    auth.js                 signed-cookie sessions, CSRF, single-use tokens
+    vesopa_oidc.js          OpenID Connect client for auth.vesopa.com, no dependencies
+    webmail-sso.js          signs one-click webmail links
+    mailbox-vault.js        the stored secret that makes one-click webmail possible
+    currency.js             rates, rounding, formatting, inclusive VAT (vatIncludedIn)
+    currency-context.js     which currency this request uses; the switcher route
+    geo.js                  server-side ipwho.is lookup, cached and circuit-broken
+    countries.js            country list for pickers and phone codes
+    pricing.js              base catalogue -> priced catalogue per currency
+    tld-markup.js           markup ladder for domain sell prices
+    domain-catalogue.js     TLD shelves and filters for the public pages
+    coupons.js              discount code rules
+    payments.js             gateway list, sessions, reconcile per gateway
+    provisioning.js         paid order -> services; materialiseOrder, activateOrder, provisionOrder
+    jobs.js                 timer: reconcile payments, finish paid orders, sweep domains
+    nameservers.js          public-DNS delegation and MX checks, NS aliases
+    domain-reality.js       is a typed domain a real, existing name
+    domain-setup.js         the watchable "add a domain" run
+    domain-state.js         domain status rules
+    domain-linking.js       attach domains to hosting services
+    dns-registry.js         registry-side DNS helpers
+    registrant-verification.js  registrant email verification state
+    registrar-funds.js      refuses a domain sale the reseller balance cannot cover (since 2026-09-22)
+    mailboxes.js            mailbox allowance (plan + email plan), counted on the node
+    invoices.js             frozen invoices; pdf.js draws them as PDF
+    notifications.js        panel notifications
+    panel-live.js           WebSocket live channel for the panel (provisioning, setup, status)
+    terminal.js             WebSocket side of the web terminal
+    files.js                client for the files broker
+    apps.js                 client for the apps broker; health() for Node apps
+    app-catalogue.js        installable apps (must match apps/broker.py)
+    assets.js               cache-busted asset URLs
+    icons.js                inline SVG icon set (res.locals.icon)
+    http-utils.js           flash, rate limiting, trimming, paging
+    mailer.js               SMTP and the one HTML email shell
+    emails/                 empty
+    data/iana-tlds.txt      IANA list used by domain-reality.js
+    i18n/                   index.js (LOCALES, /bn prefix, t/th/tn) and bn/*.json (auth, client, common, panel, public)
+    ai/                     Vesopa AI: agent.js, llm.js, rules.js, continuity.js, voice.js, bedrock.js, vesopa_ai.js
+    builder/                Vesopa Studio: agent.js (command stream), kit.js, photos.js, publish.js
+    integrations/           domainnameapi, hestia, hestia-sso, sslcommerz, stripe, paypal, btcpay, bulksmsbd
+    routes/
+      pages.js legal.js domains.js domains-api.js   public pages, legal pages, domain pages, search API
+      cart.js pay.js setup.js                       basket and checkout, payment journey, post-payment wizard
+      auth-routes.js vesopa-sso.js                  sign-in (Vesopa only; old forms behind a flag)
+      panel.js panel-mail.js panel-files.js panel-databases.js panel-apps.js   the customer panel
+      admin.js admin_api.js                         staff admin; admin.vesopa.com API
+      ai.js build.js                                Vesopa AI endpoints; Vesopa Studio pages
+  views/
+    partials/               header (nav once, rendered twice), footer, head, panel and admin shells, basket columns, cards
+    public/                 home, hosting, email, domains (search, pricing, tld, transfer), ssl, offers, build (Studio), cart, checkout, about, contact, support, migration, pay-mock, error
+    auth/                   login and the old password screens (kept behind VESOPA_AUTH_PANEL_ONLY)
+    panel/                  dashboard, services, domains + DNS, mail, files, terminal, databases, apps, Node apps, runtime, billing, orders, tickets, notifications, settings, setup wizard
+    admin/                  dashboard, orders, customers, services, domains, plans, email plans, TLDs, currencies, coupons, tickets, enquiries, servers, SMS, log, settings
+  public/
+    assets/css/             app, sections, cart, setup, panel, files, terminal, apps, domains, build, assistant, bn (Bangla only)
+    assets/js/              app, nav (no-reload router), loadbar, i18n, cart, setup, panel, files, terminal, apps, domain-*, build, assistant
+    assets/fonts/           self-hosted Noto Sans Bengali
+    assets/img/             apps (Simple Icons, CC0), brand, offers, pay
+    assets/studio/site.css  design system for Studio-built sites
+    assets/vendor/xterm/    xterm.js for the terminal
+    uploads/                admin uploads
+    vesopa-cookies.*        the shared Vesopa cookie notice
+  terminal/                 root broker for the web terminal: broker.py, systemd unit, README
+  files/                    root broker for the file manager: broker.py, systemd unit, README; invoices/
+  apps/                     root broker for app installs and Node runtimes: broker.py, systemd unit, README
+  webmail/                  Roundcube skin, vesopa_sso plugin, Dovecot master-user config, install scripts, README
+  hestia-installer-script/  our fork of HestiaCP's installer, frozen upstream copy, our v-* commands (Node apps, reverse proxy), nginx templates, README
+  site-defaults/            default index, suspended page and error pages for new Hestia sites, and their install script
+  scripts/                  one-off and maintenance scripts (below)
+  test/                     node:test files: ai-policy, onboarding (2026-09-22 fixes), registrar-funds
+  tool/ad/                  the Bangla promo videos for the BANGLADESH40 / GoDigital offers: narrate.py, render.py, scripts, timing, audio
+  theme_purchased_from_codecanyon/   a bought HTML/WHMCS hosting theme (documentation, html, whmcs); reference only, not served
+```
+
+### scripts/
+
+| Script | What it does |
+| --- | --- |
+| `seed-admin.js` | create or reset the bootstrap admin from `ADMIN_EMAIL` / `ADMIN_PASSWORD` |
+| `preflight.js` | go-live check of every external dependency (`npm run preflight`) |
+| `check-apps.js` | catalogue vs `apps/broker.py` slug check (`npm run check:apps`) |
+| `import-tlds.js` | import the DomainNameAPI rate card into `tlds` |
+| `registrar-check.js` | read-only: why checkout refuses to sell a domain (2026-10-05) |
+| `reconcile-domains.js` | find domains the registry has and our database does not |
+| `fix-domain-contacts.js` | check and fix the registrant on record |
+| `adopt-hestia-users.js` | bring accounts that already exist on the node into the panel |
+| `create-hestia-packages.sh` | one Hestia package per active plan |
+| `add-dns-zone.sh`, `fix-dns-zone.sh` | give a domain its missing zone; fix a zone that SERVFAILs (vesopa.site, 2026-10-10) |
+| `force-ssl-sweep.sh` | daily cron on the node: force HTTPS where a certificate exists |
+| `migrate-mail-passwords.py` | carry mailbox password hashes from another Hestia box |
+| `i18n-extract.js`, `i18n-check.js`, `i18n-wrap.js`, `i18n-unwrapped.js` | Bangla catalogue tooling |
+| `migrate-*.sql`, `seed-bangla-plans.sql`, `seed-godigital.sql` | column migrations, Bangla plan text, the GoDigital offer |
+
+Repo-root [../tool/](../tool/) also has many `cloud_*.py` drivers and checks
+(`cloud_panel_drive.py`, `cloud_domain_add_drive.py`, `cloud_webmail_drive.py`,
+`cloud_ssh.py`, ...) and one-off deploy scripts (`deploy_hosting_checkout.py`,
+`deploy_cloud_reverse_proxy.py`, `deploy_cloud_voice.py`, `deploy_hosting_icons.py`).
+The SMS install script is
+[../deploy/2026-10-21-cloud-sms/install.sh](../deploy/2026-10-21-cloud-sms/install.sh).
+
+## Build, run, test and deploy
+
+### Run locally
 
 ```bash
 npm install
@@ -36,11 +241,137 @@ npm run dev
 - Site: <http://localhost:5075>
 - Admin: <http://localhost:5075/admin>
 
-`schema.sql` and `seed.sql` are both idempotent — re-run either at any time.
+`schema.sql` and `seed.sql` are both idempotent. Re-run either at any time.
+With no credentials every integration runs in mock mode (see *Mock, test and
+live* below), so the whole flow works locally.
 
----
+### Checks and tests
 
-## What we sell
+```bash
+node --test test/             # the three node:test files (there is no npm test script)
+npm run check:apps            # catalogue and broker agree
+npm run i18n:check            # Bangla complete and sound (exit 1 if not)
+npm run preflight             # on a server: every external dependency answers
+```
+
+### Deploy
+
+There is no GitHub Actions workflow for this app. `backoffice-patch.yml`
+targets only the back office and vesopaepos.com (`website` = `vesopa_web`), and
+`go-recon.yml` only reads the Cloud box. [../RELEASING.md](../RELEASING.md) does
+not cover it. Deploys are by script, over SSH, from a machine with bash (Git
+Bash on Windows). Remember the owner's rule above before deploying anything.
+
+**Two servers, two scripts.** They are not interchangeable and neither has been
+taught the other's addresses on purpose. Editing one to reach both would break
+deploys of whichever site it was not pointed at that day.
+
+```bash
+./deploy-cloud.sh                 # cloud.vesopa.com (root@34.63.118.67, app dir /home/vesopasoftware/web/cloud.vesopa.com/private/nodeapp)
+./deploy-cloud.sh --schema        # also applies schema.sql
+./deploy-cloud.sh --brokers       # also installs/refreshes the three root brokers
+./deploy-cloud.sh --restart-only  # just restart pm2
+./deploy-cloud.sh --logs          # tail the right pm2 files (out-0.log, error-0.log)
+
+./deploy.sh                       # hosting.vesopaepos.com (root@3.72.113.21), the older box
+./deploy.sh --schema | --seed-admin | --restart-only | --logs
+```
+
+- `deploy.sh` has `LOCAL_APP` hard-coded to the old Mac path
+  `/Users/onzep/development/Vesopa/vesopa_hosting`. It will not run unchanged on
+  the Pontardawe PC.
+- Recent changes went out as targeted file deploys with a backup first, such
+  as `python tool/deploy_hosting_checkout.py` (2026-10-10): it checks that each
+  live file is still the expected version, backs up the app to
+  `/home/vesopasoftware/backups/<file>.tgz`, uploads (never `.env`) and runs
+  `pm2 restart cloud.vesopa.com` as `vesopasoftware`.
+- `--brokers` is opt-in rather than part of every deploy: restarting them drops
+  every open terminal and file-manager session on the machine. Run it when
+  `terminal/`, `files/` or `apps/` has changed, and check what it prints. A unit
+  that starts and then dies leaves the panel silently on mock data, which looks
+  exactly like everything working.
+- **pm2 is per user on the cloud box.** One daemon per Hestia account, as
+  `pm2-hestia@<user>.service`. Running pm2 as root there starts a *second* copy
+  of the app beside the running one and the two fight over the port. Everything
+  goes through `su - vesopasoftware`. On the older box every pm2 command names
+  `vesopa_hosting` explicitly. Never `pm2 restart all`: unrelated applications
+  (the EPOS API and the main site) share that account.
+- **Never re-run `v-add-nodejs-app` to restart something.** It regenerates
+  `.env` with a two-line stub. It has wiped a 57-setting file and left the app
+  crash-looping on a missing `DB_USER`. Restore the file and `pm2 restart`.
+- nginx needs a server block proxying the site's name to the app's port:
+  `127.0.0.1:5075` on the older box, `127.0.0.1:20001` on the cloud one.
+- On a server `APPS_MODE=live` must be set. `npm run preflight` fails if not.
+- The jobs timer runs in every process. If this ever runs on more than one node,
+  set `JOB_INTERVAL_MINUTES=0` on all but one. Do not use pm2 cluster mode: the
+  login rate limiter, pricing cache and geo cache are per process (see
+  `ecosystem.config.cjs`).
+
+## Status
+
+Live at cloud.vesopa.com. Dates are from git and the docs.
+
+- 2026-08-30: one-click app installs and an honest Node app page.
+- 2026-09-17: every Vesopa domain redirects to HTTPS; Bangladesh pricing in
+  taka, Bangla texts, the BANGLADESH40 offer page; Bangla across the whole site
+  (1,065 strings, see [../docs/2026-09-17-bangla-on-cloud-vesopa.md](../docs/2026-09-17-bangla-on-cloud-vesopa.md)).
+- 2026-09-18: GoDigital bundle (.site domain + first month of hosting for 381
+  taka); Vesopa Studio builds sites section by section with real photos;
+  Bangladesh is served Bangla and offered English back; the Bangla adverts.
+- 2026-09-22: repo synced with the live server; one provisioning run at a time;
+  panel language switch and Buy menu; AI features can be switched off; domain
+  sales refused when the reseller balance cannot cover them; only real domains
+  on hosting; a domain-only order is a domain, not hosting.
+- 2026-10-03: Vesopa AI on DeepSeek (website bar, Cloud assistant, Studio),
+  Bangla voice (Gemini TTS), shared cookie notice, tab icon as auth.vesopa.com.
+- 2026-10-05: admin API for admin.vesopa.com; `registrar-check.js`.
+- 2026-10-10: phone number as a country-code picker; .com registrations retry
+  on `ns1/ns2.onzep.uk` when the registry refuses `ns1/ns2.vesopa.com`; zone
+  repair scripts. Deployed with `tool/deploy_hosting_checkout.py`.
+- 2026-10-19: "Show another website here" (reverse proxy) for any domain.
+- 2026-10-29: SMS from the admin (BulkSMSBD). Live state not checked.
+- 2026-11-27: dependency security updates only since then.
+
+## What's left
+
+- [ ] Credential clean-up in this folder: the owner has the details (found 2026-12-08). Waits on: owner.
+- [ ] Register `ns1.vesopa.com` / `ns2.vesopa.com` as host objects at vesopa.com's registrar, so .com domains can name them without the onzep.uk fallback. Source: commit ff2a53fb, 2026-10-10. Waits on: owner.
+- [ ] Keep the DomainNameAPI reseller balance funded, and check the `cost_pence` figures in `seed.sql` against a real invoice (they are estimates; the registrar bills in USD). `node scripts/registrar-check.js` shows why a sale is refused. Source: this README, 2026-08-05; registrar-funds.js, 2026-09-22. Waits on: owner.
+- [ ] Ask DomainNameAPI support about the OTE sandbox: a valid `.com` registration fails with `Epp:10001`, and `.co.uk` is not carried. Source: this README, 2026-08-05. Waits on: DomainNameAPI / owner.
+- [ ] Ask the accountant about the "we pay this" VAT line on GBP invoices, and whether GBP `vat_percent` should be 0 if not VAT registered. Source: this README. Waits on: owner.
+- [ ] Refunds: nothing calls the gateways' refund APIs. Refunds are manual at the gateway and must be worked out from `charged_minor`. Source: this README ("Not built yet"); checked in code 2026-12-08. Waits on: code.
+- [ ] Renewal billing: `next_due_at` is set and shown, but no job charges it and no card is stored. Source: this README. Waits on: code.
+- [ ] DNS templates (for example one button for Google Workspace MX records). Source: this README. Waits on: code.
+- [ ] Python app deploys: advertised in the "vibe code" section beside Node, but there is no Python runtime or installer. Confirm with the owner before that section goes public. Source: this README. Waits on: owner, then code.
+- [ ] Marketing email: sold and recorded, flagged `email.manual_setup_required`; no ESP is integrated. Source: this README. Waits on: owner (choose an ESP), then code.
+- [ ] Crypto checkout: the old README said "not built", but `src/integrations/btcpay.js` (our BTCPay at pay.vesopaepos.com) is now wired into `payments.js` with a reconcile branch. Check whether `BTCPAY_MODE` is live on the server. Source: this README vs code, 2026-12-08. Waits on: owner / check.
+- [ ] Transactional emails in the customer's language: needs the language stored per customer; `withLocale()` in `src/i18n` is the half already written. Source: this README. Waits on: code.
+- [ ] Automated tests: only three `node:test` files; the buying flow has been walked by hand. Source: this README. Waits on: code.
+- [ ] SMS page (BulkSMSBD, commit 6851ab7f, 2026-10-29): built; that it is deployed and that the key is on the server is not confirmed. Source: git log. Waits on: owner / check. **Built, deploy not confirmed.**
+- [ ] allsportcatering.co.uk (hosted on this Cloud box): the go-live run added a `www` A record although `www` already resolved. If a `www` CNAME is there too, delete only the added A record. Source: docs/OWNER-REQUESTS.md, 2026-12-07 (PR #114 adds a check mode). Waits on: owner / check.
+- [ ] Tasks.md (2026-08-30) items that the code cannot confirm. Owner to recheck on the live site:
+  - [ ] Responsive layout of the screens in `TasksImages/`; a cleaner panel with tips, icons, images and charts. Waits on: owner review.
+  - [ ] Hosting section: better UI and more features; a clear "enter" button for a hosting account. Waits on: owner review.
+  - [ ] Domains section showing "registering" in a confusing way (a domain-only order fix went in 2026-09-22). Waits on: owner review.
+  - [ ] File editor: Cancel and indent buttons, typing landing on the bottom line, phone layout. Waits on: owner test on a phone.
+  - [ ] Panel URLs still use numeric ids (`/panel/domains/4`); the owner asked whether that is right. Waits on: owner decision.
+  - [ ] "WebSockets for everything": the panel has a live WebSocket channel (`src/panel-live.js`) and a no-reload router, but page loads are still HTTP. Waits on: owner decision.
+- Tasks.md items done in code (checked 2026-12-08, not checked on the live site): webmail link is `https://mail.vesopa.com` (`WEBMAIL_URL`); email footer says Vesopa Software Ltd, Baglan, Port Talbot (`src/config.js`); `no-reply@vesopa.com` is `MAIL_FROM` in `.env.example`; the account name in the panel links to `/panel/settings`; country pickers; the iPad terminal scroll fix; MySQL and PostgreSQL databases with one-click phpMyAdmin; mail app config download; one-click mailbox open; catch-all address. "Forgot password" no longer applies: sign-in is Vesopa only.
+
+## Handover notes
+
+Everything below is the original handover, kept as written. The layout list it
+used to have is replaced by *Structure* above, and the run and deploy
+sections moved up.
+
+### The product decision
+
+We do not give customers cPanel. Like Hostinger, they get one interface we
+control, and HestiaCP is an implementation detail they never see. Everything
+Hestia can do is reached through `src/integrations/hestia.js` and nothing else
+in the codebase knows the node exists.
+
+### What we sell
 
 Three product lines, three tables, three pricing screens in the admin.
 
@@ -50,7 +381,7 @@ Three product lines, three tables, three pricing screens in the admin.
 | **Email** | per mailbox, or per 1,000 contacts | 1 month, 1 year | `/admin/plans/email` |
 | **Domains** | per year, per extension | 1–10 years | `/admin/tlds` |
 
-### The domain catalogue
+#### The domain catalogue
 
 The `tlds` table carries the **whole DomainNameAPI rate card** — 715 extensions,
 imported from `data/dna-rate-card.csv`:
@@ -77,7 +408,7 @@ Browsing is at `/domains/pricing` — filters, price bands and an infinite scrol
 with an indexable page per shelf (`/domains/category/tech`) and per extension
 (`/domains/tld/agency`). Both are in the sitemap; the filtered views are not.
 
-### The term ladder
+#### The term ladder
 
 Monthly is deliberately the **dearest** rate; every longer term brings it down.
 Annual saves 50%, biennial 57%, triennial 62% — measured against monthly, which
@@ -86,7 +417,7 @@ is why lowering the monthly price shrinks the discount shown on all three.
 This is not a renewal trick. Each term renews at the price it was bought at, and
 the plan card prints that under every price.
 
-### Three currencies, one price list
+#### Three currencies, one price list
 
 The catalogue is priced **once**, in GBP, in the `*_pence` columns. USD and CAD
 are that base run through a stored rate and a rounding rule. Nothing is priced
@@ -100,7 +431,7 @@ A price that moves on its own cannot be quoted in an email, screenshotted,
 cached, honoured after a support call, or reconciled at month end. An admin
 changes it and every price moves at that moment — visibly, on purpose, together.
 
-#### Rounding lands on the figure people read
+##### Rounding lands on the figure people read
 
 £5.99 × 1.27 = $7.6073, and nobody charges $7.61. Two things fix that:
 
@@ -125,7 +456,7 @@ any currency, from any cause.
 | 2 years | £2.59 | $3.29 | CA$4.49 |
 | 3 years | £2.29 | $2.89 | CA$3.89 |
 
-#### When conversion is wrong, type the number
+##### When conversion is wrong, type the number
 
 `price_overrides` fixes one field, in one currency, to an exact amount — for a
 plan pitched at a US competitor, or a TLD whose wholesale cost is quoted to us
@@ -135,7 +466,7 @@ converter**, which is the only way back from a pinned price.
 
 Set them on each plan's edit page, or per-currency on `/admin/tlds?currency=USD`.
 
-#### Which currency a visitor sees
+##### Which currency a visitor sees
 
 1. **What they chose** — a click always beats a guess, and once set the lookup
    never runs again for them.
@@ -158,7 +489,7 @@ and in the visitor's own cookie for a year. If `ipwho.is` goes down, a circuit
 breaker stops calling it after three failures and serves the default currency —
 our availability is not theirs to determine.
 
-### VAT is included, never added — and it is per currency
+#### VAT is included, never added — and it is per currency
 
 **Every price on this site is VAT-inclusive.** The customer pays exactly the
 number they were shown; nothing is bolted on at the last screen. On GBP the
@@ -196,7 +527,7 @@ invoice adds up. That is not the same number the basket shows next to
 > digital services to a consumer outside the UK, but it is a column on the
 > currency row precisely so an accountant can change it without a deploy.
 
-#### What an order remembers
+##### What an order remembers
 
 An order freezes its currency, **the rate that applied that day**, and what it
 was worth in the base currency at that rate. None of the three can be re-derived
@@ -207,7 +538,7 @@ That is also why the admin dashboard sums `base_total_pence` and never
 `total_pence` — adding $79 to £59 and reporting 138 is the failure this column
 exists to prevent. The revenue tile carries a per-currency split underneath it.
 
-### Discount codes
+#### Discount codes
 
 Real, with limits that hold. `src/coupons.js` owns every rule; the basket, the
 re-price on each page load and the checkout transaction all call the same
@@ -233,7 +564,7 @@ Scope matters commercially: domains are bought in at close to what we sell them
 for, so a percentage off "everything" is most of that margin. Managed at
 `/admin/coupons`.
 
-### The buying journey
+#### The buying journey
 
 ```
 plan button  →  /cart  →  /checkout  →  pay  →  /panel/setup/:id  →  panel
@@ -290,7 +621,7 @@ before the customer ever saw it, and quietly lose them the free domain they are
 owed. The admin's "Provision now" button overrides this for the customer who
 telephones instead of finishing the wizard.
 
-### Nothing joins the account until the money does
+#### Nothing joins the account until the money does
 
 **Checkout writes an order and its lines. That is all it writes.** No service,
 no domain, no mailbox subscription. An unpaid order is a quote.
@@ -329,7 +660,7 @@ timestamp the winner wrote and does nothing. A read-then-write would leave a
 window, and that window is where a customer gets two hosting accounts for one
 payment.
 
-### The server checks the gateway, because the browser is not evidence
+#### The server checks the gateway, because the browser is not evidence
 
 A customer who pays and closes the tab never reaches the return URL. Stripe and
 PayPal send no notification of their own. Their money moved and only the gateway
@@ -349,7 +680,7 @@ closed as cancelled, so "nothing has been charged, you can try again" is true
 when the customer reads it. The same pass also finishes any order that is paid
 but has no `activated_at`, which is the process having been restarted mid-flight.
 
-### The free domain
+#### The free domain
 
 **One domain free with any hosting plan bought for 12 months or more.** Never on
 the monthly plan: a registration costs real money at the registry the moment it
@@ -373,7 +704,7 @@ billing £29.99 a year later is the exact renewal cliff this site's own pricing
 page says it does not run. Checking both leaves .co.uk, .uk, .com, .net, .org,
 .dev, .app, .biz and .eu.
 
-### Live setup progress
+#### Live setup progress
 
 `provisionOrder()` writes a row per step into `setup_steps` — `pending` →
 `running` → `ok`/`failed`/`skipped` — and the wizard polls
@@ -387,7 +718,7 @@ Provisioning is **not awaited by the HTTP request** that starts it. It takes
 seconds to a minute; holding the request open would show a blank tab and then
 time out behind nginx.
 
-### Domains on an account
+#### Domains on an account
 
 **Anyone with an account can add a domain they already own.** Registering one
 through us is a purchase and goes through checkout; naming one you own is not,
@@ -404,7 +735,7 @@ list shows "Setting up…" with the current step over the live channel, and a
 notification carries the outcome. When the run ends the card refreshes the
 page through the no-reload router so the cards below agree with it. Runs and
 steps live in `domain_setup_runs` / `domain_setup_steps`; a run a restart
-left open is closed at boot. `tool/cloud_domain_add_drive.py` adds a test
+left open is closed at boot. `../tool/cloud_domain_add_drive.py` (repo root) adds a test
 subdomain through the form, photographs the steps, and removes it.
 
 For a subdomain the order is website → A record → certificate: Let's Encrypt
@@ -488,7 +819,7 @@ publish step. It is refused when the domain is delegated elsewhere, because an
 editor writing into a zone nobody queries is worse than no editor at all: the
 customer would believe the change had been made.
 
-### SSL
+#### SSL
 
 **Three conditions, all checked in the route and all explained on the page:**
 
@@ -500,7 +831,7 @@ customer would believe the change had been made.
    domain, so issuing for a name we do not serve is not possible and would be
    certifying somebody else's domain if it were.
 
-### Email
+#### Email
 
 Business email provisions automatically: a paid order creates the mail domain on
 the Hestia node, reusing the customer's existing account if they have one.
@@ -524,7 +855,7 @@ A paid order records the subscription and logs `email.manual_setup_required`.
 
 ---
 
-## Mock, test and live
+### Mock, test and live
 
 **Both integrations default to mock, and that is deliberate.** The entire site
 works end to end without a single credential: you can search a domain, buy a
@@ -541,7 +872,7 @@ created.
 The admin dashboard shows an amber banner whenever either is in mock mode, so
 "why did no domain get registered" is answered before it is asked.
 
-### Searches run against production even in test mode
+#### Searches run against production even in test mode
 
 `DNA_MODE=test` sends **registrations** to the OTE sandbox but **availability
 searches to the live gateway**, because the sandbox carries a reduced TLD set:
@@ -552,7 +883,7 @@ extension they came for does not exist.
 A lookup is read-only. It registers nothing and costs nothing. Set
 `DNA_SEARCH_ENDPOINT=mode` to force searches onto the sandbox too.
 
-### Going live
+#### Going live
 
 1. **Registrar.** `DNA_MODE=live`, restart. Before you do:
    - **Fund the account.** The live balance was $0.00 as of 2026-08-05. Searches
@@ -576,9 +907,8 @@ A lookup is read-only. It registers nothing and costs nothing. Set
    they are what every domain is checked against. Point them at the box, then
    confirm from somewhere else on the internet that they answer.
 
----
 
-## The background jobs
+### The background jobs
 
 `src/jobs.js`, started from `server.js`, one timer, three duties. All three
 exist for the same reason: something outside this process changes state and
@@ -613,48 +943,6 @@ hundred sockets at once. The pass logs **only when something happened** — a li
 every five minutes saying "nothing to do" is a log nobody reads, and this is a
 log that has to be read on the day a payment goes missing.
 
----
-
-## Layout
-
-```
-src/
-  server.js              boot, middleware, locals, error handling
-  config.js              constants and terms (integer minor units throughout)
-  currency.js            rates, rounding, formatting, inclusive VAT
-  currency-context.js    which currency this request is in; the switcher route
-  geo.js                 server-side ipwho.is, cached and circuit-broken
-  db.js                  pool, transaction(), activity log, settings cache
-  auth.js                sessions, passwords, CSRF, single-use tokens
-  mailer.js              SMTP + the one HTML shell every email uses
-  pricing.js             base catalogue -> one priced catalogue per currency
-  provisioning.js        paid order -> live services. Idempotent.
-  icons.js               inline SVG set, exposed as res.locals.icon
-  http-utils.js          flash, rate limiting, field trimming, paging
-  apps.js                the apps/runtimes broker client, and health()
-  app-catalogue.js       what can be installed — half of a contract with
-                         apps/broker.py, checked by `npm run check:apps`
-  integrations/
-    domainnameapi.js     registrar
-    hestia.js            hosting node
-  routes/
-    pages.js  legal.js  domains-api.js  cart.js
-    auth-routes.js  panel.js  setup.js  admin.js
-    panel-apps.js  panel-databases.js  panel-files.js  panel-mail.js
-terminal/  files/  apps/         the three root brokers, one per capability:
-                         a shell, a customer's files, and installing/running
-                         applications. Each is a small Python program, its
-                         systemd unit and a README.
-  coupons.js             discount code rules, in one place
-views/
-  partials/  public/  auth/  panel/  admin/
-public/assets/           app.css, sections.css, cart.css, setup.css, panel.css,
-                         files.css, terminal.css, apps.css,
-                         app.js, domain-search.js, cart.js, setup.js,
-                         panel.js, files.js, terminal.js, apps.js
-public/assets/img/apps/  brand marks for the catalogue (Simple Icons, CC0)
-```
-
 `views/partials/header.ejs` defines the nav ONCE and renders it twice — as the
 desktop bar and as the full-screen sheet. `hero-net.ejs` is the animated network
 behind the hero.
@@ -664,7 +952,7 @@ columns. They are partials rather than part of the page because the server
 re-renders them on their own after every basket change and hands them back as
 fragments — see below.
 
-## The header
+### The header
 
 **Nav labels never wrap.** `white-space: nowrap` on `.nav-link`, which means the
 only two outcomes left are "fits" and "pushes the document sideways" — there is
@@ -689,7 +977,7 @@ closes on Escape, and **pins the scroll position** rather than only hiding
 overflow — on iOS the page behind still scrolls under an `overflow: hidden`
 body, so closing the menu would drop you somewhere else on the page.
 
-## The hero
+### The hero
 
 Full viewport (`100svh`, not `100vh` — `vh` counts the mobile URL bar as though
 it were not there, which pushes the search box below the fold on the one device
@@ -716,7 +1004,7 @@ Micro-interactions, all of which degrade to nothing:
 | Scroll | The mesh drifts up more slowly than the page, capped at one viewport |
 | Idle | The placeholder types real example domains, and stops for good the moment the field is focused |
 
-## Three. Two. Online.
+### Three. Two. Online.
 
 The claim everywhere else is "online in minutes". This section is where it stops
 being a sentence: a countdown, the three things that actually happen with the
@@ -738,14 +1026,8 @@ order. Under `prefers-reduced-motion` it shows the finished article immediately
 the animation. The network stays drawn but stops moving: the request is about
 motion, not about wanting a blank page.
 
-`views/partials/cart-main.ejs` and `cart-summary.ejs` are the basket's two
-columns. They are partials rather than part of the page because the server
-re-renders them on their own after every basket change and hands them back as
-fragments — see below.
 
----
-
-## One way in
+### One way in
 
 **The Vesopa account is the only sign-in.** `/login` is one button — *(mark)
 Continue with Vesopa* — and nothing else: no email field, no password, no
@@ -786,7 +1068,7 @@ holds state a swap would strand — the file manager, the terminal, the app-job
 pages, onboarding — carry `data-native-nav` on `<body>` and are always reached
 and left by a real navigation, bar included.
 
-## Two languages
+### Two languages
 
 The site is published in English and Bangla. Bangla has addresses of its own —
 `/bn/hosting`, `/bn/domains/tld/com` — because a search engine never sends a
@@ -885,7 +1167,7 @@ The transactional emails are English too, for now. Sending one in the customer's
 language needs the language stored against the customer; `withLocale()` in
 `src/i18n` is the half that is already written.
 
-## Decisions worth knowing
+### Decisions worth knowing
 
 **Money is integer pence, everywhere.** A float pound value rounds wrong on the
 third multi-year order and nobody notices until a reconcile.
@@ -945,47 +1227,7 @@ created and SSL then fails because DNS has not propagated, the customer keeps a
 working account and gets a clear message. Rolling back a live account over a
 certificate that will succeed in an hour would be worse for everyone.
 
----
-
-## Deploying
-
-**Two servers, two scripts.** They are not interchangeable and neither has been
-taught the other's addresses on purpose — editing one to reach both would break
-deploys of whichever site it was not pointed at that day.
-
-```bash
-./deploy-cloud.sh            # cloud.vesopa.com — the current product
-./deploy-cloud.sh --schema   # also applies schema.sql
-./deploy-cloud.sh --brokers  # also installs/refreshes the three root brokers
-./deploy-cloud.sh --logs     # tail the right pm2 files
-
-./deploy.sh                  # hosting.vesopaepos.com — the older box
-```
-
-`--brokers` is opt-in rather than part of every deploy: restarting them drops
-every open terminal and file-manager session on the machine, which a routine
-"push the CSS fix" should not do. Run it when `terminal/`, `files/` or `apps/`
-has changed, and check what it prints — a unit that starts and then dies leaves
-the panel silently on mock data, which looks exactly like everything working.
-
-**pm2 is per user on the cloud box.** One daemon per Hestia account, as
-`pm2-hestia@<user>.service`. Running pm2 as root there starts a *second* copy of
-the app beside the running one and the two fight over the port; everything in
-the script goes through `su - vesopasoftware`. On the older box every pm2
-command names `vesopa_hosting` explicitly — never `pm2 restart all`, because a
-number of unrelated applications share that account.
-
-**Never re-run `v-add-nodejs-app` to restart something.** It regenerates `.env`
-with a two-line stub: it is idempotent for the app and not for its environment,
-and it has wiped a 57-setting file and left the app crash-looping on a missing
-`DB_USER`. Restore the file and `pm2 restart`.
-
-nginx needs a server block proxying the site's name to the app's port —
-`127.0.0.1:5075` on the older box, `127.0.0.1:20001` on the cloud one.
-
----
-
-## Applications
+### Applications
 
 `/panel/apps` installs software onto a customer's site, `/panel/apps/node`
 manages the Node processes, and `/panel/apps/runtime` picks the language version
@@ -1022,30 +1264,11 @@ for ever — so the two go through the same shaping code now. On a server this
 must be `APPS_MODE=live`: the automatic fallback would report a dead site as
 Working, and `npm run preflight` fails if it is not set.
 
-## Not built yet
+### Not built yet
 
-- **Crypto checkout** — shown at the checkout, disabled, with no adapter behind
-  it. SSLCommerz, Stripe and PayPal are wired. Adding one is a matter of writing
-  an adapter and having it report itself configured; `payments.gateways()`
-  computes availability rather than being told it. A new adapter should also get
-  a branch in `payments.reconcilePayment()` — without one, its abandoned
-  attempts can only be aged out, never recovered.
-- **Refunds** — `payments.status` has a `refunded` value and the API secret can
-  sign a refund request, but nothing calls it. Refunds are manual at the gateway
-  today, and must be worked out from `charged_minor`, not the order total.
-- **Renewal charging through the gateway** — `next_due_at` is set and shown; no
-  job charges a stored card, and no card is stored.
-- **DNS templates** — records are editable one at a time. There is no "set this
-  up for Google Workspace" button that writes five MX records at once.
-- **Python app deploys** — advertised in the "vibe code" section alongside Node.
-  Node is built (see *Applications* above); Python has no runtime on the node and
-  no installer. Confirm before that section goes public.
-- **Marketing email sending** — sold, recorded, flagged for manual setup. No ESP
-  is integrated.
-- **Renewal billing job** — `next_due_at` is set and shown, nothing charges it yet.
-- **Automated tests** — the flow has been walked by hand end to end; there is no suite.
+Moved to *What's left* above, checked against the code on 2026-12-08.
 
-## Known registrar limitations
+### Known registrar limitations
 
 Measured against the account on 2026-08-05, not assumed:
 

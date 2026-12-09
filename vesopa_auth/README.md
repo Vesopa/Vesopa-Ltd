@@ -1,4 +1,268 @@
-# Vesopa OAuth — `auth.vesopa.com`
+# Vesopa Auth (`auth.vesopa.com`)
+
+Vesopa Auth is the "Continue with Vesopa" identity provider: an OAuth 2.0 /
+OpenID Connect server that holds one Vesopa account per person and signs them
+in to every Vesopa product. Venue staff, venue owners, club members, diners,
+Vesopa's own administrators and outside developers all use it. It is a Node 22+
+Express 5 app (package `vesopa_auth`, version **1.0.5** in
+[package.json](package.json)). It runs on the Hestia box `34.63.118.67`
+(`panel.vesopa.com`) as the pm2 app `auth.vesopa.com`, on port `20003` behind
+nginx, public at <https://auth.vesopa.com>. The issuer is
+`https://auth.vesopa.com` (`ISSUER`).
+
+The original handover document is kept in full under
+[Handover notes](#handover-notes) at the end of this file. Read its traps
+before changing anything.
+
+## How it fits with the other Vesopa apps
+
+Every product is an OAuth client (a row in `applications`, added by a
+numbered file in [schema/](schema/)). Auth never writes to a product's
+database; each product links its own users to the Vesopa account by the
+token's subject and verified email.
+
+| Client slug | Product and where it signs in | How |
+|---|---|---|
+| `vesopa-backoffice` | Back office (`backoffice.vesopaepos.com`, `vesopa_server`) | confidential client, code flow; also calls `/api/app/*` |
+| `vesopa-epos`, `vesopa-kitchen`, `vesopa-display`, `vesopa-express` | Till, kitchen screen, customer display, kiosk (Flutter apps) | public client, PKCE, loopback or device hand-off; the app sends the ID token to the back office to be commissioned |
+| `vesopa-go` | Vesopa Go phone/tablet app; also `go.vesopa.com/signup` (schema_029, 2026-11-17) and `passport.vesopa.com/flow` (schema_030, 2026-11-26) | public client, PKCE; the back office exchanges the web codes (`go_onboarding.js`) |
+| `vesopa-menu` | QR menu, `menu.vesopa.com` (old `menu.vesopaepos.com` kept) | guest stays the default |
+| `vesopa-loyalty` | Vesopa Loyalty app, `loyalty.vesopa.com` and its `/admin` editor; venue/club apps (Pontardawe RFC, The Vesopa Kitchen; Loughor RFC per notes) | native client; Apple, Google and passkey sheets through `/oauth/native` |
+| `vesopa-gift`, `vesopa-gift-shop` | Vesopa Gift console and shop, `gift.vesopa.com` (old `gift.vesopaepos.com` kept) | code flow |
+| `vesopa-cloud` | Hosting panel `cloud.vesopa.com` (self-enrol since schema_020) | code flow |
+| `vesopa-metric` | Metric Membership, `metric.vesopa.com` | code flow |
+| `vesopasoftware-portal` | Client area, `vesopasoftware.com/portal` | code flow |
+| `vesopaepos-account` | Customer account, `vesopaepos.com/account` | code flow |
+| `vesopa-admin-console` | `admin.vesopa.com`, Vesopa's own admin (Continue with Vesopa is its only door) | code flow |
+| `vesopa-epos-admin` | EPOS admin console; venues become organisations (schema_024) | code flow |
+
+Other links:
+
+* Apps built on Firebase Authentication (the club apps) send their email
+  links to `https://auth.vesopa.com/__/auth/action`, answered by
+  [src/routes/firebase_action.js](src/routes/firebase_action.js).
+* Apps that hold personal data register a **privacy provider** (HTTPS endpoint
+  plus shared secret, table `application_privacy_providers`). Auth calls it to
+  look up and erase data when somebody deletes their account, and the app's
+  server calls back to `/privacy/v1/member-passkeys`.
+* Club passkeys for Pontardawe RFC live on `pontardawerfc.com`, served by the
+  back office, not by this app (per notes of 2026-10-25). Vesopa passkeys here
+  use `WEBAUTHN_RP_ID` (the apex domain).
+* Database: MariaDB 11.8 database `vesopasoftware_authdb`, user
+  `vesopasoftware_authuser`, on the same box. Only this app uses it.
+* The same box also runs `cloud.vesopa.com` and `vesopasoftware.com`. See the
+  warnings in the handover notes.
+
+## APIs and connections
+
+Base URL `https://auth.vesopa.com` (nginx, TLS) to `127.0.0.1:20003`
+(`PORT`, also set in [ecosystem.config.cjs](ecosystem.config.cjs)). All routers
+are mounted at `/` in [src/server.js](src/server.js); paths below are from the
+route files.
+
+### Routes served
+
+| Area | Caller | Main paths | File |
+|---|---|---|---|
+| Health and site files | monitors, crawlers | `GET /health`, `/robots.txt`, `/.well-known/security.txt` | [src/server.js](src/server.js) |
+| OIDC discovery and keys | every client | `GET /.well-known/openid-configuration`, `GET /jwks.json` | [src/routes/oidc.js](src/routes/oidc.js) |
+| OIDC / OAuth | every client | `GET /authorize` and `/oauth/authorize`, `POST /oauth/consent`, `POST /oauth/token` (authorization_code, refresh_token, client_credentials), `GET /oauth/userinfo`, `POST /oauth/revoke`, `POST /oauth/introspect`, `GET /oauth/logout` | [src/routes/oidc.js](src/routes/oidc.js) |
+| Native sign-in | venue apps, Go (Apple/Google/passkey sheets) | `POST /oauth/native` (JSON, returns a code for `/oauth/token`) | [src/routes/native.js](src/routes/native.js) |
+| Desktop hand-off | till, kitchen, desktop apps | `GET /device/callback` | [src/routes/device.js](src/routes/device.js) |
+| Sign-in pages | people in a browser | `GET /`, `GET /login`, `POST /login`, `/login/verify`, `/login/password`, `/login/use-code`, `/login/resend`, `/login/set-password`, `POST /logout`, `GET /docs`, `GET /invite/:token` | [src/routes/auth.js](src/routes/auth.js), [src/routes/pages.js](src/routes/pages.js) |
+| Second factor and step-up | people | `/login/second` (+ `/sms`, `/email`), `/step-up` (+ `/sms`, `/email`), `POST /second/passkey` | [src/routes/stepup.js](src/routes/stepup.js) |
+| Social sign-in | people | `GET /auth/:provider`, `GET`/`POST /auth/:provider/callback` (google, apple, microsoft, github) | [src/routes/social.js](src/routes/social.js) |
+| Passkeys / WebAuthn and TOTP | people | `POST /webauthn/register/options`, `/webauthn/register/verify`, `/webauthn/authenticate/options`, `/webauthn/authenticate/verify`; `POST /account/totp/start`, `/confirm`, `/disable`, `/account/recovery-codes`, `/account/passkeys/:id/remove` | [src/routes/mfa.js](src/routes/mfa.js) |
+| Account area | signed-in people | `/account`, `/account/subscriptions`, `/account/wallet`, `/account/profile` (+ `/edit/:field`), `/account/avatar`, `/account/security`, `/account/password`, `/account/linked` (+ add, confirm, remove), `/account/recovery/:id`, `/account/devices`, `/account/signout-everywhere`, `/account/history`, `/account/apps` (+ revoke) | [src/routes/account.js](src/routes/account.js) |
+| Several accounts, re-auth | signed-in people | `/account/choose`, `/account/switch`, `/account/forget`, `/account/signout`; `/account/confirm` (+ `/code`) | [src/routes/choose.js](src/routes/choose.js), [src/routes/reauth.js](src/routes/reauth.js) |
+| Delete account | anyone (code by email), store listings | `GET /delete-account`, `POST /delete-account/start`, `/delete-account/code`, `/delete-account/choose`, `GET /delete-account/:venue` (e.g. `loughor-rfc`), `POST /delete-account/confirm`, `/delete-account/requests/:publicId` (+ `/cancel`), `GET /account/delete` | [src/routes/deletion.js](src/routes/deletion.js), [src/deletion.js](src/deletion.js) |
+| Firebase email actions | club apps' emails | `GET`/`POST /__/auth/action` and `/actions` | [src/routes/firebase_action.js](src/routes/firebase_action.js) |
+| Policies | everybody, store reviewers | `/policies`, `/privacy`, `/cookies`, `/terms`, `/acceptable-use`, `/data-processing`, `/retention`, `/security`, `/your-data-rights`, aliases `/gdpr`, `/dpa` | [src/routes/policies.js](src/routes/policies.js), [content/policies/](content/policies/) |
+| Developer portal | developers | `/developers`, `/developers/new`, `/developers/a/:clientId` with `/settings`, `/redirects`, `/credentials`, `/secrets`, `/grants`, `/scopes`, `/roles`, `/people` (+ `/invite`), `/team`, `/signin`, `/logo/remove`, `/archive`, `/webhooks` (+ update, rotate, test, remove) | [src/routes/developers.js](src/routes/developers.js) |
+| Admin console | Vesopa staff | `/admin`, `/admin/people` (+ `/:publicId`, `/recover`), `/admin/applications`, `/admin/activity`, `/admin/health`, `/admin/settings`, `/admin/invitations` (+ revoke, resend), `/admin/recoveries`, `/admin/deletions` (+ `/settings`, `/:publicId`, `/:publicId/:action`) | [src/routes/admin.js](src/routes/admin.js) |
+| App API (server to server) | confidential clients, e.g. the back office, with client credentials | `POST /api/app/invitations`, `/api/app/invitations/list`, `/api/app/invitations/:id/revoke`, `/api/app/entitlements` | [src/routes/appapi.js](src/routes/appapi.js) |
+| Privacy API (server to server) | an app's server, signed with its privacy-provider secret (`vesopa-signature`, `vesopa-application` headers, `application/vesopa+json`) | `POST /privacy/v1/member-passkeys`, `/privacy/v1/member-passkeys/remove` | [src/routes/member_passkeys.js](src/routes/member_passkeys.js) |
+
+nginx on the box also proxies Firebase's helper pages (`/__/auth/handler`,
+`/__/auth/iframe`, `/__/firebase/init.json`) to `vesopa.firebaseapp.com`; that
+is set by [../tool/firebase_auth_proxy.py](../tool/firebase_auth_proxy.py), not
+by this app. Whether it is in place now is not checked here.
+
+### Outbound connections
+
+Names only; values are in the server's `.env` (template:
+[.env.example](.env.example)) and, for tools, `.env.claude-tools` at the repo
+root.
+
+| Service | Host | Direction, purpose | Auth (names only) | Code |
+|---|---|---|---|---|
+| MariaDB | `localhost` / `DB_HOST`, database `vesopasoftware_authdb` | out; all data, rate limits, sessions | `DB_USER`, `DB_PASSWORD` (`DB_NAME`, `DB_PORT`, `DB_POOL`) | [src/db.js](src/db.js), [src/config.js](src/config.js) |
+| Mail (exim on the box) | `SMTP_HOST` = `panel.vesopa.com:25`, STARTTLS | out; sign-in codes, invitations, deletion mail, From `MAIL_FROM` | none (local server); `SMTP_USER`/`SMTP_PASSWORD` optional. exim relays vesopa.com mail on via SMTP2GO per notes of 2026-11-08 (outside this app) | [src/mailer.js](src/mailer.js) |
+| Google sign-in | `accounts.google.com`, `oauth2.googleapis.com`, `www.googleapis.com/oauth2/v3/certs` | out; web sign-in and native ID token checks | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `NATIVE_GOOGLE_AUDIENCES` | [src/providers.js](src/providers.js), [src/routes/native.js](src/routes/native.js) |
+| Sign in with Apple | `appleid.apple.com` (authorize, token, keys) | out; client secret JWT minted from the .p8 key | `APPLE_TEAM_ID`, `APPLE_SERVICE_ID`, `APPLE_KEY_ID`, `APPLE_PRIVATE_KEY_PATH` (file), `NATIVE_APPLE_AUDIENCES` | [src/providers.js](src/providers.js), [src/routes/native.js](src/routes/native.js) |
+| Microsoft / Entra ID | `login.microsoftonline.com`, `graph.microsoft.com` (profile photo) | out; app registration "Vesopa" (`335a71ee…`) | `MICROSOFT_CLIENT_ID`, `MICROSOFT_CLIENT_SECRET`, `MICROSOFT_TENANT`, `MICROSOFT_TOKEN_MODE`, `MICROSOFT_PUBLIC_CLIENT` | [src/providers.js](src/providers.js), [src/avatars.js](src/avatars.js), [scripts/probe-microsoft.js](scripts/probe-microsoft.js) |
+| GitHub | `github.com/login/oauth`, `api.github.com` | out; sign-in | `GITHUB_CLIENT_ID`, `GITHUB_CLIENT_SECRET` | [src/providers.js](src/providers.js) |
+| Google reCAPTCHA v3 | `www.google.com/recaptcha/api/siteverify` (page loads `www.google.com/recaptcha`, `www.gstatic.com/recaptcha`) | out; score, fails open after 4 s | `RECAPTCHA_SITE_KEY`, `RECAPTCHA_SECRET_KEY`, `RECAPTCHA_THRESHOLD` (or `VESOPA_AUTH_CAPTCHA_*`) | [src/captcha.js](src/captcha.js), [public/js/captcha.js](public/js/captcha.js) |
+| Firebase / Google Identity Toolkit | `identitytoolkit.googleapis.com/v1` | out; applies Firebase email action codes | the link's `apiKey`, allowed by `FIREBASE_WEB_API_KEYS` | [src/routes/firebase_action.js](src/routes/firebase_action.js) |
+| Postcoder SMS | `ws.postcoder.com/pcw` | out; UK (+44) phone codes, Postcoder makes and checks the code | `POSTCODER_API_KEY`, `SMS_PROVIDER`, `SMS_COUNTRIES` | [src/sms.js](src/sms.js) |
+| BulkSMSBD | `BULKSMSBD_URL` (default in code) | out; Bangladesh (+880) codes | `BULKSMSBD_API_KEY`, `BULKSMSBD_SENDER_ID` | [src/sms.js](src/sms.js) |
+| IP country lookup | `ipwho.is` (`GEO_ENDPOINT`) | out; country for devices and history | `GEO_SALT`, `GEO_ENABLED`, `GEO_TIMEOUT_MS` | [src/geo.js](src/geo.js) |
+| Privacy providers (other Vesopa servers, e.g. back office, club servers) | each app's registered `endpoint_url` | out; `lookup` and `erase` on account deletion; in: member passkeys | per-app shared secret, stored encrypted in `application_privacy_providers` (HMAC `vesopa-signature`) | [src/deletion.js](src/deletion.js), [scripts/set-privacy-provider.js](scripts/set-privacy-provider.js) |
+| Developer webhooks | each app's registered URL | out; account events | per-webhook signing secret in the database | [src/webhooks.js](src/webhooks.js) |
+| Avatars | Google/GitHub picture URLs from the ID token, Microsoft Graph | out; copy the profile picture once | the provider's access token | [src/avatars.js](src/avatars.js) |
+
+Other secrets the app reads (names only): `CODE_PEPPER`, `PASSWORD_PEPPER`,
+`ENCRYPTION_KEY`, `SUBJECT_PEPPER`, `ADMIN_EMAIL`, `ADMIN_PASSWORD`,
+`COOKIE_DOMAIN`, `WEBAUTHN_RP_ID`, `WEBAUTHN_RP_NAME`, `WEBAUTHN_ORIGINS`,
+`NATIVE_PASSKEY_ORIGINS`, `ACTIVITY_LOG_DIR`, plus session and retention
+timers in [src/config.js](src/config.js). Signing keys are in the database,
+encrypted with `ENCRYPTION_KEY`, rotated by `npm run keys:rotate`.
+
+## Structure
+
+```
+vesopa_auth/
+  README.md                         this file
+  OAuthTasksWithProperStructureInfo.md  plan of record: architecture, decisions, phases (some ticks stale, see Status)
+  PLAN-REDESIGN.md                  redesign plan, closed (all items done per PLAN-1691.md)
+  PLAN-1691.md                      round two: faults found on phone, iPad and till; "Still open" at the end
+  Vesopa Oauth Configuration.md     provider registration notes (Apple, Google, Microsoft, GitHub); see What's left
+  _VesopaEPOS(Microsoft Graph format).json  export of the "VesopaEPOS" Entra registration (Store client, not the sign-in one)
+  CompactDesignLiked.png            the compact sign-in layout the owner liked
+  headerLogoAlignmentIssue.png      screenshot of an old header logo fault
+  .env.example                      every environment name, with notes; the real .env is only on the server
+  .pw.tmp                           empty file, tracked in git (leftover)
+  ecosystem.config.cjs              pm2 config: name auth.vesopa.com, fork mode, port 20003, logs/
+  package.json, package-lock.json   npm, version 1.0.5, Node >=22
+  content/policies/                 the policy documents (Markdown) served at /privacy, /terms, ...
+  design_mistakes/                  phone screenshots of design faults the owner reported
+  plan/                             Kimi K3's four specifications (identity, protocol, MFA, product) and their prompts
+  reference_design/                 VesopaOauthReference.md plus the reference screenshots the account area is built to
+  schema/                           schema.sql, numbered migrations 002 to 030 (most add clients), verify-uniqueness.sql
+  scripts/                          deploy.py, provision and seed, admin one-offs (merge-users, heal-provider-emails, set-password, ...), smoke tests; lib/consent.js
+  src/                              the application
+    server.js                       Express app, middleware, router mounts, /health
+    config.js, db.js                environment (fail-fast) and MySQL pool
+    oauth/                          clients.js (client lookup, redirect rules), tokens.js (codes, access, refresh, ID tokens)
+    routes/                         one file per area (table above)
+    *.js                            identity, sessions, crypto, keys, factors, captcha, mailer, sms, geo, deletion, webhooks, invitations, venues, settings, rollups, ...
+  test/                             node --test: crypto, normalise, views, native, accounts, invite-route, venues
+  views/                            EJS templates; account/, admin/, developers/, partials/ subfolders
+  public/                           css/, js/, fonts/, brand/ (logos, icons, BRAND.md), favicon, shared cookie notice
+  node_modules/                     generated by npm install, not in git
+  logs/                             on the server only (pm2 and activity logs)
+```
+
+## Build, run, test, deploy
+
+Local:
+
+```bash
+cd vesopa_auth
+npm install
+cp .env.example .env      # fill in; production refuses to start without the four secrets
+npm run dev               # node --watch src/server.js
+npm start                 # node src/server.js
+npm test                  # node --test on 5 files (see drift below)
+npm run seed              # scripts/seed.js
+npm run keys:rotate       # scripts/rotate-signing-key.js
+```
+
+`scripts/rotate-signing-key.js` is named in package.json but is not in
+[scripts/](scripts/) (checked 2026-12-08).
+
+On the server it runs under pm2 with [ecosystem.config.cjs](ecosystem.config.cjs),
+always as the `vesopasoftware` user and always by name:
+`su - vesopasoftware -c 'PM2_HOME=/home/vesopasoftware/.pm2 pm2 restart auth.vesopa.com'`.
+
+Deploy tools (run from the repo root on the owner's PC; they use SSH settings
+from `.env.claude-tools`):
+
+| Tool | What it does |
+|---|---|
+| [scripts/deploy.py](scripts/deploy.py) | full deploy: upload, npm install, schema, template check, restart, verify (`--no-schema`, `--restart-only`) |
+| [../tool/deploy_auth_files.py](../tool/deploy_auth_files.py) | ship named files only: backup, upload, `npm test` on the server, restart `auth.vesopa.com`, check `/health` |
+| [../tool/deploy_auth_home_recaptcha.py](../tool/deploy_auth_home_recaptcha.py) | one-off of 2026-10-03: homepage and reCAPTCHA-loads-once (`--apply`) |
+| [../tool/deploy_pontardawe_app.py](../tool/deploy_pontardawe_app.py) `--auth --apply` | uploads the auth files listed in the tool, tests, rolls back on failure, restarts ([../RELEASING.md](../RELEASING.md) section 6) |
+| [../tool/deploy_data_deletion.py](../tool/deploy_data_deletion.py) | put account and data deletion live (2026-09-17) |
+| [../tool/firebase_auth_proxy.py](../tool/firebase_auth_proxy.py) | nginx proxy for Firebase helper pages (`--remove` to undo) |
+| [../tool/auth_ssh.py](../tool/auth_ssh.py) | run, put, get and pm2 on the auth box (`@app` for the app path) |
+| `tool/auth_*.py` | screenshot and browser checks: `auth_shot`, `auth_measure`, `auth_nav_test`, `auth_loadbar_test`, `auth_width_test`, `auth_noreload_test`, `auth_overflow`, `auth_password_step_test`, `auth_captcha_test`, `auth_accounts_test`, `auth_consent_shot`, `auth_console_shot`, `auth_flow_shot` |
+| others that touch auth clients | `deploy_client_area_vesopa_connect.py`, `deploy_vesopaepos_account_connect.py`, `deploy_memberships.py`, `grant_staff_admin.py`, `setup_metric_venue.py` |
+
+GitHub Actions: no workflow deploys this app. `.github/workflows/backoffice-patch.yml`
+targets the same box (`root@34.63.118.67`) for the back office only, and
+`.github/workflows/go-recon.yml` (read only) lists Vesopa Auth client ids.
+Tests that matter run on the server against the live domain; see
+[Testing](#3-testing) in the handover notes.
+
+## Status
+
+Done and live (dates from git and the owner's notes):
+
+* 2026-09-09: one address one account, consent screen, account hub, developer
+  portal, admin console.
+* 2026-09-17: account and data deletion (`/delete-account`, `/admin/deletions`);
+  menu and gift moved to `menu.vesopa.com` / `gift.vesopa.com` (schema_023).
+* 2026-09-27: Metric Membership client; activity log.
+* 2026-10-03: homepage refresh, reCAPTCHA loads once, vesopasoftware.com client area.
+* 2026-10-05: `admin.vesopa.com` client; Metric Group venue grants.
+* 2026-10-11 to 2026-10-13: native sign-in (`/oauth/native`) for venue apps; Firebase
+  email action page (version 1.0.5, 2026-10-12); member passkeys API; invitation
+  page fixed.
+* 2026-10-15: second step only when an authenticator is on.
+* 2026-10-24: `vesopaepos.com/account` client.
+* 2026-10-27/28: Vesopa Go client; Apple sheet sign-in in Go.
+* 2026-11-02: passkey works from the password step.
+* 2026-11-07: a provider's confirmed email becomes the account's confirmed
+  email row (commit 0bcebedf, deployed per notes). Accounts 128 (GitHub) and
+  152 (Google) were merged into 83 with `merge-users.js`, per notes of 2026-11-07.
+* 2026-11-17: `go.vesopa.com/signup` return address (schema_029).
+* 2026-11-26/27: `passport.vesopa.com/flow` return address (schema_030), in the
+  Go 1.2.74 commit; applied by "Go - server live" per OWNER-REQUESTS, not
+  checked on the live database here.
+
+Known drift:
+
+* `npm test` runs 5 test files; `test/` has 7 (`invite-route.test.js` and
+  `venues.test.js` are left out).
+* `npm run keys:rotate` points at a script that is not in the repo.
+* Version stays 1.0.5 although auth code changed after 2026-10-12.
+* [OAuthTasksWithProperStructureInfo.md](OAuthTasksWithProperStructureInfo.md)
+  still shows these unticked, but the code has them: SMS second factor
+  (`/login/second/sms`), `acr_values` step-up (`src/factors.js`), webhooks,
+  invitations, the menu as a client.
+* The handover's tree lists schema to 003; there are now migrations to 030,
+  with two `017_` and two `028_` files.
+* Handover item 3 says the Microsoft callback must be under Web; per notes of
+  2026-11-04 the Azure registration still had it under Single-page application
+  (AADSTS90023 on 2026-10-13).
+* Whether the server's code matches git `main` is not checked here.
+
+## What's left
+
+- [ ] **Rotate the shared password** (database user `vesopasoftware_authuser`, `info@vesopasoftware.com`, mail accounts); it is in public git history. Source: handover section 7.1, PLAN-1691.md, plan section 10. Waits on: owner.
+- [ ] **Microsoft callback under Web, not Single-page application** in Entra ID > App registrations > Vesopa > Authentication. Source: notes of 2026-11-04, PLAN-1691.md. Waits on: owner (Microsoft portal). Check with `node scripts/probe-microsoft.js`.
+- [ ] **Microsoft verified-publisher status** (Partner Center). Source: handover 7.6, plan section 10. Waits on: owner / Microsoft.
+- [ ] **ICO registration number** into `content/policies/privacy-policy.md` and `your-data-rights.md`. Source: handover 7.6, plan section 10. Waits on: owner.
+- [ ] **Go 1.2.74 "More > Delete my Vesopa account"** opens `auth.vesopa.com/delete-account` (`vesopa_go/lib/ui/pages/more.dart`). Built 2026-11-26, **not live**; the auth route itself is live since 2026-09-17. Source: docs/OWNER-REQUESTS.md (2026-11-26). Waits on: owner (back office patch first, then the 1.2.74 store builds).
+- [ ] **Loughor RFC deletion link** `https://auth.vesopa.com/delete-account/loughor-rfc` into Play Console. Source: docs/OWNER-REQUESTS.md (2026-11-19 section), "in progress". Waits on: owner. Also check that a `loughor-rfc` privacy provider exists, since `/delete-account/:venue` looks the slug up there (code).
+- [ ] **Confirm schema_030 (Passport return address on the `vesopa-go` client) is on the live database.** Source: docs/OWNER-REQUESTS.md 2026-11-26. Waits on: code check.
+- [ ] **Native audiences for new venue apps**: the code default for `NATIVE_APPLE_AUDIENCES` lists only `com.vesopaepos.pontardawerfc` and `com.vesopaepos.thevesopakitchen`; check the live `.env` has Loughor and Go if they use `/oauth/native`. Source: src/routes/native.js, 2026-12-08. Waits on: code check.
+- [ ] **reCAPTCHA keys in the live `.env`**: handover 7.2 says not set; the 2026-10-03 deploy shipped the reCAPTCHA page code. Not confirmed. Waits on: code check.
+- [ ] **heal-provider-emails.js --apply** for the 3 accounts to adopt in the 2026-11-07 report; `--apply` was refused once and it is not recorded as run. Source: notes of 2026-11-07. Waits on: owner.
+- [ ] Review `Vesopa Oauth Configuration.md` and decide whether it belongs in git. Source: 2026-12-08. Waits on: owner.
+- [ ] **Card authorisation**: deliberately not built; belongs at the gateway. Source: handover 7.4. Waits on: owner decision.
+- [ ] **Hosting panel migration**: `smoke-panel-sso.js` passes and it has its own flag; whether the flag is on is not recorded. Source: handover 7.5 (2026-09). Waits on: owner.
+- [ ] **Retire old callbacks** on `menu.vesopaepos.com` and `gift.vesopaepos.com` once the old hosts are retired. Source: schema_023 (2026-09-17). Waits on: owner, then code.
+- [ ] **Live-domain proofs not recorded as done**: SSL Labs A+, mail score 9+/10, a backup restored to a scratch database, an off-box uptime probe. Source: plan sections 9 and 10 (undated). Waits on: code / owner.
+- [ ] **Tidy drift**: add the two missing test files to `npm test`, add or remove `keys:rotate`, tick the built items in the plan, delete `.pw.tmp`. Source: this README, 2026-12-08. Waits on: code.
+
+## Handover notes
+
+The original README, kept word for word; headings are one level lower.
+
+### Vesopa OAuth — `auth.vesopa.com`
 
 The identity provider that is replacing every login across Vesopa Ltd: the EPOS
 till, the QR dine-in menu, the back office, the hosting control panel, and
@@ -17,7 +281,7 @@ mint a credential without touching this repository or the database.
 
 ---
 
-## 1. Where everything is
+### 1. Where everything is
 
 | | |
 |---|---|
@@ -51,7 +315,7 @@ vesopa_auth/
 
 ---
 
-## 2. Working on it from this Windows machine
+### 2. Working on it from this Windows machine
 
 `rsync`, `sshpass` and an interactive `ssh` password do not work here, so
 everything goes through a paramiko helper.
@@ -87,7 +351,7 @@ it reads `.env.claude-tools` and the file deliberately beats the environment.
 
 ---
 
-## 3. Testing
+### 3. Testing
 
 Everything runs **on the server, against the live domain**, because that is where
 nginx, the certificate, the cookie flags and the real database are.
@@ -138,9 +402,9 @@ What each one is for, where it is not obvious:
   first-party applications too, and without this each of them rediscovers the
   same two details separately. It has the details written down.
 
-## 4. What is done
+### 4. What is done
 
-### Working, proven on the live domain
+#### Working, proven on the live domain
 
 **The sign-in itself**
 
@@ -262,7 +526,7 @@ where that person can see it.
   `h1` so a screen reader is told the page changed; Safari drew its focus
   rectangle around it. The announcement stays, the rectangle goes.
 
-### The rules the owner asked for, and where each one lives
+#### The rules the owner asked for, and where each one lives
 
 | Rule | Where |
 |---|---|
@@ -277,7 +541,7 @@ where that person can see it.
 
 ---
 
-## 5. Traps that have already cost time
+### 5. Traps that have already cost time
 
 Each of these has caused a real failure here. They are not hypothetical.
 
@@ -366,7 +630,7 @@ both meant disconnecting the till locked somebody out permanently, because the
 till does not allow self-enrolment. Found by a smoke test on its second run,
 which is the only way that kind of bug ever shows up.
 
-## 6. Credentials
+### 6. Credentials
 
 All of them live in **`.env.claude-tools`** at the repository root, gitignored —
 secrets as strings, credential files as absolute paths. The running application
@@ -385,7 +649,7 @@ error can quote the credential back.
 
 ---
 
-## 7. What is left
+### 7. What is left
 
 In the order it should be done.
 
@@ -416,7 +680,7 @@ are done. The hosting panel has `smoke-panel-sso.js` passing and its own flag.
 **6. Outstanding, not code:** the ICO registration number, and Microsoft's
 verified-publisher status.
 
-## 8. If you change one thing, know this
+### 8. If you change one thing, know this
 
 The riskiest surface is not the cryptography — that is standard and tested. It
 is **the moment an identifier is matched to a person**. Read
