@@ -97,7 +97,10 @@
     "id": "bap",
     "name": "Bacon or Sausage Bap",
     "desc": "Tell us which when you order",
-    "price": 4.5
+    "price": 4.5,
+    "img": "img/bap.webp",
+    "credit": "Photo: oatsy40, CC BY 2.0, background removed",
+    "creditUrl": "https://www.flickr.com/photos/68089229@N06/52431878382"
    },
    {
     "id": "egg-toast",
@@ -133,7 +136,10 @@
     "id": "pancakes-berries",
     "name": "Mixed Berries",
     "desc": "Topped with mixed fruit and honey, with a pot of cream or ice cream",
-    "price": 6.5
+    "price": 6.5,
+    "img": "img/pancakes-berries.webp",
+    "credit": "Photo: unknown, CC0",
+    "creditUrl": "https://www.rawpixel.com/image/5911370/image-background-public-domain-food"
    }
   ]
  },
@@ -163,7 +169,10 @@
     "id": "fries-hot-honey",
     "name": "Hot Honey with Crispy Chicken Strips",
     "desc": "",
-    "price": 7.5
+    "price": 7.5,
+    "img": "img/fries-hot-honey.webp",
+    "credit": "Photo: sarahstierch, CC0",
+    "creditUrl": "https://www.flickr.com/photos/7633518@N08/54224925794"
    },
    {
     "id": "fries-deal",
@@ -223,13 +232,19 @@
     "id": "basket-dragon",
     "name": "Dragon Sausages with BBQ Ranch",
     "desc": "Hot dragon sausages with BBQ ranch sauce",
-    "price": 7.5
+    "price": 7.5,
+    "img": "img/basket-dragon.webp",
+    "credit": "Photo: TwinBoo, CC BY 4.0, background removed",
+    "creditUrl": "https://commons.wikimedia.org/wiki/File:Battered_sausage_%26_chips.jpg"
    },
    {
     "id": "basket-wings",
     "name": "Sticky Korean Chicken Wings",
     "desc": "Crispy chicken wings in a sticky Korean glaze",
-    "price": 7.5
+    "price": 7.5,
+    "img": "img/basket-wings.webp",
+    "credit": "Photo: T.Tseng, CC BY 2.0, background removed",
+    "creditUrl": "https://commons.wikimedia.org/wiki/File:Korean_fried_chicken_wings_-_48112567596.jpg"
    },
    {
     "id": "basket-scampi",
@@ -253,7 +268,10 @@
     "id": "jacket-tikka",
     "name": "Chicken Tikka with Mint Sauce",
     "desc": "",
-    "price": 7.5
+    "price": 7.5,
+    "img": "img/jacket-tikka.webp",
+    "credit": "Photo: August Dominus, CC0",
+    "creditUrl": "https://commons.wikimedia.org/wiki/File:Jacket_potato.jpg"
    },
    {
     "id": "jacket-curry",
