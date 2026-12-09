@@ -97,7 +97,8 @@ Coca-Cola, Mojito, Espresso Martini and 3 Chips: Subtotal £34.50, Offers
 
 ## Left for the owner
 
-- [ ] **Kitchen data tidy-up** (in the back office, as a user): each offer is
+- [x] **Duplicates removed 2026-12-09** (offers 5-12, as the Kitchen's manager).
+- [ ] **Kitchen data, rest** (in the back office, as a user): each offer was
   there three times (seeded three times on 18 Jul); "3 for £10 sides" and "Buy
   2 get 1 free" name no products, so they never fire; "2 Teas for £2.50" deal
   has no products; set "Weekday lunch 10%" to Mon-Fri and lunch hours once the
@@ -110,9 +111,9 @@ Coca-Cola, Mojito, Espresso Martini and 3 Chips: Subtotal £34.50, Offers
 - [x] **Released 2026-12-08** (owner: merge, deploy, Pontardawe soft update):
   till 1.16.64 on admin.vesopa.com/downloads (unsigned, Store off);
   `src/commerce.js` live; Pontardawe tills asked on screen to update.
-- [ ] **`public/app.js` not live** (editor days and times, bug 12): it can only
-  go with the Vesopa AI deploy (#7), whose page code it carries. Until then
-  set "Weekday lunch 10%" hours some other way or leave it all day.
+- [x] **`public/app.js` live 2026-12-09** with the Vesopa AI deploy (#7), the
+  owner's choice. "Weekday lunch 10%" can now be given its days and hours in
+  Promotions > Edit.
 - [ ] **Vesopa Go does not apply promotions at all** (only mix & match:
   `vesopa_go/lib/data/mix_match_engine.dart`). The same Coca-Cola in happy hour
   is £2.00 on the till and £2.50 on Go. Owner's rule is that Go does
