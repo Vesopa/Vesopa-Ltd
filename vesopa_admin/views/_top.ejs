@@ -41,6 +41,7 @@
         ['/server', 'Server', 'versions.manage', 'epos'],
         ['/versions', 'Versions', 'versions.manage', 'epos'],
         ['/audit', 'Audit log', 'audit.view', null],
+        ['/feedback', 'Feedback', 'audit.view', 'epos'],
         ['/admins', 'Admins', 'admins.manage', null],
       ]; %>
       <% for (const [href, text, perm, app] of nav) { if (!can(perm, app)) continue; const on = href === '/' ? path === '/' : path.startsWith(href); %>

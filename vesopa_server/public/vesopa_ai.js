@@ -486,7 +486,7 @@ async function vaiInvitePage() {
     if (!r.ok) throw new Error(inv.error || 'This invitation is not valid.');
   } catch (e) {
     card.innerHTML = `<div class="vai-mark">AI</div><h2>Vesopa AI</h2><p class="muted">${esc(e.message)}</p><button class="btn primary" type="button" id="vai-acc-close">Go to sign in</button>`;
-    card.querySelector('#vai-acc-close').onclick = () => { back.remove(); history.replaceState({}, '', '/'); };
+    card.querySelector('#vai-acc-close').onclick = () => { back.remove(); history.replaceState({}, '', (typeof SHELL_BASE === 'string' ? SHELL_BASE : '') + '/'); };
     return;
   }
   card.innerHTML = `<div class="vai-mark">AI</div>
@@ -506,7 +506,7 @@ async function vaiInvitePage() {
     const out = await r.json().catch(() => ({}));
     if (!r.ok) { card.querySelector('#vai-acc-msg').textContent = out.error || 'That did not work.'; return; }
     back.remove();
-    history.replaceState({}, '', '/vesopa-ai');
+    history.replaceState({}, '', (typeof SHELL_BASE === 'string' ? SHELL_BASE : '') + '/vesopa-ai');
     const email = document.getElementById('email');
     if (email) email.value = out.email;
     toast('Done. Sign in with your new password.', 'ok');
