@@ -9,8 +9,9 @@ CMakeLists.txt); this script fails the build if an API set slips back in.
 
 Usage: python tool/check_till_imports.py <Release folder> [...]
 Checks the programs we build (vesopa_*.exe); Google's flutter_windows.dll and
-the plugins are left alone. Only WinRT's own API sets are allowed, which every
-Windows 10 has. No packages needed: it reads the PE import tables itself.
+the plugins are left alone. Only WinRT's own API sets and the C runtime's
+(api-ms-win-crt-*, the Universal CRT built into every Windows 10) are allowed.
+No packages needed: it reads the PE import tables itself.
 """
 import os
 import struct
@@ -83,7 +84,8 @@ def main(folders):
                 continue
             checked += 1
             sets = [n for n in imports(os.path.join(folder, f))
-                    if n.lower().startswith('api-ms-win-') and n.lower() not in ALLOWED]
+                    if n.lower().startswith('api-ms-win-') and n.lower() not in ALLOWED
+                    and not n.lower().startswith('api-ms-win-crt-')]
             if sets:
                 bad += 1
                 print('%s needs API sets an older Windows 10 may not have:' % f)
