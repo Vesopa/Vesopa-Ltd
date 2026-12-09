@@ -99,8 +99,8 @@
     "desc": "Toasted English muffin, two poached eggs, hollandaise and smoked salmon",
     "price": 8.95,
     "img": "img/eggs-benedict-salmon.webp",
-    "credit": "Photo: sarahstierch, CC BY 2.0, background removed",
-    "creditUrl": "https://www.flickr.com/photos/7633518@N08/52401930322"
+    "credit": "Photo: Andy Li, CC0, background removed",
+    "creditUrl": "https://commons.wikimedia.org/wiki/File:Lunch_at_Kooks,_Gardner_Street,_Brighton_2024-02-22.jpg"
    },
    {
     "id": "bap",
@@ -174,8 +174,8 @@
     "desc": "",
     "price": 7.5,
     "img": "img/fries-tikka.webp",
-    "credit": "Photo: StickerGiant, CC BY 2.0, background removed",
-    "creditUrl": "https://www.flickr.com/photos/24192350@N03/3201835273"
+    "credit": "Photo: Mw12310, public domain, background removed",
+    "creditUrl": "https://commons.wikimedia.org/wiki/File:Kebab_Snackpack_-_Sydney.JPG"
    },
    {
     "id": "fries-curry",
@@ -183,8 +183,8 @@
     "desc": "",
     "price": 7.5,
     "img": "img/fries-curry.webp",
-    "credit": "Photo: seamus_walsh, CC BY 2.0, background removed",
-    "creditUrl": "https://www.flickr.com/photos/95158910@N00/3253979538"
+    "credit": "Photo: Andy Li, CC0, background removed",
+    "creditUrl": "https://commons.wikimedia.org/wiki/File:Sticky_Korean_fried_Quorn%E2%84%A2_%E2%80%98no_chicken%E2%80%99_bowl_with_chips_-_The_Perkin_Warbeck_2025-07-26.jpg"
    },
    {
     "id": "fries-beef",
@@ -345,8 +345,8 @@
     "desc": "",
     "price": 7.5,
     "img": "img/jacket-beef.webp",
-    "credit": "Photo: Whiplus, CC BY 2.0, background removed",
-    "creditUrl": "https://commons.wikimedia.org/wiki/File:Amtrak_signature_steak,_not_that_bad._Having_dinner_with_an_old_couple_who_are_the_big_fans_of_Amtrak.jpg"
+    "credit": "Photo: hiwarz, CC BY 2.0, background removed",
+    "creditUrl": "https://commons.wikimedia.org/wiki/File:Grilled_steak_with_baked_potato_and_gravy.jpg"
    },
    {
     "id": "jacket-cheese-beans",
@@ -417,8 +417,8 @@
     "desc": "",
     "price": 3,
     "img": "img/side-chips.webp",
-    "credit": "Photo: steve-uk, CC BY 2.0, background removed",
-    "creditUrl": "https://www.flickr.com/photos/32660968@N05/3200424180"
+    "credit": "Photo: Jiafei Slay Queen, CC0, background removed",
+    "creditUrl": "https://commons.wikimedia.org/wiki/File:Fries_on_a_tray.jpg"
    },
    {
     "id": "side-sweet-fries",
