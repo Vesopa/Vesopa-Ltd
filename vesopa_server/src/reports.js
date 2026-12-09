@@ -97,6 +97,19 @@ const addDays = (date, days) => {
   return out;
 };
 
+/**
+ * A date or date-and-time typed into a form, read in local time.
+ *
+ * `new Date('2026-08-20')` is midnight UTC by the standard (a date-only ISO
+ * string is the one form JavaScript reads as UTC), which anywhere west of
+ * Greenwich is the evening of the 19th, so a custom range started a day early.
+ * '2026-08-20T06:30' is already local and is left to `new Date`.
+ */
+function localDate(value) {
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(value).trim());
+  return m ? new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3])) : new Date(value);
+}
+
 /** Monday of the week `date` falls in. */
 function startOfWeek(date) {
   const out = startOfDay(date);
@@ -156,8 +169,8 @@ function resolveRange(period, { from, to, now = new Date() } = {}) {
       };
     case 'custom': {
       if (!from || !to) return null;
-      const start = new Date(from);
-      const end = new Date(to);
+      const start = localDate(from);
+      const end = localDate(to);
       if (Number.isNaN(start.getTime()) || Number.isNaN(end.getTime())) {
         return null;
       }
