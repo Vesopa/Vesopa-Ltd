@@ -115,7 +115,10 @@
     "id": "egg-toast",
     "name": "Egg on Toast",
     "desc": "",
-    "price": 4.5
+    "price": 4.5,
+    "img": "img/egg-toast.webp",
+    "credit": "Photo: Daderot, CC0, background removed",
+    "creditUrl": "https://commons.wikimedia.org/wiki/File:Fried_egg_on_minced_beef_on_sourdough_toast_-_Auckland,_New_Zealand.jpg"
    },
    {
     "id": "toast-jam",
@@ -370,25 +373,37 @@
     "id": "burger-double",
     "name": "Double Cheese Burger",
     "desc": "American style cheese, pickles, lettuce, tomato and burger sauce",
-    "price": 8.95
+    "price": 8.95,
+    "img": "img/burger-double.webp",
+    "credit": "Photo: goodiesfirst, CC BY 2.0, background removed",
+    "creditUrl": "https://www.flickr.com/photos/49215102@N00/3864013408"
    },
    {
     "id": "burger-double-bacon",
     "name": "Double Cheese Burger with Bacon",
     "desc": "American style cheese, bacon, pickles, lettuce, tomato and burger sauce",
-    "price": 9.95
+    "price": 9.95,
+    "img": "img/burger-double-bacon.webp",
+    "credit": "Photo: Clotee Pridgen Allochuku, CC BY 2.0, background removed",
+    "creditUrl": "https://www.flickr.com/photos/44846110@N07/15385863072"
    },
    {
     "id": "burger-chicken",
     "name": "Crispy Chicken Burger",
     "desc": "American style cheese, chipotle mayo, lettuce, tomato and burger sauce",
-    "price": 8.95
+    "price": 8.95,
+    "img": "img/burger-chicken.webp",
+    "credit": "Photo: ccnull.de Bilddatenbank, CC BY 2.0, background removed",
+    "creditUrl": "https://www.flickr.com/photos/115225894@N07/54380260364"
    },
    {
     "id": "burger-halloumi",
     "name": "Halloumi Burger",
     "desc": "Avocado, garlic mayo, sweet chilli sauce, lettuce and tomato",
-    "price": 8.95
+    "price": 8.95,
+    "img": "img/burger-halloumi.webp",
+    "credit": "Photo: Ben Sutherland, CC BY 2.0, background removed",
+    "creditUrl": "https://www.flickr.com/photos/60179301@N00/48629474307"
    }
   ]
  },
@@ -400,25 +415,37 @@
     "id": "side-chips",
     "name": "Chips",
     "desc": "",
-    "price": 3
+    "price": 3,
+    "img": "img/side-chips.webp",
+    "credit": "Photo: steve-uk, CC BY 2.0, background removed",
+    "creditUrl": "https://www.flickr.com/photos/32660968@N05/3200424180"
    },
    {
     "id": "side-sweet-fries",
     "name": "Sweet Potato Fries",
     "desc": "",
-    "price": 4
+    "price": 4,
+    "img": "img/side-sweet-fries.webp",
+    "credit": "Photo: Thriving Vegetarian, CC BY 2.0, background removed",
+    "creditUrl": "https://www.flickr.com/photos/90155432@N02/8487031320"
    },
    {
     "id": "side-halloumi",
     "name": "Halloumi Sticks",
     "desc": "",
-    "price": 3.5
+    "price": 3.5,
+    "img": "img/side-halloumi.webp",
+    "credit": "Photo: Shoshanah, CC BY 2.0, background removed",
+    "creditUrl": "https://www.flickr.com/photos/68737200@N00/4903124926"
    },
    {
     "id": "side-pepper",
     "name": "Pepper Sauce",
     "desc": "",
-    "price": 2.5
+    "price": 2.5,
+    "img": "img/side-pepper.webp",
+    "credit": "Photo: Mohammed Kateregga, CC0, cropped",
+    "creditUrl": "https://wordpress.org/photos/photo/476acf7aff/"
    }
   ]
  },
@@ -430,43 +457,64 @@
     "id": "kids-breakfast",
     "name": "Child's Breakfast",
     "desc": "Pick any 5 items to build their breakfast",
-    "price": 4.5
+    "price": 4.5,
+    "img": "img/kids-breakfast.webp",
+    "credit": "Photo: Andy Li, CC0, background removed",
+    "creditUrl": "https://commons.wikimedia.org/wiki/File:Veggie_Breakfast_-_Snais%27s_Cafe_2025-12-19.jpg"
    },
    {
     "id": "kids-pancakes",
     "name": "Child's Pancakes",
     "desc": "With Nutella or maple syrup",
-    "price": 3.5
+    "price": 3.5,
+    "img": "img/kids-pancakes.webp",
+    "credit": "Photo: franksteiner, CC BY 2.0, background removed",
+    "creditUrl": "https://www.flickr.com/photos/21500897@N07/6741195843"
    },
    {
     "id": "kids-beans",
     "name": "Child's Beans on Toast",
     "desc": "",
-    "price": 3.5
+    "price": 3.5,
+    "img": "img/kids-beans.webp",
+    "credit": "Photo: F7wiki, CC0, background removed",
+    "creditUrl": "https://commons.wikimedia.org/wiki/File:BeansOnToast.jpg"
    },
    {
     "id": "kids-egg",
     "name": "Child's Egg on Toast",
     "desc": "",
-    "price": 3.5
+    "price": 3.5,
+    "img": "img/kids-egg.webp",
+    "credit": "Photo: Yortw from Auckland, New Zealand, CC BY 2.0, background removed",
+    "creditUrl": "https://commons.wikimedia.org/wiki/File:Boiled_Egg_with_Soldiers_(5514568964).jpg"
    },
    {
     "id": "kids-sausage",
     "name": "Child's Sausage",
     "desc": "With chips, and peas or beans",
-    "price": 5
+    "price": 5,
+    "img": "img/kids-sausage.webp",
+    "credit": "Photo: Phil_Parker, CC BY 2.0, background removed",
+    "creditUrl": "https://www.flickr.com/photos/45131642@N00/3625369280"
    },
    {
     "id": "kids-nuggets",
     "name": "Child's Nuggets",
     "desc": "With chips, and peas or beans",
-    "price": 5
+    "price": 5,
+    "img": "img/kids-nuggets.webp",
+    "credit": "Photo: JonathanChanUK, CC BY 2.0, background removed",
+    "creditUrl": "https://www.flickr.com/photos/63106425@N03/6292188254"
    },
    {
     "id": "kids-sandwich",
     "name": "Child's Ham or Cheese Sandwich",
     "desc": "With cucumber sticks",
-    "price": 3
+    "price": 3,
+    "img": "img/kids-sandwich.webp",
+    "credit": "Photo: TheHolyCessna553, CC0, background removed",
+    "creditUrl": "https://commons.wikimedia.org/wiki/File:Ham,_Cheese,_Pickle_Sandwich.jpg"
    }
   ]
  }
