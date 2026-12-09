@@ -203,6 +203,14 @@ foreach ($key in $Apps) {
   } finally { Pop-Location }
   $release = Join-Path $dir 'build\windows\x64\runner\Release'
   if (-not (Test-Path (Join-Path $release $a.Exe))) { throw "No $($a.Exe) in $release" }
+  # Starts on every Windows 10, 2016 IoT included (2026-12-09: Nicky's
+  # "api-ms-win-core-console-l1-2-0.dll is missing"). See tool/check_till_imports.py.
+  $python = @('python', 'py') | Where-Object { Get-Command $_ -ErrorAction SilentlyContinue } | Select-Object -First 1
+  if ($python) {
+    Invoke-Native { & $python (Join-Path $root 'tool\check_till_imports.py') $release } "Windows 10 2016 check ($key)"
+  } else {
+    Write-Host 'Python not found: skipped the Windows 10 2016 check.' -ForegroundColor Yellow
+  }
 
   # The Visual C++ runtime beside the program (see above). Microsoft signs these.
   if ($vcCrt) {

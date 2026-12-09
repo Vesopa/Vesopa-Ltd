@@ -38,13 +38,25 @@ target_link_libraries(${BINARY_NAME} PRIVATE flutter flutter_wrapper_app)
 target_link_libraries(${BINARY_NAME} PRIVATE "dwmapi.lib")
 target_include_directories(${BINARY_NAME} PRIVATE "${CMAKE_SOURCE_DIR}")
 
-# C++/WinRT, for updating a Store copy in place (store_update.cpp). C++20,
-# because under C++17 its headers reach for <experimental/coroutine>, which the
-# current MSVC refuses outright.
-target_link_libraries(${BINARY_NAME} PRIVATE "windowsapp.lib")
 # Settings > Network and hardware (hardware.cpp): adapters, Wi-Fi, devices.
 target_link_libraries(${BINARY_NAME} PRIVATE "iphlpapi.lib" "ws2_32.lib" "wlanapi.lib"
   "setupapi.lib" "cfgmgr32.lib")
+
+# Windows' own libraries BEFORE windowsapp.lib (2026-12-09, Nicky: "The
+# program can't start because api-ms-win-core-console-l1-2-0.dll is missing"
+# on Windows 10 IoT Enterprise 2016, build 14393). windowsapp.lib carries
+# kernel32's functions too, routed through API sets; linked first it took them
+# all, and AttachConsole came from console-l1-2-0, which 14393 does not have.
+# With these first, only the WinRT calls go through windowsapp.lib (winrt-l1-1-0
+# and winrt-error-l1-1-1, in every Windows 10). tool/check_till_imports.py,
+# run by the release build, fails if an API set comes back.
+target_link_libraries(${BINARY_NAME} PRIVATE "kernel32.lib" "user32.lib" "advapi32.lib"
+  "ole32.lib" "oleaut32.lib" "shell32.lib" "shcore.lib")
+
+# C++/WinRT, for updating a Store copy in place (store_update.cpp). C++20,
+# because under C++17 its headers reach for <experimental/coroutine>, which the
+# current MSVC refuses outright. Last: see above.
+target_link_libraries(${BINARY_NAME} PRIVATE "windowsapp.lib")
 target_compile_features(${BINARY_NAME} PRIVATE cxx_std_20)
 
 # Run the Flutter tool portions of the build. This must not be removed.
