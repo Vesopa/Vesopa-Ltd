@@ -417,7 +417,7 @@ stripeVenues.onStripeEvent = goOnboarding.onStripeEvent;
 app.use('/api', goOnboarding);
 // Bangladesh merchants (src/bd_merchants.js, 2026-12-09): Vesopa's admin
 // approves each venue; the ledger of QR takings Vesopa owes them, and payouts.
-app.use('/api', require('./bd_merchants').bdMerchantRoutes({ pool, secret: JWT_SECRET, onboarding: goOnboarding, regions: tapPhones.regions }));
+app.use('/api', require('./bd_merchants').bdMerchantRoutes({ pool, secret: JWT_SECRET, onboarding: goOnboarding, regions: tapPhones.regions, qrPay }));
 
 // Teya, the second card acquirer (src/teya.js): off for every venue until a
 // manager turns it on. Its payment webhook settles menu orders through
@@ -2595,6 +2595,10 @@ verifyMail();
  * be the reason a deploy's restart hangs waiting for the process to exit.
  */
 startScheduler({ pool });
+
+// Bangladesh merchants' payouts, every day at 23:00 UK time (owner,
+// 2026-12-10; BD_PAYOUT_AT / BD_PAYOUT_TZ). Claims the day once, unref'd.
+require('./bd_merchants').startPayoutClock({ pool });
 
 // Loyalty-app notifications that are due, and the sweep that forgets old
 // locations and spent sign-in codes. Unref'd, like the report clock.
