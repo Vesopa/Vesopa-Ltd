@@ -107,15 +107,17 @@ h3{font-weight:600;font-size:1.2rem;margin-bottom:6px;letter-spacing:.02em}
 .facts span::before{content:"";width:7px;height:7px;border-radius:50%;background:var(--red-bright)}
 .hero-art{position:relative;aspect-ratio:1/1;max-width:520px;width:100%;margin:0 auto}
 .hero-art .disc{position:absolute;inset:6%;border-radius:50%;background:var(--paper)}
-.hero-art .ring{position:absolute;inset:0;border-radius:50%;border:2px dashed rgba(230,59,61,.45);animation:spin 60s linear infinite}
-.hero-art .ring b{position:absolute;left:50%;top:-7px;width:14px;height:14px;margin-left:-7px;border-radius:50%;background:var(--red-bright)}
 .hero-art svg.cup{position:absolute;left:15%;top:24%;width:70%;height:auto;animation:float 6s ease-in-out infinite}
-.hero-art .steam{position:absolute;left:34%;top:6%;width:30%;height:20%}
-.hero-art .steam path{fill:none;stroke:var(--ink);stroke-width:3;stroke-linecap:round;opacity:0;animation:steam 4.5s ease-in-out infinite}
-.hero-art .steam path:nth-child(2){animation-delay:1.5s}
-.hero-art .steam path:nth-child(3){animation-delay:3s}
-.hero-art .stamp{position:absolute;right:2%;bottom:10%;width:118px;height:118px;border-radius:50%;background:var(--red-bright);color:#fff;display:grid;place-items:center;text-align:center;font:700 .82rem/1.15 var(--head);text-transform:uppercase;letter-spacing:.06em;transform:rotate(-10deg);box-shadow:0 18px 30px -14px rgba(200,34,42,.6)}
-.hero-art .stamp span{font:400 1.25rem/1 var(--script);text-transform:none;letter-spacing:0;display:block}
+.hero-art .disc{background:radial-gradient(circle at 50% 42%,#fff 0,var(--paper) 62%,#ece5db 100%)}
+.cupstage{position:absolute;inset:-6% -10% 0;touch-action:pan-y;cursor:grab;z-index:1}
+.cupstage.drag{cursor:grabbing}
+.cupstage canvas{display:block;width:100%!important;height:100%!important;animation:cupfade .6s ease both}
+@keyframes cupfade{from{opacity:0}to{opacity:1}}
+.hero-art img.cup-photo{position:absolute;left:4%;top:20%;width:92%;height:auto;z-index:1;filter:drop-shadow(0 0 0 transparent)}
+.hero-art.is3d img.cup-photo{visibility:hidden}
+.hero-art.no3d .spin-hint{display:none}
+.spin-hint{position:absolute;left:0;right:0;bottom:-6px;text-align:center;font:600 .72rem var(--sans);letter-spacing:.16em;text-transform:uppercase;color:var(--muted);z-index:2;opacity:0;transition:opacity .6s 3.4s}
+.hero-art.is3d .spin-hint{opacity:1}
 @keyframes float{0%,100%{transform:translateY(0) rotate(-1deg)}50%{transform:translateY(-12px) rotate(1deg)}}
 @keyframes spin{to{transform:rotate(360deg)}}
 @keyframes steam{0%{opacity:0;transform:translateY(16px)}30%{opacity:.55}100%{opacity:0;transform:translateY(-22px)}}
@@ -391,10 +393,6 @@ footer a{color:#fff}
 header.scrolled{box-shadow:0 10px 30px -18px rgba(0,0,0,.35)}
 .hero .wm-bg{position:absolute;right:-2%;bottom:-6%;font:400 clamp(6rem,20vw,16rem)/1 var(--script);color:var(--paper);white-space:nowrap;pointer-events:none;user-select:none;z-index:0}
 .hero .wrap{position:relative;z-index:1}
-.hero-art .chip-f{position:absolute;display:inline-flex;align-items:center;gap:8px;background:#fff;border:1.5px solid var(--ink);border-radius:999px;padding:8px 14px;font:600 .78rem var(--sans);letter-spacing:.06em;text-transform:uppercase;box-shadow:0 14px 24px -16px rgba(0,0,0,.4);animation:bob 5s ease-in-out infinite}
-.hero-art .chip-f i{width:8px;height:8px;border-radius:50%;background:var(--red-bright)}
-.hero-art .chip-a{left:-2%;top:30%}
-.hero-art .chip-b{left:8%;bottom:12%;animation-delay:-2.5s}
 @keyframes bob{0%,100%{transform:translateY(0)}50%{transform:translateY(-8px)}}
 .dcard::before{content:"";position:absolute;left:18px;right:18px;top:0;height:3px;border-radius:0 0 3px 3px;background:var(--red-bright);transform:scaleX(0);transform-origin:left;transition:transform .35s ease}
 .dcard:hover::before{transform:scaleX(1)}
@@ -403,18 +401,7 @@ header.scrolled{box-shadow:0 10px 30px -18px rgba(0,0,0,.35)}
 
 
 /* ---------- 3D: hero dish ring, tilt cards, flip-in reveal (owner, 2026-12-10: "3D animations, fun, eye catchy") ---------- */
-.stage3d{position:absolute;inset:0;perspective:1100px;touch-action:pan-y;cursor:grab;z-index:1}
-.stage3d.drag{cursor:grabbing}
-.scene3d{position:absolute;inset:0;transform-style:preserve-3d;transform:rotateX(-12deg)}
-.ring3d{position:absolute;left:50%;top:66%;width:0;height:0;transform-style:preserve-3d}
-.c3{position:absolute;width:var(--cw,190px);aspect-ratio:4/3;margin:calc(var(--cw,190px) * -.375) 0 0 calc(var(--cw,190px) * -.5);border-radius:16px;overflow:hidden;background:#fff;box-shadow:0 22px 40px -18px rgba(0,0,0,.45);border:2px solid #fff;text-decoration:none;color:var(--ink);backface-visibility:visible}
-.c3 img{width:100%;height:100%;object-fit:cover;pointer-events:none}
-.c3 span{position:absolute;left:8px;right:8px;bottom:8px;background:rgba(18,18,18,.82);color:#fff;font:600 .72rem/1.2 var(--sans);border-radius:999px;padding:5px 10px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.cup3d{position:absolute;left:29%;top:16%;width:42%;transform-style:preserve-3d;transform:translateZ(0);animation:float 6s ease-in-out infinite}
-.cup3d svg.cup{position:static;width:100%;height:auto;animation:none}
-.cup3d .steam{position:absolute;left:24%;top:-38%;width:46%;height:auto}
 .spin-hint{position:absolute;left:0;right:0;bottom:-6px;text-align:center;font:600 .72rem var(--sans);letter-spacing:.16em;text-transform:uppercase;color:var(--muted);z-index:2}
-.hero-art .stamp,.hero-art .chip-f{z-index:3}
 .tilt{transform-style:preserve-3d;will-change:transform}
 .tilt .glare{position:absolute;inset:0;border-radius:inherit;pointer-events:none;background:radial-gradient(circle at var(--gx,50%) var(--gy,50%),rgba(255,255,255,.45),transparent 55%);opacity:0;transition:opacity .2s;z-index:3}
 .tilt:hover .glare{opacity:1}
@@ -510,7 +497,7 @@ html.a11y-align-3 main *,html.a11y-align-3 footer *{text-align:right!important}
 html.a11y-align-4 main p,html.a11y-align-4 footer p{text-align:justify!important}
 html.a11y-dys body,html.a11y-dys body *:not(svg):not(svg *){font-family:"Atkinson Hyperlegible",Verdana,Tahoma,sans-serif!important;font-style:normal!important}
 html.a11y-dys h1,html.a11y-dys h2,html.a11y-dys h3{text-transform:none!important}
-html.a11y-noimg main img,html.a11y-noimg main .hero-art,html.a11y-noimg main .stage3d,html.a11y-noimg main .pick .img svg,html.a11y-noimg main .tile .art,html.a11y-noimg main .course-head .art{visibility:hidden!important}
+html.a11y-noimg main img,html.a11y-noimg main .hero-art,html.a11y-noimg main .cupstage,html.a11y-noimg main .pick .img svg,html.a11y-noimg main .tile .art,html.a11y-noimg main .course-head .art{visibility:hidden!important}
 html.a11y-still *,html.a11y-still *::before,html.a11y-still *::after{animation-play-state:paused!important;transition:none!important;scroll-behavior:auto!important}
 html.a11y-cursor,html.a11y-cursor *{cursor:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='48' height='48' viewBox='0 0 48 48'%3E%3Cpath d='M6 4l30 16-13 3-6 13z' fill='%23121212' stroke='%23fff' stroke-width='3'/%3E%3C/svg%3E") 4 4,auto!important}
 html.a11y-contrast-2 img{filter:invert(1) hue-rotate(180deg)}
@@ -518,7 +505,6 @@ html.a11y-contrast-2 img{filter:invert(1) hue-rotate(180deg)}
   .rv{opacity:1;transform:none}
   html{scroll-behavior:auto}
   *,*::before,*::after{animation:none!important;transition:none!important}
-  .hero-art .steam path{opacity:.4}
 }
 </style>
 </head>
@@ -644,16 +630,9 @@ html.a11y-contrast-2 img{filter:invert(1) hue-rotate(180deg)}
         </div>
         <div class="hero-art">
           <div class="disc" aria-hidden="true"></div>
-          <div class="ring" aria-hidden="true"><b></b></div>
-          <div class="stage3d" id="stage3d"><div class="scene3d" id="scene3d">
-            <div class="cup3d"><svg class="steam" viewBox="0 0 120 60"><path d="M38 56c-10-12 10-18 0-32s8-18 2-24"/><path d="M60 56c-10-12 10-18 0-32s8-18 2-24"/><path d="M82 56c-10-12 10-18 0-32s8-18 2-24"/></svg>
-            <svg class="cup" viewBox="0 0 120 100"><use href="#logo"/></svg></div>
-            <div class="ring3d" id="ring3d"></div>
-          </div></div>
-          <p class="spin-hint">Drag to spin the menu</p>
-          <div class="stamp" aria-hidden="true"><div><span>The Front Row</span>£17.95</div></div>
-          <span class="chip-f chip-a" aria-hidden="true"><i></i>Fresh coffee</span>
-          <span class="chip-f chip-b" aria-hidden="true"><i></i>Cooked to order</span>
+          <div class="cupstage" id="cupstage" title="Drag to turn the cup. Double-tap to play it again."></div>
+          <img class="cup-photo" src="img/scrumv-cup.webp" alt="A latte with a heart in the café's black cup" width="1100" height="868">
+          <p class="spin-hint" aria-hidden="true">Drag to turn the cup</p>
         </div>
       </div>
     </div>
@@ -1478,45 +1457,124 @@ html.a11y-contrast-2 img{filter:invert(1) hue-rotate(180deg)}
 
 
 
-  // ---------- 3D hero: a ring of the café's own dish photos around the cup. Drag or swipe to spin. ----------
+  // ---------- Hero: the café's own cup (owner's photo, 2026-12-10: "use a realistic coffee cup"), in a short 3D scene.
+  // About 3 s: the cup rises in turning, coffee beans burst out from behind it and orbit, steam rises; then it
+  // sways gently and leans towards the pointer. Drag to turn it, double-tap to replay. three.js r128 from cdnjs.
   (function(){
-    var stage = document.getElementById('stage3d'), ring = document.getElementById('ring3d'); if (!stage) return;
-    var PICK = ['front-row','burger-double','fries-hot-honey','pancakes-berries','wrap-chicken','eggs-benedict-salmon','basket-wings','kids-nuggets'];
-    var cards = [], angle = 0, vel = 0.14, drag = null, R = 260, onScreen = true;
-    function build(){
-      var it = PICK.map(function(id){ return ITEMS[id]; }).filter(function(i){ return i && i.img; });
-      if (it.length < 5) { it = Object.keys(ITEMS).map(function(k){ return ITEMS[k]; }).filter(function(i){ return i.img; }).slice(0, 8); }
-      ring.innerHTML = it.map(function(i){ return '<a class="c3" href="#menu" data-goto="m-' + slug(i.cat) + '" draggable="false" aria-label="' + esc(i.name) + ', ' + fmt(i.price) + ': see it on the menu"><img src="' + esc(i.img) + '" alt="" draggable="false"><span>' + esc(i.name) + ' · ' + fmt(i.price) + '</span></a>'; }).join('');
-      cards = [].slice.call(ring.children); size(); draw();
-    }
-    function size(){
-      var w = stage.clientWidth || 400, n = cards.length || 8, cw = Math.round(w * .36);
-      stage.style.setProperty('--cw', cw + 'px');
-      R = Math.max(cw * 1.05, (cw * n * 1.08) / (2 * Math.PI));
-    }
-    function draw(){
-      cards.forEach(function(c, i){
-        var a = angle + i * 360 / cards.length, rad = a * Math.PI / 180, depth = (Math.cos(rad) + 1) / 2;
-        c.style.transform = 'rotateY(' + a + 'deg) translateZ(' + R + 'px)';
-        c.style.opacity = (.35 + depth * .65).toFixed(2);
-        c.style.zIndex = Math.round(depth * 100);
-        c.tabIndex = depth > .8 ? 0 : -1;
+    var stage = document.getElementById('cupstage'); if (!stage) return;
+    var art = stage.closest('.hero-art');
+    function fail(){ art.classList.add('no3d'); }
+    var ok = false; try { var tc = document.createElement('canvas'); ok = !!(window.WebGLRenderingContext && (tc.getContext('webgl') || tc.getContext('experimental-webgl'))); } catch (e) {}
+    if (!ok) return fail();
+    var s = document.createElement('script');
+    s.src = 'https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js';
+    s.integrity = 'sha384-CI3ELBVUz9XQO+97x6nwMDPosPR5XvsxW2ua7N1Xeygeh1IxtgqtCkGfQY9WWdHu'; s.crossOrigin = 'anonymous';
+    s.onload = function(){ try { new window.THREE.TextureLoader().load(art.querySelector('img.cup-photo').src, start, undefined, fail); } catch (e) { fail(); } };
+    s.onerror = fail;
+    document.head.appendChild(s);
+
+    function start(photo){
+      var T = window.THREE, W = stage.clientWidth || 400, H = stage.clientHeight || 400;
+      var renderer = new T.WebGLRenderer({antialias:true, alpha:true, powerPreference:'low-power'});
+      renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2)); renderer.setSize(W, H);
+      renderer.outputEncoding = T.sRGBEncoding; renderer.toneMapping = T.ACESFilmicToneMapping;
+      renderer.domElement.setAttribute('aria-hidden', 'true');
+      stage.appendChild(renderer.domElement);
+      var scene = new T.Scene(), cam = new T.PerspectiveCamera(28, W / H, .1, 50);
+
+      // Light for the beans, matched to the photo (soft light from the top left).
+      var pm = new T.PMREMGenerator(renderer), env = new T.Scene();
+      env.add(new T.Mesh(new T.BoxGeometry(12, 12, 12), new T.MeshBasicMaterial({color:0x5a5550, side:T.BackSide})));
+      [[-4, 5, 3, 6, 5, 2.2], [5, 2, 2, 3, 4, 1.0], [0, -1, 6, 6, 2, .6]].forEach(function(b){
+        var m = new T.Mesh(new T.PlaneGeometry(b[3], b[4]), new T.MeshBasicMaterial({color:new T.Color(b[5], b[5], b[5])})); m.position.set(b[0], b[1], b[2]); m.lookAt(0, 0, 0); env.add(m);
       });
+      scene.environment = pm.fromScene(env, .04).texture;
+      var key = new T.DirectionalLight(0xfff1df, 1.1); key.position.set(-2, 3, 3); scene.add(key);
+      scene.add(new T.HemisphereLight(0xffffff, 0xd8cfc6, .5));
+
+      // The photo, on a card that turns in 3D.
+      photo.encoding = T.sRGBEncoding; photo.anisotropy = renderer.capabilities.getMaxAnisotropy();
+      var PW = 2.2, PH = PW * photo.image.height / photo.image.width;
+      var card = new T.Group(); scene.add(card);
+      var cup = new T.Mesh(new T.PlaneGeometry(PW, PH), new T.MeshBasicMaterial({map:photo, transparent:true, depthWrite:false, toneMapped:false}));
+      card.add(cup);
+      // Where the coffee is in the photo (measured from the cut-out: centre 485,177 of 1100x868).
+      var CX = (485 / 1100 - .5) * PW, CY = (.5 - 177 / 868) * PH;
+
+      // Coffee beans: a bean shape with its centre crease.
+      var bg = new T.SphereGeometry(1, 28, 18), pos = bg.attributes.position;
+      for (var i = 0; i < pos.count; i++) { var bx = pos.getX(i), bz = pos.getZ(i); if (bz > 0) pos.setZ(i, bz - .42 * Math.exp(-bx * bx / .025) * bz); }
+      bg.computeVertexNormals(); bg.scale(.075, .056, .047);
+      var beanM = new T.MeshPhysicalMaterial({color:0x140703, roughness:.5, clearcoat:.35, clearcoatRoughness:.35, envMapIntensity:.45});
+      var beans = [];
+      for (i = 0; i < 12; i++) {
+        var b = new T.Mesh(bg, beanM);
+        b.userData = {ang:i / 12 * Math.PI * 2 + (i % 2) * .26, r:1.12 + (i % 3) * .1, y:((i * 7) % 5 - 2) * .07,
+          spin:new T.Vector3(Math.random() * 2 - 1, Math.random() * 2 - 1, Math.random() * 2 - 1).normalize(), sp:.6 + Math.random() * .8, ph:Math.random() * 6};
+        b.rotation.set(Math.random() * 6, Math.random() * 6, Math.random() * 6);
+        scene.add(b); beans.push(b);
+      }
+
+      // Steam rising from the coffee.
+      var sc = document.createElement('canvas'); sc.width = sc.height = 128; var sx = sc.getContext('2d');
+      var sg = sx.createRadialGradient(64, 64, 0, 64, 64, 64); sg.addColorStop(0, 'rgba(255,255,255,1)'); sg.addColorStop(.5, 'rgba(255,255,255,.45)'); sg.addColorStop(1, 'rgba(255,255,255,0)');
+      sx.fillStyle = sg; sx.fillRect(0, 0, 128, 128);
+      var steamT = new T.CanvasTexture(sc), puffs = [];
+      for (i = 0; i < 16; i++) {
+        var pf = new T.Sprite(new T.SpriteMaterial({map:steamT, color:0xd6d0c9, transparent:true, opacity:0, depthWrite:false, toneMapped:false}));
+        pf.userData.t = i / 16; card.add(pf); puffs.push(pf);
+      }
+
+      var ease = function(t){ t = Math.min(1, Math.max(0, t)); return 1 - Math.pow(1 - t, 3); };
+      var inout = function(t){ t = Math.min(1, Math.max(0, t)); return t * t * (3 - 2 * t); };
+      var DUR = 3, t0 = null, yaw = 0, vel = 0, drag = null, tx = 0, ty = 0, lx = 0, ly = 0;
+      function pose(t, now){
+        var k = ease(t / 1.1);
+        // Rise in, turning; then a gentle sway and a lean towards the pointer. Kept small: it is a photo.
+        lx += (tx - lx) * .06; ly += (ty - ly) * .06;
+        var sway = t > DUR ? Math.sin(now * .0006) * .05 : 0;
+        card.rotation.y = -.55 * (1 - k) + yaw + sway + lx * .16;
+        card.rotation.x = .18 * (1 - k) - ly * .1;
+        card.position.y = -.45 * (1 - k) + (t > DUR ? Math.sin(now * .0009) * .02 : 0);
+        card.scale.setScalar(.86 + .14 * k);
+        cup.material.opacity = inout(t / .45);
+        // Beans: out from behind the cup, then a slow orbit (behind the cup they are hidden by it).
+        beans.forEach(function(b, n){
+          var u = b.userData, q = ease((t - .3 - n * .035) / 1.0), a2 = u.ang + now * .00013 + (1 - q) * 2.2;
+          // a tilted ring: low in front (under the saucer, never over the name), high at the back (above the cup)
+          b.position.set(Math.cos(a2) * u.r * q, (u.y - .2 - .62 * Math.sin(a2)) * q + Math.sin(now * .0011 * u.sp + u.ph) * .035 * q, Math.sin(a2) * .8 * q - .3 * (1 - q));
+          b.rotateOnAxis(u.spin, .007 * u.sp + (1 - q) * .14);
+          b.visible = t > .3;
+        });
+        var sOn = inout((t - 1.1) / 1.4);
+        puffs.forEach(function(p){
+          var u = (p.userData.t + now * .00009) % 1;
+          p.position.set(CX + Math.sin(u * 6 + p.userData.t * 20) * .1 * (1 + u), CY - .05 + u * 1.0, .05);
+          p.scale.setScalar(.22 + u * .6); p.material.opacity = sOn * .42 * Math.sin(Math.PI * u) * (1 - u * .4);
+        });
+        cam.position.set(0, .15, 6.1); cam.lookAt(0, -.02, 0);
+      }
+      var visible = true, home = document.getElementById('home');
+      if ('IntersectionObserver' in window) new IntersectionObserver(function(es){ visible = es[0].isIntersecting; }).observe(stage);
+      function frame(now){
+        requestAnimationFrame(frame);
+        if (!visible || document.hidden || (home && !home.classList.contains('show'))) return;
+        if (!drag) { yaw += vel; vel *= .93; yaw *= .985; }
+        if (window.SV_STILL) { if (frame.done && !drag && Math.abs(vel) < .0005 && Math.abs(yaw) < .001) return; pose(DUR + 2, 0); renderer.render(scene, cam); frame.done = true; return; }
+        frame.done = false;
+        if (t0 === null) t0 = now;
+        pose(typeof window.__cupAt === 'number' ? window.__cupAt : (now - t0) / 1000, now); renderer.render(scene, cam);
+      }
+      stage.addEventListener('pointerdown', function(e){ drag = {x:e.clientX, y:yaw}; stage.classList.add('drag'); });
+      window.addEventListener('pointermove', function(e){
+        var r = stage.getBoundingClientRect(); tx = Math.max(-1, Math.min(1, (e.clientX - r.left) / r.width * 2 - 1)); ty = Math.max(-1, Math.min(1, (e.clientY - r.top) / r.height * 2 - 1));
+        if (!drag) return; var ny = Math.max(-.5, Math.min(.5, drag.y + (e.clientX - drag.x) * .006)); vel = (ny - yaw) * .5; yaw = ny; });
+      window.addEventListener('pointerup', function(){ if (drag) { drag = null; stage.classList.remove('drag'); } });
+      stage.addEventListener('dblclick', function(){ t0 = null; });
+      function fit(){ var w = stage.clientWidth, h = stage.clientHeight; if (!w || !h) return; renderer.setSize(w, h); cam.aspect = w / h; cam.updateProjectionMatrix(); }
+      window.addEventListener('resize', fit); fit();
+      art.classList.add('is3d'); requestAnimationFrame(frame);
     }
-    function tick(){
-      if (!drag && !window.SV_STILL && onScreen && !document.hidden && document.getElementById('home').classList.contains('show')) { angle += vel; vel += (0.14 - vel) * .02; draw(); }
-      else if (drag) draw();
-      requestAnimationFrame(tick);
-    }
-    stage.addEventListener('pointerdown', function(e){ drag = {x:e.clientX, a:angle, t:performance.now(), moved:false}; stage.classList.add('drag'); });
-    window.addEventListener('pointermove', function(e){ if (!drag) return; var dx = e.clientX - drag.x; if (Math.abs(dx) > 4) drag.moved = true; var na = drag.a + dx * .35; vel = (na - angle) * .5; angle = na; });
-    window.addEventListener('pointerup', function(){ if (!drag) return; stage.classList.remove('drag'); var m = drag.moved; drag = null; if (m) { stage.dataset.justDragged = '1'; setTimeout(function(){ delete stage.dataset.justDragged; }, 50); } });
-    stage.addEventListener('click', function(e){ if (stage.dataset.justDragged) { e.preventDefault(); e.stopPropagation(); } }, true);
-    stage.addEventListener('keydown', function(e){ if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') { angle += e.key === 'ArrowLeft' ? 45 : -45; draw(); } });
-    if ('IntersectionObserver' in window) new IntersectionObserver(function(es){ onScreen = es[0].isIntersecting; }).observe(stage);
-    window.addEventListener('resize', function(){ size(); draw(); });
-    var _r = renderMenus; renderMenus = function(){ _r(); build(); };
-    build(); requestAnimationFrame(tick);
   })();
 
   // ---------- 3D tilt: cards lean towards the pointer, with a light glare ----------
