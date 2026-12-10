@@ -647,7 +647,13 @@
   async function venueAvatars() {
     if (!venueLogoAsked && typeof api === 'function') {
       venueLogoAsked = true;
-      try { const b = await api('/branding'); venueLogo = (b && b.logo_url) || null; } catch { /* initials */ }
+      try { const b = await api('/branding'); venueLogo = (b && b.logo_url) || null; } catch { /* next */ }
+      // No receipt logo: the venue's picture from Your Menu Page (its logo,
+      // then its banner), which most venues already have (owner, 2026-12-11:
+      // "It should have the image already").
+      if (!venueLogo) {
+        try { const v = await api('/dinein/venue'); venueLogo = (v && (v.logo_url || v.banner_url)) || null; } catch { /* initials */ }
+      }
     }
     const wrap = document.querySelector('#v2-home .v2-greet-wrap');
     if (wrap) {
