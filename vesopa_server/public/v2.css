@@ -2087,3 +2087,82 @@ body.crop-round .cropper .crop-stage:not([style*="height:180px"]) .crop-frame {
   :root[data-shell="v2"] #modal-root label > .check-field > input[type=checkbox]:checked { background: #34C759; }
   :root[data-shell="v2"] #modal-root label > .check-field > input[type=checkbox]:checked::after { transform: translate(20px, -50%); }
 }
+
+/* ---- Find on the phone: a full-screen sheet grown from the search icon (2026-12-11) ---- */
+.v2-find-head, .v2-find-clear, .v2-find-cancel, .v2-find-kb { display: none; }
+html.v2-find-on, html.v2-find-on body { overflow: hidden; }
+.v2-find.v2-find-full {
+  inset: 0 0 auto 0; height: 100dvh; padding: 0; background: transparent; align-items: stretch; z-index: 1250;
+}
+.v2-find-full .v2-find-card {
+  position: relative; width: 100%; height: 100%; max-width: none; border-radius: 0; box-shadow: none;
+  display: flex; flex-direction: column; background: var(--bg);
+}
+.v2-find-full .v2-find-head {
+  display: flex; align-items: center; gap: 12px; flex: none;
+  padding: calc(10px + env(safe-area-inset-top, 0px)) 16px 10px; background: var(--bg); border-bottom: 1px solid var(--line);
+}
+.v2-find-full .v2-find-field {
+  flex: 1; min-width: 0; display: flex; align-items: center; gap: 8px; height: 44px; padding: 0 6px 0 12px; box-sizing: border-box;
+  border-radius: 12px; background: var(--v2-soft); color: var(--muted); border: 2px solid transparent; transition: border-color .15s ease, background-color .15s ease;
+}
+.v2-find-full .v2-find-field:focus-within { border-color: #A5C715; background: var(--card); }
+.v2-find-full .v2-find-field > svg { flex: none; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; }
+.v2-find-full .v2-find-card .v2-find-field input {
+  flex: 1; min-width: 0; height: 40px; padding: 0; border: 0; background: transparent; color: var(--text); font-size: 17px; outline: 0;
+}
+.v2-find-full .v2-find-field input::-webkit-search-cancel-button { -webkit-appearance: none; display: none; }
+.v2-find-full .v2-find-clear {
+  display: grid; place-items: center; flex: none; width: 30px; height: 30px; min-height: 30px; padding: 0; border: 0; border-radius: 50%;
+  background: color-mix(in srgb, var(--text) 22%, transparent); color: var(--bg); cursor: pointer;
+}
+.v2-find-full .v2-find-clear[hidden] { display: none; }
+.v2-find-full .v2-find-clear svg { fill: none; stroke: currentColor; stroke-width: 3; stroke-linecap: round; }
+.v2-find-full .v2-find-cancel {
+  display: inline-flex; align-items: center; flex: none; min-height: 44px; padding: 0 2px; border: 0; background: transparent;
+  color: var(--v2-up); font: inherit; font-size: 16px; font-weight: 600; cursor: pointer;
+}
+:root[data-theme="dark"] .v2-find-full .v2-find-cancel { color: #A5C715; }
+.v2-find-full .v2-find-list {
+  flex: 1; min-height: 0; max-height: none; overflow-y: auto; overscroll-behavior: contain; -webkit-overflow-scrolling: touch;
+  padding: 4px 16px calc(24px + env(safe-area-inset-bottom, 0px));
+}
+.v2-find-full.v2-kb .v2-find-list { padding-bottom: 72px; }
+.v2-find-full .v2-find-sub {
+  margin: 18px 4px 8px; font-size: 13px; font-weight: 600; letter-spacing: .02em; text-transform: uppercase; color: var(--muted);
+}
+.v2-find-full .v2-find-sub.ai { color: var(--v2-up); }
+:root[data-theme="dark"] .v2-find-full .v2-find-sub.ai { color: #A5C715; }
+.v2-find-full .v2-find-item {
+  min-height: 52px; align-items: center; padding: 10px 14px; border-radius: 0; background: var(--card);
+  border-bottom: 1px solid var(--line); box-shadow: none;
+}
+.v2-find-full .v2-find-item b { font-weight: 600; font-size: 16px; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.v2-find-full .v2-find-item span { flex: none; font-size: 13px; }
+.v2-find-full :is(.v2-find-sub, .v2-find-list > :first-child) + .v2-find-item { border-top-left-radius: 14px; border-top-right-radius: 14px; }
+.v2-find-full .v2-find-item:has(+ :is(.v2-find-sub, .v2-empty)), .v2-find-full .v2-find-item:last-child { border-bottom: 0; border-bottom-left-radius: 14px; border-bottom-right-radius: 14px; }
+.v2-find-full .v2-find-list > .v2-find-item:first-child { margin-top: 12px; border-top-left-radius: 14px; border-top-right-radius: 14px; }
+.v2-find-full .v2-find-item[aria-selected="true"] { background: var(--card); box-shadow: none; }
+.v2-find-full .v2-find-item:active { background: var(--hover); }
+.v2-find-full .v2-find-ask b::before { content: '✦  '; color: #A5C715; }
+.v2-find-full .v2-empty { display: block !important; margin: 24px 4px; color: var(--muted); }
+/* Hide the keyboard: shown only while the keyboard is up, just above it. */
+.v2-find-full .v2-find-kb {
+  display: grid; place-items: center; position: absolute; right: 16px; bottom: 12px; width: 48px; height: 48px; min-height: 48px; padding: 0;
+  border: 1px solid var(--line); border-radius: 50%; background: var(--card); color: var(--text); box-shadow: 0 6px 18px rgba(0, 0, 0, .18);
+  animation: v2-net-pop .3s cubic-bezier(.32, 1.6, .5, 1) both; cursor: pointer;
+}
+.v2-find-full .v2-find-kb[hidden] { display: none; }
+.v2-find-full .v2-find-kb svg { fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+:root[data-shell="v2"] .v2-find-full .v2-find-field input#v2-find-input,
+:root[data-shell="v2"] .v2-find-full .v2-find-field input#v2-find-input:focus {
+  border: 0 !important; box-shadow: none !important; outline: 0 !important; background: transparent !important; min-height: 0 !important; border-radius: 0 !important; padding: 0 !important;
+}
+
+/* Stock card: count big, value bold like money, packs quiet (2026-12-11). */
+@media (max-width: 760px) {
+  :root[data-shell="v2"] main .table-cards .v2-sum-count { flex: none; max-width: 42%; gap: 1px; text-align: right; }
+  :root[data-shell="v2"] main .table-cards .v2-sum-count b { font-size: 20px; line-height: 1.1; }
+  :root[data-shell="v2"] main .table-cards .v2-sum-count .v2-sum-money { font-size: 14.5px; font-weight: 650; color: var(--text); }
+  :root[data-shell="v2"] main .table-cards .v2-sum-count small { font-size: 12.5px; font-weight: 500; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
+}

@@ -1360,7 +1360,15 @@
           return line ? el('span', { class: 'v2-sum-sub', text: line }) : null;
         })()),
       count
-        ? el('span', { class: 'v2-sum-amt v2-sum-count' }, el('b', { text: val(count) }), amount ? el('small', { text: val(amount) }) : null)
+        ? (() => {
+          // "-12 (-2.00 Pack of 6)": the count big, its value under it like money,
+          // the packs a quiet line (owner, 2026-12-11: "Pack of xyz can be shown like showing the money").
+          const m = val(count).match(/^(\S+)\s*\((.+)\)$/);
+          const packs = m ? m[2].replace(/^([-−]?\d+)\.00\b/, '$1').replace(/^([-−]?[\d.]+)\s+/, '$1 × ') : '';
+          return el('span', { class: 'v2-sum-amt v2-sum-count' }, el('b', { text: m ? m[1] : val(count) }),
+            amount ? el('span', { class: 'v2-sum-money', text: val(amount) }) : null,
+            packs ? el('small', { text: packs }) : null);
+        })()
         : amount ? el('span', { class: 'v2-sum-amt', text: val(amount) }) : null,
       tog);
     const shut = el('button', { type: 'button', class: 'v2-pill soft v2-sum-close' }, svg('M18 15l-6-6-6 6', 18), el('span', { text: 'Close' }));
@@ -1606,14 +1614,41 @@
   }
 
   let findFrom = null;
+  // Pages people open most, on this device: the first rows of Find (owner, 2026-12-11).
+  const FREQ_KEY = 'vesopa.v2.freq';
+  const freqOf = () => { try { return JSON.parse(localStorage.getItem(FREQ_KEY) || '{}') || {}; } catch { return {}; } };
+  const countVisit = (view) => {
+    if (!view || view === 'dashboard') return;
+    try { const f = freqOf(); f[view] = (f[view] || 0) + 1; localStorage.setItem(FREQ_KEY, JSON.stringify(f)); } catch { /* private mode */ }
+  };
+  const phoneFind = () => !!(window.matchMedia && window.matchMedia('(max-width: 760px)').matches);
+  const FIND_EASE = 'cubic-bezier(.32, .72, 0, 1)';
+  // The search grows out of the icon that opened it: to the left, then down to full screen.
+  const fromIcon = (card) => {
+    const icon = $('v2-find-open');
+    const r = icon && icon.getBoundingClientRect();
+    if (!r || !r.width) return null;
+    const W = window.innerWidth, H = card.getBoundingClientRect().height || window.innerHeight;
+    return `inset(${Math.max(0, r.top)}px ${Math.max(0, W - r.right)}px ${Math.max(0, H - r.bottom)}px ${Math.max(0, r.left)}px round ${r.height / 2}px)`;
+  };
   function openFind() {
     if ($('v2-find')) return $('v2-find-input').focus();
     findFrom = document.activeElement;
     const all = index();
+    const full = phoneFind();
     const list = el('div', { class: 'v2-find-list', role: 'listbox', id: 'v2-find-list' });
-    const input = el('input', { id: 'v2-find-input', type: 'search', placeholder: 'Find a page or a setting', autocomplete: 'off', 'aria-label': 'Find anything', 'aria-controls': 'v2-find-list' });
-    const box = el('div', { id: 'v2-find', class: 'v2-find', role: 'dialog', 'aria-modal': 'true', 'aria-label': 'Find anything' },
-      el('div', { class: 'v2-find-card' }, input, list));
+    const input = el('input', { id: 'v2-find-input', type: 'search', placeholder: full ? 'Search pages and settings' : 'Find a page or a setting', autocomplete: 'off', enterkeyhint: 'search', 'aria-label': 'Find anything', 'aria-controls': 'v2-find-list' });
+    const clear = el('button', { type: 'button', class: 'v2-find-clear', 'aria-label': 'Clear', hidden: '' }, svg('M8 8l8 8M16 8l-8 8', 14));
+    const cancel = el('button', { type: 'button', class: 'v2-find-cancel', text: 'Cancel' });
+    const hideKb = el('button', { type: 'button', class: 'v2-find-kb', 'aria-label': 'Hide keyboard', hidden: '' },
+      svg('M3 5h18v10H3z M7 9h.01 M11 9h.01 M15 9h.01 M7 12h10 M9 19l3 2.5 3-2.5', 20));
+    const head = full
+      ? el('div', { class: 'v2-find-head' },
+        el('div', { class: 'v2-find-field' }, svg('M11 18a7 7 0 1 0 0-14 7 7 0 0 0 0 14z M20 20l-3.5-3.5', 18), input, clear), cancel)
+      : input;
+    const card = el('div', { class: 'v2-find-card' }, head, list);
+    if (full) card.append(hideKb);
+    const box = el('div', { id: 'v2-find', class: `v2-find${full ? ' v2-find-full' : ''}`, role: 'dialog', 'aria-modal': 'true', 'aria-label': 'Find anything' }, card);
     let hits = [];
     let sections = [];
     let at = 0;
@@ -1631,7 +1666,7 @@
         if (sec.note) out.push(el('p', { class: 'v2-empty', text: sec.note }));
         for (const h of sec.items) {
           const n = i++;
-          const b = el('button', { type: 'button', role: 'option', class: 'v2-find-item', 'aria-selected': String(n === at) },
+          const b = el('button', { type: 'button', role: 'option', class: `v2-find-item${h.ask ? ' v2-find-ask' : ''}`, 'aria-selected': String(n === at) },
             el('b', { text: h.title }), el('span', { text: h.where }));
           b.addEventListener('click', () => go(h));
           out.push(b);
@@ -1646,20 +1681,36 @@
       const q = input.value.trim().toLowerCase();
       const words = q.split(/\s+/).filter(Boolean);
       clearTimeout(aiTimer);
-      if (!words.length) { sections = [{ items: pages.slice(0, 40) }]; return render(); }
+      clear.hidden = !input.value;
+      if (!words.length) {
+        const f = freqOf();
+        const top = pages.filter((x) => f[x.view]).sort((a, b) => f[b.view] - f[a.view]).slice(0, 3);
+        const seen = new Set(top.map((x) => x.view));
+        sections = top.length
+          ? [{ label: 'Frequent', items: top }, { label: 'All pages', items: pages.filter((x) => !seen.has(x.view)).slice(0, 40) }]
+          : [{ items: pages.slice(0, 40) }];
+        return render();
+      }
       const exact = all.filter((x) => words.every((w) => x.text.includes(w))).slice(0, 40);
-      sections = [{ items: exact }];
+      const exPages = exact.filter((x) => !x.card), exSet = exact.filter((x) => x.card);
+      sections = full && exPages.length && exSet.length
+        ? [{ label: 'Pages', items: exPages }, { label: 'Settings', items: exSet }]
+        : [{ items: exact }];
+      // Ask Vesopa AI the words typed, as the last row.
+      const askAi = full && q.length >= 3 && typeof visible === 'function' && visible('vesopa_ai');
       if (exact.length < 3) {
         // Spelling and everyday words (owner, 2026-12-10: "if clients are searching anything wrong we can suggest pages").
         const seen = new Set(exact.map((x) => x.view + (x.card ? `|${x.title}` : '')));
         const near = nearPages(q, pages).filter((x) => !seen.has(x.view)).slice(0, 5);
         if (near.length) sections.push({ label: exact.length ? 'Did you mean' : `Nothing called "${input.value.trim()}". Did you mean`, items: near });
       }
+      if (askAi) sections.push({ label: 'Vesopa AI', ai: true, ask: true, items: [{ view: 'vesopa_ai', title: `Ask “${input.value.trim()}”`, where: 'Vesopa AI', ask: input.value.trim() }] });
       render();
       if (!exact.length && q.length >= 3 && typeof api === 'function') {
         aiTimer = setTimeout(async () => {
           aiFor = q;
-          sections.push({ label: 'Vesopa AI suggests', ai: true, items: [], note: 'Thinking…' });
+          const askAt = sections.findIndex((x) => x.ask);
+          sections.splice(askAt < 0 ? sections.length : askAt, 0, { label: 'Vesopa AI suggests', ai: true, items: [], note: 'Thinking…' });
           render();
           let views = [];
           try {
@@ -1667,17 +1718,18 @@
             views = (r && r.views) || [];
           } catch { views = []; }
           if (aiFor !== q || !$('v2-find')) return;
-          const ai = sections.find((x) => x.ai);
+          const ai = sections.find((x) => x.ai && !x.ask);
           const shown = new Set(sections.flatMap((x) => x.items).map((x) => x.view));
           ai.items = views.map((v) => pages.find((p) => p.view === v)).filter((p) => p && !shown.has(p.view));
           ai.note = ai.items.length ? '' : (views.length ? '' : 'No better match.');
-          if (!ai.items.length && views.length) sections = sections.filter((x) => !x.ai);
+          if (!ai.items.length && views.length) sections = sections.filter((x) => x !== ai);
           render();
         }, 450);
       }
     };
     const go = (h) => {
-      closeFind();
+      closeFind(true);
+      if (h.ask) window.VAI_HANDOFF = h.ask;
       if (typeof show === 'function') show(h.view, { userInitiated: true });
       if (h.card) {
         setTimeout(() => {
@@ -1696,17 +1748,61 @@
       if (e.key === 'Enter' && hits[at]) go(hits[at]);
     });
     box.addEventListener('click', (e) => { if (e.target === box) closeFind(); });
+    if (full) {
+      clear.addEventListener('click', () => { input.value = ''; at = 0; draw(); input.focus(); });
+      cancel.addEventListener('click', () => closeFind());
+      // Hide the keyboard: the button, or starting to scroll the results.
+      hideKb.addEventListener('click', () => input.blur());
+      list.addEventListener('touchmove', () => { if (document.activeElement === input) input.blur(); }, { passive: true });
+      // Take only the space the on-screen keyboard leaves.
+      const vv = window.visualViewport;
+      const fit = () => {
+        if (!box.isConnected) return;
+        const h = vv ? vv.height : window.innerHeight;
+        box.style.height = `${Math.round(h)}px`;
+        box.style.top = `${Math.round(vv ? vv.offsetTop : 0)}px`;
+        const kb = window.innerHeight - h > 120 || (document.activeElement === input && !!navigator.virtualKeyboard && navigator.virtualKeyboard.boundingRect && navigator.virtualKeyboard.boundingRect.height > 0);
+        box.classList.toggle('v2-kb', kb);
+        hideKb.hidden = !kb;
+      };
+      if (vv) { vv.addEventListener('resize', fit); vv.addEventListener('scroll', fit); }
+      input.addEventListener('focus', () => setTimeout(fit, 250));
+      input.addEventListener('blur', () => setTimeout(fit, 250));
+      box.v2Unfit = () => { if (vv) { vv.removeEventListener('resize', fit); vv.removeEventListener('scroll', fit); } };
+      fit();
+      document.documentElement.classList.add('v2-find-on');
+    }
     document.body.append(box);
     draw();
     input.focus();
+    if (full && card.animate && !(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches)) {
+      const start = fromIcon(card);
+      if (start) {
+        card.animate([{ clipPath: start }, { clipPath: 'inset(0 0 0 0 round 0px)' }], { duration: 380, easing: FIND_EASE });
+        head.animate([{ opacity: 0, transform: 'translateY(-4px)' }, { opacity: 1, transform: 'none' }], { duration: 260, delay: 120, easing: 'ease', fill: 'backwards' });
+        list.animate([{ opacity: 0, transform: 'translateY(12px)' }, { opacity: 1, transform: 'none' }], { duration: 300, delay: 160, easing: FIND_EASE, fill: 'backwards' });
+      }
+    }
   }
 
-  function closeFind() {
+  function closeFind(fast) {
     const f = $('v2-find');
-    if (!f) return;
-    f.remove();
-    if (findFrom && document.contains(findFrom)) findFrom.focus();
-    findFrom = null;
+    if (!f || f.v2Closing) return;
+    const done = () => {
+      if (f.v2Unfit) f.v2Unfit();
+      f.remove();
+      document.documentElement.classList.remove('v2-find-on');
+      if (!fast && findFrom && document.contains(findFrom)) findFrom.focus();
+      findFrom = null;
+    };
+    const card = f.querySelector('.v2-find-card');
+    const end = !fast && f.classList.contains('v2-find-full') && card && card.animate
+      && !(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches) && fromIcon(card);
+    if (!end) return done();
+    f.v2Closing = true;
+    const inp = $('v2-find-input');
+    if (inp) inp.blur();
+    card.animate([{ clipPath: 'inset(0 0 0 0 round 0px)' }, { clipPath: end, opacity: .6 }], { duration: 300, easing: FIND_EASE, fill: 'forwards' }).finished.then(done, done);
   }
 
   // ---- Feedback ------------------------------------------------------------
@@ -1790,6 +1886,7 @@
 
   let timer = null;
   function onShown(view) {
+    if (view !== current) countVisit(view);
     current = view;
     if (!$('v2-rail')) build();
     const g = groupOf(view);
