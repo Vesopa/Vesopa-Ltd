@@ -78,6 +78,9 @@ class SalesPage extends ConsumerWidget {
   }
 }
 
+/// Whether QR Pay (or any online payment) paid part of [sale].
+bool paidOnline(SaleRecord sale) => sale.payments.any((p) => p.kind == 'qr' || p.kind == 'online');
+
 Future<void> _refundWithoutReceipt(BuildContext context, WidgetRef ref) async {
   final manager = await askManager(context, ref, why: 'Refund without a receipt', permission: TillPermission.refund);
   if (manager == null || !context.mounted) return;
@@ -88,7 +91,8 @@ Future<void> _refundWithoutReceipt(BuildContext context, WidgetRef ref) async {
     isScrollControlled: true,
     showDragHandle: true,
     useSafeArea: true,
-    builder: (_) => RefundSheet(reasons: reasons),
+    // A Bangladesh venue takes no cards: a refund with no receipt is cash.
+    builder: (_) => RefundSheet(reasons: reasons, cashOnly: ref.read(tapProvider).config.bangladesh),
   );
   if (plan == null || !context.mounted) return;
   await runRefund(context, ref, plan, manager: manager);
@@ -102,6 +106,9 @@ class SaleDetailPage extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final sale = ref.watch(journalProvider.select((j) => j.sales.where((s) => s.id == saleId).firstOrNull));
     if (sale == null) return Scaffold(appBar: AppBar(), body: const Center(child: Text('This sale was closed by an End of day.')));
+    // Paid online at a Bangladesh venue (QR Pay, 2026-12-10): only Vesopa can
+    // refund it; the server refuses the till's refund too.
+    final locked = ref.watch(tapProvider.select((s) => s.config.bangladesh)) && paidOnline(sale);
     return Scaffold(
       appBar: AppBar(title: Text('Receipt ${sale.number}')),
       body: SafeArea(
@@ -117,10 +124,16 @@ class SaleDetailPage extends ConsumerWidget {
               const SizedBox(height: 10),
               OutlinedButton.icon(
                 key: const ValueKey('refund'),
-                onPressed: sale.refundableMinor <= 0 ? null : () => _refund(context, ref, sale),
-                icon: const Icon(Icons.undo_rounded),
-                label: Text(sale.refundableMinor <= 0 ? 'Refunded in full' : 'Refund'),
+                onPressed: sale.refundableMinor <= 0 || locked ? null : () => _refund(context, ref, sale),
+                icon: Icon(locked ? Icons.lock_rounded : Icons.undo_rounded),
+                label: Text(sale.refundableMinor <= 0 ? 'Refunded in full' : locked ? 'Paid online: only Vesopa can refund this' : 'Refund'),
               ),
+              if (locked && sale.refundableMinor > 0)
+                Padding(
+                  padding: const EdgeInsets.only(top: 6),
+                  child: Text('Ask for a refund in the back office, under Features & payouts.',
+                      textAlign: TextAlign.center, style: Theme.of(context).textTheme.bodySmall),
+                ),
             ]),
           ),
         ),
@@ -244,7 +257,10 @@ Future<bool> runRefund(BuildContext context, WidgetRef ref, RefundPlan plan, {Sa
 
 /// The refund sheet: by item or by amount, the route, and the venue's reason.
 class RefundSheet extends StatefulWidget {
-  const RefundSheet({super.key, this.sale, required this.reasons});
+  const RefundSheet({super.key, this.sale, required this.reasons, this.cashOnly = false});
+
+  /// Only from the drawer (a Bangladesh venue: no card refunds).
+  final bool cashOnly;
 
   /// Null for a refund with no receipt: any amount, on the machine or in cash.
   final SaleRecord? sale;
@@ -256,7 +272,7 @@ class RefundSheet extends StatefulWidget {
 class _RefundSheetState extends State<RefundSheet> {
   late final _amount = TextEditingController(text: widget.sale == null ? '' : (widget.sale!.refundableMinor / 100).toStringAsFixed(2));
   late String _reason = widget.reasons.isEmpty ? 'Refund' : widget.reasons.first;
-  late final List<RefundRoute> _routes = refundRoutesFor(widget.sale);
+  late final List<RefundRoute> _routes = widget.cashOnly ? const [RefundRoute.cash] : refundRoutesFor(widget.sale);
   late RefundRoute _route = widget.sale?.cardPayment == null ? RefundRoute.cash : _routes.first;
   bool _byItem = false;
   late final List<int> _qty = List.filled(widget.sale?.lines.length ?? 0, 0);

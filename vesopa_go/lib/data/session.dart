@@ -119,7 +119,16 @@ class TapConfig {
     this.testVenue = false,
     this.country = 'GB',
     this.currency = 'GBP',
+    this.lockedPages,
+    this.features = const [],
   });
+
+  /// A Bangladesh venue's QR starter set (server venue_features.js,
+  /// 2026-12-10): the Go pages it has not asked for yet, or null when every
+  /// page is open (every UK venue). [features] lists each one to request.
+  final Set<String>? lockedPages;
+  final List<Map<String, dynamic>> features;
+  bool featureOn(String page) => lockedPages == null || !lockedPages!.contains(page);
   final String environment;
 
   /// The venue's country and currency (server region.js, 2026-12-09). A
@@ -268,6 +277,12 @@ class TapConfig {
       testVenue: j['test_venue'] == true,
       country: '${region['country'] ?? 'GB'}',
       currency: currency,
+      lockedPages: region['features'] is Map && (region['features'] as Map)['locked_go'] is List
+          ? {for (final p in (region['features'] as Map)['locked_go'] as List) '$p'}
+          : null,
+      features: region['features'] is Map && (region['features'] as Map)['features'] is List
+          ? [for (final f in (region['features'] as Map)['features'] as List) if (f is Map) Map<String, dynamic>.from(f)]
+          : const [],
       goLayouts: {
         for (final form in const ['tablet', 'phone'])
           if (j['layouts'] is Map && (j['layouts'] as Map)[form] is Map) form: Map<String, dynamic>.from((j['layouts'] as Map)[form] as Map),
@@ -1230,6 +1245,7 @@ class TapSession extends Notifier<TapState> {
 
   void changeQuantity(String billId, String lineId, int delta) {
     final bill = state.bills[billId]!;
+    if (delta < 0 && lockedOnline(bill)) return;
     final lines = <BillLine>[];
     for (final l in bill.lines) {
       if (l.id != lineId) {
@@ -1263,8 +1279,12 @@ class TapSession extends Notifier<TapState> {
   }
 
   /// Take [quantity] of a SENT line off, with a reason and a manager's approval.
+  /// A Bangladesh bill part paid by QR Pay: only Vesopa can take from it.
+  bool lockedOnline(Bill bill) => state.config.bangladesh && bill.paidOnline;
+
   void voidLine(String billId, String lineId, {required int quantity, required String reason, required Clerk approvedBy}) {
     final bill = state.bills[billId]!;
+    if (lockedOnline(bill)) return;
     final line = bill.lines.firstWhere((l) => l.id == lineId);
     final q = quantity.clamp(1, line.unpaidQuantity);
     final record = VoidRecord(

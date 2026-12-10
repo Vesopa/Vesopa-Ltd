@@ -377,6 +377,15 @@ class TapApi {
 
   Future<Map<String, dynamic>> tapConfig() => _send('GET', '/api/tap/config');
 
+  // ---- A Bangladesh venue's features (server venue_features.js) ---------------
+
+  /// The QR starter set: each feature with its state (on, locked, requested, declined).
+  Future<Map<String, dynamic>> features() => _send('GET', '/api/tap/features');
+
+  /// Ask Vesopa for a feature; answers the features again.
+  Future<Map<String, dynamic>> requestFeature(String key, {String? note}) =>
+      _send('POST', '/api/tap/features/$key/request', {if (note != null && note.isNotEmpty) 'note': note});
+
   // ---- QR Pay (server qr_pay.js) ---------------------------------------------
 
   /// A QR payment for one tender; the same [id] again answers the same payment.
