@@ -192,6 +192,7 @@ function connectSocket() {
     const msg = JSON.parse(e.data);
     if (msg.type === 'order.created') onNewSale(msg);
     if (msg.type === 'till-sites.updated' && currentView === 'dashboard') sitesQueueRefresh();
+    if (msg.type === 'till.refund' && currentView === 'dashboard') sitesQueueRefresh();
     if (msg.type === 'memberships' && currentView === 'memberships') loadMemberships().catch(() => {});
     if (msg.type === 'events' && currentView === 'events') evRefresh().catch(() => {});
     if (msg.type === 'card-transactions' && currentView === 'card_payments') loadCardLog().catch(() => {});
