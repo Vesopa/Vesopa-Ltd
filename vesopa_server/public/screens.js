@@ -4636,9 +4636,15 @@ async function spSetScreenBar(field, id) {
  * server refuses an off-site URL outright.
  */
 async function spUploadKeyImage(e) {
-  const file = e.target.files && e.target.files[0];
+  const picked = e.target.files && e.target.files[0];
   e.target.value = '';
-  if (!file) return;
+  if (!picked) return;
+  // Cropped to the key's square first, like every other picture (2026-12-11).
+  let file = picked;
+  if (typeof openCropper === 'function') {
+    try { file = await openCropper(picked, 'square'); } catch { return; }
+    if (!file) return;
+  }
 
   const button = $('sp-image-upload');
   const was = button.textContent;
@@ -4646,7 +4652,7 @@ async function spUploadKeyImage(e) {
   button.textContent = 'Uploading…';
   try {
     const form = new FormData();
-    form.append('image', file);
+    form.append('image', file, 'image.png');
     const res = await fetch('/api/product-image', {
       method: 'POST',
       headers: { Authorization: `Bearer ${token}` },
