@@ -86,6 +86,58 @@
 </section>
 <% } %>
 
+<section class="card flush" id="access">
+  <h2 class="pad">Who can sign in</h2>
+  <p class="muted pad">Back office, till, kitchen screen, customer display and kiosk, with Continue with Vesopa. The venue's own email is let in automatically. Nothing needs doing on auth.vesopa.com.</p>
+  <% if (access.error) { %><p class="pad"><span class="pill red">Could not reach auth.vesopa.com</span> <small class="muted"><%= access.error %></small></p><% } %>
+  <% if (!access.connected && !access.error) { %><p class="pad muted">admin.vesopa.com is not connected to auth.vesopa.com.</p><% } %>
+  <% const sellAccess = can('licences.sell', 'epos'); %>
+  <% for (const p of access.people) {
+       const states = Object.values(p.apps || {}).map((a) => a.status);
+       const active = states.filter((x) => x === 'active').length;
+       const blocked = states.some((x) => x === 'suspended') ? 'Suspended' : p.removedHere || states.every((x) => x === 'removed') ? 'Taken out' : null; %>
+  <div class="line">
+    <div class="what">
+      <b><%= p.email %></b><% if (p.venueEmail) { %> <small class="muted">venue email</small><% } %>
+      <% if (blocked) { %><span class="pill red"><%= blocked %></span>
+      <% } else if (active === states.length && active) { %><span class="pill green">Can sign in</span>
+      <% } else if (active) { %><span class="pill amber"><%= active %> of <%= states.length %> apps</span>
+      <% } else { %><span class="pill grey">Not let in</span><% } %>
+      <% if (!p.account) { %><small class="muted">No Vesopa account yet</small>
+      <% } else if (!p.verified) { %><small class="muted">Address not confirmed yet: the first sign-in emails a code</small><% } %>
+    </div>
+    <div class="do">
+      <% if (sellAccess) { %>
+        <% if (blocked || active < states.length) { %>
+        <form method="post" action="/venues/<%= data.venue.id %>/access" class="inline">
+          <input type="hidden" name="_csrf" value="<%= me.csrf %>"><input type="hidden" name="email" value="<%= p.email %>">
+          <button class="btn primary"><%= blocked ? 'Let back in' : 'Let in' %></button>
+        </form>
+        <% } %>
+        <% if (active) { %>
+        <form method="post" action="/venues/<%= data.venue.id %>/access" class="inline" onsubmit="return confirm('Stop <%= p.email %> signing in to this venue\'s apps?')">
+          <input type="hidden" name="_csrf" value="<%= me.csrf %>"><input type="hidden" name="email" value="<%= p.email %>"><input type="hidden" name="action" value="remove">
+          <button class="btn">Take out</button>
+        </form>
+        <% } %>
+      <% } %>
+    </div>
+  </div>
+  <% } %>
+  <% if (sellAccess && access.connected) { %>
+  <div class="line">
+    <div class="what"><b>Someone else</b><small class="muted">A manager or owner. Staff are added by the venue in its back office.</small></div>
+    <div class="do">
+      <form method="post" action="/venues/<%= data.venue.id %>/access" class="inline">
+        <input type="hidden" name="_csrf" value="<%= me.csrf %>">
+        <input type="email" name="email" placeholder="name@example.com" required>
+        <button class="btn primary">Let in</button>
+      </form>
+    </div>
+  </div>
+  <% } %>
+</section>
+
 <% if (data.keys.length) { %>
 <section class="card">
   <h2>Licence keys</h2>

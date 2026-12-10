@@ -145,6 +145,11 @@ h3{font-weight:600;font-size:1.2rem;margin-bottom:6px;letter-spacing:.02em}
 .pick .img{aspect-ratio:4/3;background:var(--paper);display:grid;place-items:center;position:relative}
 .pick .img svg{width:70%;height:auto;transition:transform .5s ease}
 .pick:hover .img svg{transform:scale(1.06) rotate(-2deg)}
+.pick .img.has-photo{background:#fff;overflow:hidden}
+.pick .img img{width:100%;height:100%;object-fit:cover;transition:transform .5s ease}
+.pick:hover .img img{transform:scale(1.05)}
+.tile .art.has-photo{background:#fff;padding:0;overflow:hidden}
+.tile .art img{width:100%;height:100%;object-fit:cover}
 .pick .img .badge{position:absolute;left:14px;top:14px;background:var(--ink);color:#fff;font:700 .66rem var(--sans);letter-spacing:.14em;text-transform:uppercase;border-radius:999px;padding:5px 10px}
 .pick .body{padding:20px;display:flex;flex-direction:column;gap:6px;flex:1}
 .pick .row{display:flex;justify-content:space-between;align-items:center;margin-top:auto;padding-top:10px}
@@ -840,7 +845,7 @@ header.scrolled{box-shadow:0 10px 30px -18px rgba(0,0,0,.35)}
         <p id="foot-hours">Monday–Friday: 9:00–18:00<br>Saturday–Sunday: Closed</p>
       </div>
     </div>
-    <details class="credits" id="credits" hidden><summary>Photo credits</summary><p style="margin-top:8px">Dish photos are free-licence stock pictures, with the background removed, for illustration; our dishes may look different.</p><ul id="credits-list"></ul></details>
+    <details class="credits" id="credits" hidden><summary>Photo credits</summary><p style="margin-top:8px">Dish photos are free-licence stock pictures (background removed, shown for illustration); our dishes may look different.</p><ul id="credits-list"></ul></details>
     <div class="legal">
       <span>© <span id="year"></span> All Sport Catering, trading as Scrum Five</span>
       <span data-legal-mode>Ordering and booking forms on this preview are demos and send nothing.</span>
@@ -953,8 +958,18 @@ header.scrolled{box-shadow:0 10px 30px -18px rgba(0,0,0,.35)}
       var food = s.items.filter(function(i){ return !isDeal(i); });
       if (!food.length) return '';
       var from = Math.min.apply(null, food.map(function(i){ return i.price; }));
-      return '<a class="tile" href="#menu" data-goto="m-' + slug(s.cat) + '"><div class="art">' + artFor(s.cat) + '</div><div class="t"><h3>' + esc(s.cat) + '</h3><small>from ' + fmt(from) + '</small></div></a>';
+      var ph = food.filter(function(i){ return i.img; })[0];
+      var art = ph ? '<div class="art has-photo"><img src="' + esc(ph.img) + '" alt="" loading="lazy"></div>' : '<div class="art">' + artFor(s.cat) + '</div>';
+      return '<a class="tile" href="#menu" data-goto="m-' + slug(s.cat) + '">' + art + '<div class="t"><h3>' + esc(s.cat) + '</h3><small>from ' + fmt(from) + '</small></div></a>';
     }).join('');
+    // Club favourites: show the dish photo when the menu has one.
+    document.querySelectorAll('.pick').forEach(function(card){
+      var btn = card.querySelector('[data-add]'), box = card.querySelector('.img'); if (!btn || !box) return;
+      var it = null; SITE.menu.forEach(function(sec){ sec.items.forEach(function(i){ if (i.id === btn.getAttribute('data-add')) it = i; }); });
+      var svg = box.querySelector('svg'); if (!it || !it.img || !svg) return;
+      var im = document.createElement('img'); im.src = it.img; im.alt = it.name + ' (photo for illustration)'; im.loading = 'lazy';
+      svg.replaceWith(im); box.classList.add('has-photo');
+    });
     var reel = document.getElementById('reel');
     reel.innerHTML = tiles + tiles.replace(/<a class="tile"/g, '<a class="tile" tabindex="-1" aria-hidden="true"');
     var words = ['Brunch', 'Bar', 'Coffee', 'Scrum Five', 'Pontardawe RFC', 'Order ahead'];

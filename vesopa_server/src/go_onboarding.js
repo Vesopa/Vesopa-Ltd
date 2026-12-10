@@ -32,12 +32,14 @@
  */
 'use strict';
 
+const crypto = require('crypto');
 const express = require('express');
 const jwt = require('jsonwebtoken');
 
 const stripe = require('./stripe_client');
 const mailer = require('./mailer');
 const { TILL_COLUMNS, STANDARD_GROUPS } = require('./permissions');
+const { regionStore } = require('./region');
 
 const LIMITS = { per_payment_minor: 25000, per_day_minor: 100000 };
 const LICENCE = {
@@ -57,6 +59,34 @@ const BUSINESS_TYPES = {
   llp: { label: 'Limited liability partnership (LLP)', entity_type: 'company', structure: 'limited_liability_partnership' },
   non_profit: { label: 'Club, charity or non-profit', entity_type: 'non_profit' },
 };
+
+/**
+ * Bangladesh (owner, 2026-12-09): Stripe takes no Bangladeshi businesses, so
+ * there is no Connect account and no Stripe licence. The steps are the
+ * business, the owner's ID (Stripe Identity on Vesopa's account, ID only),
+ * where Vesopa pays the venue's QR takings (BosheBoshe collects into
+ * Vesopa's account), then a Vesopa admin approves the venue. The licence is
+ * free while Vesopa Go is on its test builds there. Until approval, QR Pay
+ * runs as a practice (no money moves).
+ */
+const BD_BUSINESS_TYPES = {
+  proprietorship: { label: 'Sole proprietorship' },
+  partnership: { label: 'Partnership firm' },
+  private_limited: { label: 'Private limited company' },
+  ngo: { label: 'Club, society or NGO' },
+};
+const BD_STEPS = ['business', 'identity', 'payout', 'approval', 'pin'];
+const GB_STEPS = ['business', 'identity', 'stripe', 'licence', 'pin'];
+/** Where Vesopa pays a Bangladesh venue's takings. */
+const PAYOUT_METHODS = {
+  bkash: { label: 'bKash', wallet: true },
+  nagad: { label: 'Nagad', wallet: true },
+  rocket: { label: 'Rocket', wallet: true },
+  bank: { label: 'Bank account', wallet: false },
+};
+const BD_LICENCE = 'test_free';
+/** Mask all but the last 3 characters: what the app and admin are shown back. */
+const hint = (v) => { const t = String(v || ''); return t.length <= 3 ? t : '•'.repeat(Math.min(8, t.length - 3)) + t.slice(-3); };
 
 const IDENTITY_DONE = 'verified';
 
@@ -115,7 +145,7 @@ const identityRefused = (e) => {
     || /(not|n't) (been )?(enabled|activated|approved|eligible|available)[^.]*identity/i.test(m)
     || /identity[^.]*(not|n't) (been )?(enabled|activated|approved|eligible|available)/i.test(m);
 };
-const LICENCE_OK = new Set(['trialing', 'active']);
+const LICENCE_OK = new Set(['trialing', 'active', BD_LICENCE]);
 
 class OnboardingError extends Error {
   constructor(status, message, extra = {}) {
@@ -355,6 +385,56 @@ function cardReminderEmail({ name, endText }) {
   return { text, html };
 }
 
+/** Bangladesh: the welcome once the sign-up is done (approval may still be to come). */
+function bdWelcomeEmail({ name, approved }) {
+  const esc = (t) => String(t).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+  const status = approved
+    ? 'Your venue is approved: customers can pay their bill by scanning the QR code Vesopa Go shows (bKash, Nagad, Rocket or any card).'
+    : 'Vesopa is checking your details. Until then QR payments are practice only and no money moves. We will email you when your venue is approved.';
+  const text = [
+    `Welcome to Vesopa Go, ${name}.`,
+    'স্বাগতম! আপনার Vesopa Go অ্যাকাউন্ট তৈরি হয়েছে।',
+    '',
+    status,
+    '',
+    'Vesopa Go is free for venues in Bangladesh while it is in testing.',
+    'Install the test app: Android https://play.google.com/apps/testing/com.vesopa.go  iPhone https://testflight.apple.com/join/zgg5YSn8',
+    '',
+    'Questions? Reply to this email or write to support@vesopa.com.',
+    '',
+    'Vesopa Software Ltd',
+  ].join('\n');
+  const html = `<!doctype html><html><body style="margin:0;background:#0B0E0A;font-family:-apple-system,Segoe UI,Roboto,Helvetica,Arial,sans-serif;color:#F2F5EE">
+<table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="background:#0B0E0A;padding:32px 12px"><tr><td align="center">
+<table role="presentation" width="560" cellspacing="0" cellpadding="0" style="max-width:560px;background:#171B15;border-radius:20px;padding:32px"><tr><td>
+<div style="display:inline-block;background:#B6E62E;color:#0B0E0A;font-weight:800;border-radius:12px;padding:8px 14px;font-size:15px">Vesopa Go</div>
+<h1 style="font-size:26px;margin:22px 0 4px;color:#FFFFFF">Welcome, ${esc(name)}</h1>
+<p style="font-size:16px;color:#B6E62E;margin:0 0 16px">স্বাগতম! আপনার Vesopa Go অ্যাকাউন্ট তৈরি হয়েছে।</p>
+<p style="font-size:16px;line-height:1.5;color:#C9D1C2;margin:0 0 16px">${esc(status)}</p>
+<p style="font-size:15px;line-height:1.5;color:#C9D1C2;margin:0 0 18px">Vesopa Go is free for venues in Bangladesh while it is in testing.</p>
+<a href="https://play.google.com/apps/testing/com.vesopa.go" style="display:inline-block;background:#B6E62E;color:#0B0E0A;text-decoration:none;font-weight:800;border-radius:14px;padding:12px 18px;font-size:15px;margin:0 8px 8px 0">Android test app</a>
+<a href="https://testflight.apple.com/join/zgg5YSn8" style="display:inline-block;background:#FFFFFF;color:#0B0E0A;text-decoration:none;font-weight:800;border-radius:14px;padding:12px 18px;font-size:15px">iPhone (TestFlight)</a>
+<p style="font-size:13px;color:#7D8776;margin:26px 0 0">Questions? Reply to this email or write to support@vesopa.com.<br>Vesopa Software Ltd · company number 17362206</p>
+</td></tr></table></td></tr></table></body></html>`;
+  return { subject: `Welcome to Vesopa Go, ${name}`, text, html };
+}
+
+/** Bangladesh: Vesopa's admin approved or turned down the venue. */
+function bdDecisionEmail({ name, approve, note }) {
+  const esc = (t) => String(t).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+  const subject = approve ? `${name} is approved on Vesopa Go` : `${name}: Vesopa needs a little more`;
+  const body = approve
+    ? 'Your venue is approved. Customers can now pay their bill by scanning the QR code Vesopa Go shows, with bKash, Nagad, Rocket or any card. Vesopa pays your takings to the account you gave.'
+    : `We could not approve your venue yet${note ? `: ${note}` : '.'} Open Vesopa Go, Account checks, to change your details.`;
+  const text = `${body}\n\nQuestions? Reply to this email or write to support@vesopa.com.\n\nVesopa Software Ltd`;
+  const html = `<!doctype html><html><body style="font-family:-apple-system,Segoe UI,Roboto,Helvetica,Arial,sans-serif;background:#0B0E0A;color:#F2F5EE;padding:32px">
+<div style="max-width:560px;margin:auto;background:#171B15;border-radius:20px;padding:32px">
+<div style="display:inline-block;background:#B6E62E;color:#0B0E0A;font-weight:800;border-radius:12px;padding:8px 14px">Vesopa Go</div>
+<h1 style="font-size:24px;color:#fff">${esc(subject)}</h1><p style="font-size:16px;line-height:1.5;color:#C9D1C2">${esc(body)}</p>
+<p style="font-size:13px;color:#7D8776">Questions? Reply to this email or write to support@vesopa.com.<br>Vesopa Software Ltd</p></div></body></html>`;
+  return { subject, text, html };
+}
+
 /**
  * Whether the licence step is done. A trial started in the app has no card
  * yet (card_later) and counts until it ends: Stripe cancels it then if no card
@@ -380,11 +460,29 @@ function goOnboardingRoutes({
   pool, secret, stripeSettings, createVenue, verifyIdToken, goClient,
   client = {}, stripeClient = stripe, fetchImpl = fetch, broadcast = () => {},
   sendWelcome = (m) => (mailer.mailEnabled() ? mailer.sendMail(m) : Promise.resolve(console.warn(`[go_onboarding] mail off: welcome for ${m.to} not sent`))),
-  sweepEveryHours = 6, now = () => Date.now(),
+  sweepEveryHours = 6, now = () => Date.now(), regions = null,
 }) {
   client = { ...defaultClient, ...client };
   const sc = { ...stripe, ...stripeClient };
   const router = express.Router();
+  regions ||= regionStore(pool);
+  const isBD = async (office) => (await regions.regionFor(office)).country === 'BD';
+
+  // The payout details are sealed at rest (AES-256-GCM, from the server's secret).
+  const box = crypto.createHash('sha256').update(`vesopa-bd-payout|${secret}`).digest();
+  const seal = (plain) => {
+    const iv = crypto.randomBytes(12);
+    const c = crypto.createCipheriv('aes-256-gcm', box, iv);
+    const ct = Buffer.concat([c.update(plain, 'utf8'), c.final()]);
+    return Buffer.concat([iv, c.getAuthTag(), ct]).toString('base64');
+  };
+  const open = (b64) => {
+    const b = Buffer.from(String(b64 || ''), 'base64');
+    const d = crypto.createDecipheriv('aes-256-gcm', box, b.subarray(0, 12));
+    d.setAuthTag(b.subarray(12, 28));
+    return Buffer.concat([d.update(b.subarray(28)), d.final()]).toString('utf8');
+  };
+  router.openPayout = (row) => { try { return row && row.payout_details ? JSON.parse(open(row.payout_details)) : null; } catch { return null; } };
 
   let ready = null;
   function ensure() {
@@ -418,6 +516,16 @@ function goOnboardingRoutes({
       // A trial started in the app with no card, and its reminder (2026-11-26).
       .then(() => pool.query('ALTER TABLE go_onboarding ADD COLUMN card_later TINYINT(1) NOT NULL DEFAULT 0').catch(() => {}))
       .then(() => pool.query('ALTER TABLE go_onboarding ADD COLUMN card_reminder_sent TINYINT(1) NOT NULL DEFAULT 0').catch(() => {}))
+      // Bangladesh venues (2026-12-09): payout details and Vesopa's approval.
+      .then(() => pool.query('ALTER TABLE go_onboarding ADD COLUMN country CHAR(2) NULL').catch(() => {}))
+      .then(() => pool.query('ALTER TABLE go_onboarding ADD COLUMN trade_licence VARCHAR(60) NULL').catch(() => {}))
+      .then(() => pool.query('ALTER TABLE go_onboarding ADD COLUMN payout_method VARCHAR(12) NULL').catch(() => {}))
+      .then(() => pool.query('ALTER TABLE go_onboarding ADD COLUMN payout_hint VARCHAR(40) NULL').catch(() => {}))
+      .then(() => pool.query('ALTER TABLE go_onboarding ADD COLUMN payout_details TEXT NULL').catch(() => {}))
+      .then(() => pool.query('ALTER TABLE go_onboarding ADD COLUMN approval_status VARCHAR(12) NULL').catch(() => {}))
+      .then(() => pool.query('ALTER TABLE go_onboarding ADD COLUMN approval_note VARCHAR(255) NULL').catch(() => {}))
+      .then(() => pool.query('ALTER TABLE go_onboarding ADD COLUMN approved_by VARCHAR(190) NULL').catch(() => {}))
+      .then(() => pool.query('ALTER TABLE go_onboarding ADD COLUMN approved_at DATETIME NULL').catch(() => {}))
       .catch((e) => { ready = null; throw e; });
     return ready;
   }
@@ -520,10 +628,65 @@ function goOnboardingRoutes({
       await trialSeats(office, row);
       row = await rowFor(office);
     }
-    const v = view(row, stripeRow);
+    const region = await regions.regionFor(office);
+    const v = region.country === 'BD' ? viewBD(row, region) : view(row, stripeRow);
     v.checklist = checklist;
     if (row && v.complete && !Number(row.welcome_sent)) await welcome(office, row, v);
     return v;
+  }
+  router.status = status;
+
+  /** A Bangladesh venue's sign-up, as Go and the website read it. */
+  function viewBD(row, region) {
+    const r = row || {};
+    const skipped = String(r.skipped || '').split(',').filter((x) => x === 'identity');
+    const identity = r.identity_status || 'not_started';
+    const steps = {
+      business: Boolean(r.business_type && r.legal_name && r.expected_monthly_minor && r.average_sale_minor),
+      identity,
+      payout: r.payout_method ? 'complete' : 'not_started',
+      approval: r.approval_status || (r.payout_method ? 'pending' : 'not_started'),
+      licence: r.licence_status || 'not_started',
+    };
+    // 'manual_review': Stripe would not check the ID, so Vesopa's admin does at approval.
+    const identityWaits = !['verified', 'processing', 'manual_review'].includes(identity);
+    const next = !steps.business ? 'business'
+      : identityWaits && !skipped.includes('identity') ? 'identity'
+        : !r.payout_method ? 'payout' : null;
+    const approved = steps.approval === 'approved';
+    const complete = Boolean(row) && next === null;
+    return {
+      signed_up: Boolean(row),
+      country: 'BD',
+      currency: region.currency,
+      steps_order: BD_STEPS,
+      complete,
+      owner_pin_set: Boolean(Number(r.owner_pin_set)),
+      ready_to_use: complete && Boolean(Number(r.owner_pin_set)),
+      steps,
+      next,
+      skipped,
+      pending: [...(identityWaits ? ['identity'] : []), ...(!approved ? ['approval'] : [])],
+      // Practice QR payments until Vesopa approves the venue.
+      mode: approved ? 'live' : 'test',
+      verified: approved && steps.business && !identityWaits,
+      limits: null,
+      business: {
+        type: r.business_type || null,
+        legal_name: r.legal_name || null,
+        trade_licence: r.trade_licence || null,
+        expected_monthly_minor: r.expected_monthly_minor || null,
+        average_sale_minor: r.average_sale_minor || null,
+      },
+      payout: r.payout_method ? { method: r.payout_method, label: PAYOUT_METHODS[r.payout_method]?.label || r.payout_method, hint: r.payout_hint || null } : null,
+      payout_methods: Object.entries(PAYOUT_METHODS).map(([id, m]) => ({ id, label: m.label, wallet: m.wallet })),
+      approval: { status: steps.approval, note: r.approval_status === 'rejected' ? r.approval_note || null : null, at: r.approved_at || null },
+      identity_error: identity === 'requires_input' ? r.identity_error || 'Your ID could not be checked. Try again with a clear photo.' : null,
+      requirements_due: 0,
+      licence: { status: r.licence_status || null, ok: licenceOk(r), card_later: false, trial_end: null, amount_minor: 0, trial_days: 0, test_free: true },
+      environment: 'live',
+      business_types: Object.entries(BD_BUSINESS_TYPES).map(([id, b]) => ({ id, label: b.label })),
+    };
   }
 
   /**
@@ -597,7 +760,8 @@ function goOnboardingRoutes({
         ? ends.toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' }) : null;
       const later = (v.skipped || []).map((s) => ({ identity: 'verify your identity', stripe: "finish Stripe's business and bank checks" }[s])).filter(Boolean);
       const cardLater = row.licence_status === 'card_needed' && Boolean(Number(row.card_later));
-      const mail = welcomeEmail({ name, endText, later, capped: v.mode !== 'live', cardLater });
+      const mail = v.country === 'BD' ? bdWelcomeEmail({ name, approved: v.mode === 'live' })
+        : welcomeEmail({ name, endText, later, capped: v.mode !== 'live', cardLater });
       await sendWelcome({ to: office, subject: `Welcome to Vesopa Go, ${name}`, ...mail });
     } catch (e) {
       console.warn('[go_onboarding] welcome email not sent:', e.message);
@@ -644,6 +808,9 @@ function goOnboardingRoutes({
     const complete = Boolean(row) && next === null;
     return {
       signed_up: Boolean(row),
+      country: 'GB',
+      currency: 'GBP',
+      steps_order: GB_STEPS,
       complete,
       owner_pin_set: Boolean(Number(r.owner_pin_set)),
       ready_to_use: complete && Boolean(Number(r.owner_pin_set)),
@@ -715,15 +882,25 @@ function goOnboardingRoutes({
     try {
       const b = req.body || {};
       const type = String(b.business_type || '');
-      if (!BUSINESS_TYPES[type]) throw new OnboardingError(400, 'Choose what kind of business this is.');
+      const bd = await isBD(req.office);
+      if (!(bd ? BD_BUSINESS_TYPES : BUSINESS_TYPES)[type]) throw new OnboardingError(400, 'Choose what kind of business this is.');
       const legal = String(b.legal_name || '').trim().replace(/\s+/g, ' ').slice(0, 190);
-      if (legal.length < 2) throw new OnboardingError(400, type === 'sole_trader'
+      if (legal.length < 2) throw new OnboardingError(400, type === 'sole_trader' || type === 'proprietorship'
         ? 'Give your full legal name, as it is on your ID.' : 'Give the business\'s registered name.');
       const monthly = Math.round(Number(b.expected_monthly_minor));
       const average = Math.round(Number(b.average_sale_minor));
       if (!Number.isInteger(monthly) || monthly < 100 || monthly > 1e11) throw new OnboardingError(400, 'Give the card takings you expect in a month.');
       if (!Number.isInteger(average) || average < 50 || average > 1e9) throw new OnboardingError(400, 'Give your average sale.');
       if (average > monthly) throw new OnboardingError(400, 'The average sale cannot be more than a month\'s takings.');
+      if (bd) {
+        // No Stripe account and no Stripe licence in Bangladesh: Go is free on the test builds.
+        const tl = String(b.trade_licence || '').trim().replace(/\s+/g, ' ').slice(0, 60) || null;
+        await save(req.office, {
+          business_type: type, legal_name: legal, expected_monthly_minor: monthly, average_sale_minor: average,
+          trade_licence: tl, country: 'BD', licence_status: BD_LICENCE, source: req.onboardingSource, environment: 'live',
+        });
+        return res.json(await status(req.office));
+      }
       const stripeRow = await stripeSettings.settingsFor(req.office);
       if (stripeRow && stripeRow.account_id) {
         const had = await rowFor(req.office);
@@ -775,6 +952,12 @@ function goOnboardingRoutes({
           }
         } catch (e) {
           if (!(e instanceof stripe.StripeError) || !identityRefused(e)) throw e;
+          if (await isBD(req.office)) {
+            // No Connect to fall back on: Vesopa's admin checks the ID at approval.
+            console.warn(`[go_onboarding] Stripe refused Identity; ${req.office} (BD) goes to manual review:`, e.message);
+            await save(req.office, { identity_session: null, identity_status: 'manual_review', identity_error: null, identity_env: env });
+            return res.status(200).json({ manual_review: true, ...(await status(req.office)) });
+          }
           console.warn(`[go_onboarding] Stripe refused Identity on the ${env} account; ${req.office} is checked in step 3:`, e.message);
           await save(req.office, { identity_session: null, identity_status: IDENTITY_VIA_CONNECT, identity_error: null, identity_env: env });
           return res.status(200).json({ via_connect: true, ...(await status(req.office)) });
@@ -804,6 +987,7 @@ function goOnboardingRoutes({
       if (String(row.skipped || '').split(',').includes('stripe')) {
         await save(req.office, { skipped: String(row.skipped).split(',').filter((x) => x && x !== 'stripe').join(',') || null });
       }
+      if (await isBD(req.office)) throw new OnboardingError(409, 'Stripe is not used for venues in Bangladesh. Give your payout details instead.');
       let stripeRow = await stripeSettings.settingsFor(req.office);
       if (stripeRow && stripeRow.account_id === sc.PLATFORM) {
         throw new OnboardingError(409, 'This venue takes payments into Vesopa\'s own Stripe account; there is nothing to verify.');
@@ -866,6 +1050,101 @@ function goOnboardingRoutes({
     }
   }
 
+  // ---- Bangladesh: where Vesopa pays the venue's takings ----
+
+  router.put('/go/onboarding/payout', who, express.json(), async (req, res, next) => {
+    try {
+      if (!(await isBD(req.office))) throw new OnboardingError(409, 'Payouts are set up with Stripe for this venue.');
+      const row = await rowFor(req.office);
+      if (!row || !row.business_type) throw new OnboardingError(409, 'Tell us about the business first.');
+      const b = req.body || {};
+      const method = String(b.method || '');
+      const m = PAYOUT_METHODS[method];
+      if (!m) throw new OnboardingError(400, 'Choose bKash, Nagad, Rocket or a bank account.');
+      const name = String(b.account_name || '').trim().replace(/\s+/g, ' ').slice(0, 120);
+      if (name.length < 2) throw new OnboardingError(400, 'Give the name the account is in.');
+      let details;
+      if (m.wallet) {
+        // 01XXXXXXXXX, with or without +880.
+        const digits = String(b.wallet_number || '').replace(/[\s-]/g, '').replace(/^\+?880/, '0');
+        if (!/^01[3-9]\d{8}$/.test(digits)) throw new OnboardingError(400, 'Give the 11-digit mobile number of the wallet, like 01712345678.');
+        details = { method, account_name: name, wallet_number: digits };
+      } else {
+        const bank = String(b.bank_name || '').trim().slice(0, 80);
+        const branch = String(b.branch || '').trim().slice(0, 80);
+        const routing = String(b.routing_number || '').replace(/\s/g, '');
+        const account = String(b.account_number || '').replace(/[\s-]/g, '');
+        if (bank.length < 2) throw new OnboardingError(400, 'Give the bank\'s name.');
+        if (branch.length < 2) throw new OnboardingError(400, 'Give the branch.');
+        if (!/^\d{9}$/.test(routing)) throw new OnboardingError(400, 'The routing number is 9 digits.');
+        if (!/^\d{6,20}$/.test(account)) throw new OnboardingError(400, 'Give the account number (digits only).');
+        details = { method, account_name: name, bank_name: bank, branch, routing_number: routing, account_number: account };
+      }
+      // Changing the payout account after approval sends the venue back for review.
+      const reReview = row.approval_status === 'approved' && row.payout_method;
+      await save(req.office, {
+        payout_method: method,
+        payout_hint: `${m.label} ${hint(details.wallet_number || details.account_number)}`.slice(0, 40),
+        payout_details: seal(JSON.stringify(details)),
+        ...(reReview || !row.approval_status || row.approval_status === 'rejected' ? { approval_status: 'pending', approval_note: null } : {}),
+      });
+      broadcast({ type: 'go-onboarding' }, { office: req.office });
+      res.json(await status(req.office));
+    } catch (e) { fail(res, e, next); }
+  });
+
+  /** Vesopa's admin approves or turns down a Bangladesh venue (bd_merchants.js calls this). */
+  router.decide = async (office, { approve, note, by }) => {
+    const row = await rowFor(office);
+    if (!row || row.country !== 'BD') throw new OnboardingError(404, 'No Bangladesh sign-up for that venue.');
+    if (!row.payout_method) throw new OnboardingError(409, 'The venue has not given its payout details yet.');
+    await save(office, {
+      approval_status: approve ? 'approved' : 'rejected',
+      approval_note: note ? String(note).slice(0, 255) : null,
+      approved_by: String(by || '').slice(0, 190) || null,
+      approved_at: new Date(),
+    });
+    broadcast({ type: 'go-onboarding' }, { office });
+    broadcast({ type: 'till-settings' }, { office });
+    try {
+      const [[venue]] = await pool.query('SELECT name FROM offices WHERE contact_email = ?', [office]);
+      const name = (venue && venue.name) || row.legal_name || 'your venue';
+      await sendWelcome({ to: office, ...bdDecisionEmail({ name, approve, note }) });
+    } catch (e) {
+      console.warn('[go_onboarding] decision email not sent:', e.message);
+    }
+    return status(office);
+  };
+
+  /** The Bangladesh sign-ups, newest first, for Vesopa's admin. */
+  router.listBD = async ({ status: want } = {}) => {
+    await ensure();
+    const args = [];
+    let where = "g.country = 'BD'";
+    if (want) { where += ' AND COALESCE(g.approval_status, \'not_started\') = ?'; args.push(String(want)); }
+    const [rows] = await pool.query(
+      `SELECT g.*, o.name AS venue_name, o.id AS office_id FROM go_onboarding g
+         LEFT JOIN offices o ON o.contact_email = g.office WHERE ${where} ORDER BY g.created_at DESC LIMIT 500`, args);
+    return rows.map((r) => ({
+      office: r.office,
+      office_id: r.office_id || null,
+      venue: r.venue_name || null,
+      legal_name: r.legal_name,
+      business_type: r.business_type,
+      trade_licence: r.trade_licence || null,
+      expected_monthly_minor: r.expected_monthly_minor,
+      identity: r.identity_status || 'not_started',
+      payout: r.payout_method ? { method: r.payout_method, hint: r.payout_hint } : null,
+      approval: r.approval_status || (r.payout_method ? 'pending' : 'not_started'),
+      approval_note: r.approval_note || null,
+      approved_by: r.approved_by || null,
+      approved_at: r.approved_at || null,
+      owner_pin_set: Boolean(Number(r.owner_pin_set)),
+      created_at: r.created_at,
+    }));
+  };
+  router.rowFor = rowFor;
+
   // ---- 5. The licence ----
 
   // ---- Leaving a step for later ----
@@ -873,7 +1152,7 @@ function goOnboardingRoutes({
   router.post('/go/onboarding/skip', who, express.json(), async (req, res, next) => {
     try {
       const step = String((req.body || {}).step || '');
-      if (!SKIPPABLE.includes(step)) throw new OnboardingError(400, 'That step cannot be left for later.');
+      if (!SKIPPABLE.includes(step) || (step === 'stripe' && await isBD(req.office))) throw new OnboardingError(400, 'That step cannot be left for later.');
       const row = await rowFor(req.office);
       if (!row || !row.business_type) throw new OnboardingError(409, 'Tell us about the business first.');
       const list = new Set(String(row.skipped || '').split(',').filter(Boolean));
@@ -899,6 +1178,7 @@ function goOnboardingRoutes({
       const row = await rowFor(req.office);
       if (!row || !row.business_type) throw new OnboardingError(409, 'Tell us about the business first.');
       if (LICENCE_OK.has(row.licence_status)) throw new OnboardingError(409, 'Your licence is already set up.', { status: row.licence_status });
+      if (await isBD(req.office)) throw new OnboardingError(409, 'Vesopa Go is free for venues in Bangladesh while it is in testing.');
       const env = envOf(row, await stripeSettings.settingsFor(req.office));
       const opts = optsOf(env);
       let sub = row.subscription_id ? await client.retrieveLicence(row.subscription_id, opts).catch(() => null) : null;
@@ -948,6 +1228,7 @@ function goOnboardingRoutes({
       if (trialLimited(req.office)) return res.status(429).json({ error: 'Too many tries. Wait a few minutes and try again.' });
       const row = await rowFor(req.office);
       if (!row || !row.business_type) throw new OnboardingError(409, 'Tell us about the business first.');
+      if (await isBD(req.office)) return res.json(await status(req.office));
       if (!licenceOk(row)) {
         const env = envOf(row, await stripeSettings.settingsFor(req.office));
         const opts = optsOf(env);
@@ -1079,9 +1360,12 @@ function goOnboardingRoutes({
         venueName: b.venue_name,
         businessType: b.business_type,
         postcode: b.postcode,
+        country: b.country,
+        district: b.district,
+        area: b.area,
       });
       webSignups.set(ip, [...recent, Date.now()]);
-      await save(made.email, { source: 'web' });
+      await save(made.email, { source: 'web', ...(made.country && made.country !== 'GB' ? { country: made.country } : {}) });
       res.status(201).json({ token: onboardingToken(made.email, made.name), venue: made.name, email: made.email });
     } catch (e) {
       if (e && e.status && !(e instanceof OnboardingError) && !(e instanceof stripe.StripeError)) {
@@ -1192,4 +1476,4 @@ function goOnboardingRoutes({
   return router;
 }
 
-module.exports = { welcomeEmail, cardReminderEmail, licenceOk, CARD_LINK, stripeChecklist, goOnboardingRoutes, LIMITS, LICENCE, BUSINESS_TYPES, OnboardingError, defaultClient };
+module.exports = { bdWelcomeEmail, bdDecisionEmail, BD_BUSINESS_TYPES, PAYOUT_METHODS, BD_STEPS, GB_STEPS, welcomeEmail, cardReminderEmail, licenceOk, CARD_LINK, stripeChecklist, goOnboardingRoutes, LIMITS, LICENCE, BUSINESS_TYPES, OnboardingError, defaultClient };

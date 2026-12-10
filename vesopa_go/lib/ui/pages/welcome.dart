@@ -242,7 +242,15 @@ class _RegisterPageState extends ConsumerState<RegisterPage> {
   final _form = GlobalKey<FormState>();
   final _name = TextEditingController();
   final _postcode = TextEditingController();
+  final _area = TextEditingController();
   String _type = 'Pub or bar';
+
+  /// United Kingdom, or Bangladesh (2026-12-09): a Bangladesh venue gives its
+  /// district and area, pays no licence while Go is in testing, and takes
+  /// payment by QR through BosheBoshe. The phone's own region is the default.
+  late String _country = WidgetsBinding.instance.platformDispatcher.locale.countryCode == 'BD' ? 'BD' : 'GB';
+  String? _district;
+  bool get _bd => _country == 'BD';
   bool _busy = false;
   String? _error;
 
@@ -265,7 +273,10 @@ class _RegisterPageState extends ConsumerState<RegisterPage> {
             idToken: idToken,
             venueName: _name.text.trim(),
             businessType: _type,
-            postcode: _postcode.text.trim().toUpperCase(),
+            postcode: _bd ? '' : _postcode.text.trim().toUpperCase(),
+            country: _country,
+            district: _bd ? _district : null,
+            area: _bd ? _area.text.trim() : null,
             device: session.terminalName,
             deviceId: session.deviceId,
           );
@@ -344,24 +355,58 @@ class _RegisterPageState extends ConsumerState<RegisterPage> {
               onChanged: (v) => setState(() => _type = v ?? _type),
             ),
             const SizedBox(height: 14),
-            TextFormField(
-              controller: _postcode,
-              textCapitalization: TextCapitalization.characters,
-              decoration: const InputDecoration(labelText: 'Postcode'),
-              validator: (v) => RegExp(r'^[A-Za-z]{1,2}\d[A-Za-z\d]?\s*\d[A-Za-z]{2}$').hasMatch((v ?? '').trim())
-                  ? null
-                  : 'A UK postcode, like SA8 4EG',
+            DropdownButtonFormField<String>(
+              initialValue: _country,
+              decoration: const InputDecoration(labelText: 'Country'),
+              items: const [
+                DropdownMenuItem(value: 'GB', child: Text('United Kingdom')),
+                DropdownMenuItem(value: 'BD', child: Text('Bangladesh (বাংলাদেশ)')),
+              ],
+              onChanged: (v) => setState(() => _country = v ?? _country),
             ),
+            const SizedBox(height: 14),
+            if (_bd) ...[
+              DropdownButtonFormField<String>(
+                initialValue: _district,
+                isExpanded: true,
+                decoration: const InputDecoration(labelText: 'District'),
+                items: [for (final d in bdDistricts) DropdownMenuItem(value: d, child: Text(d))],
+                onChanged: (v) => setState(() => _district = v),
+                validator: (v) => v == null ? 'Choose the district' : null,
+              ),
+              const SizedBox(height: 14),
+              TextFormField(
+                controller: _area,
+                textCapitalization: TextCapitalization.words,
+                decoration: const InputDecoration(labelText: 'Area or thana', hintText: 'Gulshan 2'),
+                validator: (v) => (v ?? '').trim().length < 2 ? 'Give the area' : null,
+              ),
+            ] else
+              TextFormField(
+                controller: _postcode,
+                textCapitalization: TextCapitalization.characters,
+                decoration: const InputDecoration(labelText: 'Postcode'),
+                validator: (v) => RegExp(r'^[A-Za-z]{1,2}\d[A-Za-z\d]?\s*\d[A-Za-z]{2}$').hasMatch((v ?? '').trim())
+                    ? null
+                    : 'A UK postcode, like SA8 4EG',
+              ),
             const SizedBox(height: 24),
             Card(
               child: Padding(
                 padding: const EdgeInsets.all(16),
                 child: Row(children: [
-                  Icon(Icons.credit_card_rounded, color: context.goLimeInk),
+                  Icon(_bd ? Icons.qr_code_2_rounded : Icons.credit_card_rounded, color: context.goLimeInk),
                   const SizedBox(width: 12),
-                  Expanded(child: Text('Card payments go through Stripe. Next, Stripe checks your ID and your business: '
-                      'have your passport, driving licence or ID card with you. Until then the app runs in test mode. '
-                      'Your first 14 days are free.', style: t.bodyMedium)),
+                  Expanded(
+                      child: Text(
+                          _bd
+                              ? 'Customers pay their bill by scanning a QR code, with bKash, Nagad, Rocket or any card, '
+                                  'through BosheBoshe. Next we check your NID or passport and ask where to pay your takings. '
+                                  'Until Vesopa approves your venue, QR payments are practice. Free while Vesopa Go is in testing.'
+                              : 'Card payments go through Stripe. Next, Stripe checks your ID and your business: '
+                                  'have your passport, driving licence or ID card with you. Until then the app runs in test mode. '
+                                  'Your first 14 days are free.',
+                          style: t.bodyMedium)),
                 ]),
               ),
             ),
@@ -374,3 +419,14 @@ class _RegisterPageState extends ConsumerState<RegisterPage> {
     );
   }
 }
+
+/// Bangladesh's 64 districts, as the server takes them (region.js).
+const bdDistricts = [
+  'Bagerhat', 'Bandarban', 'Barguna', 'Barishal', 'Bhola', 'Bogura', 'Brahmanbaria', 'Chandpur', 'Chapai Nawabganj',
+  'Chattogram', 'Chuadanga', "Cox's Bazar", 'Cumilla', 'Dhaka', 'Dinajpur', 'Faridpur', 'Feni', 'Gaibandha', 'Gazipur',
+  'Gopalganj', 'Habiganj', 'Jamalpur', 'Jashore', 'Jhalokati', 'Jhenaidah', 'Joypurhat', 'Khagrachhari', 'Khulna',
+  'Kishoreganj', 'Kurigram', 'Kushtia', 'Lakshmipur', 'Lalmonirhat', 'Madaripur', 'Magura', 'Manikganj', 'Meherpur',
+  'Moulvibazar', 'Munshiganj', 'Mymensingh', 'Naogaon', 'Narail', 'Narayanganj', 'Narsingdi', 'Natore', 'Netrokona',
+  'Nilphamari', 'Noakhali', 'Pabna', 'Panchagarh', 'Patuakhali', 'Pirojpur', 'Rajbari', 'Rajshahi', 'Rangamati',
+  'Rangpur', 'Satkhira', 'Shariatpur', 'Sherpur', 'Sirajganj', 'Sunamganj', 'Sylhet', 'Tangail', 'Thakurgaon',
+];

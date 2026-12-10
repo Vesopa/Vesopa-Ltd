@@ -154,6 +154,27 @@ abstract class PaymentService {
   });
 }
 
+/// A venue in Bangladesh (2026-12-09): no card machine and no Tap to Pay;
+/// customers pay each bill by QR through BosheBoshe (qr_pay_page.dart).
+class QrOnlyPayments implements PaymentService {
+  static const why = 'In Bangladesh customers pay by QR: bKash, Nagad, Rocket or a card, through BosheBoshe.';
+
+  @override
+  Future<String?> whyUnavailable() async => why;
+
+  @override
+  Future<PaymentOutcome> take({
+    required int amountMinor,
+    int tipMinor = 0,
+    String? billRef,
+    String? clerk,
+    String via = 'tap',
+    void Function(PayStep step)? onStep,
+    PayControl? control,
+  }) async =>
+      const PaymentOutcome(PayResult.unavailable, message: why);
+}
+
 /// The venue's Dojo card machine (the cloud terminal): the server starts the
 /// payment on the machine and Go follows it. Dojo's Tap to Pay SDKs (on
 /// iPhone, and on a Dojo Pocket) were removed on 2026-11-18 (owner: "Remove

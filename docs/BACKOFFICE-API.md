@@ -91,7 +91,7 @@ A custom role that could see a page but had no change key could save there befor
 
 ## Every route, by module
 
-1131 routes in 79 modules. 464 are called by back office pages.
+1146 routes in 80 modules. 464 are called by back office pages.
 
 Columns:
 
@@ -279,6 +279,23 @@ Columns:
 | POST | `/api/till/barclaycard/refunds` | public |  |  |
 | GET | `/api/public/barclaycard/pay/:id` | public |  |  |
 | POST | `/api/public/barclaycard/pay/:id` | public |  |  |
+
+### bd_merchants
+
+`vesopa_server/src/bd_merchants.js`, mounted at its own paths.
+
+| Method | Path | Who | Page | Server checks |
+|---|---|---|---|---|
+| GET | `/venue/region` | public |  |  |
+| GET | `/admin/bd/merchants` | admin |  |  |
+| GET | `/admin/bd/merchants/:office` | admin |  |  |
+| POST | `/admin/bd/merchants/:office/approve` | admin |  |  |
+| POST | `/admin/bd/merchants/:office/reject` | admin |  |  |
+| GET | `/admin/bd/ledger` | admin |  |  |
+| GET | `/admin/bd/balances` | admin |  |  |
+| POST | `/admin/bd/payouts` | admin |  |  |
+| GET | `/admin/bd/payouts` | admin |  |  |
+| POST | `/admin/bd/payouts/:id/paid` | admin |  |  |
 
 ### cards
 
@@ -696,6 +713,7 @@ Columns:
 | PUT | `/api/go/onboarding/business` | device |  |  |
 | POST | `/api/go/onboarding/identity` | device |  |  |
 | POST | `/api/go/onboarding/stripe` | device |  |  |
+| PUT | `/api/go/onboarding/payout` | device |  |  |
 | POST | `/api/go/onboarding/skip` | device |  |  |
 | POST | `/api/go/onboarding/unskip` | device |  |  |
 | POST | `/api/go/onboarding/licence` | device |  |  |
@@ -1245,6 +1263,10 @@ Columns:
 | GET | `/pay/:code/card.png` | public |  |  |
 | GET | `/pay/:code/receipt.pdf` | public |  |  |
 | GET | `/pay/:code/go` | public |  |  |
+| POST | `/pay/bosheboshe/ipn` | public |  |  |
+| ALL | `/pay/:code/back` | public |  |  |
+| GET | `/pay/:code/practice` | public |  |  |
+| POST | `/pay/:code/practice` | public |  |  |
 | GET | `/api/qr-pay/settings` | session + `commerce.tender` | yes | commerce.tender (route) |
 | PUT | `/api/qr-pay/settings` | session + `commerce.edit` | yes | commerce.edit (route) |
 | POST | `/api/qr-pay/test` | session + `commerce.edit` | yes | commerce.edit (route) |
