@@ -171,9 +171,11 @@ function vaiGreeting() {
 // ---- ask ---------------------------------------------------------------------------
 
 function vaiAskBar() {
+  // Shaped like the Ask bar on Home: a +, the words, a round spark to send.
   return `<form class="vai-askbar" autocomplete="off">
-      <input type="text" name="q" maxlength="500" placeholder="Why did sales drop yesterday?" aria-label="Ask Vesopa AI" />
-      <button type="submit" class="btn primary">Ask</button>
+      <span class="vai-ask-plus" aria-hidden="true">+</span>
+      <input type="text" name="q" maxlength="500" placeholder="Ask Vesopa AI anything" aria-label="Ask Vesopa AI" enterkeyhint="send" />
+      <button type="submit" class="btn primary vai-ask-go" aria-label="Ask"><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8z" fill="currentColor"/></svg><span class="vai-ask-word">Ask</span></button>
     </form>`;
 }
 
