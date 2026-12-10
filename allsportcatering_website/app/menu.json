@@ -174,8 +174,7 @@
     "desc": "",
     "price": 7.5,
     "img": "img/fries-tikka.webp",
-    "credit": "Photo: Mw12310, public domain, background removed",
-    "creditUrl": "https://commons.wikimedia.org/wiki/File:Kebab_Snackpack_-_Sydney.JPG"
+    "credit": "Photo: Scrum Five"
    },
    {
     "id": "fries-curry",
@@ -183,8 +182,7 @@
     "desc": "",
     "price": 7.5,
     "img": "img/fries-curry.webp",
-    "credit": "Photo: Andy Li, CC0, background removed",
-    "creditUrl": "https://commons.wikimedia.org/wiki/File:Sticky_Korean_fried_Quorn%E2%84%A2_%E2%80%98no_chicken%E2%80%99_bowl_with_chips_-_The_Perkin_Warbeck_2025-07-26.jpg"
+    "credit": "Photo: Scrum Five"
    },
    {
     "id": "fries-beef",
@@ -192,8 +190,7 @@
     "desc": "",
     "price": 7.5,
     "img": "img/fries-beef.webp",
-    "credit": "Photo: sheilaellen, CC BY 2.0, background removed",
-    "creditUrl": "https://www.flickr.com/photos/66691654@N00/105537506"
+    "credit": "Photo: Scrum Five"
    },
    {
     "id": "fries-hot-honey",
@@ -201,8 +198,7 @@
     "desc": "",
     "price": 7.5,
     "img": "img/fries-hot-honey.webp",
-    "credit": "Photo: sarahstierch, CC0",
-    "creditUrl": "https://www.flickr.com/photos/7633518@N08/54224925794"
+    "credit": "Photo: Scrum Five"
    },
    {
     "id": "fries-deal",
