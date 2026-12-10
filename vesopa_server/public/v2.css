@@ -1225,3 +1225,46 @@ body.sp-popup .v2-rail, body.sp-popup .v2-panel, body.sp-popup .v2-bar { display
 :root[data-shell="v2"] .modal-back.v2-howto-back { transition: opacity .2s ease; }
 :root[data-shell="v2"] .modal-back.v2-howto-back.out { opacity: 0; }
 :root[data-shell="v2"] .modal-back.v2-howto-back.out > .modal { transform: translateY(40%); transition: transform .2s ease; }
+
+/* The product sheet's own jobs (Stock info, Duplicate, Delete): icon and word
+   on a computer, round icons beside the title on a phone. The icon and word
+   never take the tap, so the button's own data-* is what is clicked. */
+.modal-extra-btn { display: inline-flex; align-items: center; gap: 6px; }
+.modal-extra-btn > * { pointer-events: none; }
+.modal-extra-btn svg { width: 18px; height: 18px; fill: currentColor; flex: none; }
+
+@media (max-width: 760px) {
+  :root[data-shell="v2"] .modal-back:not(.confirm-back) > .modal.modal-wizard { position: relative; }
+  :root[data-shell="v2"] .modal.modal-wizard > h3 { padding-right: 150px; min-height: 40px; display: flex; align-items: center; margin: 0 0 12px; }
+  :root[data-shell="v2"] .modal.modal-wizard > .modal-extra {
+    position: absolute; top: 22px; right: 16px; margin: 0; gap: 8px; flex-wrap: nowrap;
+  }
+  :root[data-shell="v2"] .modal.modal-wizard > .modal-extra .modal-extra-btn {
+    width: 40px; height: 40px; min-height: 40px; padding: 0; justify-content: center; border-radius: 50%;
+    border: 1px solid var(--line); background: var(--v2-soft); color: var(--text);
+  }
+  :root[data-shell="v2"] .modal.modal-wizard > .modal-extra .modal-extra-btn span { display: none; }
+  :root[data-shell="v2"] .modal.modal-wizard > .modal-extra .modal-extra-btn svg { width: 20px; height: 20px; }
+  :root[data-shell="v2"] .modal.modal-wizard > .modal-extra .modal-extra-btn.danger-text { background: #FBE4E1; border-color: transparent; color: #B3261E; }
+  :root[data-shell="v2"][data-theme="dark"] .modal.modal-wizard > .modal-extra .modal-extra-btn.danger-text { background: #3A1C19; color: #FF8A80; }
+
+  /* The footer in one row: Cancel and Back as icons, Save and Continue with words. */
+  :root[data-shell="v2"] .modal-back:not(.confirm-back) > .modal.modal-wizard .modal-actions {
+    grid-template-columns: 48px 48px minmax(0, 1fr) minmax(0, 1fr);
+    grid-template-areas: "cancel back save next"; gap: 8px; padding-top: 10px;
+  }
+  :root[data-shell="v2"] .modal-wizard .modal-actions:has([data-wiz-next][hidden]) { grid-template-areas: "cancel back save save"; }
+  :root[data-shell="v2"] .modal-wizard .modal-actions :is(#modal-cancel, [data-wiz-back]) {
+    width: 48px; min-height: 48px; height: 48px; padding: 0; border-radius: 50%; font-size: 0; position: relative;
+    border: 1px solid var(--line) !important; background: var(--v2-soft) !important; color: var(--text);
+  }
+  :root[data-shell="v2"] .modal-wizard .modal-actions :is(#modal-cancel, [data-wiz-back])::before {
+    content: ''; position: absolute; inset: 0; margin: auto; width: 22px; height: 22px; background: currentColor;
+    -webkit-mask: var(--ico) center / contain no-repeat; mask: var(--ico) center / contain no-repeat;
+  }
+  :root[data-shell="v2"] .modal-wizard .modal-actions #modal-cancel { --ico: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.4' stroke-linecap='round'%3E%3Cpath d='M6 6l12 12M18 6L6 18'/%3E%3C/svg%3E"); }
+  :root[data-shell="v2"] .modal-wizard .modal-actions [data-wiz-back] { --ico: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M15 5l-7 7 7 7'/%3E%3C/svg%3E"); }
+  :root[data-shell="v2"] .modal-wizard .modal-actions [data-wiz-back]:disabled { opacity: .4; }
+  :root[data-shell="v2"] .modal-wizard .modal-actions :is(.wiz-save, [data-wiz-next]) { min-height: 48px; font-size: 15px; font-weight: 700; padding: 0 12px; white-space: nowrap; }
+  :root[data-shell="v2"] .modal-wizard .modal-actions .wiz-save::before { content: '✓'; margin-right: 6px; font-weight: 800; }
+}

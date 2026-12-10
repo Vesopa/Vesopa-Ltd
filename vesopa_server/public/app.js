@@ -7913,9 +7913,14 @@ document.addEventListener('click', async (e) => {
       // The row's other buttons, here too: on a phone the card has only Edit
       // (owner, 2026-12-10: "edit button may be one button and once tapped
       // then it might open a new sheet from the bottom").
-      extra: `<button type="button" class="btn small ghost" data-stock-info="${p.id}">Stock info</button>`
-        + `<button type="button" class="btn small ghost" data-dup-product="${p.id}">Duplicate</button>`
-        + `<button type="button" class="btn small ghost danger-text" data-del-product="${p.id}">Delete</button>`,
+      // Icon and word on a computer; on a phone the icons alone, beside the
+      // title (owner, 2026-12-10: "no space at the top of ... stock info,
+      // duplicate, delete ... taking too much of mobile space").
+      extra: [['topup', 'Stock info', `data-stock-info="${p.id}"`, ''],
+        ['copy', 'Duplicate', `data-dup-product="${p.id}"`, ''],
+        ['del', 'Delete', `data-del-product="${p.id}"`, ' danger-text']]
+        .map(([icon, word, attr, kind]) => `<button type="button" class="btn small ghost modal-extra-btn${kind}" ${attr} title="${word}" aria-label="${word}">`
+          + `<svg viewBox="0 -960 960 960" aria-hidden="true">${ICONS[icon]}</svg><span>${word}</span></button>`).join(''),
     });
   }
   // Half a catalogue is a variant of the other half — the same burger with
