@@ -1831,7 +1831,7 @@ body.v2-dragging, body.v2-dragging * { user-select: none !important; -webkit-use
 :root[data-shell="v2"] .img-tile:not(.wide) { border-radius: 50%; }
 :root[data-shell="v2"] .thumb, :root[data-shell="v2"] .cust-face { object-fit: cover; }
 /* The cropper shows the circle a square picture will be seen in. */
-:root[data-shell="v2"] .cropper .crop-stage:not([style*="height:180px"]) .crop-frame {
+body.crop-round .cropper .crop-stage:not([style*="height:180px"]) .crop-frame {
   border-radius: 50%; box-shadow: 0 0 0 2px rgba(255, 255, 255, .85) inset, 0 0 0 999px rgba(11, 14, 10, .45);
 }
 
@@ -1909,3 +1909,20 @@ body.v2-dragging, body.v2-dragging * { user-select: none !important; -webkit-use
 }
 :root[data-shell="v2"] #view-products .table-cards tr[data-product] > td,
 :root[data-shell="v2"] #view-products .table-cards tr[data-product] .cell-edit { background: transparent !important; }
+
+/* Product pictures as themselves (owner, 2026-12-11): the photo, corners 6 px,
+   a soft shadow outside; no ring, border or tint. People stay round; an emoji
+   or initials stay a round badge. */
+:root[data-shell="v2"] .v2-pav-face:has(> img) {
+  border-radius: 6px; background: none !important; overflow: hidden;
+  box-shadow: 0 1px 2px rgba(11, 14, 10, .12), 0 4px 10px rgba(11, 14, 10, .12);
+}
+:root[data-shell="v2"] .v2-pav-face > img { border-radius: 6px; }
+:root[data-shell="v2"] .thumb { border-radius: 6px !important; border: 0 !important; box-shadow: 0 1px 2px rgba(11, 14, 10, .12), 0 4px 10px rgba(11, 14, 10, .12); }
+:root[data-shell="v2"] .img-field:not([data-img-for*="photo"]) > .img-tile.has:not(.wide),
+:root[data-shell="v2"] .img-field:not([data-img-for*="photo"]) > .img-tile.has:not(.wide) > .img-preview {
+  border-radius: 6px !important;
+}
+:root[data-shell="v2"] .img-field:not([data-img-for*="photo"]) > .img-tile.has:not(.wide) {
+  border: 0; background: none; box-shadow: 0 1px 2px rgba(11, 14, 10, .12), 0 6px 16px rgba(11, 14, 10, .14);
+}
