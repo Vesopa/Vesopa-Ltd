@@ -495,7 +495,7 @@
              every figure comes from src/ai_metrics.js. -->
         <section id="view-vesopa_ai" class="view" hidden>
           <div class="page-head vai-head">
-            <div><h2><span class="vai-title-mark" aria-hidden="true">AI</span>Vesopa AI</h2><p class="muted small" id="vai-sub">Your business, explained.</p></div>
+            <div><h2><span class="vai-title-mark" aria-hidden="true"><svg class="vai-v" viewBox="0 0 58 42" aria-hidden="true"><g transform="translate(0 8.5)" fill="currentColor"><polygon points="9.95 0 0 0 18.01 33.09 27.96 33.09 9.95 0"/><polygon points="27.4 16.54 37.35 16.54 46.35 0 36.4 0 27.4 16.54"/><polygon points="27.4 16.54 18.39 33.09 28.34 33.09 37.35 16.54 27.4 16.54"/></g><path class="vai-v-spark" d="M50.5 0.5c.7 3.6 2.6 5.5 6.2 6.2-3.6.7-5.5 2.6-6.2 6.2-.7-3.6-2.6-5.5-6.2-6.2 3.6-.7 5.5-2.6 6.2-6.2z"/></svg></span>Vesopa AI</h2><p class="muted small" id="vai-sub">Your business, explained.</p></div>
             <div class="vai-head-actions">
               <select id="vai-site" aria-label="Site" hidden></select>
               <button type="button" class="btn ghost small" id="vai-invite" hidden>Invite people</button>
@@ -624,9 +624,10 @@
             </div>
 
             <div class="dash-widget" data-widget="live" data-size="full" data-title="Live sales">
-              <h3 class="dash-live-title">Live Sales</h3>
+              <div class="dash-live-head"><h3 class="dash-live-title">Live Sales</h3>
+                <a href="#" class="dash-live-all" data-view-link="bill_report">See all sales<svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path d="M9 6l6 6-6 6" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg></a></div>
               <div class="card"><table>
-                <thead><tr><th>Time</th><th>Table</th><th>Order</th><th class="right">Total</th></tr></thead>
+                <thead><tr><th>When</th><th>Bill</th><th>Paid by</th><th class="right">Total</th></tr></thead>
                 <tbody id="recent"></tbody>
               </table></div>
             </div>
@@ -1197,9 +1198,10 @@
                 from it cannot be rejected for a heading you could not have guessed. It has a
                 sheet explaining each column and a few example rows showing the format.
               </p>
-              <button type="button" class="btn ghost" id="import-template">
-                Download the template
-              </button>
+              <div class="denom-actions import-pair">
+                <button type="button" class="btn ghost" id="import-view" title="See the template here"><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" style="fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg><span>View</span></button>
+                <button type="button" class="btn ghost" id="import-template" title="Download the template to fill in"><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" style="fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round"><path d="M12 4v12M7 11l5 5 5-5M5 20h14"/></svg><span>Download</span></button>
+              </div>
             </div>
 
             <div class="card rd-card">
@@ -1212,20 +1214,21 @@
                    hidden inside it. The platform's own file control is a grey
                    button in the platform's font that says "No file chosen" and
                    never says what was chosen afterwards. -->
-              <div class="filepick" id="import-pick">
+              <div class="import-row">
+<div class="filepick" id="import-pick">
                 <input type="file" id="import-file"
                        accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet">
                 <label for="import-file">
                   <svg viewBox="0 -960 960 960" aria-hidden="true">
                     <path d="M440-320h80v-168l64 64 56-56-160-160-160 160 56 56 64-64v168ZM240-80q-33 0-56.5-23.5T160-160v-640q0-33 23.5-56.5T240-880h320l240 240v480q0 33-23.5 56.5T720-80H240Zm280-520v-200H240v640h480v-440H520ZM240-800v200-200 640-640Z"/>
                   </svg>
-                  Choose a workbook
+                  <span>Choose</span>
                 </label>
                 <span class="picked" id="import-picked"></span>
               </div>
-              <div class="denom-actions" style="margin-top:12px">
-                <button type="button" class="btn ghost" id="import-check" disabled>
-                  Check the file
+              <div class="denom-actions">
+                <button type="button" class="btn ghost" id="import-check" title="Check the file" disabled>
+                  Check
                 </button>
                 <!-- Deliberately disabled until a check has run. An import is the
                      one action here that can rewrite a whole catalogue, and it
@@ -1233,6 +1236,7 @@
                 <button type="button" class="btn primary" id="import-apply" disabled>
                   Import
                 </button>
+              </div>
               </div>
             </div>
           </div>
@@ -1264,25 +1268,30 @@
                 Loyalty, and Points is the balance they have now. An export from your old till works
                 too, as .xlsx or .csv.
               </p>
-              <button type="button" class="btn ghost" id="cimport-template">Download the template</button>
+              <div class="denom-actions import-pair">
+                <button type="button" class="btn ghost" id="cimport-view" title="See the template here"><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" style="fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg><span>View</span></button>
+                <button type="button" class="btn ghost" id="cimport-template" title="Download the template to fill in"><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" style="fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round"><path d="M12 4v12M7 11l5 5 5-5M5 20h14"/></svg><span>Download</span></button>
+              </div>
             </div>
             <div class="card rd-card">
               <h3>2. Upload your file</h3>
               <p class="muted small" style="margin:0 0 12px">An .xlsx workbook or a .csv file.</p>
-              <div class="filepick" id="cimport-pick">
+              <div class="import-row">
+<div class="filepick" id="cimport-pick">
                 <input type="file" id="cimport-file"
                        accept=".xlsx,.csv,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet">
                 <label for="cimport-file">
                   <svg viewBox="0 -960 960 960" aria-hidden="true">
                     <path d="M440-320h80v-168l64 64 56-56-160-160-160 160 56 56 64-64v168ZM240-80q-33 0-56.5-23.5T160-160v-640q0-33 23.5-56.5T240-880h320l240 240v480q0 33-23.5 56.5T720-80H240Zm280-520v-200H240v640h480v-440H520ZM240-800v200-200 640-640Z"/>
                   </svg>
-                  Choose a file
+                  <span>Choose</span>
                 </label>
                 <span class="picked" id="cimport-picked"></span>
               </div>
-              <div class="denom-actions" style="margin-top:12px">
-                <button type="button" class="btn ghost" id="cimport-check" disabled>Check the file</button>
-                <button type="button" class="btn primary" id="cimport-apply" disabled>Import customers</button>
+              <div class="denom-actions">
+                <button type="button" class="btn ghost" id="cimport-check" title="Check the file" disabled>Check</button>
+                <button type="button" class="btn primary" id="cimport-apply" title="Import customers" disabled>Import</button>
+              </div>
               </div>
             </div>
           </div>

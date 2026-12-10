@@ -603,9 +603,11 @@ function importRoutes({ pool, broadcast, secret }) {
     return req.user.email;
   }
 
-  router.get('/import/template', auth, async (_req, res, next) => {
+  router.get('/import/template', auth, async (req, res, next) => {
     try {
       const buffer = await buildTemplate();
+      // ?view=1: the same workbook as data, to show it on the page.
+      if (req.query.view) return res.json({ sheets: await require('./xlsx_preview').sheetsOf(buffer) });
       res.setHeader(
         'Content-Type',
         'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
