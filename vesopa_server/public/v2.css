@@ -1268,3 +1268,46 @@ body.sp-popup .v2-rail, body.sp-popup .v2-panel, body.sp-popup .v2-bar { display
   :root[data-shell="v2"] .modal-wizard .modal-actions :is(.wiz-save, [data-wiz-next]) { min-height: 48px; font-size: 15px; font-weight: 700; padding: 0 12px; white-space: nowrap; }
   :root[data-shell="v2"] .modal-wizard .modal-actions .wiz-save::before { content: '✓'; margin-right: 6px; font-weight: 800; }
 }
+
+/* ---- Forms in a phone sheet: one field size, one rhythm (owner, 2026-12-10:
+   "maintain the field width height ratio properly and proper user flow").
+   Material and Apple's guidance: 48 px fields and buttons, 16 px text (iOS
+   zooms in on anything smaller), the label above its field, an 8 px grid
+   (6 between a label and its field, 16 between fields), full width in one
+   column so the order read is the order filled. */
+@media (max-width: 760px) {
+  :root[data-shell="v2"] .modal-back > .modal :is(
+      input:not([type=checkbox]):not([type=radio]):not([type=color]):not([type=file]):not([type=range]),
+      select) {
+    width: 100%; max-width: 100%; height: 48px; min-height: 48px; box-sizing: border-box;
+    padding: 0 14px; border-radius: 12px; font-size: 16px; line-height: 1.25;
+  }
+  :root[data-shell="v2"] .modal-back > .modal select { padding-right: 40px; }
+  :root[data-shell="v2"] .modal-back > .modal textarea { width: 100%; min-height: 104px; box-sizing: border-box; padding: 12px 14px; border-radius: 12px; font-size: 16px; line-height: 1.4; }
+  :root[data-shell="v2"] .modal-back > .modal input[type=number] { font-variant-numeric: tabular-nums; }
+  :root[data-shell="v2"] .modal-back > .modal :is(input, select, textarea):focus-visible {
+    outline: none; border-color: #A5C715; box-shadow: 0 0 0 3px rgba(165, 199, 21, .30);
+  }
+  /* Label above its field. */
+  :root[data-shell="v2"] .modal-back > .modal .wiz-grid > label:not(.wiz-check),
+  :root[data-shell="v2"] .modal-back > .modal form > label,
+  :root[data-shell="v2"] .modal-back > .modal.v2-find-sheet .sp-pick {
+    display: flex; flex-direction: column; gap: 6px; margin: 0 0 16px;
+    font-size: 14px; font-weight: 600; line-height: 20px; color: var(--muted);
+  }
+  :root[data-shell="v2"] .modal-back > .modal .wiz-grid { gap: 0; }
+  :root[data-shell="v2"] .modal-back > .modal .wiz-grid > label { margin: 0 0 16px; }
+  :root[data-shell="v2"] .modal-back > .modal .field-hint { margin: 0; font-size: 13px; font-weight: 400; line-height: 18px; color: var(--muted); }
+  /* A field with a button beside it (a question and Add): one height. */
+  :root[data-shell="v2"] .modal-back > .modal :is(.row, .mod-add, .inline-add) > :is(.btn, button) { min-height: 48px; }
+  /* Tick boxes: a 48 px row, the box 22 px. */
+  :root[data-shell="v2"] .modal-back > .modal .wiz-grid > .wiz-check { min-height: 56px; margin: 0 0 16px; padding: 12px 14px; border-radius: 12px; }
+  :root[data-shell="v2"] .modal-back > .modal input[type=checkbox] { width: 22px; height: 22px; accent-color: #A5C715; }
+  /* The search sheet uses the same 48 px. */
+  :root[data-shell="v2"] .v2-find-sheet :is(input, select) { height: 48px; border-radius: 12px; }
+  :root[data-shell="v2"] .v2-find-sheet .v2-find-sheet-fields { gap: 0; }
+}
+@media (max-width: 760px) {
+  /* A button beside a field (Generate, Add) is the field's height. */
+  :root[data-shell="v2"] .modal-back > .modal label :is(button, .btn):not(.wiz-steps button) { min-height: 48px; border-radius: 999px; }
+}

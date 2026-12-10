@@ -962,6 +962,24 @@
     setTimeout(() => { const q = $('prod-q'); if (q && !productsFilterState().n) q.focus({ preventScroll: true }); }, 300);
   }
 
+  /**
+   * Forms on a phone move forward the way a phone expects (2026-12-10:
+   * "maintain proper user flow"): the keyboard's Return key reads Next, and
+   * Done on the step's last field. app.js setupWizard does the moving.
+   */
+  const FIELD = 'input:not([type=hidden]):not([type=checkbox]):not([type=radio]):not([type=file]):not([type=color]):not([type=range]):not([disabled]):not([readonly]), select:not([disabled])';
+  function fieldsHere(form) {
+    const step = form.querySelector('.wiz-step:not([hidden])') || form;
+    return [...step.querySelectorAll(FIELD)].filter((f) => f.offsetParent !== null);
+  }
+  function markEnterKeys(form) {
+    const list = fieldsHere(form);
+    list.forEach((f, i) => f.setAttribute('enterkeyhint', i === list.length - 1 ? 'done' : 'next'));
+  }
+  document.addEventListener('focusin', (e) => {
+    const form = e.target.closest?.('#modal-root form');
+    if (form && e.target.matches(FIELD)) markEnterKeys(form);
+  });
   /** Going to the classic back office is asked, not done on a stray tap. */
   function askClassic() {
     const back = el('div', { class: 'modal-back v2-howto-back' });
