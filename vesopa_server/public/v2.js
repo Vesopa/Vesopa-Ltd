@@ -1771,6 +1771,7 @@
     if (view === 'dashboard') { buildHome(); quickJobs(); drawPushHint(); tillChips(); }
     if (view === 'modules') drawPushCard();
     if (FIND_PAGES[view]) filterFind(view);
+    if (view === 'products') { decorateProducts(); } else { const sb = $('v2-selbar'); if (sb) sb.classList.remove('show'); document.body.classList.remove('v2-selecting'); }
     phoneCards(view);
     compactCards(view);
     setTimeout(() => { if (current === view) compactCards(view); }, 600);
@@ -1829,9 +1830,14 @@
   // once tapped then it might open a new sheet from the bottom"). The tick
   // box keeps its own job.
   document.addEventListener('click', (e) => {
-    if (!window.matchMedia('(max-width: 760px)').matches) return;
+    if (!window.matchMedia('(max-width: 760px)').matches && !touchList()) return;
     const row = e.target.closest?.('#products > tr[data-product]');
     if (!row) return;
+    // Choosing several (2026-12-11): the picture toggles, and once anything is
+    // chosen a tap anywhere on a card toggles it too.
+    if (suppressTap) { suppressTap = false; e.preventDefault(); return; }
+    if (e.target.closest('.v2-pav')) { e.preventDefault(); return; }
+    if (productsSelecting() && !e.target.closest('[data-edit-product]')) { e.preventDefault(); pickRow(row); return; }
     // The card stays lit while its sheet is open, so it is clear which one is
     // being changed; it lets go when the sheet closes.
     if (!e.target.closest('.pick-col')) {
@@ -1848,6 +1854,128 @@
     if (e.target.closest('.pick-col, [data-edit-product]')) return;
     row.querySelector('[data-edit-product]')?.click();
   });
+
+  /**
+   * Products on touch screens, phone to iPad (owner, 2026-12-11: "touch
+   * devices shouldn't show the tick button, instead images ... tap first to
+   * select ... 1 selected, 2 selected ... options for them to apply bottom
+   * sheet ... tap and swipe down ... should move along"):
+   *   - each card leads with a round picture (its photo, emoji or initials),
+   *     never a tick box, and the names line up;
+   *   - tap the picture, or press and hold a card, to choose it; the picture
+   *     turns into a lime tick; while anything is chosen a tap toggles;
+   *   - slide a finger down from a picture and every card it passes is chosen
+   *     (or let go, if the first was being let go);
+   *   - a bar above the tab bar: "N selected", Edit (the bulk edit sheet), ✕.
+   * The hidden tick boxes still hold the choice, so app.js's bulk edit works
+   * exactly as before.
+   */
+  const touchList = () => window.matchMedia && window.matchMedia('(max-width: 760px), (pointer: coarse) and (max-width: 1194px)').matches;
+  let suppressTap = false;
+  const productsSelecting = () => !!document.querySelector('#products input[data-pick]:checked');
+  const AV_TINTS = ['#E8F2C4', '#DCEFE2', '#DDEBFA', '#EDE3F7', '#FBE3EC', '#FDEBD3', '#E6E9EE'];
+  function pickRow(row, state) {
+    const box = row.querySelector('input[data-pick]');
+    if (!box) return;
+    const want = state === undefined ? !box.checked : state;
+    if (box.checked === want) return;
+    box.checked = want;
+    box.dispatchEvent(new Event('change', { bubbles: true }));
+    markPicks();
+    if (navigator.vibrate) try { navigator.vibrate(8); } catch { /* not supported */ }
+  }
+  function markPicks() {
+    const list = $('products');
+    if (!list) return;
+    let n = 0;
+    list.querySelectorAll(':scope > tr[data-product]').forEach((r) => {
+      const on = !!r.querySelector('input[data-pick]:checked');
+      if (on) n += 1;
+      r.classList.toggle('v2-sel', on);
+      const av = r.querySelector('.v2-pav');
+      if (av) av.setAttribute('aria-pressed', String(on));
+    });
+    document.body.classList.toggle('v2-selecting', n > 0 && touchList());
+    let bar = $('v2-selbar');
+    if (!bar) {
+      bar = el('div', { id: 'v2-selbar', class: 'v2-selbar', role: 'toolbar', 'aria-label': 'Chosen products' });
+      document.body.append(bar);
+    }
+    if (n > 0 && touchList() && current === 'products') {
+      const shut = el('button', { type: 'button', class: 'v2-selbar-x', 'aria-label': 'Clear the choice' }, svg('M6 6l12 12M18 6L6 18', 18));
+      shut.onclick = () => { $('prod-bulk-clear')?.click(); setTimeout(markPicks, 0); };
+      const all = el('button', { type: 'button', class: 'v2-selbar-all', text: 'All' });
+      all.onclick = () => list.querySelectorAll(':scope > tr[data-product]').forEach((r) => pickRow(r, true));
+      const go = el('button', { type: 'button', class: 'v2-selbar-go' }, svg('M4 20h4l10-10-4-4L4 16v4z M13 7l4 4', 18), el('span', { text: 'Edit' }));
+      go.onclick = () => $('prod-bulk-edit')?.click();
+      bar.replaceChildren(shut, el('b', { class: 'v2-selbar-n', text: `${n} selected` }), all, go);
+      bar.classList.add('show');
+    } else bar.classList.remove('show');
+  }
+  function decorateProducts() {
+    const list = $('products');
+    if (!list || !touchList()) return;
+    list.querySelectorAll(':scope > tr[data-product]').forEach((r) => {
+      const pick = r.querySelector('td.pick-col');
+      if (!pick || pick.querySelector('.v2-pav')) return;
+      const nameCell = r.cells[1];
+      const name = (nameCell && nameCell.querySelector('input[data-cell="product_name"]') || {}).value || '';
+      const img = nameCell && nameCell.querySelector('img.thumb');
+      const emoji = nameCell && nameCell.querySelector('.emoji');
+      const initials = name.split(/\s+/).filter((w) => /^[A-Za-z0-9]/.test(w)).slice(0, 2).map((w) => w[0]).join('').toUpperCase() || '·';
+      let hash = 0; for (const ch of name) hash = (hash * 31 + ch.charCodeAt(0)) >>> 0;
+      const face = el('span', { class: 'v2-pav-face', style: `background:${AV_TINTS[hash % AV_TINTS.length]}` });
+      if (img) face.append(el('img', { src: img.getAttribute('src'), alt: '' }));
+      else if (emoji && emoji.textContent.trim()) { face.textContent = emoji.textContent.trim(); face.classList.add('emoji'); }
+      else face.textContent = initials;
+      const av = el('button', { type: 'button', class: 'v2-pav', 'aria-pressed': 'false', 'aria-label': `Choose ${name}` },
+        face, el('span', { class: 'v2-pav-tick', 'aria-hidden': 'true' }, svg('M5 12l5 5 9-10', 20)));
+      pick.append(av);
+    });
+    markPicks();
+  }
+  if (document.addEventListener) {
+    // Press and hold a card to choose it.
+    let hold = null;
+    document.addEventListener('pointerdown', (e) => {
+      if (!touchList()) return;
+      const row = e.target.closest && e.target.closest('#products > tr[data-product]');
+      if (!row) return;
+      // From the picture: choose it now, and every card the finger slides over.
+      if (e.target.closest('.v2-pav')) {
+        const box = row.querySelector('input[data-pick]');
+        const want = !(box && box.checked);
+        pickRow(row, want);
+        suppressTap = true;
+        const move = (ev) => {
+          const under = document.elementFromPoint(ev.clientX, ev.clientY);
+          const r = under && under.closest && under.closest('#products > tr[data-product]');
+          if (r) pickRow(r, want);
+        };
+        const up = () => {
+          document.removeEventListener('pointermove', move);
+          document.removeEventListener('pointerup', up);
+          document.removeEventListener('pointercancel', up);
+          setTimeout(() => { suppressTap = false; }, 350);
+        };
+        document.addEventListener('pointermove', move);
+        document.addEventListener('pointerup', up);
+        document.addEventListener('pointercancel', up);
+        return;
+      }
+      if (e.target.closest('[data-edit-product], button, input, select')) return;
+      const x0 = e.clientX, y0 = e.clientY;
+      const cancel = () => { clearTimeout(hold); hold = null; document.removeEventListener('pointermove', far); document.removeEventListener('pointerup', cancel); };
+      const far = (ev) => { if (Math.abs(ev.clientX - x0) > 8 || Math.abs(ev.clientY - y0) > 8) cancel(); };
+      hold = setTimeout(() => { pickRow(row, true); suppressTap = true; cancel(); }, 450);
+      document.addEventListener('pointermove', far);
+      document.addEventListener('pointerup', cancel);
+    });
+    document.addEventListener('contextmenu', (e) => { if (touchList() && e.target.closest && e.target.closest('#products > tr[data-product]')) e.preventDefault(); });
+    document.addEventListener('change', (e) => { if (e.target.matches && e.target.matches('#products input[data-pick], #prod-pick-all')) markPicks(); });
+    const list = $('products');
+    if (list && typeof MutationObserver === 'function') new MutationObserver(() => decorateProducts()).observe(list, { childList: true });
+  }
 
   /**
    * Connection, said the way a phone app says it (owner, 2026-12-11, a 500
