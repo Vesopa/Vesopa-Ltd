@@ -243,9 +243,11 @@ function customerImportRoutes({ pool, broadcast, secret }) {
     return req.user.email;
   }
 
-  router.get('/import/customers/template', auth, async (_req, res, next) => {
+  router.get('/import/customers/template', auth, async (req, res, next) => {
     try {
       const buffer = await buildCustomerTemplate();
+      // ?view=1: the same workbook as data, to show it on the page.
+      if (req.query.view) return res.json({ sheets: await require('./xlsx_preview').sheetsOf(buffer) });
       res.setHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
       res.setHeader('Content-Disposition', 'attachment; filename="vesopa-customers-template.xlsx"');
       res.send(Buffer.from(buffer));

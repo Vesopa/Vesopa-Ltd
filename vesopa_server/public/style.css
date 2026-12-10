@@ -8703,3 +8703,28 @@ tr.ls-off td { opacity: .55; }
 label.btn, .btn.small:has(> svg) { display: inline-flex; align-items: center; justify-content: center; gap: 6px; box-sizing: border-box; vertical-align: middle; }
 .denom-actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: stretch; }
 .denom-actions > .btn { min-height: 40px; height: auto; margin: 0; display: inline-flex; align-items: center; justify-content: center; gap: 6px; box-sizing: border-box; }
+
+/* Import: View and Download side by side; Choose, Check and Import side by
+   side (owner, 2026-12-11). */
+.import-pair { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; max-width: 420px; }
+.import-row { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; max-width: 520px; }
+.import-row > .filepick, .import-row > .denom-actions { display: contents; }
+.import-row .filepick > label { margin: 0; justify-content: center; }
+.import-row .picked { grid-column: 1 / -1; order: 5; font-size: 13px; }
+.import-row .picked:empty { display: none; }
+.import-pair > .btn, .import-row > .denom-actions > .btn, .import-row .filepick > label {
+  min-height: 46px; height: auto; display: inline-flex; align-items: center; justify-content: center; gap: 6px; box-sizing: border-box; padding: 0 10px; white-space: nowrap; width: 100%;
+}
+.tpl-sheet .tpl-tabs { display: flex; gap: 6px; overflow-x: auto; margin: 0 0 10px; scrollbar-width: none; }
+.tpl-sheet .tpl-tabs button { flex: none; min-height: 36px; padding: 0 14px; border-radius: 999px; border: 1px solid var(--line); background: transparent; color: inherit; font: inherit; font-size: 14px; cursor: pointer; }
+.tpl-sheet .tpl-tabs button[aria-pressed="true"] { background: var(--text); color: var(--bg); border-color: var(--text); }
+.tpl-sheet .tpl-scroll { max-height: 56vh; overflow: auto; border: 1px solid var(--line); border-radius: 12px; }
+.tpl-sheet table { border-collapse: collapse; font-size: 13.5px; min-width: 100%; }
+.tpl-sheet th, .tpl-sheet td { padding: 8px 10px; border-bottom: 1px solid var(--line); text-align: left; white-space: nowrap; max-width: 260px; overflow: hidden; text-overflow: ellipsis; }
+.tpl-sheet thead th { position: sticky; top: 0; background: var(--surface-2, var(--card)); font-weight: 650; }
+.tpl-sheet .modal-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 12px; }
+.sk-doc-table td.sk-l-tog { display: none; }
+
+.dash-live-head { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; }
+.dash-live-all { display: inline-flex; align-items: center; gap: 2px; font-size: 14px; font-weight: 600; color: var(--brand-deep, #5d7a00); text-decoration: none; min-height: 44px; }
+.dash-live-all svg { flex: none; }

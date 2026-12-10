@@ -2384,3 +2384,222 @@ tr.v2-arrive > td { animation: v2-arrive-glow 2.6s ease both; }
 @media (max-width: 760px) {
   :root[data-shell="v2"] main .denom-actions > .btn { min-height: 44px !important; height: 44px !important; flex: 1 1 0; padding: 0 14px !important; font-size: 15px; }
 }
+
+/* ---- Vesopa AI on the phone (owner, 2026-12-11) ---- */
+/* The mark: the Vesopa V in the text colour, a lime spark above its right arm, no tile. */
+:root[data-shell="v2"] .vai-title-mark, :root[data-shell="v2"] .vai-mark {
+  background: transparent !important; color: var(--text); border-radius: 0 !important; width: 44px; height: 32px; vertical-align: -4px;
+}
+:root[data-shell="v2"] .vai-mark { width: 64px; height: 46px; }
+.vai-v { width: 100%; height: 100%; display: block; overflow: visible; }
+.vai-v-spark { fill: #A5C715; stroke: color-mix(in srgb, var(--text) 35%, transparent); stroke-width: .6; transform-origin: 50.5px 6.7px; animation: vai-twinkle 2.8s ease-in-out infinite; }
+@keyframes vai-twinkle { 0%, 70%, 100% { transform: scale(1); } 80% { transform: scale(1.25) rotate(12deg); } }
+@media (prefers-reduced-motion: reduce) { .vai-v-spark { animation: none; } }
+@media (max-width: 760px) {
+  :root[data-shell="v2"] .vai-head { flex-direction: column; align-items: stretch; gap: 14px; }
+  /* Site and Invite: one row, the same height, half the width each. */
+  :root[data-shell="v2"] main .view .vai-head > .vai-head-actions { display: grid !important; grid-template-columns: 1fr 1fr !important; flex-direction: row !important; gap: 10px !important; width: 100% !important; }
+  :root[data-shell="v2"] .vai-head-actions > :only-child:not([hidden]) { grid-column: 1 / -1; }
+  :root[data-shell="v2"] .vai-head-actions > :is(#vai-site, #vai-invite) { width: 100%; min-width: 0; height: 48px !important; min-height: 48px !important; margin: 0; box-sizing: border-box; border-radius: 14px; font-size: 15px; }
+  :root[data-shell="v2"] .vai-head-actions > #vai-invite { display: inline-flex; align-items: center; justify-content: center; padding: 0 12px; }
+  :root[data-shell="v2"] .vai-head-actions > [hidden] { display: none !important; }
+  /* Every tab in view, nothing to slide: three a row. */
+  :root[data-shell="v2"] #vai-tabs {
+    display: grid !important; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 4px; overflow: visible !important;
+    padding: 4px !important; border-radius: 16px !important; width: 100%; box-sizing: border-box; -webkit-mask-image: none !important; mask-image: none !important;
+  }
+  :root[data-shell="v2"] #vai-tabs .seg-btn { min-height: 40px; padding: 0 6px !important; border-radius: 12px !important; font-size: 14.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  :root[data-shell="v2"] #vai-tabs .seg-btn[hidden] { display: none; }
+  :root[data-shell="v2"] .vai-composer-top { margin-bottom: 14px; }
+  :root[data-shell="v2"] .vai-composer .vai-askbar { display: flex; gap: 8px; }
+  :root[data-shell="v2"] .vai-composer .vai-askbar input { flex: 1; min-width: 0; height: 48px; border-radius: 14px; font-size: 16px; margin: 0; }
+  :root[data-shell="v2"] .vai-composer .vai-askbar .btn { height: 48px; min-height: 48px; border-radius: 14px; padding: 0 18px; }
+  :root[data-shell="v2"] .vai-composer .vai-chips { display: flex !important; flex-wrap: nowrap !important; gap: 8px; overflow-x: auto; scrollbar-width: none; margin: 10px -16px 0; padding: 0 16px; scroll-snap-type: x proximity; }
+  :root[data-shell="v2"] .vai-composer .vai-chips::-webkit-scrollbar { display: none; }
+  :root[data-shell="v2"] .vai-composer .vai-chip { flex: none; white-space: nowrap; min-height: 36px; }
+}
+
+/* ---- Choosing products (Mix & Match): "N selected · Edit", then a list (2026-12-11) ---- */
+:root[data-shell="v2"] .pp-field .pp-chosen { display: none !important; }
+:root[data-shell="v2"] .pp-field:not(.v2-pp-open) :is(.pp-search, .pp-list) { display: none !important; }
+:root[data-shell="v2"] .pp-field .pp-empty { margin: 6px 2px 0; }
+:root[data-shell="v2"] .v2-pp-sum {
+  display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 52px; padding: 6px 6px 6px 16px; box-sizing: border-box;
+  border: 1px solid var(--line); border-radius: 14px; background: var(--card); margin-bottom: 8px;
+}
+:root[data-shell="v2"] .v2-pp-count { display: inline-flex; align-items: center; gap: 8px; }
+:root[data-shell="v2"] .v2-pp-n { font-weight: 650; font-size: 15.5px; }
+:root[data-shell="v2"] .v2-pp-sum:not(.none) .v2-pp-n::before { content: ''; display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: #A5C715; margin-right: 8px; vertical-align: 1px; }
+:root[data-shell="v2"] .v2-pp-sum.none .v2-pp-n { color: var(--muted); font-weight: 500; }
+:root[data-shell="v2"] .v2-pp-tog { min-height: 40px; padding: 0 18px; font-weight: 600; }
+:root[data-shell="v2"] .pp-field.v2-pp-open .pp-search { height: 48px; border-radius: 14px; font-size: 16px; margin: 0 0 8px; box-sizing: border-box; }
+:root[data-shell="v2"] .pp-field .pp-list {
+  max-height: 46vh; overflow-y: auto; overscroll-behavior: contain; padding: 4px; margin: 0; list-style: none;
+  border: 1px solid var(--line); border-radius: 14px; background: var(--card);
+}
+:root[data-shell="v2"] .pp-field .pp-row { border-radius: 0; border-bottom: 1px solid color-mix(in srgb, var(--line) 70%, transparent); transition: background-color .18s ease, border-color .18s ease; }
+:root[data-shell="v2"] .pp-field .pp-row:last-child { border-bottom-color: transparent; }
+:root[data-shell="v2"] .pp-field .pp-row:hover { background: transparent; }
+:root[data-shell="v2"] .pp-field .pp-row.v2-pp-on { background: color-mix(in srgb, #A5C715 14%, var(--card)); border-bottom-color: transparent; border-radius: 12px; }
+/* The divider above a lit row goes too, so a lit row stands clear. */
+:root[data-shell="v2"] .pp-field .pp-row:has(+ .pp-row.v2-pp-on) { border-bottom-color: transparent; }
+:root[data-shell="v2"] #modal-root .pp-field .pp-row label {
+  display: grid !important; grid-template-columns: minmax(0, 1fr) auto; grid-template-rows: auto auto; align-items: center; column-gap: 12px; row-gap: 1px;
+  width: 100%; box-sizing: border-box; min-height: 56px; padding: 8px 10px 8px 12px !important; margin: 0; cursor: pointer; font-weight: 500;
+}
+:root[data-shell="v2"] #modal-root .pp-field .pp-row label > .pp-name { grid-column: 1; grid-row: 1; font-size: 15.5px; color: var(--text); }
+:root[data-shell="v2"] #modal-root .pp-field .pp-row label > .pp-meta { grid-column: 1; grid-row: 2; font-size: 12.5px; }
+:root[data-shell="v2"] #modal-root .pp-field .pp-row label > input[type=checkbox] { grid-column: 2; grid-row: 1 / span 2; order: 0 !important; align-self: center; }
+:root[data-shell="v2"] #modal-root .pp-field .pp-row label + label { border-top: 0 !important; }
+:root[data-shell="v2"] #modal-root .pp-field .pp-row label { row-gap: 2px !important; gap: 2px 12px !important; align-content: center; min-height: 60px !important; }
+:root[data-shell="v2"] #modal-root .pp-field .pp-row label > :is(.pp-name, .pp-meta) { line-height: 1.25; margin: 0; padding: 0; align-self: end; }
+:root[data-shell="v2"] #modal-root .pp-field .pp-row label > .pp-meta { align-self: start; }
+
+/* ---- Segmented control from a <select> (2026-12-11) ---- */
+.v2-seg-src { position: absolute !important; opacity: 0 !important; pointer-events: none !important; width: 1px !important; height: 1px !important; }
+.v2-segsel {
+  display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 2px; padding: 3px; margin-top: 6px; border-radius: 12px;
+  background: color-mix(in srgb, var(--text) 8%, transparent); box-sizing: border-box; width: 100%;
+}
+.v2-segsel > button {
+  min-height: 40px; border: 0; border-radius: 9px; background: transparent; color: var(--text); font: inherit; font-size: 15px; font-weight: 550; cursor: pointer;
+  transition: background-color .2s ease, box-shadow .2s ease;
+}
+.v2-segsel > button[aria-checked="true"] { background: var(--card); box-shadow: 0 1px 3px rgba(0, 0, 0, .14), 0 0 0 .5px rgba(0, 0, 0, .04); font-weight: 650; }
+:root[data-theme="dark"] .v2-segsel > button[aria-checked="true"] { background: #2C3329; }
+
+/* ---- Price Levels: three numbered steps (2026-12-11) ---- */
+#view-price_levels.v2-pl { counter-reset: v2step; }
+.v2-pl .v2-step-h { display: flex; align-items: center; gap: 10px; margin: 0 0 14px; font-size: 17px; }
+.v2-pl .v2-step-h::before {
+  counter-increment: v2step; content: counter(v2step); display: inline-grid; place-items: center; width: 28px; height: 28px; flex: none;
+  border-radius: 50%; background: #A5C715; color: #0B0E0A; font-size: 14px; font-weight: 800;
+}
+@media (max-width: 760px) {
+  :root[data-shell="v2"] .v2-pl .pl-grid { grid-template-columns: 1fr; gap: 0; }
+  :root[data-shell="v2"] .v2-pl .pl-grid > div + div { margin-top: 18px; padding-top: 18px; border-top: 1px solid var(--line); }
+  :root[data-shell="v2"] .v2-pl .pl-grid label { display: grid; gap: 6px; margin: 0 0 6px; font-size: 14px; font-weight: 600; color: var(--muted); }
+  :root[data-shell="v2"] .v2-pl .pl-grid :is(select, input) { height: 48px; border-radius: 14px; font-size: 16px; margin: 0; }
+  :root[data-shell="v2"] .v2-pl .pl-grid p.muted.small { margin: 0 0 14px; }
+  :root[data-shell="v2"] .v2-pl #pl-amount-row { grid-template-columns: 1fr 1fr; gap: 10px; align-items: end; }
+  /* Products: name over its price, a switch at the right, chosen ones lit. */
+  :root[data-shell="v2"] .v2-pl .pl-products { padding: 4px; border-radius: 14px; background: var(--card); }
+  :root[data-shell="v2"] .v2-pl .pl-dept-head { display: flex; justify-content: space-between; align-items: center; min-height: 44px; padding: 8px 10px; margin: 4px 0 0; font-size: 13px; letter-spacing: .03em; text-transform: uppercase; color: var(--muted); border-bottom: 0; }
+  :root[data-shell="v2"] .v2-pl label.pl-item {
+    display: flex !important; justify-content: space-between; align-items: center; gap: 12px; min-height: 56px; padding: 8px 10px 8px 12px !important; margin: 0;
+    border-bottom: 1px solid color-mix(in srgb, var(--line) 70%, transparent); border-top: 0 !important; font-weight: 500; transition: background-color .18s ease;
+  }
+  :root[data-shell="v2"] .v2-pl label.pl-item > span { display: grid; min-width: 0; font-size: 15.5px; color: var(--text); }
+  :root[data-shell="v2"] .v2-pl label.pl-item > span > .muted { font-size: 12.5px; }
+  :root[data-shell="v2"] .v2-pl label.pl-item > input { order: 2; }
+  :root[data-shell="v2"] .v2-pl label.pl-item:has(> input:checked) { background: color-mix(in srgb, #A5C715 14%, var(--card)); border-bottom-color: transparent; border-radius: 12px; }
+  :root[data-shell="v2"] .v2-pl label.pl-item:has(+ label.pl-item > input:checked) { border-bottom-color: transparent; }
+  /* Preview, always in reach above the tab bar. */
+  :root[data-shell="v2"] .v2-pl .v2-pl-foot {
+    position: sticky; bottom: calc(var(--v2-tabbar, 64px) + env(safe-area-inset-bottom, 0px) + 8px); z-index: 5; display: flex; flex-direction: column; gap: 6px !important;
+    padding: 10px; margin: 8px 0; border-radius: 18px; background: color-mix(in srgb, var(--bg) 88%, transparent); -webkit-backdrop-filter: blur(12px); backdrop-filter: blur(12px);
+  }
+  :root[data-shell="v2"] .v2-pl .v2-pl-foot #pl-preview { width: 100%; min-height: 50px; border-radius: 999px; }
+  :root[data-shell="v2"] .v2-pl .v2-pl-foot #pl-status:empty { display: none; }
+}
+:root[data-shell="v2"] .v2-segsel > button { background: transparent !important; box-shadow: none !important; border: 0 !important; min-height: 40px !important; height: 40px; padding: 0 8px !important; margin: 0 !important; color: var(--text) !important; }
+:root[data-shell="v2"] .v2-segsel > button[aria-checked="true"] { background: var(--card) !important; box-shadow: 0 1px 3px rgba(0, 0, 0, .14), 0 0 0 .5px rgba(0, 0, 0, .04) !important; }
+:root[data-shell="v2"][data-theme="dark"] .v2-segsel > button[aria-checked="true"] { background: #2C3329 !important; }
+
+/* ---- Stock take / delivery / wastage lines as cards on a phone (2026-12-11) ---- */
+@media (max-width: 760px) {
+  :root[data-shell="v2"] .sk-doc-table, :root[data-shell="v2"] .sk-doc-table tbody { display: block; width: 100%; }
+  :root[data-shell="v2"] .card:has(> .rr-scroll > .sk-doc-table) { background: transparent; border: 0; box-shadow: none; padding: 0; }
+  :root[data-shell="v2"] .rr-scroll:has(> .sk-doc-table) { overflow: visible; }
+  :root[data-shell="v2"] .sk-doc-table thead { display: none; }
+  :root[data-shell="v2"] .sk-doc-table tr.sk-group-row { display: block; }
+  :root[data-shell="v2"] .sk-doc-table tr.sk-group-row th { display: flex; justify-content: space-between; background: transparent !important; padding: 14px 4px 6px !important; border: 0; }
+  :root[data-shell="v2"] .sk-doc-table tr[data-sk-line] {
+    display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 0 12px; position: relative;
+    margin: 0 0 10px; padding: 14px 16px; border-radius: 18px; background: var(--card); border: 1px solid var(--line); box-shadow: 0 1px 2px rgba(0, 0, 0, .05);
+  }
+  :root[data-shell="v2"] .sk-doc-table tr[data-sk-line] > td { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 8px 0; border: 0; text-align: right; grid-column: 1 / -1; min-height: 0; }
+  :root[data-shell="v2"] .sk-doc-table tr[data-sk-line] > td[data-label]::before { content: attr(data-label); font-size: 13.5px; font-weight: 500; color: var(--muted); text-align: left; flex: none; }
+  :root[data-shell="v2"] .sk-doc-table tr[data-sk-line] > td + td:not(.sk-l-diff) { border-top: 1px solid color-mix(in srgb, var(--line) 70%, transparent); }
+  /* Line one: the product, and the difference beside it. */
+  :root[data-shell="v2"] .sk-doc-table tr[data-sk-line] > td.sk-l-name { grid-column: 1; grid-row: 1; display: block; text-align: left; padding: 0 0 10px; }
+  :root[data-shell="v2"] .sk-doc-table tr[data-sk-line] > td.sk-l-name strong { font-size: 16.5px; }
+  :root[data-shell="v2"] .sk-doc-table tr[data-sk-line] > td.sk-l-diff { grid-column: 2; grid-row: 1; align-self: start; display: block; padding: 2px 0 0; font-size: 18px; font-weight: 750; font-variant-numeric: tabular-nums; }
+  :root[data-shell="v2"] .sk-doc-table tr[data-sk-line] > td.sk-l-diff::before { content: none; }
+  :root[data-shell="v2"] .sk-doc-table tr[data-sk-line] > td.sk-l-diff:empty { display: none; }
+  :root[data-shell="v2"] .sk-doc-table tr[data-sk-line]:has(> .sk-l-del) > td.sk-l-diff { margin-right: 44px; }
+  :root[data-shell="v2"] .sk-doc-table tr[data-sk-line] > td.sk-l-del { position: absolute; top: 8px; right: 8px; padding: 0; border: 0 !important; }
+  :root[data-shell="v2"] .sk-doc-table tr[data-sk-line]:has(> .sk-l-del) > td.sk-l-name { padding-right: 44px; }
+  :root[data-shell="v2"] .sk-doc-table .sk-qty-total { display: block; font-size: 12px; color: var(--muted); }
+  :root[data-shell="v2"] .sk-doc-table td.sk-l-qty { flex-wrap: wrap; }
+  :root[data-shell="v2"] .sk-doc-table .sk-qty-pair { display: flex; gap: 8px; }
+  :root[data-shell="v2"] .sk-doc-table .sk-qty-pair label { display: grid; gap: 2px; font-size: 11.5px; color: var(--muted); text-align: left; }
+  :root[data-shell="v2"] .sk-doc-table .sk-qty-pair input { width: 84px; height: 44px; border-radius: 12px; font-size: 16px; text-align: right; margin: 0; }
+  :root[data-shell="v2"] .sk-doc-table .sk-case-select { height: 40px; border-radius: 12px; max-width: 60%; margin: 0; }
+  :root[data-shell="v2"] .sk-doc-table td.sk-l-reason input { height: 44px; border-radius: 12px; max-width: 62%; margin: 0; }
+}
+@media (max-width: 760px) {
+  :root[data-shell="v2"] .sk-doc-table tr[data-sk-line] > td:is(.sk-l-exp, .sk-l-qty) {
+    display: grid !important; grid-template-columns: auto minmax(0, 1fr); align-items: center; column-gap: 12px; justify-items: end;
+  }
+  :root[data-shell="v2"] .sk-doc-table tr[data-sk-line] > td:is(.sk-l-exp, .sk-l-qty)::before { grid-row: 1 / span 2; justify-self: start; }
+  :root[data-shell="v2"] .sk-doc-table tr[data-sk-line] > td:is(.sk-l-exp, .sk-l-qty) > .sk-qty-total { grid-column: 2; text-align: right; margin-top: 2px; }
+  :root[data-shell="v2"] .sk-doc-table tr[data-sk-line] > td:is(.sk-l-exp, .sk-l-qty) > .sk-qty-total:empty { display: none; }
+  :root[data-shell="v2"] .sk-doc-table tr[data-sk-line]:has(> .sk-l-del) > td.sk-l-diff { margin-right: 52px; }
+  :root[data-shell="v2"] .sk-doc-table tr[data-sk-line]:has(> .sk-l-del) > td.sk-l-name { padding-right: 52px; }
+  :root[data-shell="v2"] .sk-doc-table td.sk-l-del { top: 12px !important; right: 12px !important; }
+  :root[data-shell="v2"] .sk-doc-table td.sk-l-del > button { width: 36px !important; height: 36px !important; min-width: 36px !important; min-height: 36px !important; padding: 0 !important; border-radius: 50% !important; }
+  :root[data-shell="v2"] .sk-doc-table td.sk-l-del > button svg { width: 16px; height: 16px; }
+  :root[data-shell="v2"] .sk-doc-table tr.sk-group-row, :root[data-shell="v2"] .sk-doc-table tr.sk-group-row th { box-shadow: none !important; border: 0 !important; background: transparent !important; }
+}
+@media (max-width: 760px) {
+  :root[data-shell="v2"] .sk-doc-table tr[data-sk-line] > td:is(.sk-l-exp, .sk-l-qty)::before { grid-row: 1; }
+  :root[data-shell="v2"] .sk-doc-table tr[data-sk-line] > td:is(.sk-l-exp, .sk-l-qty):has(> .sk-qty-total:not(:empty))::before { grid-row: 1 / span 2; }
+}
+:root[data-shell="v2"] .import-row .filepick > label { border-radius: 999px !important; min-height: 46px !important; }
+
+/* Stock take lines fold like every other phone card (owner, 2026-12-11):
+   name, difference and the arrow; the count always in reach; the rest opens. */
+@media (max-width: 760px) {
+  :root[data-shell="v2"] .sk-doc-table tr[data-sk-line] { grid-template-columns: minmax(0, 1fr) auto auto; padding: 12px 10px 12px 16px; }
+  :root[data-shell="v2"] .sk-doc-table tr[data-sk-line] > td.sk-l-name { grid-column: 1; grid-row: 1; padding: 2px 0 10px !important; }
+  :root[data-shell="v2"] .sk-doc-table tr[data-sk-line] > td.sk-l-diff { grid-column: 2; grid-row: 1; margin: 0 !important; align-self: start; padding: 4px 2px 0 !important; }
+  :root[data-shell="v2"] .sk-doc-table tr[data-sk-line] > td.sk-l-tog { display: block !important; grid-column: 3; grid-row: 1; padding: 0 !important; border: 0 !important; align-self: start; }
+  :root[data-shell="v2"] .sk-doc-table tr[data-sk-line] > td.sk-l-tog::before { content: none; }
+  :root[data-shell="v2"] .sk-doc-table .sk-tog { width: 40px; height: 40px; min-height: 40px; padding: 0; border: 0; border-radius: 50%; background: transparent; color: var(--muted); display: grid; place-items: center; cursor: pointer; }
+  :root[data-shell="v2"] .sk-doc-table .sk-tog svg { transition: transform .25s cubic-bezier(.32, .72, 0, 1); }
+  :root[data-shell="v2"] .sk-doc-table tr.sk-open .sk-tog svg { transform: rotate(180deg); }
+  :root[data-shell="v2"] .sk-doc-table tr[data-sk-line]:has(> .sk-l-del) > td.sk-l-name { padding-right: 0 !important; }
+  :root[data-shell="v2"] .sk-doc-table tr[data-sk-line]:not(.sk-open) > td:is(.sk-l-case, .sk-l-exp, .sk-l-cost, .sk-l-del) { display: none !important; }
+  :root[data-shell="v2"] .sk-doc-table tr[data-sk-line].sk-open > td:is(.sk-l-case, .sk-l-exp, .sk-l-cost, .sk-l-del) { animation: sk-in .22s ease both; }
+  @keyframes sk-in { from { opacity: 0; transform: translateY(-4px); } to { opacity: 1; transform: none; } }
+  /* Counted: its word above; Cases and Units side by side, full width; the total under them. */
+  :root[data-shell="v2"] .sk-doc-table tr[data-sk-line] > td.sk-l-qty { display: block !important; text-align: left; padding: 10px 0 2px !important; }
+  :root[data-shell="v2"] .sk-doc-table tr[data-sk-line] > td.sk-l-qty::before { display: block; margin: 0 0 6px; font-size: 13px; font-weight: 600; }
+  :root[data-shell="v2"] .sk-doc-table td.sk-l-qty .sk-qty-pair { display: grid !important; grid-template-columns: 1fr 1fr; gap: 10px; }
+  :root[data-shell="v2"] .sk-doc-table td.sk-l-qty .sk-qty-pair label { display: grid !important; gap: 4px; margin: 0; font-size: 12px; font-weight: 600; color: var(--muted); text-align: left; min-height: 0; padding: 0; border: 0 !important; }
+  :root[data-shell="v2"] .sk-doc-table td.sk-l-qty .sk-qty-pair label > input { width: 100% !important; height: 48px; padding: 0 12px !important; box-sizing: border-box; text-align: right; font-size: 17px; font-weight: 600; margin: 0; }
+  :root[data-shell="v2"] .sk-doc-table td.sk-l-qty .sk-qty-pair label > input:disabled { opacity: .45; }
+  :root[data-shell="v2"] .sk-doc-table td.sk-l-qty > .sk-qty-total { display: block; text-align: right; margin-top: 6px; font-size: 13px; }
+  :root[data-shell="v2"] .sk-doc-table tr[data-sk-line], :root[data-shell="v2"] .sk-doc-table tr[data-sk-line] > td { background-color: transparent; }
+  :root[data-shell="v2"] .sk-doc-table tr[data-sk-line] { background: var(--card) !important; }
+  :root[data-shell="v2"] .sk-doc-table tr[data-sk-line] > td.sk-l-tog, :root[data-shell="v2"] .sk-doc-table tr[data-sk-line] > td.sk-l-diff, :root[data-shell="v2"] .sk-doc-table tr[data-sk-line] > td.sk-l-name { border: 0 !important; background: transparent !important; }
+  /* Opened: Remove as its own row. */
+  :root[data-shell="v2"] .sk-doc-table tr.sk-open > td.sk-l-del { position: static !important; display: flex !important; justify-content: flex-end; padding: 10px 0 0 !important; border-top: 1px solid color-mix(in srgb, var(--line) 70%, transparent) !important; }
+  :root[data-shell="v2"] .sk-doc-table tr.sk-open > td.sk-l-del::before { content: 'Remove from this list'; margin-right: auto; font-size: 13.5px; color: #D92D20; align-self: center; }
+}
+@media (max-width: 760px) {
+  :root[data-shell="v2"] .sk-doc-table tr[data-sk-line] > td { position: static !important; box-shadow: none !important; }
+  :root[data-shell="v2"] .sk-doc-table tr[data-sk-line] > td.sk-l-del { position: static !important; }
+}
+:root[data-shell="v2"] .sk-doc-table .sk-tog { background: transparent !important; box-shadow: none !important; border: 0 !important; outline-offset: 2px; }
+:root[data-shell="v2"] .sk-doc-table .sk-tog:active { background: var(--hover) !important; }
+:root[data-theme="dark"] .dash-live-all { color: #A5C715; }
+@media (max-width: 760px) {
+  /* The difference and the arrow centred on the name block. */
+  :root[data-shell="v2"] .sk-doc-table tr[data-sk-line] > td.sk-l-name { align-self: center; }
+  :root[data-shell="v2"] .sk-doc-table tr[data-sk-line] > td:is(.sk-l-diff, .sk-l-tog) {
+    align-self: stretch !important; display: flex !important; align-items: center; padding: 0 0 10px !important; line-height: 1;
+  }
+  :root[data-shell="v2"] .sk-doc-table tr[data-sk-line] > td.sk-l-diff { padding-right: 4px !important; }
+}

@@ -2149,17 +2149,27 @@ async function loadDashboard() {
   if (live.status === 'rejected') throw live.reason;
   const d = live.value;
 
+  // The same shape as the Bill Report, and a tap opens the receipt (owner,
+  // 2026-12-11: "Live sales are not represented correctly like the receipt").
   $('recent').innerHTML = (d.recent || [])
     .map(
-      (o) => `<tr>
-        <td>${time(o.closed_at)}</td>
-        <td>${o.table_number ?? '—'}</td>
-        <td class="muted small">${esc(String(o.id).slice(0, 8))}</td>
-        <td class="right">${money(o.total_minor)}</td>
+      (o) => `<tr class="clickable" data-receipt="${esc(o.id)}" title="Open the receipt">
+        <td data-label="When">${esc(brWhen(o.closed_at))}</td>
+        <td data-label="Bill" class="muted small">${esc(String(o.id).slice(0, 8))}${o.table_number != null ? `<span class="br-t">T${esc(String(o.table_number))}</span>` : ''}</td>
+        <td data-label="Paid by">${esc(o.methods || '—')}</td>
+        <td data-label="Total" class="right">${money(o.total_minor)}</td>
       </tr>`
     )
     .join('') || '<tr><td colspan="4" class="empty">No sales yet today.</td></tr>';
 }
+
+// A link that opens a page of the back office ("See all sales" under Live Sales).
+document.addEventListener('click', (e) => {
+  const a = e.target.closest && e.target.closest('[data-view-link]');
+  if (!a) return;
+  e.preventDefault();
+  show(a.dataset.viewLink, { userInitiated: true });
+});
 
 async function loadReports() {
   const r = await api('/reports');
@@ -7229,7 +7239,10 @@ document.addEventListener('click', async (e) => {
     // the two-step version put the Modifiers page behind them for no reason.
     // `spPopOut` returns false when the browser blocked it, and then the
     // ordinary in-tab route is exactly what it always was.
-    if (typeof spPopOut === 'function' && spWantsOwnWindow()) {
+    // Never a second window on a phone or in the new back office's phone
+    // layout: it opened the classic shell there.
+    const phone = window.matchMedia && window.matchMedia('(max-width: 760px), (pointer: coarse) and (max-width: 1194px)').matches;
+    if (!phone && typeof spPopOut === 'function' && spWantsOwnWindow()) {
       if (spPopOut(t.dataset.editAnswers)) return;
     }
     spOpenScreen(t.dataset.editAnswers);
@@ -18518,6 +18531,7 @@ function loadImport() {
     file.dataset.bound = '1';
 
     $('import-template').addEventListener('click', importTemplate);
+    $('import-view')?.addEventListener('click', () => importTemplateView('/import/template', 'Products template', importTemplate));
 
     file.addEventListener('change', () => {
       check.disabled = !file.files.length;
@@ -18561,6 +18575,7 @@ function loadCustomerImport() {
   if (!file.dataset.bound) {
     file.dataset.bound = '1';
     $('cimport-template').addEventListener('click', customerImportTemplate);
+    $('cimport-view')?.addEventListener('click', () => importTemplateView('/import/customers/template', 'Customers template', customerImportTemplate));
     file.addEventListener('change', () => {
       check.disabled = !file.files.length;
       apply.disabled = true;
@@ -18574,6 +18589,47 @@ function loadCustomerImport() {
   apply.disabled = true;
   result.hidden = true;
   showPickedFile(file, 'cimport-picked');
+}
+
+/**
+ * The template on the page, sheet by sheet, before downloading it (owner,
+ * 2026-12-11: "View button opens implicitly and download button downloads the
+ * editable sample"). The server reads the very workbook Download gives.
+ */
+async function importTemplateView(path, title, download) {
+  let data;
+  try {
+    data = await api(`${path}?view=1`);
+  } catch (e) {
+    return toast(e.message || 'The template could not be opened.', 'error');
+  }
+  const sheets = (data && data.sheets) || [];
+  const back = document.createElement('div');
+  back.className = 'modal-back v2-howto-back';
+  const box = document.createElement('div');
+  box.className = 'modal tpl-sheet';
+  box.setAttribute('role', 'dialog');
+  box.setAttribute('aria-modal', 'true');
+  const draw = (i) => {
+    const sh = sheets[i] || { rows: [] };
+    const [head = [], ...rows] = sh.rows;
+    box.innerHTML = `<h3>${esc(title)}</h3>
+      ${sheets.length > 1 ? `<div class="tpl-tabs">${sheets.map((x, j) => `<button type="button" data-tpl="${j}" aria-pressed="${j === i}">${esc(x.name)}</button>`).join('')}</div>` : ''}
+      <div class="tpl-scroll"><table><thead><tr>${head.map((h) => `<th>${esc(h)}</th>`).join('')}</tr></thead>
+        <tbody>${rows.map((r) => `<tr>${r.map((c) => `<td title="${esc(c)}">${esc(c)}</td>`).join('')}</tr>`).join('') || `<tr><td colspan="${Math.max(1, head.length)}" class="muted">No example rows.</td></tr>`}</tbody></table></div>
+      <div class="modal-actions"><button type="button" class="btn ghost" data-tpl-close>Close</button><button type="button" class="btn primary" data-tpl-dl>Download</button></div>`;
+  };
+  draw(0);
+  box.addEventListener('click', (e) => {
+    const t = e.target.closest('[data-tpl], [data-tpl-close], [data-tpl-dl]');
+    if (!t) return;
+    if (t.dataset.tpl !== undefined) return draw(Number(t.dataset.tpl));
+    back.remove();
+    if (t.hasAttribute('data-tpl-dl')) download();
+  });
+  back.addEventListener('click', (e) => { if (e.target === back) back.remove(); });
+  back.append(box);
+  document.body.append(back);
 }
 
 async function customerImportTemplate() {
@@ -18662,7 +18718,7 @@ function customerImportRender(body, commit) {
   if (body.blocked) {
     problems.push('<p class="muted small">Nothing has been written. Fix the rows above and upload the file again.</p>');
   } else if (!commit && !past) {
-    problems.push('<p class="muted small">Nothing has been written yet. Press Import customers to apply it.</p>');
+    problems.push('<p class="muted small">Nothing has been written yet. Press Import to apply it.</p>');
   }
   $('cimport-problems').innerHTML = problems.join('');
 }

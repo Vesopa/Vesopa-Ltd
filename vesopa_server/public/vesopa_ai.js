@@ -1,3 +1,6 @@
+/** The Vesopa AI mark: the Vesopa V with a spark above its right arm (owner, 2026-12-11). */
+const VAI_MARK = '<svg class="vai-v" viewBox="0 0 58 42" aria-hidden="true"><g transform="translate(0 8.5)" fill="currentColor"><polygon points="9.95 0 0 0 18.01 33.09 27.96 33.09 9.95 0"/><polygon points="27.4 16.54 37.35 16.54 46.35 0 36.4 0 27.4 16.54"/><polygon points="27.4 16.54 18.39 33.09 28.34 33.09 37.35 16.54 27.4 16.54"/></g><path class="vai-v-spark" d="M50.5 0.5c.7 3.6 2.6 5.5 6.2 6.2-3.6.7-5.5 2.6-6.2 6.2-.7-3.6-2.6-5.5-6.2-6.2 3.6-.7 5.5-2.6 6.2-6.2z"/></svg>';
+
 /**
  * Vesopa AI in the back office (2026-11-16).
  *
@@ -223,7 +226,7 @@ function vaiRenderThread() {
   if (!host) return;
   if (!VAI.thread.length) {
     host.innerHTML = `<div class="card panel vai-empty">
-        <div class="vai-mark" aria-hidden="true">AI</div>
+        <div class="vai-mark" aria-hidden="true">${VAI_MARK}</div>
         <h3>Ask about your business</h3>
         <p class="muted">Every answer is worked out from your own sales, with the period, the site and the records behind it.</p>
       </div>`;
@@ -272,8 +275,15 @@ async function vaiSend(question) {
 
 async function vaiSection(body, tab) {
   const questions = VAI_TABS[tab].filter((q) => !(/team|staff/i.test(q) && !VAI.me.can.staff));
-  body.innerHTML = `<div class="vai-section">${questions.map((q, i) => `
+  // Typing and suggestions on every tab, not only Ask (owner, 2026-12-11:
+  // "Where is typing and suggestions options here?"), at the top.
+  const words = { sales: /sale|make|drop|week|site/i, stock: /stock|reorder/i, profit: /profit|make|focus/i, team: /team|site/i }[tab] || /./;
+  const sug = [...VAI_SUGGESTED.filter((q) => words.test(q)), ...VAI_SUGGESTED].filter((q, i, a) => a.indexOf(q) === i).slice(0, 3);
+  body.innerHTML = `<div class="card panel vai-composer vai-composer-top">${vaiAskBar()}
+      <div class="vai-chips">${sug.map((q) => `<button type="button" class="chip vai-chip" data-ask="${esc(q)}">${esc(q)}</button>`).join('')}</div></div>
+    <div class="vai-section">${questions.map((q, i) => `
       <div class="card panel vai-a" id="vai-s-${i}"><div class="vai-loading"><div class="vai-spark"></div><p class="muted">${esc(q)}</p></div></div>`).join('')}</div>`;
+  vaiWire(body);
   await Promise.all(questions.map(async (q, i) => {
     const key = `${tab}:${q}:${VAI.site}`;
     try {
@@ -488,7 +498,7 @@ async function vaiInvitePage() {
   const token = new URLSearchParams(location.search).get('token') || '';
   const back = document.createElement('div');
   back.className = 'vai-accept';
-  back.innerHTML = '<div class="vai-accept-card"><div class="vai-mark">AI</div><p class="muted">Opening your invitation…</p></div>';
+  back.innerHTML = `<div class="vai-accept-card"><div class="vai-mark">${VAI_MARK}</div><p class="muted">Opening your invitation…</p></div>`;
   document.body.appendChild(back);
   const card = back.firstElementChild;
   let inv;
@@ -497,11 +507,11 @@ async function vaiInvitePage() {
     inv = await r.json();
     if (!r.ok) throw new Error(inv.error || 'This invitation is not valid.');
   } catch (e) {
-    card.innerHTML = `<div class="vai-mark">AI</div><h2>Vesopa AI</h2><p class="muted">${esc(e.message)}</p><button class="btn primary" type="button" id="vai-acc-close">Go to sign in</button>`;
+    card.innerHTML = `<div class="vai-mark">${VAI_MARK}</div><h2>Vesopa AI</h2><p class="muted">${esc(e.message)}</p><button class="btn primary" type="button" id="vai-acc-close">Go to sign in</button>`;
     card.querySelector('#vai-acc-close').onclick = () => { back.remove(); history.replaceState({}, '', (typeof SHELL_BASE === 'string' ? SHELL_BASE : '') + '/'); };
     return;
   }
-  card.innerHTML = `<div class="vai-mark">AI</div>
+  card.innerHTML = `<div class="vai-mark">${VAI_MARK}</div>
     <h2>Join Vesopa AI for ${esc(inv.venue)}</h2>
     <p class="muted">${esc(inv.invited_by || 'The owner')} invited ${esc(inv.email)}. Choose a password to sign in.</p>
     <form id="vai-acc">

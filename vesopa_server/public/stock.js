@@ -939,7 +939,7 @@ function skRenderDocEditor(kind, doc) {
     </div>
     <div class="card">
       <div class="rr-scroll">
-        <table class="table" data-no-cards>
+        <table class="table sk-doc-table" data-no-cards>
           <thead><tr>
             <th>Product</th>
             <th>Case size</th>
@@ -1017,14 +1017,15 @@ function skDocRows(kind, doc) {
         <span class="sk-qty-total" data-sk-total="${i}">${pu > 1 && l.quantity !== '' && Number.isFinite(Number(l.quantity)) ? `= ${skQty(l.quantity)} units` : ''}</span>`;
     }
     out.push(`<tr data-sk-line="${i}">
-      <td><strong>${esc(l.product_name || p.product_name || `PLU ${l.pluid}`)}</strong><div class="muted small">PLU ${l.pluid}${!def.counting && p.group_name ? ` · ${esc(p.group_name)}` : ''}</div></td>
-      <td>${caseCell}</td>
-      ${def.counting ? `<td class="right nowrap">${untracked ? '<span class="muted small">Not tracked</span>' : `${skQty(expected)}${pu > 1 ? `<span class="sk-qty-total">${esc(skQtyWords(expected, p))}</span>` : ''}`}</td>` : ''}
-      <td class="right">${qtyCell}</td>
-      ${def.counting ? `<td class="${diff.cls}" data-sk-diff="${i}">${diff.text}</td>` : ''}
-      ${def.reason ? `<td>${done ? esc(l.reason || '') : `<input type="text" value="${esc(l.reason || '')}" data-sk-reason="${i}" placeholder="Why">`}</td>` : ''}
-      <td class="right nowrap">${skMoney(l.unit_cost_minor ?? p.unit_cost_minor)}</td>
-      ${done ? '' : `<td class="right row-actions-cell">${iconBtn('del', 'Remove', `data-sk-line-del="${i}"`, 'danger')}</td>`}
+      <td class="sk-l-name"><strong>${esc(l.product_name || p.product_name || `PLU ${l.pluid}`)}</strong><div class="muted small">PLU ${l.pluid}${!def.counting && p.group_name ? ` · ${esc(p.group_name)}` : ''}</div></td>
+      <td class="sk-l-case" data-label="Case size">${caseCell}</td>
+      ${def.counting ? `<td class="right nowrap sk-l-exp" data-label="${done ? 'Expected' : 'System count'}">${untracked ? '<span class="muted small">Not tracked</span>' : `${skQty(expected)}${pu > 1 ? `<span class="sk-qty-total">${esc(skQtyWords(expected, p))}</span>` : ''}`}</td>` : ''}
+      <td class="right sk-l-qty" data-label="${esc(def.qty)}">${qtyCell}</td>
+      ${def.counting ? `<td class="${diff.cls} sk-l-diff" data-label="Difference" data-sk-diff="${i}">${diff.text}</td>` : ''}
+      ${def.reason ? `<td class="sk-l-reason" data-label="Reason">${done ? esc(l.reason || '') : `<input type="text" value="${esc(l.reason || '')}" data-sk-reason="${i}" placeholder="Why">`}</td>` : ''}
+      <td class="right nowrap sk-l-cost" data-label="Unit cost">${skMoney(l.unit_cost_minor ?? p.unit_cost_minor)}</td>
+      ${done ? '' : `<td class="right row-actions-cell sk-l-del">${iconBtn('del', 'Remove', `data-sk-line-del="${i}"`, 'danger')}</td>`}
+      <td class="sk-l-tog"><button type="button" class="sk-tog" data-sk-line-tog="${i}" aria-expanded="false" aria-label="More about ${esc(l.product_name || p.product_name || '')}"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M6 9l6 6 6-6" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg></button></td>
     </tr>`);
   });
   return out.join('') || `<tr><td colspan="${cols}" class="muted small">No products on it yet.</td></tr>`;
@@ -1506,8 +1507,21 @@ function skOpenMenu(btn) {
   pop.querySelector('button')?.focus();
 }
 document.addEventListener('keydown', (e) => { if (e.key === 'Escape') skCloseMenu(); });
-window.addEventListener('scroll', skCloseMenu, true);
-window.addEventListener('resize', skCloseMenu);
+if (typeof window !== 'undefined' && window.addEventListener) {
+  window.addEventListener('scroll', skCloseMenu, true);
+  window.addEventListener('resize', skCloseMenu);
+}
+
+// A line on a phone folds: the count and the difference show; case size,
+// system count, cost and Remove open under the arrow (owner, 2026-12-11).
+document.addEventListener('click', (e) => {
+  const tog = e.target.closest && e.target.closest('[data-sk-line-tog]');
+  if (!tog) return;
+  const tr = tog.closest('tr');
+  const open = !tr.classList.contains('sk-open');
+  tr.classList.toggle('sk-open', open);
+  tog.setAttribute('aria-expanded', String(open));
+});
 
 document.addEventListener('click', async (e) => {
   if (!e.target.closest('.sk-menu-pop, .sk-row-menu')) skCloseMenu();
@@ -1716,7 +1730,7 @@ document.addEventListener('input', (e) => {
     if (cell) {
       const d = skDiffCell(l.quantity, Number(p.stock_quantity ?? 0));
       cell.textContent = d.text;
-      cell.className = d.cls;
+      cell.className = `${d.cls} sk-l-diff`;
     }
   }
 });

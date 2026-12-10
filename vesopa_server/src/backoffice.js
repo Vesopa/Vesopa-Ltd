@@ -1800,10 +1800,14 @@ function backofficeRoutes({ pool, broadcast, secret }) {
         [office]
       );
       const [recent] = await pool.query(
-        `SELECT id, table_number, total_minor, closed_at
-         FROM epos_orders
-         WHERE email = ? AND closed_at IS NOT NULL
-         ORDER BY closed_at DESC LIMIT 12`,
+        // How each was paid, so the dashboard's live list reads like the
+        // Bill Report (owner, 2026-12-11).
+        `SELECT o.id, o.table_number, o.total_minor, o.closed_at,
+                (SELECT GROUP_CONCAT(DISTINCT p.method ORDER BY p.method SEPARATOR ', ')
+                   FROM epos_payments p WHERE p.order_id = o.id) AS methods
+         FROM epos_orders o
+         WHERE o.email = ? AND o.closed_at IS NOT NULL
+         ORDER BY o.closed_at DESC, o.id DESC LIMIT 12`,
         [office]
       );
       const [byTender] = await pool.query(

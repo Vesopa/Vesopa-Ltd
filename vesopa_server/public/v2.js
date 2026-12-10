@@ -2167,6 +2167,7 @@
     if (view === 'modules') drawPushCard();
     if (FIND_PAGES[view]) filterFind(view);
     headIcons(view);
+    if (view === 'price_levels') decoratePriceLevels();
     if (view === 'products') { decorateProducts(); } else { const sb = $('v2-selbar'); if (sb) sb.classList.remove('show'); document.body.classList.remove('v2-selecting'); }
     phoneCards(view);
     compactCards(view);
@@ -2266,7 +2267,11 @@
   function editOnly(tr) {
     if (tr.dataset.v2Eo) return;
     const btns = [...tr.querySelectorAll('td.row-actions-cell button, td:last-child > button')];
-    const edit = btns.find(isEdit);
+    // The row's own Edit ("Edit"), not a neighbour that starts with the word
+    // (Modifiers' "Edit the answers" opened the screen editor in a classic
+    // window; owner, 2026-12-11: "Mixers edit button taking me to the old back office").
+    const label = (b) => (b.getAttribute('title') || b.getAttribute('aria-label') || b.textContent.trim());
+    const edit = btns.find((b) => /^edit$/i.test(label(b))) || btns.find(isEdit);
     const del = btns.find(isDel);
     if (!edit || !del) return;
     tr.dataset.v2Eo = '1';
@@ -2710,6 +2715,101 @@
       clearTimeout(liveSeen.t);
       liveSeen.t = setTimeout(() => { if (liveObs) liveObs.disconnect(); liveObs = null; liveSeen = null; }, 6000);
     });
+  }
+
+  /**
+   * Choosing products for a deal (Mix & Match and any other products field;
+   * owner, 2026-12-11: "selected items height are too big ... should show
+   * like selected 3 or more and edit button ... each item a very slight
+   * border bottom ... switch to the right ... selected then it should
+   * highlight the selected item removing its border bottom"):
+   *   - closed: one line, "5 selected" and Edit;
+   *   - open: search, then the list, the chosen ones first, each row the
+   *     name over its PLU and department with a switch at the right; a
+   *     chosen row is lit and loses its divider; Done closes it.
+   * The chips are not shown; the hidden inputs inside them are still the value.
+   */
+  function decoratePicker(field) {
+    if (field.dataset.v2pp) return;
+    field.dataset.v2pp = '1';
+    const list = field.querySelector('[data-pp-list]');
+    const chips = field.querySelector('[data-pp-chosen]');
+    const search = field.querySelector('[data-pp-search]');
+    if (!list || !chips) return;
+    const n = el('b', { class: 'v2-pp-n' });
+    const tog = el('button', { type: 'button', class: 'v2-pill soft v2-pp-tog' });
+    const sum = el('div', { class: 'v2-pp-sum' }, el('span', { class: 'v2-pp-count' }, n), tog);
+    field.prepend(sum);
+    const rows = () => [...list.querySelectorAll(':scope > [data-pp-plu]')];
+    const count = () => chips.querySelectorAll('[data-pp-chip]').length;
+    const paint = () => {
+      const c = count();
+      n.textContent = c ? `${c} selected` : 'None selected';
+      sum.classList.toggle('none', !c);
+      rows().forEach((r) => { const box = r.querySelector('input[type=checkbox]'); r.classList.toggle('v2-pp-on', !!(box && box.checked)); });
+      tog.textContent = field.classList.contains('v2-pp-open') ? 'Done' : (c ? 'Edit' : 'Choose');
+    };
+    const open = (yes) => {
+      field.classList.toggle('v2-pp-open', yes);
+      if (yes) {
+        // The chosen ones first, in the order they were listed.
+        const all = rows();
+        all.filter((r) => r.querySelector('input:checked')).concat(all.filter((r) => !r.querySelector('input:checked'))).forEach((r) => list.append(r));
+        list.scrollTop = 0;
+      } else if (search && search.value) { search.value = ''; search.dispatchEvent(new Event('input')); }
+      paint();
+    };
+    tog.addEventListener('click', () => open(!field.classList.contains('v2-pp-open')));
+    list.addEventListener('change', () => setTimeout(paint, 0));
+    chips.addEventListener('click', () => setTimeout(paint, 0));
+    open(count() === 0);
+  }
+  if (document.addEventListener && typeof MutationObserver === 'function' && document.body) {
+    const pickers = () => document.querySelectorAll('[data-product-field]:not([data-v2pp])').forEach(decoratePicker);
+    new MutationObserver(pickers).observe(document.body, { childList: true, subtree: true });
+  }
+
+  /**
+   * A <select> with two or three short choices as a segmented control (the
+   * select stays, hidden, and is what the page reads).
+   */
+  function segFor(select, labels) {
+    if (!select || select.dataset.v2seg) return;
+    select.dataset.v2seg = '1';
+    const seg = el('div', { class: 'v2-segsel', role: 'radiogroup', 'aria-label': select.closest('label')?.firstChild?.textContent?.trim() || '' });
+    const paint = () => seg.querySelectorAll('button').forEach((b) => b.setAttribute('aria-checked', String(b.dataset.v === select.value)));
+    [...select.options].forEach((o) => {
+      const b = el('button', { type: 'button', role: 'radio', 'data-v': o.value, text: (labels && labels[o.value]) || o.textContent });
+      b.addEventListener('click', () => { select.value = o.value; select.dispatchEvent(new Event('change', { bubbles: true })); select.dispatchEvent(new Event('input', { bubbles: true })); paint(); });
+      seg.append(b);
+    });
+    select.classList.add('v2-seg-src');
+    select.after(seg);
+    select.addEventListener('change', paint);
+    paint();
+  }
+
+  /**
+   * Price Levels in the shape of every other form (owner, 2026-12-11:
+   * "Price labels should have our modern structure"): three numbered steps
+   * (Prices, The change, Products), short choices as segmented controls, the
+   * products as a list with switches, and Preview held at the foot.
+   */
+  function decoratePriceLevels() {
+    const view = $('view-price_levels');
+    if (!view || view.dataset.v2pl) return;
+    view.dataset.v2pl = '1';
+    view.classList.add('v2-pl');
+    const grid = view.querySelector('.pl-grid');
+    if (grid) {
+      const [a, b] = grid.children;
+      if (a) a.prepend(el('h3', { class: 'v2-step-h', text: 'Prices' }));
+      if (b) b.prepend(el('h3', { class: 'v2-step-h', text: 'The change' }));
+    }
+    view.querySelector('#pl-products')?.closest('.card')?.querySelector('h3')?.classList.add('v2-step-h');
+    segFor($('pl-method'), { percent: 'Percent', amount: 'Amount', copy: 'Copy' });
+    segFor($('pl-direction'), { up: 'Up', down: 'Down' });
+    $('pl-preview')?.parentElement?.classList.add('v2-pl-foot');
   }
 
   /**
