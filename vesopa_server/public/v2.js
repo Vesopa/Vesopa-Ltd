@@ -1065,112 +1065,161 @@
     };
     requestAnimationFrame(step);
   }
-  function tillChips() {
+  /*
+   * Two fields, Site and Till, in place of the rows of chips (owner,
+   * 2026-12-11: "get rid of the all sites and all tills ... the live system
+   * ... both in the home page ... follow Apple style"). Each field shows what
+   * is chosen and its takings, live: the figure rolls to each new value and
+   * the field flashes green on a sale, red on a refund. Tapping one opens an
+   * inset grouped list from the bottom: sorted by takings or by sales, each
+   * site or till with its own live figure, the options as switches.
+   * Choosing drives the page's own controls (the site chips and the One till
+   * list, hidden), so the figures below change exactly as before.
+   */
+  const scopeNow = () => (typeof siteFilter !== 'undefined' ? siteFilter : '') || '';
+  function liveData() {
+    const d = (typeof sitesData !== 'undefined' && sitesData && Array.isArray(sitesData.sites)) ? sitesData : null;
+    if (!d) return null;
     const sel = $('site-till');
+    const names = new Map(sel ? [...sel.options].slice(1).map((o) => [o.value, shortTill(o.textContent)]) : []);
+    const sites = d.sites.map((x) => ({
+      key: `site=${x.id}`, name: x.name, colour: x.colour,
+      gross: Number(x.gross_minor) || 0, sales: Number(x.sales) || 0,
+      refunds: (x.tills || []).reduce((a, t) => a + (Number(t.refunds) || 0), 0),
+    }));
+    const tills = d.sites.flatMap((x) => (Array.isArray(x.tills) ? x.tills : [])).map((t) => ({
+      key: `till=${encodeURIComponent(t.terminal)}`, term: t.terminal, name: names.get(t.terminal) || shortTill(t.label || t.terminal),
+      gross: Number(t.gross_minor) || 0, sales: Number(t.sales) || 0, refunds: Number(t.refunds) || 0,
+    }));
+    const all = { gross: tills.reduce((a, t) => a + t.gross, 0), sales: tills.reduce((a, t) => a + t.sales, 0), refunds: tills.reduce((a, t) => a + t.refunds, 0) };
+    return { sites, tills, all, hasSites: !!d.has_sites };
+  }
+  const shortTill = (n) => String(n || '').replace(/^(Android|iPhone|iPad) \(Vesopa Go\)\s*/i, 'Go ');
+  const sortBy = (list) => {
+    const p = boardPrefs();
+    const f = p.sort === 'sales' ? (a, b) => b.sales - a.sales || b.gross - a.gross
+      : p.sort === 'name' ? (a, b) => a.name.localeCompare(b.name) : (a, b) => b.gross - a.gross;
+    return [...list].sort(f);
+  };
+  function markMove(node, key, now) {
+    const before = lastSeen.get(key);
+    lastSeen.set(key, { gross: now.gross, refunds: now.refunds });
+    if (!before || !boardPrefs().marks) return;
+    const cls = now.refunds > before.refunds ? 'v2-live-refund' : now.gross > before.gross ? 'v2-live-sale' : '';
+    if (!cls) return;
+    node.classList.remove('v2-live-refund', 'v2-live-sale');
+    void node.offsetWidth;
+    node.classList.add(cls);
+    const tag = node.querySelector('.v2-live-tag');
+    if (tag) tag.textContent = cls === 'v2-live-refund' ? 'Refund' : `+${pounds2(now.gross - before.gross)}`;
+    setTimeout(() => node.classList.remove(cls), 4000);
+  }
+  function tillChips() {
     const bar = $('site-bar');
-    if (!sel || !bar || !window.matchMedia('(max-width: 760px)').matches) return;
-    let row = $('v2-till-chips');
-    if (!row) {
-      row = el('div', { id: 'v2-till-chips', class: 'site-chips v2-till-chips v2-board', role: 'tablist', 'aria-label': 'Tills, live' });
-      sel.after(row);
-      new MutationObserver(() => tillChips()).observe(sel, { childList: true });
-      sel.addEventListener('change', () => tillChips());
+    if (!bar || !window.matchMedia('(max-width: 760px)').matches) return;
+    const data = liveData();
+    let box = $('v2-live-fields');
+    if (!box) {
+      box = el('div', { id: 'v2-live-fields', class: 'v2-live-fields' });
+      bar.prepend(box);
+      const sel = $('site-till');
+      if (sel) new MutationObserver(() => tillChips()).observe(sel, { childList: true });
     }
-    const prefs = boardPrefs();
-    const data = (typeof sitesData !== 'undefined' && sitesData && Array.isArray(sitesData.sites)) ? sitesData : null;
-    const tills = data ? data.sites.flatMap((x) => (Array.isArray(x.tills) ? x.tills : [])) : [];
-    const byTerm = new Map(tills.map((t) => [t.terminal, t]));
-    // "Android (Vesopa Go) 7D1C" reads as "Go 7D1C" on a card this size.
-    const short = (n) => n.replace(/^Android \(Vesopa Go\)\s*/i, 'Go ').replace(/^iPhone \(Vesopa Go\)\s*/i, 'Go ');
-    const names = new Map([...sel.options].slice(1).map((o) => [o.value, short(o.textContent)]));
-    let list = [...names.keys()].map((term) => ({ term, name: names.get(term), t: byTerm.get(term) || { gross_minor: 0, sales: 0, refunds: 0, refunds_minor: 0 } }));
-    if (!prefs.empty) list = list.filter((x) => x.t.sales > 0 || sel.value === x.term);
-    const by = {
-      takings: (a, b) => b.t.gross_minor - a.t.gross_minor,
-      sales: (a, b) => b.t.sales - a.t.sales || b.t.gross_minor - a.t.gross_minor,
-      name: (a, b) => a.name.localeCompare(b.name),
-    }[prefs.sort] || ((a, b) => b.t.gross_minor - a.t.gross_minor);
-    list.sort(by);
-    const total = tills.reduce((a, t) => a + (Number(t.gross_minor) || 0), 0);
-
-    const card = (term, name, t, isAll) => {
-      const selected = sel.value === term;
-      const before = lastSeen.get(term || '*');
-      const gross = isAll ? total : Number(t.gross_minor) || 0;
-      const refunds = isAll ? tills.reduce((a, x) => a + (Number(x.refunds) || 0), 0) : Number(t.refunds) || 0;
-      const value = el('b', { class: 'v2-board-value', text: pounds2(before ? before.gross : gross) });
-      const meta = isAll ? `${tills.reduce((a, x) => a + (Number(x.sales) || 0), 0)} sales` : `${t.sales || 0} sale${t.sales === 1 ? '' : 's'}${refunds ? ` · ${refunds} refund${refunds === 1 ? '' : 's'}` : ''}`;
-      const mark = el('span', { class: 'v2-board-mark', 'aria-hidden': 'true' });
-      const b = el('button', { type: 'button', class: 'site-chip v2-board-card', role: 'tab', 'aria-selected': String(selected), 'data-term': term || '' },
-        el('span', { class: 'v2-board-name', text: name }), value, el('span', { class: 'v2-board-meta', text: meta }), mark);
-      b.addEventListener('click', () => {
-        if (sel.value === term) return;
-        sel.value = term;
-        sel.dispatchEvent(new Event('change', { bubbles: true }));
-      });
-      // What moved since the last look: a sale (green) or a refund (red).
-      if (before) {
-        rollTo(value, before.gross, gross);
-        if (prefs.marks && refunds > before.refunds) {
-          b.classList.add('v2-board-refund');
-          mark.textContent = '−';
-          setTimeout(() => b.classList.remove('v2-board-refund'), 4000);
-        } else if (prefs.marks && gross > before.gross) {
-          b.classList.add('v2-board-sale');
-          mark.textContent = `+${pounds2(gross - before.gross)}`;
-          setTimeout(() => b.classList.remove('v2-board-sale'), 4000);
-        }
-      } else if (data) {
-        rollTo(value, 0, gross, 1100);
-      }
-      if (data) lastSeen.set(term || '*', { gross, refunds });
+    const scope = scopeNow();
+    const site = data && data.sites.find((x) => x.key === scope);
+    const till = data && data.tills.find((x) => x.key === scope || `till=${x.term}` === scope);
+    const field = (kind, caption, name, now, key) => {
+      const before = lastSeen.get(key);
+      const value = el('b', { class: 'v2-live-value', text: pounds2(before ? before.gross : now.gross) });
+      const b = el('button', { type: 'button', class: 'v2-live-field', 'aria-haspopup': 'dialog', 'data-kind': kind },
+        el('span', { class: 'v2-live-cap' }, el('span', { class: 'v2-board-dot', 'aria-hidden': 'true' }), el('span', { text: caption })),
+        el('span', { class: 'v2-live-name', text: name }),
+        value,
+        el('span', { class: 'v2-live-tag', 'aria-hidden': 'true' }),
+        svg('M8 10l4 4 4-4', 18));
+      b.addEventListener('click', () => openLiveSheet(kind));
+      if (before) rollTo(value, before.gross, now.gross); else rollTo(value, 0, now.gross, 1000);
+      markMove(b, key, now);
       return b;
     };
-
-    const live = el('button', { type: 'button', class: 'site-chip v2-board-live', 'aria-haspopup': 'dialog', 'aria-label': 'Live board: sort and filters' },
-      el('span', { class: 'v2-board-dot', 'aria-hidden': 'true' }), el('span', { text: 'Live' }), svg('M4 6h16M7 12h10M10 18h4', 16));
-    live.addEventListener('click', openBoardSheet);
-    const kids = [live, card('', 'All tills', null, true), ...list.map((x) => card(x.term, x.name, x.t, false))];
-    const manage = $('site-manage');
-    row.replaceChildren(...kids);
-    if (manage) row.append(manage);
-    row.querySelector('[aria-selected="true"]')?.scrollIntoView({ block: 'nearest', inline: 'center' });
+    if (!data) { box.replaceChildren(); return; }
+    const kids = [];
+    if (data.hasSites) kids.push(field('site', 'Site', site ? site.name : 'All sites', site || data.all, site ? site.key : 'sites*'));
+    kids.push(field('till', 'Till', till ? till.name : 'All tills', till || (site ? data.all : data.all), till ? till.key : 'tills*'));
+    box.replaceChildren(...kids);
+    box.classList.toggle('one', kids.length === 1);
   }
-  function openBoardSheet() {
-    const prefs = boardPrefs();
+  function chooseScope(key) {
+    if (key.startsWith('till=')) {
+      const sel = $('site-till');
+      if (!sel) return;
+      sel.value = decodeURIComponent(key.slice(5));
+      sel.dispatchEvent(new Event('change', { bubbles: true }));
+    } else {
+      const chip = document.querySelector(`#site-chips [data-site-q="${CSS.escape(key)}"]`);
+      if (chip) chip.click();
+    }
+  }
+  function openLiveSheet(kind) {
     const back = el('div', { class: 'modal-back v2-howto-back' });
-    const radio = (key, value, label) => {
-      const i = el('input', { type: 'radio', name: `v2b-${key}`, value });
-      i.checked = prefs[key] === value;
-      return el('label', { class: 'v2-board-opt' }, i, el('span', { text: label }));
-    };
-    const tick = (key, label, hint) => {
-      const i = el('input', { type: 'checkbox', name: `v2b-${key}` });
-      i.checked = !!prefs[key];
-      return el('label', { class: 'v2-board-opt' }, i, el('span', {}, el('b', { text: label }), hint ? el('small', { text: hint }) : null));
-    };
-    const done = el('button', { type: 'submit', class: 'btn primary', text: 'Done' });
-    const box = el('form', { class: 'modal v2-board-sheet', role: 'dialog', 'aria-modal': 'true', 'aria-labelledby': 'v2-board-title' },
-      el('h3', { id: 'v2-board-title', text: 'Live till board' }),
-      el('p', { class: 'muted small', text: 'Each till’s takings for the period chosen above, updated as sales and refunds come in.' }),
-      el('fieldset', { class: 'v2-board-group' }, el('legend', { text: 'Sort, left first' }),
-        radio('sort', 'takings', 'Most takings'), radio('sort', 'sales', 'Most sales'), radio('sort', 'name', 'By name')),
-      el('fieldset', { class: 'v2-board-group' }, el('legend', { text: 'Show' }),
-        tick('empty', 'Tills with no sales yet'),
-        tick('marks', 'Sale and refund marks', 'Green with the amount on a sale, red on a refund'),
-        tick('roll', 'Rolling numbers', 'The figure rolls up to its new value')),
-      el('div', { class: 'modal-actions' }, done));
+    const box = el('div', { class: 'modal v2-live-sheet', role: 'dialog', 'aria-modal': 'true', 'aria-labelledby': 'v2-live-title' });
     back.append(box);
-    const close = () => { back.classList.add('out'); setTimeout(() => back.remove(), 200); document.body.classList.remove('v2-sheet-open'); };
-    box.addEventListener('change', () => {
-      const next = { ...prefs };
-      next.sort = (box.querySelector('input[name="v2b-sort"]:checked') || {}).value || 'takings';
-      for (const k of ['empty', 'marks', 'roll']) next[k] = box.querySelector(`input[name="v2b-${k}"]`).checked;
-      saveBoard(next);
-      Object.assign(prefs, next);
-      tillChips();
-    });
-    box.addEventListener('submit', (e) => { e.preventDefault(); close(); });
+    const seg = (value, label) => {
+      const b = el('button', { type: 'button', class: 'v2-seg-btn', 'aria-pressed': String(boardPrefs().sort === value), text: label });
+      b.addEventListener('click', () => { saveBoard({ ...boardPrefs(), sort: value }); draw(); });
+      return b;
+    };
+    const toggle = (key, label, hint) => {
+      const i = el('input', { type: 'checkbox', role: 'switch', class: 'v2-switch' });
+      i.checked = !!boardPrefs()[key];
+      i.addEventListener('change', () => { saveBoard({ ...boardPrefs(), [key]: i.checked }); draw(); tillChips(); });
+      return el('label', { class: 'v2-list-row' }, el('span', { class: 'v2-list-main' }, el('span', { text: label }), hint ? el('small', { text: hint }) : null), i);
+    };
+    const close = () => { clearInterval(tick); back.classList.add('out'); setTimeout(() => back.remove(), 200); document.body.classList.remove('v2-sheet-open'); };
+    const draw = () => {
+      const data = liveData();
+      if (!data) return;
+      const scope = scopeNow();
+      const rows = kind === 'site' ? data.sites : data.tills;
+      const list = sortBy(boardPrefs().empty ? rows : rows.filter((x) => x.sales > 0 || x.key === scope));
+      const row = (key, name, now, rank, colour) => {
+        const on = key === scope || (key === '' && !scope) || (key && `till=${decodeURIComponent(key.slice(5))}` === scope && key.startsWith('till='));
+        const value = el('b', { class: 'v2-list-value', text: pounds2((lastSeen.get(`row:${key}`) || now).gross) });
+        const b = el('button', { type: 'button', class: `v2-list-row v2-list-pick${on ? ' on' : ''}`, 'aria-pressed': String(on) },
+          rank ? el('span', { class: 'v2-list-rank', text: String(rank) }) : el('span', { class: 'v2-list-rank all', 'aria-hidden': 'true' }, svg('M4 12h16', 14)),
+          colour ? el('i', { class: 'v2-list-dot', style: `background:${colour}` }) : null,
+          el('span', { class: 'v2-list-main' }, el('span', { text: name }),
+            el('small', { text: `${now.sales} sale${now.sales === 1 ? '' : 's'}${now.refunds ? ` · ${now.refunds} refund${now.refunds === 1 ? '' : 's'}` : ''}` })),
+          value,
+          el('span', { class: 'v2-list-check', 'aria-hidden': 'true' }, on ? svg('M5 12l5 5 9-10', 18) : null),
+          el('span', { class: 'v2-live-tag', 'aria-hidden': 'true' }));
+        b.addEventListener('click', () => { chooseScope(key || (kind === 'site' ? '' : 'till=')); close(); });
+        const before = lastSeen.get(`row:${key}`);
+        if (before) rollTo(value, before.gross, now.gross);
+        markMove(b, `row:${key}`, now);
+        return b;
+      };
+      box.replaceChildren(
+        el('div', { class: 'v2-live-head' },
+          el('h3', { id: 'v2-live-title', text: kind === 'site' ? 'Sites' : 'Tills' }),
+          el('span', { class: 'v2-live-cap' }, el('span', { class: 'v2-board-dot', 'aria-hidden': 'true' }), el('span', { text: 'Live' }))),
+        el('div', { class: 'v2-seg', role: 'group', 'aria-label': 'Sort by' }, seg('takings', 'Takings'), seg('sales', 'Sales'), seg('name', 'Name')),
+        el('div', { class: 'v2-list' },
+          row('', kind === 'site' ? 'All sites' : 'All tills', data.all, 0, null),
+          ...list.map((x, i) => row(x.key, x.name, x, i + 1, x.colour))),
+        el('p', { class: 'v2-list-label', text: 'Options' }),
+        el('div', { class: 'v2-list' },
+          toggle('marks', 'Sale and refund marks', 'Green on a sale, red on a refund'),
+          toggle('roll', 'Rolling numbers'),
+          toggle('empty', kind === 'site' ? 'Sites with no sales yet' : 'Tills with no sales yet')),
+        el('div', { class: 'v2-list' },
+          (() => { const m = el('button', { type: 'button', class: 'v2-list-row v2-list-link' }, el('span', { class: 'v2-list-main' }, el('span', { text: 'Sites & tills' }), el('small', { text: 'Names, which site each till is in' })), svg('M9 6l6 6-6 6', 16));
+            m.addEventListener('click', () => { close(); $('site-manage')?.click(); }); return m; })()),
+        el('div', { class: 'modal-actions' }, (() => { const d = el('button', { type: 'button', class: 'btn primary', text: 'Done' }); d.onclick = close; return d; })()));
+    };
+    draw();
+    // Live while open: the page re-reads its figures on every sale and refund.
+    const tick = setInterval(() => { if (back.isConnected) draw(); }, 4000);
     back.addEventListener('click', (e) => { if (e.target === back) close(); });
     document.body.append(back);
     document.body.classList.add('v2-sheet-open');
