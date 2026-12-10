@@ -1300,7 +1300,7 @@ async function diEditAllergens(itemId) {
   // answer this item is giving for itself.
   if (chosen === undefined) return;
 
-  await api('/dine-in/items/' + itemId, {
+  await api('/dinein/items/' + itemId, {
     method: 'PUT',
     body: JSON.stringify({ allergens: chosen }),
   });

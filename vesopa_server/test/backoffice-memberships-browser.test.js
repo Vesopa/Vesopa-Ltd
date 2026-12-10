@@ -134,8 +134,12 @@ async function main() {
     });
 
     await check('renewing posts the plan price', async () => {
-      await cdp.eval('window.confirm = () => true; return true;');
+      // Renew asks in the page (confirmDialog), not with the browser's
+      // confirm(), which iOS switches off after two in a row: see "no back
+      // office code asks the browser for a dialog" in backoffice-reports-ui.
       await cdp.clickOn('[data-ms-act="renew"]');
+      await cdp.until(`return !!document.querySelector('.confirm-modal [data-yes]');`, { tries: 30, every: 100 });
+      await cdp.clickOn('.confirm-modal [data-yes]');
       await sleep(300);
       const post = state.posts.find((x) => x.path === '/api/memberships/members/c-ann/renew');
       assert.ok(post, JSON.stringify(state.posts));

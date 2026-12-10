@@ -617,8 +617,11 @@ main { flex: 1; min-width: 0; padding: 30px 36px 60px; overflow: auto; }
    Cards carry no margin of their own, so two of them in a row touched unless
    somebody remembered an inline `margin-top` — which some sections had and
    others did not. Sibling margins collapse, so the page head's larger gap and
-   the stat strip's still win; this only fills the gaps nobody set. */
-.view > * + * { margin-top: var(--stack); }
+   the stat strip's still win; this only fills the gaps nobody set.
+   `.stack` is the same rhythm for a group of cards one level down, such as a
+   tab's panel, which the `.view >` rule cannot reach. */
+.view > * + *,
+.stack > * + * { margin-top: var(--stack); }
 
 /* ---------- Cards & stats ---------- */
 

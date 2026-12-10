@@ -857,7 +857,9 @@
             <thead><tr><th>When</th><th>Bill</th><th>Table</th><th>Covers</th><th>Tender</th><th class="right">Total</th><th class="right">Status</th></tr></thead>
             <tbody id="billreport"></tbody>
           </table></div>
-          <div class="card" id="br-failed" hidden>
+          <!-- The filter bar above the table's card, as on the Sales Explorer,
+               rather than inside it, where the card had no padding of its own. -->
+          <div class="stack" id="br-failed" hidden>
             <div class="tbl-bar">
               <label class="sp-pick">Period
                 <select id="br-failed-days">
@@ -867,10 +869,10 @@
                 </select>
               </label>
             </div>
-            <table>
+            <div class="card"><table>
               <thead><tr><th>When</th><th>What</th><th class="right">Amount</th><th>Result</th><th>Reason</th><th>Reference</th><th>Later</th><th>Staff</th></tr></thead>
               <tbody id="br-failed-rows"></tbody>
-            </table>
+            </table></div>
           </div>
           <!-- The foot of the list, and what the next page is fetched off —
                the same sentinel the Sales Explorer uses. Always present, so the
@@ -4849,7 +4851,7 @@
             <button class="btn" type="button" role="tab" id="dojo-tab-barclays-btn" aria-selected="false">Barclaycard</button>
             <button class="btn" type="button" role="tab" id="dojo-tab-stripe-btn" aria-selected="false">Stripe</button>
           </div>
-          <div id="dojo-tab-online" hidden>
+          <div id="dojo-tab-online" class="stack" hidden>
             <div class="card rd-card" style="max-width:760px">
               <h3>Online checkout</h3>
               <p class="small">The Dojo key your online menu, match tickets and memberships take payments with, on Dojo's secure checkout page. Pay at Counter (the tills' card machines) is not changed by this.</p>
@@ -4868,7 +4870,7 @@
             </div>
             <!-- QR Pay (2026-11-02): customers pay their own bill from a QR code
                  on Vesopa Go, on the key above. -->
-            <div class="card rd-card" style="max-width:760px;margin-top:14px" id="qrpay-card">
+            <div class="card rd-card" style="max-width:760px" id="qrpay-card">
               <h3>QR Pay <span class="pill" id="qrpay-env"></span></h3>
               <p class="small">Vesopa Go shows a QR code for the bill. The customer scans it and pays on their own phone by card, Apple Pay or Google Pay, on Dojo's secure page at <b id="qrpay-address">your menu address</b>. Go sees the payment the moment Dojo confirms it. It uses the Online checkout key above.</p>
               <p class="small" id="qrpay-state"></p>
@@ -5051,7 +5053,7 @@
           <!-- Stripe beside Dojo, Teya and Barclaycard (2026-11-04): each venue its
                own connected account, onboarded here with Stripe's embedded
                components. Off until a manager turns it on. -->
-          <div id="dojo-tab-stripe" hidden>
+          <div id="dojo-tab-stripe" class="stack" hidden>
             <div class="card rd-card" style="max-width:860px">
               <h3 style="margin:0 0 4px">Stripe</h3>
               <p class="muted small" style="margin:0 0 12px">
@@ -5075,7 +5077,7 @@
               </div>
               <p class="small" id="stripe-msg" style="margin:10px 0 0"></p>
             </div>
-            <div class="card rd-card" style="max-width:860px;margin-top:12px" id="stripe-embedded-card" hidden>
+            <div class="card rd-card" style="max-width:860px" id="stripe-embedded-card" hidden>
               <!-- Stripe's panels take a few seconds: say so, and say what went wrong (2026-11-07). -->
               <div id="stripe-loading" class="stripe-loading" role="status" aria-live="polite">
                 <span class="stripe-spin" aria-hidden="true"></span><span>Loading the venue's Stripe account…</span>
@@ -5186,7 +5188,7 @@
               </div>
             </div>
             <div class="rd-preview-pane">
-              <div class="card">
+              <div class="card rd-card">
                 <div class="page-head" style="margin:0 0 8px">
                   <h3 style="margin:0">Card payment log</h3>
                   <div>

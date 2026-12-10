@@ -179,8 +179,16 @@ function views() {
 
 const VIEWS = views();
 
+// A page head is `<div class="page-head">`, or one with a modifier class that
+// only adjusts it (Vesopa AI's `page-head vai-head`, 2026-12-08). The Devices
+// page is the one view with a head of its own: the owner asked for it
+// redesigned with Vesopa's branding (2026-12-07, #123), and its `dv-hero`
+// header carries the same heading-with-description in a box of its own
+// (`.dv-hero-text`). These checks used to accept only the bare class.
+const HEAD = '(?:<div class="page-head(?: [a-z0-9-]+)*">|<header class="dv-hero">)';
+
 check('every view opens with a page head', () => {
-  const missing = VIEWS.filter((v) => !v.body.includes('<div class="page-head">'));
+  const missing = VIEWS.filter((v) => !new RegExp(HEAD).test(v.body));
   assert.deepStrictEqual(missing.map((v) => v.name), []);
 });
 
@@ -189,14 +197,14 @@ check('every view opens with a page head', () => {
 // walked between sections.
 check('every page head wraps its heading with its description', () => {
   const loose = VIEWS.filter(
-    (v) => !/<div class="page-head">\s*<div>/.test(v.body)
+    (v) => !new RegExp(`${HEAD}\\s*<div(?: class="dv-hero-text")?>`).test(v.body)
   );
   assert.deepStrictEqual(loose.map((v) => v.name), []);
 });
 
 check('every view says what it is for', () => {
   const silent = VIEWS.filter(
-    (v) => !/page-head">[\s\S]{0,700}?<p class="muted small"/.test(v.body)
+    (v) => !new RegExp(`${HEAD}[\\s\\S]{0,700}?<p class="muted small"`).test(v.body)
   );
   assert.deepStrictEqual(
     silent.map((v) => v.name),
