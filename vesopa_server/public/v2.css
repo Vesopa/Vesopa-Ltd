@@ -1626,3 +1626,17 @@ body.sp-popup .v2-rail, body.sp-popup .v2-panel, body.sp-popup .v2-bar { display
   :root[data-shell="v2"] .modal-back > .modal.v2-live-sheet .v2-list-row { margin: 0; min-height: 56px; height: auto; padding: 8px 16px; flex-direction: row; font-size: 16px; color: var(--text); }
   :root[data-shell="v2"] .modal-back > .modal input[type=checkbox].v2-switch { border: 0; padding: 0; box-shadow: none; }
 }
+
+/* iOS switch: exactly 51 x 31 whatever the touch-size rules say (a 44 px
+   minimum stretched the track on a phone and left the knob high; owner's
+   screenshot, 2026-12-11). The knob is centred, not placed from the top. */
+:root[data-shell="v2"] input[type=checkbox].v2-switch,
+:root[data-shell="v2"] .modal-back > .modal input[type=checkbox].v2-switch {
+  box-sizing: border-box; flex: none; align-self: center;
+  width: 51px; min-width: 51px; max-width: 51px; height: 31px; min-height: 31px; max-height: 31px;
+  margin: 0; padding: 0; border: 0; border-radius: 999px; box-shadow: none;
+}
+:root[data-shell="v2"] .v2-switch::after {
+  top: 50%; left: 2px; transform: translateY(-50%);
+}
+:root[data-shell="v2"] .v2-switch:checked::after { transform: translate(20px, -50%); }
