@@ -28,7 +28,7 @@
  */
 const crypto = require('crypto');
 const express = require('express');
-const { requireAuth } = require('./auth');
+const { requireAuth, requireTerminal } = require('./auth');
 const { parsePermissions } = require('./permissions');
 const push = require('./loyalty_push');
 
@@ -450,8 +450,24 @@ function boPushRoutes({ pool, secret, send = push.sendWebPush }) {
     } catch (e) { next(e); }
   });
 
-  // Vesopa Go: its FCM token, under the signed-in person and their venue.
-  router.post('/push/device', auth, express.json(), async (req, res, next) => {
+  /*
+   * Vesopa Go holds its device's till token, not a back-office session (its
+   * session is thrown away once the phone is commissioned), so these two take
+   * either: a session (a person, their role checked when each message is
+   * sent) or a till token (the venue's own device: the venue from the token,
+   * no person, so every kind its owner leaves on).
+   */
+  const terminal = requireTerminal(secret);
+  const sessionOrTill = (req, res, next) => {
+    const header = req.headers.authorization || '';
+    let scoped = false;
+    try { scoped = !!JSON.parse(Buffer.from(header.slice(7).split('.')[1] || '', 'base64url').toString()).scope; } catch { /* not a JWT */ }
+    return (scoped ? terminal : auth)(req, res, next);
+  };
+  const deviceOffice = async (req) => (req.user && !req.user.scope ? officeOf(req) : (req.terminal && req.terminal.office) || (req.user && req.user.office) || null);
+
+  // Vesopa Go: its FCM token, under the signed-in person or the device's venue.
+  router.post('/push/device', sessionOrTill, express.json(), async (req, res, next) => {
     try {
       const token = String((req.body && req.body.token) || '').trim();
       const platform = String((req.body && req.body.platform) || '').toLowerCase();
@@ -459,7 +475,9 @@ function boPushRoutes({ pool, secret, send = push.sendWebPush }) {
       if (!/^[A-Za-z0-9_:\-.]{20,4096}$/.test(token)) return res.status(400).json({ error: 'That is not a notification token.' });
       if (!['android', 'ios'].includes(platform)) return res.status(400).json({ error: 'Platform must be android or ios.' });
       await ensureTables(pool);
-      const office = await officeOf(req);
+      const office = await deviceOffice(req);
+      if (!office) return res.status(401).json({ error: 'Not signed in' });
+      const person = req.user && !req.user.scope ? req.user : null;
       const [[had]] = await pool.query('SELECT prefs FROM bo_push_devices WHERE token_hash = ? AND office = ?', [hash(token), office]);
       const prefs = req.body.prefs ? cleanPrefs(req.body.prefs) : (had ? readPrefs(had.prefs) : { ...ALL_ON });
       await pool.execute(
@@ -467,17 +485,17 @@ function boPushRoutes({ pool, secret, send = push.sendWebPush }) {
          VALUES (?, ?, ?, ?, ?, ?, ?, ?)
          ON DUPLICATE KEY UPDATE office = VALUES(office), user_id = VALUES(user_id), role = VALUES(role),
            app = VALUES(app), platform = VALUES(platform), prefs = VALUES(prefs), disabled_at = NULL, fail_count = 0`,
-        [office, String(req.user.sub ?? '').slice(0, 64) || null, String(req.user.role || '').slice(0, 32) || null,
+        [office, person ? String(person.sub ?? '').slice(0, 64) || null : null, person ? String(person.role || '').slice(0, 32) || null : null,
           app, platform, token, hash(token), JSON.stringify(prefs)]);
       res.status(201).json({ ok: true, prefs, ready: push.fcmReady('go') });
     } catch (e) { next(e); }
   });
 
-  router.post('/push/device/remove', auth, express.json(), async (req, res, next) => {
+  router.post('/push/device/remove', sessionOrTill, express.json(), async (req, res, next) => {
     try {
       await ensureTables(pool);
       await pool.execute('UPDATE bo_push_devices SET disabled_at = NOW() WHERE token_hash = ? AND office = ?',
-        [hash(String((req.body && req.body.token) || '')), await officeOf(req)]);
+        [hash(String((req.body && req.body.token) || '')), await deviceOffice(req)]);
       res.json({ ok: true });
     } catch (e) { next(e); }
   });

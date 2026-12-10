@@ -1292,7 +1292,13 @@ app.post('/till/voids', tillToken, async (req, res, next) => {
       ]
     );
     broadcast({ type: 'voids.updated' });
-    if (voided && voided.affectedRows === 1) boPush.voidTaken(pool, { ...v, office: v.office || 'default' });
+    if (voided && voided.affectedRows === 1) {
+      boPush.voidTaken(pool, { ...v, office: v.office || 'default' });
+      // The venue's other tills (Windows notifications) and back offices; the
+      // amount and reason only to sockets that proved they are this venue's.
+      broadcast({ type: 'till.void', terminal: v.terminal ? String(v.terminal).slice(0, 128) : null },
+        { office: v.office || 'default', secret: { id: v.id || null, amount_minor: Math.abs(Number(v.amount_minor) || 0), reason: v.reason ? String(v.reason).slice(0, 120) : null } });
+    }
     res.status(201).json({ ok: true });
   } catch (e) {
     next(e);
