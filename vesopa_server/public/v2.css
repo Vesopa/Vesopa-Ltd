@@ -81,6 +81,7 @@
 :root[data-shell="v2"] #rail-show,
 :root[data-shell="v2"] #rail-scrim,
 :root[data-shell="v2"] .rail-toggle,
+:root[data-shell="v2"] .topbar,
 :root[data-shell="v2"] #try-v2 { display: none !important; }
 
 /* The icon rail */
@@ -129,11 +130,16 @@
 .v2-classic-card span { color: var(--muted); }
 .v2-panel .rail-foot { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 12px 6px 0; color: var(--muted); }
 
-/* The top bar */
-:root[data-shell="v2"] main { padding-top: 0; }
+/* The top bar. main's side padding is ours here (classic changes it at three
+   widths), so the bar can run edge to edge without a sideways scroll; and main
+   does not scroll itself (the page does), so the bar can stick. */
+:root[data-shell="v2"] { --v2-pad: 36px; }
+@media (min-width: 961px) and (max-width: 1400px) { :root[data-shell="v2"] { --v2-pad: 22px; } }
+@media (max-width: 960px) { :root[data-shell="v2"] { --v2-pad: 16px; } }
+:root[data-shell="v2"] main { padding: 0 var(--v2-pad) 60px; overflow: visible; }
 .v2-bar {
   position: sticky; top: 0; z-index: 20; display: flex; flex-wrap: wrap; align-items: center; gap: 12px;
-  margin: 0 -36px 24px; padding: 14px 84px 14px 36px; background: var(--bg); border-bottom: 1px solid var(--line);
+  margin: 0 calc(-1 * var(--v2-pad)) 24px; padding: 14px 84px 14px var(--v2-pad); background: var(--bg); border-bottom: 1px solid var(--line);
 }
 .v2-crumb { font-size: 13px; color: var(--muted); display: flex; gap: 6px; align-items: center; min-width: 0; }
 .v2-crumb b { color: var(--text); }
@@ -196,6 +202,9 @@
 .v2-fb-foot { display: flex; justify-content: space-between; align-items: center; gap: 10px; }
 .v2-fb-status { font-size: 12.5px; color: #8A3B00; }
 
+/* The screen editor's own window keeps the whole screen (v2.js skips the frame there too). */
+body.sp-popup .v2-rail, body.sp-popup .v2-panel, body.sp-popup .v2-bar { display: none !important; }
+
 /* Phones and small tablets: the rail is a bar along the bottom, the pages a sheet above it */
 @media (max-width: 960px) {
   .v2-rail {
@@ -211,8 +220,12 @@
   }
   body.v2-panel-open .v2-panel { display: flex; }
   :root[data-shell="v2"] main { padding-bottom: 96px; }
-  .v2-bar { margin: 0 -16px 16px; padding: 10px 16px; }
-  .v2-find-open span { display: none; }
+  .v2-bar { margin-bottom: 16px; padding: 10px 64px 10px var(--v2-pad); flex-wrap: nowrap; }
+  .v2-crumb { flex: 1 1 0; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; display: block; }
+  .v2-bar-end { flex: none; }
+  /* More areas to the right: fade the edge so it reads as "swipe". */
+  .v2-rail { -webkit-mask-image: linear-gradient(to right, #000 82%, transparent); mask-image: linear-gradient(to right, #000 82%, transparent); padding-right: 48px; }
+  .v2-find-open span, .v2-find-open kbd { display: none; }
   .v2-find-open { flex: 0 0 auto; }
   .v2-bar-end .ghost { display: none; }
   .v2-fb { left: 12px; right: 12px; width: auto; bottom: 76px; }

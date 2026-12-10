@@ -25,6 +25,7 @@ function loadV2() {
   const sandbox = {
     window: { fetch: async () => ({}) },
     document: { addEventListener() {}, getElementById() { return null; }, querySelector() { return null; } },
+    location: { search: '', pathname: '/v2/' },
     localStorage: { setItem() {}, getItem() { return null; } },
     sessionStorage: { setItem() {}, getItem() { return null; } },
     setTimeout, clearTimeout, console,

@@ -424,11 +424,15 @@ const pathInShell = (path) =>
 // Somebody who chose the new back office goes back to it (v2.js remembers the
 // choice; its "Classic back office" button forgets it). Not for sign-in and
 // password links, which only the classic address handles.
+// The screen editor's own window (?popup=1) stays classic: it has no frame.
+let SHELL_LEAVING = false;
 if (!SHELL_BASE) {
   try {
     if (localStorage.getItem('vesopa.shell') === 'v2'
       && /^\/[a-z0-9/-]*$/.test(location.pathname)
+      && !/[?&]popup=1(&|$)/.test(location.search)
       && !/^\/(reset|auth|vesopa-ai\/invite)(\/|$)/.test(location.pathname)) {
+      SHELL_LEAVING = true; // nothing loads for a page that is about to go
       location.replace(`/v2${location.pathname === '/' ? '/' : location.pathname}${location.search}`);
     }
   } catch { /* storage off: stay on classic */ }
@@ -3646,7 +3650,7 @@ async function loadFeedback() {
 $('fb-csv')?.addEventListener('click', () => downloadCsv('vesopa-feedback.csv',
   [['When', 'Venue', 'Person', 'Shell', 'Page', 'Asked', 'Rating', 'Comment']].concat(fbRows.map((r) => [
     new Date(r.created_at).toISOString(), r.office_name || r.office, r.person, r.shell, r.view, r.trigger_by, r.rating, r.comment,
-  ].map((c) => (/^[=+\-@]/.test(String(c ?? '')) ? `'${c}` : c))))));
+  ].map((c) => (/^[=+\-@\t\r]/.test(String(c ?? '')) ? `'${c}` : c))))));
 
 // The classic menu's "Try the new back office": the same page, at /v2/.
 $('try-v2')?.addEventListener('click', (e) => {
@@ -17016,7 +17020,7 @@ function showPanel(title, html) {
 // inside the loader's own error handling and leaves the page silently blank.
 // A /reset?token=… link wins over a live session: someone who followed a reset
 // email means to change their password, not to be dropped into the dashboard.
-if (!openResetIfLinked() && token) start();
+if (!SHELL_LEAVING && !openResetIfLinked() && token) start();
 
 // ---- Kitchen screens ------------------------------------------------------
 //
