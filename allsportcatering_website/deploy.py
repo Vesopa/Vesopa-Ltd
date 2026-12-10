@@ -52,6 +52,7 @@ status codes only.
 import io
 import json
 import os
+import re
 import socket
 import sys
 import tarfile
@@ -333,6 +334,20 @@ def deploy_app(user):
     sh(f"mkdir -p {data} && chown -R {user}:{user} {app} {data} && chmod 700 {data} && find {app} -type f -exec chmod 644 {{}} +")
     print(f"  {len(APP_FILES)} files up; data in {data} (mode 700)")
 
+    # Online payment (owner, 2026-12-10): the café's own Stripe secret key, from
+    # the Actions secret SCRUMV_STRIPE_SECRET_KEY, goes to {data}/stripe.json
+    # (mode 600) over stdin: never on a command line, in a log or in this repo.
+    # Unset: whatever is on the server stays (no file = pay on collection only).
+    key = os.environ.get("SCRUMV_STRIPE_SECRET_KEY", "").strip()
+    if key:
+        if not re.fullmatch(r"[sr]k_(test|live)_[A-Za-z0-9]{10,}", key):
+            raise SystemExit("! SCRUMV_STRIPE_SECRET_KEY doesn't look like a Stripe secret key (sk_live_... or sk_test_...)")
+        sh(f"umask 077 && cat > {data}/stripe.json.new && chown {user}:{user} {data}/stripe.json.new && mv {data}/stripe.json.new {data}/stripe.json",
+           data=json.dumps({"secretKey": key}).encode())
+        print(f"  online payment: Stripe key in place ({'TEST' if '_test_' in key else 'LIVE'} mode)")
+    else:
+        print("  online payment: " + ("Stripe key already on the server" if yes(f"[ -s {data}/stripe.json ]") else "off (no SCRUMV_STRIPE_SECRET_KEY): pay on collection only"))
+
     # Sign-in is by a code emailed to hello@ (owner, 2026-12-08): no password to make.
     env = f"PORT={PORT} DATA_DIR={data} SITE_URL=https://{DOMAIN} NOTIFY_EMAIL={MAILBOX}@{DOMAIN} ADMIN_EMAILS={MAILBOX}@{DOMAIN}"
     test_mail(user, app, env)
@@ -477,7 +492,7 @@ def main(mode):
         code = status(url)
         bad += code != 200
         print(f"  {url}: {code}")
-    if "Scrum Five" not in go_site.page(f"https://{DOMAIN}/"):
+    if "Scrum V" not in go_site.page(f"https://{DOMAIN}/"):
         bad += 1
         print("  ! the live page is not the café site")
     try:

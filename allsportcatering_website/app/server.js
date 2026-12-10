@@ -31,6 +31,7 @@ const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
 const { spawn } = require('child_process');
+const https = require('https');
 
 const PORT = Number(process.env.PORT || 5097);
 const DATA = process.env.DATA_DIR || path.join(__dirname, 'data');
@@ -42,7 +43,7 @@ const ADMIN_EMAIL = ADMIN_EMAILS[0];
 const SITE_URL = process.env.SITE_URL || 'https://scrumvcafe.site';
 // The box's outgoing relay (SMTP2GO) refuses mail from the café's own domains
 // (bounced 2026-12-08), so the site sends as the Vesopa address it accepts.
-const FROM = process.env.MAIL_FROM || 'Scrum Five website <info@vesopasoftware.com>';
+const FROM = process.env.MAIL_FROM || 'Scrum V website <info@vesopasoftware.com>';
 const FROM_ADDR = (FROM.match(/<([^>]+)>/) || [null, FROM])[1].trim();
 const NOTIFY = (process.env.NOTIFY_EMAIL || 'hello@scrumvcafe.site').toLowerCase();
 const OLD_NOTIFY = 'hello@allsportcatering.co.uk';
@@ -132,6 +133,65 @@ function mail(to, subject, text) {
   } catch (e) { return false; }
 }
 
+// ---------------------------------------------------------------- online payment
+// Stripe Checkout (owner, 2026-12-10: "Pay online too", customer chooses).
+// Off until the café's own Stripe secret key is on the server: deploy.py writes
+// it from the GitHub secret SCRUMV_STRIPE_SECRET_KEY into DATA_DIR/stripe.json
+// (mode 600). It is never in this repository, a command line or a log.
+const STRIPE_KEY = /^[sr]k_(test|live)_[A-Za-z0-9]{10,}$/;
+function stripeKey() {
+  let k = process.env.STRIPE_SECRET_KEY || '';
+  try { k = JSON.parse(fs.readFileSync(path.join(DATA, 'stripe.json'), 'utf8')).secretKey || k; } catch (e) { /* not set up */ }
+  return STRIPE_KEY.test(k) ? k : '';
+}
+const payOnline = () => !!stripeKey();
+function form(obj, pre = '', out = []) {
+  for (const [k, v] of Object.entries(obj)) {
+    const key = pre ? `${pre}[${k}]` : k;
+    if (v && typeof v === 'object') form(v, key, out); else if (v !== undefined && v !== null) out.push(encodeURIComponent(key) + '=' + encodeURIComponent(v));
+  }
+  return out;
+}
+function stripe(method, pth, body) {
+  return new Promise((resolve, reject) => {
+    const data = body ? form(body).join('&') : '';
+    const r = https.request({ host: 'api.stripe.com', path: '/v1/' + pth, method, timeout: 20000,
+      headers: { Authorization: 'Bearer ' + stripeKey(), 'Content-Type': 'application/x-www-form-urlencoded', 'Content-Length': Buffer.byteLength(data), 'Stripe-Version': '2024-06-20' } }, (res) => {
+      const chunks = []; res.on('data', (c) => chunks.push(c));
+      res.on('end', () => { let j = {}; try { j = JSON.parse(Buffer.concat(chunks).toString('utf8')); } catch (e) { /* bad reply */ }
+        if (res.statusCode >= 300) reject(new Error('stripe ' + res.statusCode + ' ' + ((j.error && j.error.code) || ''))); else resolve(j); });
+    });
+    r.on('timeout', () => r.destroy(new Error('stripe timeout'))); r.on('error', reject); r.end(data);
+  });
+}
+function orderMail(o) {
+  const paid = o.payment === 'paid' ? 'PAID ONLINE' : 'Pay on collection';
+  mail(site().notifyEmail, `New order: ${o.name}, £${o.total.toFixed(2)} (${o.time})${o.payment === 'paid' ? ', paid online' : ''}`,
+    `${o.lines.map((l) => `${l.qty} x ${l.name}  £${(l.qty * l.price).toFixed(2)}`).join('\n')}\nTotal £${o.total.toFixed(2)} (${paid})\n\nName: ${o.name}\nPhone: ${o.phone}\nCollection: ${o.time}\nNotes: ${o.notes || '-'}\n\nOpen the admin: ${SITE_URL}/admin`);
+}
+// Asks Stripe whether an order waiting for payment has been paid. A paid
+// order goes to the kitchen (and its email); one left unpaid for 2 hours lapses.
+const checking = new Set();
+async function settle(orderId) {
+  if (checking.has(orderId)) return; checking.add(orderId);
+  try {
+    let o = load('orders', []).find((r) => r.id === orderId);
+    if (!o || o.payment !== 'pending' || !o.checkout || !payOnline()) return;
+    const cs = await stripe('GET', 'checkout/sessions/' + encodeURIComponent(o.checkout));
+    const all = load('orders', []); o = all.find((r) => r.id === orderId);
+    if (!o || o.payment !== 'pending') return;
+    if (cs.payment_status === 'paid' && cs.amount_total === Math.round(o.total * 100)) {
+      Object.assign(o, { payment: 'paid', paidAt: nowIso(), paymentRef: String(cs.payment_intent || '').slice(0, 64) });
+      save('orders', all); orderMail(o);
+    } else if (cs.status === 'expired' || Date.now() - Date.parse(o.at) > 2 * 3600e3) {
+      Object.assign(o, { payment: 'lapsed', status: 'cancelled', updatedAt: nowIso() }); save('orders', all);
+    }
+  } catch (e) { /* try again on the next check */ } finally { checking.delete(orderId); }
+}
+setInterval(() => {
+  for (const o of load('orders', []).slice(0, 200)) if (o.payment === 'pending') settle(o.id);
+}, 60e3).unref();
+
 // ---------------------------------------------------------------- admin auth
 // One-time sign-in codes: 6 digits, 10 minutes, 5 tries, kept as a hash in memory.
 const codes = new Map(); // email -> { hash, until, tries }
@@ -214,7 +274,7 @@ const withPhoto = (i) => {
 function publicSite() {
   const s = site();
   return {
-    notice: s.notice || '', menuConfirmed: !!s.menuConfirmed, hours: s.hours, live: true,
+    notice: s.notice || '', menuConfirmed: !!s.menuConfirmed, hours: s.hours, live: true, payOnline: payOnline(),
     menu: s.menu.map((c) => ({ cat: c.cat, note: c.note || '', items: c.items.filter((i) => i.available).map(withPhoto) })).filter((c) => c.items.length),
   };
 }
@@ -237,11 +297,31 @@ async function postOrder(req, res) {
   }
   if (!lines.length) return send(res, 400, { error: 'Your basket is empty, or its items are no longer on the menu.' });
   const total = Math.round(lines.reduce((t, l) => t + l.qty * l.price, 0) * 100) / 100;
-  const order = { id: id(), at: nowIso(), status: 'new', name, phone, time, notes, lines, total };
+  const online = b.pay === 'online';
+  if (online && !payOnline()) return send(res, 400, { error: 'Paying online isn\'t available right now. Please choose to pay when you collect.' });
+  if (online && total < 0.3) return send(res, 400, { error: 'Orders under 30p can\'t be paid online. Please pay when you collect.' });
+  // track: a secret link for the customer's order tracker (no name or phone is ever shown with it).
+  const order = { id: id(), track: crypto.randomBytes(12).toString('base64url'), at: nowIso(), status: 'new', name, phone, time, notes, lines, total,
+    payment: online ? 'pending' : 'on-collection' };
+  if (online) {
+    // The price of each line comes from the server's menu, never from the browser.
+    let cs;
+    try {
+      cs = await stripe('POST', 'checkout/sessions', {
+        mode: 'payment', client_reference_id: order.id, metadata: { order: order.id },
+        success_url: `${SITE_URL}/?paid=${order.track}#order`, cancel_url: `${SITE_URL}/?unpaid=${order.track}#order`,
+        expires_at: Math.floor(Date.now() / 1000) + 31 * 60,
+        payment_intent_data: { description: `Scrum V order ${order.id.slice(-6).toUpperCase()}` },
+        line_items: Object.fromEntries(lines.map((l, n) => [n, { quantity: l.qty, price_data: { currency: 'gbp', unit_amount: Math.round(l.price * 100), product_data: { name: l.name.slice(0, 120) } } }])),
+      });
+    } catch (e) { return send(res, 502, { error: 'We couldn\'t open the payment page. Please try again, or pay when you collect.' }); }
+    order.checkout = cs.id;
+    const all = load('orders', []); all.unshift(order); save('orders', all.slice(0, 5000));
+    return send(res, 200, { ok: true, ref: order.id.slice(-6).toUpperCase(), total, track: order.track, pay: cs.url });
+  }
   const all = load('orders', []); all.unshift(order); save('orders', all.slice(0, 5000));
-  mail(site().notifyEmail, `New order: ${name}, £${total.toFixed(2)} (${time})`,
-    `${lines.map((l) => `${l.qty} x ${l.name}  £${(l.qty * l.price).toFixed(2)}`).join('\n')}\nTotal £${total.toFixed(2)}\n\nName: ${name}\nPhone: ${phone}\nCollection: ${time}\nNotes: ${notes || '-'}\n\nOpen the admin: ${SITE_URL}/admin`);
-  send(res, 200, { ok: true, ref: order.id.slice(-6).toUpperCase(), total });
+  orderMail(order);
+  send(res, 200, { ok: true, ref: order.id.slice(-6).toUpperCase(), total, track: order.track });
 }
 
 async function postBooking(req, res) {
@@ -280,8 +360,8 @@ async function admin(req, res, sub) {
     // Same answer whether or not the address may sign in.
     if (ADMIN_EMAILS.includes(email) && !limited('code:' + email, 5, 15 * 60e3)) {
       const code = newCode(email);
-      mail(email, `Scrum Five admin sign-in code: ${code}`,
-        `Your sign-in code for the Scrum Five admin is:\n\n    ${code}\n\nIt works once, for 10 minutes, at ${SITE_URL}/admin\n\nIf you didn't ask for it, ignore this email.`);
+      mail(email, `Scrum V admin sign-in code: ${code}`,
+        `Your sign-in code for the Scrum V admin is:\n\n    ${code}\n\nIt works once, for 10 minutes, at ${SITE_URL}/admin\n\nIf you didn't ask for it, ignore this email.`);
     }
     return send(res, 200, { ok: true });
   }
@@ -301,7 +381,7 @@ async function admin(req, res, sub) {
   if (sub === 'logout') { sessions.delete(cookies(req).scrumv_admin); return send(res, 200, { ok: true }, { 'Set-Cookie': COOKIE('', 0) }); }
   if (sub === 'state' && req.method === 'GET') {
     return send(res, 200, { email: ADMIN_EMAILS.join(', '), site: site(), allergens: ALLERGENS,
-      orders: load('orders', []).slice(0, 300), bookings: load('bookings', []).slice(0, 300), messages: load('messages', []).slice(0, 300) });
+      orders: load('orders', []).filter((r) => r.payment !== 'pending' && r.payment !== 'lapsed').slice(0, 300), payOnline: payOnline(), bookings: load('bookings', []).slice(0, 300), messages: load('messages', []).slice(0, 300) });
   }
   const m = /^(orders|bookings|messages)\/([a-z0-9]+)$/.exec(sub);
   if (m && req.method === 'POST') {
@@ -354,6 +434,16 @@ const server = http.createServer(async (req, res) => {
       if (p === '/api/bookings') return await postBooking(req, res);
       return await postMessage(req, res);
     }
+    // Order tracker (owner, 2026-12-10: online ordering): status only, found by the order's secret link.
+    const tm = /^\/api\/orders\/track\/([A-Za-z0-9_-]{16})$/.exec(p);
+    if (tm && req.method === 'GET') {
+      if (limited('track:' + ip(req), 120, 10 * 60e3)) return send(res, 429, { error: 'Too many requests.' });
+      const o = load('orders', []).find((r) => r.track === tm[1]);
+      if (!o) return send(res, 404, { error: 'Order not found.' });
+      if (o.payment === 'pending') { await settle(o.id); Object.assign(o, load('orders', []).find((r) => r.id === o.id)); }
+      return send(res, 200, { ref: o.id.slice(-6).toUpperCase(), status: o.status, payment: o.payment || 'on-collection', at: o.at, updatedAt: o.updatedAt || o.at, time: o.time,
+        lines: o.lines.map((l) => ({ id: l.id, name: l.name, qty: l.qty })), total: o.total });
+    }
     if (p.startsWith('/api/admin/')) return await admin(req, res, p.slice('/api/admin/'.length));
     if (p === '/admin' || p === '/admin/') return serveFile(res, path.join(__dirname, 'admin', 'index.html'), 'no-store');
     if (req.method !== 'GET' && req.method !== 'HEAD') return send(res, 405, 'Method not allowed');
@@ -368,7 +458,7 @@ const server = http.createServer(async (req, res) => {
 
 if (process.argv.includes('--test-mail')) {
   // A harmless test to the admin address (no code, no secret).
-  const sent = mail(ADMIN_EMAIL, 'Scrum Five: test email from the website',
+  const sent = mail(ADMIN_EMAIL, 'Scrum V: test email from the website',
     `This is a test from ${SITE_URL}. If it reached you, sign-in codes for ${SITE_URL}/admin will too.`);
   console.log('test email: ' + (sent ? 'handed to the mail server for ' + ADMIN_EMAIL : 'NOT sent (no sendmail here)'));
   setTimeout(() => process.exit(0), 1500);

@@ -14,6 +14,8 @@
 #   resend-passwords  re-email the hello@scrumvcafe.site and first admin
 #           passwords, sent as info@vesopasoftware.com, to the address in
 #           the secret SCRUMV_RESEND_TO (never printed)
+#   online payment: the café's Stripe secret key in the secret SCRUMV_STRIPE_SECRET_KEY
+#           (written to the server's data folder, never printed); unset = pay on collection
 #   test-mail  the site's test email to info@vesopasoftware.com, and what the
 #           mail relay did with it (live runs this too)
 #
@@ -72,6 +74,7 @@ jobs:
           SSH_ASKPASS_REQUIRE: force
           DISPLAY: ':0'
           SCRUMV_RESEND_TO: ${{ secrets.SCRUMV_RESEND_TO }}
+          SCRUMV_STRIPE_SECRET_KEY: ${{ secrets.SCRUMV_STRIPE_SECRET_KEY }}
         run: python3 allsportcatering_website/deploy.py "${{ inputs.mode }}"
 
       - name: Close SSH

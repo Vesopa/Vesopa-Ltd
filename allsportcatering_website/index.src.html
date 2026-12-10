@@ -3,8 +3,8 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Scrum Five · Brunch, Bar &amp; Coffee at Pontardawe RFC</title>
-<meta name="description" content="Scrum Five: brunch, bar and coffee at Pontardawe RFC, run by All Sport Catering. Hearty breakfasts, loaded lunches and burgers. See the menu, order ahead for collection or book a table.">
+<title>Scrum V Café &amp; Bistro · Pontardawe RFC</title>
+<meta name="description" content="Scrum V Café &amp; Bistro at Pontardawe RFC, run by All Sport Catering. Hearty breakfasts, loaded lunches and burgers. See the menu, order ahead for collection or book a table.">
 <meta name="theme-color" content="#121212">
 <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%23fff'/%3E%3Cpath d='M12 26c2 16 10 26 22 26s19-10 20-26' fill='none' stroke='%23121212' stroke-width='5' stroke-linecap='round'/%3E%3Cpath d='M53 28c8-4 10 6 2 11' fill='none' stroke='%23121212' stroke-width='4' stroke-linecap='round'/%3E%3Cellipse cx='33' cy='19' rx='16' ry='7' fill='%23121212'/%3E%3Cpath d='M17 19a16 7 0 0 1 32-1z' fill='%23E63B3D'/%3E%3C/svg%3E">
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -315,8 +315,30 @@ footer h4{font:600 .95rem var(--head);letter-spacing:.12em;text-transform:upperc
 footer a{color:#fff}
 .foot-big{font:400 clamp(2.6rem,9vw,5.5rem)/1 var(--script);color:#fff;margin-bottom:34px}
 .foot-big i{font-style:normal;color:var(--red-bright)}
-.powered{display:inline-flex;align-items:center;gap:10px;margin-top:22px;padding:8px 14px;border:1px solid rgba(255,255,255,.2);border-radius:999px;text-decoration:none;color:#C9C6C1;font-size:.78rem;letter-spacing:.04em}
-.powered svg{width:22px;height:16px}
+.powered{display:inline-flex;align-items:center;gap:12px;margin-top:22px;padding:8px 18px 8px 8px;border:1px solid rgba(255,255,255,.2);border-radius:999px;text-decoration:none;color:#C9C6C1;font-size:.78rem;letter-spacing:.04em}
+.powered img{width:40px;height:40px;border-radius:9px;flex:none}
+.powered span{font-size:.95rem}
+.powered b{font-size:1.05rem}
+.pay{margin-top:40px;padding-top:30px;border-top:1px solid rgba(255,255,255,.14)}
+.pay-k{font:700 .8rem var(--sans);letter-spacing:.2em;text-transform:uppercase;color:#9AA58D;margin-bottom:16px}
+.pay ul{list-style:none;display:flex;flex-wrap:wrap;gap:14px}
+.pay-partners li{background:#fff;border-radius:16px;height:76px;min-width:150px;padding:0 26px;display:grid;place-items:center;transition:transform .3s ease,box-shadow .3s ease}
+.pay-partners li:hover{transform:translateY(-4px) rotateX(8deg);box-shadow:0 18px 30px -16px rgba(0,0,0,.6)}
+.pay-partners img{height:34px;width:auto}
+.barclaycard{font:700 1.45rem/1 "Kaushan Script",cursive;color:#00395D;letter-spacing:.01em}
+.pay-cards{margin-top:16px}
+.pay-cards li{background:#fff;border-radius:10px;padding:6px;width:86px;height:56px;display:grid;place-items:center}
+.pay-cards img{width:100%;height:100%;object-fit:contain}
+.pay-cards.mini{list-style:none;display:flex;gap:8px;margin:8px 0 4px}
+.paychoice{border:0;margin:16px 0 0;padding:0}
+.paychoice legend{font-weight:700;margin-bottom:8px}
+.paychoice .pc{display:flex;gap:10px;align-items:flex-start;border:2px solid var(--line);border-radius:12px;padding:10px 12px;margin:0 0 8px;cursor:pointer;transition:border-color .2s,transform .2s}
+.paychoice .pc:has(input:checked){border-color:var(--ink);transform:translateY(-1px)}
+.paychoice input{width:20px;height:20px;min-height:0;margin-top:2px;accent-color:var(--ink);flex:none}
+.paychoice b{display:block}.paychoice small{display:block;color:var(--muted);font-size:.8rem;line-height:1.35}
+.trk .paid{display:inline-block;background:#A5C715;color:#000;font:800 .7rem var(--sans);letter-spacing:.12em;text-transform:uppercase;padding:3px 8px;border-radius:999px;margin-left:8px;vertical-align:middle}
+.pay-cards.mini li{width:54px;height:36px;padding:3px;border:1px solid var(--line);border-radius:8px}
+.pay-note{margin-top:16px;font-size:.88rem}
 .powered b{color:#fff;font-weight:600}
 .legal{border-top:1px solid rgba(255,255,255,.14);margin-top:30px;padding-top:18px;display:flex;flex-wrap:wrap;gap:10px 24px;justify-content:space-between;align-items:center;font-size:.82rem}
 
@@ -377,6 +399,121 @@ header.scrolled{box-shadow:0 10px 30px -18px rgba(0,0,0,.35)}
 .dcard::before{content:"";position:absolute;left:18px;right:18px;top:0;height:3px;border-radius:0 0 3px 3px;background:var(--red-bright);transform:scaleX(0);transform-origin:left;transition:transform .35s ease}
 .dcard:hover::before{transform:scaleX(1)}
 .add.added{background:var(--red-bright);border-color:var(--red-bright);color:#fff}
+
+
+
+/* ---------- 3D: hero dish ring, tilt cards, flip-in reveal (owner, 2026-12-10: "3D animations, fun, eye catchy") ---------- */
+.stage3d{position:absolute;inset:0;perspective:1100px;touch-action:pan-y;cursor:grab;z-index:1}
+.stage3d.drag{cursor:grabbing}
+.scene3d{position:absolute;inset:0;transform-style:preserve-3d;transform:rotateX(-12deg)}
+.ring3d{position:absolute;left:50%;top:66%;width:0;height:0;transform-style:preserve-3d}
+.c3{position:absolute;width:var(--cw,190px);aspect-ratio:4/3;margin:calc(var(--cw,190px) * -.375) 0 0 calc(var(--cw,190px) * -.5);border-radius:16px;overflow:hidden;background:#fff;box-shadow:0 22px 40px -18px rgba(0,0,0,.45);border:2px solid #fff;text-decoration:none;color:var(--ink);backface-visibility:visible}
+.c3 img{width:100%;height:100%;object-fit:cover;pointer-events:none}
+.c3 span{position:absolute;left:8px;right:8px;bottom:8px;background:rgba(18,18,18,.82);color:#fff;font:600 .72rem/1.2 var(--sans);border-radius:999px;padding:5px 10px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.cup3d{position:absolute;left:29%;top:16%;width:42%;transform-style:preserve-3d;transform:translateZ(0);animation:float 6s ease-in-out infinite}
+.cup3d svg.cup{position:static;width:100%;height:auto;animation:none}
+.cup3d .steam{position:absolute;left:24%;top:-38%;width:46%;height:auto}
+.spin-hint{position:absolute;left:0;right:0;bottom:-6px;text-align:center;font:600 .72rem var(--sans);letter-spacing:.16em;text-transform:uppercase;color:var(--muted);z-index:2}
+.hero-art .stamp,.hero-art .chip-f{z-index:3}
+.tilt{transform-style:preserve-3d;will-change:transform}
+.tilt .glare{position:absolute;inset:0;border-radius:inherit;pointer-events:none;background:radial-gradient(circle at var(--gx,50%) var(--gy,50%),rgba(255,255,255,.45),transparent 55%);opacity:0;transition:opacity .2s;z-index:3}
+.tilt:hover .glare{opacity:1}
+.rv{transform:perspective(900px) rotateX(16deg) translateY(36px);transform-origin:50% 100%}
+.rv.in{transform:none}
+.hero h1{text-shadow:1px 1px 0 #ddd,2px 2px 0 #ccc,3px 3px 10px rgba(0,0,0,.14)}
+.hero h1 .script{text-shadow:1px 1px 0 #a31b20,2px 2px 0 #a31b20,3px 3px 8px rgba(200,34,42,.35)}
+.btn{transform-style:preserve-3d}
+.btn:active{transform:translateY(1px) scale(.97)}
+/* game */
+.game-sec{background:linear-gradient(180deg,#fff,var(--paper))}
+.game-wrap{display:grid;gap:28px;align-items:center}
+@media (min-width:900px){.game-wrap{grid-template-columns:.85fr 1.15fr}}
+.game-score{display:flex;gap:12px;margin-top:8px}
+.game-score div{background:var(--ink);color:#fff;border-radius:16px;padding:12px 16px;min-width:92px;text-align:center}
+.game-score b{display:block;font:700 2rem/1 var(--head)}
+.game-score span{font:600 .68rem var(--sans);letter-spacing:.14em;text-transform:uppercase;color:#C9C6C1}
+.game-box{position:relative;border-radius:24px;overflow:hidden;box-shadow:0 30px 60px -30px rgba(0,0,0,.5);background:#2f7a3a}
+.game-box canvas{width:100%;height:auto;display:block;cursor:pointer;touch-action:manipulation}
+.game-kick{position:absolute;right:14px;bottom:14px;background:var(--red-bright);border-color:var(--red-bright)}
+.game-msg{position:absolute;left:0;right:0;top:14px;text-align:center;font:400 clamp(1.4rem,4vw,2.2rem)/1 var(--script);color:#fff;text-shadow:0 2px 0 rgba(0,0,0,.35);pointer-events:none}
+.burst{position:fixed;z-index:90;pointer-events:none}
+/* ---------- order tracker + fly-to-basket ---------- */
+.tracker{display:grid;gap:14px;margin-bottom:26px}
+.trk{background:var(--ink);color:#fff;border-radius:22px;padding:22px;position:relative;overflow:hidden;perspective:900px}
+.trk::after{content:"";position:absolute;right:-60px;top:-60px;width:200px;height:200px;border-radius:50%;background:radial-gradient(circle,rgba(230,59,61,.55),transparent 70%)}
+.trk-top{display:flex;flex-wrap:wrap;justify-content:space-between;gap:8px 16px;align-items:baseline;position:relative;z-index:1}
+.trk-top h2{font-size:1.5rem;margin:0}
+.trk-top .ref{font:700 .8rem var(--sans);letter-spacing:.16em;color:#C9C6C1}
+.trk-steps{list-style:none;display:grid;grid-template-columns:repeat(4,1fr);gap:6px;margin:20px 0 14px;position:relative;z-index:1;counter-reset:s}
+.trk-steps li{position:relative;text-align:center;font:600 .78rem/1.25 var(--sans);color:#8F8B86;padding-top:48px}
+.trk-steps li::before{counter-increment:s;content:counter(s);position:absolute;left:50%;top:0;width:38px;height:38px;margin-left:-19px;border-radius:50%;border:2px solid #4A4845;display:grid;place-items:center;font:700 1rem/34px var(--head);background:var(--ink);z-index:1;transition:transform .5s,background .3s}
+.trk-steps li::after{content:"";position:absolute;top:18px;left:calc(-50% + 19px);right:calc(50% + 19px);height:3px;background:#4A4845}
+.trk-steps li:first-child::after{display:none}
+.trk-steps li.done{color:#fff}
+.trk-steps li.done::before{content:"✓";background:var(--red-bright);border-color:var(--red-bright);transform:rotateY(360deg)}
+.trk-steps li.done::after{background:var(--red-bright)}
+.trk-steps li.now::before{animation:trkpulse 1.6s ease-in-out infinite}
+@keyframes trkpulse{0%,100%{box-shadow:0 0 0 0 rgba(230,59,61,.7)}50%{box-shadow:0 0 0 10px rgba(230,59,61,0)}}
+.trk p{position:relative;z-index:1;color:#DAD6D0;font-size:.92rem}
+.trk .btns{margin-top:14px;position:relative;z-index:1}
+.trk .btn{min-height:42px;padding:8px 18px;font-size:.82rem}
+.trk.cancelled .trk-steps{opacity:.35}
+.trk-bar{display:flex;justify-content:center;gap:10px;align-items:center;background:var(--red-bright);color:#fff;text-decoration:none;font:600 .9rem var(--sans);padding:10px 16px;position:sticky;top:var(--hdr,70px);z-index:19}
+.trk-bar[hidden]{display:none}
+.flyball{position:fixed;z-index:80;width:34px;height:22px;margin:-11px 0 0 -17px;border-radius:50%;background:radial-gradient(ellipse at 35% 35%,#ff7a7c,#C8222A 60%,#7e1015);box-shadow:inset 0 0 0 2px #fff;pointer-events:none}
+.flyball::after{content:"";position:absolute;left:8px;right:8px;top:50%;height:2px;margin-top:-1px;background:#fff;border-radius:2px}
+.bump{animation:bump .5s ease}
+@keyframes bump{30%{transform:scale(1.25) rotate(-8deg)}60%{transform:scale(.95) rotate(4deg)}}
+/* ---------- accessibility menu (owner, 2026-12-10: "like joejuice.com") ---------- */
+.a11y-btn{position:fixed;left:16px;bottom:16px;z-index:44;width:58px;height:58px;border-radius:50%;border:3px solid #fff;background:var(--ink);color:#fff;display:grid;place-items:center;cursor:pointer;box-shadow:0 0 0 3px var(--red-bright),0 14px 30px -10px rgba(0,0,0,.5);transition:transform .2s}
+.a11y-btn:hover{transform:scale(1.07)}
+.a11y-btn svg{width:30px;height:30px}
+.a11y-right .a11y-btn{left:auto;right:16px;bottom:84px}
+.a11y-hidden .a11y-btn{display:none}
+.a11y-panel{position:fixed;left:12px;bottom:12px;top:12px;z-index:55;width:min(420px,calc(100% - 24px));background:#EEF0F3;border-radius:24px;box-shadow:0 30px 80px -20px rgba(0,0,0,.55);display:flex;flex-direction:column;overflow:hidden;transform:translateY(20px) scale(.98);opacity:0;visibility:hidden;transition:transform .25s ease,opacity .25s ease,visibility .25s}
+.a11y-right .a11y-panel{left:auto;right:12px}
+.a11y-panel.open{transform:none;opacity:1;visibility:visible}
+.a11y-head{display:flex;align-items:center;justify-content:space-between;gap:12px;background:var(--red-bright);color:#fff;padding:16px 16px 16px 22px}
+.a11y-head h2{font:600 1.3rem var(--sans);text-transform:none;letter-spacing:0;margin:0}
+.a11y-x{width:52px;height:52px;border-radius:50%;border:3px solid #fff;background:var(--ink);color:#fff;font-size:1.4rem;cursor:pointer;display:grid;place-items:center}
+.a11y-body{flex:1;overflow:auto;padding:16px}
+.a11y-grid{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.a11y-t{position:relative;background:#fff;border:3px solid transparent;border-radius:18px;min-height:132px;padding:16px 10px 20px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;text-align:center;font:600 1rem/1.2 var(--sans);color:var(--ink);cursor:pointer;transition:border-color .15s,box-shadow .15s}
+.a11y-t:hover{border-color:#C9CDD4}
+.a11y-t[aria-pressed="true"]{border-color:var(--ink);box-shadow:0 0 0 4px #C9CDD4}
+.a11y-t svg{width:40px;height:40px}
+.a11y-t .ck{position:absolute;right:10px;top:10px;width:24px;height:24px;border-radius:50%;background:#C9CDD4;display:none;place-items:center;font-size:.8rem}
+.a11y-t[aria-pressed="true"] .ck{display:grid}
+.a11y-t .lv{position:absolute;left:16px;right:16px;bottom:10px;display:flex;gap:6px}
+.a11y-t .lv i{flex:1;height:4px;border-radius:2px;background:#C9CDD4}
+.a11y-t .lv i.on{background:var(--ink)}
+.a11y-t small{font:500 .75rem var(--sans);color:var(--muted)}
+.a11y-reset{width:100%;margin-top:16px;min-height:56px;border:0;border-radius:16px;background:var(--red-tint);color:var(--ink);font:700 1.05rem var(--sans);cursor:pointer;display:flex;align-items:center;justify-content:center;gap:12px}
+.a11y-reset:hover{background:#F8D7D7}
+.a11y-row{display:flex;gap:10px;margin-top:12px}
+.a11y-row button{flex:1;min-height:48px;border-radius:14px;border:1.5px solid #C9CDD4;background:#fff;font:600 .9rem var(--sans);cursor:pointer;color:var(--ink)}
+.a11y-foot{padding:12px 20px;font-size:.78rem;color:var(--muted);background:#fff;border-top:1px solid var(--line)}
+.a11y-guide{position:fixed;left:0;right:0;height:14px;margin-top:-7px;background:rgba(230,59,61,.25);border-block:2px solid var(--red-bright);pointer-events:none;z-index:70;display:none}
+.a11y-guide-on .a11y-guide{display:block}
+/* what each setting does */
+html.a11y-text-1{font-size:112.5%} html.a11y-text-2{font-size:125%} html.a11y-text-3{font-size:140%}
+html.a11y-contrast-1 body{--muted:#2A2A2A;--line:#8A8580} html.a11y-contrast-1 .lead,html.a11y-contrast-1 .muted{color:#1a1a1a!important}
+html.a11y-contrast-1 .dark .lead,html.a11y-contrast-1 .dark .muted,html.a11y-contrast-1 footer{color:#fff!important}
+html.a11y-links a{text-decoration:underline!important;text-decoration-thickness:3px!important;background:#FFF36B!important;color:#121212!important}
+html.a11y-space-1 body *{letter-spacing:.06em!important;word-spacing:.12em!important}
+html.a11y-space-2 body *{letter-spacing:.1em!important;word-spacing:.2em!important}
+html.a11y-space-3 body *{letter-spacing:.14em!important;word-spacing:.3em!important}
+html.a11y-lh-1 body *{line-height:1.8!important} html.a11y-lh-2 body *{line-height:2.1!important} html.a11y-lh-3 body *{line-height:2.4!important}
+html.a11y-align-1 main *,html.a11y-align-1 footer *{text-align:left!important}
+html.a11y-align-2 main *,html.a11y-align-2 footer *{text-align:center!important}
+html.a11y-align-3 main *,html.a11y-align-3 footer *{text-align:right!important}
+html.a11y-align-4 main p,html.a11y-align-4 footer p{text-align:justify!important}
+html.a11y-dys body,html.a11y-dys body *:not(svg):not(svg *){font-family:"Atkinson Hyperlegible",Verdana,Tahoma,sans-serif!important;font-style:normal!important}
+html.a11y-dys h1,html.a11y-dys h2,html.a11y-dys h3{text-transform:none!important}
+html.a11y-noimg main img,html.a11y-noimg main .hero-art,html.a11y-noimg main .stage3d,html.a11y-noimg main .pick .img svg,html.a11y-noimg main .tile .art,html.a11y-noimg main .course-head .art{visibility:hidden!important}
+html.a11y-still *,html.a11y-still *::before,html.a11y-still *::after{animation-play-state:paused!important;transition:none!important;scroll-behavior:auto!important}
+html.a11y-cursor,html.a11y-cursor *{cursor:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='48' height='48' viewBox='0 0 48 48'%3E%3Cpath d='M6 4l30 16-13 3-6 13z' fill='%23121212' stroke='%23fff' stroke-width='3'/%3E%3C/svg%3E") 4 4,auto!important}
+html.a11y-contrast-2 img{filter:invert(1) hue-rotate(180deg)}
 @media (prefers-reduced-motion:reduce){
   .rv{opacity:1;transform:none}
   html{scroll-behavior:auto}
@@ -388,7 +525,7 @@ header.scrolled{box-shadow:0 10px 30px -18px rgba(0,0,0,.35)}
 <body>
 <a class="skip" href="#main">Skip to content</a>
 
-<!-- Scrum Five's logo (a rugby ball sitting in a coffee cup), redrawn as a vector
+<!-- Scrum V's logo (a rugby ball sitting in a coffee cup), redrawn as a vector
      from the café's own artwork, and line drawings for each part of the menu. The
      drawings stand in until the café's dish photos arrive (item.img). -->
 <svg width="0" height="0" style="position:absolute" aria-hidden="true">
@@ -461,9 +598,9 @@ header.scrolled{box-shadow:0 10px 30px -18px rgba(0,0,0,.35)}
 
 <header>
   <div class="wrap nav">
-    <a href="#home" class="brand" aria-label="Scrum Five, home">
+    <a href="#home" class="brand" aria-label="Scrum V Café &amp; Bistro, home">
       <svg aria-hidden="true"><use href="#logo"/></svg>
-      <span class="wm"><b>Scrum Five</b><small>Brunch <i>•</i> Bar <i>•</i> Coffee</small></span>
+      <span class="wm"><b>Scrum V</b><small>Café <i>&amp;</i> Bistro</small></span>
     </a>
     <div class="nav-right">
       <button class="basket-btn" type="button" id="basket-btn" aria-haspopup="dialog" aria-controls="drawer"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 7h12l-1 13H7L6 7z"/><path d="M9 7V6a3 3 0 0 1 6 0v1"/></svg><span class="lbl">Basket</span><span class="count" id="basket-count" hidden>0</span></button>
@@ -482,17 +619,18 @@ header.scrolled{box-shadow:0 10px 30px -18px rgba(0,0,0,.35)}
   </div>
 </header>
 <div class="site-notice" id="site-notice" role="status" hidden></div>
+<a class="trk-bar" id="trk-bar" href="#order" hidden></a>
 
 <main id="main" tabindex="-1">
 
   <!-- HOME -->
   <section class="page" id="home" aria-labelledby="home-h">
     <div class="hero">
-      <div class="wm-bg" aria-hidden="true">Scrum Five</div>
+      <div class="wm-bg" aria-hidden="true">Scrum V</div>
       <div class="wrap hero-grid">
         <div>
           <p class="kicker">At Pontardawe RFC</p>
-          <h1 id="home-h">Proper brunch at the club.<span class="script">Brunch • Bar • Coffee</span></h1>
+          <h1 id="home-h">Proper brunch at the club.<span class="script">Café &amp; Bistro</span></h1>
           <p class="lead">Big breakfasts named for the pack, loaded lunches, burgers and good coffee. Order ahead, book a table, or just drop in.</p>
           <div class="btns">
             <a class="btn" href="#menu">See the menu</a>
@@ -504,14 +642,18 @@ header.scrolled{box-shadow:0 10px 30px -18px rgba(0,0,0,.35)}
             <span>Ynysderw Road, Pontardawe SA8 4EG</span>
           </div>
         </div>
-        <div class="hero-art" aria-hidden="true">
-          <div class="disc"></div>
-          <div class="ring"><b></b></div>
-          <svg class="steam" viewBox="0 0 120 60"><path d="M38 56c-10-12 10-18 0-32s8-18 2-24"/><path d="M60 56c-10-12 10-18 0-32s8-18 2-24"/><path d="M82 56c-10-12 10-18 0-32s8-18 2-24"/></svg>
-          <svg class="cup" viewBox="0 0 120 100"><use href="#logo"/></svg>
-          <div class="stamp"><div><span>The Front Row</span>£17.95</div></div>
-          <span class="chip-f chip-a"><i></i>Fresh coffee</span>
-          <span class="chip-f chip-b"><i></i>Cooked to order</span>
+        <div class="hero-art">
+          <div class="disc" aria-hidden="true"></div>
+          <div class="ring" aria-hidden="true"><b></b></div>
+          <div class="stage3d" id="stage3d"><div class="scene3d" id="scene3d">
+            <div class="cup3d"><svg class="steam" viewBox="0 0 120 60"><path d="M38 56c-10-12 10-18 0-32s8-18 2-24"/><path d="M60 56c-10-12 10-18 0-32s8-18 2-24"/><path d="M82 56c-10-12 10-18 0-32s8-18 2-24"/></svg>
+            <svg class="cup" viewBox="0 0 120 100"><use href="#logo"/></svg></div>
+            <div class="ring3d" id="ring3d"></div>
+          </div></div>
+          <p class="spin-hint">Drag to spin the menu</p>
+          <div class="stamp" aria-hidden="true"><div><span>The Front Row</span>£17.95</div></div>
+          <span class="chip-f chip-a" aria-hidden="true"><i></i>Fresh coffee</span>
+          <span class="chip-f chip-b" aria-hidden="true"><i></i>Cooked to order</span>
         </div>
       </div>
     </div>
@@ -566,6 +708,24 @@ header.scrolled{box-shadow:0 10px 30px -18px rgba(0,0,0,.35)}
       </div>
     </div>
 
+    <!-- Half-time challenge: a small game (owner, 2026-12-10: "fun, eye catchy") -->
+    <div class="sec game-sec">
+      <div class="wrap game-wrap">
+        <div>
+          <p class="kicker">Half-time challenge</p>
+          <h2>Kick the <span class="red">conversion.</span></h2>
+          <p class="lead">Watch the wind, time your kick, and slot it between the posts. How many can you get in a row?</p>
+          <div class="game-score"><div><b id="g-streak">0</b><span>In a row</span></div><div><b id="g-best">0</b><span>Your best</span></div><div><b id="g-pts">0</b><span>Points</span></div></div>
+          <p class="muted" style="font-size:.85rem;margin-top:14px">Tap or click the pitch (or press Space) to kick. Just for fun.</p>
+        </div>
+        <div class="game-box">
+          <canvas id="game" width="640" height="480" role="img" aria-label="Kick the conversion game: a rugby ball, the posts and a moving aim line"></canvas>
+          <button class="btn game-kick" type="button" id="g-kick">Kick!</button>
+          <p class="game-msg" id="g-msg" aria-live="polite"></p>
+        </div>
+      </div>
+    </div>
+
     <!-- How ordering ahead works -->
     <div class="sec">
       <div class="wrap">
@@ -604,7 +764,7 @@ header.scrolled{box-shadow:0 10px 30px -18px rgba(0,0,0,.35)}
       <div class="wrap">
         <div class="cta">
           <svg class="cupmark" aria-hidden="true" viewBox="0 0 120 100"><use href="#logo"/></svg>
-          <h2>Hungry?<span class="script">Come and eat at Scrum Five.</span></h2>
+          <h2>Hungry?<span class="script">Come and eat at Scrum V.</span></h2>
           <p class="lead">Monday to Friday, 9:00 to 18:00, at Pontardawe RFC.</p>
           <div class="open-now"><i></i><span>Checking…</span></div>
           <div class="btns" style="margin-top:22px">
@@ -621,7 +781,7 @@ header.scrolled{box-shadow:0 10px 30px -18px rgba(0,0,0,.35)}
     <div class="wrap">
       <div class="menu-hero">
         <div>
-          <p class="kicker">Brunch · Bar · Coffee</p>
+          <p class="kicker">Scrum V Café &amp; Bistro</p>
           <h1 id="menu-h">Our <span class="red">menu</span></h1>
           <p class="lead" style="margin-bottom:0">Hearty breakfasts named for the pack, loaded lunches and proper burgers, cooked fresh at Pontardawe RFC. Tap <b>Add</b> on any dish and collect it when it suits you.</p>
         </div>
@@ -645,6 +805,7 @@ header.scrolled{box-shadow:0 10px 30px -18px rgba(0,0,0,.35)}
       <h1 id="order-h">Order <span class="red">ahead</span></h1>
       <p class="lead">Pick your food, choose a collection time and pay at the counter.</p>
       <div class="demo-banner" role="note" data-mode-note="order"><span class="tag">DEMO</span><span><strong>Online ordering isn't connected on this preview.</strong> This form checks your order but doesn't send it. To order now, call <a href="tel:+441792864811">+44 1792 864811</a>.</span></div>
+      <div id="tracker" class="tracker" hidden aria-live="polite"></div>
       <div class="order-layout">
         <div><details class="filter" data-filter>
         <summary><span>Allergen filter</span><span class="sel" data-filter-sel>None selected</span></summary>
@@ -655,7 +816,8 @@ header.scrolled{box-shadow:0 10px 30px -18px rgba(0,0,0,.35)}
           <h2 id="basket-h" style="font-size:1.6rem">Your basket</h2>
           <ul id="cart-list"></ul>
           <div class="total"><span>Total</span><span id="cart-total">£0.00</span></div>
-          <p class="muted" style="font-size:.82rem"><span class="placeholder" data-sample>Prices are samples. </span>Pay when you collect.</p>
+          <p class="muted" style="font-size:.82rem"><span class="placeholder" data-sample>Prices are samples. </span><span id="pay-say">Pay when you collect: card, Apple Pay or Google Pay.</span></p>
+          <ul class="pay-cards mini" aria-label="Ways to pay"><li><img src="{{ASSET:visa.svg}}" alt="Visa"></li><li><img src="{{ASSET:mastercard.svg}}" alt="Mastercard"></li><li><img src="{{ASSET:apple-pay.svg}}" alt="Apple Pay"></li><li><img src="{{ASSET:google-pay.svg}}" alt="Google Pay"></li></ul>
           <form id="order-form" novalidate>
             <div class="hp" aria-hidden="true"><label for="o-web">Leave this empty</label><input id="o-web" tabindex="-1" autocomplete="off"></div>
             <label for="o-name">Name</label>
@@ -673,6 +835,11 @@ header.scrolled{box-shadow:0 10px 30px -18px rgba(0,0,0,.35)}
             </select>
             <label for="o-notes">Notes and allergies (optional)</label>
             <textarea id="o-notes"></textarea>
+            <fieldset class="paychoice" id="paychoice" hidden>
+              <legend>How would you like to pay?</legend>
+              <label class="pc"><input type="radio" name="pay" value="online" checked><span><b>Pay now online</b><small>Card, Apple Pay or Google Pay on Stripe's secure page. Skip the queue at the counter.</small></span></label>
+              <label class="pc"><input type="radio" name="pay" value="collect"><span><b>Pay when I collect</b><small>Card, Apple Pay or Google Pay at the counter.</small></span></label>
+            </fieldset>
             <button class="btn" type="submit" style="width:100%;margin-top:16px" data-submit-order>Check my order</button>
           </form>
           <div class="notice" id="order-notice" role="status" aria-live="polite"></div>
@@ -724,9 +891,9 @@ header.scrolled{box-shadow:0 10px 30px -18px rgba(0,0,0,.35)}
         <div>
           <p class="kicker">Our story</p>
           <h1 id="about-h">Our <span class="red">story</span></h1>
-          <p class="lead">Scrum Five is the brunch, bar and coffee spot at Pontardawe RFC, run by All Sport Catering. We cook proper food for players, supporters and families on match days and every day in between.</p>
+          <p class="lead">Scrum V Café &amp; Bistro is the café at Pontardawe RFC, run by All Sport Catering. We cook proper food for players, supporters and families on match days and every day in between.</p>
         </div>
-        <div class="big" aria-hidden="true">Brunch<br>Bar<br>Coffee</div>
+        <div class="big" aria-hidden="true">Scrum V<br>Café<br>&amp; Bistro</div>
       </div>
     </div>
 
@@ -751,7 +918,7 @@ header.scrolled{box-shadow:0 10px 30px -18px rgba(0,0,0,.35)}
     <div class="sec">
       <div class="wrap split">
         <div>
-          <p class="kicker">A day at Scrum Five</p>
+          <p class="kicker">A day at Scrum V</p>
           <h2>Monday to Friday.</h2>
           <p class="lead">Every day starts with the coffee on and the grill hot.</p>
           <a class="btn" href="#menu">See the menu</a>
@@ -783,7 +950,7 @@ header.scrolled{box-shadow:0 10px 30px -18px rgba(0,0,0,.35)}
           </div>
           <div class="card">
             <h3>Find us</h3>
-            <address style="font-style:normal;margin:6px 0 14px">Scrum Five<br>Pontardawe RFC<br>Ynysderw Road<br>Pontardawe<br>Swansea<br>SA8 4EG</address>
+            <address style="font-style:normal;margin:6px 0 14px">Scrum V Café &amp; Bistro<br>Pontardawe RFC<br>Ynysderw Road<br>Pontardawe<br>Swansea<br>SA8 4EG</address>
             <div class="map-card"><span class="pin" aria-hidden="true"></span>
               <div class="btns">
                 <a class="btn" href="https://www.google.com/maps/search/?api=1&amp;query=Pontardawe+RFC%2C+Ynysderw+Road%2C+Pontardawe%2C+SA8+4EG" target="_blank" rel="noopener">Google Maps</a>
@@ -822,16 +989,16 @@ header.scrolled{box-shadow:0 10px 30px -18px rgba(0,0,0,.35)}
 
 <footer>
   <div class="wrap">
-    <p class="foot-big" aria-hidden="true">Brunch <i>•</i> Bar <i>•</i> Coffee</p>
+    <p class="foot-big" aria-hidden="true">Café <i>&amp;</i> Bistro</p>
     <div class="foot">
       <div>
-        <a href="#home" class="brand" aria-label="Scrum Five, home">
+        <a href="#home" class="brand" aria-label="Scrum V Café &amp; Bistro, home">
           <svg aria-hidden="true" style="filter:invert(1) hue-rotate(180deg)"><use href="#logo"/></svg>
-          <span class="wm"><b>Scrum Five</b><small>Brunch <i>•</i> Bar <i>•</i> Coffee</small></span>
+          <span class="wm"><b>Scrum V</b><small>Café <i>&amp;</i> Bistro</small></span>
         </a>
         <p style="margin-top:14px">At Pontardawe RFC.<br>Run by All Sport Catering.</p>
         <a class="powered" href="https://vesopasoftware.com" target="_blank" rel="noopener">
-          <svg aria-hidden="true"><use href="#vesopa-v"/></svg><span>Powered by <b>Vesopa</b></span>
+          <img src="{{ASSET:vesopa-logo.svg}}" alt="" width="40" height="40"><span>Powered by <b>Vesopa</b></span>
         </a>
       </div>
       <div>
@@ -845,14 +1012,41 @@ header.scrolled{box-shadow:0 10px 30px -18px rgba(0,0,0,.35)}
         <p id="foot-hours">Monday–Friday: 9:00–18:00<br>Saturday–Sunday: Closed</p>
       </div>
     </div>
+    <div class="pay" aria-labelledby="pay-h">
+      <p class="pay-k" id="pay-h">Payment partners</p>
+      <ul class="pay-partners">
+        <li><img src="{{ASSET:dojo.png}}" alt="Dojo" width="120" height="40"></li>
+        <li><img src="{{ASSET:teya.svg}}" alt="Teya" width="108" height="40"></li>
+      </ul>
+      <ul class="pay-cards">
+        <li><img src="{{ASSET:visa.svg}}" alt="Visa"></li>
+        <li><img src="{{ASSET:mastercard.svg}}" alt="Mastercard"></li>
+        <li><img src="{{ASSET:apple-pay.svg}}" alt="Apple Pay"></li>
+        <li><img src="{{ASSET:google-pay.svg}}" alt="Google Pay"></li>
+      </ul>
+      <p class="pay-note">Pay by card, Apple Pay or Google Pay at the counter, when you collect your order.</p>
+    </div>
     <details class="credits" id="credits" hidden><summary>Photo credits</summary><p style="margin-top:8px">Some dish photos are free-licence stock pictures (background removed, shown for illustration); our dishes may look different.</p><ul id="credits-list"></ul></details>
     <div class="legal">
-      <span>© <span id="year"></span> All Sport Catering, trading as Scrum Five</span>
+      <span>© <span id="year"></span> All Sport Catering, trading as Scrum V Café &amp; Bistro</span>
+      <button type="button" class="linkish" data-a11y-open style="color:#fff">Accessibility</button>
       <span data-legal-mode>Ordering and booking forms on this preview are demos and send nothing.</span>
     </div>
   </div>
 </footer>
 
+
+<button class="a11y-btn" type="button" id="a11y-btn" aria-haspopup="dialog" aria-controls="a11y-panel" aria-label="Accessibility menu"><svg viewBox="0 0 48 48" fill="currentColor" aria-hidden="true"><circle cx="24" cy="9" r="4.5"/><path d="M8 16.5c5 1.7 10.3 2.5 16 2.5s11-.8 16-2.5l1.3 4c-4.5 1.5-8.8 2.3-13 2.7V30l4.4 13.3-4 1.4L24 33.3 19.3 44.7l-4-1.4L19.7 30v-6.8c-4.2-.4-8.5-1.2-13-2.7z"/></svg></button>
+<div class="a11y-guide" id="a11y-guide" aria-hidden="true"></div>
+<div class="a11y-panel" id="a11y-panel" role="dialog" aria-modal="true" aria-labelledby="a11y-h" aria-hidden="true">
+  <div class="a11y-head"><h2 id="a11y-h">Accessibility menu</h2><button class="a11y-x" type="button" id="a11y-close" aria-label="Close accessibility menu">✕</button></div>
+  <div class="a11y-body">
+    <div class="a11y-grid"><button type="button" class="a11y-t" data-a11y="text" data-levels="3" aria-pressed="false"><span class="ck" aria-hidden="true">✓</span><svg viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 38L16 10l10 28M9 29h14"/><path d="M28 38l7-19 7 19M30 32h10"/></svg><span class="lbl">Bigger text</span><small data-a11y-lvl></small><span class="lv" aria-hidden="true"><i></i><i></i><i></i></span></button><button type="button" class="a11y-t" data-a11y="contrast" data-levels="2" aria-pressed="false"><span class="ck" aria-hidden="true">✓</span><svg viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="24" cy="24" r="17"/><path d="M24 7v34a17 17 0 0 0 0-34z" fill="currentColor"/></svg><span class="lbl">Contrast +</span><small data-a11y-lvl></small><span class="lv" aria-hidden="true"><i></i><i></i></span></button><button type="button" class="a11y-t" data-a11y="links" data-levels="1" aria-pressed="false"><span class="ck" aria-hidden="true">✓</span><svg viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 28l8-8"/><path d="M22 14l3-3a8 8 0 0 1 12 12l-3 3M26 34l-3 3a8 8 0 0 1-12-12l3-3"/></svg><span class="lbl">Highlight links</span><small data-a11y-lvl></small></button><button type="button" class="a11y-t" data-a11y="space" data-levels="3" aria-pressed="false"><span class="ck" aria-hidden="true">✓</span><svg viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 24h36M6 24l6-6M6 24l6 6M42 24l-6-6M42 24l-6 6"/><path d="M16 12h16M16 36h16"/></svg><span class="lbl">Text spacing</span><small data-a11y-lvl></small><span class="lv" aria-hidden="true"><i></i><i></i><i></i></span></button><button type="button" class="a11y-t" data-a11y="still" data-levels="1" aria-pressed="false"><span class="ck" aria-hidden="true">✓</span><svg viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="24" cy="24" r="17" stroke-dasharray="4 5"/><path d="M19 17v14M29 17v14"/></svg><span class="lbl">Pause animations</span><small data-a11y-lvl></small></button><button type="button" class="a11y-t" data-a11y="noimg" data-levels="1" aria-pressed="false"><span class="ck" aria-hidden="true">✓</span><svg viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="6" y="11" width="32" height="26" rx="3"/><path d="M6 32l10-9 9 8 5-4 8 7"/><path d="M34 6l8 8M42 6l-8 8"/></svg><span class="lbl">Hide images</span><small data-a11y-lvl></small></button><button type="button" class="a11y-t" data-a11y="dys" data-levels="1" aria-pressed="false"><span class="ck" aria-hidden="true">✓</span><svg viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 12h8a10 12 0 0 1 0 24H8z"/><path d="M38 12h-6a4 4 0 0 0-4 4v20M24 22h10"/></svg><span class="lbl">Dyslexia friendly</span><small data-a11y-lvl></small></button><button type="button" class="a11y-t" data-a11y="lh" data-levels="3" aria-pressed="false"><span class="ck" aria-hidden="true">✓</span><svg viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 8v32M5 13l5-5 5 5M5 35l5 5 5-5"/><path d="M22 12h20M22 20h20M22 28h20M22 36h20"/></svg><span class="lbl">Line height</span><small data-a11y-lvl></small><span class="lv" aria-hidden="true"><i></i><i></i><i></i></span></button><button type="button" class="a11y-t" data-a11y="align" data-levels="4" aria-pressed="false"><span class="ck" aria-hidden="true">✓</span><svg viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 12h32M8 20h22M8 28h32M8 36h22"/></svg><span class="lbl">Text align</span><small data-a11y-lvl></small><span class="lv" aria-hidden="true"><i></i><i></i><i></i><i></i></span></button><button type="button" class="a11y-t" data-a11y="sat" data-levels="3" aria-pressed="false"><span class="ck" aria-hidden="true">✓</span><svg viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M24 5c7 10 13 17 13 24a13 13 0 0 1-26 0c0-7 6-14 13-24z"/><path d="M24 42a13 13 0 0 1-13-13c0-7 6-14 13-24z" fill="currentColor"/></svg><span class="lbl">Saturation</span><small data-a11y-lvl></small><span class="lv" aria-hidden="true"><i></i><i></i><i></i></span></button><button type="button" class="a11y-t" data-a11y="cursor" data-levels="1" aria-pressed="false"><span class="ck" aria-hidden="true">✓</span><svg viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 6l24 13-11 3-5 12z"/></svg><span class="lbl">Big cursor</span><small data-a11y-lvl></small></button><button type="button" class="a11y-t" data-a11y="guide" data-levels="1" aria-pressed="false"><span class="ck" aria-hidden="true">✓</span><svg viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="19" width="38" height="10" rx="2"/><path d="M10 10h28M10 38h28"/></svg><span class="lbl">Reading guide</span><small data-a11y-lvl></small></button></div>
+    <button class="a11y-reset" type="button" id="a11y-reset"><svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12a9 9 0 0 1 15-6.7L21 8M21 3v5h-5M21 12a9 9 0 0 1-15 6.7L3 16M3 21v-5h5"/></svg>Reset all accessibility settings</button>
+    <div class="a11y-row"><button type="button" id="a11y-move">Move button to the other side</button><button type="button" id="a11y-hide">Hide the button</button></div>
+  </div>
+  <p class="a11y-foot">Your choices are saved on this device. Hid the button? Use the <b>Accessibility</b> link at the bottom of every page.</p>
+</div>
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
 <button class="fab" type="button" id="fab" aria-haspopup="dialog" aria-controls="drawer"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 7h12l-1 13H7L6 7z"/><path d="M9 7V6a3 3 0 0 1 6 0v1"/></svg><span id="fab-text">Basket</span></button>
@@ -972,7 +1166,7 @@ header.scrolled{box-shadow:0 10px 30px -18px rgba(0,0,0,.35)}
     });
     var reel = document.getElementById('reel');
     reel.innerHTML = tiles + tiles.replace(/<a class="tile"/g, '<a class="tile" tabindex="-1" aria-hidden="true"');
-    var words = ['Brunch', 'Bar', 'Coffee', 'Scrum Five', 'Pontardawe RFC', 'Order ahead'];
+    var words = ['Café', 'Bistro', 'Coffee', 'Scrum V', 'Pontardawe RFC', 'Order ahead'];
     var t = words.map(function(w, n){ return '<span' + (n === 3 ? ' class="s"' : '') + '>' + w + '</span>'; }).join('');
     document.getElementById('ticker').innerHTML = t + t + t + t;
   }
@@ -1038,7 +1232,7 @@ header.scrolled{box-shadow:0 10px 30px -18px rgba(0,0,0,.35)}
       if (on) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current');
     });
     nav.classList.remove('open'); menuBtn.setAttribute('aria-expanded', 'false');
-    document.title = (id === 'home' ? '' : document.querySelector('#' + id + ' h1').textContent + ' · ') + 'Scrum Five · Brunch, Bar & Coffee';
+    document.title = (id === 'home' ? '' : document.querySelector('#' + id + ' h1').textContent + ' · ') + 'Scrum V Café & Bistro';
     if (!first) { window.scrollTo(0, 0); document.getElementById('main').focus({preventScroll:true}); }
     else { try { history.scrollRestoration = 'manual'; } catch (err) {} window.scrollTo(0, 0); setTimeout(function(){ window.scrollTo(0, 0); }, 0); }
     first = false;
@@ -1083,7 +1277,7 @@ header.scrolled{box-shadow:0 10px 30px -18px rgba(0,0,0,.35)}
     var html = lines(), n = count();
     document.getElementById('cart-list').innerHTML = html;
     document.getElementById('drawer-list').innerHTML = html;
-    document.getElementById('cart-total').textContent = fmt(total());
+    document.getElementById('cart-total').textContent = fmt(total()); if (window.SV_RP) SV_RP();
     document.getElementById('drawer-total').textContent = fmt(total());
     ['cart-chip', 'basket-count'].forEach(function(id){ var c = document.getElementById(id); c.hidden = !n; c.textContent = n; });
     document.getElementById('basket-btn').setAttribute('aria-label', 'Basket, ' + n + ' item' + (n === 1 ? '' : 's'));
@@ -1154,15 +1348,25 @@ header.scrolled{box-shadow:0 10px 30px -18px rgba(0,0,0,.35)}
     e.preventDefault(); var form = this;
     if (!count()) { notify('order-notice', 'Add at least one item to your basket.', true); return; }
     if (!check(form)) { notify('order-notice', 'Please fill in your name, phone and collection time.', true); return; }
+    var online = payOnline() && (form.querySelector('[name=pay]:checked') || {}).value === 'online';
     if (!SITE.live) {
-      notify('order-notice', '<strong>Your order looks good: ' + count() + ' item' + (count() > 1 ? 's' : '') + ', ' + fmt(total()) + '.</strong><br>This is the preview, so <strong>nothing has been sent to the café</strong>. To order, call <a href="tel:+441792864811">+44 1792 864811</a>.');
-      return;
+      notify('order-notice', '<strong>Your order looks good: ' + count() + ' item' + (count() > 1 ? 's' : '') + ', ' + fmt(total()) + '.</strong><br>' +
+        (online ? 'On the live site, <strong>Stripe\'s secure payment page opens now</strong> for card, Apple Pay or Google Pay, and the order goes to the kitchen once it\'s paid. ' : '') +
+        'This is the preview, so <strong>nothing has been sent or charged</strong>. To order, call <a href="tel:+441792864811">+44 1792 864811</a>.');
+      demoOrder(online); var sb = form.querySelector('[type=submit]').getBoundingClientRect(); burst(sb.left + sb.width / 2, sb.top); return;
     }
     busy(form, true);
-    post('/api/orders', {name:val('o-name'), phone:val('o-phone'), time:val('o-time'), notes:val('o-notes'), website:val('o-web'),
+    post('/api/orders', {name:val('o-name'), phone:val('o-phone'), time:val('o-time'), notes:val('o-notes'), website:val('o-web'), pay:online ? 'online' : 'collect',
       items:Object.keys(cart).map(function(k){ return {id:k, qty:cart[k]}; })})
       .then(function(j){
-        notify('order-notice', '<strong>Order sent to the café (ref ' + esc(j.ref) + ', ' + fmt(j.total) + ').</strong><br>We\'ll call you if anything changes. Pay when you collect.');
+        if (online) {
+          if (!/^https:\/\/checkout\.stripe\.com\//.test(j.pay || '')) throw new Error('We couldn\'t open the payment page. Please try again, or pay when you collect.');
+          MY.unshift({track:j.track, ref:j.ref, total:j.total, status:'new', payment:'pending', time:val('o-time'), lines:Object.keys(cart).map(function(k){ return {id:k, qty:cart[k]}; })}); saveMy();
+          notify('order-notice', '<strong>Opening the secure payment page…</strong>'); location.href = j.pay; return;
+        }
+        notify('order-notice', '<strong>Order sent to the café (ref ' + esc(j.ref) + ', ' + fmt(j.total) + ').</strong><br>Follow it live at the top of this page. Pay when you collect.');
+        if (j.track) addTracked({track:j.track, ref:j.ref, total:j.total, status:'new', time:val('o-time'), lines:Object.keys(cart).map(function(k){ return {id:k, qty:cart[k]}; })});
+        var sb2 = form.querySelector('[type=submit]').getBoundingClientRect(); burst(sb2.left + sb2.width / 2, sb2.top);
         cart = {}; renderCart(); form.reset();
       })
       .catch(function(err){ notify('order-notice', esc(err.message) + CALL, true); })
@@ -1228,18 +1432,28 @@ header.scrolled{box-shadow:0 10px 30px -18px rgba(0,0,0,.35)}
     document.querySelectorAll('[data-mode-note]').forEach(function(n){
       if (!SITE.live) return;
       var k = n.dataset.modeNote;
-      n.innerHTML = k === 'order' ? '<span class="tag">LIVE</span><span><strong>Orders go straight to the café.</strong> Pay when you collect. For anything urgent, call <a href="tel:+441792864811">+44 1792 864811</a>.</span>'
+      n.innerHTML = k === 'order' ? '<span class="tag">LIVE</span><span><strong>Orders go straight to the café.</strong> ' + (SITE.payOnline ? 'Pay online now or when you collect.' : 'Pay when you collect.') + ' For anything urgent, call <a href="tel:+441792864811">+44 1792 864811</a>.</span>'
         : k === 'book' ? '<span class="tag">LIVE</span><span><strong>This sends a table request to the café.</strong> It\'s confirmed when we call you back.</span>'
         : '<span class="tag">LIVE</span><span>Messages go to the café\'s inbox. We reply by email.</span>';
     });
     if (SITE.live) {
       document.querySelector('[data-submit-order]').textContent = 'Send my order';
       document.querySelector('[data-submit-book]').textContent = 'Send table request';
-      document.querySelector('[data-legal-mode]').textContent = 'Orders and table requests are confirmed by the café. Payment is taken on collection.';
+      document.querySelector('[data-legal-mode]').textContent = 'Orders and table requests are confirmed by the café. ' + (SITE.payOnline ? 'Pay online when you order (by Stripe), or on collection.' : 'Payment is taken on collection.');
     }
     var nt = document.getElementById('site-notice'); nt.textContent = SITE.notice || ''; nt.hidden = !SITE.notice;
   }
-  function renderAll(){ renderFilters(); renderMenus(); renderCart(); renderHours(); applyMode(); }
+  // Online payment (owner, 2026-12-10: "Pay online too", customer chooses). Live only once the café's Stripe key is on the server;
+  // the preview shows the choice as a demo.
+  function payOnline(){ return SITE.live ? !!SITE.payOnline : true; }
+  function renderPay(){
+    var on = payOnline(), pc = document.getElementById('paychoice'); pc.hidden = !on;
+    document.getElementById('pay-say').textContent = on ? 'Pay online now, or when you collect: card, Apple Pay or Google Pay.' : 'Pay when you collect: card, Apple Pay or Google Pay.';
+    var b = document.querySelector('[data-submit-order]'), sel = (pc.querySelector('[name=pay]:checked') || {}).value;
+    if (SITE.live) b.textContent = on && sel === 'online' ? 'Pay ' + fmt(total()) + ' and send order' : 'Send my order';
+  }
+  document.getElementById('paychoice').addEventListener('change', renderPay); window.SV_RP = renderPay;
+  function renderAll(){ renderFilters(); renderMenus(); renderCart(); renderHours(); applyMode(); renderPay(); }
   renderAll();
   if (location.protocol.indexOf('http') === 0) {
     fetch('/api/site', {headers:{'Accept':'application/json'}}).then(function(r){ return r.ok ? r.json() : null; }).then(function(j){
@@ -1261,6 +1475,294 @@ header.scrolled{box-shadow:0 10px 30px -18px rgba(0,0,0,.35)}
       el.classList.add('rv'); el.style.transitionDelay = (n % 3) * 80 + 'ms'; io.observe(el);
     });
   }
+
+
+
+  // ---------- 3D hero: a ring of the café's own dish photos around the cup. Drag or swipe to spin. ----------
+  (function(){
+    var stage = document.getElementById('stage3d'), ring = document.getElementById('ring3d'); if (!stage) return;
+    var PICK = ['front-row','burger-double','fries-hot-honey','pancakes-berries','wrap-chicken','eggs-benedict-salmon','basket-wings','kids-nuggets'];
+    var cards = [], angle = 0, vel = 0.14, drag = null, R = 260, onScreen = true;
+    function build(){
+      var it = PICK.map(function(id){ return ITEMS[id]; }).filter(function(i){ return i && i.img; });
+      if (it.length < 5) { it = Object.keys(ITEMS).map(function(k){ return ITEMS[k]; }).filter(function(i){ return i.img; }).slice(0, 8); }
+      ring.innerHTML = it.map(function(i){ return '<a class="c3" href="#menu" data-goto="m-' + slug(i.cat) + '" draggable="false" aria-label="' + esc(i.name) + ', ' + fmt(i.price) + ': see it on the menu"><img src="' + esc(i.img) + '" alt="" draggable="false"><span>' + esc(i.name) + ' · ' + fmt(i.price) + '</span></a>'; }).join('');
+      cards = [].slice.call(ring.children); size(); draw();
+    }
+    function size(){
+      var w = stage.clientWidth || 400, n = cards.length || 8, cw = Math.round(w * .36);
+      stage.style.setProperty('--cw', cw + 'px');
+      R = Math.max(cw * 1.05, (cw * n * 1.08) / (2 * Math.PI));
+    }
+    function draw(){
+      cards.forEach(function(c, i){
+        var a = angle + i * 360 / cards.length, rad = a * Math.PI / 180, depth = (Math.cos(rad) + 1) / 2;
+        c.style.transform = 'rotateY(' + a + 'deg) translateZ(' + R + 'px)';
+        c.style.opacity = (.35 + depth * .65).toFixed(2);
+        c.style.zIndex = Math.round(depth * 100);
+        c.tabIndex = depth > .8 ? 0 : -1;
+      });
+    }
+    function tick(){
+      if (!drag && !window.SV_STILL && onScreen && !document.hidden && document.getElementById('home').classList.contains('show')) { angle += vel; vel += (0.14 - vel) * .02; draw(); }
+      else if (drag) draw();
+      requestAnimationFrame(tick);
+    }
+    stage.addEventListener('pointerdown', function(e){ drag = {x:e.clientX, a:angle, t:performance.now(), moved:false}; stage.classList.add('drag'); });
+    window.addEventListener('pointermove', function(e){ if (!drag) return; var dx = e.clientX - drag.x; if (Math.abs(dx) > 4) drag.moved = true; var na = drag.a + dx * .35; vel = (na - angle) * .5; angle = na; });
+    window.addEventListener('pointerup', function(){ if (!drag) return; stage.classList.remove('drag'); var m = drag.moved; drag = null; if (m) { stage.dataset.justDragged = '1'; setTimeout(function(){ delete stage.dataset.justDragged; }, 50); } });
+    stage.addEventListener('click', function(e){ if (stage.dataset.justDragged) { e.preventDefault(); e.stopPropagation(); } }, true);
+    stage.addEventListener('keydown', function(e){ if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') { angle += e.key === 'ArrowLeft' ? 45 : -45; draw(); } });
+    if ('IntersectionObserver' in window) new IntersectionObserver(function(es){ onScreen = es[0].isIntersecting; }).observe(stage);
+    window.addEventListener('resize', function(){ size(); draw(); });
+    var _r = renderMenus; renderMenus = function(){ _r(); build(); };
+    build(); requestAnimationFrame(tick);
+  })();
+
+  // ---------- 3D tilt: cards lean towards the pointer, with a light glare ----------
+  (function(){
+    if (!matchMedia('(hover: hover) and (pointer: fine)').matches) return;
+    var SEL = '.dcard, .pick, .tile, .pay-partners li, .ctile, .step, .game-score div';
+    document.addEventListener('pointermove', function(e){
+      var el = e.target.closest && e.target.closest(SEL);
+      if (tilt.cur && tilt.cur !== el) untilt(tilt.cur);
+      if (!el || window.SV_STILL) return;
+      if (!el.classList.contains('tilt')) { el.classList.add('tilt'); if (getComputedStyle(el).position === 'static') el.style.position = 'relative'; var g = document.createElement('i'); g.className = 'glare'; el.appendChild(g); }
+      var r = el.getBoundingClientRect(), x = (e.clientX - r.left) / r.width, y = (e.clientY - r.top) / r.height;
+      el.style.transition = 'transform .12s ease-out';
+      el.style.transform = 'perspective(900px) rotateX(' + ((.5 - y) * 10).toFixed(2) + 'deg) rotateY(' + ((x - .5) * 12).toFixed(2) + 'deg) translateY(-6px)';
+      el.style.setProperty('--gx', (x * 100) + '%'); el.style.setProperty('--gy', (y * 100) + '%');
+      tilt.cur = el;
+    }, {passive:true});
+    function untilt(el){ el.style.transition = 'transform .5s ease'; el.style.transform = ''; tilt.cur = null; }
+    function tilt(){}
+  })();
+
+  // ---------- burst of rugby balls (order sent, a successful kick) ----------
+  function burst(x, y){
+    if (window.SV_STILL) return;
+    for (var n = 0; n < 16; n++) (function(n){
+      var b = document.createElement('div'); b.className = 'flyball burst'; document.body.appendChild(b);
+      var ang = Math.random() * Math.PI * 2, sp = 4 + Math.random() * 6, vx = Math.cos(ang) * sp, vy = Math.sin(ang) * sp - 6, px = x, py = y, rot = 0, life = 0;
+      (function step(){ life++; vy += .35; px += vx; py += vy; rot += vx * 3;
+        b.style.transform = 'translate(' + px + 'px,' + py + 'px) rotate(' + rot + 'deg) scale(' + Math.max(.2, 1 - life / 70) + ')'; b.style.left = 0; b.style.top = 0;
+        if (life < 70) requestAnimationFrame(step); else b.remove(); })();
+    })(n);
+  }
+  window.SV_BURST = burst;
+
+  // ---------- Half-time challenge: kick the conversion ----------
+  (function(){
+    var cv = document.getElementById('game'); if (!cv) return;
+    var cx = cv.getContext('2d'), W = cv.width, H = cv.height;
+    var st = {aim:0, dir:1, wind:0, ball:null, streak:0, pts:0, best:0, msg:'', msgT:0};
+    try { st.best = +localStorage.getItem('scrumv-kick-best') || 0; } catch (e) {}
+    function newWind(){ st.wind = Math.round((Math.random() * 2 - 1) * Math.min(3 + st.streak, 9)); }
+    newWind();
+    function score(){ document.getElementById('g-streak').textContent = st.streak; document.getElementById('g-best').textContent = st.best; document.getElementById('g-pts').textContent = st.pts; }
+    score();
+    var postL = W / 2 - 46, postR = W / 2 + 46, postY = 150;
+    function kick(){
+      if (st.ball) return;
+      st.ball = {t:0, aim:st.aim, wind:st.wind};
+    }
+    function say(m){ st.msg = m; st.msgT = 90; document.getElementById('g-msg').textContent = m; }
+    function draw(){
+      // pitch with perspective stripes
+      var g = cx.createLinearGradient(0, 0, 0, H); g.addColorStop(0, '#9fd3f0'); g.addColorStop(.28, '#dff1fb'); g.addColorStop(.29, '#3f9a4b'); g.addColorStop(1, '#2a6f34');
+      cx.fillStyle = g; cx.fillRect(0, 0, W, H);
+      for (var i = 0; i < 8; i++) { var y0 = H * .29 + Math.pow(i / 8, 1.6) * H * .71, y1 = H * .29 + Math.pow((i + 1) / 8, 1.6) * H * .71; if (i % 2) { cx.fillStyle = 'rgba(255,255,255,.06)'; cx.fillRect(0, y0, W, y1 - y0); } }
+      // crowd + stand
+      cx.fillStyle = '#121212'; cx.fillRect(0, H * .2, W, H * .09);
+      for (var k = 0; k < 64; k++) { cx.fillStyle = ['#E63B3D', '#fff', '#C8222A', '#f5d0d0'][k % 4]; cx.beginPath(); cx.arc(6 + k * 10, H * .22 + (k % 3) * 6, 3, 0, 7); cx.fill(); }
+      cx.fillStyle = '#fff'; cx.font = '600 13px Oswald, sans-serif'; cx.fillText('SCRUM V CAFÉ & BISTRO', 12, H * .275);
+      // posts
+      cx.strokeStyle = '#fff'; cx.lineWidth = 6; cx.lineCap = 'round';
+      cx.beginPath(); cx.moveTo(postL, postY - 110); cx.lineTo(postL, postY + 40); cx.moveTo(postR, postY - 110); cx.lineTo(postR, postY + 40); cx.moveTo(postL, postY); cx.lineTo(postR, postY); cx.stroke();
+      cx.fillStyle = '#E63B3D'; cx.fillRect(postL - 6, postY + 10, 12, 24); cx.fillRect(postR - 6, postY + 10, 12, 24);
+      // wind
+      cx.fillStyle = 'rgba(0,0,0,.35)'; cx.fillRect(W - 150, 14, 136, 40); cx.fillStyle = '#fff'; cx.font = '700 15px Inter, sans-serif';
+      cx.fillText('Wind ' + (st.wind === 0 ? 'calm' : (st.wind > 0 ? '→ ' : '← ') + Math.abs(st.wind)), W - 140, 40);
+      // aim line
+      var bx = W / 2, by = H - 70;
+      if (!st.ball) {
+        cx.setLineDash([10, 10]); cx.strokeStyle = 'rgba(255,255,255,.85)'; cx.lineWidth = 3;
+        cx.beginPath(); cx.moveTo(bx, by); cx.lineTo(W / 2 + st.aim * 170, postY - 10); cx.stroke(); cx.setLineDash([]);
+      }
+      // ball (3D: it shrinks and climbs as it flies away)
+      var b = st.ball, x = bx, y = by, sc = 1, spin = 0;
+      if (b) { var t = b.t; x = bx + (b.aim * 170 + b.wind * 9 * t) * t; y = by - (by - postY + 60) * t - Math.sin(Math.PI * t) * 120; sc = 1 - t * .72; spin = t * 14; }
+      cx.save(); cx.translate(x, y + 30 * sc); cx.scale(sc, sc * .35); cx.fillStyle = 'rgba(0,0,0,.25)'; cx.beginPath(); cx.arc(0, 0, 26, 0, 7); cx.fill(); cx.restore();
+      cx.save(); cx.translate(x, y); cx.rotate(spin); cx.scale(sc, sc);
+      var bg = cx.createRadialGradient(-8, -8, 4, 0, 0, 30); bg.addColorStop(0, '#ff8a8b'); bg.addColorStop(.6, '#C8222A'); bg.addColorStop(1, '#6e0f13');
+      cx.fillStyle = bg; cx.beginPath(); cx.ellipse(0, 0, 32, 20, 0, 0, 7); cx.fill(); cx.strokeStyle = '#fff'; cx.lineWidth = 2.5; cx.stroke();
+      cx.beginPath(); cx.moveTo(-12, 0); cx.lineTo(12, 0); for (var s = -8; s <= 8; s += 4) { cx.moveTo(s, -4); cx.lineTo(s, 4); } cx.stroke();
+      cx.restore();
+    }
+    function step(){
+      var still = window.SV_STILL;
+      if (!st.ball) { st.aim += st.dir * (still ? .006 : .018) * (1 + st.streak * .08); if (st.aim > 1 || st.aim < -1) st.dir *= -1; }
+      else {
+        st.ball.t += still ? .05 : .022;
+        if (st.ball.t >= 1) {
+          var endX = W / 2 + st.ball.aim * 170 + st.ball.wind * 9, good = endX > postL + 6 && endX < postR - 6;
+          if (good) { st.streak++; st.pts += 2; if (st.streak > st.best) { st.best = st.streak; try { localStorage.setItem('scrumv-kick-best', st.best); } catch (e) {} }
+            say(['Over!', 'Bang on!', 'Straight through!', 'Two points!', 'What a kick!'][st.streak % 5]);
+            var r = cv.getBoundingClientRect(); burst(r.left + r.width / 2, r.top + r.height * .3); }
+          else { say(st.streak > 2 ? 'Wide! Streak of ' + st.streak + ' ends.' : (endX < postL ? 'Wide left!' : 'Wide right!')); st.streak = 0; }
+          st.ball = null; newWind(); score();
+        }
+      }
+      if (st.msgT && !--st.msgT) document.getElementById('g-msg').textContent = '';
+      draw();
+    }
+    var running = false;
+    function loop(){ if (!running) return; step(); requestAnimationFrame(loop); }
+    function setRun(on){ if (on && !running) { running = true; requestAnimationFrame(loop); } else if (!on) running = false; }
+    if ('IntersectionObserver' in window) new IntersectionObserver(function(es){ setRun(es[0].isIntersecting); }).observe(cv); else setRun(true);
+    cv.addEventListener('click', kick);
+    document.getElementById('g-kick').addEventListener('click', kick);
+    document.addEventListener('keydown', function(e){ if (e.code === 'Space' && running && document.getElementById('home').classList.contains('show') && !/INPUT|TEXTAREA|SELECT|BUTTON|A/.test(document.activeElement.tagName)) { e.preventDefault(); kick(); } });
+    draw();
+  })();
+  // ---------- order tracker (owner, 2026-12-10: online ordering). Orders placed on this device, followed live. ----------
+  var STEPS = [['new','Order received'],['accepted','Being made'],['ready','Ready to collect'],['collected','Collected']];
+  var MY = [];
+  try { MY = JSON.parse(localStorage.getItem('scrumv-orders') || '[]'); } catch (e) { MY = []; }
+  function saveMy(){ try { localStorage.setItem('scrumv-orders', JSON.stringify(MY.slice(0, 5))); } catch (e) {} }
+  function trkCard(o){
+    var idx = STEPS.map(function(x){ return x[0]; }).indexOf(o.status), cancelled = o.status === 'cancelled';
+    var paid = o.payment === 'paid', waiting = o.payment === 'pending';
+    if (waiting) idx = -1;
+    var say = o.payment === 'lapsed' ? 'This order wasn\'t paid, so it wasn\'t sent to the kitchen.' :
+      cancelled ? 'This order was cancelled. Please call us if that\'s a surprise.' :
+      waiting ? 'Waiting for your payment to come through. The kitchen gets your order as soon as it\'s paid.' :
+      o.status === 'ready' ? (paid ? 'Your food is ready and paid for. Just come to the counter.' : 'Your food is ready. Come to the counter and pay when you collect.') :
+      o.status === 'collected' ? 'Enjoy your food. See you again soon!' :
+      o.status === 'accepted' ? 'The kitchen has your order and is cooking it now.' : 'The café has your order and will start on it shortly.';
+    return '<div class="trk' + (cancelled ? ' cancelled' : '') + '"><div class="trk-top"><h2>' + (o.demo ? 'Demo order' : 'Your order') + (paid ? '<span class="paid">Paid online</span>' : '') + '</h2><span class="ref">REF ' + esc(o.ref) + ' · ' + fmt(o.total) + ' · ' + esc(o.time || '') + '</span></div>' +
+      '<ol class="trk-steps">' + STEPS.map(function(x, n){ return '<li class="' + (n <= idx ? 'done' : '') + (n === idx + 1 && !cancelled ? ' now' : '') + '">' + x[1] + '</li>'; }).join('') + '</ol>' +
+      '<p>' + say + (o.demo ? ' <b>(Preview demo: the steps move by themselves.)</b>' : '') + '</p>' +
+      '<div class="btns">' + (o.lines ? '<button class="btn light" type="button" data-reorder="' + esc(o.track) + '">Order again</button>' : '') +
+      '<a class="btn ghost" style="color:#fff;border-color:#fff" href="tel:+441792864811">Call the café</a>' +
+      (idx >= 3 || cancelled ? '<button class="btn ghost" style="color:#fff;border-color:#fff" type="button" data-forget="' + esc(o.track) + '">Hide</button>' : '') + '</div></div>';
+  }
+  function renderTracker(){
+    var box = document.getElementById('tracker'), bar = document.getElementById('trk-bar');
+    box.innerHTML = MY.map(trkCard).join(''); box.hidden = !MY.length;
+    var act = MY.filter(function(o){ return ['new','accepted','ready'].indexOf(o.status) >= 0; })[0];
+    bar.hidden = !act || location.hash === '#order';
+    if (act) bar.innerHTML = '<b>Order ' + esc(act.ref) + ':</b> ' + (act.status === 'ready' ? 'ready to collect!' : act.status === 'accepted' ? 'being made' : 'received') + ' <u>Track it</u>';
+  }
+  function pollOrders(){
+    var live = MY.filter(function(o){ return !o.demo && (o.payment === 'pending' || ['new','accepted','ready'].indexOf(o.status) >= 0); });
+    if (!live.length || location.protocol.indexOf('http') !== 0) return;
+    live.forEach(function(o){
+      fetch('/api/orders/track/' + encodeURIComponent(o.track)).then(function(r){ return r.ok ? r.json() : null; }).then(function(j){
+        if (!j) return; var was = o.status, wasPay = o.payment; Object.assign(o, {status:j.status, payment:j.payment, lines:j.lines, total:j.total, time:j.time}); saveMy(); renderTracker();
+        if (wasPay === 'pending' && j.payment === 'paid') toast('Payment received. Order ' + esc(o.ref) + ' is with the kitchen!');
+        if (was !== j.status && j.status === 'ready') toast('Order ' + esc(o.ref) + ' is ready to collect!');
+      }).catch(function(){});
+    });
+  }
+  setInterval(function(){ if (!document.hidden) pollOrders(); }, 20000);
+  document.addEventListener('visibilitychange', function(){ if (!document.hidden) pollOrders(); });
+  window.addEventListener('hashchange', renderTracker);
+  document.addEventListener('click', function(e){
+    var r = e.target.closest('[data-reorder]'), f = e.target.closest('[data-forget]');
+    if (r) { var o = MY.filter(function(x){ return x.track === r.dataset.reorder; })[0]; if (!o) return;
+      var n = 0; (o.lines || []).forEach(function(l){ if (ITEMS[l.id]) { cart[l.id] = (cart[l.id] || 0) + l.qty; n++; } }); renderCart();
+      toast(n ? 'Added your last order to the basket.' : 'Those dishes aren\'t on the menu right now.'); }
+    if (f) { MY = MY.filter(function(x){ return x.track !== f.dataset.forget; }); saveMy(); renderTracker(); }
+  });
+  function addTracked(o){ MY.unshift(o); saveMy(); renderTracker(); var t = document.getElementById('tracker'); if (t.scrollIntoView) t.scrollIntoView({behavior:'smooth', block:'start'}); }
+  // On the preview nothing is sent, so a demo order walks through the steps by itself.
+  function demoOrder(paid){
+    var o = {demo:true, track:'demo' + Date.now(), ref:'DEMO' + String(Date.now()).slice(-2), status:'new', payment:paid ? 'paid' : 'on-collection', total:total(), time:val('o-time'),
+      lines:Object.keys(cart).map(function(k){ return {id:k, qty:cart[k]}; })};
+    MY = MY.filter(function(x){ return !x.demo; }); addTracked(o);
+    ['accepted','ready','collected'].forEach(function(st, n){ setTimeout(function(){ o.status = st; saveMy(); renderTracker(); }, 3500 * (n + 1)); });
+  }
+  // Back from Stripe: ?paid=<track> or ?unpaid=<track>.
+  (function(){
+    var q = new URLSearchParams(location.search), pd = q.get('paid'), up = q.get('unpaid');
+    if (!pd && !up) return;
+    history.replaceState(null, '', location.pathname + location.hash);
+    if (pd && /^[A-Za-z0-9_-]{16}$/.test(pd)) {
+      if (!MY.some(function(x){ return x.track === pd; })) MY.unshift({track:pd, ref:'…', total:0, status:'new', payment:'pending'});
+      cart = {}; renderCart(); saveMy(); toast('Thank you! Checking your payment…');
+      setTimeout(function(){ var t = document.getElementById('tracker'); var r = t.getBoundingClientRect(); burst(r.left + r.width / 2, r.top + 40); }, 600);
+    }
+    if (up) { MY = MY.filter(function(x){ return x.track !== up; }); saveMy();
+      setTimeout(function(){ notify('order-notice', '<strong>Payment cancelled, so your order wasn\'t sent.</strong> Your basket is still here: try again, or choose to pay when you collect.', true); }, 300); }
+  })();
+  renderTracker(); pollOrders();
+
+  // Add to basket: a little rugby ball flies into the basket.
+  document.addEventListener('click', function(e){
+    var b = e.target.closest('[data-add]'); if (!b || window.SV_STILL) return;
+    var to = document.getElementById(document.getElementById('fab').classList.contains('show') ? 'fab' : 'basket-btn');
+    var a = b.getBoundingClientRect(), z = to.getBoundingClientRect();
+    var ball = document.createElement('div'); ball.className = 'flyball'; document.body.appendChild(ball);
+    var x0 = a.left + a.width / 2, y0 = a.top + a.height / 2, x1 = z.left + z.width / 2, y1 = z.top + z.height / 2, t0 = performance.now(), D = 700;
+    (function step(now){
+      var t = Math.min(1, (now - t0) / D), k = t * t * (3 - 2 * t);
+      var x = x0 + (x1 - x0) * k, y = y0 + (y1 - y0) * k - Math.sin(Math.PI * t) * 140;
+      ball.style.transform = 'translate(' + x + 'px,' + y + 'px) rotate(' + t * 720 + 'deg) scale(' + (1 - t * .5) + ')'; ball.style.left = 0; ball.style.top = 0;
+      if (t < 1) requestAnimationFrame(step); else { ball.remove(); to.classList.remove('bump'); void to.offsetWidth; to.classList.add('bump'); }
+    })(t0);
+  });
+  // ---------- accessibility menu (owner, 2026-12-10). Settings live on <html> as classes, saved per device. ----------
+  (function(){
+    var root = document.documentElement, KEY = 'scrumv-a11y', st = {};
+    try { st = JSON.parse(localStorage.getItem(KEY) || '{}') || {}; } catch (e) { st = {}; }
+    var LVL = {text:['Bigger','Large','Largest'], contrast:['More contrast','Invert colours'], space:['Wider','Wide','Widest'], lh:['1.8','2.1','2.4'],
+      align:['Left','Centre','Right','Justify'], sat:['Low','High','Greyscale']};
+    var panel = document.getElementById('a11y-panel'), btn = document.getElementById('a11y-btn'), guide = document.getElementById('a11y-guide');
+    var fontLoaded = false;
+    function apply(){
+      root.className = root.className.split(' ').filter(function(c){ return c && c.indexOf('a11y-') !== 0; }).join(' ');
+      Object.keys(st).forEach(function(k){
+        var v = st[k]; if (!v) return;
+        if (k === 'side') { if (v === 'right') root.classList.add('a11y-right'); return; }
+        if (k === 'hidden') { root.classList.add('a11y-hidden'); return; }
+        if (k === 'guide') { root.classList.add('a11y-guide-on'); return; }
+        root.classList.add(v === true ? 'a11y-' + k : 'a11y-' + k + '-' + v);
+      });
+      if (st.dys && !fontLoaded) { fontLoaded = true; var l = document.createElement('link'); l.rel = 'stylesheet'; l.href = 'https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible:wght@400;700&display=swap'; document.head.appendChild(l); }
+      root.style.filter = [st.contrast === 2 ? 'invert(1) hue-rotate(180deg)' : '', ['', 'saturate(.4)', 'saturate(1.8)', 'grayscale(1)'][st.sat || 0]].join(' ').trim();
+      window.SV_STILL = !!st.still || matchMedia('(prefers-reduced-motion: reduce)').matches;
+      document.dispatchEvent(new Event('sv-motion'));
+      panel.querySelectorAll('[data-a11y]').forEach(function(t){
+        var k = t.dataset.a11y, v = st[k], n = +t.dataset.levels;
+        t.setAttribute('aria-pressed', String(!!v));
+        t.querySelectorAll('.lv i').forEach(function(i, x){ i.classList.toggle('on', !!v && x < v); });
+        var sm = t.querySelector('[data-a11y-lvl]'); sm.textContent = n > 1 && v ? LVL[k][v - 1] : '';
+      });
+      try { localStorage.setItem(KEY, JSON.stringify(st)); } catch (e) {}
+    }
+    panel.addEventListener('click', function(e){
+      var t = e.target.closest('[data-a11y]'); if (!t) return;
+      var k = t.dataset.a11y, n = +t.dataset.levels;
+      st[k] = n > 1 ? ((st[k] || 0) + 1) % (n + 1) : !st[k];
+      apply();
+    });
+    function open(){ panel.classList.add('open'); panel.setAttribute('aria-hidden', 'false'); document.getElementById('a11y-close').focus(); }
+    function close(){ panel.classList.remove('open'); panel.setAttribute('aria-hidden', 'true'); if (!st.hidden) btn.focus(); }
+    btn.addEventListener('click', open);
+    document.getElementById('a11y-close').addEventListener('click', close);
+    document.addEventListener('click', function(e){ if (e.target.closest('[data-a11y-open]')) { st.hidden = false; apply(); open(); } });
+    document.addEventListener('keydown', function(e){
+      if (!panel.classList.contains('open')) return;
+      if (e.key === 'Escape') close();
+      if (e.key === 'Tab') { var f = panel.querySelectorAll('button'); if (e.shiftKey && document.activeElement === f[0]) { e.preventDefault(); f[f.length - 1].focus(); } else if (!e.shiftKey && document.activeElement === f[f.length - 1]) { e.preventDefault(); f[0].focus(); } }
+    });
+    document.getElementById('a11y-reset').addEventListener('click', function(){ var side = st.side; st = {side:side}; apply(); });
+    document.getElementById('a11y-move').addEventListener('click', function(){ st.side = st.side === 'right' ? 'left' : 'right'; apply(); });
+    document.getElementById('a11y-hide').addEventListener('click', function(){ st.hidden = true; apply(); close(); toast('Accessibility button hidden. Find it again at the bottom of the page.'); });
+    document.addEventListener('mousemove', function(e){ if (st.guide) guide.style.top = e.clientY + 'px'; }, {passive:true});
+    apply();
+  })();
   reveal();
   var _renderMenus = renderMenus; renderMenus = function(){ _renderMenus(); reveal(); };
   document.addEventListener('click', function(e){
