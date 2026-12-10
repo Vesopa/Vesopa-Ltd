@@ -999,6 +999,139 @@
     }
     markFilterFind(view);
   }
+  /**
+   * A page's actions as round icons at the right of its title, on a phone
+   * (owner, 2026-12-11: "switch to top right icon buttons ... every page
+   * wherever possible with proper icons"): Filter (its count as a badge),
+   * Search, Export / Print as iOS's share symbol, Add / New as a lime +.
+   * The buttons themselves move, so every handler works as before; their
+   * words stay as the accessible name. A button with no clear icon stays.
+   */
+  const HEAD_ICONS = [
+    [/^(add|new)\b/i, 'M12 5v14 M5 12h14', 'add'],
+    [/export|print|pdf|download/i, 'M12 15V3 M8 7l4-4 4 4 M5 11v8a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-8', 'share'],
+  ];
+  const FILTER_ICON = 'M4 6h16 M7 12h10 M10 18h4';
+  const SEARCH_ICON = 'M11 18a7 7 0 1 0 0-14 7 7 0 0 0 0 14z M20 20l-3.5-3.5';
+  function headIcons(view) {
+    if (!window.matchMedia('(max-width: 760px)').matches) return;
+    const section = $(`view-${view}`);
+    const head = section && section.querySelector(':scope > .page-head');
+    const h2 = head && head.querySelector('h2');
+    if (!h2) return;
+    let row = head.querySelector('.v2-title-row');
+    if (!row) {
+      row = el('div', { class: 'v2-title-row' });
+      h2.replaceWith(row);
+      row.append(h2, el('div', { class: 'v2-title-actions' }));
+    }
+    const box = row.querySelector('.v2-title-actions');
+    const label = (b) => (b.getAttribute('aria-label') || b.textContent || '').replace(/\s+/g, ' ').trim();
+    const cands = [...head.querySelectorAll(':scope > .btn, :scope > button, :scope > .v2-head-actions > .btn, :scope > .v2-head-actions > button, :scope > .v2-head-actions > .v2-find-btn')]
+      .filter((b) => !b.classList.contains('v2-ib') && !b.hidden);
+    for (const b of cands) {
+      let path = null, kind = '';
+      if (b.classList.contains('v2-find-btn')) {
+        path = ((FIND_PAGES[view] || {}).word === 'Filter') ? FILTER_ICON : SEARCH_ICON;
+        kind = 'find';
+        const old = b.querySelector(':scope > svg');
+        if (old) old.remove();
+      } else {
+        const hit = HEAD_ICONS.find(([re]) => re.test(label(b)));
+        if (!hit) continue;
+        [, path, kind] = hit;
+        if (!b.querySelector('.v2-ib-word')) {
+          const word = el('span', { class: 'v2-ib-word' });
+          word.append(...b.childNodes);
+          b.append(word);
+        }
+        if (!b.getAttribute('aria-label')) b.setAttribute('aria-label', label(b));
+      }
+      b.classList.add('v2-ib', `v2-ib-${kind}`);
+      if (!b.title) b.title = b.getAttribute('aria-label') || label(b);
+      const ico = svg(path, 21);
+      ico.classList.add('v2-ib-ico');
+      b.prepend(ico);
+      box.append(b);
+    }
+    // Filter last, nearest the thumb; Add first.
+    [...box.children].sort((a, b) => rankIb(a) - rankIb(b)).forEach((b) => box.append(b));
+    head.querySelectorAll(':scope > .v2-head-actions').forEach((r) => { r.hidden = !r.querySelector('.btn, button, .v2-find-btn'); });
+  }
+  const rankIb = (b) => (b.classList.contains('v2-ib-add') ? 0 : b.classList.contains('v2-ib-share') ? 1 : 2);
+
+  /**
+   * Pull down to refresh (owner, 2026-12-11): from the top of a page, pull
+   * down; a round arrow comes down with the finger and turns as it goes.
+   * Past the line (72 px) it turns lime and flips: let go and the page reads
+   * its figures again while it spins. Let go before the line and it slides
+   * back up, nothing done. Not while a sheet or dialog is open.
+   */
+  (function pullToRefresh() {
+    if (!document.addEventListener) return;
+    const LINE = 72, MAX = 120;
+    let y0 = null, pulled = 0, busy = false, pill = null, scroller = null;
+    const phone = () => window.matchMedia('(max-width: 760px)').matches;
+    const make = () => {
+      if (pill) return pill;
+      pill = el('div', { class: 'v2-ptr', 'aria-hidden': 'true' });
+      pill.innerHTML = '<svg viewBox="0 0 24 24" width="22" height="22"><path d="M20 12a8 8 0 1 1-2.34-5.66"/><path d="M20 4v5h-5"/></svg>';
+      document.body.append(pill);
+      return pill;
+    };
+    const place = (d, ready) => {
+      const p = make();
+      p.classList.toggle('ready', ready);
+      p.style.transition = 'none';
+      p.style.transform = `translate(-50%, ${Math.round(d - 56)}px) rotate(${Math.round(d * 3)}deg)`;
+      p.style.opacity = String(Math.min(1, d / 40));
+    };
+    const hide = () => {
+      if (!pill) return;
+      // Back up the way it came: the turn unwinds anticlockwise as it goes (owner, 2026-12-11).
+      pill.style.transition = 'transform .45s cubic-bezier(.32,.72,0,1), opacity .35s ease';
+      pill.style.transform = 'translate(-50%, -56px) rotate(0deg)';
+      pill.style.opacity = '0';
+      pill.classList.remove('ready', 'spin');
+    };
+    document.addEventListener('touchstart', (e) => {
+      if (busy || !phone() || e.touches.length !== 1) return;
+      if (document.querySelector('.modal-back, .v2-find.v2-find-full, #v2-splash') || document.body.classList.contains('v2-sheet-open')) return;
+      const main = document.querySelector('main');
+      if (!main || !main.contains(e.target) || e.target.closest('input, textarea, select, .rr-scroll, [data-no-ptr]')) return;
+      scroller = main.scrollTop > 0 ? null : main;
+      if (!scroller || (document.scrollingElement && document.scrollingElement.scrollTop > 0)) return;
+      y0 = e.touches[0].clientY;
+      pulled = 0;
+    }, { passive: true });
+    document.addEventListener('touchmove', (e) => {
+      if (y0 === null) return;
+      const dy = e.touches[0].clientY - y0;
+      if (dy <= 0 || scroller.scrollTop > 0) { if (pulled) hide(); y0 = dy < -4 ? null : y0; pulled = 0; return; }
+      // Resistance: the arrow moves less than the finger, as on iOS.
+      pulled = Math.min(MAX, dy * 0.55);
+      if (e.cancelable) e.preventDefault();
+      place(pulled, pulled >= LINE);
+    }, { passive: false });
+    const end = async () => {
+      if (y0 === null) return;
+      y0 = null;
+      if (pulled < LINE) { pulled = 0; hide(); return; }
+      pulled = 0;
+      busy = true;
+      const p = make();
+      p.style.transition = 'transform .2s ease';
+      p.style.transform = `translate(-50%, ${LINE - 40}px) rotate(${LINE * 3}deg)`;
+      p.classList.add('spin');
+      if (navigator.vibrate) try { navigator.vibrate(10); } catch { /* not supported */ }
+      const t0 = Date.now();
+      try { if (typeof render === 'function') await render(); } catch { /* the page says what went wrong */ }
+      setTimeout(() => { hide(); busy = false; }, Math.max(0, 700 - (Date.now() - t0)));
+    };
+    document.addEventListener('touchend', end, { passive: true });
+    document.addEventListener('touchcancel', () => { y0 = null; pulled = 0; hide(); }, { passive: true });
+  })();
+
   function filterState(view) {
     const bar = findBar(view);
     const fields = bar ? [...bar.querySelectorAll(':is(.sp-pick, label) :is(input, select)')] : [];
@@ -1020,7 +1153,9 @@
     const n = btn.querySelector('.v2-find-btn-n');
     n.hidden = f.n === 0;
     n.textContent = String(f.n);
-    btn.setAttribute('aria-label', f.n ? `Search and filters, ${f.n} on` : 'Search and filter');
+    const name = (FIND_PAGES[view] || {}).word === 'Filter' ? 'Filter' : 'Search and filter';
+    btn.setAttribute('aria-label', f.n ? `${name}, ${f.n} on` : name);
+    btn.title = name;
   }
   function openFilterFind(view) {
     const cfg = FIND_PAGES[view];
@@ -1407,13 +1542,18 @@
         })()
         : amount ? el('span', { class: 'v2-sum-amt', text: val(amount) }) : null,
       tog);
-    const shut = el('button', { type: 'button', class: 'v2-pill soft v2-sum-close' }, svg('M18 15l-6-6-6 6', 18), el('span', { text: 'Close' }));
-    const foot = el('td', { class: 'v2-sum-foot' }, shut);
+    // No Close: the arrow at the top folds the card (owner, 2026-12-11: "no
+    // need cancel maybe as collapse is there"). The row's own buttons go on one
+    // line, an icon and one word each.
+    const foot = el('td', { class: 'v2-sum-foot' });
+    shortWords(tr);
     // What line one already says is not said again underneath.
     [title, amount, count].forEach((c) => c && c.classList.add('v2-in-sum'));
     // A row that can be edited says so, beside Close; Delete is in its sheet.
+    // Only when the row's own buttons are folded away; otherwise Edit is
+    // already in the line of actions.
     const editBtn = tr.querySelector('.v2-edit-only');
-    if (editBtn) {
+    if (editBtn && editBtn.closest('td.row-actions-cell')) {
       const ed = el('button', { type: 'button', class: 'v2-pill v2-sum-view' }, el('span', { text: 'Edit' }));
       ed.addEventListener('click', (e) => { e.stopPropagation(); editBtn.click(); });
       foot.prepend(ed);
@@ -1427,7 +1567,6 @@
     tr.append(sum, foot);
     tr.classList.add('v2-compact');
     tog.addEventListener('click', (e) => { e.stopPropagation(); openRow(tr, !tr.classList.contains('v2-open')); });
-    shut.addEventListener('click', (e) => { e.stopPropagation(); openRow(tr, false); });
     // A row with nothing of its own to open expands on a tap anywhere.
     if (!tr.matches('[data-receipt], [data-open], [onclick]')) {
       tr.addEventListener('click', (e) => {
@@ -1435,6 +1574,20 @@
         openRow(tr, !tr.classList.contains('v2-open'));
       });
     }
+  }
+  /* One word for each of a card's buttons ("Book a delivery" -> Delivery). */
+  const SHORT = [[/^cards?\b/i, 'Cards'], [/deliver/i, 'Delivery'], [/count/i, 'Count'], [/movement|history/i, 'History'], [/setting/i, 'Settings'],
+    [/wallet|on a phone/i, 'Wallet'], [/^print/i, 'Print'], [/^edit/i, 'Edit'], [/^(delete|remove)/i, 'Delete'],
+    [/^(view|open)/i, 'Open'], [/duplicate|copy/i, 'Copy'], [/^refund/i, 'Refund'], [/^resend|^send/i, 'Send']];
+  function shortWords(tr) {
+    tr.querySelectorAll('td.row-actions-cell > button, td:has(> .ibtn, > .icon-btn) > button').forEach((b) => {
+      const name = (b.getAttribute('title') || b.getAttribute('aria-label') || b.textContent || '').replace(/\s+/g, ' ').trim();
+      if (!name || b.dataset.short) return;
+      const hit = SHORT.find(([re]) => re.test(name));
+      const words = name.split(' ');
+      b.dataset.short = hit ? hit[1] : words.length === 1 ? name : words[words.length - 1].replace(/^./, (c) => c.toUpperCase());
+      if (!b.getAttribute('aria-label')) b.setAttribute('aria-label', name);
+    });
   }
   function openRow(tr, open) {
     if (open) [...tr.parentNode.querySelectorAll(':scope > tr.v2-open')].filter((r) => r !== tr).forEach((r) => openRow(r, false));
@@ -1939,11 +2092,12 @@
     if (view === 'dashboard') { buildHome(); quickJobs(); drawPushHint(); tillChips(); }
     if (view === 'modules') drawPushCard();
     if (FIND_PAGES[view]) filterFind(view);
+    headIcons(view);
     if (view === 'products') { decorateProducts(); } else { const sb = $('v2-selbar'); if (sb) sb.classList.remove('show'); document.body.classList.remove('v2-selecting'); }
     phoneCards(view);
     compactCards(view);
     tipify(view);
-    setTimeout(() => { if (current === view) { compactCards(view); tipify(view); } }, 600);
+    setTimeout(() => { if (current === view) { compactCards(view); tipify(view); headIcons(view); } }, 600);
     setTimeout(() => { if (current === view) tipify(view); }, 2000);
     clearTimeout(timer);
     timer = setTimeout(() => { if (current === view) maybeAsk('time'); }, 2 * 60 * 1000);

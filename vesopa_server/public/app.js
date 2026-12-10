@@ -1581,7 +1581,8 @@ function render() {
   const load = VIEW_LOADERS[view];
 
   if (load) {
-    Promise.resolve(load())
+    // Returned, so pull-to-refresh (v2.js) can spin until the figures are in.
+    return Promise.resolve(load())
       .then(() => {
         const section = $(`view-${view}`);
         if (section) section.dataset.loaded = '1';
