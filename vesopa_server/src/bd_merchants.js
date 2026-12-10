@@ -266,12 +266,22 @@ async function isBD(pool, office, regions) {
   }
 }
 
-/** Whether a sale was paid, in any part, by an online payment (QR Pay). */
-async function orderPaidOnline(pool, orderId) {
+/**
+ * Whether a sale (or open bill: Go uses one id for both) was paid, in any
+ * part, by QR Pay: a paid BosheBoshe payment on it, or an online payment on
+ * the sale the till uploaded.
+ */
+async function orderPaidOnline(pool, orderId, office) {
   if (!orderId) return false;
+  const id = String(orderId).slice(0, 64);
   try {
     const [rows] = await pool.query(
-      "SELECT 1 AS hit FROM epos_payments WHERE order_id = ? AND (entry_mode = 'online' OR method = 'card') LIMIT 1", [String(orderId)]);
+      "SELECT 1 AS hit FROM epos_qr_payments WHERE office = ? AND bill_ref = ? AND status = 'paid' LIMIT 1", [office, id]);
+    if (rows.length) return true;
+  } catch (_) { /* no QR payments table yet */ }
+  try {
+    const [rows] = await pool.query(
+      "SELECT 1 AS hit FROM epos_payments WHERE order_id = ? AND entry_mode = 'online' LIMIT 1", [id]);
     return rows.length > 0;
   } catch (_) {
     return false;

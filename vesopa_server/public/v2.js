@@ -59,7 +59,7 @@
       { label: 'Loyalty', views: ['loyalty_schemes', 'loyalty', 'loyalty_app', 'wallet', 'cards'] },
       { label: 'Memberships', views: ['memberships', 'events', 'gym'] }] },
     { key: 'payments', name: 'Payments', short: 'Pay', icon: 'card', sections: [
-      { views: ['card_payments', 'tender'] }] },
+      { views: ['card_payments', 'tender', 'features'] }] },
     { key: 'devices', name: 'Devices & Apps', short: 'Devices', icon: 'chip', sections: [
       { views: ['devices', 'kitchen', 'virtual_printers'] },
       { label: 'Apps', views: ['tap', 'express'] },

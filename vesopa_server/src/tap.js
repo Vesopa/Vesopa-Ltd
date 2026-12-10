@@ -832,9 +832,15 @@ function tapRoutes({ pool, secret, fetchImpl, verifyIdToken, signInDevice }) {
       // The venue's country (region.js): Go formats money in its currency and
       // offers only the payments that work there (2026-12-09).
       const region = await regions.regionFor(req.office);
+      // A Bangladesh venue's QR starter set (venue_features.js): Go hides
+      // what the venue has not asked for yet (2026-12-10).
+      let features = null;
+      if (region.country === 'BD') {
+        try { features = await require('./venue_features').featureSet(pool, req.office); } catch (_) { features = null; }
+      }
       res.json({
         environment,
-        region,
+        region: features ? { ...region, features } : region,
         ios: true,
         android: Boolean(secretPath('android')),
         cards: ['visa', 'mastercard', 'maestro', 'amex'],

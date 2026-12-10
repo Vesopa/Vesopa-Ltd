@@ -192,6 +192,15 @@ app.use(activity.router);
 // Every back-office permission key checked on the server, in front of every
 // /api route (2026-12-09; the policy is the table in src/permission_gate.js).
 app.use('/api', permissionGate({ pool, secret: JWT_SECRET }));
+
+// Paid online is permanent at a Bangladesh venue (src/bd_lock.js, owner
+// 2026-12-10): no refund, cancel or merge of a QR-paid sale; only Vesopa can.
+app.use(require('./bd_lock').paidOnlineLock({ pool, secret: JWT_SECRET }));
+
+// A Bangladesh venue's QR starter set (src/venue_features.js, owner
+// 2026-12-10): the rest is requested from the back office, under Features.
+app.use('/api', require('./venue_features').featureGate({ pool, secret: JWT_SECRET }));
+app.use(require('./venue_features').venueFeatureRoutes({ pool, secret: JWT_SECRET }));
 activityLog.startMaintenance();
 
 const clients = new Set();
