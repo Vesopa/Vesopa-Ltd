@@ -190,7 +190,16 @@ function connectSocket() {
 
   socket.onmessage = (e) => {
     const msg = JSON.parse(e.data);
+    // Told to the page first, so it can note what is on screen before anything
+    // is redrawn, and animate what changes (v2.js, owner 2026-12-11).
+    try { document.dispatchEvent(new CustomEvent('vesopa:live', { detail: msg })); } catch { /* old browser */ }
     if (msg.type === 'order.created') onNewSale(msg);
+    // Bill Report shows a new sale or refund as it happens, when its list is at
+    // the top (a reload further down would lose the reader's place).
+    if ((msg.type === 'order.created' || msg.type === 'till.refund') && currentView === 'bill_report' && brFeed.offset <= BR_PAGE) {
+      const main = document.querySelector('main');
+      if (!main || main.scrollTop < 400) loadBillReport().catch(() => {});
+    }
     if (msg.type === 'till-sites.updated' && currentView === 'dashboard') sitesQueueRefresh();
     if (msg.type === 'till.refund' && currentView === 'dashboard') sitesQueueRefresh();
     if (msg.type === 'memberships' && currentView === 'memberships') loadMemberships().catch(() => {});

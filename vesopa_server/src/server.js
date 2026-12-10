@@ -798,7 +798,7 @@ app.post('/till/events', tillToken, async (req, res, next) => {
       boPush.refundTaken(pool, { ...ev, office: ev.office || 'default' });
       // An open dashboard's live till board marks the till red (2026-12-11).
       // A nudge only, like order.created: the figures are re-read over its session.
-      broadcast({ type: 'till.refund', terminal: ev.terminal ? String(ev.terminal).slice(0, 128) : null }, { office: ev.office || 'default' });
+      broadcast({ type: 'till.refund', id: ev.id || null, terminal: ev.terminal ? String(ev.terminal).slice(0, 128) : null, amount_minor: Math.abs(Number(ev.amount_minor) || 0) }, { office: ev.office || 'default' });
     }
     res.status(201).json({ ok: true });
   } catch (e) {
@@ -2553,10 +2553,16 @@ app.post(['/till/orders', '/orders'], tillToken, async (req, res, next) => {
     // Scoped to the sale's own venue (2026-10-19): it went to every
     // connected screen of every venue, total and lines included. A nudge
     // only: each dashboard re-reads its figures over its own session.
+    // The amount, table and how it was paid ride along (2026-12-11), for the
+    // back office's live "£4.05 in" and the till's Windows notifications;
+    // this venue's own screens only, never another venue's.
     broadcast({
       type: 'order.created',
       id: order.id,
       terminal: order.terminal ? String(order.terminal).slice(0, 128) : null,
+      total_minor: Number(order.total_minor) || 0,
+      table_number: order.table_number ?? null,
+      methods: [...new Set((order.payments || []).map((p) => String(p.method || '')).filter(Boolean))].slice(0, 6),
     }, { office: order.email });
 
     res.status(201).json({ status: 'accepted', id: order.id });

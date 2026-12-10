@@ -182,7 +182,31 @@ async function sendWns(channel, payload, creds) {
 const FCM_TOKEN_URL = 'https://oauth2.googleapis.com/token';
 let fcmToken = null;
 
-function fcmCreds() {
+// Or a service-account file beside the app (FCM_SA_FILE), as the "fcm"
+// setting of the Back office - patch workflow writes it from the GitHub
+// secret (2026-12-11): the key never sits in .env, escaped onto one line.
+let fcmFile = { path: null, creds: null };
+function fcmFromFile() {
+  const path = process.env.FCM_SA_FILE || '';
+  if (!path) return null;
+  if (fcmFile.path === path) return fcmFile.creds;
+  let creds = null;
+  try {
+    const j = JSON.parse(require('fs').readFileSync(path, 'utf8'));
+    if (j.project_id && j.client_email && j.private_key) creds = { projectId: j.project_id, clientEmail: j.client_email, privateKey: j.private_key };
+  } catch (e) {
+    console.warn('[loyalty push] FCM_SA_FILE unreadable:', e.code || e.message);
+  }
+  fcmFile = { path, creds };
+  return creds;
+}
+// `which`: 'go' for Vesopa Go, whose tokens belong to the "vesopa" Firebase
+// project, so only the file's account will do; anything else (the club apps)
+// keeps the FCM_* settings it always had, with the file as a fallback.
+function fcmCreds(which = '') {
+  const fromFile = fcmFromFile();
+  if (which === 'go') return fromFile;
+  if (fromFile && !process.env.FCM_PRIVATE_KEY) return fromFile;
   const projectId = process.env.FCM_PROJECT_ID || '';
   const clientEmail = process.env.FCM_CLIENT_EMAIL || '';
   // Kept in .env on one line with escaped newlines, which is how Google hands
@@ -192,9 +216,12 @@ function fcmCreds() {
   return { projectId, clientEmail, privateKey };
 }
 
-const fcmReady = () => fcmCreds() !== null;
+const fcmReady = (which = '') => fcmCreds(which) !== null;
 
+const fcmTokens = new Map();
 async function fcmAccessToken(creds, { fresh = false } = {}) {
+  // One access token per service account: Go's and a club's may differ.
+  fcmToken = fcmTokens.get(creds.clientEmail) || null;
   if (!fresh && fcmToken && fcmToken.until > Date.now()) return fcmToken.token;
   const now = Math.floor(Date.now() / 1000);
   const assertion = jwt.sign(
@@ -221,12 +248,13 @@ async function fcmAccessToken(creds, { fresh = false } = {}) {
   const body = await res.json();
   const lifetime = Math.max(60, Number(body.expires_in) || 3600) * 1000;
   fcmToken = { token: body.access_token, until: Date.now() + lifetime - 60_000 };
+  fcmTokens.set(creds.clientEmail, fcmToken);
   return fcmToken.token;
 }
 
 /** Send one Android notification. Resolves to 'ok', 'gone' or 'failed'. */
-async function sendFcm(channel, payload) {
-  const creds = fcmCreds();
+async function sendFcm(channel, payload, { which = '' } = {}) {
+  const creds = fcmCreds(which);
   if (!creds) return 'failed';
   const body = {
     message: {
@@ -243,6 +271,8 @@ async function sendFcm(channel, payload) {
         url: String(payload.url || ''),
         // "card" for a points or membership notification: where a tap goes.
         open: String(payload.open || ''),
+        // The back office's kinds (sales, refunds, offline, orders, daily), for Vesopa Go.
+        kind: String(payload.kind || ''),
       },
       android: { notification: { image: payload.image || undefined } },
     },

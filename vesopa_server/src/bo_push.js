@@ -10,6 +10,12 @@
  *
  * The back office (/v2/, public/v2.js) asks the browser for permission from a
  * tap and subscribes here; the service worker (public/sw-v2.js) shows them.
+ * Vesopa Go (Android, iPhone) registers its FCM token here too (2026-12-11:
+ * "get the FCM configuration running"), and gets the same messages through
+ * Firebase Cloud Messaging (loyalty_push.js sendFcm).
+ *
+ *   POST   /api/push/device        <- { token, platform, app }   (Vesopa Go)
+ *   POST   /api/push/device/remove <- { token }
  * Web Push itself is loyalty_push.js's: the same VAPID keys, the same sender.
  * A person gets a kind only while their role has its key, checked when it is
  * sent, so a role changed today stops tonight's message.
@@ -48,6 +54,23 @@ async function ensureTables(pool) {
     fail_count    INT          NOT NULL DEFAULT 0,
     disabled_at   TIMESTAMP    NULL,
     UNIQUE KEY by_endpoint (endpoint_hash),
+    KEY by_office (office)
+  ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4`);
+  await pool.query(`CREATE TABLE IF NOT EXISTS bo_push_devices (
+    id          INT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
+    office      VARCHAR(190) NOT NULL,
+    user_id     VARCHAR(64)  NULL,
+    role        VARCHAR(32)  NULL,
+    app         VARCHAR(16)  NOT NULL DEFAULT 'go',
+    platform    VARCHAR(16)  NOT NULL,
+    token       TEXT         NOT NULL,
+    token_hash  CHAR(64)     NOT NULL,
+    prefs       VARCHAR(255) NULL,
+    created_at  TIMESTAMP    NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    last_ok_at  TIMESTAMP    NULL,
+    fail_count  INT          NOT NULL DEFAULT 0,
+    disabled_at TIMESTAMP    NULL,
+    UNIQUE KEY by_token (token_hash),
     KEY by_office (office)
   ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4`);
   await pool.query(`CREATE TABLE IF NOT EXISTS bo_push_daily (
@@ -108,9 +131,50 @@ async function allowed(pool, sub, kind, cache) {
  * Tell the venue's people who asked for this kind. Never throws and never holds
  * up the request that caused it: call it without await.
  */
-async function notifyVenue(pool, office, kind, msg, { send = push.sendWebPush } = {}) {
+async function notifyVenue(pool, office, kind, msg, { send = push.sendWebPush, sendFcm = push.sendFcm } = {}) {
+  if (!pool || !office || !KINDS[kind]) return 0;
+  const [web, apps] = await Promise.all([
+    notifyBrowsers(pool, office, kind, msg, send),
+    notifyDevices(pool, office, kind, msg, sendFcm),
+  ]);
+  return web + apps;
+}
+
+/** Vesopa Go phones and tablets, through FCM. */
+async function notifyDevices(pool, office, kind, msg, sendFcm) {
   try {
-    if (!pool || !office || !KINDS[kind] || !push.webPushReady()) return 0;
+    if (!push.fcmReady('go')) return 0;
+    await ensureTables(pool);
+    const [devs] = await pool.query(
+      'SELECT * FROM bo_push_devices WHERE office = ? AND disabled_at IS NULL', [office]);
+    const roles = new Map();
+    let sent = 0;
+    for (const d of devs) {
+      if (!readPrefs(d.prefs)[kind]) continue;
+      if (!(await allowed(pool, d, kind, roles))) continue;
+      const result = await sendFcm({ endpoint: d.token }, { title: msg.title, body: msg.body || '', url: msg.url || '/v2/', id: msg.tag || kind, kind }, { which: 'go' });
+      if (result === 'ok') {
+        sent++;
+        await pool.query('UPDATE bo_push_devices SET last_ok_at = NOW(), fail_count = 0 WHERE id = ?', [d.id]);
+      } else if (result === 'gone') {
+        await pool.query('UPDATE bo_push_devices SET disabled_at = NOW() WHERE id = ?', [d.id]);
+      } else {
+        await pool.query(
+          'UPDATE bo_push_devices SET fail_count = fail_count + 1, disabled_at = IF(fail_count + 1 >= 9, NOW(), disabled_at) WHERE id = ?',
+          [d.id]);
+      }
+    }
+    return sent;
+  } catch (e) {
+    if (!isMissing(e)) console.warn('[bo_push devices]', e.message);
+    return 0;
+  }
+}
+
+/** Browsers that turned notifications on in the back office, through Web Push. */
+async function notifyBrowsers(pool, office, kind, msg, send) {
+  try {
+    if (!push.webPushReady()) return 0;
     await ensureTables(pool);
     const [subs] = await pool.query(
       'SELECT * FROM bo_push_subscriptions WHERE office = ? AND disabled_at IS NULL', [office]);
@@ -383,6 +447,38 @@ function boPushRoutes({ pool, secret, send = push.sendWebPush }) {
         'SELECT prefs FROM bo_push_subscriptions WHERE endpoint_hash = ? AND office = ? AND disabled_at IS NULL',
         [hash(String(req.query.endpoint || '')), await officeOf(req)]);
       res.json(row ? { subscribed: true, prefs: readPrefs(row.prefs) } : { subscribed: false, prefs: { ...ALL_ON } });
+    } catch (e) { next(e); }
+  });
+
+  // Vesopa Go: its FCM token, under the signed-in person and their venue.
+  router.post('/push/device', auth, express.json(), async (req, res, next) => {
+    try {
+      const token = String((req.body && req.body.token) || '').trim();
+      const platform = String((req.body && req.body.platform) || '').toLowerCase();
+      const app = String((req.body && req.body.app) || 'go').toLowerCase().slice(0, 16);
+      if (!/^[A-Za-z0-9_:\-.]{20,4096}$/.test(token)) return res.status(400).json({ error: 'That is not a notification token.' });
+      if (!['android', 'ios'].includes(platform)) return res.status(400).json({ error: 'Platform must be android or ios.' });
+      await ensureTables(pool);
+      const office = await officeOf(req);
+      const [[had]] = await pool.query('SELECT prefs FROM bo_push_devices WHERE token_hash = ? AND office = ?', [hash(token), office]);
+      const prefs = req.body.prefs ? cleanPrefs(req.body.prefs) : (had ? readPrefs(had.prefs) : { ...ALL_ON });
+      await pool.execute(
+        `INSERT INTO bo_push_devices (office, user_id, role, app, platform, token, token_hash, prefs)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+         ON DUPLICATE KEY UPDATE office = VALUES(office), user_id = VALUES(user_id), role = VALUES(role),
+           app = VALUES(app), platform = VALUES(platform), prefs = VALUES(prefs), disabled_at = NULL, fail_count = 0`,
+        [office, String(req.user.sub ?? '').slice(0, 64) || null, String(req.user.role || '').slice(0, 32) || null,
+          app, platform, token, hash(token), JSON.stringify(prefs)]);
+      res.status(201).json({ ok: true, prefs, ready: push.fcmReady('go') });
+    } catch (e) { next(e); }
+  });
+
+  router.post('/push/device/remove', auth, express.json(), async (req, res, next) => {
+    try {
+      await ensureTables(pool);
+      await pool.execute('UPDATE bo_push_devices SET disabled_at = NOW() WHERE token_hash = ? AND office = ?',
+        [hash(String((req.body && req.body.token) || '')), await officeOf(req)]);
+      res.json({ ok: true });
     } catch (e) { next(e); }
   });
 
