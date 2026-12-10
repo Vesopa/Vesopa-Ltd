@@ -7526,7 +7526,9 @@ document.addEventListener('click', async (e) => {
       options.push({ value: v, label: v });
     }
     if (current && !seen.has(String(current))) {
-      options.push({ value: current, label: `${current} (no longer listed)` });
+      // Kept, and named plainly: "(no longer listed)" read as a fault on a
+      // phone (owner's recordings, 2026-12-10). It is the product's own value.
+      options.push({ value: current, label: String(current) });
     }
     return options;
   };
