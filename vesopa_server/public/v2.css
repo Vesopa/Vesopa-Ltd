@@ -1926,3 +1926,11 @@ body.crop-round .cropper .crop-stage:not([style*="height:180px"]) .crop-frame {
 :root[data-shell="v2"] .img-field:not([data-img-for*="photo"]) > .img-tile.has:not(.wide) {
   border: 0; background: none; box-shadow: 0 1px 2px rgba(11, 14, 10, .12), 0 6px 16px rgba(11, 14, 10, .14);
 }
+
+/* Product pictures: the picture only, corners rounded, nothing else: no
+   shadow, border, ring or tint (owner, 2026-12-11). */
+:root[data-shell="v2"] .v2-pav-face:has(> img),
+:root[data-shell="v2"] .thumb,
+:root[data-shell="v2"] .img-field:not([data-img-for*="photo"]) > .img-tile.has:not(.wide) {
+  box-shadow: none !important; border: 0 !important; background: none !important;
+}
