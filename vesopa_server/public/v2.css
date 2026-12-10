@@ -1726,3 +1726,47 @@ body.sp-popup .v2-rail, body.sp-popup .v2-panel, body.sp-popup .v2-bar { display
   /* The row dots: true circles of one size. */
   :root[data-shell="v2"] .sm-dot { width: 14px; height: 14px; min-width: 14px; border-radius: 50%; box-shadow: 0 0 0 3px color-mix(in srgb, currentColor 0%, var(--card)); }
 }
+
+/* ---- Connection pill (2026-12-11): offline, reconnecting, slow, back online ---- */
+.v2-net {
+  position: fixed; left: 50%; bottom: calc(24px + env(safe-area-inset-bottom, 0px)); z-index: 1200;
+  display: flex; align-items: center; gap: 12px; max-width: min(420px, calc(100vw - 32px)); box-sizing: border-box;
+  padding: 10px 18px 10px 14px; border-radius: 999px; background: #0B0E0A; color: #F2EFE6;
+  box-shadow: 0 12px 32px rgba(0, 0, 0, .28); font-size: 14px; line-height: 1.25;
+  transform: translate(-50%, 140%); opacity: 0; pointer-events: none;
+  transition: transform .38s cubic-bezier(.32, .72, 0, 1), opacity .25s ease, background-color .3s ease;
+}
+.v2-net.show { transform: translate(-50%, 0); opacity: 1; }
+@media (max-width: 960px) { .v2-net { bottom: calc(var(--v2-tabbar, 64px) + env(safe-area-inset-bottom, 0px) + 12px); } }
+.v2-net-words { display: grid; gap: 1px; min-width: 0; }
+.v2-net-words b { font-weight: 700; }
+.v2-net-words small { font-size: 12px; opacity: .75; }
+.v2-net.online { background: #1E7B3A; }
+.v2-net.slow { background: #3A3220; }
+.v2-net-snail { font-size: 22px; display: inline-block; animation: v2-net-crawl 2.4s ease-in-out infinite; }
+@keyframes v2-net-crawl { 0%, 100% { transform: translateX(0); } 50% { transform: translateX(4px); } }
+.v2-net-tick { width: 22px; height: 22px; border-radius: 50%; background: #fff; position: relative; flex: none; animation: v2-net-pop .4s cubic-bezier(.32, 1.6, .5, 1) both; }
+.v2-net-tick::after { content: ''; position: absolute; left: 7px; top: 4px; width: 6px; height: 11px; border: solid #1E7B3A; border-width: 0 2.5px 2.5px 0; transform: rotate(45deg); }
+@keyframes v2-net-pop { from { transform: scale(.3); } to { transform: scale(1); } }
+/* The plug: two halves that pull apart (offline) or keep reaching for each other (reconnecting). */
+.v2-net-plug { flex: none; overflow: visible; }
+.v2-net-plug path, .v2-net-plug rect { fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.v2-net-plug .v2-net-spark path { stroke: #FFD60A; }
+.v2-net.offline .v2-net-l { animation: v2-net-left 2.4s ease-in-out infinite; }
+.v2-net.offline .v2-net-r { animation: v2-net-right 2.4s ease-in-out infinite; }
+.v2-net.offline .v2-net-spark { animation: v2-net-spark 2.4s ease-in-out infinite; }
+.v2-net.reconnecting .v2-net-l { animation: v2-net-reach-l 1.2s ease-in-out infinite; }
+.v2-net.reconnecting .v2-net-r { animation: v2-net-reach-r 1.2s ease-in-out infinite; }
+.v2-net.reconnecting .v2-net-spark { animation: v2-net-spark 1.2s ease-in-out infinite; }
+@keyframes v2-net-left { 0%, 100% { transform: translateX(0) rotate(0); } 40% { transform: translateX(-4px) rotate(-6deg); } 60% { transform: translateX(-4px) rotate(4deg); } }
+@keyframes v2-net-right { 0%, 100% { transform: translateX(0) rotate(0); } 40% { transform: translateX(4px) rotate(6deg); } 60% { transform: translateX(4px) rotate(-4deg); } }
+@keyframes v2-net-reach-l { 0%, 100% { transform: translateX(-3px); } 50% { transform: translateX(2px); } }
+@keyframes v2-net-reach-r { 0%, 100% { transform: translateX(3px); } 50% { transform: translateX(-2px); } }
+@keyframes v2-net-spark { 0%, 40%, 100% { opacity: 0; } 50%, 60% { opacity: 1; } }
+.v2-net-plug g { transform-box: fill-box; transform-origin: center; }
+@media (prefers-reduced-motion: reduce) { .v2-net *, .v2-net { animation: none !important; transition: opacity .2s ease !important; } }
+/* No saving while the line is down: the buttons say so by stepping back. */
+body.v2-net-down :is(#modal-root [type=submit], .wiz-save, [data-wiz-next], [data-sm-save], [data-sm-del], #sm-add [type=submit], .v2-find-sheet [type=submit]) {
+  opacity: .45; pointer-events: none; filter: grayscale(.4);
+}
+.v2-net { width: max-content; }

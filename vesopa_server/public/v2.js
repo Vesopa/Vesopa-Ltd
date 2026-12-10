@@ -1806,6 +1806,106 @@
     row.querySelector('[data-edit-product]')?.click();
   });
 
+  /**
+   * Connection, said the way a phone app says it (owner, 2026-12-11, a 500
+   * page during a release: "show animation ... internet gone or speed slow ...
+   * do not let edit ... you're offline, trying to reconnect, you're back
+   * online"). A pill above the bar:
+   *   - offline (the phone has no network): "You're offline", a plug coming
+   *     apart, and nothing can be saved until it is back;
+   *   - the back office not answering (a release restarting it, a 5xx, a
+   *     request that fails): "Trying to reconnect…", checking /health every
+   *     few seconds;
+   *   - slow (a request over 4 s, or the phone reports 2G): "Slow connection";
+   *   - then "You're back online" for a moment, and the page re-reads.
+   * Watched from the app's own requests, so nothing extra runs while all is well.
+   */
+  const net = { state: 'ok', timer: null, hideTimer: null, slowUntil: 0 };
+  const PLUG = '<svg class="v2-net-plug" viewBox="0 0 64 24" width="64" height="24" aria-hidden="true">'
+    + '<g class="v2-net-l"><path d="M2 12h14"/><rect x="16" y="6" width="10" height="12" rx="3"/><path d="M26 9h4M26 15h4"/></g>'
+    + '<g class="v2-net-r"><rect x="38" y="6" width="10" height="12" rx="3"/><path d="M48 12h14"/><path d="M34 9h4M34 15h4" class="v2-net-pins"/></g>'
+    + '<g class="v2-net-spark"><path d="M32 3v3M29 4.5l1.5 2M35 4.5l-1.5 2"/></g></svg>';
+  function netPill() {
+    let pill = $('v2-net');
+    if (!pill) {
+      pill = el('div', { id: 'v2-net', class: 'v2-net', role: 'status', 'aria-live': 'polite' });
+      document.body.append(pill);
+    }
+    return pill;
+  }
+  function netShow(state, words, sub) {
+    const pill = netPill();
+    clearTimeout(net.hideTimer);
+    pill.className = `v2-net show ${state}`;
+    pill.innerHTML = `${state === 'offline' || state === 'reconnecting' ? PLUG : state === 'slow' ? '<span class="v2-net-snail" aria-hidden="true">🐌</span>' : '<span class="v2-net-tick" aria-hidden="true"></span>'}`
+      + `<span class="v2-net-words"><b>${words}</b>${sub ? `<small>${sub}</small>` : ''}</span>`;
+    document.body.classList.toggle('v2-net-down', state === 'offline' || state === 'reconnecting');
+  }
+  function netHide(after = 0) {
+    clearTimeout(net.hideTimer);
+    net.hideTimer = setTimeout(() => { const p = $('v2-net'); if (p) p.classList.remove('show'); }, after);
+  }
+  function netBack() {
+    const was = net.state;
+    net.state = 'ok';
+    clearInterval(net.timer); net.timer = null;
+    document.body.classList.remove('v2-net-down');
+    if (was === 'offline' || was === 'reconnecting') {
+      netShow('online', 'You’re back online');
+      netHide(2600);
+      // What was on screen is read again, now that it can be.
+      try { if (typeof render === 'function') render(); } catch { /* the page carries on */ }
+    }
+  }
+  function netDown(state) {
+    if (net.state === state) return;
+    net.state = state;
+    if (state === 'offline') netShow('offline', 'You’re offline', 'Changes can’t be saved until you’re back.');
+    else netShow('reconnecting', 'Trying to reconnect…', 'The back office isn’t answering yet.');
+    if (!net.timer) {
+      net.timer = setInterval(async () => {
+        if (!navigator.onLine) { netDown('offline'); return; }
+        try {
+          const r = await netFetch('/health', { cache: 'no-store' });
+          if (r.ok) netBack(); else netDown('reconnecting');
+        } catch { netDown(navigator.onLine ? 'reconnecting' : 'offline'); }
+      }, 4000);
+    }
+  }
+  const netFetch = window.fetch; // the save watcher above, under this
+  window.fetch = async (input, init) => {
+    const url = typeof input === 'string' ? input : (input && input.url) || '';
+    const mine = /^\/(api|health)\b|\/api\//.test(url.replace(location.origin, ''));
+    const method = String((init && init.method) || (input && input.method) || 'GET').toUpperCase();
+    // No edits while the line is down: said plainly, not lost silently.
+    if (mine && method !== 'GET' && (net.state === 'offline' || net.state === 'reconnecting')) {
+      netShow(net.state, net.state === 'offline' ? 'You’re offline' : 'Trying to reconnect…', 'Not saved. Try again when you’re back online.');
+      throw new Error('You’re offline. Not saved: try again when you’re back online.');
+    }
+    const started = performance.now();
+    try {
+      const res = await netFetch(input, init);
+      if (mine) {
+        if (res.status >= 502 && res.status <= 504) netDown('reconnecting');
+        else if (net.state !== 'ok' && net.state !== 'slow') netBack();
+        else if (performance.now() - started > 4000 && net.state === 'ok' && Date.now() > net.slowUntil) {
+          net.slowUntil = Date.now() + 60000;
+          netShow('slow', 'Slow connection', 'Things may take a moment to load.');
+          netHide(3500);
+        }
+      }
+      return res;
+    } catch (e) {
+      if (mine && !(e && e.name === 'AbortError')) netDown(navigator.onLine ? 'reconnecting' : 'offline');
+      throw e;
+    }
+  };
+  if (window.addEventListener) window.addEventListener('offline', () => netDown('offline'));
+  if (window.addEventListener) window.addEventListener('online', () => { netShow('reconnecting', 'Trying to reconnect…'); net.state = 'reconnecting'; netFetch('/health', { cache: 'no-store' }).then((r) => (r.ok ? netBack() : netDown('reconnecting'))).catch(() => netDown('reconnecting')); });
+  if (nav.onLine === false) setTimeout(() => netDown('offline'), 0);
+  const conn = nav.connection;
+  if (conn && /(^|-)2g$/.test(conn.effectiveType || '')) setTimeout(() => { netShow('slow', 'Slow connection', 'Things may take a moment to load.'); netHide(4000); }, 1500);
+
   // For the tests.
   window.VESOPA_V2 = { GROUPS, TABS, QUICK_JOBS, BAR, unplaced, visible };
 })();
