@@ -869,6 +869,99 @@
   function dropPushHint() { const h = $('v2-push-hint'); if (h) h.remove(); }
   window.addEventListener && window.addEventListener('appinstalled', () => { installEvent = null; drawPushHint(); });
 
+  /**
+   * Products on a phone: Search is a button beside Add product, lit while a
+   * search or filter is on, and the search and filters open as a sheet from
+   * the bottom (owner, 2026-12-10, screenshot of Products). The fields are the
+   * page's own, moved into the sheet and back, so app.js's filtering is
+   * untouched and nothing is filtered twice.
+   */
+  const FIND_FIELDS = ['prod-q', 'prod-dept', 'prod-subdept'];
+  function productsFind() {
+    const add = $('add-product');
+    if (!add) return;
+    let btn = $('v2-prod-find');
+    if (!btn) {
+      let row = add.parentElement;
+      if (!row.classList.contains('v2-head-actions')) {
+        row = el('div', { class: 'v2-head-actions' });
+        add.replaceWith(row);
+        row.append(add);
+      }
+      btn = el('button', { type: 'button', id: 'v2-prod-find', class: 'v2-find-btn', 'aria-haspopup': 'dialog' },
+        svg('M11 18a7 7 0 1 0 0-14 7 7 0 0 0 0 14z M20 20l-3.5-3.5', 18),
+        el('span', { class: 'v2-find-btn-word', text: 'Search' }),
+        el('span', { class: 'v2-find-btn-n', hidden: '' }));
+      btn.addEventListener('click', openProductsFind);
+      row.append(btn);
+      // Whatever changes the filters (this sheet, Clear, a socket push), the
+      // button says so.
+      const count = $('prod-count');
+      if (count) new MutationObserver(markProductsFind).observe(count, { childList: true, characterData: true, subtree: true });
+    }
+    markProductsFind();
+  }
+  function productsFilterState() {
+    const q = ($('prod-q') || {}).value || '';
+    const dept = ($('prod-dept') || {}).value || '';
+    const sub = ($('prod-subdept') || {}).value || '';
+    return { q: q.trim(), dept, sub, n: (q.trim() ? 1 : 0) + (dept ? 1 : 0) + (sub ? 1 : 0) };
+  }
+  function markProductsFind() {
+    const btn = $('v2-prod-find');
+    if (!btn) return;
+    const f = productsFilterState();
+    btn.classList.toggle('on', f.n > 0);
+    const word = btn.querySelector('.v2-find-btn-word');
+    word.textContent = f.q ? `“${f.q.length > 14 ? f.q.slice(0, 13) + '…' : f.q}”` : f.n ? 'Filtered' : 'Search';
+    const n = btn.querySelector('.v2-find-btn-n');
+    n.hidden = f.n === 0;
+    n.textContent = String(f.n);
+    btn.setAttribute('aria-label', f.n ? `Search and filters: ${f.n} on, ${($('prod-count') || {}).textContent || ''}` : 'Search and filter products');
+  }
+  function openProductsFind() {
+    const fields = FIND_FIELDS.map((id) => $(id)?.closest('label')).filter(Boolean);
+    const homes = fields.map((f) => [f, f.parentNode, f.nextSibling]);
+    const back = el('div', { class: 'modal-back v2-howto-back' });
+    const clear = el('button', { type: 'button', class: 'btn ghost', text: 'Clear' });
+    const show = el('button', { type: 'button', class: 'btn primary' });
+    const body = el('div', { class: 'v2-find-sheet-fields' });
+    const box = el('form', { class: 'modal v2-find-sheet', role: 'dialog', 'aria-modal': 'true', 'aria-labelledby': 'v2-find-sheet-title' },
+      el('h3', { id: 'v2-find-sheet-title', text: 'Search products' }), body,
+      el('div', { class: 'modal-actions' }, clear, show));
+    fields.forEach((f) => body.append(f));
+    back.append(box);
+    const label = () => {
+      const t = (($('prod-count') || {}).textContent || '').trim();
+      const m = t.match(/^(\d+)(?: of \d+)? product/);
+      show.textContent = m ? `Show ${m[1]} product${m[1] === '1' ? '' : 's'}` : 'Show products';
+    };
+    label();
+    const watch = new MutationObserver(label);
+    if ($('prod-count')) watch.observe($('prod-count'), { childList: true, characterData: true, subtree: true });
+    const close = () => {
+      watch.disconnect();
+      // The fields go back where they came from, in their order.
+      homes.forEach(([f, parent, next]) => parent.insertBefore(f, next && next.parentNode === parent ? next : null));
+      back.classList.add('out');
+      setTimeout(() => back.remove(), 200);
+      document.body.classList.remove('v2-sheet-open');
+      markProductsFind();
+      const main = document.querySelector('main');
+      const list = $('products');
+      if (main && list) main.scrollTo({ top: Math.max(0, list.getBoundingClientRect().top + main.scrollTop - 140), behavior: 'smooth' });
+    };
+    clear.onclick = () => { $('prod-clear')?.click(); label(); };
+    box.addEventListener('submit', (e) => { e.preventDefault(); close(); });
+    show.type = 'submit';
+    back.addEventListener('click', (e) => { if (e.target === back) close(); });
+    document.addEventListener('keydown', function esc(e) { if (e.key === 'Escape' && back.isConnected) { document.removeEventListener('keydown', esc); close(); } });
+    document.body.append(back);
+    document.body.classList.add('v2-sheet-open');
+    // The keyboard comes up once the sheet has slid in, not halfway.
+    setTimeout(() => { const q = $('prod-q'); if (q && !productsFilterState().n) q.focus({ preventScroll: true }); }, 300);
+  }
+
   /** Going to the classic back office is asked, not done on a stray tap. */
   function askClassic() {
     const back = el('div', { class: 'modal-back v2-howto-back' });
@@ -1240,6 +1333,7 @@
     tabify(view);
     if (view === 'dashboard') { buildHome(); quickJobs(); drawPushHint(); }
     if (view === 'modules') drawPushCard();
+    if (view === 'products') productsFind();
     phoneCards(view);
     clearTimeout(timer);
     timer = setTimeout(() => { if (current === view) maybeAsk('time'); }, 2 * 60 * 1000);
