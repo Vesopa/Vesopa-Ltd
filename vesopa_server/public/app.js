@@ -178,7 +178,9 @@ function connectSocket() {
     // back to server side. A session stored before offices existed has only
     // the second, so both are tried.
     const office = me && (me.officeEmail || me.email);
-    if (office) socket.send(JSON.stringify({ type: 'subscribe', office }));
+    // The session token goes with it, so the server trusts this socket with
+    // the details of a sale (amount, table) and not just that one happened.
+    if (office) socket.send(JSON.stringify({ type: 'subscribe', office, token: token || undefined }));
   };
   socket.onerror = () => setLive(false);
   socket.onclose = () => {

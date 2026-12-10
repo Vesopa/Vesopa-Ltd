@@ -6,6 +6,7 @@ const express = require('express');
 const mysql = require('mysql2/promise');
 const cors = require('cors');
 const { WebSocketServer } = require('ws');
+const jwt = require('jsonwebtoken');
 
 const { dineinRoutes } = require('./dinein');
 const { dineinPageRoutes, isMenuAddress } = require('./dinein_pages');
@@ -226,11 +227,34 @@ const clients = new Set();
  */
 function broadcast(message, options = {}) {
   const payload = JSON.stringify(message);
+  // `secret`: fields only a socket that proved it belongs to this venue gets
+  // (2026-12-11: a sale's amount, table and payment). A bare subscribe is not
+  // a credential, so it keeps getting the nudge alone.
+  const full = options.secret ? JSON.stringify({ ...message, ...options.secret }) : payload;
   const office = options.office || null;
   for (const ws of clients) {
     if (ws.readyState !== ws.OPEN) continue;
     if (office && ws.office !== office) continue;
-    ws.send(payload);
+    ws.send(ws.trustedOffice && ws.trustedOffice === ws.office ? full : payload);
+  }
+}
+
+/**
+ * Which venue a socket's token belongs to, or null: a back-office session
+ * (its office, as the API scopes it) or a commissioned till (scope terminal).
+ */
+async function socketOffice(token) {
+  try {
+    const claims = jwt.verify(String(token || ''), JWT_SECRET);
+    if (claims.scope === 'terminal') return claims.office || null;
+    if (claims.scope) return null;
+    if (claims.officeId) {
+      const [[o]] = await pool.query('SELECT contact_email FROM offices WHERE id = ?', [claims.officeId]);
+      if (o) return o.contact_email;
+    }
+    return claims.email || null;
+  } catch {
+    return null;
   }
 }
 
@@ -798,7 +822,8 @@ app.post('/till/events', tillToken, async (req, res, next) => {
       boPush.refundTaken(pool, { ...ev, office: ev.office || 'default' });
       // An open dashboard's live till board marks the till red (2026-12-11).
       // A nudge only, like order.created: the figures are re-read over its session.
-      broadcast({ type: 'till.refund', id: ev.id || null, terminal: ev.terminal ? String(ev.terminal).slice(0, 128) : null, amount_minor: Math.abs(Number(ev.amount_minor) || 0) }, { office: ev.office || 'default' });
+      broadcast({ type: 'till.refund', terminal: ev.terminal ? String(ev.terminal).slice(0, 128) : null },
+        { office: ev.office || 'default', secret: { id: ev.id || null, amount_minor: Math.abs(Number(ev.amount_minor) || 0) } });
     }
     res.status(201).json({ ok: true });
   } catch (e) {
@@ -2560,10 +2585,14 @@ app.post(['/till/orders', '/orders'], tillToken, async (req, res, next) => {
       type: 'order.created',
       id: order.id,
       terminal: order.terminal ? String(order.terminal).slice(0, 128) : null,
-      total_minor: Number(order.total_minor) || 0,
-      table_number: order.table_number ?? null,
-      methods: [...new Set((order.payments || []).map((p) => String(p.method || '')).filter(Boolean))].slice(0, 6),
-    }, { office: order.email });
+    }, {
+      office: order.email,
+      secret: {
+        total_minor: Number(order.total_minor) || 0,
+        table_number: order.table_number ?? null,
+        methods: [...new Set((order.payments || []).map((p) => String(p.method || '')).filter(Boolean))].slice(0, 6),
+      },
+    });
 
     res.status(201).json({ status: 'accepted', id: order.id });
     // Money in, to the venue's people who asked for it (src/bo_push.js).
@@ -2764,6 +2793,13 @@ wss.on('connection', (ws) => {
       const msg = JSON.parse(raw.toString());
       if (msg && msg.type === 'subscribe' && typeof msg.office === 'string') {
         ws.office = msg.office.trim() || null;
+        ws.trustedOffice = null;
+        // With a token that belongs to the same venue, this socket is trusted
+        // with the details of what happened there (amounts, tables).
+        if (msg.token && ws.office) {
+          const want = ws.office;
+          socketOffice(msg.token).then((o) => { if (o && o === want && ws.office === want) ws.trustedOffice = o; });
+        }
       }
     } catch {
       // Not JSON. Nothing here reads anything else, so there is nothing to do.
