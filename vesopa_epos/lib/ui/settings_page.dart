@@ -43,6 +43,7 @@ import 'theme_controller.dart';
 import 'till_actions.dart';
 import 'widgets/pos_message.dart';
 import '../data/order_alerts.dart';
+import '../data/notifications.dart' show windowsNotifyPrefsProvider;
 import 'widgets/pos_text_field.dart';
 import '../data/update_prefs.dart';
 
@@ -233,9 +234,9 @@ class SettingsPage extends ConsumerWidget {
               'A Windows notification is also shown, so an order reaches '
               'somebody who has this window minimised. It follows the two '
               'settings below — a till set to be told Nothing shows none, '
-              'and turning the sound off makes it silent — and the back '
-              'office can switch them off for every terminal at once under '
-              'Settings.',
+              'and turning the sound off makes it silent — and New orders '
+              'under Windows notifications below. The back office can '
+              'switch them off for every terminal at once under Settings.',
         ),
         Card(
           margin: EdgeInsets.zero,
@@ -316,6 +317,27 @@ class SettingsPage extends ConsumerWidget {
             ),
           ),
         ),
+
+        // Windows toasts (2026-12-11). Only where there is a Windows to show
+        // them: on an Android till the switches would do nothing.
+        if (Platform.isWindows) ...[
+          const SizedBox(height: 28),
+          const _SectionTitle(
+            'Windows notifications',
+            info: 'Notifications from Windows itself, in the corner of the '
+                'screen and in the notification centre, so they reach '
+                'somebody who has another program in front of the till. '
+                'Clicking one brings the till to the front.\n\n'
+                'They are never about this till\'s own sales or refunds, only '
+                'other tills\'. Sales come at most one a minute, adding up '
+                'what came in meanwhile, and small voids are grouped as the '
+                'back office groups them.\n\n'
+                'Windows\' Do not disturb (Focus) holds them back by itself. '
+                'The back office can still switch notifications off for every '
+                'terminal at once under Settings.',
+          ),
+          const _WindowsNotificationsCard(),
+        ],
 
         const SizedBox(height: 28),
         const _SectionTitle('On-screen keyboard'),
@@ -3149,6 +3171,66 @@ class _TerminalNameRow extends ConsumerWidget {
       return;
     }
     await ref.read(terminalIdentityProvider.notifier).set(typed);
+  }
+}
+
+/// This till's Windows notification switches: all of them, then each kind.
+/// Stored on this machine (data/notifications.dart, WindowsNotifyPrefs).
+class _WindowsNotificationsCard extends ConsumerWidget {
+  const _WindowsNotificationsCard();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final prefs = ref.watch(windowsNotifyPrefsProvider);
+    final store = ref.read(windowsNotifyPrefsProvider.notifier);
+    const small = TextStyle(fontSize: 12.5);
+    return Card(
+      margin: EdgeInsets.zero,
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(16, 6, 16, 8),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            SwitchListTile(
+              contentPadding: EdgeInsets.zero,
+              secondary: Icon(prefs.enabled
+                  ? Icons.notifications_active_outlined
+                  : Icons.notifications_off_outlined),
+              title: const Text('Windows notifications'),
+              subtitle: const Text('Shown by Windows, even with the till behind another window', style: small),
+              value: prefs.enabled,
+              onChanged: (on) => unawaited(store.set(enabled: on)),
+            ),
+            if (prefs.enabled) ...[
+              SwitchListTile(
+                contentPadding: EdgeInsets.zero,
+                secondary: const Icon(Icons.room_service_outlined),
+                title: const Text('New orders'),
+                subtitle: const Text('From a table\'s QR code, Vesopa Go or a kiosk', style: small),
+                value: prefs.orders,
+                onChanged: (on) => unawaited(store.set(orders: on)),
+              ),
+              SwitchListTile(
+                contentPadding: EdgeInsets.zero,
+                secondary: const Icon(Icons.undo),
+                title: const Text('Refunds and voids'),
+                subtitle: const Text('Money out, rung on another till', style: small),
+                value: prefs.refunds,
+                onChanged: (on) => unawaited(store.set(refunds: on)),
+              ),
+              SwitchListTile(
+                contentPadding: EdgeInsets.zero,
+                secondary: const Icon(Icons.payments_outlined),
+                title: const Text('Sales'),
+                subtitle: const Text('Money in on another till, "£4.05 in". At most one a minute, silent', style: small),
+                value: prefs.sales,
+                onChanged: (on) => unawaited(store.set(sales: on)),
+              ),
+            ],
+          ],
+        ),
+      ),
+    );
   }
 }
 

@@ -20,6 +20,12 @@
 # sends pubspec.yaml's version to App Review, and once Apple approves it waits
 # for the owner to press Release. A normal run stays in TestFlight.
 #
+# Notifications (lib/data/go_push.dart) need FIREBASE_SERVICE_ACCOUNT_JSON (or
+# PLAY_SERVICE_ACCOUNT_JSON) in the same environment, as ios-venue-app.yml, and
+# Push Notifications on the App ID (testflight.py prepare). Without either the
+# build goes on with no notifications. Apple delivers them only once an APNs
+# key is uploaded in the Firebase console (Project settings > Cloud Messaging).
+#
 # Not on every push: each upload is a new build for Apple to review.
 
 name: iOS - Vesopa Go
@@ -179,8 +185,19 @@ jobs:
           NFC: ${{ steps.asc.outputs.nfc }}
           LINKS: ${{ steps.asc.outputs.links }}
           APPLEPAY: ${{ steps.asc.outputs.applepay }}
+          PUSH: ${{ steps.asc.outputs.push }}
+          ADHOC: ${{ inputs.adhoc }}
         run: |
           [ "$LINKS" = "true" ] || /usr/libexec/PlistBuddy -c "Delete :com.apple.developer.associated-domains" Runner.entitlements
+          # Notifications (lib/data/go_push.dart): only once the App ID has Push
+          # Notifications, and "development" in a development-signed build, as
+          # its profile says; a mismatch fails signing.
+          if [ "$PUSH" != "true" ]; then
+            /usr/libexec/PlistBuddy -c "Delete :aps-environment" Runner.entitlements
+            echo "::warning::Push Notifications is not on the App ID com.vesopa.go yet, so this build has no notifications (testflight.py prepare tries to switch it on)."
+          elif [ "$ADHOC" = "true" ]; then
+            /usr/libexec/PlistBuddy -c "Set :aps-environment development" Runner.entitlements
+          fi
           [ "$APPLEPAY" = "true" ] || /usr/libexec/PlistBuddy -c "Delete :com.apple.developer.in-app-payments" Runner.entitlements
           # The card sheet offers Apple Pay only in a build that carries the entitlement.
           /usr/libexec/PlistBuddy -c "Delete :VesopaApplePay" Info.plist 2>/dev/null || true
@@ -190,6 +207,41 @@ jobs:
           echo "Signed with: $(/usr/libexec/PlistBuddy -c Print Runner.entitlements | grep -o 'com.apple[^ ]*' | tr '\n' ' ')"
           /usr/libexec/PlistBuddy -c "Add :ITSAppUsesNonExemptEncryption bool false" Info.plist 2>/dev/null \
             || /usr/libexec/PlistBuddy -c "Set :ITSAppUsesNonExemptEncryption false" Info.plist
+
+      # Notifications (lib/data/go_push.dart): the iPhone app's Firebase
+      # settings for com.vesopa.go in the "vesopa" Firebase project, registered
+      # there the first time, as ios-venue-app.yml does for the venue apps
+      # (vesopa_loyalty/tool/firebase_ios_app.py). They reach the app as
+      # GO_FIREBASE_* defines rather than a bundled GoogleService-Info.plist, so
+      # the Xcode project needs no file that may not be there. Without the
+      # Firebase key the build goes on, without notifications.
+      - name: Firebase settings for notifications
+        if: inputs.testflight_build == '' && !inputs.listing_only && !inputs.devices_only && !inputs.store_check && !inputs.submit_review
+        env:
+          FB: ${{ secrets.FIREBASE_SERVICE_ACCOUNT_JSON || secrets.PLAY_SERVICE_ACCOUNT_JSON }}
+        run: |
+          : > "$RUNNER_TEMP/firebase.defines"
+          if [ -z "$FB" ]; then
+            echo "::warning::No FIREBASE_SERVICE_ACCOUNT_JSON (or PLAY_SERVICE_ACCOUNT_JSON): this build has no notifications."
+            exit 0
+          fi
+          (umask 077; printf '%s' "$FB" > "$RUNNER_TEMP/keys/firebase.json")
+          if "$RUNNER_TEMP/asc/bin/python" vesopa_loyalty/tool/firebase_ios_app.py vesopa_go --key "$RUNNER_TEMP/keys/firebase.json"; then
+            python3 - vesopa_go/GoogleService-Info.plist "$RUNNER_TEMP/firebase.defines" <<'PY'
+          import plistlib, sys
+          p = plistlib.load(open(sys.argv[1], 'rb'))
+          names = {'GO_FIREBASE_IOS_API_KEY': 'API_KEY', 'GO_FIREBASE_IOS_APP_ID': 'GOOGLE_APP_ID',
+                   'GO_FIREBASE_SENDER_ID': 'GCM_SENDER_ID', 'GO_FIREBASE_PROJECT_ID': 'PROJECT_ID'}
+          if all(p.get(v) for v in names.values()):
+              open(sys.argv[2], 'w').writelines(f'{k}={p[v]}\n' for k, v in names.items())
+              print('Notifications: Firebase app', p['GOOGLE_APP_ID'])
+          else:
+              print('::warning::GoogleService-Info.plist lacks a Firebase setting: this build has no notifications.')
+          PY
+          else
+            echo "::warning::Could not fetch the iPhone app's Firebase settings: this build has no notifications."
+          fi
+          rm -f "$RUNNER_TEMP/keys/firebase.json"
 
       - name: Flutter build
         if: inputs.testflight_build == '' && !inputs.listing_only && !inputs.devices_only && !inputs.store_check && !inputs.submit_review
@@ -202,7 +254,11 @@ jobs:
         run: |
           flutter pub get
           echo "Tap to Pay on iPhone in this build: $TAP_TO_PAY"
-          flutter build ios --release --no-codesign --build-number="$BUILD_NUMBER" --dart-define=IOS_TAP_TO_PAY="$TAP_TO_PAY"
+          # Firebase for notifications, when the step before found it.
+          fb=()
+          while IFS= read -r line; do [ -n "$line" ] && fb+=("--dart-define=$line"); done < "$RUNNER_TEMP/firebase.defines"
+          echo "Notifications in this build: $([ ${#fb[@]} -gt 0 ] && echo yes || echo no)"
+          flutter build ios --release --no-codesign --build-number="$BUILD_NUMBER" --dart-define=IOS_TAP_TO_PAY="$TAP_TO_PAY" "${fb[@]}"
 
       # As ios-venue-app.yml: a distribution certificate and App Store profile
       # made for this run, in a keychain of the run's own.

@@ -6,6 +6,16 @@ plugins {
     id("dev.flutter.flutter-gradle-plugin")
 }
 
+// Notifications (lib/data/go_push.dart): the Google Services plugin turns
+// google-services.json into the resources Firebase reads at start-up. Without
+// the file the plugin fails the build rather than doing without, so it is
+// applied only when the file is there: go-android.yml fetches it from the
+// "vesopa" Firebase project; a build without it (a PC, the PR build check)
+// runs as before, with no notifications. The file is gitignored.
+if (file("google-services.json").exists()) {
+    apply(plugin = "com.google.gms.google-services")
+}
+
 // The Vesopa upload key, for Play: android/key.properties (storeFile,
 // storePassword, keyAlias, keyPassword), written by .github/workflows/go-android.yml
 // from the repository's secrets and never committed. Without it a release is

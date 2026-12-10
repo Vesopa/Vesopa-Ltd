@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Vesopa Lime (lib/ui/theme.dart GoPalette.lime), for a notification's icon. -->
+    <color name="go_notification">#A5C715</color>
+</resources>

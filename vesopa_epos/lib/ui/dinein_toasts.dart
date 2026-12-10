@@ -43,6 +43,7 @@ import '../data/express_orders.dart';
 import '../data/kitchen_print_queue.dart';
 import '../data/notifications.dart';
 import '../data/order_alerts.dart';
+import '../data/till_activity_toasts.dart' show tillActivityToastsProvider;
 import 'dinein_actions.dart';
 import 'dinein_sheet.dart' show showDineInOrders;
 import 'theme.dart';
@@ -85,6 +86,13 @@ class DineInToastLayer extends ConsumerWidget {
     // cards off is the bug this exists to fix.
     ref.watch(expressKitchenPrinterProvider);
     ref.watch(goKitchenPrinterProvider);
+
+    // Windows notifications for other tills' sales and refunds
+    // (data/till_activity_toasts.dart). Here, above the early return below,
+    // for the same reason as the printers: a till that hides the order cards
+    // may still want to hear that £40 has just been refunded. Does nothing
+    // off Windows.
+    ref.watch(tillActivityToastsProvider);
 
     final where = ref.watch(orderAlertsProvider);
     if (!where.showsToasts) return child;
@@ -164,12 +172,12 @@ class _ToastStackState extends ConsumerState<_ToastStack> {
     unawaited(
       notifications.show(
         NotifyKind.expressOrder,
-        title: 'Kiosk order ${newest.number}',
+        // "New order · Kiosk 42 · £12.50", as the back office words it.
+        title: 'New order · Kiosk ${newest.number} · ${money(newest.totalMinor)}',
         body: fresh.length > 1
             ? '${fresh.length} kiosk orders paid'
             : '${newest.orderTypeLabel} · ${newest.itemCount} '
-                  '${newest.itemCount == 1 ? 'item' : 'items'} · '
-                  '${money(newest.totalMinor)}',
+                  '${newest.itemCount == 1 ? 'item' : 'items'}',
       ),
     );
 
@@ -214,14 +222,14 @@ class _ToastStackState extends ConsumerState<_ToastStack> {
     unawaited(
       notifications.show(
         NotifyKind.dineInOrder,
+        // "New order · Table 3 · £12.50", as the back office words it.
         title: newest.tableLabel.isEmpty
-            ? 'Order from a phone'
-            : 'Order from ${newest.tableLabel}',
+            ? 'New order · ${money(newest.totalMinor)}'
+            : 'New order · ${newest.tableLabel} · ${money(newest.totalMinor)}',
         body: fresh.length > 1
             ? '${fresh.length} orders waiting to be accepted'
             : '${newest.itemCount} '
-                  '${newest.itemCount == 1 ? 'item' : 'items'} · '
-                  '${money(newest.totalMinor)}',
+                  '${newest.itemCount == 1 ? 'item' : 'items'}',
       ),
     );
 
