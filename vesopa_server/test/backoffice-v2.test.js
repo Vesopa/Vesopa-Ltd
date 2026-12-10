@@ -67,10 +67,16 @@ async function main() {
     .replace(' data-shell="v2"', '')
     .replace('    <link rel="stylesheet" href="/v2.css" />\n', '')
     .replace('<script src="/v2.js"></script>\n    ', '')
-    .replace('href="/manifest-v2.webmanifest"', 'href="/manifest.webmanifest"');
+    .replace('href="/manifest-v2.webmanifest"', 'href="/manifest.webmanifest"')
+    .replace('<link rel="apple-touch-icon" sizes="180x180" href="/assets/v2/icon-180.png" />\n'
+      + '    <meta name="apple-mobile-web-app-capable" content="yes" />\n'
+      + '    <meta name="mobile-web-app-capable" content="yes" />\n'
+      + '    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />',
+    '<link rel="apple-touch-icon" href="/assets/favicon.png" />');
   assert.ok(page.includes('href="/manifest-v2.webmanifest"'), 'its own app manifest');
+  assert.ok(page.includes('href="/assets/v2/icon-180.png"') && page.includes('apple-mobile-web-app-capable'), 'an iPhone Home Screen app');
   assert.strictEqual(back, html);
-  ok('the /v2 page is the classic page plus v2.css, v2.js and its own app manifest, nothing else changed');
+  ok('the /v2 page is the classic page plus v2.css, v2.js, its own app manifest and Home Screen tags, nothing else changed');
 
   const server = fs.readFileSync(path.join(__dirname, '..', 'src', 'server.js'), 'utf8');
   const m = server.match(/app\.get\((\/\^\\\/v2[^,]+), sendShellV2\)/);

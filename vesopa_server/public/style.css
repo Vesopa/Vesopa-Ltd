@@ -1873,6 +1873,9 @@ tr.clickable:hover { background: var(--brand-soft); }
 }
 .seg-btn {
   border: 0; background: transparent; padding: 7px 14px;
+  /* Safari paints a bare <button>'s text in system blue: the classic Home's
+     date range read as a row of links on an iPhone (owner's recording, 2026-12-10). */
+  color: var(--text); -webkit-appearance: none; appearance: none;
   font: inherit; font-size: 13px; cursor: pointer;
   border-right: 1px solid var(--line, #d9dce1);
 }

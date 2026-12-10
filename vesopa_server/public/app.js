@@ -6138,7 +6138,7 @@ function setupWizard(root, opts = {}) {
     actions.querySelector('[data-wiz-next]').hidden = last;
     actions.querySelector('.wiz-save').classList.toggle('primary', last);
     if (steps[at].dataset.step === 'review') drawReview();
-    stepper.querySelector('.on')?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+    stepper.querySelector('.on')?.scrollIntoView({ block: 'nearest', inline: 'center', behavior: 'smooth' });
     body.scrollTop = 0;
     // The first box on the step, ready to type into — not on a phone, where
     // it would throw the keyboard up over the step it is meant to show.
@@ -7489,6 +7489,19 @@ document.addEventListener('click', async (e) => {
    * was renamed or deleted must not silently re-file every product under it
    * the next time somebody opens the form to change a price.
    */
+  /**
+   * The list's own spelling of a name the product holds, when they differ only
+   * in case or spacing ("Beers " against "Beers"): that is the same
+   * department, and showing it as "(no longer listed)" on a phone was the
+   * owner's screenshot, 2026-12-10.
+   */
+  const fold = (v) => String(v ?? '').trim().replace(/\s+/g, ' ').toLowerCase();
+  const listed = (values, current) => {
+    if (current === undefined || current === null || current === '') return current;
+    const hit = values.find((v) => v !== undefined && v !== null && fold(v) === fold(current));
+    return hit === undefined ? current : hit;
+  };
+
   const pickList = (values, current, blank = 'Please select…') => {
     const options = [{ value: '', label: blank }];
     const seen = new Set();
@@ -7532,9 +7545,9 @@ document.addEventListener('click', async (e) => {
       type: 'select',
       options: pickList(
         productRefs.departments.map((d) => d.department_name),
-        p.department_name
+        listed(productRefs.departments.map((d) => d.department_name), p.department_name)
       ),
-      value: p.department_name ?? '',
+      value: listed(productRefs.departments.map((d) => d.department_name), p.department_name) ?? '',
     },
     {
       label: 'Sub Department',
@@ -7542,9 +7555,9 @@ document.addEventListener('click', async (e) => {
       type: 'select',
       options: pickList(
         productRefs.groups.map((g) => g.group_name),
-        p.group_name
+        listed(productRefs.groups.map((g) => g.group_name), p.group_name)
       ),
-      value: p.group_name ?? '',
+      value: listed(productRefs.groups.map((g) => g.group_name), p.group_name) ?? '',
     },
     // `money`, not `number`: a bare number input steps in whole units, so the
     // browser rejected £2.05 and offered the two "nearest valid values", 2 and
