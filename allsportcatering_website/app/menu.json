@@ -397,36 +397,32 @@
     "name": "Chips",
     "desc": "",
     "price": 3,
-    "img": "img/side-chips.webp",
-    "credit": "Photo: Jiafei Slay Queen, CC0, background removed",
-    "creditUrl": "https://commons.wikimedia.org/wiki/File:Fries_on_a_tray.jpg"
+    "img": "img/side-chips-sf.webp",
+    "credit": "Photo: Scrum Five"
    },
    {
     "id": "side-sweet-fries",
     "name": "Sweet Potato Fries",
     "desc": "",
     "price": 4,
-    "img": "img/side-sweet-fries.webp",
-    "credit": "Photo: Thriving Vegetarian, CC BY 2.0, background removed",
-    "creditUrl": "https://www.flickr.com/photos/90155432@N02/8487031320"
+    "img": "img/side-sweet-fries-sf.webp",
+    "credit": "Photo: Scrum Five"
    },
    {
     "id": "side-halloumi",
     "name": "Halloumi Sticks",
     "desc": "",
     "price": 3.5,
-    "img": "img/side-halloumi.webp",
-    "credit": "Photo: Shoshanah, CC BY 2.0, background removed",
-    "creditUrl": "https://www.flickr.com/photos/68737200@N00/4903124926"
+    "img": "img/side-halloumi-sf.webp",
+    "credit": "Photo: Scrum Five"
    },
    {
     "id": "side-pepper",
     "name": "Pepper Sauce",
     "desc": "",
     "price": 2.5,
-    "img": "img/side-pepper.webp",
-    "credit": "Photo: Mohammed Kateregga, CC0, cropped",
-    "creditUrl": "https://wordpress.org/photos/photo/476acf7aff/"
+    "img": "img/side-pepper-sf.webp",
+    "credit": "Photo: Scrum Five"
    }
   ]
  },
