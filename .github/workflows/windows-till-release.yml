@@ -196,6 +196,30 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      # The Windows image's Git Bash stopped carrying unzip (2026-12-10, run
+      # 48556974309: "setup.sh: line 54: unzip: command not found"), and
+      # flutter-action unzips the SDK with it when its cache is cold. Windows'
+      # own tar.exe (bsdtar) reads .zip, so a small stand-in does the one call
+      # flutter-action makes: unzip -q -o ARCHIVE -d DEST.
+      - name: unzip for the Flutter setup
+        shell: bash
+        run: |
+          if command -v unzip >/dev/null 2>&1; then exit 0; fi
+          shim="$RUNNER_TEMP/unzip-shim"
+          mkdir -p "$shim"
+          cat > "$shim/unzip" <<'EOF'
+          #!/usr/bin/env bash
+          archive=""; dest="."
+          while [ $# -gt 0 ]; do
+            case "$1" in -q|-o) ;; -d) dest="$2"; shift ;; *) archive="$1" ;; esac
+            shift
+          done
+          mkdir -p "$dest"
+          exec /c/Windows/System32/tar.exe -xf "$(cygpath -w "$archive")" -C "$(cygpath -w "$dest")"
+          EOF
+          chmod +x "$shim/unzip"
+          echo "$shim" >> "$GITHUB_PATH"
+
       - uses: subosito/flutter-action@v2
         with:
           channel: stable
