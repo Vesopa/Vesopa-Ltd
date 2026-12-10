@@ -1839,7 +1839,9 @@
     pill.className = `v2-net show ${state}`;
     pill.innerHTML = `${state === 'offline' || state === 'reconnecting' ? PLUG : state === 'slow' ? '<span class="v2-net-snail" aria-hidden="true">🐌</span>' : '<span class="v2-net-tick" aria-hidden="true"></span>'}`
       + `<span class="v2-net-words"><b>${words}</b>${sub ? `<small>${sub}</small>` : ''}</span>`;
-    document.body.classList.toggle('v2-net-down', state === 'offline' || state === 'reconnecting');
+    const down = state === 'offline' || state === 'reconnecting';
+    document.body.classList.toggle('v2-net-down', down);
+    if (down && document.activeElement && document.activeElement.matches && document.activeElement.matches('input, select, textarea')) document.activeElement.blur();
   }
   function netHide(after = 0) {
     clearTimeout(net.hideTimer);
@@ -1905,6 +1907,127 @@
   if (nav.onLine === false) setTimeout(() => netDown('offline'), 0);
   const conn = nav.connection;
   if (conn && /(^|-)2g$/.test(conn.effectiveType || '')) setTimeout(() => { netShow('slow', 'Slow connection', 'Things may take a moment to load.'); netHide(4000); }, 1500);
+
+  // The opening splash (v2_shell.js): lifted once the page has loaded and the
+  // V has finished forming, never sooner than 1.6 s from its start. While the
+  // back office is in use, "last opened" keeps moving, so the splash is for
+  // coming back after six hours away, not for six hours of use.
+  (function liftSplash() {
+    const splash = document.getElementById('v2-splash');
+    const started = window.__v2Splash || 0;
+    const lift = () => {
+      const wait = Math.max(0, 1600 - (Date.now() - started));
+      setTimeout(() => {
+        splash.classList.add('out');
+        setTimeout(() => splash.remove(), 600);
+      }, wait);
+    };
+    if (splash) {
+      if (document.readyState === 'complete') lift();
+      else if (window.addEventListener) window.addEventListener('load', lift, { once: true });
+      setTimeout(lift, 6000); // never left up by a slow request
+    }
+    const touch = () => { try { localStorage.setItem('vesopa.v2.lastOpen', String(Date.now())); } catch { /* private mode */ } };
+    if (typeof setInterval === 'function') setInterval(() => { if (document.visibilityState === 'visible') touch(); }, 60000);
+    if (document.addEventListener) document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') touch(); });
+  })();
+
+  // Offline means nothing can be edited at all (owner, 2026-12-11: "once
+  // offline until online do not let users edit anything"): the field being
+  // typed in lets go, and taps and keys on any field are turned away with the
+  // reason, not only the Save buttons.
+  const EDITABLE = 'input:not([type=search]):not(#v2-find-input), select, textarea, [contenteditable="true"]';
+  const turnAway = (e) => {
+    if (!document.body.classList.contains('v2-net-down')) return;
+    const t = e.target && e.target.closest && e.target.closest(EDITABLE);
+    if (!t || t.closest('.v2-bar, #v2-find')) return;
+    e.preventDefault();
+    e.stopPropagation();
+    if (t.blur) t.blur();
+    netShow(net.state, net.state === 'offline' ? 'You’re offline' : 'Trying to reconnect…', 'Editing is paused until you’re back online.');
+  };
+  if (document.addEventListener) {
+    ['pointerdown', 'focusin', 'keydown', 'beforeinput', 'change'].forEach((t) => document.addEventListener(t, turnAway, true));
+  }
+
+  /**
+   * Sheets on a phone close the way phone sheets do (owner, 2026-12-11: "I'm
+   * clicking outside the active sheet and it's not closing ... tapping to the
+   * top and slide of the sheet should work"): a tap on the dimmed page above,
+   * or a drag down from the grab bar or the title. Closing is the sheet's own
+   * Cancel (a form keeps its "leave without saving?" if it has one), so
+   * nothing is closed in a way the sheet did not expect.
+   */
+  const phoneNow = () => window.matchMedia && window.matchMedia('(max-width: 760px)').matches;
+  function closeSheetOf(back) {
+    if (!back || !back.isConnected) return;
+    const cancel = back.querySelector('#modal-cancel, [data-no], .v2-howto .btn.primary, .v2-live-sheet .btn.primary');
+    if (cancel) { cancel.click(); return; }
+    back.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+  }
+  if (document.addEventListener) {
+    document.addEventListener('click', (e) => {
+      const back = e.target;
+      if (!phoneNow() || !back.classList || !back.classList.contains('modal-back')) return;
+      // v2's own sheets already close on a tap outside; the receipt is full screen.
+      if (back.querySelector('.receipt-modal') || back.classList.contains('v2-howto-back')) return;
+      if (!e.isTrusted) return;
+      closeSheetOf(back);
+    });
+    // The grab bar: a real element at the top of every sheet, for the drag.
+    const addGrab = () => {
+      if (!phoneNow()) return;
+      document.querySelectorAll('.modal-back > .modal:not(.receipt-modal)').forEach((m) => {
+        if (m.querySelector(':scope > .v2-sheet-grab')) return;
+        m.prepend(el('div', { class: 'v2-sheet-grab', 'aria-hidden': 'true' }));
+      });
+    };
+    if (typeof MutationObserver === 'function' && document.body) {
+      new MutationObserver(addGrab).observe(document.body, { childList: true });
+      const root = $('modal-root');
+      if (root) new MutationObserver(addGrab).observe(root, { childList: true });
+    }
+
+    let drag = null;
+    document.addEventListener('pointerdown', (e) => {
+      if (!phoneNow()) return;
+      const m = e.target.closest && e.target.closest('.modal-back > .modal:not(.receipt-modal)');
+      if (!m) return;
+      const top = m.getBoundingClientRect().top;
+      const onHandle = e.target.closest('.v2-sheet-grab, .modal > h3, .v2-live-head, .v2-howto > h3, .v2-ask > h3, .v2-find-sheet > h3');
+      if (!onHandle && e.clientY - top > 28) return;
+      if (e.target.closest('button, a, input, select, textarea, label')) return;
+      drag = { m, back: m.parentElement, y0: e.clientY, t0: performance.now(), dy: 0, id: e.pointerId };
+      m.style.transition = 'none';
+      m.style.animation = 'none'; // the slide-up's end state would hold it still
+      document.body.classList.add('v2-dragging');
+      try { m.setPointerCapture(e.pointerId); } catch { /* fine without */ }
+    });
+    document.addEventListener('pointermove', (e) => {
+      if (!drag || e.pointerId !== drag.id) return;
+      drag.dy = Math.max(0, e.clientY - drag.y0);
+      drag.m.style.transform = `translateY(${drag.dy}px)`;
+      drag.back.style.backgroundColor = `rgba(11, 14, 10, ${Math.max(0, .45 - drag.dy / 900)})`;
+    });
+    const end = (e) => {
+      if (!drag || (e && e.pointerId !== drag.id)) return;
+      const { m, back, dy, t0 } = drag;
+      drag = null;
+      document.body.classList.remove('v2-dragging');
+      const fast = dy > 30 && dy / Math.max(1, performance.now() - t0) > 0.6;
+      m.style.transition = 'transform .26s cubic-bezier(.32, .72, 0, 1)';
+      if (dy > 110 || fast) {
+        m.style.transform = 'translateY(100%)';
+        setTimeout(() => closeSheetOf(back), 200);
+      } else {
+        m.style.transform = '';
+        back.style.backgroundColor = '';
+        setTimeout(() => { m.style.transition = ''; }, 280);
+      }
+    };
+    document.addEventListener('pointerup', end);
+    document.addEventListener('pointercancel', end);
+  }
 
   // For the tests.
   window.VESOPA_V2 = { GROUPS, TABS, QUICK_JOBS, BAR, unplaced, visible };
