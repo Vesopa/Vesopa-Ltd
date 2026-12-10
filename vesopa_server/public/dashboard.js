@@ -64,6 +64,10 @@ function dwNormalise(saved, defaults) {
   return out;
 }
 
+// Classic is left exactly as it was: the cards made for the /v2/ Home are not
+// on its page at all (app.js only draws into them when they are there).
+if (!DW_V2) document.querySelectorAll('#dash-widgets .dash-widget[data-classic="hidden"]').forEach((w) => w.remove());
+
 let dwLayout = null;
 let dwEditing = false;
 let dwLoaded = false;
