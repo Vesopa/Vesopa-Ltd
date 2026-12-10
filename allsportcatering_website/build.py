@@ -4,8 +4,9 @@ index.src.html as data URIs and writes index.html.
     python3 allsportcatering_website/build.py
 
 The pictures in photos/ are original 3D illustrations made for this site by
-render/render.js (three.js scenes in render/scenes.html). No Vesopa or stock
-pictures are used.
+render/render.js (three.js scenes in render/scenes.html). assets/ holds the
+payment logos and the Vesopa logo (copied from vesopa_web/public/assets, the
+owner's request 2026-12-10), inlined where the page says {{ASSET:<file>}}.
 """
 import base64
 import json
@@ -23,6 +24,8 @@ def data_uri(name):
 src = (HERE / "index.src.html").read_text(encoding="utf-8")
 # The menu lives in app/menu.json, shared with the server.
 src = src.replace("{{MENU}}", json.dumps(json.loads((HERE / "app" / "menu.json").read_text(encoding="utf-8")), ensure_ascii=False, separators=(",", ":")).replace("</", "<\\/"))
+MIME = {".svg": "image/svg+xml", ".png": "image/png", ".webp": "image/webp"}
+src = re.sub(r"\{\{ASSET:([a-z0-9.-]+)\}\}", lambda m: f"data:{MIME[Path(m.group(1)).suffix]};base64," + base64.b64encode((HERE / "assets" / m.group(1)).read_bytes()).decode(), src)
 out = re.sub(r"\{\{IMG:([a-z0-9-]+)\}\}", lambda m: data_uri(m.group(1)), src)
 (HERE / "index.html").write_text(out, encoding="utf-8")
 print(f"index.html: {len(out.encode()) / 1024:.0f} KB")

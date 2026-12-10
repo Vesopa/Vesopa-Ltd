@@ -42,7 +42,7 @@ const ADMIN_EMAIL = ADMIN_EMAILS[0];
 const SITE_URL = process.env.SITE_URL || 'https://scrumvcafe.site';
 // The box's outgoing relay (SMTP2GO) refuses mail from the café's own domains
 // (bounced 2026-12-08), so the site sends as the Vesopa address it accepts.
-const FROM = process.env.MAIL_FROM || 'Scrum Five website <info@vesopasoftware.com>';
+const FROM = process.env.MAIL_FROM || 'Scrum V website <info@vesopasoftware.com>';
 const FROM_ADDR = (FROM.match(/<([^>]+)>/) || [null, FROM])[1].trim();
 const NOTIFY = (process.env.NOTIFY_EMAIL || 'hello@scrumvcafe.site').toLowerCase();
 const OLD_NOTIFY = 'hello@allsportcatering.co.uk';
@@ -280,8 +280,8 @@ async function admin(req, res, sub) {
     // Same answer whether or not the address may sign in.
     if (ADMIN_EMAILS.includes(email) && !limited('code:' + email, 5, 15 * 60e3)) {
       const code = newCode(email);
-      mail(email, `Scrum Five admin sign-in code: ${code}`,
-        `Your sign-in code for the Scrum Five admin is:\n\n    ${code}\n\nIt works once, for 10 minutes, at ${SITE_URL}/admin\n\nIf you didn't ask for it, ignore this email.`);
+      mail(email, `Scrum V admin sign-in code: ${code}`,
+        `Your sign-in code for the Scrum V admin is:\n\n    ${code}\n\nIt works once, for 10 minutes, at ${SITE_URL}/admin\n\nIf you didn't ask for it, ignore this email.`);
     }
     return send(res, 200, { ok: true });
   }
@@ -368,7 +368,7 @@ const server = http.createServer(async (req, res) => {
 
 if (process.argv.includes('--test-mail')) {
   // A harmless test to the admin address (no code, no secret).
-  const sent = mail(ADMIN_EMAIL, 'Scrum Five: test email from the website',
+  const sent = mail(ADMIN_EMAIL, 'Scrum V: test email from the website',
     `This is a test from ${SITE_URL}. If it reached you, sign-in codes for ${SITE_URL}/admin will too.`);
   console.log('test email: ' + (sent ? 'handed to the mail server for ' + ADMIN_EMAIL : 'NOT sent (no sendmail here)'));
   setTimeout(() => process.exit(0), 1500);

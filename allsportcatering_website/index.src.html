@@ -3,8 +3,8 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Scrum Five · Brunch, Bar &amp; Coffee at Pontardawe RFC</title>
-<meta name="description" content="Scrum Five: brunch, bar and coffee at Pontardawe RFC, run by All Sport Catering. Hearty breakfasts, loaded lunches and burgers. See the menu, order ahead for collection or book a table.">
+<title>Scrum V Café &amp; Bistro · Pontardawe RFC</title>
+<meta name="description" content="Scrum V Café &amp; Bistro at Pontardawe RFC, run by All Sport Catering. Hearty breakfasts, loaded lunches and burgers. See the menu, order ahead for collection or book a table.">
 <meta name="theme-color" content="#121212">
 <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%23fff'/%3E%3Cpath d='M12 26c2 16 10 26 22 26s19-10 20-26' fill='none' stroke='%23121212' stroke-width='5' stroke-linecap='round'/%3E%3Cpath d='M53 28c8-4 10 6 2 11' fill='none' stroke='%23121212' stroke-width='4' stroke-linecap='round'/%3E%3Cellipse cx='33' cy='19' rx='16' ry='7' fill='%23121212'/%3E%3Cpath d='M17 19a16 7 0 0 1 32-1z' fill='%23E63B3D'/%3E%3C/svg%3E">
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -315,8 +315,23 @@ footer h4{font:600 .95rem var(--head);letter-spacing:.12em;text-transform:upperc
 footer a{color:#fff}
 .foot-big{font:400 clamp(2.6rem,9vw,5.5rem)/1 var(--script);color:#fff;margin-bottom:34px}
 .foot-big i{font-style:normal;color:var(--red-bright)}
-.powered{display:inline-flex;align-items:center;gap:10px;margin-top:22px;padding:8px 14px;border:1px solid rgba(255,255,255,.2);border-radius:999px;text-decoration:none;color:#C9C6C1;font-size:.78rem;letter-spacing:.04em}
-.powered svg{width:22px;height:16px}
+.powered{display:inline-flex;align-items:center;gap:12px;margin-top:22px;padding:8px 18px 8px 8px;border:1px solid rgba(255,255,255,.2);border-radius:999px;text-decoration:none;color:#C9C6C1;font-size:.78rem;letter-spacing:.04em}
+.powered img{width:40px;height:40px;border-radius:9px;flex:none}
+.powered span{font-size:.95rem}
+.powered b{font-size:1.05rem}
+.pay{margin-top:40px;padding-top:30px;border-top:1px solid rgba(255,255,255,.14)}
+.pay-k{font:700 .8rem var(--sans);letter-spacing:.2em;text-transform:uppercase;color:#9AA58D;margin-bottom:16px}
+.pay ul{list-style:none;display:flex;flex-wrap:wrap;gap:14px}
+.pay-partners li{background:#fff;border-radius:16px;height:76px;min-width:150px;padding:0 26px;display:grid;place-items:center;transition:transform .3s ease,box-shadow .3s ease}
+.pay-partners li:hover{transform:translateY(-4px) rotateX(8deg);box-shadow:0 18px 30px -16px rgba(0,0,0,.6)}
+.pay-partners img{height:34px;width:auto}
+.barclaycard{font:700 1.45rem/1 "Kaushan Script",cursive;color:#00395D;letter-spacing:.01em}
+.pay-cards{margin-top:16px}
+.pay-cards li{background:#fff;border-radius:10px;padding:6px;width:86px;height:56px;display:grid;place-items:center}
+.pay-cards img{width:100%;height:100%;object-fit:contain}
+.pay-cards.mini{list-style:none;display:flex;gap:8px;margin:8px 0 4px}
+.pay-cards.mini li{width:54px;height:36px;padding:3px;border:1px solid var(--line);border-radius:8px}
+.pay-note{margin-top:16px;font-size:.88rem}
 .powered b{color:#fff;font-weight:600}
 .legal{border-top:1px solid rgba(255,255,255,.14);margin-top:30px;padding-top:18px;display:flex;flex-wrap:wrap;gap:10px 24px;justify-content:space-between;align-items:center;font-size:.82rem}
 
@@ -388,7 +403,7 @@ header.scrolled{box-shadow:0 10px 30px -18px rgba(0,0,0,.35)}
 <body>
 <a class="skip" href="#main">Skip to content</a>
 
-<!-- Scrum Five's logo (a rugby ball sitting in a coffee cup), redrawn as a vector
+<!-- Scrum V's logo (a rugby ball sitting in a coffee cup), redrawn as a vector
      from the café's own artwork, and line drawings for each part of the menu. The
      drawings stand in until the café's dish photos arrive (item.img). -->
 <svg width="0" height="0" style="position:absolute" aria-hidden="true">
@@ -461,9 +476,9 @@ header.scrolled{box-shadow:0 10px 30px -18px rgba(0,0,0,.35)}
 
 <header>
   <div class="wrap nav">
-    <a href="#home" class="brand" aria-label="Scrum Five, home">
+    <a href="#home" class="brand" aria-label="Scrum V Café &amp; Bistro, home">
       <svg aria-hidden="true"><use href="#logo"/></svg>
-      <span class="wm"><b>Scrum Five</b><small>Brunch <i>•</i> Bar <i>•</i> Coffee</small></span>
+      <span class="wm"><b>Scrum V</b><small>Café <i>&amp;</i> Bistro</small></span>
     </a>
     <div class="nav-right">
       <button class="basket-btn" type="button" id="basket-btn" aria-haspopup="dialog" aria-controls="drawer"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 7h12l-1 13H7L6 7z"/><path d="M9 7V6a3 3 0 0 1 6 0v1"/></svg><span class="lbl">Basket</span><span class="count" id="basket-count" hidden>0</span></button>
@@ -488,11 +503,11 @@ header.scrolled{box-shadow:0 10px 30px -18px rgba(0,0,0,.35)}
   <!-- HOME -->
   <section class="page" id="home" aria-labelledby="home-h">
     <div class="hero">
-      <div class="wm-bg" aria-hidden="true">Scrum Five</div>
+      <div class="wm-bg" aria-hidden="true">Scrum V</div>
       <div class="wrap hero-grid">
         <div>
           <p class="kicker">At Pontardawe RFC</p>
-          <h1 id="home-h">Proper brunch at the club.<span class="script">Brunch • Bar • Coffee</span></h1>
+          <h1 id="home-h">Proper brunch at the club.<span class="script">Café &amp; Bistro</span></h1>
           <p class="lead">Big breakfasts named for the pack, loaded lunches, burgers and good coffee. Order ahead, book a table, or just drop in.</p>
           <div class="btns">
             <a class="btn" href="#menu">See the menu</a>
@@ -604,7 +619,7 @@ header.scrolled{box-shadow:0 10px 30px -18px rgba(0,0,0,.35)}
       <div class="wrap">
         <div class="cta">
           <svg class="cupmark" aria-hidden="true" viewBox="0 0 120 100"><use href="#logo"/></svg>
-          <h2>Hungry?<span class="script">Come and eat at Scrum Five.</span></h2>
+          <h2>Hungry?<span class="script">Come and eat at Scrum V.</span></h2>
           <p class="lead">Monday to Friday, 9:00 to 18:00, at Pontardawe RFC.</p>
           <div class="open-now"><i></i><span>Checking…</span></div>
           <div class="btns" style="margin-top:22px">
@@ -621,7 +636,7 @@ header.scrolled{box-shadow:0 10px 30px -18px rgba(0,0,0,.35)}
     <div class="wrap">
       <div class="menu-hero">
         <div>
-          <p class="kicker">Brunch · Bar · Coffee</p>
+          <p class="kicker">Scrum V Café &amp; Bistro</p>
           <h1 id="menu-h">Our <span class="red">menu</span></h1>
           <p class="lead" style="margin-bottom:0">Hearty breakfasts named for the pack, loaded lunches and proper burgers, cooked fresh at Pontardawe RFC. Tap <b>Add</b> on any dish and collect it when it suits you.</p>
         </div>
@@ -655,7 +670,8 @@ header.scrolled{box-shadow:0 10px 30px -18px rgba(0,0,0,.35)}
           <h2 id="basket-h" style="font-size:1.6rem">Your basket</h2>
           <ul id="cart-list"></ul>
           <div class="total"><span>Total</span><span id="cart-total">£0.00</span></div>
-          <p class="muted" style="font-size:.82rem"><span class="placeholder" data-sample>Prices are samples. </span>Pay when you collect.</p>
+          <p class="muted" style="font-size:.82rem"><span class="placeholder" data-sample>Prices are samples. </span>Pay when you collect: card, Apple Pay or Google Pay.</p>
+          <ul class="pay-cards mini" aria-label="Ways to pay"><li><img src="{{ASSET:visa.svg}}" alt="Visa"></li><li><img src="{{ASSET:mastercard.svg}}" alt="Mastercard"></li><li><img src="{{ASSET:apple-pay.svg}}" alt="Apple Pay"></li><li><img src="{{ASSET:google-pay.svg}}" alt="Google Pay"></li></ul>
           <form id="order-form" novalidate>
             <div class="hp" aria-hidden="true"><label for="o-web">Leave this empty</label><input id="o-web" tabindex="-1" autocomplete="off"></div>
             <label for="o-name">Name</label>
@@ -724,9 +740,9 @@ header.scrolled{box-shadow:0 10px 30px -18px rgba(0,0,0,.35)}
         <div>
           <p class="kicker">Our story</p>
           <h1 id="about-h">Our <span class="red">story</span></h1>
-          <p class="lead">Scrum Five is the brunch, bar and coffee spot at Pontardawe RFC, run by All Sport Catering. We cook proper food for players, supporters and families on match days and every day in between.</p>
+          <p class="lead">Scrum V Café &amp; Bistro is the café at Pontardawe RFC, run by All Sport Catering. We cook proper food for players, supporters and families on match days and every day in between.</p>
         </div>
-        <div class="big" aria-hidden="true">Brunch<br>Bar<br>Coffee</div>
+        <div class="big" aria-hidden="true">Scrum V<br>Café<br>&amp; Bistro</div>
       </div>
     </div>
 
@@ -751,7 +767,7 @@ header.scrolled{box-shadow:0 10px 30px -18px rgba(0,0,0,.35)}
     <div class="sec">
       <div class="wrap split">
         <div>
-          <p class="kicker">A day at Scrum Five</p>
+          <p class="kicker">A day at Scrum V</p>
           <h2>Monday to Friday.</h2>
           <p class="lead">Every day starts with the coffee on and the grill hot.</p>
           <a class="btn" href="#menu">See the menu</a>
@@ -783,7 +799,7 @@ header.scrolled{box-shadow:0 10px 30px -18px rgba(0,0,0,.35)}
           </div>
           <div class="card">
             <h3>Find us</h3>
-            <address style="font-style:normal;margin:6px 0 14px">Scrum Five<br>Pontardawe RFC<br>Ynysderw Road<br>Pontardawe<br>Swansea<br>SA8 4EG</address>
+            <address style="font-style:normal;margin:6px 0 14px">Scrum V Café &amp; Bistro<br>Pontardawe RFC<br>Ynysderw Road<br>Pontardawe<br>Swansea<br>SA8 4EG</address>
             <div class="map-card"><span class="pin" aria-hidden="true"></span>
               <div class="btns">
                 <a class="btn" href="https://www.google.com/maps/search/?api=1&amp;query=Pontardawe+RFC%2C+Ynysderw+Road%2C+Pontardawe%2C+SA8+4EG" target="_blank" rel="noopener">Google Maps</a>
@@ -822,16 +838,16 @@ header.scrolled{box-shadow:0 10px 30px -18px rgba(0,0,0,.35)}
 
 <footer>
   <div class="wrap">
-    <p class="foot-big" aria-hidden="true">Brunch <i>•</i> Bar <i>•</i> Coffee</p>
+    <p class="foot-big" aria-hidden="true">Café <i>&amp;</i> Bistro</p>
     <div class="foot">
       <div>
-        <a href="#home" class="brand" aria-label="Scrum Five, home">
+        <a href="#home" class="brand" aria-label="Scrum V Café &amp; Bistro, home">
           <svg aria-hidden="true" style="filter:invert(1) hue-rotate(180deg)"><use href="#logo"/></svg>
-          <span class="wm"><b>Scrum Five</b><small>Brunch <i>•</i> Bar <i>•</i> Coffee</small></span>
+          <span class="wm"><b>Scrum V</b><small>Café <i>&amp;</i> Bistro</small></span>
         </a>
         <p style="margin-top:14px">At Pontardawe RFC.<br>Run by All Sport Catering.</p>
         <a class="powered" href="https://vesopasoftware.com" target="_blank" rel="noopener">
-          <svg aria-hidden="true"><use href="#vesopa-v"/></svg><span>Powered by <b>Vesopa</b></span>
+          <img src="{{ASSET:vesopa-logo.svg}}" alt="" width="40" height="40"><span>Powered by <b>Vesopa</b></span>
         </a>
       </div>
       <div>
@@ -845,9 +861,24 @@ header.scrolled{box-shadow:0 10px 30px -18px rgba(0,0,0,.35)}
         <p id="foot-hours">Monday–Friday: 9:00–18:00<br>Saturday–Sunday: Closed</p>
       </div>
     </div>
+    <div class="pay" aria-labelledby="pay-h">
+      <p class="pay-k" id="pay-h">Payment partners</p>
+      <ul class="pay-partners">
+        <li><img src="{{ASSET:dojo.png}}" alt="Dojo" width="120" height="40"></li>
+        <li><img src="{{ASSET:teya.svg}}" alt="Teya" width="108" height="40"></li>
+        <li><span class="barclaycard">Barclaycard</span></li>
+      </ul>
+      <ul class="pay-cards">
+        <li><img src="{{ASSET:visa.svg}}" alt="Visa"></li>
+        <li><img src="{{ASSET:mastercard.svg}}" alt="Mastercard"></li>
+        <li><img src="{{ASSET:apple-pay.svg}}" alt="Apple Pay"></li>
+        <li><img src="{{ASSET:google-pay.svg}}" alt="Google Pay"></li>
+      </ul>
+      <p class="pay-note">Pay by card, Apple Pay or Google Pay at the counter, when you collect your order.</p>
+    </div>
     <details class="credits" id="credits" hidden><summary>Photo credits</summary><p style="margin-top:8px">Some dish photos are free-licence stock pictures (background removed, shown for illustration); our dishes may look different.</p><ul id="credits-list"></ul></details>
     <div class="legal">
-      <span>© <span id="year"></span> All Sport Catering, trading as Scrum Five</span>
+      <span>© <span id="year"></span> All Sport Catering, trading as Scrum V Café &amp; Bistro</span>
       <span data-legal-mode>Ordering and booking forms on this preview are demos and send nothing.</span>
     </div>
   </div>
@@ -972,7 +1003,7 @@ header.scrolled{box-shadow:0 10px 30px -18px rgba(0,0,0,.35)}
     });
     var reel = document.getElementById('reel');
     reel.innerHTML = tiles + tiles.replace(/<a class="tile"/g, '<a class="tile" tabindex="-1" aria-hidden="true"');
-    var words = ['Brunch', 'Bar', 'Coffee', 'Scrum Five', 'Pontardawe RFC', 'Order ahead'];
+    var words = ['Café', 'Bistro', 'Coffee', 'Scrum V', 'Pontardawe RFC', 'Order ahead'];
     var t = words.map(function(w, n){ return '<span' + (n === 3 ? ' class="s"' : '') + '>' + w + '</span>'; }).join('');
     document.getElementById('ticker').innerHTML = t + t + t + t;
   }
@@ -1038,7 +1069,7 @@ header.scrolled{box-shadow:0 10px 30px -18px rgba(0,0,0,.35)}
       if (on) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current');
     });
     nav.classList.remove('open'); menuBtn.setAttribute('aria-expanded', 'false');
-    document.title = (id === 'home' ? '' : document.querySelector('#' + id + ' h1').textContent + ' · ') + 'Scrum Five · Brunch, Bar & Coffee';
+    document.title = (id === 'home' ? '' : document.querySelector('#' + id + ' h1').textContent + ' · ') + 'Scrum V Café & Bistro';
     if (!first) { window.scrollTo(0, 0); document.getElementById('main').focus({preventScroll:true}); }
     else { try { history.scrollRestoration = 'manual'; } catch (err) {} window.scrollTo(0, 0); setTimeout(function(){ window.scrollTo(0, 0); }, 0); }
     first = false;

@@ -477,7 +477,7 @@ def main(mode):
         code = status(url)
         bad += code != 200
         print(f"  {url}: {code}")
-    if "Scrum Five" not in go_site.page(f"https://{DOMAIN}/"):
+    if "Scrum V" not in go_site.page(f"https://{DOMAIN}/"):
         bad += 1
         print("  ! the live page is not the café site")
     try:
