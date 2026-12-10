@@ -276,6 +276,51 @@ async function main() {
       await cdp.send('Emulation.clearDeviceMetricsOverride');
     });
 
+    await check('a phone: four areas and More, no sideways scroll, the page scrolls inside main', async () => {
+      await cdp.send('Emulation.setDeviceMetricsOverride', { width: 390, height: 844, deviceScaleFactor: 2, mobile: true });
+      await go('/v2/');
+      const bar = await cdp.eval(`return [...document.querySelectorAll('.v2-area')].filter((b) => getComputedStyle(b).display !== 'none').map((b) => b.dataset.area);`);
+      assert.deepStrictEqual(bar, ['home', 'reports', 'menu', 'stock', 'more']);
+      const rail = await cdp.eval(`const r = document.getElementById('v2-rail'); return [r.scrollWidth - r.clientWidth, document.documentElement.scrollWidth - innerWidth];`);
+      assert.deepStrictEqual(rail, [0, 0]);
+      await cdp.eval(`document.querySelector('main').scrollTop = 200; return true;`);
+      await sleep(100);
+      assert.strictEqual(await cdp.eval(`return document.scrollingElement.scrollTop;`), 0, 'the document scrolled, so Chrome bars would move');
+      await cdp.send('Emulation.clearDeviceMetricsOverride');
+    });
+
+    await check('a phone: tabs switch at once, keep their place, and the sheet slides over a dimmed page', async () => {
+      await cdp.send('Emulation.setDeviceMetricsOverride', { width: 390, height: 844, deviceScaleFactor: 2, mobile: true });
+      await go('/v2/');
+      await cdp.until(`return !document.getElementById('view-dashboard').classList.contains('is-loading');`);
+      await cdp.eval(`window.__same = 1; const pad = document.createElement('div'); pad.style.height = '2000px'; document.getElementById('view-dashboard').append(pad); document.querySelector('main').scrollTop = 150; return true;`);
+      await sleep(120);
+      await cdp.clickOn('.v2-area[data-area="menu"]');
+      await cdp.until(`return location.pathname === '/v2/products';`);
+      await cdp.clickOn('.v2-area[data-area="home"]');
+      await cdp.until(`return !document.getElementById('view-dashboard').hidden;`);
+      await sleep(150);
+      const back = await cdp.eval(`return { same: window.__same, loading: document.getElementById('view-dashboard').classList.contains('is-loading'), top: document.querySelector('main').scrollTop };`);
+      assert.strictEqual(back.same, 1, 'the page reloaded');
+      assert.strictEqual(back.loading, false, 'a page seen before waited under a placeholder');
+      assert.ok(Math.abs(back.top - 150) < 4, `scroll came back as ${back.top}`);
+      await cdp.clickOn('.v2-area[data-area="home"]');
+      await sleep(350);
+      const sheet = await cdp.eval(`const p = getComputedStyle(document.getElementById('v2-panel')); return { open: document.body.classList.contains('v2-panel-open'), bg: p.backgroundColor, moves: p.transitionProperty, dim: getComputedStyle(document.getElementById('v2-scrim')).opacity };`);
+      assert.ok(sheet.open && sheet.bg === 'rgb(255, 255, 255)' && /transform/.test(sheet.moves) && Number(sheet.dim) > 0.9, JSON.stringify(sheet));
+      await cdp.clickOn('#v2-scrim');
+      await sleep(350);
+      assert.strictEqual(await cdp.eval(`return document.body.classList.contains('v2-panel-open');`), false);
+      await cdp.clickOn('.v2-more');
+      await sleep(350);
+      const tiles = await cdp.eval(`return [...document.querySelectorAll('#v2-panel .v2-tile')].map((t) => t.dataset.moreArea);`);
+      assert.deepStrictEqual(tiles, ['till', 'guests', 'payments', 'devices', 'team', 'settings']);
+      assert.ok(await cdp.eval(`return getComputedStyle(document.querySelector('#v2-panel .rail-foot')).display !== 'none';`), 'More has the account');
+      await cdp.eval(`document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' })); return true;`);
+      await shot('phone-more');
+      await cdp.send('Emulation.clearDeviceMetricsOverride');
+    });
+
     await check('signing in, or a sign-in page call, never brings up the question', async () => {
       await go('/v2/');
       await sleep(2200);
