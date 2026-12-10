@@ -135,18 +135,16 @@
     "name": "Bacon & Maple Syrup",
     "desc": "Topped with smoked streaky bacon and maple syrup",
     "price": 6.5,
-    "img": "img/pancakes-bacon.webp",
-    "credit": "Photo: vwcampin, CC BY 2.0, background removed",
-    "creditUrl": "https://www.flickr.com/photos/125112383@N06/36501789931"
+    "img": "img/pancakes-bacon-sf.webp",
+    "credit": "Photo: Scrum Five"
    },
    {
     "id": "pancakes-berries",
     "name": "Mixed Berries",
     "desc": "Topped with mixed fruit and honey, with a pot of cream or ice cream",
     "price": 6.5,
-    "img": "img/pancakes-berries.webp",
-    "credit": "Photo: unknown, CC0",
-    "creditUrl": "https://www.rawpixel.com/image/5911370/image-background-public-domain-food"
+    "img": "img/pancakes-berries-sf.webp",
+    "credit": "Photo: Scrum Five"
    }
   ]
  },
