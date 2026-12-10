@@ -118,6 +118,9 @@ function view(row, base) {
   };
 }
 
+/** bd_merchants.js, required late: it requires nothing back from here. */
+const bdLedger = () => require('./bd_merchants');
+
 function qrPayRoutes({ pool, broadcast, secret, fetchImpl, regions: sharedRegions = null }) {
   const router = express.Router();
   const terminal = requireTerminal(secret);
@@ -372,18 +375,23 @@ function qrPayRoutes({ pool, broadcast, secret, fetchImpl, regions: sharedRegion
     } catch (_) { return false; }
   }
 
-  /** practice when BosheBoshe is not set up on the server or the venue is not approved yet. */
-  async function bbEnvironment(office) {
-    return bosheboshe.mode() === 'live' && (await bdApproved(office)) ? 'live' : 'sandbox';
+  /**
+   * practice when BosheBoshe is not set up on the server or the venue is not
+   * approved yet. Vesopa's own test payment is live as soon as BosheBoshe is:
+   * it is how Vesopa checks a venue before approving it (owner, 2026-12-10).
+   */
+  async function bbEnvironment(office, { vesopaTest = false } = {}) {
+    if (bosheboshe.mode() !== 'live') return 'sandbox';
+    return vesopaTest || (await bdApproved(office)) ? 'live' : 'sandbox';
   }
 
   /** A QR payment on BosheBoshe, into Vesopa's account (Bangladesh, 2026-12-09). */
-  async function createBosheBoshe(office, id, amount, b, by, region) {
+  async function createBosheBoshe(office, id, amount, b, by, region, { vesopaTest = false } = {}) {
     const base = await baseFor(office);
     const code = crypto.randomBytes(12).toString('hex');
     const billName = String(b.bill_name || '').trim().slice(0, 120) || null;
     const customer = String(b.customer_name || '').trim().slice(0, 120) || null;
-    const environment = await bbEnvironment(office);
+    const environment = await bbEnvironment(office, { vesopaTest });
     const back = (r) => `${base}/pay/${code}/back?r=${r}`;
     const started = await bosheboshe.initiate({
       amountMinor: amount,
@@ -412,6 +420,18 @@ function qrPayRoutes({ pool, broadcast, secret, fetchImpl, regions: sharedRegion
    * must match to the poisha, and the money is written to the ledger of what
    * Vesopa owes the venue.
    */
+  /** A ledger write; a failure is logged and alerted, and thrown when asked. */
+  async function ledgerWrite(fn, row, rethrow = true) {
+    try {
+      return await fn();
+    } catch (e) {
+      console.error('[qr-pay] ledger write failed for', row.id, e.message);
+      await bdLedger().alert(pool, { office: row.office, qrId: row.id, kind: 'ledger_failed', detail: e.message }).catch(() => {});
+      if (rethrow) throw e;
+      return null;
+    }
+  }
+
   async function settleBosheBoshe(q, { source }) {
     await ensureTables();
     const tranId = String(q.tran_id || '');
@@ -420,10 +440,37 @@ function qrPayRoutes({ pool, broadcast, secret, fetchImpl, regions: sharedRegion
       "SELECT * FROM epos_qr_payments WHERE provider = 'bosheboshe' AND (intent_id = ? OR code = ?) LIMIT 1",
       [tranId, ref.replace(/^vqr-/, '')]);
     if (!row) return null;
-    if (row.status !== 'waiting') return row;
     const paid = bosheboshe.isPaidStatus(q.status);
+    const amountOk = q.amount === undefined || Math.round(Number(q.amount) * 100) === Number(row.amount_minor);
+    if (row.status !== 'waiting') {
+      if (row.status === 'paid' && paid && source === 'ipn' && amountOk) {
+        // Already settled: by the signed return page (its held entry is now
+        // verified), or by this IPN before, whose ledger write failed (it is
+        // written now; INSERT IGNORE makes a second one a no-op).
+        await ledgerWrite(() => bdLedger().recordPayment(pool, row, { tranId, source, raw: q }), row);
+        await ledgerWrite(() => bdLedger().confirmByIpn(pool, row, q), row);
+      } else if (row.status !== 'paid' && paid && source === 'ipn' && amountOk) {
+        // Paid after the QR was cancelled, expired or failed: the money is in
+        // Vesopa's account, so it is counted, and Vesopa is told to check it
+        // against the bill.
+        const [r] = await pool.execute(
+          `UPDATE epos_qr_payments SET status = 'paid', paid_at = NOW(), method = ? WHERE id = ? AND status = ?`,
+          [bosheboshe.describeMethod(q), row.id, row.status]);
+        const fresh = await rowById(row.office, row.id);
+        if (r.affectedRows) {
+          tell(fresh);
+          await ledgerWrite(() => bdLedger().recordPayment(pool, fresh, { tranId, source, raw: q }), row);
+          await bdLedger().alert(pool, { office: row.office, qrId: row.id, kind: 'paid_after_close',
+            detail: `Paid through BosheBoshe after the QR was ${row.status}: check the bill it was for` }).catch(() => {});
+        }
+        return fresh;
+      }
+      return row;
+    }
     if (paid && q.amount !== undefined && Math.round(Number(q.amount) * 100) !== Number(row.amount_minor)) {
       console.warn(`[qr-pay] BosheBoshe amount ${q.amount} does not match ${row.amount_minor} on ${row.id}; not settled`);
+      await bdLedger().alert(pool, { office: row.office, qrId: row.id, kind: 'amount_mismatch',
+        detail: `BosheBoshe (${source}) said ${q.amount}, the payment was ${row.amount_minor} poisha; not settled` });
       return row;
     }
     const next = paid ? 'paid' : 'failed';
@@ -434,13 +481,29 @@ function qrPayRoutes({ pool, broadcast, secret, fetchImpl, regions: sharedRegion
     if (r.affectedRows) {
       tell(fresh);
       if (paid) {
-        await require('./bd_merchants').recordPayment(pool, fresh, { tranId, source, raw: q })
-          .catch((e) => console.error('[qr-pay] ledger write failed for', row.id, e.message));
+        // An IPN whose ledger write fails answers 500, so BosheBoshe sends it
+        // again; the return page shows the customer their receipt regardless.
+        await ledgerWrite(() => bdLedger().recordPayment(pool, fresh, { tranId, source, raw: q }), row, source === 'ipn');
       }
     }
     return fresh;
   }
   router.settleBosheBoshe = settleBosheBoshe;
+
+  /**
+   * Vesopa's own test payment on a Bangladesh venue (admin, before approval):
+   * a real BosheBoshe QR, live as soon as the server's BosheBoshe key is, on
+   * the venue's account. Its ledger entry is kind 'test' and never paid out.
+   */
+  router.createTestPayment = async (office, amount, by) => {
+    const region = await regions.regionFor(office);
+    if (region.qr_provider !== 'bosheboshe') throw new QrError(409, 'Test payments are for Bangladesh venues.');
+    const id = `vt-${crypto.randomBytes(10).toString('hex')}`;
+    const row = await createBosheBoshe(office, id, amount, {
+      bill_name: 'Vesopa test payment', customer_name: 'Vesopa', bill_ref: id,
+    }, bdLedger().TEST_TERMINAL, region, { vesopaTest: true });
+    return { ...view(row, await baseFor(office)), requested_by: by || null };
+  };
 
   router.post('/api/tap/qr', terminal, express.json(), async (req, res, next) => {
     try {
@@ -796,7 +859,11 @@ h1{font-size:22px;margin:0 0 4px}.amount{font-size:46px;font-weight:800;margin:1
       const code = String(req.params.code);
       if (!CODE.test(code)) return res.status(404).end();
       const q = { ...(req.body || {}), ...(req.query || {}) };
-      if (q.tran_id && bosheboshe.verifySignature(q)) await settleBosheBoshe(q, { source: 'return' }).catch(() => null);
+      // `r` is our own parameter on the return URL: BosheBoshe signs its
+      // fields, and may or may not have signed ours with them.
+      const { r: _ours, ...fields } = q;
+      const signed = q.tran_id && (bosheboshe.verifySignature(fields) || bosheboshe.verifySignature(q));
+      if (signed) await settleBosheBoshe(fields, { source: 'return' }).catch(() => null);
       res.redirect(303, `/pay/${code}${q.r && q.r !== 'ok' ? '?status=' + encodeURIComponent(String(q.r)) : ''}`);
     } catch (e) { next(e); }
   });

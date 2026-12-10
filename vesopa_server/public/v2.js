@@ -35,7 +35,16 @@
     chip: 'M7 7h10v10H7z M3 10h4 M3 14h4 M17 10h4 M17 14h4 M10 3v4 M14 3v4 M10 17v4 M14 17v4',
     team: 'M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8z M2 21c0-4 3-6 7-6s7 2 7 6 M17 11a3 3 0 1 0 0-6 M22 21c0-3-2-5-5-5',
     gear: 'M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6z M12 2v3 M12 19v3 M2 12h3 M19 12h3 M4.9 4.9l2.1 2.1 M17 17l2.1 2.1 M4.9 19.1L7 17 M17 7l2.1-2.1',
+    more: 'M5 12h.01 M12 12h.01 M19 12h.01',
+    back: 'M15 18l-6-6 6-6',
+    chat: 'M21 12a8 8 0 0 1-11.6 7.1L4 20l1-4.6A8 8 0 1 1 21 12z',
   };
+
+  // A phone's bar (owner, 2026-12-10): four areas and More, never a row that
+  // scrolls. These four first, as far as the person's role allows; the rest
+  // are under More.
+  const BAR = ['home', 'reports', 'menu', 'stock'];
+  const phone = () => window.matchMedia('(max-width: 960px)').matches;
 
   // Every one of the classic menu's pages, in ten areas. test/backoffice-v2.test.js
   // checks that each data-view in index.html is here exactly once.
@@ -59,7 +68,7 @@
       { label: 'Loyalty', views: ['loyalty_schemes', 'loyalty', 'loyalty_app', 'wallet', 'cards'] },
       { label: 'Memberships', views: ['memberships', 'events', 'gym'] }] },
     { key: 'payments', name: 'Payments', short: 'Pay', icon: 'card', sections: [
-      { views: ['card_payments', 'tender'] }] },
+      { views: ['card_payments', 'tender', 'features'] }] },
     { key: 'devices', name: 'Devices & Apps', short: 'Devices', icon: 'chip', sections: [
       { views: ['devices', 'kitchen', 'virtual_printers'] },
       { label: 'Apps', views: ['tap', 'express'] },
@@ -96,14 +105,16 @@
     tender: 'each',
   };
 
+  // [what it says, the page, the key it needs to be done there (null: seeing the page is enough)]
   const QUICK_JOBS = [
-    ['Change a price', 'products'],
-    ['Add a member of staff', 'staff'],
-    ['Run a report', 'run_report'],
-    ['Start a promotion', 'promotions'],
-    ['Find a bill', 'bill_report'],
-    ['Sign a till out', 'devices'],
+    ['Change a price', 'products', 'catalogue.edit'],
+    ['Add a member of staff', 'staff', 'people.edit'],
+    ['Run a report', 'run_report', null],
+    ['Start a promotion', 'promotions', 'commerce.edit'],
+    ['Find a bill', 'bill_report', null],
+    ['Sign a till out', 'devices', 'programming.devices'],
   ];
+  const mayDo = (key) => !key || typeof may !== 'function' || may(key);
 
   const $ = (id) => document.getElementById(id);
   const el = (tag, attrs = {}, ...kids) => {
@@ -145,10 +156,15 @@
 
   // ---- The frame ----------------------------------------------------------
 
+  // The screen editor's own window (screens.js spPopOut) keeps the whole screen.
+  const popup = /[?&]popup=1(&|$)/.test(location.search);
+
   function build() {
+    if (popup) return;
     const app = $('app');
     const rail = $('rail');
     if (!app || !rail || $('v2-rail')) return;
+    document.body.classList.add('v2-ready');
 
     const v2rail = el('nav', { id: 'v2-rail', class: 'v2-rail', 'aria-label': 'Areas' },
       el('div', { class: 'v2-mark', 'aria-hidden': 'true', text: 'V' }));
@@ -179,22 +195,43 @@
         el('kbd', { text: 'Ctrl K' })),
       el('div', { class: 'v2-bar-end' },
         el('a', { href: '/', class: 'v2-btn ghost', id: 'v2-classic' , text: 'Classic back office' }),
-        el('button', { type: 'button', class: 'v2-btn lime', id: 'v2-feedback-open', text: 'Feedback' })));
+        el('button', { type: 'button', class: 'v2-btn lime', id: 'v2-feedback-open', 'aria-label': 'Feedback' },
+          svg(ICONS.chat, 18), el('span', { class: 'v2-fb-word', text: 'Feedback' }))));
     main.prepend(bar);
 
     for (const g of GROUPS) {
       const b = el('button', { type: 'button', class: 'v2-area', 'data-area': g.key, 'aria-label': g.name, title: g.name },
-        svg(ICONS[g.icon]), el('span', { text: g.short }));
+        el('span', { class: 'v2-area-icon' }, svg(ICONS[g.icon])), el('span', { class: 'v2-area-label', text: g.short }));
       b.addEventListener('click', () => {
+        if (phone()) {
+          // A phone: the tab opens its area where it was left; the tab already
+          // open shows that area's pages in the sheet.
+          if (groupOf(current) === g) return sheetOpen() && panelMode === 'area' && openGroup === g.key ? closeSheet() : openSheet('area', g.key, b);
+          closeSheet();
+          const to = lastPage(g);
+          if (to && typeof show === 'function') show(to, { userInitiated: true });
+          return;
+        }
         openGroup = g.key;
+        panelMode = 'area';
         drawPanel();
-        document.body.classList.add('v2-panel-open');
         // Straight to the area's first page when it is not already open.
         const first = g.sections.flatMap((s) => s.views).find(visible);
         if (first && groupOf(current) !== g && typeof show === 'function') show(first, { userInitiated: true });
       });
       v2rail.append(b);
     }
+    const more = el('button', { type: 'button', class: 'v2-area v2-more', 'data-area': 'more', 'aria-label': 'More', title: 'More', 'aria-haspopup': 'dialog' },
+      el('span', { class: 'v2-area-icon' }, svg(ICONS.more)), el('span', { class: 'v2-area-label', text: 'More' }));
+    more.addEventListener('click', () => { if (!phone()) return; if (sheetOpen() && panelMode === 'more') closeSheet(); else openSheet('more', null, more); });
+    v2rail.append(more);
+    // The sheet's backdrop and grab handle (phones).
+    const scrim = el('div', { id: 'v2-scrim', class: 'v2-scrim', 'aria-hidden': 'true' });
+    scrim.addEventListener('click', () => closeSheet());
+    app.append(scrim);
+    panel.prepend(el('div', { class: 'v2-grab', 'aria-hidden': 'true' }));
+    panel.setAttribute('aria-modal', 'false');
+    dragToClose(panel);
 
     $('v2-classic').addEventListener('click', toClassic);
     classic.addEventListener('click', toClassic);
@@ -202,11 +239,28 @@
     $('v2-feedback-open').addEventListener('click', () => openFeedback('button'));
     document.addEventListener('keydown', (e) => {
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); openFind(); }
-      if (e.key === 'Escape') { closeFind(); document.body.classList.remove('v2-panel-open'); }
+      if (e.key === 'Escape') {
+        closeFind();
+        closeSheet();
+        const fb = $('v2-fb');
+        if (fb) fb.querySelector('.v2-fb-close').click();
+      }
     });
     panel.addEventListener('click', (e) => {
-      if (e.target.closest('[data-view]')) document.body.classList.remove('v2-panel-open');
+      if (e.target.closest('[data-view]')) closeSheet();
+      const tile = e.target.closest('[data-more-area]');
+      if (tile) { openGroup = tile.dataset.moreArea; panelMode = 'area'; fromMore = true; drawPanel(); focusSheet(); }
+      if (e.target.closest('.v2-sheet-back')) { panelMode = 'more'; fromMore = false; drawPanel(); focusSheet(); }
     });
+    // Rows that scroll sideways fade at the edge only while there is more to see.
+    document.addEventListener('scroll', (e) => { if (e.target && e.target.nodeType === 1) edgeFade(e.target); }, { passive: true, capture: true });
+    window.addEventListener('resize', () => { if (!phone()) closeSheet(); drawAreas(); fadeAll(); });
+    // Each page keeps its place: scrolling is remembered per page.
+    const scroller = () => (phone() ? main : document.scrollingElement);
+    const remember = () => { if (!restoring) scrollAt[current] = scroller().scrollTop; };
+    main.addEventListener('scroll', remember, { passive: true });
+    window.addEventListener('scroll', remember, { passive: true });
+    v2scroller = scroller;
   }
 
   function toClassic(e) {
@@ -223,9 +277,114 @@
       .filter((v) => !placed.has(v));
   }
 
+  // ---- The sheet (phones) and the panel (bigger screens) ----------------------
+
+  let panelMode = 'area';   // 'area': one area's pages; 'more': the areas not on the bar
+  let fromMore = false;
+  let sheetFrom = null;
+  const sheetOpen = () => document.body.classList.contains('v2-panel-open');
+
+  function openSheet(mode, key, from) {
+    panelMode = mode;
+    fromMore = false;
+    if (key) openGroup = key;
+    sheetFrom = from || null;
+    drawPanel();
+    const panel = $('v2-panel');
+    panel.style.transform = '';
+    panel.setAttribute('role', 'dialog');
+    panel.setAttribute('aria-modal', 'true');
+    panel.setAttribute('aria-label', mode === 'more' ? 'More' : 'Pages');
+    document.body.classList.add('v2-panel-open');
+    focusSheet();
+  }
+
+  function closeSheet() {
+    if (!sheetOpen()) return;
+    document.body.classList.remove('v2-panel-open');
+    const panel = $('v2-panel');
+    if (panel) { panel.style.transform = ''; panel.removeAttribute('role'); panel.setAttribute('aria-modal', 'false'); }
+    if (sheetFrom && document.contains(sheetFrom) && phone()) sheetFrom.focus({ preventScroll: true });
+    sheetFrom = null;
+  }
+
+  function focusSheet() {
+    if (!phone()) return;
+    requestAnimationFrame(() => {
+      const first = document.querySelector('#v2-panel .v2-sheet-back, #v2-panel .v2-tile, #v2-panel .v2-page.active, #v2-panel .v2-page');
+      if (first) first.focus({ preventScroll: true });
+    });
+  }
+
+  /** Pull the sheet down to close it: past 80 px, or a quick flick. */
+  function dragToClose(panel) {
+    let start = null;
+    panel.addEventListener('pointerdown', (e) => {
+      if (!phone() || !sheetOpen()) return;
+      const onTop = e.target.closest('.v2-grab, .v2-panel-head') || (panel.scrollTop <= 0 && e.pointerType === 'touch');
+      if (!onTop) return;
+      start = { y: e.clientY, t: performance.now(), id: e.pointerId, dy: 0 };
+    });
+    panel.addEventListener('pointermove', (e) => {
+      if (!start || e.pointerId !== start.id) return;
+      start.dy = Math.max(0, e.clientY - start.y);
+      if (start.dy > 6) {
+        panel.classList.add('dragging');
+        panel.style.transform = `translateY(${start.dy}px)`;
+      }
+    });
+    const end = (e) => {
+      if (!start || (e && e.pointerId !== start.id)) return;
+      const speed = start.dy / Math.max(1, performance.now() - start.t);
+      panel.classList.remove('dragging');
+      if (start.dy > 80 || (start.dy > 24 && speed > 0.6)) closeSheet();
+      else panel.style.transform = '';
+      start = null;
+    };
+    panel.addEventListener('pointerup', end);
+    panel.addEventListener('pointercancel', end);
+  }
+
+  /** Which areas sit on a phone's bar, as far as this person may see them. */
+  function barAreas() {
+    const can = GROUPS.filter((g) => areaVisible(g));
+    const first = BAR.map((k) => can.find((g) => g.key === k)).filter(Boolean);
+    for (const g of can) if (first.length < 4 && !first.includes(g)) first.push(g);
+    return first;
+  }
+  const areaVisible = (area) => area.sections.some((s) => s.views.some(visible)) || (area.key === 'settings' && unplaced().some(visible));
+
+  /** The page an area was left on in this visit, or its first. */
+  const lastPage = (g) => {
+    let last = null;
+    try { last = sessionStorage.getItem(`v2last:${g.key}`); } catch { /* private mode */ }
+    const views = g.sections.flatMap((s) => s.views).concat(g.key === 'settings' ? unplaced() : []);
+    return last && views.includes(last) && visible(last) ? last : views.find(visible);
+  };
+
+  function drawMore() {
+    const box = $('v2-pages');
+    $('v2-panel-head').textContent = 'More';
+    const bar = new Set(barAreas().map((g) => g.key));
+    const tiles = GROUPS.filter((g) => !bar.has(g.key) && areaVisible(g)).map((g) =>
+      el('button', { type: 'button', class: `v2-tile${groupOf(current) === g ? ' active' : ''}`, 'data-more-area': g.key },
+        el('span', { class: 'v2-tile-icon' }, svg(ICONS[g.icon], 22)), el('span', { text: g.name })));
+    box.replaceChildren(el('div', { class: 'v2-tiles' }, ...tiles));
+  }
+
   function drawPanel() {
     const g = GROUPS.find((x) => x.key === openGroup) || GROUPS[0];
-    $('v2-panel-head').textContent = g.name;
+    const panel = $('v2-panel');
+    panel.classList.toggle('is-more', panelMode === 'more');
+    const head = $('v2-panel-head');
+    if (panelMode === 'more' && phone()) {
+      drawMore();
+      drawAreas();
+      return;
+    }
+    head.replaceChildren(...(fromMore && phone()
+      ? [el('button', { type: 'button', class: 'v2-sheet-back', 'aria-label': 'Back to More' }, svg(ICONS.back, 20)), el('span', { text: g.name })]
+      : [el('span', { text: g.name })]));
     const box = $('v2-pages');
     box.replaceChildren();
     const sections = g.key === 'settings' && unplaced().length
@@ -240,11 +399,51 @@
       }
     }
     if (!box.children.length) box.append(el('p', { class: 'v2-empty', text: 'Nothing here for your role.' }));
+    drawAreas();
+  }
+
+  /** The rail's (and a phone's bar's) buttons: shown, on the bar, current. */
+  function drawAreas() {
+    const bar = new Set(barAreas().map((g) => g.key));
+    const here = groupOf(current)?.key || 'settings';
     document.querySelectorAll('.v2-area').forEach((b) => {
+      if (b.dataset.area === 'more') {
+        b.hidden = !phone();
+        b.setAttribute('aria-current', !bar.has(here) ? 'page' : 'false');
+        return;
+      }
       const area = GROUPS.find((x) => x.key === b.dataset.area);
-      b.hidden = !area.sections.some((s) => s.views.some(visible)) && !(area.key === 'settings' && unplaced().some(visible));
-      b.classList.toggle('active', b.dataset.area === openGroup);
-      b.setAttribute('aria-current', b.dataset.area === groupOf(current)?.key ? 'page' : 'false');
+      b.hidden = !areaVisible(area);
+      b.toggleAttribute('data-bar', bar.has(area.key));
+      b.classList.toggle('active', b.dataset.area === openGroup && !phone());
+      b.setAttribute('aria-current', b.dataset.area === here ? 'page' : 'false');
+    });
+  }
+
+  // ---- Sideways rows: a fade at the edge while there is more to see ----------
+
+  const ROWS = '.seg, .v2-tabs, #vai-tabs, .v2-quick, .ex-chips, .chips, .act-chips';
+  function edgeFade(n) {
+    if (!n.matches || !n.matches(ROWS)) return;
+    const more = n.scrollWidth - n.clientWidth > 2;
+    n.classList.toggle('v2-overflow', more);
+    n.classList.toggle('v2-at-start', n.scrollLeft <= 2);
+    n.classList.toggle('v2-at-end', n.scrollLeft + n.clientWidth >= n.scrollWidth - 2);
+  }
+  function fadeAll() { document.querySelectorAll(ROWS).forEach(edgeFade); }
+
+  // ---- Each page keeps its place ------------------------------------------------
+
+  const scrollAt = {};
+  let restoring = false;
+  let v2scroller = null;
+  function restoreScroll(view) {
+    if (!v2scroller) return;
+    const to = scrollAt[view] || 0;
+    restoring = true;
+    requestAnimationFrame(() => {
+      v2scroller().scrollTop = to;
+      requestAnimationFrame(() => { restoring = false; });
     });
   }
 
@@ -304,19 +503,171 @@
   // ---- Quick jobs on the dashboard ----------------------------------------
 
   function quickJobs() {
-    const section = $('view-dashboard');
-    if (!section) return;
+    const home = $('v2-home');
+    if (!home) return;
     let box = $('v2-quick');
     if (!box) {
-      box = el('div', { id: 'v2-quick', class: 'v2-quick' }, el('span', { class: 'v2-quick-label', text: 'Quick jobs' }));
-      const head = section.querySelector(':scope > .page-head');
-      (head || section.firstElementChild).after(box);
+      box = el('div', { id: 'v2-quick', class: 'v2-quick', role: 'group', 'aria-label': 'Quick jobs' });
+      home.querySelector('.v2-greet-wrap').after(box);
     }
     box.querySelectorAll('.v2-job').forEach((b) => b.remove());
-    for (const [name, view] of QUICK_JOBS) {
-      if (visible(view)) box.append(el('button', { type: 'button', class: 'v2-job', 'data-view': view, text: name }));
+    for (const [name, view, key] of QUICK_JOBS) {
+      if (visible(view) && mayDo(key)) box.append(el('button', { type: 'button', class: 'v2-job', 'data-view': view, text: name }));
     }
     box.hidden = !box.querySelector('.v2-job');
+  }
+
+
+  // ---- Home (owner, 2026-12-10: after Square's Home) ------------------------
+  //
+  // A greeting, the quick jobs, the Vesopa AI bar, and "Set up your venue"
+  // until it is done; then the person's cards (dashboard.js: Today, Needs your
+  // attention and Top products on a first visit) and "+ Add cards".
+
+  const STEPS = {
+    products: ['Add your products', 'What you sell, its price and where it prints.', 'products', 'Add products'],
+    screens: ['Lay out the till screen', 'Put your products on buttons, the way your staff work.', 'screens', 'Lay it out'],
+    staff: ['Add your staff', 'Everyone signs on at the till with their own PIN.', 'staff', 'Add staff'],
+    till: ['Connect a till', 'Sign a till in to this venue, so its sales arrive here.', 'devices', 'Connect a till'],
+    card: ['Take your first card payment', 'Connect a card machine and take a payment at the till.', 'card_payments', 'Set up card payments'],
+    printing: ['Set up printing and receipts', 'Your receipt printer, kitchen printers and what a receipt says.', 'idle', 'Set up printing'],
+  };
+  const SUGGEST = [
+    'See what changed since last week, and why',
+    'How much did we make today?',
+    'Which products make the most profit?',
+    'What stock should I reorder?',
+    'What should I focus on tomorrow?',
+  ];
+  const signedInUser = () => (typeof me !== 'undefined' && me) || {};
+  const hello = () => {
+    const h = new Date().getHours();
+    return h < 12 ? 'Good morning' : h < 18 ? 'Good afternoon' : 'Good evening';
+  };
+  const firstName = (u) => {
+    const n = String(u.name || '').trim();
+    return n && !n.includes('@') ? n.split(/\s+/)[0] : '';
+  };
+
+  let suggestTimer = null;
+  let skipped = 0;
+
+  function buildHome() {
+    const section = $('view-dashboard');
+    if (!section) return;
+    let home = $('v2-home');
+    if (!home) {
+      home = el('div', { id: 'v2-home', class: 'v2-home' },
+        el('div', { class: 'v2-greet-wrap' },
+          el('h1', { id: 'v2-greet', class: 'v2-greet' }),
+          el('p', { id: 'v2-greet-sub', class: 'v2-greet-sub' })),
+        el('div', { id: 'v2-ai-slot' }),
+        el('div', { id: 'v2-setup-slot' }));
+      const head = section.querySelector(':scope > .page-head');
+      (head || section.firstElementChild).after(home);
+      const widgets = $('dash-widgets');
+      if (widgets && !$('v2-add-cards')) {
+        widgets.after(el('div', { class: 'v2-addcards' },
+          el('button', { type: 'button', id: 'v2-add-cards', class: 'v2-pill soft', text: '+ Add cards' })));
+        $('v2-add-cards').addEventListener('click', () => setTimeout(() => {
+          const bar = $('dash-edit-bar');
+          if (bar) bar.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        }, 30));
+      }
+    }
+    const u = signedInUser();
+    const name = firstName(u);
+    $('v2-greet').textContent = name ? `${hello()}, ${name}` : hello();
+    const day = new Date().toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long' });
+    $('v2-greet-sub').textContent = [day, u.officeName].filter(Boolean).join(' · ');
+    aiBar();
+    if (lastSummary) setupCard(lastSummary);
+  }
+
+  /** "Ask Vesopa AI anything": asked on the Vesopa AI page (vesopa_ai.js, VAI_HANDOFF). */
+  function aiBar() {
+    const slot = $('v2-ai-slot');
+    if (!slot) return;
+    if (!visible('vesopa_ai')) { slot.replaceChildren(); clearInterval(suggestTimer); return; }
+    if ($('v2-ai')) return;
+    const ask = (q) => {
+      q = String(q || '').trim();
+      if (!q) return;
+      window.VAI_HANDOFF = q;
+      if (typeof show === 'function') show('vesopa_ai', { userInitiated: true });
+    };
+    const hint = el('button', { type: 'button', class: 'v2-ai-hint', id: 'v2-ai-hint' },
+      el('span', { class: 'v2-spark', 'aria-hidden': 'true', text: '✦' }), el('span', { id: 'v2-ai-hint-text', text: SUGGEST[0] }));
+    const input = el('input', { type: 'text', id: 'v2-ai-input', maxlength: '500', autocomplete: 'off',
+      placeholder: 'Ask Vesopa AI anything', 'aria-label': 'Ask Vesopa AI' });
+    const form = el('form', { id: 'v2-ai', class: 'v2-ai', role: 'search' },
+      hint,
+      el('div', { class: 'v2-ai-field' },
+        el('span', { class: 'v2-ai-plus', 'aria-hidden': 'true', text: '+' }),
+        input,
+        el('button', { type: 'submit', class: 'v2-ai-go', 'aria-label': 'Ask' }, svg('M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8z', 20))));
+    hint.addEventListener('click', () => ask($('v2-ai-hint-text').textContent));
+    form.addEventListener('submit', (e) => { e.preventDefault(); ask(input.value); });
+    slot.replaceChildren(form);
+    let i = 0;
+    clearInterval(suggestTimer);
+    const still = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    if (!still) {
+      suggestTimer = setInterval(() => {
+        const t = $('v2-ai-hint-text');
+        if (!t || current !== 'dashboard') return;
+        i = (i + 1) % SUGGEST.length;
+        t.classList.add('v2-fade');
+        setTimeout(() => { t.textContent = SUGGEST[i]; t.classList.remove('v2-fade'); }, 220);
+      }, 6000);
+    }
+  }
+
+  let lastSummary = null;
+  document.addEventListener('vesopa:home-summary', (e) => {
+    lastSummary = e.detail;
+    setupCard(lastSummary);
+  });
+
+  /** "Set up your venue": N of 6 done, the next one up, until done or dismissed. */
+  function setupCard(sum) {
+    const slot = $('v2-setup-slot');
+    if (!slot) return;
+    const steps = (sum && sum.setup) || [];
+    const todo = steps.filter((s) => !s.done && STEPS[s.key] && visible(STEPS[s.key][2]));
+    if (!steps.length || sum.setup_dismissed || !todo.length) { slot.replaceChildren(); return; }
+    const done = steps.filter((s) => s.done).length;
+    const next = todo[skipped % todo.length];
+    const [title, body, view, cta] = STEPS[next.key];
+    const dismiss = el('button', { type: 'button', class: 'v2-pill text', text: 'Dismiss' });
+    const later = el('button', { type: 'button', class: 'v2-pill text', text: todo.length > 1 ? 'Show another' : 'Later' });
+    const card = el('section', { class: 'v2-setup', 'aria-labelledby': 'v2-setup-title' },
+      el('div', { class: 'v2-setup-head' },
+        el('div', {},
+          el('h2', { id: 'v2-setup-title', text: 'Set up your venue' }),
+          el('p', { text: `${done} of ${steps.length} steps done` })),
+        dismiss),
+      el('div', { class: 'v2-progress', role: 'progressbar', 'aria-valuemin': '0', 'aria-valuemax': String(steps.length), 'aria-valuenow': String(done), 'aria-label': 'Set-up progress' },
+        el('i', { style: `width:${Math.round((done / steps.length) * 100)}%` })),
+      el('div', { class: 'v2-upnext' },
+        el('div', { class: 'v2-overline', text: 'Up next' }),
+        el('h3', { text: title }),
+        el('p', { text: body }),
+        el('div', { class: 'v2-actions' },
+          el('button', { type: 'button', class: 'v2-pill', 'data-view': view, text: cta }),
+          later)),
+      el('ul', { class: 'v2-steps' }, ...steps.filter((s) => STEPS[s.key]).map((s) =>
+        el('li', { class: s.done ? 'done' : '' },
+          el('span', { class: 'v2-step-mark', 'aria-hidden': 'true', text: s.done ? '✓' : '' }),
+          el('span', { class: 'v2-step-name', text: STEPS[s.key][0] }),
+          el('span', { class: 'v2-sr', text: s.done ? ' (done)' : ' (to do)' })))));
+    later.addEventListener('click', () => { skipped += 1; setupCard(sum); });
+    dismiss.addEventListener('click', async () => {
+      sum.setup_dismissed = true;
+      slot.replaceChildren();
+      try { await api('/home/setup-dismiss', { method: 'PUT', body: JSON.stringify({ dismissed: true }) }); } catch { /* shown again next time */ }
+    });
+    slot.replaceChildren(card);
   }
 
   // ---- Find anything -------------------------------------------------------
@@ -331,8 +682,11 @@
       out.push({ view, title: page, where: area, text: `${page} ${area}`.toLowerCase() });
       const section = $(`view-${view}`);
       if (!section) continue;
-      for (const h of section.querySelectorAll('.card h3, .rd-card h3, .panel h3, .page-head h2 + p')) {
-        if (h.matches('p')) continue;
+      for (const h of section.querySelectorAll('.card h3, .rd-card h3, .panel h3')) {
+        // A card in one of the page's own hidden panels (Wallet, Gym, Express
+        // tabs, previews) cannot be landed on: leave it out.
+        const shut = h.closest('[hidden]');
+        if (shut && shut !== section) continue;
         const t = h.textContent.replace(/\s+/g, ' ').trim();
         if (t && t.length < 60) out.push({ view, title: t, where: `${page}, ${area}`, card: h.closest('.rd-card, .card'), text: `${t} ${page}`.toLowerCase() });
       }
@@ -340,8 +694,10 @@
     return out;
   }
 
+  let findFrom = null;
   function openFind() {
     if ($('v2-find')) return $('v2-find-input').focus();
+    findFrom = document.activeElement;
     const all = index();
     const list = el('div', { class: 'v2-find-list', role: 'listbox', id: 'v2-find-list' });
     const input = el('input', { id: 'v2-find-input', type: 'search', placeholder: 'Find a page or a setting', autocomplete: 'off', 'aria-label': 'Find anything', 'aria-controls': 'v2-find-list' });
@@ -389,7 +745,10 @@
 
   function closeFind() {
     const f = $('v2-find');
-    if (f) f.remove();
+    if (!f) return;
+    f.remove();
+    if (findFrom && document.contains(findFrom)) findFrom.focus();
+    findFrom = null;
   }
 
   // ---- Feedback ------------------------------------------------------------
@@ -443,11 +802,14 @@
       }
     });
     document.body.append(box);
+    stars.querySelector('button').focus();
   }
 
   /** Asked once, after the page has been used: never twice in a visit, never twice in a fortnight for one page. */
+  const signedIn = () => typeof token !== 'undefined' && !!token && $('app') && !$('app').hidden;
+
   function maybeAsk(trigger) {
-    if (askedThisVisit() || askedRecently(current) || $('v2-fb') || $('v2-find')) return;
+    if (!signedIn() || askedThisVisit() || askedRecently(current) || $('v2-fb') || $('v2-find')) return;
     if (document.querySelector('.modal-backdrop:not([hidden]), #modal-root > *')) return; // never over a form
     openFeedback(trigger);
   }
@@ -459,7 +821,8 @@
     try {
       const url = String(typeof input === 'string' ? input : input.url);
       const method = String((init && init.method) || (input && input.method) || 'GET').toUpperCase();
-      if (res.ok && method !== 'GET' && url.includes('/api/') && !/\/api\/(feedback|dashboard\/layout|activity)/.test(url)) {
+      if (res.ok && method !== 'GET' && url.includes('/api/') && signedIn()
+        && !/\/api\/(feedback|dashboard\/layout|activity|login|password|public|sites\/switch)\b/.test(url)) {
         const view = current;
         setTimeout(() => { if (current === view) maybeAsk('saved'); }, 1500);
       }
@@ -473,17 +836,44 @@
     if (!$('v2-rail')) build();
     const g = groupOf(view);
     openGroup = g ? g.key : 'settings';
+    try { sessionStorage.setItem(`v2last:${openGroup}`, view); } catch { /* private mode */ }
+    if (!sheetOpen()) { panelMode = 'area'; fromMore = false; }
     drawPanel();
+    restoreScroll(view);
+    setTimeout(fadeAll, 60);
     drawCrumb();
     tabify(view);
-    if (view === 'dashboard') quickJobs();
+    if (view === 'dashboard') { buildHome(); quickJobs(); }
     clearTimeout(timer);
     timer = setTimeout(() => { if (current === view) maybeAsk('time'); }, 2 * 60 * 1000);
   }
 
   document.addEventListener('vesopa:shown', (e) => onShown(e.detail.view));
-  try { localStorage.setItem('vesopa.shell', 'v2'); } catch { /* private mode */ }
+  // Signed out (or the session ran out): nothing of ours stays over the sign-in page.
+  document.addEventListener('DOMContentLoaded', () => {
+    const app = $('app');
+    if (!app) return;
+    new MutationObserver(() => {
+      if (!app.hidden) return;
+      clearTimeout(timer);
+      const fb = $('v2-fb');
+      if (fb) fb.remove();
+      closeFind();
+    }).observe(app, { attributes: true, attributeFilter: ['hidden'] });
+  });
+  // The choice is remembered only when the person makes it: "Try the new back
+  // office" in classic sets it, "Classic back office" here clears it. Opening a
+  // /v2/ link someone sent does not change where they land next time.
+
+  // The app's own files kept on the device (owner, 2026-12-10: "like an app
+  // that cached everything"): sw-v2.js, for /v2/ only. Never figures or sales.
+  const secure = typeof location !== 'undefined' && (location.protocol === 'https:' || /^(localhost|127\.0\.0\.1)$/.test(location.hostname || ''));
+  if (typeof navigator !== 'undefined' && 'serviceWorker' in navigator && secure && !popup) {
+    window.addEventListener('load', () => {
+      navigator.serviceWorker.register('/sw-v2.js', { scope: '/v2/' }).catch(() => { /* the page works without it */ });
+    });
+  }
 
   // For the tests.
-  window.VESOPA_V2 = { GROUPS, TABS, QUICK_JOBS, unplaced, visible };
+  window.VESOPA_V2 = { GROUPS, TABS, QUICK_JOBS, BAR, unplaced, visible };
 })();

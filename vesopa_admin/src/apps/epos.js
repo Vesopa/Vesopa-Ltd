@@ -59,6 +59,29 @@ module.exports = {
   fleet: (officeId, as) => get(`/fleet${officeId ? `?office_id=${Number(officeId)}` : ''}`, as),
   fleetLogs: (q, as) => get(`/fleet/logs?${new URLSearchParams(q).toString()}`, as),
   setVenueSelfUpdates: (ids, on, as) => put('/venue-self-updates', { office_ids: ids, on: !!on }, as),
+  // Bangladesh merchants (src/bd_merchants.js and venue_features.js there,
+  // 2026-12-10): approval after Vesopa's own test payment, every payment
+  // checked, refunds and corrections, the daily payouts, feature requests.
+  bd: {
+    merchants: (status, as) => get(`/bd/merchants${status ? `?status=${encodeURIComponent(status)}` : ''}`, as),
+    merchant: (office, as) => get(`/bd/merchants/${encodeURIComponent(office)}`, as),
+    testPayment: (office, amountMinor, as) => post(`/bd/merchants/${encodeURIComponent(office)}/test-payment`, { amount_minor: amountMinor }, as),
+    decide: (office, approve, note, as) => post(`/bd/merchants/${encodeURIComponent(office)}/${approve ? 'approve' : 'reject'}`, { note }, as),
+    ledger: (q, as) => get(`/bd/ledger?${new URLSearchParams(Object.entries(q || {}).filter(([k, v]) => ['office', 'unpaid', 'held'].includes(k) && v)).toString()}`, as),
+    verify: (id, note, as) => post(`/bd/ledger/${Number(id)}/verify`, { note }, as),
+    adjust: (id, body, as) => post(`/bd/ledger/${Number(id)}/adjust`, body, as),
+    refund: (id, body, as) => post(`/bd/ledger/${Number(id)}/refund`, body, as),
+    balances: (as) => get('/bd/balances', as),
+    alerts: (open, as) => get(`/bd/alerts${open ? '?open=1' : ''}`, as),
+    resolveAlert: (id, note, as) => post(`/bd/alerts/${Number(id)}/resolve`, { note }, as),
+    payouts: (q, as) => get(`/bd/payouts?${new URLSearchParams(Object.entries(q || {}).filter(([k, v]) => ['office', 'status'].includes(k) && v)).toString()}`, as),
+    payout: (id, as) => get(`/bd/payouts/${Number(id)}`, as),
+    makePayout: (office, as) => post('/bd/payouts', { office }, as),
+    paid: (id, reference, as) => post(`/bd/payouts/${Number(id)}/paid`, { reference }, as),
+    runs: (as) => get('/bd/payout-runs', as),
+    featureRequests: (q, as) => get(`/bd/feature-requests?${new URLSearchParams(Object.entries(q || {}).filter(([k, v]) => ['office', 'status'].includes(k) && v)).toString()}`, as),
+    decideFeature: (id, approve, note, as) => post(`/bd/feature-requests/${Number(id)}/${approve ? 'approve' : 'decline'}`, { note }, as),
+  },
   // What people say about the new back office at /v2/ (src/feedback.js there, 2026-12-09).
   feedback: (q, as) => get(`/feedback?${new URLSearchParams(Object.entries(q || {})
     .filter(([k, v]) => ['office', 'view'].includes(k) && v)).toString()}`, as),

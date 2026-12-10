@@ -306,15 +306,46 @@ jobs:
           esac
           case "$SETTINGS" in bosheboshe)
             # Bangladesh QR Pay (2026-12-09): Vesopa's one BosheBoshe account.
-            # Secrets only (never an input), masked, and nothing a shell could run.
-            [ -n "$BB_KEY" ] && [ -n "$BB_SECRET" ] || { echo "::error::BOSHEBOSHE_API_KEY and BOSHEBOSHE_API_SECRET must both be set"; false; }
-            echo "::add-mask::$BB_KEY"; echo "::add-mask::$BB_SECRET"
-            for v in "$BB_KEY" "$BB_SECRET"; do
-              printf '%s' "$v" | grep -qE '^[A-Za-z0-9_.@-]+$' || { echo "::error::a BosheBoshe secret has unexpected characters"; false; }
-            done
-            setenv BOSHEBOSHE_API_KEY "$BB_KEY"
-            setenv BOSHEBOSHE_API_SECRET "$BB_SECRET"
-            setenv BOSHEBOSHE_MODE live
+            if [ -n "$BB_KEY" ] && [ -n "$BB_SECRET" ]; then
+              # Secrets only (never an input), masked, and nothing a shell could run.
+              echo "::add-mask::$BB_KEY"; echo "::add-mask::$BB_SECRET"
+              for v in "$BB_KEY" "$BB_SECRET"; do
+                printf '%s' "$v" | grep -qE '^[A-Za-z0-9_.@-]+$' || { echo "::error::a BosheBoshe secret has unexpected characters"; false; }
+              done
+              setenv BOSHEBOSHE_API_KEY "$BB_KEY"
+              setenv BOSHEBOSHE_API_SECRET "$BB_SECRET"
+              setenv BOSHEBOSHE_MODE live
+            else
+              # No GitHub secrets: use cloud.vesopa.com's own BosheBoshe key
+              # (owner, 2026-12-10). Same box, same Linux user. Copied on the
+              # server itself, so the values never reach this runner or its
+              # log; cloud.vesopa.com's settings file is only read, never
+              # changed. Prints one word: copied, none or unusable.
+              got=$(ssh "$SERVER" "bash -s -- '$app'" <<'COPY'
+          set -u
+          cloud=/home/vesopasoftware/web/cloud.vesopa.com/private/nodeapp/.env
+          cd "$1" || exit 1
+          [ -r "$cloud" ] || { echo none; exit 0; }
+          get() { sed -n "s/^$1=//p" "$cloud" | tail -1 | tr -d '\r' | sed -e 's/^["'"'"']//' -e 's/["'"'"']$//'; }
+          k=$(get SSLCZ_API_KEY); s=$(get SSLCZ_API_SECRET); u=$(get SSLCZ_BASE_URL)
+          [ -n "$k" ] && [ -n "$s" ] || { echo none; exit 0; }
+          for v in "$k" "$s"; do printf '%s' "$v" | grep -qE '^[A-Za-z0-9_.@-]+$' || { echo unusable; exit 0; }; done
+          put() { if grep -q "^$1=" .env; then sed -i "s|^$1=.*|$1=$2|" .env; else printf '%s\n' "$1=$2" >> .env; fi; }
+          put BOSHEBOSHE_API_KEY "$k"
+          put BOSHEBOSHE_API_SECRET "$s"
+          if printf '%s' "$u" | grep -qE '^https://[A-Za-z0-9.-]+(/[A-Za-z0-9._/-]*)?$'; then put BOSHEBOSHE_BASE_URL "$u"; fi
+          put BOSHEBOSHE_MODE live
+          echo copied
+          COPY
+              )
+              case "$got" in
+                copied) echo ".env: BosheBoshe key copied from cloud.vesopa.com (BOSHEBOSHE_API_KEY, BOSHEBOSHE_API_SECRET, BOSHEBOSHE_MODE=live)" ;;
+                unusable) echo "::error::cloud.vesopa.com's BosheBoshe key has characters this cannot copy safely; nothing changed."; false ;;
+                *)
+                  echo "::error::cloud.vesopa.com has no BosheBoshe key (SSLCZ_API_KEY / SSLCZ_API_SECRET), and the BOSHEBOSHE_API_KEY / BOSHEBOSHE_API_SECRET secrets are not set. Generate an API key in BosheBoshe's merchant panel and add both as repository secrets."
+                  false ;;
+              esac
+            fi
             ;;
           esac
           case "$SETTINGS" in apns-pontardawe|both)

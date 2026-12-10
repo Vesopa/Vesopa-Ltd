@@ -58,7 +58,9 @@ const RULES = [
   // Sales and reports.
   { path: /^\/reports\/schedules(\/|$)/, read: ['reports.schedules'], write: ['reports.schedules.edit'], reads: ['POST:/reports/schedules/:id/export'] },
   { path: /^\/reports\/schedule-options$/, read: ['reports.schedules'] },
-  { path: /^\/reports(\/|$)/, read: ANY_REPORT, write: ANY_REPORT, reads: ['POST:/reports/run', 'POST:/reports/export'] },
+  { path: /^\/reports$/, read: ANY_REPORT },
+  // Running a report is reading the figures: a report key, not just the dashboard.
+  { path: /^\/reports\//, read: ['reports.*'], write: ['reports.*'], reads: ['POST:/reports/run', 'POST:/reports/export'] },
   { path: /^\/(sales|receipts|voids|open-bills|live)(\/|$)/, read: ANY_REPORT },
   { path: /^\/sales-explorer$/, read: ['reports.sales_explorer'] },
   { path: /^\/till-report$/, read: ['reports.till_report'] },
@@ -79,7 +81,8 @@ const RULES = [
   { path: /^\/screens(\/|$)/, write: ['programming.edit'], reads: ['POST:/screens/:id/suggest'] },
   { path: /^\/(till-settings|branding)(\/|$)/, write: ['programming.edit'] },
   { path: /^\/kitchen\/(users|screens|branding)(\/|$)/, write: ['programming.edit'] },
-  { path: /^\/express\/(settings|kiosks|meals|orders)(\/|$)/, write: ['programming.edit'] },
+  // Not orders: staff move an order along by hand (express_kiosk.js), as before.
+  { path: /^\/express\/(settings|kiosks|meals)(\/|$)/, write: ['programming.edit'] },
   { path: /^\/(devices|display-adverts|till-sites|till-names)(\/|$)/, write: ['programming.edit', 'programming.devices'] },
 
   // The floor plan.
@@ -87,6 +90,10 @@ const RULES = [
 
   // Commerce.
   { path: /^\/vouchers(\/|$)/, write: ['commerce.edit', 'people.edit'] },
+  // Putting a customer's card on their phone is a front-desk job (Customers page).
+  { path: /^\/wallet\/(apple\/[^/]+\/[^/]+|passes\/[^/]+\/[^/]+)$/, write: ['commerce.edit', 'people.customers'] },
+  { path: /^\/wallet\/diagnose$/, write: ['commerce.edit'], reads: ['POST:/wallet/diagnose'] },
+  { path: /^\/loyalty-app\/audience$/, write: ['commerce.edit'], reads: ['POST:/loyalty-app/audience'] },
   { path: /^\/(promotions|gift-cards|deposits|loyalty|loyalty-app|rules|cards|wallet|staff-drinks)(\/|$)/, write: ['commerce.edit'] },
 ];
 
@@ -99,8 +106,15 @@ for (const rule of RULES) rule.readCalls = (rule.reads || []).map(patternOf);
 
 const READ_METHODS = new Set(['GET', 'HEAD', 'OPTIONS']);
 
-/** The rule for a path under /api, and whether this call only reads. */
-function ruleFor(method, path) {
+/**
+ * The rule for a path under /api, and whether this call only reads.
+ *
+ * Lower-cased first: Express matches routes whatever the case
+ * (/api/Staff reaches the /staff route), so the rules must too, or a capital
+ * letter walks past them (found in review, 2026-12-09).
+ */
+function ruleFor(method, rawPath) {
+  const path = String(rawPath).toLowerCase();
   const rule = RULES.find((r) => r.path.test(path));
   if (!rule) return null;
   const reads = READ_METHODS.has(method) || rule.readCalls.some((c) => c.method === method && c.re.test(path));

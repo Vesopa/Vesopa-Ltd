@@ -86,6 +86,17 @@ async function main() {
     ['POST', '/promotions', 403],
     ['GET', '/users', 403],
     ['GET', '/live', 200], // dashboard.view
+    ['POST', '/reports/run', 403], // a report key, not just the dashboard
+    ['POST', '/express/orders/7/ready', 200], // moving an order along by hand, as before
+    ['POST', '/wallet/apple/loyalty/12', 200], // a customer's card on their phone
+    ['POST', '/loyalty-app/audience', 200], // a count, not a change
+  ]);
+  await expect('Staff, with a capital letter in the address (Express matches it anyway)', as(4), [
+    ['GET', '/Staff', 403],
+    ['GET', '/STAFF', 403],
+    ['PUT', '/Products/1', 403],
+    ['PUT', '/Cards/settings', 403],
+    ['POST', '/Reports/Run', 403],
   ]);
   await expect('Accountant (the figures)', as(3), [
     ['GET', '/sales-explorer', 200],

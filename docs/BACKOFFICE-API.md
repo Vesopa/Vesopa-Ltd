@@ -91,7 +91,7 @@ A custom role that could see a page but had no change key could save there befor
 
 ## Every route, by module
 
-1146 routes in 80 modules. 464 are called by back office pages.
+1163 routes in 81 modules. 466 are called by back office pages.
 
 Columns:
 
@@ -287,14 +287,24 @@ Columns:
 | Method | Path | Who | Page | Server checks |
 |---|---|---|---|---|
 | GET | `/venue/region` | public |  |  |
+| GET | `/venue/payouts` | public |  |  |
 | GET | `/admin/bd/merchants` | admin |  |  |
 | GET | `/admin/bd/merchants/:office` | admin |  |  |
+| POST | `/admin/bd/merchants/:office/test-payment` | admin |  |  |
 | POST | `/admin/bd/merchants/:office/approve` | admin |  |  |
 | POST | `/admin/bd/merchants/:office/reject` | admin |  |  |
 | GET | `/admin/bd/ledger` | admin |  |  |
+| POST | `/admin/bd/ledger/:id/verify` | admin |  |  |
+| POST | `/admin/bd/ledger/:id/adjust` | admin |  |  |
+| POST | `/admin/bd/ledger/:id/refund` | admin |  |  |
 | GET | `/admin/bd/balances` | admin |  |  |
+| GET | `/admin/bd/alerts` | admin |  |  |
+| POST | `/admin/bd/alerts/:id/resolve` | admin |  |  |
+| GET | `/admin/bd/audit` | admin |  |  |
 | POST | `/admin/bd/payouts` | admin |  |  |
 | GET | `/admin/bd/payouts` | admin |  |  |
+| GET | `/admin/bd/payout-runs` | admin |  |  |
+| GET | `/admin/bd/payouts/:id` | admin |  |  |
 | POST | `/admin/bd/payouts/:id/paid` | admin |  |  |
 
 ### cards
@@ -621,8 +631,8 @@ Columns:
 | PUT | `/api/express/kiosks/:id` | session | yes | programming.edit |
 | DELETE | `/api/express/kiosks/:id` | session | yes | programming.edit |
 | GET | `/api/express/terminals` | session | yes |  |
-| GET | `/api/express/orders` | session | yes | open |
-| POST | `/api/express/orders/:id/:action` | session | yes | programming.edit |
+| GET | `/api/express/orders` | session | yes |  |
+| POST | `/api/express/orders/:id/:action` | session | yes |  |
 | POST | `/api/express/commission` | public |  |  |
 | GET | `/api/express/kiosk/config` | device |  |  |
 | POST | `/api/express/kiosk/passcode` | device |  |  |
@@ -930,7 +940,7 @@ Columns:
 | DELETE | `/loyalty/v1/me` | customer |  |  |
 | GET | `/api/loyalty-app` | public | yes | open |
 | PUT | `/api/loyalty-app` | public | yes | commerce.edit |
-| POST | `/api/loyalty-app/audience` | public | yes | commerce.edit |
+| POST | `/api/loyalty-app/audience` | public | yes | open |
 | GET | `/api/loyalty-app/messages` | public | yes | open |
 | POST | `/api/loyalty-app/messages` | public | yes | commerce.edit |
 | POST | `/api/loyalty-app/messages/:id/cancel` | public | yes | commerce.edit |
@@ -1294,9 +1304,9 @@ Columns:
 
 | Method | Path | Who | Page | Server checks |
 |---|---|---|---|---|
-| GET | `/api/reports/catalogue` | session | yes | reports.* or dashboard.view |
-| POST | `/api/reports/run` | session | yes | reports.* or dashboard.view |
-| POST | `/api/reports/export` | session | yes | reports.* or dashboard.view |
+| GET | `/api/reports/catalogue` | session | yes | reports.* |
+| POST | `/api/reports/run` | session | yes | reports.* |
+| POST | `/api/reports/export` | session | yes | reports.* |
 
 ### screen_schedules
 
@@ -1709,6 +1719,20 @@ Columns:
 | PUT | `/till-names` | session + `programming.devices` |  | programming.devices (route) |
 | GET | `/analytics/sites` | session + `dashboard.view` |  | dashboard.view (route) |
 
+### venue_features
+
+`vesopa_server/src/venue_features.js`, mounted at its own paths.
+
+| Method | Path | Who | Page | Server checks |
+|---|---|---|---|---|
+| GET | `/api/venue/features` | public | yes |  |
+| POST | `/api/venue/features/:key/request` | public | yes |  |
+| GET | `/api/tap/features` | device |  |  |
+| POST | `/api/tap/features/:key/request` | device |  |  |
+| GET | `/api/admin/bd/feature-requests` | admin |  |  |
+| POST | `/api/admin/bd/feature-requests/:id/approve` | admin |  |  |
+| POST | `/api/admin/bd/feature-requests/:id/decline` | admin |  |  |
+
 ### vesopa_reader
 
 `vesopa_server/src/vesopa_reader.js`, mounted at its own paths.
@@ -1786,7 +1810,7 @@ Columns:
 | GET | `/api/wallet/apple/events` | session | yes | open |
 | GET | `/api/wallet/apple/status` | session | yes | open |
 | GET | `/api/qr.svg` | session | yes |  |
-| POST | `/api/wallet/apple/:kind/:subjectId` | session | yes | commerce.edit |
+| POST | `/api/wallet/apple/:kind/:subjectId` | session | yes | commerce.edit or people.customers |
 | POST | `/api/wallet/apple/:kind/:subjectId/push` | session | yes | commerce.edit |
 | GET | `/till/wallet/passes` | public |  |  |
 

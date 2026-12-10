@@ -172,7 +172,15 @@ async function main() {
     return on ? on.querySelector('.wiz-num').textContent + ' ' + on.querySelector('.wiz-name').textContent : null;`);
 
   try {
-    const ready = await cdp.until(`return !!document.getElementById('add-product');`, { tries: 100, every: 200 });
+    // Wait for the button to be ON SCREEN, not merely in the document. It is in
+    // index.html from the start, inside the products view, which stays hidden
+    // until start() has awaited /api/me/access and /api/modules and shown the
+    // view. Waiting only for the element, then a fixed 300 ms, raced that: on a
+    // slower boot the click landed on a zero-sized hidden button at (0, 0), no
+    // dialog opened, and every check after it failed.
+    const ready = await cdp.until(`
+      const el = document.getElementById('add-product');
+      return !!el && el.getClientRects().length > 0 && el.getBoundingClientRect().width > 0;`, { tries: 100, every: 200 });
     assert.ok(ready, `the products page never drew${cdp.thrown.length ? ` — ${cdp.thrown.join(' ; ')}` : ''}`);
     await sleep(300);
     await cdp.clickOn('#add-product');

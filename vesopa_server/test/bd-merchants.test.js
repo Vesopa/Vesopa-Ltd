@@ -22,7 +22,7 @@ const { formatMoney, checkAddress, BD_DISTRICTS } = require('../src/region');
 const bb = require('../src/bosheboshe');
 const { goOnboardingRoutes } = require('../src/go_onboarding');
 const { qrPayRoutes } = require('../src/qr_pay');
-const { bdMerchantRoutes } = require('../src/bd_merchants');
+const { bdMerchantRoutes, tickPayouts, dayBefore } = require('../src/bd_merchants');
 
 const SECRET = 'test-secret-not-a-real-one';
 const OFFICE = 'owner@dhakacafe.test';
@@ -35,6 +35,10 @@ function fakePool() {
   const qr = new Map();
   const ledger = [];
   const payouts = [];
+  const audit = [];
+  const alerts = [];
+  const runs = new Map();
+  const events = [];
   const offices = new Map([[OFFICE, { id: 7, name: 'Dhaka Cafe', contact_email: OFFICE }]]);
   const q = async (sql, p = []) => {
     const s = sql.replace(/\s+/g, ' ').trim();
@@ -63,6 +67,12 @@ function fakePool() {
     if (/^SELECT \* FROM epos_qr_payments WHERE id = \? AND office = \?/.test(s)) return [[[...qr.values()].find((r) => r.id === p[0] && r.office === p[1])].filter(Boolean), []];
     if (/^SELECT \* FROM epos_qr_payments WHERE code = \?/.test(s)) return [[[...qr.values()].find((r) => r.code === p[0])].filter(Boolean), []];
     if (/^SELECT \* FROM epos_qr_payments WHERE provider = 'bosheboshe'/.test(s)) return [[[...qr.values()].find((r) => r.intent_id === p[0] || r.code === p[1])].filter(Boolean), []];
+    if (/^UPDATE epos_qr_payments SET status = 'paid', paid_at = NOW\(\), method = \? WHERE id = \? AND status = \?/.test(s)) {
+      const r = qr.get(p[1]);
+      if (!r || r.status !== p[2]) return [{ affectedRows: 0 }, []];
+      Object.assign(r, { status: 'paid', method: p[0] });
+      return [{ affectedRows: 1 }, []];
+    }
     if (/^UPDATE epos_qr_payments SET status = \?, paid_at = IF\(\? = 'paid', NOW\(\), paid_at\), method = \?/.test(s)) {
       const r = qr.get(p[3]);
       if (!r || r.status !== 'waiting') return [{ affectedRows: 0 }, []];
@@ -71,23 +81,58 @@ function fakePool() {
     }
     if (/^INSERT IGNORE INTO bo_bd_ledger/.test(s)) {
       if (ledger.find((l) => l.qr_id === p[1])) return [{ affectedRows: 0 }, []];
-      const [office, qrId, tranId, environment, gross, gw, fee, net, method, source] = p;
-      ledger.push({ id: ledger.length + 1, office, qr_id: qrId, tran_id: tranId, environment, gross_minor: gross, gateway_fee_minor: gw, vesopa_fee_minor: fee, net_minor: net, method, source, payout_id: null });
-      return [{ affectedRows: 1 }, []];
+      const cols = ['office', 'qr_id', 'tran_id', 'environment', 'gross_minor', 'gateway_fee_minor', 'vesopa_fee_minor', 'net_minor', 'method', 'source',
+        'fee_bps', 'international', 'issuer_country', 'kind', 'verification', 'verify_note', 'ref_entry_id', 'reason', 'reference', 'created_by'];
+      const row = { id: ledger.length + 1, payout_id: null, created_at: new Date() };
+      cols.forEach((c, i) => { row[c] = p[i]; });
+      ledger.push(row);
+      return [{ affectedRows: 1, insertId: row.id }, []];
     }
-    if (/^SELECT \* FROM bo_bd_ledger/.test(s)) return [ledger.slice(), []];
+    if (/^SELECT id, qr_id, .* FROM bo_bd_ledger WHERE office = \? AND kind <> 'test'/.test(s)) return [ledger.filter((l) => l.office === p[0] && l.kind !== 'test'), []];
+    if (/FROM bo_bd_payouts WHERE office = \?/.test(s)) return [payouts.filter((x) => x.office === p[0]), []];
+    if (/^SELECT \* FROM bo_bd_ledger WHERE id = \?/.test(s)) return [ledger.filter((l) => l.id === p[0]), []];
+    if (/^SELECT \* FROM bo_bd_ledger WHERE office = \? AND kind = 'test'/.test(s)) return [ledger.filter((l) => l.office === p[0] && l.kind === 'test'), []];
+    if (/^SELECT id FROM bo_bd_ledger WHERE office = \? AND kind = 'test'/.test(s)) {
+      return [ledger.filter((l) => l.office === p[0] && l.kind === 'test' && l.environment === 'live' && l.verification === 'verified'), []];
+    }
+    if (/^SELECT COALESCE\(SUM\(gross_minor\), 0\) AS refunded FROM bo_bd_ledger WHERE ref_entry_id = \?/.test(s)) {
+      return [[{ refunded: ledger.filter((l) => l.ref_entry_id === p[0] && l.gross_minor < 0).reduce((t, l) => t + l.gross_minor, 0) }], []];
+    }
+    if (/^SELECT \* FROM bo_bd_ledger WHERE qr_id = \?/.test(s)) return [ledger.filter((l) => l.qr_id === p[0]), []];
+    if (/^SELECT \* FROM bo_bd_ledger/.test(s)) {
+      return [ledger.filter((l) => (!/held/.test(s) || l.verification === 'held') && (!/payout_id IS NULL/.test(s) || l.payout_id == null)), []];
+    }
+    const owed = (office, cutoff) => ledger.filter((l) => l.office === office && l.payout_id == null && l.environment === 'live'
+      && ['sale', 'adjustment'].includes(l.kind) && l.verification === 'verified' && l.created_at <= cutoff);
     if (/^SELECT COUNT\(\*\) AS n, COALESCE\(SUM\(net_minor\), 0\) AS total FROM bo_bd_ledger/.test(s)) {
-      const open = ledger.filter((l) => l.office === p[0] && l.payout_id == null && l.environment === 'live');
+      const open = owed(p[0], p[1]);
       return [[{ n: open.length, total: open.reduce((t, l) => t + l.net_minor, 0) }], []];
     }
     if (/^INSERT INTO bo_bd_payouts/.test(s)) {
-      payouts.push({ id: payouts.length + 1, office: p[0], amount_minor: p[1], payments: p[2], method: p[3], payout_hint: p[4], status: 'pending' });
+      payouts.push({ id: payouts.length + 1, office: p[0], amount_minor: p[1], payments: p[2], method: p[3], payout_hint: p[4], created_by: p[5], run_date: p[6], status: 'pending' });
       return [{ insertId: payouts.length }, []];
     }
     if (/^UPDATE bo_bd_ledger SET payout_id/.test(s)) {
-      ledger.filter((l) => l.office === p[1] && l.payout_id == null && l.environment === 'live').forEach((l) => { l.payout_id = p[0]; });
+      owed(p[1], p[2]).forEach((l) => { l.payout_id = p[0]; });
       return [{ affectedRows: 1 }, []];
     }
+    if (/^UPDATE bo_bd_ledger SET verification = 'verified', verify_note = 'IPN arrived/.test(s)) {
+      const l = ledger.find((x) => x.qr_id === p[0] && x.verification === 'held' && x.source === 'return');
+      if (!l) return [{ affectedRows: 0 }, []];
+      Object.assign(l, { verification: 'verified', verified_by: 'BosheBoshe IPN' });
+      return [{ affectedRows: 1 }, []];
+    }
+    if (/^UPDATE bo_bd_ledger SET verification = 'verified', verify_note = \?/.test(s)) {
+      const l = ledger.find((x) => x.id === p[2] && x.verification === 'held');
+      if (!l) return [{ affectedRows: 0 }, []];
+      Object.assign(l, { verification: 'verified', verify_note: p[0], verified_by: p[1] });
+      return [{ affectedRows: 1 }, []];
+    }
+    if (/^DELETE/.test(s)) throw new Error('nothing deletes here: ' + s);
+    if (/^INSERT INTO bo_bd_audit/.test(s)) { audit.push({ office: p[0], actor: p[1], action: p[2], entry_id: p[3], note: p[4] }); return [{ affectedRows: 1 }, []]; }
+    if (/^SELECT \* FROM bo_bd_audit/.test(s)) return [audit.filter((a) => !p.length || a.office === p[0]), []];
+    if (/^INSERT INTO bo_bd_alerts/.test(s)) { alerts.push({ id: alerts.length + 1, office: p[0], qr_id: p[1], kind: p[2], detail: p[3] }); return [{ affectedRows: 1 }, []]; }
+    if (/^SELECT \* FROM bo_bd_alerts/.test(s)) return [alerts.slice(), []];
     if (/^SELECT \* FROM bo_bd_payouts WHERE id = \?/.test(s)) return [[payouts.find((x) => x.id === p[0])].filter(Boolean), []];
     if (/^UPDATE bo_bd_payouts SET status = 'paid'/.test(s)) {
       const x = payouts.find((y) => y.id === p[2] && y.status === 'pending');
@@ -95,10 +140,28 @@ function fakePool() {
       Object.assign(x, { status: 'paid', reference: p[0] });
       return [{ affectedRows: 1 }, []];
     }
+    if (/^INSERT IGNORE INTO bo_bd_payout_runs/.test(s)) {
+      if (runs.has(p[0])) return [{ affectedRows: 0 }, []];
+      runs.set(p[0], { run_date: p[0], started_at: p[1], finished_at: null });
+      return [{ affectedRows: 1 }, []];
+    }
+    if (/^SELECT MAX\(run_date\) AS last FROM bo_bd_payout_runs/.test(s)) return [[{ last: [...runs.keys()].sort().pop() || null }], []];
+    if (/^UPDATE bo_bd_payout_runs SET started_at = \? WHERE run_date = \? AND finished_at IS NULL AND started_at < \?/.test(s)) {
+      const r = runs.get(p[1]);
+      if (!r || r.finished_at || !(r.started_at < p[2])) return [{ affectedRows: 0 }, []];
+      r.started_at = p[0];
+      return [{ affectedRows: 1 }, []];
+    }
+    if (/^UPDATE bo_bd_payout_runs SET finished_at/.test(s)) { Object.assign(runs.get(p[3]) || {}, { finished_at: p[0], batches: p[1], total_minor: p[2] }); return [{ affectedRows: 1 }, []]; }
+    if (/^SELECT bill_ref FROM epos_qr_payments WHERE id = \?/.test(s)) return [[qr.get(p[0])].filter(Boolean), []];
+    if (/^INSERT IGNORE INTO epos_till_events/.test(s)) {
+      events.push({ id: p[0], office: p[1], amount_minor: p[2], note: p[3], reason: p[4], order_id: p[5] });
+      return [{ affectedRows: 1 }, []];
+    }
     return [[], []];
   };
   const conn = { query: q, execute: q, beginTransaction: async () => {}, commit: async () => {}, rollback: async () => {}, release: () => {} };
-  return { onboarding, qr, ledger, payouts, query: q, execute: q, getConnection: async () => conn };
+  return { onboarding, qr, ledger, payouts, audit, alerts, runs, events, query: q, execute: q, getConnection: async () => conn };
 }
 
 const bdRegion = { regionFor: async () => ({ country: 'BD', currency: 'BDT', timezone: 'Asia/Dhaka', locale: 'en-BD', symbol: '৳', district: 'Dhaka', area: 'Gulshan', qr_provider: 'bosheboshe' }) };
@@ -149,11 +212,18 @@ async function call(server, method, path, { body, token, form } = {}) {
     },
     sendWelcome: async (m) => { mail.push(m); },
   });
-  const qrPay = qrPayRoutes({ pool, secret: SECRET, regions: bdRegion, broadcast: () => {}, fetchImpl: async () => { throw new Error('no network in tests'); } });
+  // BosheBoshe answers through this, one tran_id per payment; no network.
+  const answers = [];
+  let bbFetch = async () => { throw new Error('no network in tests'); };
+  const qrPay = qrPayRoutes({ pool, secret: SECRET, regions: bdRegion, broadcast: (m) => answers.push(m), fetchImpl: (url, init) => bbFetch(url, init) });
+  const bbAnswers = (tranId, check) => async (url, init) => {
+    if (check) check(url, init);
+    return { ok: true, status: 200, text: async () => JSON.stringify({ tran_id: tranId, redirect_url: `https://bosheboshe.com/pay/${tranId}` }) };
+  };
   const app = express();
   app.use(express.json());
   app.use('/api', go);
-  app.use('/api', bdMerchantRoutes({ pool, secret: SECRET, onboarding: go, regions: bdRegion }));
+  app.use('/api', bdMerchantRoutes({ pool, secret: SECRET, onboarding: go, regions: bdRegion, qrPay }));
   app.use(qrPay);
   app.use((err, _req, res, _next) => res.status(500).json({ error: String(err && err.stack) }));
   const server = await listen(app);
@@ -196,54 +266,156 @@ async function call(server, method, path, { body, token, form } = {}) {
     ok(r.status === 303 && pool.qr.get('qr_practice_1').status === 'paid', 'practice payment settles');
     ok(pool.ledger.length === 1 && pool.ledger[0].environment === 'sandbox', 'practice money is in the ledger as sandbox');
 
-    // ---- Vesopa approves ----
+    // ---- Vesopa approves, after its own test payment ----
+    const enc = encodeURIComponent(OFFICE);
     ok((await call(server, 'GET', '/api/admin/bd/merchants', { token: userTok })).status === 403, 'venue user cannot see the admin list');
     r = await call(server, 'GET', '/api/admin/bd/merchants?status=pending', { token: adminTok });
     ok(r.status === 200 && r.body.merchants.length === 1 && r.body.merchants[0].identity === 'manual_review', 'pending list for admin');
-    r = await call(server, 'GET', `/api/admin/bd/merchants/${encodeURIComponent(OFFICE)}`, { token: adminTok });
-    ok(r.body.payout_details.wallet_number === '01712345678', 'admin sees the payout number to pay');
-    ok((await call(server, 'POST', `/api/admin/bd/merchants/${encodeURIComponent(OFFICE)}/reject`, { token: adminTok, body: {} })).status === 400, 'reject needs a reason');
-    r = await call(server, 'POST', `/api/admin/bd/merchants/${encodeURIComponent(OFFICE)}/approve`, { token: adminTok, body: {} });
+    r = await call(server, 'GET', `/api/admin/bd/merchants/${enc}`, { token: adminTok });
+    ok(r.body.payout_details.wallet_number === '01712345678' && r.body.test_passed === false, 'admin sees the payout number; no test payment yet');
+    ok((await call(server, 'POST', `/api/admin/bd/merchants/${enc}/reject`, { token: adminTok, body: {} })).status === 400, 'reject needs a reason');
+    r = await call(server, 'POST', `/api/admin/bd/merchants/${enc}/approve`, { token: adminTok, body: {} });
+    ok(r.status === 409 && /test payment/.test(r.body.error), 'no approval before a verified test payment');
+    ok((await call(server, 'POST', `/api/admin/bd/merchants/${enc}/test-payment`, { token: userTok, body: {} })).status === 403, 'only Vesopa makes test payments');
+    ok((await call(server, 'POST', `/api/admin/bd/merchants/${enc}/test-payment`, { token: adminTok, body: { amount_minor: 500 } })).status === 400, 'test payment from ৳10');
+    bbFetch = bbAnswers('SSLTEST1');
+    r = await call(server, 'POST', `/api/admin/bd/merchants/${enc}/test-payment`, { token: adminTok, body: { amount_minor: 1000 } });
+    ok(r.status === 201 && r.body.environment === 'live' && /\/pay\//.test(r.body.url), 'a live test payment before approval, with its pay link');
+    ok((await call(server, 'POST', '/pay/bosheboshe/ipn', { form: bb.sign({ tran_id: 'SSLTEST1', status: 'VALID', amount: '10.00', card_type: 'bKash-bKash' }) })).status === 200, 'Vesopa pays it');
+    const test = pool.ledger.find((l) => l.kind === 'test');
+    ok(test && test.verification === 'verified' && test.environment === 'live', 'the test payment is verified');
+    r = await call(server, 'POST', `/api/admin/bd/merchants/${enc}/approve`, { token: adminTok, body: {} });
     ok(r.status === 200 && r.body.mode === 'live' && r.body.approval.status === 'approved', 'approved, live');
     ok(mail.some((m) => /is approved on Vesopa Go/.test(m.subject)), 'approval email');
+    ok(pool.audit.some((a) => a.action === 'test_payment') && pool.audit.some((a) => a.action === 'approve'), 'test payment and approval in the audit trail');
 
-    // ---- A real QR payment, settled by the IPN ----
-    r = await call(server, 'POST', '/api/tap/qr', { token: phone, body: { id: 'qr_live_0001', amount_minor: 125000 } });
-    ok(r.status === 502, 'live payment tries BosheBoshe (no network here)');
-    // BosheBoshe answers through the injected fetch on a second server.
-    const answers = [];
-    const live = qrPayRoutes({ pool, secret: SECRET, regions: bdRegion, broadcast: (m) => answers.push(m), fetchImpl: async (url, init) => {
-      ok(url === 'https://bosheboshe.com/payment_proceed' && init.body.includes('amount=1250.00') && init.body.includes('currency=BDT'), 'initiate in taka');
-      return { ok: true, status: 200, text: async () => JSON.stringify({ tran_id: 'SSL123', redirect_url: 'https://bosheboshe.com/pay/SSL123' }) };
-    } });
-    const app2 = express(); app2.use(express.json()); app2.use(live);
-    const s2 = await listen(app2);
-    r = await call(s2, 'POST', '/api/tap/qr', { token: phone, body: { id: 'qr_live_0001', amount_minor: 125000 } });
+    // ---- A real QR payment, settled by the IPN: 2% all-in ----
+    bbFetch = async () => { throw new Error('no network in tests'); };
+    r = await call(server, 'POST', '/api/tap/qr', { token: phone, body: { id: 'qr_live_0000', amount_minor: 125000 } });
+    ok(r.status === 502, 'live payment tries BosheBoshe (no answer here)');
+    bbFetch = bbAnswers('SSL123', (url, init) => ok(url === 'https://bosheboshe.com/payment_proceed' && init.body.includes('amount=1250.00') && init.body.includes('currency=BDT'), 'initiate in taka'));
+    r = await call(server, 'POST', '/api/tap/qr', { token: phone, body: { id: 'qr_live_0001', amount_minor: 125000, bill_ref: 'order-1' } });
     ok(r.status === 200 && r.body.environment === 'live', 'live QR after approval');
     const liveRow = pool.qr.get('qr_live_0001');
-    r = await call(s2, 'GET', `/pay/${liveRow.code}/go`);
+    r = await call(server, 'GET', `/pay/${liveRow.code}/go`);
     ok(r.location === 'https://bosheboshe.com/pay/SSL123', 'customer sent to BosheBoshe');
-    ok((await call(s2, 'POST', '/pay/bosheboshe/ipn', { form: { tran_id: 'SSL123', status: 'VALID', amount: '1250.00' } })).status === 401, 'unsigned IPN refused');
-    ok((await call(s2, 'POST', '/pay/bosheboshe/ipn', { form: bb.sign({ tran_id: 'SSL123', status: 'VALID', amount: '12.50' }) })).status === 200
+    ok((await call(server, 'POST', '/pay/bosheboshe/ipn', { form: { tran_id: 'SSL123', status: 'VALID', amount: '1250.00' } })).status === 401, 'unsigned IPN refused');
+    ok((await call(server, 'POST', '/pay/bosheboshe/ipn', { form: bb.sign({ tran_id: 'SSL123', status: 'VALID', amount: '12.50' }) })).status === 200
       && pool.qr.get('qr_live_0001').status === 'waiting', 'wrong amount not settled');
-    const ipn = bb.sign({ tran_id: 'SSL123', status: 'VALID', amount: '1250.00', store_amount: '1218.75', card_brand: 'bKash' });
-    ok((await call(s2, 'POST', '/pay/bosheboshe/ipn', { form: ipn })).status === 200 && pool.qr.get('qr_live_0001').status === 'paid', 'signed IPN settles');
-    await call(s2, 'POST', '/pay/bosheboshe/ipn', { form: ipn });
-    ok(answers.filter((a) => a.type === 'qrpay.updated').length === 1, 'Go told once, though the IPN came twice');
+    ok(pool.alerts.some((a) => a.kind === 'amount_mismatch' && a.qr_id === 'qr_live_0001'), 'a wrong amount raises an alert');
+    const before = answers.filter((a) => a.type === 'qrpay.updated').length;
+    const ipn = bb.sign({ tran_id: 'SSL123', status: 'VALID', amount: '1250.00', store_amount: '1218.75', card_brand: 'bKash', card_type: 'bKash-bKash' });
+    ok((await call(server, 'POST', '/pay/bosheboshe/ipn', { form: ipn })).status === 200 && pool.qr.get('qr_live_0001').status === 'paid', 'signed IPN settles');
+    await call(server, 'POST', '/pay/bosheboshe/ipn', { form: ipn });
+    ok(answers.filter((a) => a.type === 'qrpay.updated').length === before + 1, 'Go told once, though the IPN came twice');
     const entry = pool.ledger.find((l) => l.qr_id === 'qr_live_0001');
-    ok(entry && entry.gross_minor === 125000 && entry.gateway_fee_minor === 3125 && entry.net_minor === 121875 && entry.method === 'bKash', 'ledger: gross, gateway fee, net');
-    s2.close();
+    ok(entry && entry.gross_minor === 125000 && entry.vesopa_fee_minor === 2500 && entry.net_minor === 122500 && entry.fee_bps === 200
+      && entry.gateway_fee_minor === 3125 && /^bKash/.test(entry.method) && entry.verification === 'verified' && !entry.international, 'ledger: 2% all-in, merchant gets 98%');
+
+    // ---- An international card: 3% ----
+    bbFetch = bbAnswers('SSL456');
+    await call(server, 'POST', '/api/tap/qr', { token: phone, body: { id: 'qr_live_0002', amount_minor: 100000 } });
+    await call(server, 'POST', '/pay/bosheboshe/ipn', { form: bb.sign({ tran_id: 'SSL456', status: 'VALID', amount: '1000.00', card_type: 'VISA-Dutch Bangla', card_issuer_country_code: 'US' }) });
+    const intl = pool.ledger.find((l) => l.qr_id === 'qr_live_0002');
+    ok(intl && intl.international === 1 && intl.issuer_country === 'US' && intl.vesopa_fee_minor === 3000 && intl.net_minor === 97000, 'international card: 3%, merchant gets 97%');
+
+    // ---- Settled by the return page only: held until checked ----
+    bbFetch = bbAnswers('SSL789');
+    await call(server, 'POST', '/api/tap/qr', { token: phone, body: { id: 'qr_live_0003', amount_minor: 20000 } });
+    const back = pool.qr.get('qr_live_0003');
+    await call(server, 'POST', `/pay/${back.code}/back?r=ok`, { form: bb.sign({ tran_id: 'SSL789', status: 'VALID', amount: '200.00', card_type: 'NAGAD-Nagad' }) });
+    const held = pool.ledger.find((l) => l.qr_id === 'qr_live_0003');
+    ok(held && held.verification === 'held' && pool.alerts.some((a) => a.kind === 'held' && a.qr_id === 'qr_live_0003'), 'return page only: held, with an alert');
+    // A card with no issuer country is held too, then Vesopa verifies it by hand.
+    bbFetch = bbAnswers('SSL790');
+    await call(server, 'POST', '/api/tap/qr', { token: phone, body: { id: 'qr_live_0004', amount_minor: 30000 } });
+    await call(server, 'POST', '/pay/bosheboshe/ipn', { form: bb.sign({ tran_id: 'SSL790', status: 'VALID', amount: '300.00', card_type: 'MASTER-City Bank' }) });
+    const unknown = pool.ledger.find((l) => l.qr_id === 'qr_live_0004');
+    ok(unknown && unknown.verification === 'held' && /issuer country/.test(unknown.verify_note), 'card without an issuer country: held');
+    r = await call(server, 'GET', '/api/admin/bd/ledger?held=1', { token: adminTok });
+    ok(r.status === 200 && r.body.entries.length === 2, 'admin lists the held payments');
 
     // ---- The venue's own dashboard: QR Pay only ----
     r = await call(server, 'GET', '/api/venue/region', { token: userTok });
     ok(r.status === 200 && r.body.country === 'BD' && r.body.currency === 'BDT' && r.body.payments.qr === 'bosheboshe'
-      && r.body.payments.tap_to_pay === false && r.body.payments.cards === false && r.body.payments.approval === 'approved', 'back office told: QR Pay only');
+      && r.body.payments.tap_to_pay === false && r.body.payments.cards === false && r.body.payments.approval === 'approved'
+      && r.body.payments.fees.domestic_bps === 200 && r.body.payments.fees.international_bps === 300, 'back office told: QR Pay only, 2% / 3%');
+    r = await call(server, 'GET', '/api/venue/payouts', { token: userTok });
+    ok(r.status === 200 && r.body.entries.length === 5 && !r.body.entries.some((e) => e.kind === 'test') && r.body.entries.every((e) => 'vesopa_fee_minor' in e), 'the venue sees its payments and fees, not Vesopa\'s test');
 
-    // ---- Paying the venue ----
+    // ---- Paying the venue: verified money only ----
     r = await call(server, 'POST', '/api/admin/bd/payouts', { token: adminTok, body: { office: OFFICE } });
-    ok(r.status === 201 && r.body.payout.amount_minor === 121875 && r.body.payout.payments === 1, 'payout batches the live takings only');
+    ok(r.status === 201 && r.body.payout.amount_minor === 122500 + 97000 && r.body.payout.payments === 2, 'payout takes verified live sales only (not practice, test or held)');
     ok((await call(server, 'POST', '/api/admin/bd/payouts', { token: adminTok, body: { office: OFFICE } })).status === 409, 'nothing owed twice');
+    ok((await call(server, 'POST', `/api/admin/bd/payouts/${r.body.payout.id}/paid`, { token: userTok, body: { reference: 'BKASH-TRX-9XK2' } })).status === 403, 'only Vesopa marks a payout paid');
     ok((await call(server, 'POST', `/api/admin/bd/payouts/${r.body.payout.id}/paid`, { token: adminTok, body: { reference: 'BKASH-TRX-9XK2' } })).status === 200, 'payout marked paid');
+
+    // BosheBoshe's IPN now arrives for the return-only one; Vesopa checks the card by hand.
+    await call(server, 'POST', '/pay/bosheboshe/ipn', { form: bb.sign({ tran_id: 'SSL789', status: 'VALID', amount: '200.00', card_type: 'NAGAD-Nagad' }) });
+    ok(pool.ledger.find((l) => l.qr_id === 'qr_live_0003').verification === 'verified', 'a later signed IPN verifies the held entry');
+    ok((await call(server, 'POST', `/api/admin/bd/ledger/${unknown.id}/verify`, { token: adminTok, body: {} })).status === 400, 'verify needs a note');
+    r = await call(server, 'POST', `/api/admin/bd/ledger/${unknown.id}/verify`, { token: adminTok, body: { note: 'Checked in BosheBoshe: City Bank, Bangladesh' } });
+    ok(r.status === 200 && r.body.entry.verification === 'verified', 'Vesopa verifies a held entry');
+    ok((await call(server, 'POST', `/api/admin/bd/ledger/${unknown.id}/verify`, { token: adminTok, body: { note: 'again' } })).status === 409, 'only a held entry is verified');
+
+    // ---- Only Vesopa refunds, and nothing is deleted ----
+    ok((await call(server, 'POST', `/api/admin/bd/ledger/${entry.id}/refund`, { token: userTok, body: { amount_minor: 50000, reason: 'Wrong order', reference: 'BB-R1' } })).status === 403, 'a venue cannot refund');
+    ok((await call(server, 'POST', `/api/admin/bd/ledger/${entry.id}/refund`, { token: adminTok, body: { amount_minor: 50000, reason: 'Wrong order' } })).status === 400, 'a refund needs BosheBoshe\'s reference');
+    ok((await call(server, 'POST', `/api/admin/bd/ledger/${entry.id}/refund`, { token: adminTok, body: { amount_minor: 200000, reason: 'Wrong order', reference: 'BB-R1' } })).status === 400, 'not more than was paid');
+    r = await call(server, 'POST', `/api/admin/bd/ledger/${entry.id}/refund`, { token: adminTok, body: { amount_minor: 25000, reason: 'Wrong order', reference: 'BB-R1' } });
+    ok(r.status === 201 && r.body.entry.kind === 'adjustment' && r.body.entry.gross_minor === -25000 && r.body.entry.net_minor === -24500 && r.body.entry.ref_entry_id === entry.id, 'refund: a negative adjustment, the original kept');
+    ok(pool.events.some((e) => e.order_id === 'order-1' && e.amount_minor === 25000), 'the receipt shows as refunded on the venue\'s devices');
+    ok(pool.ledger.find((l) => l.id === entry.id).gross_minor === 125000, 'the paid entry is unchanged');
+
+    // ---- The daily payout at 23:00 UK time ----
+    const sent = [];
+    const send = async (m) => { sent.push(m); };
+    process.env.SUPPORT_MAIL_TO = 'ops@vesopa.test';
+    let run = await tickPayouts({ pool, now: new Date('2030-01-15T22:59:00Z'), send, canSend: () => true });
+    ok(!run.ran, 'not before 23:00 UK (GMT)');
+    run = await tickPayouts({ pool, now: new Date('2030-01-15T23:00:30Z'), send, canSend: () => true });
+    ok(run.ran && run.date === '2030-01-15' && run.payouts.length === 1 && run.total === 19600 + 29400 - 24500, 'the 23:00 run pays verified entries, less the refund');
+    ok(sent.length === 1 && /Bangladesh payouts 2030-01-15/.test(sent[0].subject) && sent[0].to === 'ops@vesopa.test', 'the day\'s summary is emailed');
+    run = await tickPayouts({ pool, now: new Date('2030-01-15T23:30:00Z'), send, canSend: () => true });
+    ok(!run.ran && sent.length === 1, 'once a day only');
+    // The server was down through 2030-07-14's run: caught up before the next.
+    run = await tickPayouts({ pool, now: new Date('2030-07-15T08:00:00Z'), send, canSend: () => true });
+    ok(run.ran && run.date === '2030-07-14' && /2030-07-14/.test(sent[1].subject), 'a day missed while the server was down is run the next morning');
+    ok(!(await tickPayouts({ pool, now: new Date('2030-07-15T21:59:00Z'), send, canSend: () => true })).ran, 'not before 23:00 UK (BST)');
+    run = await tickPayouts({ pool, now: new Date('2030-07-15T22:00:00Z'), send, canSend: () => true });
+    ok(run.ran && run.date === '2030-07-15' && run.payouts.length === 0 && /nothing to pay/.test(sent[2].subject), '23:00 BST is 22:00 GMT; nothing owed, said so');
+    // A run claimed by a process that stopped mid-run is taken over after half an hour.
+    pool.runs.set('2030-07-16', { run_date: '2030-07-16', started_at: new Date('2030-07-16T22:00:00Z'), finished_at: null });
+    ok(!(await tickPayouts({ pool, now: new Date('2030-07-16T22:10:00Z'), send, canSend: () => true })).ran, 'a run in progress is left alone');
+    ok((await tickPayouts({ pool, now: new Date('2030-07-16T22:45:00Z'), send, canSend: () => true })).ran, 'an unfinished run is taken over');
+    // ---- Corrections never touch money that was never counted ----
+    ok((await call(server, 'POST', `/api/admin/bd/ledger/${test.id}/refund`, { token: adminTok, body: { amount_minor: 1000, reason: 'test', reference: 'BB-T' } })).status === 409, 'a test payment is never refunded against a payout');
+    bbFetch = bbAnswers('SSL800');
+    await call(server, 'POST', '/api/tap/qr', { token: phone, body: { id: 'qr_live_0008', amount_minor: 20000 } });
+    await call(server, 'POST', `/pay/${pool.qr.get('qr_live_0008').code}/back?r=ok`, { form: bb.sign({ tran_id: 'SSL800', status: 'VALID', amount: '200.00', card_type: 'VISA-Brac' }) });
+    const late = pool.ledger.find((l) => l.qr_id === 'qr_live_0008');
+    ok(late.verification === 'held' && (await call(server, 'POST', `/api/admin/bd/ledger/${late.id}/adjust`, { token: adminTok, body: { amount_minor: -500, reason: 'too early' } })).status === 409, 'a held payment is not adjusted until verified');
+    // Its IPN says the card is from abroad: verified, and the 1% more is its own line.
+    await call(server, 'POST', '/pay/bosheboshe/ipn', { form: bb.sign({ tran_id: 'SSL800', status: 'VALID', amount: '200.00', card_type: 'VISA-Brac', card_issuer_country_code: 'GB' }) });
+    const feeFix = pool.ledger.find((l) => l.qr_id === `fee-${late.id}`);
+    ok(late.verification === 'verified' && late.net_minor === 19600 && feeFix && feeFix.net_minor === -200 && feeFix.vesopa_fee_minor === 200 && feeFix.kind === 'adjustment', 'the IPN sets the fee: 3% for a card from abroad');
+    // ---- Paid after the QR was cancelled: counted, and Vesopa is told ----
+    bbFetch = bbAnswers('SSL801');
+    await call(server, 'POST', '/api/tap/qr', { token: phone, body: { id: 'qr_live_0009', amount_minor: 15000 } });
+    pool.qr.get('qr_live_0009').status = 'cancelled';
+    ok((await call(server, 'POST', '/pay/bosheboshe/ipn', { form: bb.sign({ tran_id: 'SSL801', status: 'VALID', amount: '150.00', card_type: 'bKash-bKash' }) })).status === 200
+      && pool.qr.get('qr_live_0009').status === 'paid' && pool.ledger.some((l) => l.qr_id === 'qr_live_0009' && l.verification === 'verified')
+      && pool.alerts.some((a) => a.kind === 'paid_after_close' && a.qr_id === 'qr_live_0009'), 'money paid after a cancel is recorded, with an alert');
+    // ---- A ledger write that fails: 500, so BosheBoshe sends the IPN again ----
+    bbFetch = bbAnswers('SSL802');
+    await call(server, 'POST', '/api/tap/qr', { token: phone, body: { id: 'qr_live_0010', amount_minor: 10000 } });
+    const realExecute = pool.execute;
+    pool.execute = async (sql, params) => { if (/^INSERT IGNORE INTO bo_bd_ledger/.test(String(sql).trim())) throw new Error('disk full'); return realExecute(sql, params); };
+    const again = bb.sign({ tran_id: 'SSL802', status: 'VALID', amount: '100.00', card_type: 'bKash-bKash' });
+    ok((await call(server, 'POST', '/pay/bosheboshe/ipn', { form: again })).status === 500 && pool.alerts.some((a) => a.kind === 'ledger_failed' && a.qr_id === 'qr_live_0010'), 'a failed ledger write answers 500, with an alert');
+    pool.execute = realExecute;
+    ok((await call(server, 'POST', '/pay/bosheboshe/ipn', { form: again })).status === 200 && pool.ledger.some((l) => l.qr_id === 'qr_live_0010'), 'the retried IPN records it');
+    ok(dayBefore('2030-03-31') === '2030-03-30' && dayBefore('2030-03-01') === '2030-02-28', 'the day before is a calendar day');
   } finally {
     server.close();
   }

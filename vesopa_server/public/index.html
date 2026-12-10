@@ -2,7 +2,7 @@
 <html lang="en">
   <head>
     <meta charset="utf-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <title>Vesopa EPOS — Back Office</title>
     <meta name="description" content="Vesopa EPOS back office: catalogue, programming, floor plans, dine-in menus and reports." />
     <!-- The back office is signed-in and has nothing to say to a crawler. -->
@@ -300,7 +300,7 @@
 
         <!-- The new back office (2026-12-09): same pages, new menu, at /v2/.
              app.js opens the same page there and remembers the choice. -->
-        <a class="try-v2" id="try-v2" href="/v2/">
+        <a class="try-v2" id="try-v2" href="/v2/" title="Same pages and settings, tidier menu. Switch back any time.">
           <b>Try the new back office</b>
           <span>Same pages and settings, tidier menu. Switch back any time.</span>
         </a>
@@ -317,6 +317,9 @@
 
         <nav>
           <button class="nav active" data-view="dashboard">Dashboard</button>
+          <!-- Bangladesh venues only (src/venue_features.js): the QR starter
+               set, what to request, and the venue's own QR payouts. -->
+          <button class="nav" data-view="features">Features &amp; payouts</button>
           <button class="nav nav-ai" data-view="vesopa_ai">Vesopa AI</button>
 
           <button class="nav-group" data-group="reports">Reports<span class="caret">▼</span></button>
@@ -510,6 +513,7 @@
           <div class="page-head">
             <div><h2>Dashboard</h2><p class="muted small" id="who"></p></div>
           </div>
+          <div class="card panel" id="bd-plan-banner" hidden></div>
           <div class="dash-toolbar">
             <!-- Today first, and selected: the question a manager opens this
                  page to answer is almost always "how are we doing today?", and
@@ -558,6 +562,22 @@
           <div class="dash-hidden-tray" id="dash-hidden-tray" hidden></div>
 
           <div class="dash-widgets" id="dash-widgets">
+            <!-- The new back office's Home (/v2/, owner 2026-12-10, after
+                 Square's Home): Today, Needs your attention and Top products
+                 are the three cards a first visit shows; every other card is
+                 under "Add cards". Classic hides these two (data-classic). -->
+            <div class="dash-widget" data-widget="today" data-size="half" data-title="Today" data-v2-default="show" data-v2-order="1" data-classic="hidden">
+              <div class="card panel home-today" id="home-today" aria-live="polite">
+                <div class="panel-head"><h3 id="home-today-title">Today</h3><span class="muted small" id="home-today-window"></span></div>
+                <div class="home-today-body" id="home-today-body"></div>
+              </div>
+            </div>
+            <div class="dash-widget" data-widget="attention" data-size="half" data-title="Needs your attention" data-v2-default="show" data-v2-order="2" data-classic="hidden">
+              <div class="card panel home-attention">
+                <div class="panel-head"><h3>Needs your attention</h3></div>
+                <div id="home-attention"></div>
+              </div>
+            </div>
             <div class="dash-widget" data-widget="sites" data-size="full" data-title="Sites, live">
               <div class="card panel sites-card">
                 <div class="panel-head"><h3>Sites <span class="sites-live" id="sites-live" title="Updates the moment a till takes a sale">LIVE</span></h3>
@@ -585,7 +605,7 @@
               <div class="card panel"><h3>Payment breakdown</h3><div id="dash-tenders" class="chart-box"></div></div>
             </div>
 
-            <div class="dash-widget" data-widget="products" data-size="half" data-title="Top products">
+            <div class="dash-widget" data-widget="products" data-size="half" data-title="Top products" data-v2-default="show" data-v2-order="3">
               <div class="card panel"><h3>Top products</h3><div id="dash-products"></div></div>
             </div>
             <div class="dash-widget" data-widget="departments" data-size="half" data-title="Departments">
@@ -857,7 +877,9 @@
             <thead><tr><th>When</th><th>Bill</th><th>Table</th><th>Covers</th><th>Tender</th><th class="right">Total</th><th class="right">Status</th></tr></thead>
             <tbody id="billreport"></tbody>
           </table></div>
-          <div class="card" id="br-failed" hidden>
+          <!-- The filter bar above the table's card, as on the Sales Explorer,
+               rather than inside it, where the card had no padding of its own. -->
+          <div class="stack" id="br-failed" hidden>
             <div class="tbl-bar">
               <label class="sp-pick">Period
                 <select id="br-failed-days">
@@ -867,10 +889,10 @@
                 </select>
               </label>
             </div>
-            <table>
+            <div class="card"><table>
               <thead><tr><th>When</th><th>What</th><th class="right">Amount</th><th>Result</th><th>Reason</th><th>Reference</th><th>Later</th><th>Staff</th></tr></thead>
               <tbody id="br-failed-rows"></tbody>
-            </table>
+            </table></div>
           </div>
           <!-- The foot of the list, and what the next page is fetched off —
                the same sentinel the Sales Explorer uses. Always present, so the
@@ -4849,7 +4871,7 @@
             <button class="btn" type="button" role="tab" id="dojo-tab-barclays-btn" aria-selected="false">Barclaycard</button>
             <button class="btn" type="button" role="tab" id="dojo-tab-stripe-btn" aria-selected="false">Stripe</button>
           </div>
-          <div id="dojo-tab-online" hidden>
+          <div id="dojo-tab-online" class="stack" hidden>
             <div class="card rd-card" style="max-width:760px">
               <h3>Online checkout</h3>
               <p class="small">The Dojo key your online menu, match tickets and memberships take payments with, on Dojo's secure checkout page. Pay at Counter (the tills' card machines) is not changed by this.</p>
@@ -4868,7 +4890,7 @@
             </div>
             <!-- QR Pay (2026-11-02): customers pay their own bill from a QR code
                  on Vesopa Go, on the key above. -->
-            <div class="card rd-card" style="max-width:760px;margin-top:14px" id="qrpay-card">
+            <div class="card rd-card" style="max-width:760px" id="qrpay-card">
               <h3>QR Pay <span class="pill" id="qrpay-env"></span></h3>
               <p class="small">Vesopa Go shows a QR code for the bill. The customer scans it and pays on their own phone by card, Apple Pay or Google Pay, on Dojo's secure page at <b id="qrpay-address">your menu address</b>. Go sees the payment the moment Dojo confirms it. It uses the Online checkout key above.</p>
               <p class="small" id="qrpay-state"></p>
@@ -5051,7 +5073,7 @@
           <!-- Stripe beside Dojo, Teya and Barclaycard (2026-11-04): each venue its
                own connected account, onboarded here with Stripe's embedded
                components. Off until a manager turns it on. -->
-          <div id="dojo-tab-stripe" hidden>
+          <div id="dojo-tab-stripe" class="stack" hidden>
             <div class="card rd-card" style="max-width:860px">
               <h3 style="margin:0 0 4px">Stripe</h3>
               <p class="muted small" style="margin:0 0 12px">
@@ -5075,7 +5097,7 @@
               </div>
               <p class="small" id="stripe-msg" style="margin:10px 0 0"></p>
             </div>
-            <div class="card rd-card" style="max-width:860px;margin-top:12px" id="stripe-embedded-card" hidden>
+            <div class="card rd-card" style="max-width:860px" id="stripe-embedded-card" hidden>
               <!-- Stripe's panels take a few seconds: say so, and say what went wrong (2026-11-07). -->
               <div id="stripe-loading" class="stripe-loading" role="status" aria-live="polite">
                 <span class="stripe-spin" aria-hidden="true"></span><span>Loading the venue's Stripe account…</span>
@@ -5186,7 +5208,7 @@
               </div>
             </div>
             <div class="rd-preview-pane">
-              <div class="card">
+              <div class="card rd-card">
                 <div class="page-head" style="margin:0 0 8px">
                   <h3 style="margin:0">Card payment log</h3>
                   <div>
@@ -5247,6 +5269,36 @@
         <!-- Subscriptions (super admin) -->
         <!-- Feedback on the new back office (/v2/, 2026-12-09): src/feedback.js.
              Also on admin.vesopa.com > Feedback. -->
+        <section id="view-features" class="view" hidden>
+          <div class="page-head">
+            <div><h2>Features &amp; payouts</h2><p class="muted small">Your venue starts with QR Pay and everything needed to sell. Ask Vesopa for anything else here.</p></div>
+          </div>
+          <div class="card panel">
+            <h3>Included</h3>
+            <p class="muted small" id="feat-core"></p>
+          </div>
+          <div class="card panel">
+            <h3>Request more</h3>
+            <div id="feat-list" class="grid-cards"></div>
+          </div>
+          <div class="card panel">
+            <h3>QR Pay payouts</h3>
+            <p class="muted small" id="feat-payout-terms"></p>
+            <table>
+              <thead><tr><th>Made</th><th class="right">Amount</th><th class="right">Payments</th><th>To</th><th>Status</th><th>Reference</th></tr></thead>
+              <tbody id="feat-payouts"></tbody>
+            </table>
+          </div>
+          <div class="card panel">
+            <h3>QR payments</h3>
+            <p class="muted small">Paid online, so only Vesopa can refund or change one. Ask from here if one needs a refund.</p>
+            <table>
+              <thead><tr><th>When</th><th class="right">Paid</th><th class="right">Fee</th><th class="right">Yours</th><th>How</th><th>Checked</th><th>Paid out</th></tr></thead>
+              <tbody id="feat-entries"></tbody>
+            </table>
+          </div>
+        </section>
+
         <section id="view-feedback" class="view" hidden>
           <div class="page-head">
             <div><h2>Feedback</h2><p class="muted small">What people say about the new back office at /v2/, per page. Newest first.</p></div>

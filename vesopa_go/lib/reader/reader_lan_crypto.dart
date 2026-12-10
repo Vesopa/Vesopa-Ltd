@@ -4,10 +4,12 @@
 /// AES-256-GCM; the reader's side is
 /// vesopa_go/vesopa_reader/firmware/vesopa_reader/lan_crypto.h.
 ///
+/// ```text
 ///   key      = HMAC-SHA256(pairing key, "vesopa-reader-lan-v1")   never sent
 ///   envelope = {"n": base64(12-byte random nonce), "c": base64(ciphertext + 16-byte tag)}
 ///   request  aad = "vesopa-req:<reader id>"
 ///   answer   aad = "vesopa-res:<reader id>:<the request's n>"    one answer, one request
+/// ```
 ///
 /// A request carries "ts" (Unix ms); the reader refuses one more than two
 /// minutes off, or a nonce it has seen lately. Only a device holding the

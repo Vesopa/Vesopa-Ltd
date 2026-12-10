@@ -302,6 +302,7 @@ function bars(el, rows, color) {
  */
 const ROUTES = {
   dashboard: '/dashboard',
+  features: '/features',
   vesopa_ai: '/vesopa-ai',
   report: '/report',
   sales_explorer: '/sales-explorer',
@@ -424,11 +425,15 @@ const pathInShell = (path) =>
 // Somebody who chose the new back office goes back to it (v2.js remembers the
 // choice; its "Classic back office" button forgets it). Not for sign-in and
 // password links, which only the classic address handles.
+// The screen editor's own window (?popup=1) stays classic: it has no frame.
+let SHELL_LEAVING = false;
 if (!SHELL_BASE) {
   try {
     if (localStorage.getItem('vesopa.shell') === 'v2'
       && /^\/[a-z0-9/-]*$/.test(location.pathname)
+      && !/[?&]popup=1(&|$)/.test(location.search)
       && !/^\/(reset|auth|vesopa-ai\/invite)(\/|$)/.test(location.pathname)) {
+      SHELL_LEAVING = true; // nothing loads for a page that is about to go
       location.replace(`/v2${location.pathname === '/' ? '/' : location.pathname}${location.search}`);
     }
   } catch { /* storage off: stay on classic */ }
@@ -507,14 +512,21 @@ function show(view, { push = true, userInitiated = false } = {}) {
   // Only where something is actually coming. A view that fetches nothing is
   // already complete, and a skeleton over it would be a lie that never
   // resolves.
-  if (VIEW_LOADERS[view]) {
+  // The new back office (/v2/, owner 2026-12-10: "switch in milliseconds like
+  // an app that cached everything"): a page already opened in this visit shows
+  // what it had at once and is refreshed quietly, with no placeholder and no
+  // bar; only a first visit waits under the placeholder. v2.js keeps each
+  // page's scroll position, so the jump to the top is classic's alone.
+  const v2Shell = document.documentElement.dataset.shell === 'v2';
+  const seen = v2Shell && $(`view-${view}`).dataset.loaded === '1';
+  if (VIEW_LOADERS[view] && !seen) {
     paintSkeleton(view);
     loadbar.start();
   }
 
   // The page starts at the top, as it would on a real navigation. Without this
   // a long list left the next view scrolled halfway down its own skeleton.
-  window.scrollTo({ top: 0, behavior: 'auto' });
+  if (!v2Shell) window.scrollTo({ top: 0, behavior: 'auto' });
 
   // The screen editor opens in a window of its own, and this tab draws a card
   // saying where it went. Asked here rather than inside loadScreens because it
@@ -1373,6 +1385,7 @@ function makeSortable(tbody, path) {
 const VIEW_LOADERS = {
     price_levels: loadPriceLevels,
     dashboard: loadDashboard,
+    features: loadFeatures,
     vesopa_ai: loadVesopaAi,
     report: loadReports,
     sales_explorer: loadExplorer,
@@ -1468,7 +1481,8 @@ function paintSkeleton(view) {
   sk.setAttribute('aria-hidden', 'true');
   // Two shapes: pages that lead with figures, and pages that lead with a list.
   const figures = ['dashboard', 'report', 'financial', 'till_report', 'bill_report'];
-  sk.innerHTML = figures.includes(view) ? SKELETONS.stats : SKELETONS.list;
+  const v2 = document.documentElement.dataset.shell === 'v2';
+  sk.innerHTML = figures.includes(view) ? SKELETONS.stats : v2 ? SKELETONS.table : SKELETONS.list;
 
   const head = section.querySelector(':scope > .page-head');
   if (head && head.nextSibling) section.insertBefore(sk, head.nextSibling);
@@ -1478,6 +1492,12 @@ function paintSkeleton(view) {
 function clearSkeleton(view) {
   const section = $(`view-${view}`);
   if (!section) return;
+  // What the loader drew comes in gently (the new back office styles it; v2.css).
+  if (section.classList.contains('is-loading')) {
+    section.classList.add('is-revealed');
+    clearTimeout(section.revealTimer);
+    section.revealTimer = setTimeout(() => section.classList.remove('is-revealed'), 400);
+  }
   section.classList.remove('is-loading');
   section.querySelectorAll(':scope > .view-skeleton').forEach((el) => el.remove());
 }
@@ -1488,6 +1508,10 @@ function render() {
 
   if (load) {
     Promise.resolve(load())
+      .then(() => {
+        const section = $(`view-${view}`);
+        if (section) section.dataset.loaded = '1';
+      })
       .then(cardsInView)
       .catch((e) => console.error(e))
       .finally(() => {
@@ -1957,12 +1981,21 @@ function brWatch() {
 async function loadDashboard() {
   // The cards in this person's own order, widths and choice (dashboard.js).
   if (typeof dwApply === 'function') dwApply();
+  // Each Home card shows its own placeholder until its own figures land
+  // (owner, 2026-12-10: the page used to drop its skeleton when /live came
+  // back and show empty boxes until the analytics did).
+  homeSkeletons();
   // The analytics strip and charts come from the aggregate endpoint; the live
   // sales table below still comes from /live, which is what the WebSocket
-  // prepends to as sales land.
-  loadDashboardAnalytics();
-
-  const d = await api('/live');
+  // prepends to as sales land. Waited for together, so the page's skeleton
+  // stays until there is something to show.
+  const [, , live] = await Promise.allSettled([
+    loadDashboardAnalytics(),
+    loadHomeSummary(),
+    api('/live'),
+  ]);
+  if (live.status === 'rejected') throw live.reason;
+  const d = live.value;
 
   $('recent').innerHTML = (d.recent || [])
     .map(
@@ -3646,7 +3679,7 @@ async function loadFeedback() {
 $('fb-csv')?.addEventListener('click', () => downloadCsv('vesopa-feedback.csv',
   [['When', 'Venue', 'Person', 'Shell', 'Page', 'Asked', 'Rating', 'Comment']].concat(fbRows.map((r) => [
     new Date(r.created_at).toISOString(), r.office_name || r.office, r.person, r.shell, r.view, r.trigger_by, r.rating, r.comment,
-  ].map((c) => (/^[=+\-@]/.test(String(c ?? '')) ? `'${c}` : c))))));
+  ].map((c) => (/^[=+\-@\t\r]/.test(String(c ?? '')) ? `'${c}` : c))))));
 
 // The classic menu's "Try the new back office": the same page, at /v2/.
 $('try-v2')?.addEventListener('click', (e) => {
@@ -3686,7 +3719,7 @@ async function loadBackups() {
 
   $('bk-run').disabled = d.running;
   $('bk-run').onclick = async () => {
-    if (!confirm('Back up every venue and the whole database now? It runs in the background and takes a minute or two.')) return;
+    if (!(await confirmDialog('Back up every venue and the whole database now? It runs in the background and takes a minute or two.', { title: 'Back up now', confirmLabel: 'Back up' }))) return;
     try { const r = await api('/admin/backups/run', { method: 'POST' }); toast(r.message); loadBackups(); } catch (e) { toast(e.message); }
   };
   document.querySelectorAll('[data-bk-now]').forEach((b) => {
@@ -6370,6 +6403,12 @@ const SKELETONS = {
   list: '<div class="sk">' +
     '<div class="sk-line w40"></div><div class="sk-card"></div>' +
     '<div class="sk-line w70"></div><div class="sk-card"></div></div>',
+  // The new back office (/v2/): a list page's placeholder is a table, a row
+  // of controls over a card of rows, the shape most of those pages land as.
+  table: '<div class="sk sk-table"><div class="sk-toolbar"><div class="sk-line w30"></div><div class="sk-line w15"></div></div>' +
+    '<div class="sk-panel">' +
+    '<div class="sk-tr"><div class="sk-line w30"></div><div class="sk-line w20"></div><div class="sk-line w10"></div></div>'.repeat(7) +
+    '</div></div>',
 };
 
 function showSkeleton(hostId, kind) {
@@ -8254,6 +8293,10 @@ async function start() {
   // added is taken off the menu. After applyAccess so it only ever hides more.
   await applyModules();
 
+  // A Bangladesh venue's QR starter set: what it has not asked for is off the
+  // menu (src/venue_features.js). After applyModules, so it only hides more.
+  await applyFeatures();
+
   // Land on whatever the URL asks for, so a refresh or a bookmarked page
   // reopens where the user left off.
   // Somebody invited to Vesopa AI holds nothing else (2026-11-16): they land
@@ -8936,7 +8979,7 @@ function smRender(d) {
       catch (err) { smSay(err.message, false); }
     };
     row.querySelector('[data-sm-del]').onclick = async () => {
-      if (!confirm(`Remove the site "${name.value}"? Its tills and their sales are kept; they are just in no site.`)) return;
+      if (!(await confirmDialog(`Remove the site "${name.value}"? Its tills and their sales are kept; they are just in no site.`, { title: 'Remove site', confirmLabel: 'Remove', danger: true }))) return;
       try { const r = await api(`/till-sites/${id}`, { method: 'DELETE' }); smRender(r); smSay(r.message, true); }
       catch (err) { smSay(err.message, false); }
     };
@@ -8978,6 +9021,7 @@ async function loadDashboardAnalytics() {
         '<p class="muted small">Could not load analytics. ' +
         'The live sales table below is unaffected.</p>';
     }
+    homeCardFailed('home-today-body', loadDashboardAnalytics);
     return;
   }
 
@@ -9070,6 +9114,132 @@ async function loadDashboardAnalytics() {
       <div class="${Number(s.out_of_stock) ? 'warn' : ''}"><span>Out of stock</span><b>${Number(s.out_of_stock || 0)}</b></div>
       <div class="${Number(s.low_stock) ? 'warn' : ''}"><span>Low stock</span><b>${Number(s.low_stock || 0)}</b></div>
     </div>`;
+  // The new back office's Today card, last: it reads the window named above.
+  homeToday(data);
+}
+
+// ---- Home cards (the new back office, /v2/, 2026-12-10) ----------------------
+//
+// Today and Needs your attention: the two cards a first visit to /v2/ shows
+// beside Top products (dashboard.js, data-v2-default). Classic hides them, so
+// these only draw into cards that are there.
+
+const HOME_SK = {
+  'home-today-body': '<div class="home-sk" aria-hidden="true"><i class="sk-line w40"></i><i class="sk-line big w60"></i><i class="sk-line w30"></i><i class="sk-block"></i><div class="home-sk-row"><i class="sk-line"></i><i class="sk-line"></i><i class="sk-line"></i></div></div>',
+  'home-attention': '<div class="home-sk" aria-hidden="true"><i class="sk-line w80"></i><i class="sk-line w60"></i><i class="sk-line w70"></i></div>',
+  'dash-products': '<div class="home-sk" aria-hidden="true"><i class="sk-line w80"></i><i class="sk-line w70"></i><i class="sk-line w60"></i><i class="sk-line w50"></i></div>',
+};
+
+/** Placeholders shaped like each Home card, until its figures arrive. */
+function homeSkeletons() {
+  for (const [id, html] of Object.entries(HOME_SK)) {
+    const el = $(id);
+    if (el && !el.dataset.filled) el.innerHTML = html;
+  }
+}
+
+/** One card could not load: say so in that card only, with a way to try again. */
+function homeCardFailed(id, retry) {
+  const el = $(id);
+  if (!el) return;
+  el.innerHTML = '<div class="home-failed"><span>Couldn’t load this.</span> <button type="button" class="btn ghost small">Try again</button></div>';
+  el.querySelector('button').onclick = () => {
+    el.innerHTML = HOME_SK[id] || '';
+    Promise.resolve(retry()).catch(() => {});
+  };
+}
+
+/** "vs ..." for the comparison, named for the window the server compared with. */
+function homeVersus(data) {
+  if (data.window_kind === 'yesterday') return 'vs the day before';
+  if (data.window_kind === 'custom') return 'vs the same length before';
+  return data.window_days === 1 ? 'vs all of yesterday' : `vs the ${data.window_days} days before`;
+}
+
+/** A small line under the big figure: by hour for a day, by day for longer. */
+function homeSpark(points) {
+  const vals = points.map((p) => Number(p) || 0);
+  if (vals.length < 2 || !vals.some((v) => v > 0)) return '';
+  const w = 300;
+  const h = 56;
+  const max = Math.max(...vals);
+  const step = w / (vals.length - 1);
+  const xy = vals.map((v, i) => [Math.round(i * step * 10) / 10, Math.round((h - 4 - (v / max) * (h - 8)) * 10) / 10]);
+  const line = xy.map(([x, y], i) => `${i ? 'L' : 'M'}${x} ${y}`).join(' ');
+  return `<svg class="home-spark" viewBox="0 0 ${w} ${h}" preserveAspectRatio="none" aria-hidden="true">
+      <path class="home-spark-area" d="${line} L${w} ${h} L0 ${h} Z"/>
+      <path class="home-spark-line" d="${line}"/>
+    </svg>`;
+}
+
+const homeMoney = (minor) => (num(minor) / 100).toLocaleString('en-GB', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+
+function homeToday(data) {
+  const body = $('home-today-body');
+  if (!body) return;
+  const t = data.totals || {};
+  const p = data.previous || {};
+  const gross = num(t.gross_minor);
+  const before = num(p.gross_minor);
+  const change = before ? ((gross - before) / before) * 100 : null;
+  const label = data.window_kind === 'yesterday' ? 'Yesterday'
+    : data.window_kind === 'custom' ? 'Chosen period'
+      : data.window_days === 1 ? 'Today' : `Last ${data.window_days} days`;
+  $('home-today-title').textContent = label;
+  // The window is the title; beside it only which site or till, if one is picked.
+  const win = $('dash-window') ? $('dash-window').textContent : '';
+  $('home-today-window').textContent = win.includes(' · ') ? win.split(' · ').slice(1).join(' · ') : '';
+  const series = data.window_days === 1 && data.window_kind !== 'custom'
+    ? (data.hourly || []).map((x) => x.gross_minor)
+    : (data.daily || []).map((x) => x.gross_minor);
+  body.dataset.filled = '1';
+  body.innerHTML = `
+    <div class="home-overline">Takings</div>
+    <div class="home-figure">£${homeMoney(gross)}</div>
+    ${change === null
+      ? `<div class="home-trend">Nothing to compare with yet</div>`
+      : `<div class="home-trend ${change >= 0 ? 'up' : 'down'}">${change >= 0 ? '▲' : '▼'} ${Math.abs(change).toFixed(1)}% <span>${esc(homeVersus(data))}</span></div>`}
+    ${homeSpark(series)}
+    <div class="home-mini">
+      <div><span>Sales</span><b>${Number(t.sales || 0).toLocaleString('en-GB')}</b></div>
+      <div><span>Average sale</span><b>£${homeMoney(t.average_minor)}</b></div>
+      <div><span>Covers</span><b>${Number(t.covers || 0).toLocaleString('en-GB')}</b></div>
+      <div><span>Net of VAT</span><b>£${homeMoney(gross - num(t.tax_minor))}</b></div>
+    </div>`;
+}
+
+const HOME_ATTENTION = {
+  out_of_stock: (n) => `${n} ${n === 1 ? 'product is' : 'products are'} out of stock`,
+  low_stock: (n) => `${n} ${n === 1 ? 'product is' : 'products are'} running low`,
+  tills_offline: (n) => `${n} ${n === 1 ? 'till has' : 'tills have'} gone quiet`,
+};
+
+let homeSummary = null;
+
+/** Set-up steps and what needs attention, in one call (src/home_summary.js). */
+async function loadHomeSummary() {
+  const box = $('home-attention');
+  const v2 = document.documentElement.dataset.shell === 'v2';
+  if (!v2 && (!box || box.closest('[hidden]'))) return;
+  try {
+    homeSummary = await api('/home/summary');
+  } catch (err) {
+    homeCardFailed('home-attention', loadHomeSummary);
+    return;
+  }
+  if (box) {
+    const items = (homeSummary.attention || []).filter((a) => HOME_ATTENTION[a.kind]);
+    box.dataset.filled = '1';
+    box.innerHTML = items.length
+      ? `<ul class="home-list">${items.map((a) => `
+          <li class="home-item ${a.kind === 'low_stock' ? 'warn' : 'bad'}">
+            <span class="home-dot" aria-hidden="true"></span>
+            <span class="home-item-text">${esc(HOME_ATTENTION[a.kind](Number(a.count) || 0))}</span>
+            <button type="button" class="v2-pill soft small" data-view="${esc(a.view)}">View</button>
+          </li>`).join('')}</ul>`
+      : '<div class="home-allgood"><span class="home-tick" aria-hidden="true">✓</span><div><b>All good</b><span class="muted small">Nothing needs you right now.</span></div></div>';
+  }
+  document.dispatchEvent(new CustomEvent('vesopa:home-summary', { detail: homeSummary }));
 }
 
 function trendHint(now, before) {
@@ -13125,7 +13295,14 @@ const MODULE_VIEWS = { gym: 'gym_door', memberships: 'memberships', events: 'eve
 
 async function applyModules() {
   try {
-    venueModules = await api('/modules');
+    const list = await api('/modules');
+    // start() awaits this before it shows the first view, so an answer that
+    // is not a list (an older server, a proxy's error page read as {}) must
+    // not throw below: venueModules.filter would leave the whole back office
+    // on a blank page. Treat it like a failed request: the menu stays whole,
+    // as applyAccess does for an unreadable role.
+    if (!Array.isArray(list)) throw new Error('modules: not a list');
+    venueModules = list;
   } catch {
     venueModules = [];
     return;
@@ -13137,6 +13314,95 @@ async function applyModules() {
     if (nav && !allowed.has(key)) nav.hidden = true;
     else if (nav && nav.dataset.moduleHidden) nav.hidden = false;
     if (nav) nav.dataset.moduleHidden = allowed.has(key) ? '' : '1';
+  }
+}
+
+/**
+ * A Bangladesh venue's QR starter set (src/venue_features.js, 2026-12-10):
+ * the features it has not asked for yet are off the menu, and Features &
+ * payouts is on it. A UK venue, and Vesopa's admin, see no change.
+ */
+let venueFeatures = null;
+async function applyFeatures() {
+  try {
+    const r = await api('/venue/features');
+    venueFeatures = r && r.starter ? r : null;
+  } catch {
+    venueFeatures = null;
+  }
+  const nav = document.querySelector('.nav[data-view="features"]');
+  if (nav) nav.hidden = !venueFeatures;
+  const banner = $('bd-plan-banner');
+  if (!venueFeatures || me?.role === 'admin') {
+    if (banner) banner.hidden = true;
+    return;
+  }
+  for (const view of venueFeatures.locked_views || []) {
+    const item = document.querySelector(`.nav[data-view="${view}"]`);
+    if (item) { item.hidden = true; item.dataset.featureHidden = '1'; }
+  }
+  for (const f of venueFeatures.features || []) {
+    if (f.status !== 'on') continue;
+    for (const view of f.views || []) {
+      const item = document.querySelector(`.nav[data-view="${view}"]`);
+      if (item && item.dataset.featureHidden) { item.hidden = false; item.dataset.featureHidden = ''; }
+    }
+  }
+  if (banner) {
+    const waiting = (venueFeatures.features || []).filter((f) => f.status === 'requested').length;
+    banner.hidden = false;
+    banner.innerHTML = `<strong>QR Pay with BosheBoshe</strong> <span class="muted small">Your plan has QR Pay and everything to sell.
+      ${waiting ? `${waiting} request${waiting === 1 ? '' : 's'} waiting for Vesopa.` : 'Need tables, stock, loyalty or more?'}</span>
+      <button class="btn ghost" type="button" data-go-features>Features &amp; payouts</button>`;
+    banner.querySelector('[data-go-features]').onclick = () => document.querySelector('.nav[data-view="features"]')?.click();
+  }
+}
+
+const taka = (minor) => `৳${((Number(minor) || 0) / 100).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+
+async function loadFeatures() {
+  await applyFeatures();
+  if (!venueFeatures) {
+    $('feat-list').innerHTML = '<p class="muted small">Every feature is already open to this venue.</p>';
+    return;
+  }
+  $('feat-core').textContent = (venueFeatures.core || []).join(' · ');
+  const label = { on: 'On', requested: 'Asked: waiting for Vesopa', declined: 'Declined: ask again', locked: '' };
+  $('feat-list').innerHTML = (venueFeatures.features || []).map((f) => `
+    <article class="module-card ${f.status === 'on' ? '' : 'not-added'}">
+      <h3>${esc(f.label)}</h3>
+      <p>${esc(f.summary)}</p>
+      ${f.status === 'on' || f.status === 'requested'
+        ? `<p class="muted small">${esc(label[f.status])}</p>`
+        : `<button class="btn" type="button" data-request-feature="${esc(f.key)}">Request</button>${f.status === 'declined' ? `<p class="muted small">${esc(label.declined)}</p>` : ''}`}
+    </article>`).join('');
+  $('feat-list').querySelectorAll('[data-request-feature]').forEach((b) => {
+    b.onclick = async () => {
+      const note = await textDialog('Anything Vesopa should know? (optional)', { title: 'Request this feature', confirmLabel: 'Request', maxLength: 500 });
+      if (note === null) return;
+      b.disabled = true;
+      try {
+        await api(`/venue/features/${encodeURIComponent(b.dataset.requestFeature)}/request`, { method: 'POST', body: JSON.stringify({ note }) });
+        toast('Asked. Vesopa will let you know.');
+        await loadFeatures();
+      } catch (e) { toast(e.message, 'error'); b.disabled = false; }
+    };
+  });
+  try {
+    const p = await api('/venue/payouts');
+    const pct = (bps) => `${(Number(bps) / 100).toFixed(bps % 100 ? 1 : 0)}%`;
+    $('feat-payout-terms').textContent = `Vesopa's fee is ${pct(p.fees.domestic_bps)} of each payment (${pct(p.fees.international_bps)} on a card from outside Bangladesh), BosheBoshe's charge included. What is yours is paid every day at ${p.payout_at.replace(', every day', '')}.`;
+    $('feat-payouts').innerHTML = p.payouts.length ? p.payouts.map((x) => `<tr>
+      <td>${esc(new Date(x.created_at).toLocaleString())}</td><td class="right">${taka(x.amount_minor)}</td><td class="right">${Number(x.payments)}</td>
+      <td>${esc(x.payout_hint || '')}</td><td>${x.status === 'paid' ? 'Paid' : 'Sending'}</td><td>${esc(x.reference || '')}</td></tr>`).join('')
+      : '<tr><td colspan="6" class="muted small">No payouts yet.</td></tr>';
+    $('feat-entries').innerHTML = p.entries.length ? p.entries.map((e) => `<tr>
+      <td>${esc(new Date(e.created_at).toLocaleString())}</td><td class="right">${taka(e.gross_minor)}</td><td class="right">${taka(e.vesopa_fee_minor)}</td>
+      <td class="right">${taka(e.net_minor)}</td><td>${esc(e.kind === 'adjustment' ? 'Vesopa correction' : (e.method || 'QR'))}${e.environment !== 'live' ? ' (practice)' : ''}</td>
+      <td>${e.verification === 'held' ? 'Being checked' : 'Checked'}</td><td>${e.payout_id ? 'Yes' : e.environment === 'live' ? 'Next payout' : '—'}</td></tr>`).join('')
+      : '<tr><td colspan="7" class="muted small">No QR payments yet.</td></tr>';
+  } catch (e) {
+    $('feat-payouts').innerHTML = `<tr><td colspan="6" class="muted small">${esc(e.message)}</td></tr>`;
   }
 }
 
@@ -13334,7 +13600,7 @@ async function msAction(m, kind) {
   };
   if (kind === 'renew') {
     const p = m.plan;
-    if (!confirm(`Renew ${m.name}${p ? ` on ${p.name} for ${money(p.fee_minor)}` : ''}? Take the payment at the till.`)) return;
+    if (!(await confirmDialog(`Renew ${m.name}${p ? ` on ${p.name} for ${money(p.fee_minor)}` : ''}? Take the payment at the till.`, { title: 'Renew membership', confirmLabel: 'Renew' }))) return;
     await api(url('renew'), { method: 'POST', body: JSON.stringify({ amount_minor: p ? p.fee_minor : null }) });
     return done('Renewed.');
   }
@@ -13378,7 +13644,7 @@ async function msAction(m, kind) {
     });
   }
   if (kind === 'leave') {
-    if (!confirm(`Take ${m.name} off the family plan? They stay a customer, with no membership.`)) return;
+    if (!(await confirmDialog(`Take ${m.name} off the family plan? They stay a customer, with no membership.`, { title: 'Leave the family plan', confirmLabel: 'Take off', danger: true }))) return;
     await api(url('leave-family'), { method: 'POST', body: '{}' });
     return done('Taken off the family plan.', m.family_head_id);
   }
@@ -13609,7 +13875,7 @@ async function msOpenSession(id) {
   };
   const cancelBtn = $('ms-session-cancel');
   if (cancelBtn) cancelBtn.onclick = async () => {
-    if (!confirm('Cancel this class? Everybody booked sees it cancelled in the app.')) return;
+    if (!(await confirmDialog('Cancel this class? Everybody booked sees it cancelled in the app.', { title: 'Cancel class', confirmLabel: 'Yes, cancel it', danger: true }))) return;
     try { await post('cancel'); await again('Class cancelled.'); } catch (e) { toast(e.message, 'error'); }
   };
   root.querySelectorAll('[data-ms-checkin]').forEach((b) => { b.onclick = async () => {
@@ -14047,7 +14313,7 @@ async function openPartnerKeys(officeId, name) {
   $('partner-close').onclick = () => { root.innerHTML = ''; };
   $('partner-issue').onclick = async () => {
     try {
-      const label = prompt('What is the key for?', 'Metric Membership');
+      const label = await textDialog('What is the key for?', { title: 'New partner key', value: 'Metric Membership', confirmLabel: 'Issue key' });
       if (label === null) return;
       const { key } = await api(`/admin/offices/${officeId}/partner-keys`, { method: 'POST', body: JSON.stringify({ label }) });
       await openPartnerKeys(officeId, name);
@@ -14056,7 +14322,7 @@ async function openPartnerKeys(officeId, name) {
     } catch (e) { toast(e.message, 'error'); }
   };
   root.querySelectorAll('[data-partner-revoke]').forEach((b) => { b.onclick = async () => {
-    if (!confirm('Revoke this key? Whatever uses it stops working at once.')) return;
+    if (!(await confirmDialog('Revoke this key? Whatever uses it stops working at once.', { title: 'Revoke key', confirmLabel: 'Revoke', danger: true }))) return;
     try {
       await api(`/admin/partner-keys/${b.dataset.partnerRevoke}/revoke`, { method: 'POST', body: '{}' });
       toast('Key revoked.');
@@ -14303,7 +14569,7 @@ async function loadDeviceHealth() {
         const mode = $('self-when').value;
         const at = $('self-at').value;
         if (mode === 'at' && !at) return toast('Choose when to install', 'error');
-        if (!confirm('Update every ' + $('self-app').selectedOptions[0].textContent.toLowerCase() + ' to Vesopa\'s latest version?')) return;
+        if (!(await confirmDialog('Update every ' + $('self-app').selectedOptions[0].textContent.toLowerCase() + ' to Vesopa\'s latest version?', { title: 'Update', confirmLabel: 'Update' }))) return;
         try {
           const r = await api('/app-installs/update', { method: 'POST', body: JSON.stringify({ app: $('self-app').value, mode, install_at: mode === 'at' ? new Date(at).toISOString() : null }) });
           toast('Moving to ' + r.version + (mode === 'now' ? ' now' : mode === 'at' ? ' at the time chosen' : ': each machine asks'), 'success');
@@ -15703,7 +15969,7 @@ async function loadBarclays() {
   };
   $('bc-keys-remove').onclick = async () => {
     const env = document.querySelector('input[name="bc-key-env"]:checked').value;
-    if (!confirm(`Remove the ${env} Barclaycard keys? The menu goes back to Teya or Dojo if it was using them.`)) return;
+    if (!(await confirmDialog(`Remove the ${env} Barclaycard keys? The menu goes back to Teya or Dojo if it was using them.`, { title: 'Remove keys', confirmLabel: 'Remove', danger: true }))) return;
     try { render(await api('/barclaycard/keys/' + env, { method: 'DELETE' })); say('bc-keys-msg', 'Removed.', true); } catch (e) { say('bc-keys-msg', e.message, false); }
   };
 }
@@ -15811,7 +16077,7 @@ function qrTestShow(v) {
 async function qrTestStart() {
   const pounds = Number($('qrpay-test-amount').value) || 1;
   const live = $('qrpay-env').textContent === 'live';
-  if (live && !confirm(`This venue's key is LIVE: a test of £${pounds.toFixed(2)} is a real card payment. Refund it from Dojo afterwards. Go on?`)) return;
+  if (live && !(await confirmDialog(`This venue's key is LIVE: a test of £${pounds.toFixed(2)} is a real card payment. Refund it from Dojo afterwards. Go on?`, { title: 'Live card payment', confirmLabel: 'Take the payment', danger: true }))) return;
   try {
     const v = await api('/qr-pay/test', { method: 'POST', body: JSON.stringify({ amount_minor: Math.round(pounds * 100) }) });
     $('qrpay-test-box').hidden = false;
@@ -16009,7 +16275,7 @@ async function loadTeya() {
       online_provider: teyaPicked('teya-online'),
     };
     if (body.environment === 'live' && teyaState.environment !== 'live'
-      && !confirm('Switch Teya to Live? Card payments through Teya will take real money.')) return;
+      && !(await confirmDialog('Switch Teya to Live? Card payments through Teya will take real money.', { title: 'Switch to Live', confirmLabel: 'Switch to Live', danger: true }))) return;
     teyaSay('teya-msg', 'Saving…', true);
     try {
       const r = await api('/teya-settings', { method: 'PUT', body: JSON.stringify(body) });
@@ -16104,7 +16370,7 @@ async function loadTeya() {
   };
   $('teya-app-reset').onclick = async () => {
     const env = teyaPicked('teya-app-env');
-    if (!confirm('Remove this venue\'s own ' + env + ' credentials?')) return;
+    if (!(await confirmDialog('Remove this venue\'s own ' + env + ' credentials?', { title: 'Remove credentials', confirmLabel: 'Remove', danger: true }))) return;
     try {
       const r = await api('/teya/app', { method: 'PUT', body: JSON.stringify({ environment: env, reset: true }) });
       teyaRender(r); teyaSay('teya-app-msg', r.message, true);
@@ -16112,14 +16378,14 @@ async function loadTeya() {
   };
 
   $('teya-disconnect-card').onclick = async () => {
-    if (!confirm('Disconnect Teya card machines? Tills go back to Dojo.')) return;
+    if (!(await confirmDialog('Disconnect Teya card machines? Tills go back to Dojo.', { title: 'Disconnect', confirmLabel: 'Disconnect', danger: true }))) return;
     try {
       const r = await api('/teya/disconnect', { method: 'POST', body: JSON.stringify({ environment: teyaPicked('teya-env'), part: 'card' }) });
       teyaRender(r); teyaSay('teya-card-msg', r.message, true);
     } catch (e) { teyaSay('teya-card-msg', e.message, false); }
   };
   $('teya-disconnect-online').onclick = async () => {
-    if (!confirm('Disconnect Teya online payments? The menu goes back to Dojo.')) return;
+    if (!(await confirmDialog('Disconnect Teya online payments? The menu goes back to Dojo.', { title: 'Disconnect', confirmLabel: 'Disconnect', danger: true }))) return;
     try {
       const r = await api('/teya/disconnect', { method: 'POST', body: JSON.stringify({ environment: teyaPicked('teya-env'), part: 'online' }) });
       teyaRender(r); teyaSay('teya-online-msg', r.message, true);
@@ -16263,7 +16529,7 @@ async function loadCardPayments() {
     } catch (e) { dojoSay(e.message, false); }
   };
   $('dojo-use-sandbox').onclick = async () => {
-    if (!confirm('Switch this venue back to the public Dojo sandbox key? Cards will take test money only.')) return;
+    if (!(await confirmDialog('Switch this venue back to the public Dojo sandbox key? Cards will take test money only.', { title: 'Use the sandbox key', confirmLabel: 'Switch' }))) return;
     try {
       const r = await api('/dojo-settings', { method: 'PUT', body: JSON.stringify({ reset: true }) });
       toast(r.message || 'Back on the sandbox key');
@@ -17009,7 +17275,7 @@ function showPanel(title, html) {
 // inside the loader's own error handling and leaves the page silently blank.
 // A /reset?token=… link wins over a live session: someone who followed a reset
 // email means to change their password, not to be dropped into the dashboard.
-if (!openResetIfLinked() && token) start();
+if (!SHELL_LEAVING && !openResetIfLinked() && token) start();
 
 // ---- Kitchen screens ------------------------------------------------------
 //

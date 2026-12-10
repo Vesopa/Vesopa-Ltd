@@ -100,18 +100,20 @@ class _ShellState extends ConsumerState<Shell> {
   /// The pages this venue uses: tables and shared bills only beside tills.
   List<(IconData, String, Widget Function())> _pagesFor(TapState s) => [
         (Icons.point_of_sale_rounded, 'Sell', () => const SellPage()),
-        if (s.venue?.mode != VenueMode.standalone) ...[
+        // A Bangladesh venue has only what it asked Vesopa for (QR starter set).
+        if (s.venue?.mode != VenueMode.standalone && s.config.featureOn('tables')) ...[
           (Icons.table_restaurant_rounded, 'Tables', () => const TablesPage()),
           (Icons.receipt_rounded, 'Bills', () => const BillsPage()),
         ],
-        (Icons.people_alt_rounded, 'Customers', () => const CustomersPage()),
+        if (s.config.featureOn('customers'))
+          (Icons.people_alt_rounded, 'Customers', () => const CustomersPage()),
         (Icons.payments_rounded, 'Cash & stock', () => const CashPage()),
         // The venue's choice (back office): every clerk, managers, or not on Go.
         // Only what the venue has switched on (back office, Modules), and
         // the venue's choice of who may use it on Go.
-        if (s.config.moduleOn('memberships') && s.config.go.membershipsAccess != 'off')
+        if (s.config.moduleOn('memberships') && s.config.featureOn('memberships') && s.config.go.membershipsAccess != 'off')
           (Icons.card_membership_rounded, 'Memberships', () => const MembershipsGate()),
-        if (s.config.moduleOn('events') && s.config.go.eventsAccess != 'off')
+        if (s.config.moduleOn('events') && s.config.featureOn('events') && s.config.go.eventsAccess != 'off')
           (Icons.confirmation_number_rounded, 'Events & tickets', () => const EventsGate()),
         (Icons.receipt_long_rounded, 'Sales', () => const SalesPage()),
         (Icons.insights_rounded, 'Reports', () => const ReportsPage()),

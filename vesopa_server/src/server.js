@@ -48,6 +48,7 @@ const { screenScheduleRoutes } = require('./screen_schedules');
 const { dashboardLayoutRoutes } = require('./dashboard_layout');
 const { permissionGate } = require('./permission_gate');
 const { feedbackRoutes } = require('./feedback');
+const { homeSummaryRoutes } = require('./home_summary');
 const { toV2 } = require('./v2_shell');
 const { fontsRoutes, tillFontRoutes } = require('./fonts');
 const { assetVersions, staticCache } = require('./assets');
@@ -192,6 +193,15 @@ app.use(activity.router);
 // Every back-office permission key checked on the server, in front of every
 // /api route (2026-12-09; the policy is the table in src/permission_gate.js).
 app.use('/api', permissionGate({ pool, secret: JWT_SECRET }));
+
+// Paid online is permanent at a Bangladesh venue (src/bd_lock.js, owner
+// 2026-12-10): no refund, cancel or merge of a QR-paid sale; only Vesopa can.
+app.use(require('./bd_lock').lockLimit(), require('./bd_lock').paidOnlineLock({ pool, secret: JWT_SECRET }));
+
+// A Bangladesh venue's QR starter set (src/venue_features.js, owner
+// 2026-12-10): the rest is requested from the back office, under Features.
+app.use('/api', require('./venue_features').featureGate({ pool, secret: JWT_SECRET }));
+app.use(require('./venue_features').venueFeatureRoutes({ pool, secret: JWT_SECRET }));
 activityLog.startMaintenance();
 
 const clients = new Set();
@@ -417,7 +427,7 @@ stripeVenues.onStripeEvent = goOnboarding.onStripeEvent;
 app.use('/api', goOnboarding);
 // Bangladesh merchants (src/bd_merchants.js, 2026-12-09): Vesopa's admin
 // approves each venue; the ledger of QR takings Vesopa owes them, and payouts.
-app.use('/api', require('./bd_merchants').bdMerchantRoutes({ pool, secret: JWT_SECRET, onboarding: goOnboarding, regions: tapPhones.regions }));
+app.use('/api', require('./bd_merchants').bdMerchantRoutes({ pool, secret: JWT_SECRET, onboarding: goOnboarding, regions: tapPhones.regions, qrPay }));
 
 // Teya, the second card acquirer (src/teya.js): off for every venue until a
 // manager turns it on. Its payment webhook settles menu orders through
@@ -499,6 +509,8 @@ app.use('/api', screenScheduleRoutes({ pool, broadcast, secret: JWT_SECRET }));
 // Each person's dashboard: the cards in their own order (public/dashboard.js).
 app.use('/api', dashboardLayoutRoutes({ pool, secret: JWT_SECRET }));
 app.use('/api', feedbackRoutes({ pool, secret: JWT_SECRET }));
+// The new back office's Home: set-up steps and what needs attention (public/v2.js).
+app.use('/api', homeSummaryRoutes({ pool, secret: JWT_SECRET }));
 app.use('/api', screensRoutes({ pool, broadcast, secret: JWT_SECRET }));
 app.use('/api', tillScreenRoutes({ pool }));
 // Beside the screens, and split the same way: the authed half for the back
@@ -2595,6 +2607,10 @@ verifyMail();
  * be the reason a deploy's restart hangs waiting for the process to exit.
  */
 startScheduler({ pool });
+
+// Bangladesh merchants' payouts, every day at 23:00 UK time (owner,
+// 2026-12-10; BD_PAYOUT_AT / BD_PAYOUT_TZ). Claims the day once, unref'd.
+require('./bd_merchants').startPayoutClock({ pool });
 
 // Loyalty-app notifications that are due, and the sweep that forgets old
 // locations and spent sign-in codes. Unref'd, like the report clock.
