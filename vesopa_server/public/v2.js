@@ -876,90 +876,224 @@
    * page's own, moved into the sheet and back, so app.js's filtering is
    * untouched and nothing is filtered twice.
    */
-  const FIND_FIELDS = ['prod-q', 'prod-dept', 'prod-subdept'];
-  function productsFind() {
-    const add = $('add-product');
-    if (!add) return;
-    let btn = $('v2-prod-find');
+  // Which pages get it, and how each one searches. A page whose bar filters as
+  // you type (Products, Customers) gets "Show N"; one that searches on a
+  // button (Sales Explorer) presses that button.
+  const FIND_PAGES = {
+    products: { title: 'Search products', beside: 'add-product' },
+    sales_explorer: { title: 'Search sales' },
+    customers: { title: 'Search customers' },
+  };
+  function findBar(view) {
+    const section = $(`view-${view}`);
+    return section && section.querySelector(':scope > .tbl-bar');
+  }
+  function filterFind(view) {
+    const cfg = FIND_PAGES[view];
+    const section = $(`view-${view}`);
+    const bar = findBar(view);
+    if (!cfg || !section || !bar || !bar.querySelector('.sp-pick')) return;
+    bar.classList.add('v2-sheeted');
+    let btn = $(`v2-find-${view}`);
     if (!btn) {
-      let row = add.parentElement;
-      if (!row.classList.contains('v2-head-actions')) {
+      const head = section.querySelector(':scope > .page-head');
+      let row = cfg.beside ? $(cfg.beside)?.parentElement : null;
+      if (cfg.beside && row && !row.classList.contains('v2-head-actions')) {
+        const beside = $(cfg.beside);
         row = el('div', { class: 'v2-head-actions' });
-        add.replaceWith(row);
-        row.append(add);
+        beside.replaceWith(row);
+        row.append(beside);
       }
-      btn = el('button', { type: 'button', id: 'v2-prod-find', class: 'v2-find-btn', 'aria-haspopup': 'dialog' },
+      if (!row) { row = el('div', { class: 'v2-head-actions v2-head-solo' }); head.append(row); }
+      btn = el('button', { type: 'button', id: `v2-find-${view}`, class: 'v2-find-btn', 'aria-haspopup': 'dialog' },
         svg('M11 18a7 7 0 1 0 0-14 7 7 0 0 0 0 14z M20 20l-3.5-3.5', 18),
         el('span', { class: 'v2-find-btn-word', text: 'Search' }),
         el('span', { class: 'v2-find-btn-n', hidden: '' }));
-      btn.addEventListener('click', openProductsFind);
+      btn.addEventListener('click', () => openFilterFind(view));
       row.append(btn);
-      // Whatever changes the filters (this sheet, Clear, a socket push), the
+      // Whatever changes the filters (the sheet, Clear, a socket push), the
       // button says so.
-      const count = $('prod-count');
-      if (count) new MutationObserver(markProductsFind).observe(count, { childList: true, characterData: true, subtree: true });
+      bar.addEventListener('input', () => markFilterFind(view));
+      bar.addEventListener('change', () => markFilterFind(view));
     }
-    markProductsFind();
+    markFilterFind(view);
   }
-  function productsFilterState() {
-    const q = ($('prod-q') || {}).value || '';
-    const dept = ($('prod-dept') || {}).value || '';
-    const sub = ($('prod-subdept') || {}).value || '';
-    return { q: q.trim(), dept, sub, n: (q.trim() ? 1 : 0) + (dept ? 1 : 0) + (sub ? 1 : 0) };
+  function filterState(view) {
+    const bar = findBar(view);
+    const fields = bar ? [...bar.querySelectorAll('.sp-pick :is(input, select)')] : [];
+    let n = 0, q = '';
+    for (const f of fields) {
+      const on = f.tagName === 'SELECT' ? f.selectedIndex > 0 && f.value !== '' : f.value.trim() !== '';
+      if (!on) continue;
+      n += 1;
+      if (!q && (f.type === 'search' || f.type === 'text' || !f.type)) q = f.value.trim();
+    }
+    return { n, q };
   }
-  function markProductsFind() {
-    const btn = $('v2-prod-find');
+  function markFilterFind(view) {
+    const btn = $(`v2-find-${view}`);
     if (!btn) return;
-    const f = productsFilterState();
+    const f = filterState(view);
     btn.classList.toggle('on', f.n > 0);
-    const word = btn.querySelector('.v2-find-btn-word');
-    word.textContent = f.q ? `“${f.q.length > 14 ? f.q.slice(0, 13) + '…' : f.q}”` : f.n ? 'Filtered' : 'Search';
+    btn.querySelector('.v2-find-btn-word').textContent = f.q ? `“${f.q.length > 14 ? f.q.slice(0, 13) + '…' : f.q}”` : f.n ? 'Filtered' : 'Search';
     const n = btn.querySelector('.v2-find-btn-n');
     n.hidden = f.n === 0;
     n.textContent = String(f.n);
-    btn.setAttribute('aria-label', f.n ? `Search and filters: ${f.n} on, ${($('prod-count') || {}).textContent || ''}` : 'Search and filter products');
+    btn.setAttribute('aria-label', f.n ? `Search and filters, ${f.n} on` : 'Search and filter');
   }
-  function openProductsFind() {
-    const fields = FIND_FIELDS.map((id) => $(id)?.closest('label')).filter(Boolean);
-    const homes = fields.map((f) => [f, f.parentNode, f.nextSibling]);
+  function openFilterFind(view) {
+    const cfg = FIND_PAGES[view];
+    const bar = findBar(view);
+    if (!bar) return;
+    const fields = [...bar.querySelectorAll(':scope > .sp-pick')];
+    const homes = fields.map((f) => [f, f.nextSibling]);
+    const run = bar.querySelector(':scope > .btn.primary');
+    const clearBtn = [...bar.querySelectorAll(':scope > button')].find((b) => /clear/i.test(b.textContent));
+    const count = bar.querySelector(':scope > [id$="-count"]');
     const back = el('div', { class: 'modal-back v2-howto-back' });
     const clear = el('button', { type: 'button', class: 'btn ghost', text: 'Clear' });
-    const show = el('button', { type: 'button', class: 'btn primary' });
+    const show = el('button', { type: 'submit', class: 'btn primary' });
     const body = el('div', { class: 'v2-find-sheet-fields' });
     const box = el('form', { class: 'modal v2-find-sheet', role: 'dialog', 'aria-modal': 'true', 'aria-labelledby': 'v2-find-sheet-title' },
-      el('h3', { id: 'v2-find-sheet-title', text: 'Search products' }), body,
+      el('h3', { id: 'v2-find-sheet-title', text: cfg.title }), body,
       el('div', { class: 'modal-actions' }, clear, show));
     fields.forEach((f) => body.append(f));
     back.append(box);
     const label = () => {
-      const t = (($('prod-count') || {}).textContent || '').trim();
-      const m = t.match(/^(\d+)(?: of \d+)? product/);
-      show.textContent = m ? `Show ${m[1]} product${m[1] === '1' ? '' : 's'}` : 'Show products';
+      if (run) { show.textContent = run.textContent.trim() || 'Search'; return; }
+      // "4 of 84 products" -> "Show 4 products", live as the fields change.
+      const t = ((count || {}).textContent || '').trim().replace(/ of \d+/, '');
+      show.textContent = /^\d/.test(t) ? `Show ${t}` : 'Show results';
     };
     label();
     const watch = new MutationObserver(label);
-    if ($('prod-count')) watch.observe($('prod-count'), { childList: true, characterData: true, subtree: true });
+    if (count) watch.observe(count, { childList: true, characterData: true, subtree: true });
     const close = () => {
       watch.disconnect();
       // The fields go back where they came from, in their order.
-      homes.forEach(([f, parent, next]) => parent.insertBefore(f, next && next.parentNode === parent ? next : null));
+      [...homes].reverse().forEach(([f, next]) => bar.insertBefore(f, next && next.parentNode === bar ? next : null));
       back.classList.add('out');
       setTimeout(() => back.remove(), 200);
       document.body.classList.remove('v2-sheet-open');
-      markProductsFind();
+      markFilterFind(view);
       const main = document.querySelector('main');
-      const list = $('products');
+      const list = $(`view-${view}`).querySelector(':scope > .card, :scope table');
       if (main && list) main.scrollTo({ top: Math.max(0, list.getBoundingClientRect().top + main.scrollTop - 140), behavior: 'smooth' });
     };
-    clear.onclick = () => { $('prod-clear')?.click(); label(); };
-    box.addEventListener('submit', (e) => { e.preventDefault(); close(); });
-    show.type = 'submit';
+    clear.onclick = () => {
+      if (clearBtn) clearBtn.click();
+      else fields.forEach((l) => l.querySelectorAll('input, select').forEach((f) => {
+        if (f.tagName === 'SELECT') f.selectedIndex = 0; else f.value = '';
+        f.dispatchEvent(new Event(f.tagName === 'SELECT' ? 'change' : 'input', { bubbles: true }));
+      }));
+      label();
+    };
+    box.addEventListener('submit', (e) => { e.preventDefault(); if (run) run.click(); close(); });
     back.addEventListener('click', (e) => { if (e.target === back) close(); });
     document.addEventListener('keydown', function esc(e) { if (e.key === 'Escape' && back.isConnected) { document.removeEventListener('keydown', esc); close(); } });
     document.body.append(back);
     document.body.classList.add('v2-sheet-open');
-    // The keyboard comes up once the sheet has slid in, not halfway.
-    setTimeout(() => { const q = $('prod-q'); if (q && !productsFilterState().n) q.focus({ preventScroll: true }); }, 300);
+    // The keyboard comes up once the sheet has slid in, not halfway, and only
+    // for a search box.
+    setTimeout(() => { const q = body.querySelector('input[type=search]'); if (q && !filterState(view).n) q.focus({ preventScroll: true }); }, 300);
+  }
+
+  /**
+   * Lists on a phone: each row two lines, with the rest one tap away
+   * (owner, 2026-12-10, Sales Explorer: "maximum of two lines ... at the right
+   * show the expansion button ... once expanded there should be a cancel
+   * button ... once another opened the previous one should collapse").
+   *
+   * Line one is what the row is (item, name ...) with its amount on the right;
+   * line two the date and up to two short facts. Everything the row already
+   * holds is still in it, hidden, so opening is instant: nothing is fetched.
+   * A row that opens something itself (a receipt) still does on a tap; the
+   * arrow is what expands it.
+   */
+  const CHEVRON = 'M6 9l6 6 6-6';
+  const reduceMotion = () => window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  function compactCards(view) {
+    if (!window.matchMedia('(max-width: 760px)').matches) return;
+    const section = $(`view-${view}`);
+    if (!section) return;
+    section.querySelectorAll('table').forEach((table) => {
+      if (table.classList.contains('rr-table') || table.querySelector('#products')) return;
+      const body = table.tBodies[0];
+      if (!body) return;
+      const run = () => { if (table.classList.contains('table-cards')) [...body.rows].forEach((tr) => compactRow(tr)); };
+      run();
+      if (!body.dataset.v2Compact) {
+        body.dataset.v2Compact = '1';
+        new MutationObserver(() => setTimeout(run, 0)).observe(body, { childList: true });
+      }
+    });
+  }
+  function compactRow(tr) {
+    if (tr.dataset.v2c) return;
+    const val = (c) => c.textContent.replace(/\s+/g, ' ').trim();
+    const lab = (c) => c.getAttribute('data-label') || '';
+    const cells = [...tr.cells].filter((c) => !c.matches('.row-actions-cell, .pick-col, .drag-cell, [colspan]'));
+    const filled = cells.filter((c) => val(c));
+    // A short row reads fine as it is; an unlabelled one is not ready yet.
+    if (filled.length < 4 || !cells.some((c) => lab(c))) return;
+    tr.dataset.v2c = '1';
+    const pick = (re) => filled.find((c) => re.test(lab(c)));
+    const title = pick(/^(item|product|name|customer|staff|member|title|description|supplier|who|user|device|what)/i)
+      || filled.find((c) => !/when|date|time/i.test(lab(c))) || filled[0];
+    const money = filled.filter((c) => c !== title && /^[-−]?£/.test(val(c)));
+    const amount = money.find((c) => /total|gross|amount|value|balance|price|paid/i.test(lab(c))) || money[money.length - 1];
+    const date = pick(/when|date|time|day|created|last|started|expir/i);
+    const say = (c) => (/^[\d.,]+$/.test(val(c)) && lab(c) ? `${lab(c)} ${val(c)}` : val(c));
+    const rest = filled.filter((c) => c !== title && c !== amount && c !== date && val(c).length <= 24).slice(0, 2);
+    const sub = [date, ...rest].filter((c) => c && c !== title).map(say).join(' · ');
+
+    const tog = el('button', { type: 'button', class: 'v2-sum-tog', 'aria-expanded': 'false', 'aria-label': 'Show details' }, svg(CHEVRON, 20));
+    const sum = el('td', { class: 'v2-sum' },
+      el('div', { class: 'v2-sum-main' }, el('b', { class: 'v2-sum-title', text: val(title) }), sub ? el('span', { class: 'v2-sum-sub', text: sub }) : null),
+      amount ? el('span', { class: 'v2-sum-amt', text: val(amount) }) : null,
+      tog);
+    const shut = el('button', { type: 'button', class: 'v2-pill soft v2-sum-close' }, svg('M18 15l-6-6-6 6', 18), el('span', { text: 'Close' }));
+    const foot = el('td', { class: 'v2-sum-foot' }, shut);
+    // What line one already says is not said again underneath.
+    [title, amount].forEach((c) => c && c.classList.add('v2-in-sum'));
+    // A row that opens a receipt says so, beside Close.
+    if (tr.matches('[data-receipt]')) {
+      const view = el('button', { type: 'button', class: 'v2-pill v2-sum-view' }, el('span', { text: 'View receipt' }));
+      view.addEventListener('click', (e) => { e.stopPropagation(); if (typeof showReceipt === 'function') showReceipt(tr.dataset.receipt); });
+      foot.prepend(view);
+    }
+    tr.append(sum, foot);
+    tr.classList.add('v2-compact');
+    tog.addEventListener('click', (e) => { e.stopPropagation(); openRow(tr, !tr.classList.contains('v2-open')); });
+    shut.addEventListener('click', (e) => { e.stopPropagation(); openRow(tr, false); });
+    // A row with nothing of its own to open expands on a tap anywhere.
+    if (!tr.matches('[data-receipt], [data-open], [onclick]')) {
+      tr.addEventListener('click', (e) => {
+        if (e.target.closest('button, a, input, select, label, textarea, .v2-sum-foot')) return;
+        openRow(tr, !tr.classList.contains('v2-open'));
+      });
+    }
+  }
+  function openRow(tr, open) {
+    if (open) [...tr.parentNode.querySelectorAll(':scope > tr.v2-open')].filter((r) => r !== tr).forEach((r) => openRow(r, false));
+    const from = tr.offsetHeight;
+    tr.classList.toggle('v2-open', open);
+    const tog = tr.querySelector('.v2-sum-tog');
+    if (tog) { tog.setAttribute('aria-expanded', String(open)); tog.setAttribute('aria-label', open ? 'Hide details' : 'Show details'); }
+    const to = tr.offsetHeight;
+    if (from !== to && tr.animate && !reduceMotion()) {
+      tr.animate([{ height: `${from}px` }, { height: `${to}px` }], { duration: 260, easing: 'cubic-bezier(.32, .72, 0, 1)' });
+    }
+    if (open) {
+      // The whole card in view once it has opened.
+      setTimeout(() => {
+        const main = document.querySelector('main');
+        if (!main) return;
+        const r = tr.getBoundingClientRect();
+        const bottom = window.innerHeight - 96;
+        if (r.bottom > bottom) main.scrollBy({ top: Math.min(r.bottom - bottom, r.top - 120), behavior: reduceMotion() ? 'auto' : 'smooth' });
+      }, 270);
+    }
   }
 
   /**
@@ -1351,8 +1485,10 @@
     tabify(view);
     if (view === 'dashboard') { buildHome(); quickJobs(); drawPushHint(); }
     if (view === 'modules') drawPushCard();
-    if (view === 'products') productsFind();
+    if (FIND_PAGES[view]) filterFind(view);
     phoneCards(view);
+    compactCards(view);
+    setTimeout(() => { if (current === view) compactCards(view); }, 600);
     clearTimeout(timer);
     timer = setTimeout(() => { if (current === view) maybeAsk('time'); }, 2 * 60 * 1000);
   }
