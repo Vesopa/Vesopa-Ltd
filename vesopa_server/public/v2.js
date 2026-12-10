@@ -2607,6 +2607,112 @@
   }
 
   /**
+   * Live, and seen to be live (owner, 2026-12-11: "live updates data ... show
+   * like animations coming live with texts and values with proper transition,
+   * card adding, like orders"). When the server says something happened:
+   *   - a pill drops in at the top: "£4.05 in · Card · T3", "Refund £4.05";
+   *   - figures on screen that then change count to their new value, with a
+   *     lime flash (a drop in red);
+   *   - rows and cards that were not there before slide in, lit for a moment.
+   * Only what a live message brought: a filter, a search or a scroll changes
+   * the page without any of this.
+   */
+  const FIG = '.home-figure, .home-mini b, .rr-tile-value, .stat-value';
+  let liveSeen = null;
+  let liveObs = null;
+  const figKey = (f) => {
+    const host = f.closest('[id]');
+    return host ? `${host.id}#${[...host.querySelectorAll(FIG)].indexOf(f)}` : null;
+  };
+  const rowKey = (tr) => tr.dataset.receipt || tr.dataset.id || tr.dataset.rowId || tr.dataset.order || tr.dataset.product
+    || (tr.cells[0] ? tr.cells[0].textContent.trim() + '|' + (tr.cells[1] ? tr.cells[1].textContent.trim() : '') : '');
+  const NUM = /^([^\d\-−]*)([\-−]?[\d,]+(?:\.(\d+))?)(.*)$/;
+  function countTo(f, from, to) {
+    const m = NUM.exec(to.trim()); const a = NUM.exec(from.trim());
+    if (!m || !a || m[1] !== a[1]) return;
+    const x0 = Number(a[2].replace(/[,−]/g, (c) => (c === '−' ? '-' : ''))), x1 = Number(m[2].replace(/[,−]/g, (c) => (c === '−' ? '-' : '')));
+    if (!Number.isFinite(x0) || !Number.isFinite(x1) || x0 === x1) return;
+    const dp = (m[3] || '').length;
+    f.classList.remove('v2-bump', 'v2-dip');
+    void f.offsetWidth;
+    f.classList.add(x1 > x0 ? 'v2-bump' : 'v2-dip');
+    if (reduceMotion()) return;
+    const t0 = performance.now(), T = 900;
+    const fmt = (x) => m[1] + x.toLocaleString('en-GB', { minimumFractionDigits: dp, maximumFractionDigits: dp }) + m[4];
+    const step = (t) => {
+      const k = Math.min(1, (t - t0) / T), e = 1 - Math.pow(1 - k, 3);
+      if (!f.isConnected) return;
+      f.textContent = fmt(x0 + (x1 - x0) * e);
+      if (k < 1) requestAnimationFrame(step); else f.textContent = to;
+    };
+    f.textContent = fmt(x0);
+    requestAnimationFrame(step);
+  }
+  function liveLook() {
+    if (!liveSeen) return;
+    const view = $(`view-${current}`);
+    if (!view) return;
+    view.querySelectorAll(FIG).forEach((f) => {
+      const k = figKey(f);
+      if (!k || f.dataset.v2Live === f.textContent) return;
+      const was = liveSeen.figs.get(k);
+      f.dataset.v2Live = f.textContent;
+      if (was != null && was !== f.textContent) countTo(f, was, f.textContent);
+    });
+    view.querySelectorAll('tbody').forEach((tb, i) => {
+      const known = liveSeen.rows.get(i);
+      if (!known || !known.size) return;
+      [...tb.rows].forEach((tr) => {
+        if (tr.querySelector('td[colspan]') || tr.dataset.v2Arrived) return;
+        const k = rowKey(tr);
+        if (k && !known.has(k)) { tr.dataset.v2Arrived = '1'; tr.classList.add('v2-arrive'); setTimeout(() => tr.classList.remove('v2-arrive'), 2600); }
+        if (k) known.add(k);
+      });
+    });
+  }
+  function livePill(msg) {
+    let words = null, tone = '';
+    const m = (x) => `£${((Number(x) || 0) / 100).toLocaleString('en-GB', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+    if (msg.type === 'order.created' && msg.total_minor > 0) {
+      const how = (msg.methods || []).map((x) => ({ cash: 'Cash', card: 'Card', voucher: 'Voucher', gift_card: 'Gift card', account: 'Account' }[x] || x));
+      words = [`${m(msg.total_minor)} in`, how.join(' + '), msg.table_number != null && msg.table_number !== '' ? `T${msg.table_number}` : ''].filter(Boolean).join(' · ');
+    } else if (msg.type === 'till.refund' && msg.amount_minor > 0) {
+      words = `Refund ${m(msg.amount_minor)}`; tone = 'out';
+    }
+    if (!words || !signedIn()) return;
+    let pill = $('v2-live-pill');
+    if (!pill) { pill = el('div', { id: 'v2-live-pill', class: 'v2-live-pill', role: 'status', 'aria-live': 'polite' }); document.body.append(pill); }
+    pill.className = `v2-live-pill ${tone}`;
+    pill.replaceChildren(el('span', { class: 'v2-live-dot', 'aria-hidden': 'true' }), el('span', { text: words }));
+    void pill.offsetWidth;
+    pill.classList.add('show');
+    clearTimeout(livePill.t);
+    livePill.t = setTimeout(() => pill.classList.remove('show'), 3800);
+  }
+  if (document.addEventListener) {
+    document.addEventListener('vesopa:live', (e) => {
+      const msg = e.detail || {};
+      livePill(msg);
+      const view = $(`view-${current}`);
+      if (!view) return;
+      // What is on screen now, before the page re-reads.
+      const figs = new Map();
+      view.querySelectorAll(FIG).forEach((f) => { const k = figKey(f); if (k) { figs.set(k, f.textContent); f.dataset.v2Live = f.textContent; } });
+      const rows = new Map();
+      view.querySelectorAll('tbody').forEach((tb, i) => rows.set(i, new Set([...tb.rows].map(rowKey).filter(Boolean))));
+      liveSeen = { figs, rows };
+      if (liveObs) liveObs.disconnect();
+      if (typeof MutationObserver === 'function') {
+        let pend = null;
+        liveObs = new MutationObserver(() => { clearTimeout(pend); pend = setTimeout(liveLook, 30); });
+        liveObs.observe(view, { childList: true, subtree: true, characterData: true });
+      }
+      clearTimeout(liveSeen.t);
+      liveSeen.t = setTimeout(() => { if (liveObs) liveObs.disconnect(); liveObs = null; liveSeen = null; }, 6000);
+    });
+  }
+
+  /**
    * Connection, said the way a phone app says it (owner, 2026-12-11, a 500
    * page during a release: "show animation ... internet gone or speed slow ...
    * do not let edit ... you're offline, trying to reconnect, you're back

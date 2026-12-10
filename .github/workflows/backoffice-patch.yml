@@ -51,7 +51,7 @@ on:
       settings:
         description: Also set in the server's .env
         type: choice
-        options: [none, google-wallet, apns-pontardawe, both, stripe-reader-test, bosheboshe]
+        options: [none, google-wallet, apns-pontardawe, both, stripe-reader-test, bosheboshe, fcm]
         default: none
       reader_test_key:
         description: For settings stripe-reader-test when the STRIPE_READER_TEST_KEY secret is not set — a Stripe sk_test_ key only (owner, 2026-12-08)
@@ -247,6 +247,7 @@ jobs:
           VESOPA_SSH_PASSWORD: ${{ secrets.VESOPA_SSH_PASSWORD }}
           ISSUER: ${{ secrets.GOOGLE_WALLET_ISSUER_ID }}
           SA_JSON: ${{ secrets.PLAY_SERVICE_ACCOUNT_JSON }}
+          FCM_SA_JSON: ${{ secrets.FIREBASE_SERVICE_ACCOUNT_JSON || secrets.PLAY_SERVICE_ACCOUNT_JSON }}
           READER_TEST_KEY: ${{ secrets.STRIPE_READER_TEST_KEY }}
           BB_KEY: ${{ secrets.BOSHEBOSHE_API_KEY }}
           BB_SECRET: ${{ secrets.BOSHEBOSHE_API_SECRET }}
@@ -358,6 +359,24 @@ jobs:
                   false ;;
               esac
             fi
+            ;;
+          esac
+          case "$SETTINGS" in fcm)
+            # Push to Vesopa Go (and the club apps on Android) through Firebase
+            # Cloud Messaging (owner, 2026-12-11: "FCM configuration ... the
+            # secrets of GitHub"). The Firebase Admin service account of the
+            # "vesopa" project, from the secret, as a file beside the app that
+            # only the app's user can read; .env names the file. Nothing of the
+            # key is printed.
+            [ -n "$FCM_SA_JSON" ] || { echo "::error::FIREBASE_SERVICE_ACCOUNT_JSON (or PLAY_SERVICE_ACCOUNT_JSON) is not set"; false; }
+            printf '%s' "$FCM_SA_JSON" | jq -e '.type == "service_account" and (.project_id|length>0) and (.client_email|length>0) and (.private_key|startswith("-----BEGIN"))' > /dev/null \
+              || { echo "::error::the Firebase secret is not a service-account key file"; false; }
+            project=$(printf '%s' "$FCM_SA_JSON" | jq -r .project_id)
+            printf '%s' "$project" | grep -qE '^[a-z0-9-]+$' || { echo "::error::unexpected Firebase project id"; false; }
+            fsa="$(dirname "$app")/fcm-sa.json"
+            printf '%s' "$FCM_SA_JSON" | ssh "$SERVER" "umask 077 && cat > '$fsa.new' && chown $APP_USER:$APP_USER '$fsa.new' && mv '$fsa.new' '$fsa'"
+            setenv FCM_SA_FILE "$fsa"
+            echo "FCM: service account for Firebase project $project in place"
             ;;
           esac
           case "$SETTINGS" in apns-pontardawe|both)
