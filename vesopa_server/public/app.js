@@ -484,6 +484,11 @@ function show(view, { push = true, userInitiated = false } = {}) {
   // Before this, a press changed nothing at all until the response landed —
   // which on a slow connection is a button that appears not to work, and which
   // is exactly what was reported.
+  // The page being left keeps its place (v2.js reads the scroll position now,
+  // before the views change and the position is lost).
+  if (currentView && currentView !== view) {
+    document.dispatchEvent(new CustomEvent('vesopa:leave', { detail: { view: currentView } }));
+  }
   currentView = view;
   // For the Activity Log. In a try: this can run before the tracker's own
   // declarations further down have been evaluated.
@@ -6615,7 +6620,6 @@ async function showReceipt(id) {
         </div>
         <div class="receipt-status st-${esc(st.status)}">
           ${receiptBadge({ ...st, total_minor: order.total_minor })}
-          <span>${esc(receiptStatusLine({ ...st, total_minor: order.total_minor }))}</span>
         </div>
         <div class="receipt-paper" id="receipt-paper" aria-busy="true">
           <div class="receipt-sk" aria-hidden="true">
@@ -6829,23 +6833,22 @@ function receiptBadge(r) {
       `<svg viewBox="0 0 24 24" aria-hidden="true">${svg}</svg></span>`;
   };
   const pill = status === 'part_refunded' && r.refunded_minor
-    ? `${money(r.refunded_minor)} refunded`
+    ? `Part refunded · ${money(r.refunded_minor)}`
     : RECEIPT_STATUS[status] || 'Paid';
   return `<span class="r-badges">${methods.map(icon).join('')}` +
     `<span class="r-pill ${esc(status)}" title="${esc(receiptStatusLine(r))}">${esc(pill)}</span></span>`;
 }
 const RECEIPT_METHOD_LABEL = { cash: 'Cash', giftcard: 'Gift card', voucher: 'Voucher', account: 'Account' };
 
-/** One sentence: what happened to this bill. */
+/**
+ * What happened to this bill, short (owner, 2026-12-10: "a full refund means all
+ * understand we cannot refund more, always try to use short forms"). The when,
+ * who and why are on the receipt itself.
+ */
 function receiptStatusLine(r) {
   const status = r.status || 'paid';
-  const last = r.last_refund_at ? ` (last on ${date(r.last_refund_at)} ${time(r.last_refund_at)})` : '';
-  if (status === 'refunded') return `Refunded in full${last}. It cannot be refunded again.`;
-  if (status === 'part_refunded') {
-    const left = Math.max(0, (Number(r.total_minor) || 0) - (Number(r.refunded_minor) || 0));
-    return `${money(r.refunded_minor)} refunded${last}. ${money(left)} can still go back.`;
-  }
-  return 'Paid. Nothing refunded.';
+  if (status === 'part_refunded' && r.refunded_minor) return `Part refunded · ${money(r.refunded_minor)}`;
+  return RECEIPT_STATUS[status] || 'Paid';
 }
 
 // ---- Actions --------------------------------------------------------------

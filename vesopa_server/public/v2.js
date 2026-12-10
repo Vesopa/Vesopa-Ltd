@@ -437,14 +437,19 @@
   const scrollAt = {};
   let restoring = false;
   let v2scroller = null;
+  // The page is already showing when this runs (show() unhides it first), so
+  // the place is put back at once; again on the next frame in case the page
+  // was still growing; and the guard ends on a timer, because a tab in the
+  // background may not run animation frames at all.
+  let restoreTimer = null;
   function restoreScroll(view) {
     if (!v2scroller) return;
     const to = scrollAt[view] || 0;
     restoring = true;
-    requestAnimationFrame(() => {
-      v2scroller().scrollTop = to;
-      requestAnimationFrame(() => { restoring = false; });
-    });
+    v2scroller().scrollTop = to;
+    requestAnimationFrame(() => { if (current === view) v2scroller().scrollTop = to; });
+    clearTimeout(restoreTimer);
+    restoreTimer = setTimeout(() => { restoring = false; }, 150);
   }
 
   function drawCrumb() {
@@ -670,6 +675,240 @@
     slot.replaceChildren(card);
   }
 
+
+  // ---- Notifications (owner, 2026-12-10: "how to request activate notification") ----
+  //
+  // A browser asks for permission only from a tap, so this is a button: on the
+  // first Settings page (a card: on/off, the four kinds, a test) and, once, on
+  // Home. The server side is src/bo_push.js; the worker shows them (sw-v2.js).
+
+  const PUSH_KINDS = [
+    ['refunds', 'Refunds and voids'],
+    ['offline', 'Tills and card readers offline'],
+    ['orders', 'Online, QR and kiosk orders'],
+    ['daily', 'Daily takings, at 23:20'],
+  ];
+  const nav = typeof navigator !== 'undefined' ? navigator : {};
+  const pushSupported = () => 'serviceWorker' in nav && typeof window.PushManager === 'function' && typeof window.Notification === 'function';
+  const onIphone = () => /iP(hone|ad|od)/.test(nav.userAgent || '');
+  const installed = () => (window.matchMedia && window.matchMedia('(display-mode: standalone)').matches) || nav.standalone === true;
+  let installEvent = null;
+  window.addEventListener && window.addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); installEvent = e; drawPushCard(); });
+
+  function keyBytes(b64) {
+    const pad = '='.repeat((4 - (b64.length % 4)) % 4);
+    const raw = atob((b64 + pad).replace(/-/g, '+').replace(/_/g, '/'));
+    return Uint8Array.from(raw, (c) => c.charCodeAt(0));
+  }
+  async function pushReg() {
+    return (await nav.serviceWorker.getRegistration('/v2/'))
+      || nav.serviceWorker.register('/sw-v2.js', { scope: '/v2/', updateViaCache: 'none' });
+  }
+  async function currentSub() {
+    if (!pushSupported()) return null;
+    const reg = await nav.serviceWorker.getRegistration('/v2/');
+    return reg ? reg.pushManager.getSubscription() : null;
+  }
+  async function turnOnPush(prefs) {
+    const cfg = await api('/push/config');
+    if (!cfg.ready) throw new Error('Notifications are not set up on the server yet.');
+    const perm = await Notification.requestPermission();
+    if (perm !== 'granted') throw new Error(perm === 'denied' ? 'Blocked in this browser.' : 'Not turned on.');
+    await pushReg();
+    const reg = await nav.serviceWorker.ready;
+    let sub = await reg.pushManager.getSubscription();
+    if (!sub) sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: keyBytes(cfg.publicKey) });
+    await api('/push/subscribe', { method: 'POST', body: JSON.stringify({ subscription: sub.toJSON(), prefs }) });
+    return sub;
+  }
+
+  async function drawPushCard() {
+    const section = $('view-modules');
+    if (!section || !document.documentElement.dataset.shell) return;
+    let card = $('v2-push-card');
+    if (!card) {
+      card = el('section', { id: 'v2-push-card', class: 'card panel v2-push-card', 'aria-labelledby': 'v2-push-title' });
+      const head = section.querySelector(':scope > .page-head');
+      (head || section.firstElementChild).after(card);
+    }
+    const title = el('h3', { id: 'v2-push-title', text: 'Notifications on this device' });
+    const say = el('p', { class: 'muted small v2-push-say', role: 'status' });
+    const row = el('div', { class: 'v2-actions' });
+    const kinds = el('div', { class: 'v2-push-kinds' });
+    card.replaceChildren(title, say, kinds, row);
+    if (installEvent && !installed()) {
+      const inst = el('button', { type: 'button', class: 'v2-pill soft', text: 'Install the app' });
+      inst.onclick = async () => { installEvent.prompt(); await installEvent.userChoice.catch(() => {}); installEvent = null; drawPushCard(); };
+      row.append(inst);
+    }
+    if (!pushSupported()) {
+      say.textContent = onIphone() && !installed()
+        ? 'On iPhone: Share › Add to Home Screen, open Vesopa from the Home Screen, then turn notifications on here.'
+        : 'This browser cannot show notifications.';
+      return;
+    }
+    if (Notification.permission === 'denied') {
+      say.textContent = 'Blocked in this browser. In Chrome: ⋮ › Settings › Site settings › Notifications › this site › Allow. Then reload.';
+      return;
+    }
+    let sub = null;
+    try { sub = await currentSub(); } catch { /* no worker yet */ }
+    let state = { subscribed: false, prefs: {} };
+    if (sub) {
+      try { state = await api(`/push/prefs?endpoint=${encodeURIComponent(sub.endpoint)}`); } catch { /* shown as off */ }
+    }
+    if (!sub || !state.subscribed || Notification.permission !== 'granted') {
+      say.textContent = 'Refunds, tills going offline, new orders and the day’s takings, on this phone or computer.';
+      const on = el('button', { type: 'button', class: 'v2-pill', text: 'Turn on notifications' });
+      on.onclick = async () => {
+        on.disabled = true;
+        try { await turnOnPush(Object.fromEntries(PUSH_KINDS.map(([k]) => [k, true]))); } catch (e) { say.textContent = e.message; }
+        on.disabled = false;
+        drawPushCard();
+        dropPushHint();
+      };
+      row.prepend(on);
+      return;
+    }
+    say.textContent = 'On for this device.';
+    for (const [k, label] of PUSH_KINDS) {
+      const box = el('input', { type: 'checkbox', 'data-kind': k });
+      box.checked = state.prefs[k] !== false;
+      box.onchange = async () => {
+        const prefs = Object.fromEntries([...kinds.querySelectorAll('input')].map((i) => [i.dataset.kind, i.checked]));
+        try { await api('/push/prefs', { method: 'PUT', body: JSON.stringify({ endpoint: sub.endpoint, prefs }) }); say.textContent = 'Saved.'; } catch (e) { say.textContent = e.message; }
+      };
+      kinds.append(el('label', { class: 'v2-push-kind' }, box, el('span', { text: label })));
+    }
+    const test = el('button', { type: 'button', class: 'v2-pill soft', text: 'Send a test' });
+    test.onclick = async () => {
+      try { const r = await api('/push/test', { method: 'POST', body: JSON.stringify({ endpoint: sub.endpoint }) }); say.textContent = r.ok ? 'Sent. It should arrive in a moment.' : 'Could not send. Try turning it off and on.'; } catch (e) { say.textContent = e.message; }
+    };
+    const off = el('button', { type: 'button', class: 'v2-pill text', text: 'Turn off' });
+    off.onclick = async () => {
+      try { await api('/push/unsubscribe', { method: 'POST', body: JSON.stringify({ endpoint: sub.endpoint }) }); await sub.unsubscribe(); } catch { /* gone either way */ }
+      drawPushCard();
+    };
+    row.prepend(test, off);
+  }
+
+  /** Once, on Home: a slim prompt to turn them on, until it is used or put away. */
+  function drawPushHint() {
+    const slot = $('v2-setup-slot');
+    if (!slot || $('v2-push-hint') || !pushSupported() || Notification.permission !== 'default') return;
+    try { if (localStorage.getItem('vesopa.v2.pushHint') === 'no') return; } catch { /* private mode */ }
+    const on = el('button', { type: 'button', class: 'v2-pill small', text: 'Turn on' });
+    const no = el('button', { type: 'button', class: 'v2-push-hint-x', 'aria-label': 'Not now', text: '×' });
+    const hint = el('div', { id: 'v2-push-hint', class: 'v2-push-hint', role: 'note' },
+      el('span', { text: 'Get refunds, offline tills, orders and the daily total on this device.' }), on, no);
+    on.onclick = async () => {
+      on.disabled = true;
+      try { await turnOnPush(Object.fromEntries(PUSH_KINDS.map(([k]) => [k, true]))); dropPushHint(); } catch (e) { hint.firstChild.textContent = e.message; on.disabled = false; }
+    };
+    no.onclick = () => { try { localStorage.setItem('vesopa.v2.pushHint', 'no'); } catch { /* private mode */ } dropPushHint(); };
+    slot.before(hint);
+  }
+  function dropPushHint() { const h = $('v2-push-hint'); if (h) h.remove(); }
+
+  // A tapped notification: the page it is about, without a reload.
+  if (nav.serviceWorker && nav.serviceWorker.addEventListener) {
+    nav.serviceWorker.addEventListener('message', (e) => {
+      const m = e.data || {};
+      if (m.type !== 'vesopa:open' || typeof m.url !== 'string' || !m.url.startsWith('/v2')) return;
+      history.pushState({}, '', m.url);
+      window.dispatchEvent(new PopStateEvent('popstate'));
+    });
+  }
+
+
+  // ---- Lists on a phone: cards, never a table that scrolls sideways ---------
+  //
+  // Owner, 2026-12-10 (Stock Levels on a phone: names cut off under four icon
+  // buttons, the whole table sliding sideways). In /v2/, a list table that had
+  // opted out of the phone card layout (data-no-cards) becomes cards like every
+  // other list; report tables (.rr-table) keep their columns, they are read
+  // across. app.js's cardsOnPhone() does the work once the page has loaded.
+  function phoneCards(view) {
+    if (!phone()) return;
+    const section = $(`view-${view}`);
+    if (!section) return;
+    section.querySelectorAll('table[data-no-cards]:not(.rr-table)').forEach((t) => {
+      t.removeAttribute('data-no-cards');
+      t.dataset.v2Cards = '1';
+      if (typeof cardsOnPhone === 'function') cardsOnPhone(t);
+    });
+  }
+
+
+  // ---- Find: spelling and everyday words ---------------------------------------
+
+  // What people call a page, when it is not what the page is called.
+  const SAYINGS = [
+    [['refund', 'refunds', 'void', 'voids', 'receipt', 'receipts', 'bill', 'bills', 'reprint'], ['bill_report']],
+    [['z', 'x', 'zreport', 'xreport', 'cashup', 'cash', 'drawer', 'eod', 'endofday'], ['till_report']],
+    [['takings', 'sales', 'revenue', 'income', 'turnover', 'figures', 'money'], ['run_report', 'report', 'sales_explorer']],
+    [['price', 'prices', 'item', 'items', 'menu', 'product', 'dish', 'drink', 'drinks', 'plu'], ['products']],
+    [['rota', 'shift', 'shifts', 'clock', 'clocking', 'hours', 'timesheet'], ['timesheets']],
+    [['staff', 'employee', 'employees', 'waiter', 'pin', 'pins', 'clerk', 'team'], ['staff']],
+    [['login', 'logins', 'password', 'user', 'users', 'manager', 'access'], ['users', 'user_roles']],
+    [['printer', 'printers', 'print', 'printing'], ['idle', 'virtual_printers', 'printer_categories']],
+    [['card', 'cardmachine', 'dojo', 'teya', 'terminal', 'reader', 'payment', 'payments'], ['card_payments', 'devices']],
+    [['till', 'tills', 'device', 'devices', 'offline', 'wifi', 'tablet'], ['devices']],
+    [['layout', 'buttons', 'button', 'screen', 'screens', 'keys'], ['screens']],
+    [['table', 'tables', 'floor', 'floorplan', 'seating'], ['tables']],
+    [['logo', 'header', 'footer', 'receiptdesign'], ['receipt_designer']],
+    [['vat', 'tax'], ['tax']],
+    [['stock', 'inventory', 'count', 'levels'], ['stock', 'stock_takes']],
+    [['supplier', 'suppliers', 'delivery', 'deliveries', 'order', 'po'], ['stock_suppliers', 'stock_orders']],
+    [['waste', 'wastage', 'spill', 'broken'], ['stock_wastage']],
+    [['discount', 'discounts', 'offer', 'offers', 'deal', 'happyhour', 'promo', 'promotion'], ['promotions', 'mix_match']],
+    [['loyalty', 'points', 'member', 'members', 'membership'], ['loyalty', 'memberships', 'customers']],
+    [['gift', 'giftcard', 'voucher', 'vouchers'], ['gift_cards', 'vouchers']],
+    [['customer', 'customers', 'guest', 'guests'], ['customers']],
+    [['kitchen', 'kds', 'chef'], ['kitchen']],
+    [['qr', 'online', 'dinein', 'website', 'takeaway'], ['dinein', 'dinein_qr', 'dinein_orders']],
+    [['kiosk', 'selfservice', 'express'], ['express']],
+    [['ai', 'advisor', 'ask', 'question'], ['vesopa_ai']],
+    [['notification', 'notifications', 'alerts', 'push'], ['modules']],
+    [['backup', 'backups', 'restore'], ['backups']],
+    [['log', 'history', 'activity', 'audit'], ['activity_log']],
+  ];
+
+  /** How many single-letter edits turn a into b (stops counting past 2). */
+  function edits(a, b) {
+    if (Math.abs(a.length - b.length) > 2) return 3;
+    let prev = Array.from({ length: b.length + 1 }, (_, j) => j);
+    for (let i = 1; i <= a.length; i++) {
+      const cur = [i];
+      let low = i;
+      for (let j = 1; j <= b.length; j++) {
+        cur[j] = Math.min(prev[j] + 1, cur[j - 1] + 1, prev[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
+        low = Math.min(low, cur[j]);
+      }
+      if (low > 2) return 3;
+      prev = cur;
+    }
+    return prev[b.length];
+  }
+  const nearWord = (w, v) => (v.startsWith(w) && w.length >= 3) || (w.length >= 4 && edits(w, v) <= (w.length >= 7 ? 2 : 1));
+
+  /** Pages for a search that matched nothing exactly: misspellings, and everyday words. */
+  function nearPages(q, pages) {
+    const words = q.replace(/[^a-z0-9 ]/g, ' ').split(/\s+/).filter(Boolean);
+    const joined = words.join('');
+    const score = new Map();
+    const add = (view, n) => score.set(view, (score.get(view) || 0) + n);
+    for (const [say, views] of SAYINGS) {
+      if (words.some((w) => say.some((x) => x === w || nearWord(w, x))) || say.includes(joined)) views.forEach((v, i) => add(v, 3 - i * 0.5));
+    }
+    for (const p of pages) {
+      const its = p.text.split(/\s+/);
+      for (const w of words) if (its.some((x) => nearWord(w, x))) add(p.view, 2);
+    }
+    return [...score.entries()].sort((a, b) => b[1] - a[1])
+      .map(([v]) => pages.find((p) => p.view === v)).filter(Boolean);
+  }
+
   // ---- Find anything -------------------------------------------------------
 
   function index() {
@@ -704,19 +943,66 @@
     const box = el('div', { id: 'v2-find', class: 'v2-find', role: 'dialog', 'aria-modal': 'true', 'aria-label': 'Find anything' },
       el('div', { class: 'v2-find-card' }, input, list));
     let hits = [];
+    let sections = [];
     let at = 0;
+    let aiFor = '';
+    let aiTimer = null;
+    const pages = all.filter((x) => !x.card);
+    // One list from the sections, so the arrow keys move through all of them.
+    const render = () => {
+      hits = sections.flatMap((sec) => sec.items);
+      at = Math.min(at, Math.max(0, hits.length - 1));
+      const out = [];
+      let i = 0;
+      for (const sec of sections) {
+        if (sec.label) out.push(el('div', { class: `v2-find-sub${sec.ai ? ' ai' : ''}`, text: sec.label }));
+        if (sec.note) out.push(el('p', { class: 'v2-empty', text: sec.note }));
+        for (const h of sec.items) {
+          const n = i++;
+          const b = el('button', { type: 'button', role: 'option', class: 'v2-find-item', 'aria-selected': String(n === at) },
+            el('b', { text: h.title }), el('span', { text: h.where }));
+          b.addEventListener('click', () => go(h));
+          out.push(b);
+        }
+      }
+      if (!hits.length && !sections.some((x) => x.note)) out.push(el('p', { class: 'v2-empty', text: 'Nothing found.' }));
+      list.replaceChildren(...out);
+      const sel = list.querySelector('[aria-selected="true"]');
+      if (sel) sel.scrollIntoView({ block: 'nearest' });
+    };
     const draw = () => {
       const q = input.value.trim().toLowerCase();
       const words = q.split(/\s+/).filter(Boolean);
-      hits = (words.length ? all.filter((x) => words.every((w) => x.text.includes(w))) : all.filter((x) => !x.card)).slice(0, 40);
-      at = Math.min(at, Math.max(0, hits.length - 1));
-      list.replaceChildren(...hits.map((h, i) => {
-        const b = el('button', { type: 'button', role: 'option', class: 'v2-find-item', 'aria-selected': String(i === at) },
-          el('b', { text: h.title }), el('span', { text: h.where }));
-        b.addEventListener('click', () => go(h));
-        return b;
-      }));
-      if (!hits.length) list.append(el('p', { class: 'v2-empty', text: 'Nothing found.' }));
+      clearTimeout(aiTimer);
+      if (!words.length) { sections = [{ items: pages.slice(0, 40) }]; return render(); }
+      const exact = all.filter((x) => words.every((w) => x.text.includes(w))).slice(0, 40);
+      sections = [{ items: exact }];
+      if (exact.length < 3) {
+        // Spelling and everyday words (owner, 2026-12-10: "if clients are searching anything wrong we can suggest pages").
+        const seen = new Set(exact.map((x) => x.view + (x.card ? `|${x.title}` : '')));
+        const near = nearPages(q, pages).filter((x) => !seen.has(x.view)).slice(0, 5);
+        if (near.length) sections.push({ label: exact.length ? 'Did you mean' : `Nothing called "${input.value.trim()}". Did you mean`, items: near });
+      }
+      render();
+      if (!exact.length && q.length >= 3 && typeof api === 'function') {
+        aiTimer = setTimeout(async () => {
+          aiFor = q;
+          sections.push({ label: 'Vesopa AI suggests', ai: true, items: [], note: 'Thinking…' });
+          render();
+          let views = [];
+          try {
+            const r = await api('/find/suggest', { method: 'POST', body: JSON.stringify({ q, pages: pages.map(({ view, title, where }) => ({ view, title, where })) }) });
+            views = (r && r.views) || [];
+          } catch { views = []; }
+          if (aiFor !== q || !$('v2-find')) return;
+          const ai = sections.find((x) => x.ai);
+          const shown = new Set(sections.flatMap((x) => x.items).map((x) => x.view));
+          ai.items = views.map((v) => pages.find((p) => p.view === v)).filter((p) => p && !shown.has(p.view));
+          ai.note = ai.items.length ? '' : (views.length ? '' : 'No better match.');
+          if (!ai.items.length && views.length) sections = sections.filter((x) => !x.ai);
+          render();
+        }, 450);
+      }
     };
     const go = (h) => {
       closeFind();
@@ -733,8 +1019,8 @@
     };
     input.addEventListener('input', () => { at = 0; draw(); });
     input.addEventListener('keydown', (e) => {
-      if (e.key === 'ArrowDown') { at = Math.min(at + 1, hits.length - 1); draw(); e.preventDefault(); }
-      if (e.key === 'ArrowUp') { at = Math.max(at - 1, 0); draw(); e.preventDefault(); }
+      if (e.key === 'ArrowDown') { at = Math.min(at + 1, hits.length - 1); render(); e.preventDefault(); }
+      if (e.key === 'ArrowUp') { at = Math.max(at - 1, 0); render(); e.preventDefault(); }
       if (e.key === 'Enter' && hits[at]) go(hits[at]);
     });
     box.addEventListener('click', (e) => { if (e.target === box) closeFind(); });
@@ -843,12 +1129,18 @@
     setTimeout(fadeAll, 60);
     drawCrumb();
     tabify(view);
-    if (view === 'dashboard') { buildHome(); quickJobs(); }
+    if (view === 'dashboard') { buildHome(); quickJobs(); drawPushHint(); }
+    if (view === 'modules') drawPushCard();
+    phoneCards(view);
     clearTimeout(timer);
     timer = setTimeout(() => { if (current === view) maybeAsk('time'); }, 2 * 60 * 1000);
   }
 
   document.addEventListener('vesopa:shown', (e) => onShown(e.detail.view));
+  // Leaving a page: its place, read before the views change (app.js show()).
+  document.addEventListener('vesopa:leave', (e) => {
+    if (v2scroller && e.detail && e.detail.view) scrollAt[e.detail.view] = v2scroller().scrollTop;
+  });
   // Signed out (or the session ran out): nothing of ours stays over the sign-in page.
   document.addEventListener('DOMContentLoaded', () => {
     const app = $('app');

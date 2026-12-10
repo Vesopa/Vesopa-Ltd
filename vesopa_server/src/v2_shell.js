@@ -7,6 +7,8 @@
 function toV2(html) {
   return String(html)
     .replace('<html', '<html data-shell="v2"')
+    // Its own app manifest, so "Install app" installs /v2/ (2026-12-10).
+    .replace('href="/manifest.webmanifest"', 'href="/manifest-v2.webmanifest"')
     .replace('</head>', '    <link rel="stylesheet" href="/v2.css" />\n</head>')
     .replace('<script src="/app.js"></script>', '<script src="/v2.js"></script>\n    <script src="/app.js"></script>');
 }

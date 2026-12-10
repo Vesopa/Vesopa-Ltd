@@ -2252,7 +2252,7 @@ function backofficeRoutes({ pool, broadcast, secret }) {
       // The till's own receipt, in the venue's receipt design (Receipt
       // Designer, epos_branding), marked as a reprint.
       const branding = await loadBranding(pool, r.order.email);
-      const pdf = await receiptPdf(r, req.user.officeName, { branding, reprint: true });
+      const pdf = await receiptPdf(r, req.user.officeName, { branding, reprint: true, receiptUrl: require('./public_receipt').receiptUrl(req, r.order.id, secret) });
       const name = `receipt-${String(r.order.id).slice(0, 8)}.pdf`;
       res.set({
         'Content-Type': 'application/pdf',
