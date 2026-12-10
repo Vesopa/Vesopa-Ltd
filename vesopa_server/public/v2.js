@@ -2469,35 +2469,10 @@
   // V has finished forming, never sooner than 1.6 s from its start. While the
   // back office is in use, "last opened" keeps moving, so the splash is for
   // coming back after six hours away, not for six hours of use.
-  (function liftSplash() {
-    const splash = document.getElementById('v2-splash');
-    const started = window.__v2Splash || Date.now();
-    let lifted = false;
-    const lift = () => {
-      if (lifted) return;
-      lifted = true;
-      // At least the V once formed, so it never just blinks.
-      const wait = Math.max(0, 1000 - (Date.now() - started));
-      setTimeout(() => {
-        splash.classList.add('out');
-        setTimeout(() => splash.remove(), 600);
-      }, wait);
-    };
-    // Ready = the sign-in form is up, or the app is up with its first page drawn
-    // (owner, 2026-12-11: the V "again and again until it finishes loading the skeleton").
-    const ready = () => {
-      if (document.readyState === 'loading') return false;
-      const login = document.getElementById('login');
-      if (login && !login.hidden) return true;
-      // The app frame alone is not enough: until app.js has shown the page the
-      // address asks for, a default page sits there and would flash.
-      const app = document.getElementById('app');
-      return !!(app && !app.hidden && document.documentElement.dataset.viewShown === '1');
-    };
-    if (splash) {
-      const tick = setInterval(() => { if (ready()) { clearInterval(tick); lift(); } }, 80);
-      setTimeout(() => { clearInterval(tick); lift(); }, 12000); // never left up by a request that hangs
-    }
+  // The opening V lifts itself (src/v2_shell.js SPLASH, also on the classic
+  // page): once the sign-in form is up or app.js has shown the page asked for
+  // (owner, 2026-12-11). Here, only "last opened" is kept moving.
+  (function lastOpen() {
     const touch = () => { try { localStorage.setItem('vesopa.v2.lastOpen', String(Date.now())); } catch { /* private mode */ } };
     if (typeof setInterval === 'function') setInterval(() => { if (document.visibilityState === 'visible') touch(); }, 60000);
     if (document.addEventListener) document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') touch(); });
