@@ -306,6 +306,7 @@ class ReceiptDetail {
     required this.tenders,
     this.refunds = const [],
     this.cardRefundedMinor = const {},
+    this.giftCardRefundedMinor = 0,
   });
 
   final ReceiptSummary summary;
@@ -317,6 +318,51 @@ class ReceiptDetail {
 
   /// Approved Dojo refunds per payment intent, from every till's card log.
   final Map<String, int> cardRefundedMinor;
+
+  /// What has already been put back on the gift cards that paid for it, from
+  /// the server's gift card ledger. 0 from a server too old to say (the
+  /// server still refuses to put back more than a card paid).
+  final int giftCardRefundedMinor;
+
+  /// What the gift cards paid that has not gone back yet (1.16.66).
+  ///
+  /// A second partial refund used to ask for the gift card's whole payment
+  /// again; the server had nothing left to give back and the refund was
+  /// refused (bug hunt 2026-12-10, id 39).
+  int get giftCardLeftMinor {
+    final paid = tenders
+        .where((t) => t.method == 'giftcard')
+        .fold<int>(0, (s, t) => s + t.amountMinor);
+    final left = paid - giftCardRefundedMinor;
+    return left < 0 ? 0 : left;
+  }
+
+  /// What can still go back on this card payment: what it took, less the
+  /// refunds Dojo has already approved against it (id 39).
+  int cardLeftMinor(ReceiptTender t) {
+    final left = t.amountMinor - (cardRefundedMinor[t.reference] ?? 0);
+    return left < 0 ? 0 : left;
+  }
+
+  /// What of a refund comes out of the drawer: what is left of [refundMinor]
+  /// after what actually went back on gift cards ([giftCardMinor]) and what
+  /// goes back to a card ([cardMinor]), never more than was paid in cash.
+  ///
+  /// Worked from what the card share really is: the second refund on a bill
+  /// paid half by card and half in cash used to count the whole card payment
+  /// again, so the cash handed over was recorded as £0.00 (id 39).
+  int refundCashMinor({
+    required int refundMinor,
+    int giftCardMinor = 0,
+    int cardMinor = 0,
+  }) {
+    final cashPaid = tenders
+        .where((t) => t.method == 'cash')
+        .fold<int>(0, (s, t) => s + t.amountMinor);
+    final left = refundMinor - giftCardMinor - cardMinor;
+    if (left <= 0) return 0;
+    return left < cashPaid ? left : cashPaid;
+  }
 
   /// What each line is worth back to the customer, in receipt order.
   ///
@@ -379,6 +425,7 @@ class ReceiptDetail {
       tenders: tenders,
       refunds: all,
       cardRefundedMinor: cardRefundedMinor,
+      giftCardRefundedMinor: giftCardRefundedMinor,
     );
   }
 }
@@ -390,10 +437,19 @@ class ReceiptDetail {
 /// which no single till holds. It therefore needs the network — unlike taking a
 /// sale, which never does.
 class ReceiptRepository {
-  ReceiptRepository({required this.apiBase, required this.office});
+  ReceiptRepository({required this.apiBase, required this.office, this.terminalToken});
 
   final String apiBase;
   final String office;
+
+  /// The till's terminal token, sent so the back office knows the call is
+  /// this venue's own till (1.16.66). Null sends none, as before.
+  final String? terminalToken;
+
+  Map<String, String> _headers({bool json = false}) => {
+        if (json) 'Content-Type': 'application/json',
+        if ((terminalToken ?? '').isNotEmpty) 'Authorization': 'Bearer $terminalToken',
+      };
 
   String get _officeParam => 'office=${Uri.encodeComponent(office)}';
 
@@ -405,7 +461,7 @@ class ReceiptRepository {
     ].join('&');
 
     final res = await http
-        .get(Uri.parse('$apiBase/till/receipts?$params'))
+        .get(Uri.parse('$apiBase/till/receipts?$params'), headers: _headers())
         .timeout(const Duration(seconds: 12));
     if (res.statusCode != 200) {
       throw Exception('Could not load receipts (${res.statusCode}).');
@@ -418,7 +474,7 @@ class ReceiptRepository {
 
   Future<ReceiptDetail> detail(String id) async {
     final res = await http
-        .get(Uri.parse('$apiBase/till/receipts/$id?$_officeParam'))
+        .get(Uri.parse('$apiBase/till/receipts/$id?$_officeParam'), headers: _headers())
         .timeout(const Duration(seconds: 12));
     if (res.statusCode != 200) {
       throw Exception('Could not load the receipt (${res.statusCode}).');
@@ -448,6 +504,8 @@ class ReceiptRepository {
             in ((status?['card_refunds'] as Map?) ?? const {}).entries)
           '${e.key}': _numOf(e.value)?.toInt() ?? 0,
       },
+      giftCardRefundedMinor:
+          _numOf(status?['gift_card_refunded_minor'])?.toInt() ?? 0,
       lines: (body['lines'] as List<dynamic>)
           .cast<Map<String, dynamic>>()
           .map(ReceiptLine.fromJson)

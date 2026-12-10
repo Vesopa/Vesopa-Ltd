@@ -14,6 +14,7 @@ final customerRepoProvider = Provider<CustomerRepository>(
   (ref) => CustomerRepository(
     apiBase: ref.watch(apiBaseProvider),
     office: ref.watch(officeProvider),
+    terminalToken: ref.watch(sessionProvider).terminalToken,
   ),
 );
 

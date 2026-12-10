@@ -278,6 +278,8 @@ final kitchenScreenSenderProvider = Provider<KitchenScreenSender>(
     apiBase: ref.watch(apiBaseProvider),
     office: ref.watch(officeProvider),
     terminal: ref.watch(terminalNameProvider),
+    // So the back office knows the ticket is this venue's own till (1.16.66).
+    terminalToken: ref.watch(sessionProvider).terminalToken,
   ),
 );
 
@@ -1071,6 +1073,10 @@ final syncServiceProvider = Provider<SyncService>((ref) {
   // name is a preference that resolves asynchronously and can be changed by a
   // manager, so it is asked for when a sale actually goes out.
   sync.terminalName = () => ref.read(terminalNameProvider);
+
+  // The till's terminal token on every queued sale, void, event and wastage
+  // (1.16.66), read at send time for the same reason.
+  sync.terminalToken = () => ref.read(sessionProvider).terminalToken;
 
   // Kitchen tickets that could not be posted when they fired ride on the same
   // catch-up. Read lazily for the same reason as above.

@@ -16,6 +16,7 @@ library;
 import 'dart:async';
 import 'dart:convert';
 
+import 'package:flutter/foundation.dart' show visibleForTesting;
 import 'package:http/http.dart' as http;
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -260,11 +261,37 @@ class KitchenScreenResult {
 /// The local link's channel for kitchen tickets (lan/lan_link.dart).
 const kitchenLanChannel = 'kitchen';
 
+/// How one post of a ticket went.
+enum KitchenPost {
+  /// The server has it (2xx; 200 is "already had it").
+  delivered,
+
+  /// Not now: no network, a timeout, the server restarting (5xx), or asked
+  /// to slow down (408, 429). Kept and tried again.
+  retry,
+
+  /// The server understood it and said no (any other 4xx). Dropped.
+  rejected,
+}
+
+/// Whether a status from the back office is worth trying again (bug hunt
+/// 2026-12-10, id 21): 5xx is nginx answering while the server restarts on a
+/// deploy, or a database blip; 408 and 429 are "not now". Anything else in
+/// the 4xx range is a real no.
+KitchenPost kitchenPostFor(int status) {
+  if (status >= 200 && status < 300) return KitchenPost.delivered;
+  if (status >= 500 || status == 408 || status == 429) return KitchenPost.retry;
+  if (status >= 400) return KitchenPost.rejected;
+  // 1xx/3xx: nothing a ticket post should get. Kept, not lost.
+  return KitchenPost.retry;
+}
+
 class KitchenScreenSender {
   KitchenScreenSender({
     required this.apiBase,
     required this.office,
     this.terminal,
+    this.terminalToken,
     http.Client? client,
   }) : _client = client ?? http.Client();
 
@@ -273,6 +300,10 @@ class KitchenScreenSender {
 
   /// This till's name, stamped on every ticket it sends (2026-11-04).
   final String? terminal;
+
+  /// The till's terminal token, sent so the back office knows the ticket is
+  /// this venue's own till (1.16.66). Null on a till signed in before tokens.
+  final String? terminalToken;
   final http.Client _client;
 
   static const _queueKey = 'vesopa_kitchen_queue';
@@ -290,6 +321,48 @@ class KitchenScreenSender {
   /// outage and sent when the internet is back (2026-11-02). [ttl] protects a
   /// kitchen from food nobody wants; this one has already had it.
   static const ttlOnLink = Duration(hours: 12);
+
+  /// Every read-modify-write of the queue runs one at a time, on every sender
+  /// in the app (the provider can rebuild one while another is mid-flush).
+  ///
+  /// The flush used to write back the list it had read before posting, so a
+  /// ticket queued while it was posting was overwritten and never cooked (bug
+  /// hunt 2026-12-10, id 20).
+  static Future<void> _lock = Future.value();
+
+  static Future<T> _locked<T>(Future<T> Function() body) {
+    final result = _lock.then((_) => body());
+    _lock = result.then((_) {}, onError: (_) {});
+    return result;
+  }
+
+  /// One flush at a time; a second asked for while one runs waits for it.
+  static Future<void>? _flushing;
+
+  /// After a failed try the queue waits a little longer each time before the
+  /// next flush hammers a server that is restarting: 5 s, 10 s, 20 s, up to a
+  /// minute. A new ticket still goes straight away.
+  static int _failures = 0;
+  static DateTime? _notBefore;
+
+  @visibleForTesting
+  static void resetForTest() {
+    _lock = Future.value();
+    _flushing = null;
+    _failures = 0;
+    _notBefore = null;
+  }
+
+  static void _backOff() {
+    _failures++;
+    final seconds = (5 * (1 << (_failures - 1).clamp(0, 4))).clamp(5, 60);
+    _notBefore = DateTime.now().add(Duration(seconds: seconds));
+  }
+
+  static void _recovered() {
+    _failures = 0;
+    _notBefore = null;
+  }
 
   /// Send [ticket], queueing it if the server cannot be reached.
   ///
@@ -312,9 +385,17 @@ class KitchenScreenSender {
       log: true,
     );
 
+    KitchenPost outcome;
+    Object? error;
     try {
-      final ok = await _post(ticket);
-      if (ok) {
+      outcome = await _post(ticket);
+    } catch (e) {
+      outcome = KitchenPost.retry;
+      error = e;
+    }
+    switch (outcome) {
+      case KitchenPost.delivered:
+        _recovered();
         // A ticket got through, so the link is up: anything waiting can go now
         // rather than at the next fire, which on a quiet table service could be
         // an hour away.
@@ -323,20 +404,22 @@ class KitchenScreenSender {
         // some platforms.
         unawaited(flush().catchError((Object _) {}));
         return KitchenScreenResult(stations: stations, delivered: true);
-      }
-      return KitchenScreenResult(
-        stations: stations,
-        error: 'the back office rejected it',
-      );
-    } catch (e) {
-      await _queue(ticket, onLink: onLink);
-      return KitchenScreenResult(
-        stations: stations,
-        // On the screens already when the local link carried it.
-        delivered: onLink,
-        queued: true,
-        error: '$e',
-      );
+      case KitchenPost.rejected:
+        return KitchenScreenResult(
+          stations: stations,
+          error: 'the back office rejected it',
+        );
+      case KitchenPost.retry:
+        // Kept and tried again: a 502 while the server restarts used to lose
+        // the ticket for good (bug hunt 2026-12-10, id 21).
+        await _queue(ticket, onLink: onLink);
+        return KitchenScreenResult(
+          stations: stations,
+          // On the screens already when the local link carried it.
+          delivered: onLink,
+          queued: true,
+          error: error == null ? 'the back office is busy' : '$error',
+        );
     }
   }
 
@@ -345,33 +428,59 @@ class KitchenScreenSender {
   /// Called after a successful send and from the sync service when the link
   /// comes back. Silent: this runs in the background and there is nobody to
   /// tell.
-  Future<void> flush() async {
+  Future<void> flush() {
+    final running = _flushing;
+    if (running != null) return running;
+    final next = _flushOnce().whenComplete(() => _flushing = null);
+    _flushing = next;
+    return next;
+  }
+
+  Future<void> _flushOnce() async {
+    final wait = _notBefore;
+    if (wait != null && DateTime.now().isBefore(wait)) return;
+
     final prefs = await SharedPreferences.getInstance();
-    final queued = _read(prefs);
+    final queued = await _locked(() async => _read(prefs));
     if (queued.isEmpty) return;
 
     final now = DateTime.now();
-    final remaining = <_QueuedTicket>[];
+    // Only these ids leave the queue: delivered, refused, or too old. The
+    // queue is read again before they are taken out, so a ticket queued while
+    // this was posting stays (id 20).
+    final done = <String>{};
 
-    for (var i = 0; i < queued.length; i++) {
-      final entry = queued[i];
+    for (final entry in queued) {
       // Too old to be worth cooking. Dropped rather than sent.
-      if (now.difference(entry.ticket.placedAt) > entry.ttl) continue;
+      if (now.difference(entry.ticket.placedAt) > entry.ttl) {
+        done.add(entry.ticket.id);
+        continue;
+      }
+      KitchenPost outcome;
       try {
-        // A rejection is final — the server understood us and said no — so the
-        // ticket is dropped rather than retried forever.
-        if (!await _post(entry.ticket)) continue;
+        outcome = await _post(entry.ticket);
       } catch (_) {
-        // Still unreachable. Keep this one and everything after it, and stop:
-        // the rest will fail the same way, and hammering an unreachable server
-        // from every till in the venue is how a back office that is merely slow
-        // becomes a back office that is down.
-        remaining.addAll(queued.skip(i));
+        outcome = KitchenPost.retry;
+      }
+      if (outcome == KitchenPost.retry) {
+        // Still unreachable, or the server is not ready. Keep this one and
+        // everything after it, and stop: the rest will fail the same way, and
+        // hammering a server from every till in the venue is how a back
+        // office that is merely slow becomes a back office that is down.
+        _backOff();
         break;
       }
+      // Delivered, or refused for good (the server understood us and said
+      // no), so it is not retried forever.
+      if (outcome == KitchenPost.delivered) _recovered();
+      done.add(entry.ticket.id);
     }
 
-    await _write(prefs, remaining);
+    if (done.isEmpty) return;
+    await _locked(() async {
+      final current = _read(prefs)..removeWhere((e) => done.contains(e.ticket.id));
+      await _write(prefs, current);
+    });
   }
 
   /// How many tickets are waiting. Shown on the till's kitchen settings card so
@@ -383,11 +492,15 @@ class KitchenScreenSender {
     }).length;
   }
 
-  Future<bool> _post(KitchenTicket ticket) async {
+  Future<KitchenPost> _post(KitchenTicket ticket) async {
+    final token = terminalToken;
     final res = await _client
         .post(
           Uri.parse('$apiBase/till/kitchen/tickets'),
-          headers: const {'Content-Type': 'application/json'},
+          headers: {
+            'Content-Type': 'application/json',
+            if (token != null && token.isNotEmpty) 'Authorization': 'Bearer $token',
+          },
           body: jsonEncode(ticket.toJson()),
         )
         // Short, and shorter than the sale push. Nobody is waiting on this and
@@ -397,20 +510,22 @@ class KitchenScreenSender {
 
     // 2xx of any flavour. 200 is "already had it" — which is a success, and the
     // whole point of the ticket id being the idempotency key.
-    return res.statusCode >= 200 && res.statusCode < 300;
+    return kitchenPostFor(res.statusCode);
   }
 
   Future<void> _queue(KitchenTicket ticket, {bool onLink = false}) async {
     final prefs = await SharedPreferences.getInstance();
-    final queued = _read(prefs)
-      ..removeWhere((e) => e.ticket.id == ticket.id)
-      ..add(_QueuedTicket(ticket, onLink: onLink));
+    await _locked(() async {
+      final queued = _read(prefs)
+        ..removeWhere((e) => e.ticket.id == ticket.id)
+        ..add(_QueuedTicket(ticket, onLink: onLink));
 
-    // Oldest first out, because the oldest is the one closest to being useless.
-    while (queued.length > _maxQueued) {
-      queued.removeAt(0);
-    }
-    await _write(prefs, queued);
+      // Oldest first out, because the oldest is the one closest to being useless.
+      while (queued.length > _maxQueued) {
+        queued.removeAt(0);
+      }
+      await _write(prefs, queued);
+    });
   }
 
   List<_QueuedTicket> _read(SharedPreferences prefs) {

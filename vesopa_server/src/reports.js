@@ -263,6 +263,49 @@ const grouped = (text) =>
  * Getting this the other way round overstates the tax by 20% of itself, and
  * the error is invisible until an accountant checks it.
  */
+/**
+ * Each line's share of its bill's whole-bill reductions, by index into
+ * [lines] (rows with order_id, order_discount_minor, quantity,
+ * unit_price_minor and discount_minor).
+ *
+ * A bill's reductions not on any line are its discount_minor less what its
+ * lines' own offers took, shared by what each line was worth after its own
+ * offer; never more than the lines were worth. A row with no order_id (an
+ * older query, a fixture) takes no share.
+ */
+function billWideShares(lines) {
+  const shareOf = new Map();
+  const byOrder = new Map();
+  lines.forEach((line, i) => {
+    if (line.order_id == null) return;
+    const list = byOrder.get(line.order_id) || [];
+    list.push(i);
+    byOrder.set(line.order_id, list);
+  });
+  for (const idx of byOrder.values()) {
+    const worth = idx.map((i) => {
+      const l = lines[i];
+      const sales = Math.round((Number(l.quantity) || 0) * Number(l.unit_price_minor || 0));
+      return Math.max(0, sales - (Number(l.discount_minor) || 0));
+    });
+    const base = worth.reduce((a, b) => a + b, 0);
+    const onLines = idx.reduce((t, i) => t + (Number(lines[i].discount_minor) || 0), 0);
+    const billWide = Math.min(base, Math.max(0, (Number(lines[idx[0]].order_discount_minor) || 0) - onLines));
+    if (billWide <= 0 || base <= 0) continue;
+    const shares = worth.map((w) => Math.floor((w * billWide) / base));
+    let left = billWide - shares.reduce((a, b) => a + b, 0);
+    const largest = worth.map((_, k) => k).sort((a, b) => worth[b] - worth[a]);
+    for (const k of largest) {
+      if (left <= 0) break;
+      if (worth[k] <= shares[k]) continue;
+      shares[k] += 1;
+      left -= 1;
+    }
+    idx.forEach((i, k) => shareOf.set(i, shares[k]));
+  }
+  return shareOf;
+}
+
 function taxWithin(minor, percentage) {
   const rate = Number(percentage) || 0;
   if (rate <= 0) return 0;
@@ -512,13 +555,24 @@ async function financialSummary({ pool, office, from, to, siteName, terminal }) 
             l.quantity          AS quantity,
             l.unit_price_minor  AS unit_price_minor,
             l.tax_percentage    AS tax_percentage,
-            COALESCE(l.discount_minor, 0) AS discount_minor
+            COALESCE(l.discount_minor, 0) AS discount_minor,
+            o.id                AS order_id,
+            COALESCE(o.discount_minor, 0) AS order_discount_minor
        FROM epos_order_lines l
        JOIN epos_orders o ON o.id = l.order_id
        LEFT JOIN bo_products p ON p.pluid = l.plu_id AND p.email = o.email
       WHERE ${window}`,
     params
   );
+
+  // Reductions on a bill as a whole -- "10% off the bill", a mix & match
+  // deal, the clerk's or the customer's discount -- are in the bill's
+  // discount_minor and not on any line. They are shared across the bill's
+  // lines by what each line was worth, as the till does, so a department's
+  // sales and its VAT are what was actually charged. Left out, every bill
+  // with such an offer over-reported its VAT here (bug hunt 2026-12-10,
+  // id 14). Pennies left by rounding go to the largest lines.
+  const shareOf = billWideShares(lines);
 
   const byDepartment = new Map();
   const bySubDepartment = new Map();
@@ -538,10 +592,10 @@ async function financialSummary({ pool, office, from, to, siteName, terminal }) 
     return map.get(key);
   };
 
-  for (const line of lines) {
+  for (const [i, line] of lines.entries()) {
     const quantity = Number(line.quantity) || 0;
     const sales = Math.round(quantity * Number(line.unit_price_minor || 0));
-    const discount = Number(line.discount_minor) || 0;
+    const discount = (Number(line.discount_minor) || 0) + (shareOf.get(i) || 0);
     const gross = sales - discount;
     const tax = taxWithin(gross, line.tax_percentage);
 
@@ -896,7 +950,7 @@ const GROUPS = {
  */
 const FILTERS = ['clerk', 'product', 'department', 'sub_department', 'week_start', 'group_by'];
 
-const helpers = { col, section, money, grouped, sqlDateTime, UNKNOWN_TERMINAL, taxWithin, totalOf };
+const helpers = { col, section, money, grouped, sqlDateTime, UNKNOWN_TERMINAL, taxWithin, totalOf, billWideShares };
 
 const REPORTS = {
   financial_summary: {

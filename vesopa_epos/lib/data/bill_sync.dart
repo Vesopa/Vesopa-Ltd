@@ -40,6 +40,7 @@ import 'dart:async';
 import 'dart:convert';
 
 import 'package:drift/drift.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import 'lan/lan_link.dart';
 import 'lan/lan_service.dart';
@@ -67,10 +68,151 @@ class BillSyncStatus {
   static const idle = BillSyncStatus();
 }
 
+/// Where [BillSync] keeps what must outlive a restart (1.16.66): the bills it
+/// still has to retire, the bills it holds, the claim each hold rests on, and
+/// the bills it handed to another till over the local link.
+///
+/// Kept apart so a test can hand in one that lives in memory and "restart"
+/// the sync on it.
+abstract class BillSyncStore {
+  Future<Map<String, dynamic>?> load();
+  Future<void> save(Map<String, dynamic> state);
+}
+
+/// The till's own preferences. Never throws: a store that cannot be read is
+/// an empty one, which is what every till was before this existed.
+class PrefsBillSyncStore implements BillSyncStore {
+  const PrefsBillSyncStore();
+
+  static const _key = 'vesopa_bill_sync_state';
+
+  @override
+  Future<Map<String, dynamic>?> load() async {
+    try {
+      final raw = (await SharedPreferences.getInstance()).getString(_key);
+      if (raw == null || raw.isEmpty) return null;
+      return (jsonDecode(raw) as Map).cast<String, dynamic>();
+    } catch (_) {
+      return null;
+    }
+  }
+
+  @override
+  Future<void> save(Map<String, dynamic> state) async {
+    try {
+      await (await SharedPreferences.getInstance()).setString(_key, jsonEncode(state));
+    } catch (_) {
+      // Kept in memory for this run; the next save tries again.
+    }
+  }
+}
+
+/// A store that forgets on exit, for tests.
+class MemoryBillSyncStore implements BillSyncStore {
+  Map<String, dynamic>? state;
+
+  @override
+  Future<Map<String, dynamic>?> load() async =>
+      state == null ? null : jsonDecode(jsonEncode(state)) as Map<String, dynamic>;
+
+  @override
+  Future<void> save(Map<String, dynamic> next) async =>
+      state = jsonDecode(jsonEncode(next)) as Map<String, dynamic>;
+}
+
 /// Pushes this terminal's open bills to the venue and mirrors everyone else's.
 class BillSync {
-  BillSync(this._db, this._terminals, {bool Function()? independent})
-      : _independent = independent ?? (() => LanService.instance.independent);
+  BillSync(
+    this._db,
+    this._terminals, {
+    bool Function()? independent,
+    BillSyncStore store = const PrefsBillSyncStore(),
+  })  : _independent = independent ?? (() => LanService.instance.independent),
+        _store = store;
+
+  final BillSyncStore _store;
+
+  // ---- What outlives a restart (1.16.66) -----------------------------------
+  //
+  // All of this used to live in memory only. A till that settled a table with
+  // the internet down and was restarted before it came back never told the
+  // venue, and the settled table stayed open on every other till, held by
+  // this one (bug hunt 2026-12-10, id 19).
+
+  /// Bills of ours that have been settled, cancelled or merged away and are
+  /// still to be taken off the venue's plan. Tried on every pass until the
+  /// server says it has done it.
+  final _retire = <String>{};
+
+  /// Bills this till has held, so one that leaves its hands without a word to
+  /// the venue -- settled offline, or taken over the local link and settled
+  /// before it ever reached the cloud -- is still retired.
+  final _held = <String>{};
+
+  /// The server's claim rev each of our holds rests on (see
+  /// [RemoteBill.claimRev]). Sent with each push, and what decides whether a
+  /// bill that the venue says another till holds has really been taken.
+  final _claimRev = <String, int>{};
+
+  /// Bills handed to another till over the local link: the claim rev we held
+  /// them on, and when, on the main till's clock. A server copy that still
+  /// names this till is not a reason to take one back unless it is newer
+  /// than the hand-over (bug hunt 2026-12-10, id 55).
+  final _handedOver = <String, ({int? rev, int at})>{};
+
+  Future<void>? _loading;
+  bool _dirty = false;
+
+  Future<void> _ready() => _loading ??= _load();
+
+  Future<void> _load() async {
+    final state = await _store.load();
+    if (state == null) return;
+    for (final id in (state['retire'] as List? ?? const [])) {
+      if (id is String) _retire.add(id);
+    }
+    for (final id in (state['held'] as List? ?? const [])) {
+      if (id is String) _held.add(id);
+    }
+    for (final e in ((state['claim_rev'] as Map?) ?? const {}).entries) {
+      final v = e.value;
+      if (v is num) _claimRev['${e.key}'] = v.toInt();
+    }
+    for (final e in ((state['handed_over'] as Map?) ?? const {}).entries) {
+      final v = e.value;
+      if (v is Map && v['at'] is num) {
+        _handedOver['${e.key}'] = (rev: (v['rev'] as num?)?.toInt(), at: (v['at'] as num).toInt());
+      }
+    }
+  }
+
+  Future<void> _persist() async {
+    if (!_dirty) return;
+    _dirty = false;
+    await _store.save({
+      'retire': _retire.toList(),
+      'held': _held.toList(),
+      'claim_rev': _claimRev,
+      'handed_over': {
+        for (final e in _handedOver.entries) e.key: {'rev': e.value.rev, 'at': e.value.at},
+      },
+    });
+  }
+
+  void _noteClaimRev(String id, int? rev) {
+    if (rev == null || _claimRev[id] == rev) return;
+    _claimRev[id] = rev;
+    _dirty = true;
+  }
+
+  /// A bill that is not ours any more: taken, or handed over.
+  void _letGo(String id) {
+    _sent.remove(id);
+    _lanSent.remove(id);
+    _changedAt.remove(id);
+    if (_held.remove(id)) _dirty = true;
+    if (_claimRev.remove(id) != null) _dirty = true;
+  }
 
   /// Whether this till is set to stand alone (owner, 2026-11-25: "allow a way
   /// to turn off Master and Slave so we can turn the tills to be independent
@@ -191,6 +333,10 @@ class BillSync {
       }
       _sent.clear();
       _lanSent.clear();
+      _held.clear();
+      _claimRev.clear();
+      _dirty = true;
+      await _persist();
       final mirrors = await (_db.select(_db.orders)
             ..where((o) => o.heldBy.isNotNull() & o.status.isIn(['open', 'parked'])))
           .get();
@@ -241,21 +387,36 @@ class BillSync {
     if (_disposed || !_terminals.canShare || _busy || _alone) return;
     _busy = true;
     try {
+      await _ready();
       final rows = await _liveQuery().get();
       final mine = <String, Order>{};
       for (final row in rows) {
         final order = row.readTable(_db.orders);
         mine.putIfAbsent(order.id, () => order);
       }
+      for (final id in mine.keys) {
+        if (_held.add(id)) _dirty = true;
+      }
 
       final lan = LanService.instance;
-      for (final order in mine.values) {
+      for (final id in mine.keys) {
+        // Read again, just before it goes: the list above is a snapshot, and
+        // a push can wait seconds on a slow link. A bill taken over in the
+        // meantime would otherwise be pushed under this till's name and taken
+        // back (bug hunt 2026-12-10, id 54).
+        final order = await (_db.select(_db.orders)..where((o) => o.id.equals(id)))
+            .getSingleOrNull();
+        if (order == null ||
+            order.heldBy != null ||
+            !const {'open', 'parked'}.contains(order.status)) {
+          continue;
+        }
         final payload = await _payloadFor(order);
         final signature = jsonEncode(payload);
         _noteChange(order.id, signature);
         final changedAt = _changedAt[order.id] ??= lan.now();
         if (_sent[order.id] == signature) continue;
-        final ok = await _terminals.pushBill(
+        final result = await _terminals.pushBill(
           id: order.id,
           payload: payload,
           totalMinor: order.totalMinor,
@@ -267,26 +428,54 @@ class BillSync {
           staffId: order.staffId,
           clerkName: order.staffName,
           changedAt: changedAt,
+          baseClaimRev: _claimRev[order.id],
         );
         // Only remembered on a success, so a push that failed is retried by the
         // next tick rather than being assumed delivered.
-        if (ok) _sent[order.id] = signature;
+        if (result.ok) {
+          _sent[order.id] = signature;
+          if (!result.stale) _noteClaimRev(order.id, result.claimRev);
+        }
       }
 
       // A bill we were holding and are not any more: settled, cancelled, or
       // merged into another. Told to the venue explicitly, because a change
       // feed that only ever reported live rows could not express a deletion —
       // and a settled table would sit on the other terminal's plan for ever.
-      for (final id in _sent.keys.toList()) {
+      for (final id in {..._held, ..._sent.keys}) {
         if (mine.containsKey(id)) continue;
-        if (await _terminals.retireBill(id)) {
-          _sent.remove(id);
-          _changedAt.remove(id);
+        final row = await (_db.select(_db.orders)..where((o) => o.id.equals(id)))
+            .getSingleOrNull();
+        // Another till's now (taken over, or handed over the local link):
+        // theirs to settle and retire, not ours.
+        if (row != null && row.heldBy != null && const {'open', 'parked'}.contains(row.status)) {
+          _letGo(id);
+          continue;
         }
+        if (_retire.add(id)) _dirty = true;
+        if (_held.remove(id)) _dirty = true;
       }
+      await _persist();
+      await _retirePending();
     } finally {
       _busy = false;
     }
+  }
+
+  /// Retire every bill still waiting to be, keeping the ones the venue could
+  /// not be told about for the next pass -- and, since 1.16.66, the next run.
+  Future<void> _retirePending() async {
+    for (final id in _retire.toList()) {
+      if (_disposed) break;
+      if (await _terminals.retireBill(id)) {
+        _retire.remove(id);
+        _sent.remove(id);
+        _changedAt.remove(id);
+        _claimRev.remove(id);
+        _dirty = true;
+      }
+    }
+    await _persist();
   }
 
   /// The last signature seen of each of our bills, to tell when one changed.
@@ -344,6 +533,9 @@ class BillSync {
             'line_count': (payload['lines'] as List).length,
             'payload': payload,
             'changed_at': _changedAt[order.id] ?? lan.now(),
+            // The claim this hold rests on, so another till can tell a newer
+            // holder from an older one by the server's counter (1.16.66).
+            'claim_rev': ?_claimRev[order.id],
           }, key: order.id);
           if (sent) _lanSent[order.id] = signature;
         }
@@ -439,6 +631,7 @@ class BillSync {
   /// Ask the venue what has changed and mirror it locally.
   Future<void> pull() async {
     if (_disposed || !_terminals.canShare || _alone) return;
+    await _ready();
     final feed = await _terminals.pullBills(since: _cursor);
     _cloudDown = feed == null;
     if (feed == null) {
@@ -450,11 +643,26 @@ class BillSync {
     }
 
     for (final bill in feed.changed) {
-      await _mirror(bill, changedAt: bill.changedAt);
+      await _mirror(bill, changedAt: bill.changedAt, fromCloud: true);
     }
     for (final id in feed.removed) {
       await _forget(id);
     }
+
+    // The venue had pruned retirements this till had not yet heard about, so
+    // it sent every open bill instead: a mirror not among them has gone (bug
+    // hunt 2026-12-10, id 75). Ours are never touched here.
+    if (feed.reset) {
+      final open = {for (final b in feed.changed) b.id};
+      final mirrors = await (_db.select(_db.orders)
+            ..where((o) => o.heldBy.isNotNull() & o.status.isIn(['open', 'parked'])))
+          .get();
+      for (final m in mirrors) {
+        if (!open.contains(m.id)) await _forget(m.id);
+      }
+    }
+    await _persist();
+    if (_retire.isNotEmpty && !_busy) unawaited(_retirePending());
 
     _cursor = feed.rev;
     _emit(const BillSyncStatus(sharing: true, stale: false));
@@ -463,14 +671,33 @@ class BillSync {
   /// Write one of the venue's bills into this terminal's own tables.
   /// [changedAt]: when the sender last changed it, on the main till's clock
   /// (local link messages carry it; the server's feed is authoritative).
-  Future<void> _mirror(RemoteBill bill, {int? changedAt}) async {
-    // Ours, coming back to us. Nothing to do -- and importantly nothing to
-    // overwrite: the local copy is the one being edited, and the server's is
-    // whatever we last managed to send it.
+  /// [fromCloud]: it came from the server's feed rather than the local link.
+  Future<void> _mirror(RemoteBill bill, {int? changedAt, bool fromCloud = false}) async {
+    final existing = await (_db.select(_db.orders)..where((o) => o.id.equals(bill.id))).getSingleOrNull();
+    final live = existing != null && const {'open', 'parked'}.contains(existing.status);
+
+    // Ours, coming back to us. Nothing to overwrite: the local copy is the one
+    // being edited, and the server's is whatever we last managed to send it.
     if (bill.terminal == _terminals.terminalName) {
-      // Unless it has been taken off us, in which case the local copy has to
-      // learn that it is no longer ours to settle. Handled by the branch below
-      // on the next poll, because `terminal` will have changed by then.
+      // Settled, cancelled or gone here while the venue still has it open as
+      // ours: a retire that never got through (restart, LAN hand-over). Taken
+      // off the plan now rather than left for every other till to see (id 19).
+      if (existing == null || !live) {
+        if (fromCloud && _retire.add(bill.id)) _dirty = true;
+        return;
+      }
+      if (existing.heldBy == null) {
+        _noteClaimRev(bill.id, bill.claimRev);
+        return;
+      }
+      // A mirror here, but the venue says it is ours. Only taken back when
+      // the venue's copy is newer than our own hand-over of it over the local
+      // link: before that, the venue simply has not heard yet (id 55).
+      final handed = _handedOver[bill.id];
+      if (handed != null && !_newerThanHandOver(bill, handed)) return;
+      if (_handedOver.remove(bill.id) != null) _dirty = true;
+      _noteClaimRev(bill.id, bill.claimRev);
+      if (_held.add(bill.id)) _dirty = true;
       await _clearHold(bill.id);
       return;
     }
@@ -481,22 +708,20 @@ class BillSync {
     // it, so pressing it says so rather than opening an empty check.
     if (payload == null) return;
 
+    // Settled, voided or closed here: never written over. Writing it reopened
+    // a paid table after a restart (bug hunt 2026-12-10, id 19).
+    if (existing != null && !live) return;
+
     // TAKEN OVER. A bill we hold, now held by another terminal: somebody took
     // it (a claim from Vesopa Go or another till; the server only ever moves a
     // bill's holder by a claim). It is theirs from now, so this copy becomes
     // a mirror of theirs at once, and their lines replace ours on screen.
     // Before this, the till kept ringing onto its own copy and never saw
     // anything the new holder added: two Table 7s (the owner, 2026-10-30).
-    final existing = await (_db.select(_db.orders)..where((o) => o.id.equals(bill.id))).getSingleOrNull();
     if (existing != null && existing.heldBy == null) {
-      // A late message from the till we just took it from is not a takeover:
-      // only something newer than our own last change to it is.
-      final ours = _changedAt[bill.id];
-      if (changedAt != null && ours != null && changedAt <= ours) return;
+      if (!_takenOver(bill, changedAt)) return;
       await _write(bill, heldBy: bill.terminal, over: true);
-      _sent.remove(bill.id);
-      _lanSent.remove(bill.id);
-      _changedAt.remove(bill.id);
+      _letGo(bill.id);
       return;
     }
 
@@ -518,6 +743,32 @@ class BillSync {
     } else {
       _mirrorChangedAt.remove(bill.id);
     }
+  }
+
+  /// Whether another till's copy of a bill we hold means it has been taken.
+  ///
+  /// By the server's claim rev when both sides know it (1.16.66): a holder
+  /// whose claim came after ours has it. One counter on one server, so a till
+  /// whose clock runs fast or slow, or a change of main till, can no longer
+  /// make a takeover look older than our last edit and be ignored, nor a late
+  /// copy from before our own claim look newer (bug hunt 2026-12-10, ids 52,
+  /// 53). Without them -- an older server or till -- the old rule: only a
+  /// change newer than our own last one, on the main till's clock.
+  bool _takenOver(RemoteBill bill, int? changedAt) {
+    final theirs = bill.claimRev;
+    final ours = _claimRev[bill.id];
+    if (theirs != null && ours != null) return theirs > ours;
+    final oursAt = _changedAt[bill.id];
+    if (changedAt != null && oursAt != null && changedAt <= oursAt) return false;
+    return true;
+  }
+
+  /// Whether the venue's copy of a bill we handed over came after the hand-over.
+  static bool _newerThanHandOver(RemoteBill bill, ({int? rev, int at}) handed) {
+    final rev = bill.claimRev;
+    if (rev != null && handed.rev != null) return rev > handed.rev!;
+    final at = bill.changedAt;
+    return at != null && at > handed.at;
   }
 
   /// When each bill mirrored from another till last changed, as last written,
@@ -544,6 +795,8 @@ class BillSync {
             ..where((o) => o.id.equals(bill.id)))
           .getSingleOrNull();
       if (!over && existing != null && existing.heldBy == null) return;
+      // Never over a bill that is settled, voided or closed here (id 19).
+      if (existing != null && !const {'open', 'parked'}.contains(existing.status)) return;
 
       final companion = OrdersCompanion(
         id: Value(bill.id),
@@ -634,6 +887,7 @@ class BillSync {
   /// unrecoverable at a counter.
   Future<void> _forget(String id) async {
     _mirrorChangedAt.remove(id);
+    if (_handedOver.remove(id) != null) _dirty = true;
     await _db.transaction(() async {
       final existing =
           await (_db.select(_db.orders)..where((o) => o.id.equals(id)))
@@ -660,6 +914,7 @@ class BillSync {
   /// Another till's bill, or its retraction, over the venue's own network.
   Future<void> _onLan(LanMessage m) async {
     if (_disposed || _alone) return;
+    await _ready();
     final id = m.key;
     if (id == null) return;
     final d = m.data;
@@ -688,6 +943,7 @@ class BillSync {
     final id = '${d['id'] ?? ''}';
     final by = '${d['by'] ?? ''}';
     if (id.isEmpty || by.isEmpty || by == _terminals.terminalName) return;
+    await _ready();
     final order = await (_db.select(_db.orders)..where((o) => o.id.equals(id))).getSingleOrNull();
     if (order == null || order.heldBy != null || !const {'open', 'parked'}.contains(order.status)) return;
     final payload = await _payloadFor(order);
@@ -706,11 +962,17 @@ class BillSync {
       'line_count': (payload['lines'] as List).length,
       'payload': payload,
       'changed_at': LanService.instance.now(),
+      // The claim our hold rested on: the new holder pushes on it, and the
+      // venue takes that push as a hand-over rather than a stale copy.
+      'claim_rev': ?_claimRev[id],
     }, key: id);
     await (_db.update(_db.orders)..where((o) => o.id.equals(id))).write(OrdersCompanion(heldBy: Value(by)));
-    _sent.remove(id);
-    _lanSent.remove(id);
-    _changedAt.remove(id);
+    // Remembered, across a restart, so a venue copy from before the hand-over
+    // is not taken as the bill coming back to us (id 55).
+    _handedOver[id] = (rev: _claimRev[id], at: LanService.instance.now());
+    _dirty = true;
+    _letGo(id);
+    await _persist();
   }
 
   /// Take a bill from the till holding it, over the local link.
@@ -757,6 +1019,12 @@ class BillSync {
     }
     _changedAt[id] = LanService.instance.now();
     _mirrorChangedAt.remove(id);
+    await _ready();
+    // The claim our hold now rests on: the server's own, or, handed over the
+    // local link, the one the till that had it held it on.
+    _noteClaimRev(id, bill.claimRev);
+    if (_handedOver.remove(id) != null) _dirty = true;
+    if (_held.add(id)) _dirty = true;
     // Written from the server's answer rather than assumed, and with heldBy
     // null: the server has just moved the bill to this terminal, so this is now
     // ours to ring up on and ours to settle.
@@ -764,6 +1032,7 @@ class BillSync {
     // So the next push sends it on, rather than skipping it as unchanged
     // against a signature from before it was ours.
     _sent.remove(id);
+    await _persist();
   }
 
   static int _int(Object? v) => (v as num?)?.toInt() ?? 0;

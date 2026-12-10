@@ -2314,6 +2314,9 @@ function commerceRoutes({ pool, broadcast, secret }) {
       const office = await tenantEmail(req);
       const given = PROMO_FIELDS.filter((f) =>
         Object.prototype.hasOwnProperty.call(req.body, f));
+      if (promoScope(req.body.scope) === 'product' && !promoPlus(req.body.products).length) {
+        return res.status(400).json({ error: NO_PRODUCTS });
+      }
 
       const [r] = await pool.execute(
         `INSERT INTO epos_promotions (office ${given.length ? ',' + given.map((f) => `\`${f}\``).join(',') : ''})
@@ -2351,6 +2354,30 @@ function commerceRoutes({ pool, broadcast, secret }) {
       }
       const given = PROMO_FIELDS.filter((f) =>
         Object.prototype.hasOwnProperty.call(req.body, f));
+
+      // The offer as it will be once saved: its scope, and its products --
+      // the ones sent, or the ones it already has.
+      const [found] = await pool.query(
+        'SELECT scope FROM epos_promotions WHERE id = ? AND office = ?',
+        [req.params.id, office]
+      );
+      const current = Array.isArray(found) ? found[0] : null;
+      const scope = promoScope(
+        Object.prototype.hasOwnProperty.call(req.body, 'scope') ? req.body.scope : current?.scope
+      );
+      if (scope === 'product') {
+        let count;
+        if (Array.isArray(req.body.products)) {
+          count = promoPlus(req.body.products).length;
+        } else {
+          const [counted] = await pool.query(
+            'SELECT COUNT(*) AS n FROM epos_promotion_products WHERE promotion_id = ?',
+            [req.params.id]
+          );
+          count = Number(Array.isArray(counted) ? counted[0]?.n : 0) || 0;
+        }
+        if (!count) return res.status(400).json({ error: NO_PRODUCTS });
+      }
 
       if (given.length) {
         await pool.execute(
@@ -2401,13 +2428,35 @@ function commerceRoutes({ pool, broadcast, secret }) {
     return value ?? null;
   }
 
+  /**
+   * An offer on named products with none named (bug hunt 2026-12-10, plan
+   * phase 2 item 8). It saved, listed as live, and never applied to anything:
+   * the till only discounts a product on the offer's list. Refused instead,
+   * with what to do about it.
+   */
+  const NO_PRODUCTS = 'Choose at least one product for this offer, or make it a '
+    + 'whole bill, department or group offer. An offer on named products with '
+    + 'none named never applies on the till.';
+
+  /** The scope an offer is saved with: what the till reads, "product" when unsaid. */
+  function promoScope(scope) {
+    const s = String(scope ?? '').trim();
+    return s === '' ? 'product' : s;
+  }
+
+  /** The real PLUs in a product list (the editor sends 0 for an empty box). */
+  function promoPlus(products) {
+    if (!Array.isArray(products)) return [];
+    return products.map(Number).filter((n) => Number.isFinite(n) && n > 0);
+  }
+
   async function setPromoProducts(promotionId, products) {
     if (!Array.isArray(products)) return;
     await pool.execute('DELETE FROM epos_promotion_products WHERE promotion_id = ?',
       [promotionId]);
     for (const pluid of products) {
       const id = Number(pluid);
-      if (!Number.isFinite(id)) continue;
+      if (!Number.isFinite(id) || id <= 0) continue;
       await pool.execute(
         `INSERT IGNORE INTO epos_promotion_products (promotion_id, pluid)
          VALUES (?,?)`,

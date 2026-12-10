@@ -34,6 +34,7 @@ final receiptRepoProvider = Provider<ReceiptRepository>(
   (ref) => ReceiptRepository(
     apiBase: ref.watch(apiBaseProvider),
     office: ref.watch(officeProvider),
+    terminalToken: ref.watch(sessionProvider).terminalToken,
   ),
 );
 

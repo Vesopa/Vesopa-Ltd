@@ -99,6 +99,13 @@ class SyncService {
   /// invented name is worse than no name in a column reports group by.
   String Function()? terminalName;
 
+  /// The till's terminal token, read at send time and sent with every queued
+  /// sale, void, event and wastage (1.16.66), so the back office knows they
+  /// come from this venue's own till rather than from anybody who knows its
+  /// address. Read lazily like [terminalName]: a till signed in after start
+  /// sends it from then on. Null, or empty, sends none, as before.
+  String? Function()? terminalToken;
+
   WebSocketChannel? _channel;
   StreamSubscription<void>? _connectivitySub;
   Timer? _retryTimer;
@@ -309,7 +316,8 @@ class SyncService {
           _ => '/till/orders',
         };
 
-        final res = await http
+        final token = terminalToken?.call();
+        Future<http.Response> post({required bool signed}) => http
             .post(
               Uri.parse('$apiBase$path'),
               headers: {
@@ -317,6 +325,7 @@ class SyncService {
                 // Lets the server discard a duplicate if our retry crossed with
                 // its response, so a flaky link cannot double-book a sale.
                 'Idempotency-Key': entry.entityId,
+                if (signed) 'Authorization': 'Bearer $token',
               },
               // Stamp the venue on the way out: the server keys everything by
               // it, and a paused office is refused on this field.
@@ -335,6 +344,17 @@ class SyncService {
               }),
             )
             .timeout(const Duration(seconds: 10));
+
+        final signed = token != null && token.isNotEmpty;
+        var res = await post(signed: signed);
+        // A token the server will not take (signed by a secret it no longer
+        // has) must not hold the sales back while the venue still accepts a
+        // till without one: sent again without it. When the venue requires
+        // the token the server says so, and the entry waits for the till to
+        // be signed in again.
+        if (signed && res.statusCode == 401 && !_needsToken(res)) {
+          res = await post(signed: false);
+        }
 
         // 2xx means accepted; 409 means the server already has it, which for an
         // idempotent push is success, not failure.
@@ -374,6 +394,15 @@ class SyncService {
       _online = true;
     }
     if (delivered || entries.isEmpty) _emit();
+  }
+
+  static bool _needsToken(http.Response res) {
+    try {
+      final body = jsonDecode(res.body);
+      return body is Map && body['needs_terminal_token'] == true;
+    } catch (_) {
+      return false;
+    }
   }
 
   Future<void> _recordFailure(OutboxEntry entry, String error) async {
