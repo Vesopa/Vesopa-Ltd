@@ -13218,7 +13218,7 @@ async function loadFeatures() {
     </article>`).join('');
   $('feat-list').querySelectorAll('[data-request-feature]').forEach((b) => {
     b.onclick = async () => {
-      const note = prompt('Anything Vesopa should know? (optional)') ?? null;
+      const note = await textDialog('Anything Vesopa should know? (optional)', { title: 'Request this feature', confirmLabel: 'Request', maxLength: 500 });
       if (note === null) return;
       b.disabled = true;
       try {
