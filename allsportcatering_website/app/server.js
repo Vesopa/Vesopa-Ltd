@@ -203,7 +203,14 @@ function cleanHours(hours) {
 // A dish shows its photo when public/img/<id>.webp exists (make_photos.py).
 const PHOTOS = new Set();
 try { for (const f of fs.readdirSync(path.join(PUBLIC, 'img'))) if (/^[a-z0-9-]+\.webp$/.test(f)) PHOTOS.add(f.slice(0, -5)); } catch (e) { /* no photos yet */ }
-const withPhoto = (i) => (i.img || !PHOTOS.has(i.id) ? i : { ...i, img: `img/${i.id}.webp` });
+// Photos and their credits always follow the repo's menu.json (owner's own
+// photos, 2026-12-10), even when the saved menu is an older copy.
+const REAL_PHOTO = new Map(REAL_MENU.flatMap((c) => c.items).filter((i) => i.img).map((i) => [i.id, { img: i.img, credit: i.credit, creditUrl: i.creditUrl }]));
+const withPhoto = (i) => {
+  const p = REAL_PHOTO.get(i.id);
+  if (p) { const { img, credit, creditUrl, ...rest } = i; return { ...rest, ...Object.fromEntries(Object.entries(p).filter(([, v]) => v)) }; }
+  return i.img || !PHOTOS.has(i.id) ? i : { ...i, img: `img/${i.id}.webp` };
+};
 function publicSite() {
   const s = site();
   return {
