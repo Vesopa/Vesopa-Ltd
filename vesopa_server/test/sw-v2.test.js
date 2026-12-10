@@ -17,7 +17,7 @@ const vm = require('vm');
 let passed = 0;
 const ok = (name) => { passed++; console.log(`  ok  ${name}`); };
 
-function load({ online = true } = {}) {
+function load({ online = true, status = 200 } = {}) {
   const listeners = {};
   const stores = new Map([['vesopa-v2-2026-12-10.1', new Map([['/v2/__shell', 'OLD PAGE']])]]);
   const fetched = [];
@@ -42,7 +42,8 @@ function load({ online = true } = {}) {
     fetch: async (req) => {
       fetched.push(new URL(req.url).pathname);
       if (!online) throw new TypeError('offline');
-      return { ok: true, type: 'basic', headers: { get: () => 'text/html; charset=utf-8' }, body: 'NEW PAGE', clone() { return this; } };
+      if (status >= 500) return { ok: false, status, type: 'basic', headers: { get: () => 'text/html' }, body: 'SERVER ERROR PAGE', clone() { return this; } };
+      return { ok: true, status, type: 'basic', headers: { get: () => 'text/html; charset=utf-8' }, body: 'NEW PAGE', clone() { return this; } };
     },
   };
   vm.createContext(sandbox);
@@ -79,6 +80,14 @@ async function main() {
   const offline = await w.fire(w.request('/v2/', 'navigate'));
   assert.strictEqual(offline, 'SAVED PAGE');
   ok('the saved copy only when the server cannot be reached');
+
+  // A release restarting the back office answers 502 for a few seconds: the
+  // saved page opens, never the server's error page (owner, 2026-12-11).
+  w = load({ status: 502 });
+  await w.activate();
+  w.stores.set(`vesopa-v2-${version}`, new Map([['/v2/__shell', 'SAVED PAGE']]));
+  assert.strictEqual(await w.fire(w.request('/v2/', 'navigate')), 'SAVED PAGE');
+  ok('a server error (502 while it restarts) opens the saved page, not the error page');
 
   w = load();
   assert.strictEqual(await w.fire(w.request('/api/receipts/1/pdf')), null);
