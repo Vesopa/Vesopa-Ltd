@@ -1293,6 +1293,7 @@
       const run = () => {
         if (!table.classList.contains('table-cards')) return;
         [...body.rows].forEach((tr) => {
+          editOnly(tr);
           // A card says nothing about what is not there ("Accounting code —").
           [...tr.cells].forEach((c) => {
             if (c.hasAttribute('data-label') && !c.querySelector('input, select, img, button') && /^[—–-]?$/.test(c.textContent.trim())) c.classList.add('v2-empty');
@@ -1315,9 +1316,21 @@
     const first = (c) => [...c.childNodes].map((n) => n.textContent.replace(/\s+/g, ' ').trim()).find(Boolean) || '';
     const lab = (c) => c.getAttribute('data-label') || '';
     const cells = [...tr.cells].filter((c) => !c.matches('.row-actions-cell, .pick-col, .drag-cell, [colspan]'));
-    const filled = cells.filter((c) => val(c));
-    // A short row reads fine as it is; an unlabelled one is not ready yet.
-    if (filled.length < 4 || !cells.some((c) => lab(c))) return;
+    const filled = cells.filter((c) => val(c) && !/^[—–-]$/.test(val(c)));
+    if (!cells.some((c) => lab(c))) return;
+    // A few short facts: one line under the name, nothing to open (owner,
+    // 2026-12-11: "this information is very short and can be shown in the line").
+    if (filled.length < 4) {
+      if (!filled.length || filled.some((c) => val(c).length > 28)) return;
+      tr.dataset.v2c = '1';
+      const name = filled.find((c) => /^(name|item|product|title|key|label|department|sub department)/i.test(lab(c))) || filled[0];
+      const facts = filled.filter((c) => c !== name).map((c) => (lab(c) ? `${lab(c)} ${val(c)}` : val(c)));
+      tr.prepend(el('td', { class: 'v2-sum v2-sum-flat' },
+        el('div', { class: 'v2-sum-main' }, el('b', { class: 'v2-sum-title', text: val(name) }), facts.length ? el('span', { class: 'v2-sum-sub', text: facts.join(' · ') }) : null)));
+      filled.forEach((c) => c.classList.add('v2-in-sum'));
+      tr.classList.add('v2-flat');
+      return;
+    }
     tr.dataset.v2c = '1';
     const pick = (re) => filled.find((c) => re.test(lab(c)));
     const title = pick(/^(item|product|name|customer|staff|member|title|description|supplier|who|user|device|what)/i)
@@ -1354,6 +1367,13 @@
     const foot = el('td', { class: 'v2-sum-foot' }, shut);
     // What line one already says is not said again underneath.
     [title, amount, count].forEach((c) => c && c.classList.add('v2-in-sum'));
+    // A row that can be edited says so, beside Close; Delete is in its sheet.
+    const editBtn = tr.querySelector('.v2-edit-only');
+    if (editBtn) {
+      const ed = el('button', { type: 'button', class: 'v2-pill v2-sum-view' }, el('span', { text: 'Edit' }));
+      ed.addEventListener('click', (e) => { e.stopPropagation(); editBtn.click(); });
+      foot.prepend(ed);
+    }
     // A row that opens a receipt says so, beside Close.
     if (tr.matches('[data-receipt]')) {
       const view = el('button', { type: 'button', class: 'v2-pill v2-sum-view' }, el('span', { text: 'View receipt' }));
@@ -1872,6 +1892,86 @@
   });
 
   /**
+   * A card shows Edit; Delete lives in the edit sheet (owner, 2026-12-11:
+   * "Edit button should show a bottom sheet and there somewhere should be the
+   * delete button, and before deleting it should take another confirmation").
+   * The row's own buttons are kept and pressed for real, so every list's
+   * confirmation and save work exactly as before.
+   */
+  const ROW_DEL = new WeakMap();
+  const isEdit = (b) => /^edit\b/i.test(b.getAttribute('title') || b.getAttribute('aria-label') || b.textContent.trim());
+  const isDel = (b) => /^(delete|remove)\b/i.test(b.getAttribute('title') || b.getAttribute('aria-label') || b.textContent.trim());
+  function editOnly(tr) {
+    if (tr.dataset.v2Eo) return;
+    const btns = [...tr.querySelectorAll('td.row-actions-cell button, td:last-child > button')];
+    const edit = btns.find(isEdit);
+    const del = btns.find(isDel);
+    if (!edit || !del) return;
+    tr.dataset.v2Eo = '1';
+    del.classList.add('v2-del-hidden');
+    ROW_DEL.set(tr, del);
+    edit.classList.add('v2-edit-only');
+    // A tap anywhere on the card edits it.
+    tr.addEventListener('click', (e) => {
+      if (!window.matchMedia('(max-width: 760px)').matches) return;
+      if (e.target.closest('button, a, input, select, label, .v2-sum-tog, .v2-sum-foot')) return;
+      if (tr.classList.contains('v2-compact') && !tr.classList.contains('v2-flat')) return;
+      edit.click();
+    });
+  }
+  let pendingDel = null;
+  if (document.addEventListener) {
+    document.addEventListener('click', (e) => {
+      const b = e.target.closest && e.target.closest('button');
+      const tr = b && b.closest('tr');
+      if (tr && ROW_DEL.has(tr) && isEdit(b)) { pendingDel = ROW_DEL.get(tr); setTimeout(() => { pendingDel = null; }, 4000); }
+    }, true);
+    const root = $('modal-root');
+    if (root && typeof MutationObserver === 'function') {
+      new MutationObserver(() => {
+        const m = root.querySelector('.modal');
+        if (!m || !pendingDel || m.querySelector('.v2-sheet-del, [data-del-product]')) return;
+        const del = pendingDel;
+        pendingDel = null;
+        const btn = el('button', { type: 'button', class: 'btn ghost v2-sheet-del' }, svg('M4 7h16M10 11v6M14 11v6M6 7l1 12a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2l1-12M9 7V4h6v3', 18), el('span', { text: 'Delete' }));
+        btn.addEventListener('click', () => {
+          root.querySelector('#modal-cancel')?.click();
+          setTimeout(() => del.click(), 220); // the list's own "Delete this?" then asks
+        });
+        const actions = m.querySelector('.modal-actions');
+        (actions || m).before(btn);
+      }).observe(root, { childList: true });
+    }
+  }
+
+  /**
+   * Saving and deleting, said as it happens (owner, 2026-12-11: "show
+   * deleting as a snackbar loading and successful tick animation and
+   * vanishes ... every edit wherever server loading takes time"): a bar above
+   * the tab bar with a moving line while the server works, then a tick and
+   * "Saved" or "Deleted", then gone; "Not saved" in red if it failed.
+   */
+  const SNACK_SKIP = /\/api\/(feedback|dashboard\/layout|activity|login|password|push|find|sites\/switch|me\/|analytics|vesopa-ai|ai\/)/;
+  function snack(state, words) {
+    let bar = $('v2-snack');
+    if (!bar) {
+      bar = el('div', { id: 'v2-snack', class: 'v2-snack', role: 'status', 'aria-live': 'polite' });
+      document.body.append(bar);
+    }
+    clearTimeout(bar._t);
+    bar.className = `v2-snack show ${state}`;
+    bar.innerHTML = state === 'busy'
+      ? `<span class="v2-snack-spin" aria-hidden="true"></span><b>${words}</b><i class="v2-snack-line" aria-hidden="true"></i>`
+      : state === 'ok'
+        ? `<span class="v2-snack-tick" aria-hidden="true"><svg viewBox="0 0 24 24" width="18" height="18"><path d="M5 12l5 5 9-10"/></svg></span><b>${words}</b>`
+        : `<span class="v2-snack-bang" aria-hidden="true">!</span><b>${words}</b>`;
+    if (state !== 'busy') bar._t = setTimeout(() => bar.classList.remove('show'), state === 'ok' ? 1400 : 3200);
+  }
+  function snackFor(method) {
+    return method === 'DELETE' ? ['Deleting…', 'Deleted'] : method === 'POST' ? ['Saving…', 'Saved'] : ['Saving…', 'Saved'];
+  }
+
+  /**
    * Long explanations, folded (owner, 2026-12-11: "too much extra information
    * ... add a tooltip icon button and when tapped show the full text ... in a
    * modal in the centre"). On a phone, a paragraph of guidance longer than a
@@ -2111,8 +2211,16 @@
       throw new Error('You’re offline. Not saved: try again when you’re back online.');
     }
     const started = performance.now();
+    const say = mine && method !== 'GET' && !SNACK_SKIP.test(url) && window.matchMedia && window.matchMedia('(max-width: 960px)').matches;
+    const [busyWords, doneWords] = snackFor(method);
+    const busyTimer = say ? setTimeout(() => snack('busy', busyWords), 250) : null;
     try {
       const res = await netFetch(input, init);
+      if (say) {
+        clearTimeout(busyTimer);
+        if (res.ok) snack('ok', doneWords);
+        else if (res.status >= 400 && res.status !== 401) snack('bad', method === 'DELETE' ? 'Not deleted' : 'Not saved');
+      }
       if (mine) {
         if (res.status >= 502 && res.status <= 504) netDown('reconnecting');
         else if (net.state !== 'ok' && net.state !== 'slow') netBack();
@@ -2124,6 +2232,7 @@
       }
       return res;
     } catch (e) {
+      if (say) { clearTimeout(busyTimer); const sb = $('v2-snack'); if (sb) sb.classList.remove('show'); }
       if (mine && !(e && e.name === 'AbortError')) netDown(navigator.onLine ? 'reconnecting' : 'offline');
       throw e;
     }

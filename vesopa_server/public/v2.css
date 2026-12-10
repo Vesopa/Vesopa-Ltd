@@ -2010,3 +2010,80 @@ body.crop-round .cropper .crop-stage:not([style*="height:180px"]) .crop-frame {
   /* A card whose only fact is its name: one line under it, not two. */
   :root[data-shell="v2"] main .table-cards td.card-title { border-bottom: 0 !important; margin-bottom: 0 !important; }
 }
+
+/* ---- Short cards, Edit only, Delete in the sheet, the save snackbar (2026-12-11) ---- */
+.v2-sheet-del { display: none; }
+@media (max-width: 760px) {
+  /* A few short facts: name, then one line; Edit at the right. */
+  :root[data-shell="v2"] main .table-cards tr.v2-flat {
+    display: flex !important; flex-direction: row; align-items: center; gap: 12px; min-height: 68px; padding: 12px 12px 12px 16px !important; box-sizing: border-box;
+  }
+  :root[data-shell="v2"] main .table-cards tr.v2-flat > td:not(.v2-sum):not(.row-actions-cell):not(.pick-col),
+  :root[data-shell="v2"] main .table-cards tr.v2-flat > td.v2-in-sum { display: none !important; }
+  :root[data-shell="v2"] main .table-cards tr.v2-flat > td.v2-sum { display: block; flex: 1; min-width: 0; padding: 0; border: 0; order: 0; }
+  :root[data-shell="v2"] main .table-cards tr.v2-flat > td.v2-sum::before { content: none; }
+  :root[data-shell="v2"] main .table-cards tr.v2-flat > td.row-actions-cell {
+    display: flex !important; flex: none; order: 2; margin: 0 !important; padding: 0 !important; border: 0 !important; grid-template-columns: none !important;
+  }
+  /* Edit: a quiet round pencil; Delete is in the sheet. */
+  :root[data-shell="v2"] main .table-cards .v2-del-hidden { display: none !important; }
+  :root[data-shell="v2"] main .table-cards td.row-actions-cell:has(.v2-edit-only) { grid-template-columns: 1fr !important; }
+  :root[data-shell="v2"] main .table-cards tr.v2-flat .v2-edit-only {
+    width: 36px !important; min-width: 36px !important; height: 36px !important; min-height: 36px !important; padding: 0 !important; border-radius: 50% !important;
+    display: inline-grid !important; place-items: center; background: var(--v2-soft) !important; border: 1px solid var(--line) !important;
+  }
+  :root[data-shell="v2"] main .table-cards tr.v2-flat .v2-edit-only[title]::after { content: none !important; }
+  :root[data-shell="v2"] main .table-cards tr.v2-flat .v2-edit-only svg { width: 16px !important; height: 16px !important; }
+  /* Compact cards: their edit is in the opened card's foot. */
+  :root[data-shell="v2"] main .table-cards tr.v2-compact:not(.v2-flat) > td.row-actions-cell:has(.v2-edit-only) { display: none !important; }
+
+  /* Delete, at the foot of the edit sheet: quiet red, full width. */
+  :root[data-shell="v2"] .modal .v2-sheet-del {
+    display: inline-flex; align-items: center; justify-content: center; gap: 8px; width: 100%; min-height: 46px; margin: 8px 0 0;
+    border-radius: 999px; border: 1px solid rgba(255, 59, 48, .25); background: rgba(255, 59, 48, .08); color: #D92D20; font-weight: 600;
+  }
+  :root[data-shell="v2"] .modal .v2-sheet-del svg { fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+}
+/* The snackbar: busy line, then a tick, then gone. */
+.v2-snack {
+  position: fixed; left: 50%; bottom: calc(24px + env(safe-area-inset-bottom, 0px)); z-index: 1300; overflow: hidden;
+  display: flex; align-items: center; gap: 10px; width: max-content; max-width: calc(100vw - 32px); padding: 12px 18px 12px 14px; border-radius: 14px;
+  background: #0B0E0A; color: #F2EFE6; font-size: 14.5px; box-shadow: 0 12px 30px rgba(0, 0, 0, .28);
+  transform: translate(-50%, 140%); opacity: 0; pointer-events: none; transition: transform .32s cubic-bezier(.32, .72, 0, 1), opacity .22s ease;
+}
+@media (max-width: 960px) { .v2-snack { bottom: calc(var(--v2-tabbar, 64px) + env(safe-area-inset-bottom, 0px) + 12px); } }
+.v2-snack.show { transform: translate(-50%, 0); opacity: 1; }
+.v2-snack-spin { width: 18px; height: 18px; border-radius: 50%; border: 2.5px solid rgba(255, 255, 255, .25); border-top-color: #A5C715; animation: img-spin .8s linear infinite; flex: none; }
+.v2-snack-line { position: absolute; left: 0; bottom: 0; height: 3px; width: 40%; background: #A5C715; animation: v2-snack-run 1.1s ease-in-out infinite; }
+@keyframes v2-snack-run { from { transform: translateX(-100%); } to { transform: translateX(260%); } }
+.v2-snack-tick { width: 22px; height: 22px; border-radius: 50%; background: #34C759; display: grid; place-items: center; flex: none; animation: v2-net-pop .4s cubic-bezier(.32, 1.6, .5, 1) both; }
+.v2-snack-tick svg { fill: none; stroke: #fff; stroke-width: 3; stroke-linecap: round; stroke-linejoin: round; stroke-dasharray: 24; stroke-dashoffset: 24; animation: v2-snack-draw .35s ease .15s forwards; }
+@keyframes v2-snack-draw { to { stroke-dashoffset: 0; } }
+.v2-snack-bang { width: 22px; height: 22px; border-radius: 50%; background: #FF3B30; color: #fff; display: grid; place-items: center; font-weight: 800; flex: none; }
+@keyframes v2-net-pop { from { transform: scale(.3); } to { transform: scale(1); } }
+@keyframes img-spin { to { transform: rotate(360deg); } }
+
+/* Form tick boxes (a ".check-field" inside the field's label) are iOS switches
+   too: the words on the left, the switch on the right (2026-12-11). */
+@media (max-width: 760px) {
+  :root[data-shell="v2"] #modal-root label:has(> .check-field):not(.wiz-check) {
+    display: flex !important; flex-direction: row !important; justify-content: space-between; align-items: center; gap: 14px;
+    min-height: 52px; padding: 6px 0; font-size: 15.5px; font-weight: 500; color: var(--text); cursor: pointer;
+  }
+  :root[data-shell="v2"] #modal-root label:has(> .check-field) > .check-field { order: 2 !important; flex: none; margin: 0; }
+  /* In the step-by-step forms: a card with the words left, switch right, hint under the words. */
+  :root[data-shell="v2"] #modal-root .wiz-grid > .wiz-check { grid-template-columns: minmax(0, 1fr) auto; min-height: 56px; }
+  :root[data-shell="v2"] #modal-root .wiz-grid > .wiz-check .check-field { grid-column: 2; grid-row: 1; }
+  :root[data-shell="v2"] #modal-root .wiz-grid > .wiz-check .field-hint { grid-column: 1; }
+  :root[data-shell="v2"] #modal-root label > .check-field > input[type=checkbox] {
+    -webkit-appearance: none; appearance: none; position: relative; box-sizing: border-box;
+    width: 51px; min-width: 51px; max-width: 51px; height: 31px; min-height: 31px; max-height: 31px; margin: 0; padding: 0; border: 0; border-radius: 999px;
+    background: color-mix(in srgb, var(--text) 16%, transparent); cursor: pointer; transition: background-color .2s ease;
+  }
+  :root[data-shell="v2"] #modal-root label > .check-field > input[type=checkbox]::after {
+    content: ''; position: absolute; top: 50%; left: 2px; width: 27px; height: 27px; border-radius: 50%; background: #fff;
+    box-shadow: 0 2px 6px rgba(0, 0, 0, .2); transform: translateY(-50%); transition: transform .22s cubic-bezier(.32, .72, 0, 1);
+  }
+  :root[data-shell="v2"] #modal-root label > .check-field > input[type=checkbox]:checked { background: #34C759; }
+  :root[data-shell="v2"] #modal-root label > .check-field > input[type=checkbox]:checked::after { transform: translate(20px, -50%); }
+}
