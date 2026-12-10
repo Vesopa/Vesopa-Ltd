@@ -175,6 +175,12 @@ secrets only).
 | Preview links before anything is published; plain web pages that open in any browser (the Flutter web preview did not) | standing |
 | Vesopa AI Business Advisor in the back office (#7): deploy it with the promotion editor's app.js (owner, 2026-12-09) | **live 2026-12-09**: Back office - patch from branch deploy/vesopa-ai-2cc48b4d (run 48294225868: src/ai_advisor.js, ai_answers.js, ai_explain.js, ai_metrics.js, src/permissions.js, src/server.js, public/app.js, index.html, permissions.js, style.css, vesopa_ai.js; healthy), then public/app.js from main (run 48294568391; healthy). Its tables (ai_conversations, ai_messages, ai_members) create themselves. Explanations use DeepSeek only when DEEPSEEK_API_KEY is set on the server |
 
+## Bug-fix plan, 2026-12-10 ("check every bug including the membership and others properly and make a plan to fix properly")
+
+| Ask | Status |
+| --- | --- |
+| Phase 1: data exposure and forgery, back office server only, no app change | **PR open, not deployed** (branch `fix/phase1-security`). Receipts (`/till/receipts/:id`, `/api/receipts/:id`) no longer send the clerk's PIN and the void log shows no raw PIN; the open till routes (`/till/customers`, `/till/receipts*`, `/till/orders`, `/orders`, `/till/events`, `/till/voids`, `/till/wastage`, `/till/kitchen/tickets`, `/reports/end-of-day`) take a terminal token when one is sent (Go already sends it) and otherwise answer as before with limits: no card number on a new till customer, no renaming another venue's customer, refunds only against this venue's receipt and within what is left, no unsigned Go kitchen ticket. A per-venue switch "require till token" exists, off everywhere (phase 3 turns it on per venue after the EPOS release that sends the token). Back office roles: receipts, sales, voids and open bills need a report key; changes to modules, memberships, classes, events, gym and the local link's settings need a change key. Go refunds and mode changes: a manager PIN is checked when Go sends one (today's Go sends only a name: logged as unverified, still allowed); a mode change only for a device of that venue. Loyalty app sign-in: code tries claimed before comparing, a per-address limit on code checks, and a lockout after 8 wrong passwords in 15 minutes. Released tills and Go see no change. Deploy only on the owner's word |
+
 ## Vesopa EPOS till (Windows, `vesopa_epos/`)
 
 | Ask | Status |

@@ -29,6 +29,7 @@ const express = require('express');
 const jwt = require('jsonwebtoken');
 const { requireTerminal } = require('./auth');
 const licences = require('./licences');
+const { checkApproval, ApprovalError } = require('./go_approval');
 const { attachAccess, requirePermission } = require('./permissions');
 
 // 'terminal' since 2026-11-16: a card terminal for the venue's tills (src/go_terminal.js).
@@ -68,6 +69,27 @@ function goModeRoutes({ pool, secret, auth }) {
     }
     const id = clamp((req.body && req.body.device_id) || req.query.device_id, 64);
     return id ? { id, name: clamp((req.body && req.body.device_name) || '', 120) || null, kind: null } : null;
+  }
+
+  /**
+   * Whether `deviceId` is the caller's own device or one its venue already
+   * has: a mode row (every Go reports what it runs) or a licence seat.
+   */
+  async function deviceOfVenue(req, deviceId) {
+    const own = await deviceOf(req);
+    if (own && own.id === deviceId) return true;
+    await ensure();
+    const [[mode]] = await pool.query(
+      'SELECT device_id FROM bo_go_device_modes WHERE office = ? AND device_id = ?', [req.office, deviceId]);
+    if (mode) return true;
+    try {
+      const [[seat]] = await pool.query(
+        'SELECT device_id FROM bo_till_seats WHERE office = ? AND device_id = ? LIMIT 1', [req.office, deviceId]);
+      if (seat) return true;
+    } catch (e) {
+      if (e.code !== 'ER_NO_SUCH_TABLE' && e.code !== 'ER_BAD_FIELD_ERROR') throw e;
+    }
+    return false;
   }
 
   async function modeOf(office, deviceId) {
@@ -265,7 +287,26 @@ function goModeRoutes({ pool, secret, auth }) {
       const deviceId = clamp((req.body || {}).device_id, 64);
       const mode = clamp((req.body || {}).mode, 12);
       if (!deviceId || !MODES.includes(mode)) return res.status(400).json({ error: 'That is not a mode a device can run in.' });
-      await setMode(req.office, deviceId, mode, 'on the device');
+      // The device must be this phone, or one this venue already has: Go's
+      // remote page changes a screen standing elsewhere in the venue. Any
+      // other id is refused (bug hunt 2026-12-10, id 24).
+      if (!(await deviceOfVenue(req, deviceId))) {
+        return res.status(403).json({ error: 'That device is not one of this venue\'s.' });
+      }
+      // The manager's PIN is asked for on the phone. Checked here when Go sends
+      // it (approver_id + approver_pin); today's Go does not, so the change is
+      // logged as unverified and made as before (go_approval.js).
+      let by = 'on the device';
+      try {
+        const approval = await checkApproval(pool, req.office,
+          { approved_by: 'a manager on the device', ...(req.body || {}) },
+          { action: `mode change of ${deviceId} to ${mode}` });
+        if (approval.verified) by = `on the device (${approval.name})`.slice(0, 191);
+      } catch (e) {
+        if (e instanceof ApprovalError) return res.status(e.status).json({ error: e.message });
+        throw e;
+      }
+      await setMode(req.office, deviceId, mode, by);
       res.json({ device_id: deviceId, mode });
     } catch (e) { next(e); }
   });

@@ -32,9 +32,13 @@ A back office login may have a role (Back office user roles). The role's keys us
   - Staff and their PINs: `people.staff`
   - Back office logins and roles: `people.users`, `people.roles`
   - Customers: `people.customers` or a loyalty key
-  - Sales, receipts, reports and timesheets: a `reports.*` key or `dashboard.view`
+  - Sales, receipts, voids, open bills, reports and timesheets: a `reports.*` key. `dashboard.view` keeps the dashboard's own calls: `/api/live`, `/api/analytics/overview` (2026-12-10).
 - **Reads by POST** count as reads: running or exporting a report, previewing an import or a price change, and the AI layout suggestion.
-- **Not covered**: memberships, events, gym and dine-in orders have no keys and behave as before.
+- **Areas with no key of their own** (2026-12-10) borrow the nearest one for changes; reads stay open:
+  - Modules and the local link's settings: `programming.edit`
+  - Memberships, classes and gym visits: `people.edit` (gym settings: `programming.edit`)
+  - Events and tickets: `commerce.edit`
+  - Dine-in orders are not covered and behave as before.
 
 What the standard roles lose:
 
@@ -77,6 +81,7 @@ A custom role that could see a page but had no change key could save there befor
    - The admin.js one wins, being mounted first.
 4. **Legacy till routes trust `?office=`.**
    - Many `/till/*` routes take the venue's email as a parameter with no token: receipts, customers, products, `/till/orders`, `/till/kitchen/tickets` and end of day.
+   - Since 2026-12-10 (`src/till_guard.js`) `/till/customers`, `/till/receipts*`, `/till/orders` and `/orders`, `/till/events`, `/till/voids`, `/till/wastage`, `/till/kitchen/tickets` and `/reports/end-of-day` take a terminal token when one is sent: the venue is then the token's, and a token that does not verify is refused. Without one they answer as before, with limits: no card number on a new till customer, no renaming another venue's customer, a refund only against this venue's receipt and within what is left, and no `source: 'go'` ticket. A per-venue switch, "require till token" (`epos_till_security`, off), will refuse token-less calls once the venue's tills send their token.
    - The commerce till routes need a terminal token only when `COMMERCE_REQUIRE_TERMINAL=1`.
 5. **About 15 routes have no caller in the back office pages.** Examples:
    - `/api/voids`, `/api/screens/home`, `/api/analytics/clerks` and `/api/analytics/stock`
