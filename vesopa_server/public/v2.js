@@ -883,17 +883,21 @@
     products: { title: 'Search products', beside: 'add-product' },
     sales_explorer: { title: 'Search sales' },
     customers: { title: 'Search customers' },
+    stock: { title: 'Search stock', bar: ':scope > .rd-card > .rr-controls', fields: ':scope > label' },
   };
   function findBar(view) {
     const section = $(`view-${view}`);
-    return section && section.querySelector(':scope > .tbl-bar');
+    const cfg = FIND_PAGES[view] || {};
+    return section && section.querySelector(cfg.bar || ':scope > .tbl-bar');
   }
+  const fieldSel = (view) => (FIND_PAGES[view] || {}).fields || ':scope > .sp-pick';
   function filterFind(view) {
     const cfg = FIND_PAGES[view];
     const section = $(`view-${view}`);
     const bar = findBar(view);
-    if (!cfg || !section || !bar || !bar.querySelector('.sp-pick')) return;
+    if (!cfg || !section || !bar || !bar.querySelector(fieldSel(view))) return;
     bar.classList.add('v2-sheeted');
+    bar.closest('.rd-card')?.classList.add('v2-sheeted-card');
     let btn = $(`v2-find-${view}`);
     if (!btn) {
       const head = section.querySelector(':scope > .page-head');
@@ -920,7 +924,7 @@
   }
   function filterState(view) {
     const bar = findBar(view);
-    const fields = bar ? [...bar.querySelectorAll('.sp-pick :is(input, select)')] : [];
+    const fields = bar ? [...bar.querySelectorAll(':is(.sp-pick, label) :is(input, select)')] : [];
     let n = 0, q = '';
     for (const f of fields) {
       const on = f.tagName === 'SELECT' ? f.selectedIndex > 0 && f.value !== '' : f.value.trim() !== '';
@@ -945,7 +949,7 @@
     const cfg = FIND_PAGES[view];
     const bar = findBar(view);
     if (!bar) return;
-    const fields = [...bar.querySelectorAll(':scope > .sp-pick')];
+    const fields = [...bar.querySelectorAll(fieldSel(view))];
     const homes = fields.map((f) => [f, f.nextSibling]);
     const run = bar.querySelector(':scope > .btn.primary');
     const clearBtn = [...bar.querySelectorAll(':scope > button')].find((b) => /clear/i.test(b.textContent));
@@ -999,6 +1003,39 @@
   }
 
   /**
+   * Home on a phone: the tills as one row of chips that swipes, like the
+   * dates and the sites (owner, 2026-12-10: "choosing a till buttons in a
+   * single row scrollable like the date time selector"). The chips drive the
+   * page's own One till list, so nothing else changes; Sites & tills sits at
+   * the end of the row.
+   */
+  function tillChips() {
+    const sel = $('site-till');
+    const bar = $('site-bar');
+    if (!sel || !bar || !window.matchMedia('(max-width: 760px)').matches) return;
+    let row = $('v2-till-chips');
+    if (!row) {
+      row = el('div', { id: 'v2-till-chips', class: 'site-chips v2-till-chips', role: 'tablist', 'aria-label': 'One till' });
+      sel.after(row);
+      new MutationObserver(() => tillChips()).observe(sel, { childList: true });
+      sel.addEventListener('change', () => tillChips());
+    }
+    const manage = $('site-manage');
+    const chips = [...sel.options].map((o, i) => {
+      const b = el('button', { type: 'button', class: 'site-chip', role: 'tab', 'aria-selected': String(sel.value === o.value), text: i === 0 ? 'All tills' : o.textContent });
+      b.addEventListener('click', () => {
+        if (sel.value === o.value) return;
+        sel.value = o.value;
+        sel.dispatchEvent(new Event('change', { bubbles: true }));
+      });
+      return b;
+    });
+    row.replaceChildren(...chips);
+    if (manage) row.append(manage);
+    row.querySelector('[aria-selected="true"]')?.scrollIntoView({ block: 'nearest', inline: 'center' });
+  }
+
+  /**
    * Lists on a phone: each row two lines, with the rest one tap away
    * (owner, 2026-12-10, Sales Explorer: "maximum of two lines ... at the right
    * show the expansion button ... once expanded there should be a cancel
@@ -1030,7 +1067,10 @@
   }
   function compactRow(tr) {
     if (tr.dataset.v2c) return;
-    const val = (c) => c.textContent.replace(/\s+/g, ' ').trim();
+    // A cell's parts with a space between them ("Fanta" "Starters · Soft
+    // Drinks" read as "FantaStarters" when its text was taken whole).
+    const val = (c) => [...c.childNodes].map((n) => n.textContent.replace(/\s+/g, ' ').trim()).filter(Boolean).join(' · ');
+    const first = (c) => [...c.childNodes].map((n) => n.textContent.replace(/\s+/g, ' ').trim()).find(Boolean) || '';
     const lab = (c) => c.getAttribute('data-label') || '';
     const cells = [...tr.cells].filter((c) => !c.matches('.row-actions-cell, .pick-col, .drag-cell, [colspan]'));
     const filled = cells.filter((c) => val(c));
@@ -1044,12 +1084,23 @@
     const amount = money.find((c) => /total|gross|amount|value|balance|price|paid/i.test(lab(c))) || money[money.length - 1];
     const date = pick(/when|date|time|day|created|last|started|expir/i);
     const say = (c) => (/^[\d.,]+$/.test(val(c)) && lab(c) ? `${lab(c)} ${val(c)}` : val(c));
-    const rest = filled.filter((c) => c !== title && c !== amount && c !== date && val(c).length <= 24).slice(0, 2);
+    // Two short facts, the telling ones first (stock, status, quantity), never a dash.
+    const rank = (c) => (/stock|status|qty|quantity|level|department|site|till|scheme|role/i.test(lab(c)) ? 0 : 1);
+    const rest = filled
+      .filter((c) => c !== title && c !== amount && c !== date && val(c).length <= 24 && !/^[—–-]$/.test(val(c)) && !/^—\s*\/\s*—$/.test(val(c)))
+      .sort((a, b) => rank(a) - rank(b))
+      .slice(0, 2);
     const sub = [date, ...rest].filter((c) => c && c !== title).map(say).join(' · ');
 
     const tog = el('button', { type: 'button', class: 'v2-sum-tog', 'aria-expanded': 'false', 'aria-label': 'Show details' }, svg(CHEVRON, 20));
     const sum = el('td', { class: 'v2-sum' },
-      el('div', { class: 'v2-sum-main' }, el('b', { class: 'v2-sum-title', text: val(title) }), sub ? el('span', { class: 'v2-sum-sub', text: sub }) : null),
+      el('div', { class: 'v2-sum-main' }, el('b', { class: 'v2-sum-title', text: first(title) }),
+        (() => {
+          // What else the title cell says (a department under a name) leads line two.
+          const more = val(title).slice(first(title).length).replace(/^ · /, '');
+          const line = [more, sub].filter(Boolean).join(' · ');
+          return line ? el('span', { class: 'v2-sum-sub', text: line }) : null;
+        })()),
       amount ? el('span', { class: 'v2-sum-amt', text: val(amount) }) : null,
       tog);
     const shut = el('button', { type: 'button', class: 'v2-pill soft v2-sum-close' }, svg('M18 15l-6-6-6 6', 18), el('span', { text: 'Close' }));
@@ -1483,7 +1534,7 @@
     setTimeout(fadeAll, 60);
     drawCrumb();
     tabify(view);
-    if (view === 'dashboard') { buildHome(); quickJobs(); drawPushHint(); }
+    if (view === 'dashboard') { buildHome(); quickJobs(); drawPushHint(); tillChips(); }
     if (view === 'modules') drawPushCard();
     if (FIND_PAGES[view]) filterFind(view);
     phoneCards(view);
