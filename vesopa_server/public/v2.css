@@ -1934,3 +1934,79 @@ body.crop-round .cropper .crop-stage:not([style*="height:180px"]) .crop-frame {
 :root[data-shell="v2"] .img-field:not([data-img-for*="photo"]) > .img-tile.has:not(.wide) {
   box-shadow: none !important; border: 0 !important; background: none !important;
 }
+
+/* ==== Forms and cards, lighter (owner, 2026-12-11, six screenshots) ==== */
+@media (max-width: 760px) {
+  /* ⓘ: the long explanation behind a tap. */
+  .v2-tipped { display: none !important; }
+  .v2-tip {
+    display: inline-grid; place-items: center; width: 28px; height: 28px; margin-left: 8px; vertical-align: middle; padding: 0;
+    border: 0; border-radius: 50%; background: transparent; color: var(--muted); cursor: pointer; flex: none;
+  }
+  .v2-tip svg { fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; }
+  .v2-tip:active { background: var(--v2-soft); color: var(--text); }
+  :root[data-shell="v2"] .modal-back.v2-tip-back { place-items: center !important; padding: 24px; }
+  :root[data-shell="v2"] .modal-back.v2-tip-back > .modal.v2-tip-card {
+    width: min(360px, 100%); max-height: 80dvh; border-radius: 22px !important; padding: 22px 20px 16px; text-align: center;
+    animation: v2-tip-in .26s cubic-bezier(.32, 1.2, .5, 1) both !important;
+  }
+  :root[data-shell="v2"] .modal-back.v2-tip-back > .modal.v2-tip-card::before { content: none; }
+  :root[data-shell="v2"] .modal-back.v2-tip-back .v2-sheet-grab { display: none; }
+  .v2-tip-art { display: inline-grid; place-items: center; width: 56px; height: 56px; margin: 0 auto 10px; border-radius: 50%; background: color-mix(in srgb, #A5C715 22%, var(--card)); color: #4B5A0B; }
+  .v2-tip-art svg { fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+  .v2-tip-card h3 { margin: 0 0 8px; font-size: 18px; }
+  .v2-tip-body { font-size: 15px; line-height: 1.5; color: var(--text); text-align: left; }
+  .v2-tip-card .modal-actions { position: static !important; margin: 16px 0 0 !important; padding: 0 !important; border: 0 !important; background: none !important; }
+  .v2-tip-card .modal-actions .btn { width: 100%; min-height: 46px; }
+  @keyframes v2-tip-in { from { opacity: 0; transform: scale(.92); } to { opacity: 1; transform: none; } }
+
+  /* Cards: nothing shown for what is empty; a lift when pressed, never a grey field wash. */
+  :root[data-shell="v2"] main .table-cards td.v2-empty { display: none !important; }
+  :root[data-shell="v2"] main .table-cards tbody tr,
+  :root[data-shell="v2"] main .table-cards tbody tr:hover { background: var(--card); }
+  :root[data-shell="v2"] main .table-cards tbody tr > td,
+  :root[data-shell="v2"] main .table-cards tbody tr:hover > td,
+  :root[data-shell="v2"] main .table-cards tbody tr:active > td { background: transparent !important; }
+  :root[data-shell="v2"] main .table-cards tbody tr[data-product], :root[data-shell="v2"] main .table-cards tbody tr.v2-compact,
+  :root[data-shell="v2"] main .table-cards tbody tr {
+    box-shadow: 0 1px 2px rgba(11, 14, 10, .06), 0 6px 16px rgba(11, 14, 10, .07);
+    transition: transform .14s ease, box-shadow .18s ease, border-color .18s ease;
+  }
+  :root[data-shell="v2"] main .table-cards tbody tr:active { transform: scale(.985); box-shadow: 0 1px 1px rgba(11, 14, 10, .08), 0 2px 6px rgba(11, 14, 10, .08); }
+
+  /* The arrow: an icon only, a quiet rounded square, no fill. */
+  :root[data-shell="v2"] .v2-sum-tog { width: 36px; height: 36px; border-radius: 10px; border: 0; background: transparent; color: var(--muted); }
+  :root[data-shell="v2"] .v2-sum-tog:active { background: var(--v2-soft); }
+  :root[data-shell="v2"] main .table-cards tr.v2-open .v2-sum-tog { background: transparent; color: var(--text); }
+  /* Stock first, its value under it. */
+  .v2-sum-count { display: grid; justify-items: end; gap: 0; line-height: 1.15; }
+  .v2-sum-count b { font-size: 18px; font-weight: 750; font-variant-numeric: tabular-nums; }
+  .v2-sum-count small { font-size: 12px; font-weight: 500; color: var(--muted); }
+
+  /* Tabs: one line that swipes, never a word on two lines. */
+  :root[data-shell="v2"] .v2-tabs { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; gap: 0; margin-left: calc(-1 * var(--v2-pad, 16px)); margin-right: calc(-1 * var(--v2-pad, 16px)); padding: 0 var(--v2-pad, 16px); scroll-snap-type: x proximity; }
+  :root[data-shell="v2"] .v2-tabs::-webkit-scrollbar { display: none; }
+  :root[data-shell="v2"] .v2-tab { flex: none; white-space: nowrap; min-height: 44px; padding: 0 14px; scroll-snap-align: start; }
+
+  /* Tick boxes in settings: a row with a switch on the right (iOS). */
+  :root[data-shell="v2"] :is(main .view, #modal-root) label:has(> input[type=checkbox]):not(:is(td *, .pick-col, .tick-tiles *, .station-grid *, .allergen-field *, .v2-push-kind, .wiz-check, .sm-field)) {
+    display: flex; flex-direction: row; justify-content: space-between; align-items: center; gap: 14px;
+    min-height: 52px; padding: 6px 0; font-size: 15.5px; font-weight: 500; color: var(--text); cursor: pointer;
+  }
+  :root[data-shell="v2"] :is(main .view, #modal-root) label:has(> input[type=checkbox]):not(:is(td *, .pick-col, .tick-tiles *, .station-grid *, .allergen-field *, .v2-push-kind, .wiz-check, .sm-field)) + label:has(> input[type=checkbox]) { border-top: 1px solid var(--line); }
+  :root[data-shell="v2"] :is(main .view, #modal-root) label:has(> input[type=checkbox]):not(:is(td *, .pick-col, .tick-tiles *, .station-grid *, .allergen-field *, .v2-push-kind, .wiz-check, .sm-field)) > input[type=checkbox] {
+    -webkit-appearance: none; appearance: none; flex: none; order: 2; position: relative; box-sizing: border-box;
+    width: 51px; min-width: 51px; max-width: 51px; height: 31px; min-height: 31px; max-height: 31px; margin: 0; padding: 0; border: 0; border-radius: 999px;
+    background: color-mix(in srgb, var(--text) 16%, transparent); cursor: pointer; transition: background-color .2s ease;
+  }
+  :root[data-shell="v2"] :is(main .view, #modal-root) label:has(> input[type=checkbox]):not(:is(td *, .pick-col, .tick-tiles *, .station-grid *, .allergen-field *, .v2-push-kind, .wiz-check, .sm-field)) > input[type=checkbox]::after {
+    content: ''; position: absolute; top: 50%; left: 2px; width: 27px; height: 27px; border-radius: 50%; background: #fff;
+    box-shadow: 0 2px 6px rgba(0, 0, 0, .2); transform: translateY(-50%); transition: transform .22s cubic-bezier(.32, .72, 0, 1);
+  }
+  :root[data-shell="v2"] :is(main .view, #modal-root) label:has(> input[type=checkbox]):not(:is(td *, .pick-col, .tick-tiles *, .station-grid *, .allergen-field *, .v2-push-kind, .wiz-check, .sm-field)) > input[type=checkbox]:checked { background: #34C759; }
+  :root[data-shell="v2"] :is(main .view, #modal-root) label:has(> input[type=checkbox]):not(:is(td *, .pick-col, .tick-tiles *, .station-grid *, .allergen-field *, .v2-push-kind, .wiz-check, .sm-field)) > input[type=checkbox]:checked::after { transform: translate(20px, -50%); }
+}
+@media (max-width: 760px) {
+  /* A card whose only fact is its name: one line under it, not two. */
+  :root[data-shell="v2"] main .table-cards td.card-title { border-bottom: 0 !important; margin-bottom: 0 !important; }
+}

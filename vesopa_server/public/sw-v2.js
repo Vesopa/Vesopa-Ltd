@@ -22,7 +22,7 @@
  */
 'use strict';
 
-const VERSION = '2026-12-11.13';
+const VERSION = '2026-12-11.14';
 const CACHE = `vesopa-v2-${VERSION}`;
 const SHELL = '/v2/__shell';
 

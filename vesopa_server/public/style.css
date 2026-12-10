@@ -8623,3 +8623,44 @@ tr.ls-off td { opacity: .55; }
 }
 .colour-chip:active { transform: scale(.9); }
 .colour-chip.on { box-shadow: 0 0 0 3px var(--card), 0 0 0 5px #A5C715; }
+
+/* Screen editor on a phone: zoom, the guide, a round AI button (2026-12-11). */
+.sp-phone-tools { display: none; }
+@media (max-width: 760px) {
+  #view-screens .denom-actions { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; padding-bottom: 4px; }
+  #view-screens .denom-actions::-webkit-scrollbar { display: none; }
+  #view-screens .denom-actions > * { flex: none; white-space: nowrap; }
+  .sp-phone-tools {
+    position: sticky; top: 8px; z-index: 5; display: flex; align-items: center; gap: 6px; width: max-content; margin: 0 0 10px auto;
+    padding: 5px; border-radius: 999px; background: var(--card); border: 1px solid var(--line); box-shadow: 0 6px 18px rgba(0, 0, 0, .12);
+  }
+  .sp-phone-tools button { min-width: 40px; height: 40px; padding: 0 12px; border-radius: 999px; border: 0; background: var(--surface-2, #f4f5f7); color: var(--text); font: inherit; font-size: 17px; font-weight: 700; cursor: pointer; }
+  .sp-phone-tools button.sp-help { background: #0B0E0A; color: #A5C715; }
+  #sp-zoom-level { min-width: 48px; text-align: center; font-size: 13px; font-weight: 700; font-variant-numeric: tabular-nums; }
+  #sp-ai.sp-ai-round { width: 48px; min-width: 48px; height: 48px; padding: 0; border-radius: 50%; display: inline-grid; place-items: center; background: #0B0E0A; color: #A5C715; border: 0; }
+  .sp-guide-back { position: fixed; inset: 0; z-index: 2000; display: grid; place-items: center; padding: 20px; background: rgba(11, 14, 10, .5); }
+  .sp-guide { width: min(360px, 100%); padding: 20px; border-radius: 22px; background: var(--card); color: var(--text); text-align: center; box-shadow: 0 24px 60px rgba(0, 0, 0, .35); animation: sp-guide-in .26s cubic-bezier(.32, 1.2, .5, 1) both; }
+  @keyframes sp-guide-in { from { opacity: 0; transform: scale(.92); } to { opacity: 1; transform: none; } }
+  .sp-guide h3 { margin: 4px 0 6px; font-size: 19px; }
+  .sp-guide p { margin: 0; font-size: 14.5px; line-height: 1.45; color: var(--muted); }
+  .sp-guide-step { font-size: 12px !important; font-weight: 700; text-transform: uppercase; letter-spacing: .05em; color: #6E8F0A !important; }
+  .sp-guide-art { display: grid; gap: 10px; padding: 16px; margin: 0 0 14px; border-radius: 16px; background: var(--surface-2, #f4f5f7); }
+  .sp-guide-art .sk-row { display: flex; gap: 8px; align-items: center; }
+  .sp-guide-art .sk { display: block; height: 14px; border-radius: 7px; background: color-mix(in srgb, var(--text) 14%, transparent); }
+  .sp-guide-art .sk.w60 { flex: 3; } .sp-guide-art .sk.w20 { flex: 1; } .sp-guide-art .sk.w40 { flex: 2; height: 34px; border-radius: 999px; }
+  .sp-guide-art .sk.pill { flex: 1; height: 28px; border-radius: 999px; }
+  .sp-guide-art .sk.pill:first-child { background: #A5C715; }
+  .sp-guide-art .sk.ai { width: 34px; height: 34px; border-radius: 50%; background: #0B0E0A; }
+  .sp-guide-art .sk.save { flex: 1; height: 34px; border-radius: 999px; background: #A5C715; }
+  .sp-guide-art .sk-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; }
+  .sp-guide-art .sk-grid i { height: 30px; border-radius: 8px; background: color-mix(in srgb, var(--text) 12%, transparent); }
+  .sp-guide-art .sk-grid i.on { background: #A5C715; box-shadow: 0 0 0 3px rgba(165, 199, 21, .35); animation: sp-sk-pulse 1.4s ease-in-out infinite; }
+  .sp-guide-art .sk-grid i.drag { background: #A5C715; animation: sp-sk-drag 1.8s ease-in-out infinite; }
+  @keyframes sp-sk-pulse { 50% { transform: scale(1.08); } }
+  @keyframes sp-sk-drag { 0%, 100% { transform: translate(0, 0); } 50% { transform: translate(-36px, 36px) rotate(-4deg); } }
+  .sp-guide-dots { display: flex; justify-content: center; gap: 6px; margin: 14px 0; }
+  .sp-guide-dots i { width: 7px; height: 7px; border-radius: 50%; background: var(--line); }
+  .sp-guide-dots i.on { width: 20px; border-radius: 999px; background: #A5C715; }
+  .sp-guide-acts { display: grid; grid-template-columns: 1fr 1.4fr; gap: 10px; }
+  .sp-guide-acts .btn { min-height: 46px; border-radius: 999px; margin: 0; }
+}
