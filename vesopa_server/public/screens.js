@@ -5592,3 +5592,123 @@ function spBindHighlight() {
     spRenderInspector();
   });
 }
+
+/*
+ * The screen editor on a phone (owner, 2026-12-11: "screen programming should
+ * be friendly with canvas or maybe zoom in or out ... AI suggested edits ...
+ * (the AI icon, circular, as on Home) ... an instruction skeleton layout
+ * tapping that shows a guide"). Zoom over the layout (−, %, +, Fit), a guide
+ * in four sketched steps (shown once, then from "?"), and Suggest a layout as
+ * a round AI button. Only on a phone; the editor itself is unchanged.
+ */
+(function spPhoneTools() {
+  if (typeof document === 'undefined' || typeof window === 'undefined' || !document.getElementById || !window.addEventListener) return;
+  const phone = () => window.matchMedia && window.matchMedia('(max-width: 760px)').matches;
+  const stage = document.getElementById('sp-stage');
+  const ai = document.getElementById('sp-ai');
+  if (!stage || !document.createElement) return;
+  let zoom = 1;
+  const SPARK = '<svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8z" fill="currentColor"/><path d="M19 15l.8 2.2L22 18l-2.2.8L19 21l-.8-2.2L16 18l2.2-.8z" fill="currentColor"/></svg>';
+  const apply = () => {
+    stage.style.zoom = phone() ? String(zoom) : '';
+    const label = document.getElementById('sp-zoom-level');
+    if (label) label.textContent = `${Math.round(zoom * 100)}%`;
+  };
+  const fit = () => {
+    const wrap = stage.parentElement;
+    stage.style.zoom = '1';
+    const need = stage.scrollWidth || stage.offsetWidth;
+    const have = (wrap && wrap.clientWidth) || window.innerWidth;
+    zoom = need > have ? Math.max(0.4, Math.min(1, (have - 8) / need)) : 1;
+    apply();
+  };
+  const tools = document.createElement('div');
+  tools.className = 'sp-phone-tools';
+  tools.innerHTML = '<button type="button" data-z="-" aria-label="Zoom out">−</button>'
+    + '<span id="sp-zoom-level">100%</span>'
+    + '<button type="button" data-z="+" aria-label="Zoom in">+</button>'
+    + '<button type="button" data-z="fit">Fit</button>'
+    + '<button type="button" data-z="help" class="sp-help" aria-label="How to use the screen editor">?</button>';
+  stage.before(tools);
+  tools.addEventListener('click', (e) => {
+    const b = e.target.closest('button');
+    if (!b) return;
+    const z = b.dataset.z;
+    if (z === '+') zoom = Math.min(2.5, +(zoom + 0.15).toFixed(2));
+    else if (z === '-') zoom = Math.max(0.4, +(zoom - 0.15).toFixed(2));
+    else if (z === 'fit') return fit();
+    else if (z === 'help') return guide();
+    apply();
+  });
+  // Two fingers to zoom, too.
+  let pinch = null;
+  stage.addEventListener('touchstart', (e) => {
+    if (e.touches.length === 2) {
+      const d = Math.hypot(e.touches[0].clientX - e.touches[1].clientX, e.touches[0].clientY - e.touches[1].clientY);
+      pinch = { d, z: zoom };
+    }
+  }, { passive: true });
+  stage.addEventListener('touchmove', (e) => {
+    if (!pinch || e.touches.length !== 2) return;
+    const d = Math.hypot(e.touches[0].clientX - e.touches[1].clientX, e.touches[0].clientY - e.touches[1].clientY);
+    zoom = Math.max(0.4, Math.min(2.5, pinch.z * (d / pinch.d)));
+    apply();
+  }, { passive: true });
+  stage.addEventListener('touchend', () => { pinch = null; }, { passive: true });
+
+  if (ai && phone()) {
+    ai.classList.add('sp-ai-round');
+    ai.setAttribute('aria-label', 'Suggest a layout with Vesopa AI');
+    ai.innerHTML = SPARK;
+  }
+
+  const STEPS = [
+    ['Choose a screen', 'Pick the till screen, top bar or bottom bar to change.', '<div class="sk-row"><i class="sk w60"></i><i class="sk w20 r"></i></div><div class="sk-row"><i class="sk pill"></i><i class="sk pill"></i><i class="sk pill"></i></div>'],
+    ['Tap a key', 'Its product, colour, picture and size open underneath.', '<div class="sk-grid">' + '<i></i>'.repeat(5) + '<i class="on"></i>' + '<i></i>'.repeat(6) + '</div>'],
+    ['Move and zoom', 'Drag a key to move it. Pinch, or use − and +, to zoom; Fit shows the whole screen.', '<div class="sk-grid">' + '<i></i>'.repeat(3) + '<i class="drag"></i>' + '<i></i>'.repeat(8) + '</div>'],
+    ['Save, or ask AI', 'Save layout sends it to the tills. ✦ suggests a layout from four weeks of sales.', '<div class="sk-row"><i class="sk w40"></i><i class="sk ai"></i><i class="sk save"></i></div>'],
+  ];
+  function guide() {
+    let at = 0;
+    const back = document.createElement('div');
+    back.className = 'sp-guide-back';
+    const box = document.createElement('div');
+    box.className = 'sp-guide';
+    box.setAttribute('role', 'dialog');
+    box.setAttribute('aria-modal', 'true');
+    back.append(box);
+    const draw = () => {
+      const [t, d, art] = STEPS[at];
+      box.innerHTML = `<div class="sp-guide-art">${art}</div><p class="sp-guide-step">${at + 1} of ${STEPS.length}</p><h3>${t}</h3><p>${d}</p>`
+        + `<div class="sp-guide-dots">${STEPS.map((_, i) => `<i class="${i === at ? 'on' : ''}"></i>`).join('')}</div>`
+        + `<div class="sp-guide-acts"><button type="button" class="btn ghost" data-g="back"${at === 0 ? ' disabled' : ''}>Back</button>`
+        + `<button type="button" class="btn primary" data-g="next">${at === STEPS.length - 1 ? 'Got it' : 'Next'}</button></div>`;
+    };
+    draw();
+    box.addEventListener('click', (e) => {
+      const b = e.target.closest('[data-g]');
+      if (!b) return;
+      if (b.dataset.g === 'back') at = Math.max(0, at - 1);
+      else if (at === STEPS.length - 1) { back.remove(); return; }
+      else at += 1;
+      draw();
+    });
+    back.addEventListener('click', (e) => { if (e.target === back) back.remove(); });
+    document.body.append(back);
+    try { localStorage.setItem('vesopa.sp.guide', '1'); } catch { /* private mode */ }
+  }
+  // Once, the first time the editor is opened on a phone.
+  const first = () => {
+    if (!phone() || !stage.offsetParent) return;
+    let seen = false;
+    try { seen = localStorage.getItem('vesopa.sp.guide') === '1'; } catch { seen = true; }
+    if (!seen) setTimeout(guide, 600);
+    setTimeout(fit, 400);
+  };
+  if (typeof MutationObserver === 'function') {
+    const view = document.getElementById('view-screens');
+    if (view) new MutationObserver(() => { if (!view.hidden) first(); }).observe(view, { attributes: true, attributeFilter: ['hidden'] });
+  }
+  setTimeout(first, 800);
+  window.addEventListener('resize', apply);
+})();

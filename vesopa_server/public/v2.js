@@ -1290,7 +1290,16 @@
       if (table.classList.contains('rr-table') || table.querySelector('#products')) return;
       const body = table.tBodies[0];
       if (!body) return;
-      const run = () => { if (table.classList.contains('table-cards')) [...body.rows].forEach((tr) => compactRow(tr)); };
+      const run = () => {
+        if (!table.classList.contains('table-cards')) return;
+        [...body.rows].forEach((tr) => {
+          // A card says nothing about what is not there ("Accounting code —").
+          [...tr.cells].forEach((c) => {
+            if (c.hasAttribute('data-label') && !c.querySelector('input, select, img, button') && /^[—–-]?$/.test(c.textContent.trim())) c.classList.add('v2-empty');
+          });
+          compactRow(tr);
+        });
+      };
       run();
       if (!body.dataset.v2Compact) {
         body.dataset.v2Compact = '1';
@@ -1315,12 +1324,15 @@
       || filled.find((c) => !/when|date|time/i.test(lab(c))) || filled[0];
     const money = filled.filter((c) => c !== title && /^[-−]?£/.test(val(c)));
     const amount = money.find((c) => /total|gross|amount|value|balance|price|paid/i.test(lab(c))) || money[money.length - 1];
+    // A stock row leads with how many there are; its value sits under it
+    // (owner, 2026-12-11: "stock number should be the priority").
+    const count = pick(/^(in stock|on hand|stock|count|qty)$/i);
     const date = pick(/when|date|time|day|created|last|started|expir/i);
     const say = (c) => (/^[\d.,]+$/.test(val(c)) && lab(c) ? `${lab(c)} ${val(c)}` : val(c));
     // Two short facts, the telling ones first (stock, status, quantity), never a dash.
     const rank = (c) => (/stock|status|qty|quantity|level|department|site|till|scheme|role/i.test(lab(c)) ? 0 : 1);
     const rest = filled
-      .filter((c) => c !== title && c !== amount && c !== date && val(c).length <= 24 && !/^[—–-]$/.test(val(c)) && !/^—\s*\/\s*—$/.test(val(c)))
+      .filter((c) => c !== title && c !== amount && c !== date && c !== count && val(c).length <= 24 && !/^[—–-]$/.test(val(c)) && !/^—\s*\/\s*—$/.test(val(c)))
       .sort((a, b) => rank(a) - rank(b))
       .slice(0, 2);
     const sub = [date, ...rest].filter((c) => c && c !== title).map(say).join(' · ');
@@ -1334,12 +1346,14 @@
           const line = [more, sub].filter(Boolean).join(' · ');
           return line ? el('span', { class: 'v2-sum-sub', text: line }) : null;
         })()),
-      amount ? el('span', { class: 'v2-sum-amt', text: val(amount) }) : null,
+      count
+        ? el('span', { class: 'v2-sum-amt v2-sum-count' }, el('b', { text: val(count) }), amount ? el('small', { text: val(amount) }) : null)
+        : amount ? el('span', { class: 'v2-sum-amt', text: val(amount) }) : null,
       tog);
     const shut = el('button', { type: 'button', class: 'v2-pill soft v2-sum-close' }, svg('M18 15l-6-6-6 6', 18), el('span', { text: 'Close' }));
     const foot = el('td', { class: 'v2-sum-foot' }, shut);
     // What line one already says is not said again underneath.
-    [title, amount].forEach((c) => c && c.classList.add('v2-in-sum'));
+    [title, amount, count].forEach((c) => c && c.classList.add('v2-in-sum'));
     // A row that opens a receipt says so, beside Close.
     if (tr.matches('[data-receipt]')) {
       const view = el('button', { type: 'button', class: 'v2-pill v2-sum-view' }, el('span', { text: 'View receipt' }));
@@ -1774,7 +1788,9 @@
     if (view === 'products') { decorateProducts(); } else { const sb = $('v2-selbar'); if (sb) sb.classList.remove('show'); document.body.classList.remove('v2-selecting'); }
     phoneCards(view);
     compactCards(view);
-    setTimeout(() => { if (current === view) compactCards(view); }, 600);
+    tipify(view);
+    setTimeout(() => { if (current === view) { compactCards(view); tipify(view); } }, 600);
+    setTimeout(() => { if (current === view) tipify(view); }, 2000);
     clearTimeout(timer);
     timer = setTimeout(() => { if (current === view) maybeAsk('time'); }, 2 * 60 * 1000);
   }
@@ -1854,6 +1870,45 @@
     if (e.target.closest('.pick-col, [data-edit-product]')) return;
     row.querySelector('[data-edit-product]')?.click();
   });
+
+  /**
+   * Long explanations, folded (owner, 2026-12-11: "too much extra information
+   * ... add a tooltip icon button and when tapped show the full text ... in a
+   * modal in the centre"). On a phone, a paragraph of guidance longer than a
+   * line or so goes behind a small ⓘ beside its heading; tapping it shows the
+   * words in a card in the middle of the screen. Short lines stay.
+   */
+  const TIP_SEL = ':scope > .page-head p.muted, .card > p.muted, .card > p.small, .panel > p.muted, .card .field-hint, .callout:not(.v2-keep), .card > .muted.small';
+  function tipify(view) {
+    if (!window.matchMedia('(max-width: 760px)').matches) return;
+    const section = $(`view-${view}`);
+    if (!section) return;
+    section.querySelectorAll(TIP_SEL).forEach((p) => {
+      if (p.dataset.v2Tip || p.closest('.table-cards, .v2-tip-card, #v2-home, .rr-tiles')) return;
+      const text = p.textContent.replace(/\s+/g, ' ').trim();
+      if (text.length < 90 || p.querySelector('input, select, button, a.btn, table')) return;
+      p.dataset.v2Tip = '1';
+      const box = p.closest('.page-head, .card, .panel') || p.parentElement;
+      const head = box.querySelector('h2, h3, h4, legend') || null;
+      const btn = el('button', { type: 'button', class: 'v2-tip', 'aria-label': 'More about this' }, svg('M12 16v-4 M12 8h.01 M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18z', 18));
+      btn.addEventListener('click', (e) => { e.preventDefault(); e.stopPropagation(); showTip(head ? head.textContent.trim() : 'About this', p); });
+      if (head) head.append(btn); else p.before(btn);
+      p.classList.add('v2-tipped');
+    });
+  }
+  function showTip(title, p) {
+    const back = el('div', { class: 'modal-back v2-howto-back v2-tip-back' });
+    const ok = el('button', { type: 'button', class: 'btn primary', text: 'Got it' });
+    const body = el('div', { class: 'v2-tip-body' });
+    body.innerHTML = p.innerHTML;
+    back.append(el('div', { class: 'modal v2-tip-card', role: 'dialog', 'aria-modal': 'true' },
+      el('span', { class: 'v2-tip-art', 'aria-hidden': 'true' }, svg('M9 18h6 M10 21h4 M12 3a6 6 0 0 0-4 10.5c.7.7 1 1.5 1 2.5h6c0-1 .3-1.8 1-2.5A6 6 0 0 0 12 3z', 30)),
+      el('h3', { text: title }), body, el('div', { class: 'modal-actions' }, ok)));
+    const close = () => { back.classList.add('out'); setTimeout(() => back.remove(), 200); };
+    ok.onclick = close;
+    back.addEventListener('click', (e) => { if (e.target === back) close(); });
+    document.body.append(back);
+  }
 
   /**
    * Products on touch screens, phone to iPad (owner, 2026-12-11: "touch
