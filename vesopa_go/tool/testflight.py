@@ -178,6 +178,13 @@ def cmd_signing(out_dir):
     devices = []
     if adhoc:
         devices = [d for d in c.all("/v1/devices", **{"filter[platform]": "IOS", "filter[status]": "ENABLED"})]
+        # ONLY_UDID (owner, 2026-12-10: "only for this device"): the profile
+        # names that one iPhone, so the build installs on nothing else.
+        only = os.environ.get("ONLY_UDID", "").strip().upper()
+        if only:
+            devices = [d for d in devices if d["attributes"].get("udid", "").upper() == only]
+            if not devices:
+                raise SystemExit(f"The iPhone {only} is not registered (or not enabled): run devices_only with register_udid first.")
         if not devices:
             raise SystemExit("No registered iPhones: register the test iPhone (testflight.py register-device NAME UDID) first.")
         asc.note(f"  {len(devices)} registered device(s): " + ", ".join(d["attributes"]["name"] for d in devices))

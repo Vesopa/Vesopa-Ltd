@@ -1002,18 +1002,6 @@ body.sp-popup .v2-rail, body.sp-popup .v2-panel, body.sp-popup .v2-bar { display
   :root[data-shell="v2"] main #view-products .table-cards tr[data-product] > td:last-child [data-edit-product] svg { width: 16px; height: 16px; }
   :root[data-shell="v2"] main #view-products .table-cards tr[data-product] > td:last-child [data-edit-product][title]::after { font-size: 13px; }
 
-  /* The filters: one tidy block, full-width controls, the same 44 px height. */
-  :root[data-shell="v2"] #view-products .tbl-bar {
-    display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; padding: 14px; border-radius: 16px;
-  }
-  :root[data-shell="v2"] #view-products .tbl-bar > .sp-pick { min-width: 0; margin: 0; font-size: 13px; }
-  :root[data-shell="v2"] #view-products .tbl-bar > .sp-pick:first-child { grid-column: 1 / -1; }
-  :root[data-shell="v2"] #view-products .tbl-bar :is(input, select) { width: 100%; min-width: 0; height: 44px; box-sizing: border-box; }
-  :root[data-shell="v2"] #view-products .tbl-bar > .sp-spacer { display: none; }
-  :root[data-shell="v2"] #view-products .tbl-bar > #prod-clear { height: 40px; align-self: center; }
-  :root[data-shell="v2"] #view-products .tbl-bar > #prod-count { align-self: center; justify-self: end; }
-  :root[data-shell="v2"] #view-products .tbl-bar > .bulk-bar:not([hidden]) { grid-column: 1 / -1; display: flex; gap: 8px; align-items: center; }
-
   /* Its placeholder: the same cards, so nothing jumps when they land. */
   :root[data-shell="v2"] #view-products > .view-skeleton .sk-panel { padding: 0; border: 0; background: transparent; display: grid; gap: 14px; }
   :root[data-shell="v2"] #view-products > .view-skeleton .sk-tr {
@@ -1047,3 +1035,1211 @@ body.sp-popup .v2-rail, body.sp-popup .v2-panel, body.sp-popup .v2-bar { display
 :root[data-shell="v2"] .modal-extra, .modal-extra { display: flex; flex-wrap: wrap; gap: 8px; margin: 4px 0 14px; }
 .modal-extra .btn { margin: 0; }
 .modal-extra .danger-text { color: var(--red, #B3261E); }
+
+/* ==== From the owner's iPhone recording (2026-12-10, dark theme) ==========
+   "Use proper elements and design ... proper touch system and steps showing
+   properly and elements are not broken." */
+
+/* Touch: no grey iOS flash, and every tappable thing answers the finger. */
+:root[data-shell="v2"] { -webkit-tap-highlight-color: transparent; }
+:root[data-shell="v2"] :is(.v2-tile, .v2-job, .v2-area, .v2-page, .seg-btn, .dv-tab-btn, .chip, .site-chip, .v2-pill, .btn, .ibtn, .icon-btn, .wiz-steps button) {
+  transition: transform .12s ease, background-color .15s ease, border-color .15s ease, box-shadow .15s ease;
+}
+:root[data-shell="v2"] :is(.v2-tile, .v2-job, .v2-page, .seg-btn, .dv-tab-btn, .v2-pill, .btn, .wiz-steps button):active { transform: scale(.97); }
+:root[data-shell="v2"] :is(.v2-tile, .v2-job, .v2-page, .dv-tab-btn):active { background: color-mix(in srgb, #A5C715 16%, var(--card)); border-color: #A5C715; }
+
+/* While a sheet is open, only the sheet scrolls (iOS dragged the page behind). */
+:root[data-shell="v2"] body:has(.modal-back) main,
+:root[data-shell="v2"] body.v2-sheet-open main { overflow: hidden !important; touch-action: none; }
+
+/* "Get the app", at the top of Home. */
+.v2-app-card {
+  position: relative; display: grid; grid-template-columns: 48px minmax(0, 1fr); align-items: center; gap: 4px 14px;
+  margin: 0 0 var(--sp-4); padding: 16px 48px 16px 16px; border-radius: 18px;
+  background: linear-gradient(135deg, color-mix(in srgb, #A5C715 22%, var(--card)), var(--card) 70%);
+  border: 1px solid color-mix(in srgb, #A5C715 45%, var(--line));
+  box-shadow: 0 6px 20px rgba(11, 14, 10, .08);
+}
+.v2-app-icon { width: 48px; height: 48px; border-radius: 12px; grid-row: span 2; align-self: start; box-shadow: 0 2px 6px rgba(0, 0, 0, .18); }
+.v2-app-title { margin: 0; font-size: 16px; line-height: 22px; font-weight: 700; }
+.v2-app-say { margin: 2px 0 0; color: var(--muted); font-size: 13.5px; line-height: 19px; }
+.v2-app-do { grid-column: 2; display: flex; gap: 8px; margin-top: 10px; }
+.v2-app-do .v2-pill { min-height: 40px; padding: 0 18px; }
+.v2-app-x {
+  position: absolute; top: 8px; right: 8px; width: 36px; height: 36px; border: 0; border-radius: 50%;
+  background: transparent; color: var(--muted); display: inline-flex; align-items: center; justify-content: center; cursor: pointer;
+}
+.v2-app-x svg { fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; }
+.v2-app-x:active { background: var(--v2-soft); }
+
+/* The steps for Add to Home Screen, and the "switch to classic?" question. */
+.v2-howto h3, .v2-ask h3 { margin: 0 0 12px; font-size: 18px; }
+.v2-howto-steps { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; }
+.v2-howto-steps li {
+  display: grid; grid-template-columns: 26px 44px minmax(0, 1fr); align-items: center; gap: 12px;
+  padding: 12px; border: 1px solid var(--line); border-radius: 14px; background: var(--surface-2, var(--card));
+}
+.v2-howto-n { width: 26px; height: 26px; border-radius: 50%; background: #A5C715; color: #0B0E0A; font-weight: 700; font-size: 13px; display: grid; place-items: center; }
+.v2-howto-icon { width: 44px; height: 44px; border-radius: 12px; background: var(--card); border: 1px solid var(--line); display: grid; place-items: center; color: #2F7DF6; }
+.v2-howto-icon svg { fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.v2-howto-words { display: grid; gap: 2px; font-size: 13.5px; color: var(--muted); }
+.v2-howto-words b { color: var(--text); font-size: 15px; }
+.v2-ask p { margin: 0 0 4px; }
+.v2-howto .modal-actions, .v2-ask .modal-actions { display: flex; gap: 10px; }
+.v2-howto .modal-actions .btn, .v2-ask .modal-actions .btn { flex: 1; min-height: 44px; display: inline-flex; align-items: center; justify-content: center; text-decoration: none; }
+
+/* More: "Use the classic back office" is a plain row at the foot, not a card. */
+:root[data-shell="v2"] .v2-classic-card {
+  display: flex; align-items: center; justify-content: space-between; gap: 8px;
+  flex-direction: row; flex-wrap: nowrap; text-align: left; width: 100%; box-sizing: border-box;
+  min-height: 48px; padding: 0 4px; margin-top: 4px; border: 0; border-top: 1px solid var(--line); border-radius: 0;
+  background: transparent !important; color: var(--muted); font-size: 14px; font-weight: 500; text-decoration: none;
+}
+:root[data-shell="v2"] .v2-classic-card span { flex: 1; }
+:root[data-shell="v2"] .v2-classic-card svg { flex: none; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+
+@media (max-width: 760px) {
+  /* ---- The product sheet and its steps ---- */
+  :root[data-shell="v2"] .modal-back:not(.confirm-back) > .modal.modal-wizard {
+    height: 92dvh; max-height: 92dvh; padding: 8px 16px 0; display: flex; flex-direction: column; overflow: hidden;
+  }
+  :root[data-shell="v2"] .modal.modal-wizard > h3 { margin: 0 0 10px; font-size: 20px; }
+  :root[data-shell="v2"] .modal.modal-wizard .modal-extra { margin: 0 0 10px; }
+  :root[data-shell="v2"] .modal.modal-wizard .modal-extra .btn { min-height: 36px; }
+  :root[data-shell="v2"] .modal-wizard .wiz-stepper { margin: 0 -16px; padding: 0; position: relative; }
+  :root[data-shell="v2"] .modal-wizard .wiz-stepper::after {
+    content: ''; position: absolute; top: 0; right: 0; bottom: 3px; width: 28px; pointer-events: none;
+    background: linear-gradient(90deg, transparent, var(--card));
+  }
+  :root[data-shell="v2"] .modal-wizard .wiz-steps {
+    gap: 8px; padding: 2px 16px 12px; scroll-snap-type: x proximity; scroll-padding: 0 16px;
+  }
+  :root[data-shell="v2"] .modal-wizard .wiz-steps li { flex: 0 0 auto; scroll-snap-align: start; }
+  :root[data-shell="v2"] .modal-wizard .wiz-steps button {
+    width: auto; min-width: 40px; height: 40px; padding: 0 4px; justify-content: center; gap: 8px;
+    background: var(--v2-soft); border: 1px solid var(--line); color: var(--text); font-size: 14px;
+  }
+  :root[data-shell="v2"] .modal-wizard .wiz-steps button .wiz-num {
+    flex: 0 0 30px; width: 30px; height: 30px; font-size: 13px; background: var(--card); color: var(--text); border: 1px solid var(--line);
+  }
+  /* Only the current step says its name; the rest are numbered circles. */
+  :root[data-shell="v2"] .modal-wizard .wiz-steps button .wiz-name { display: none; }
+  :root[data-shell="v2"] .modal-wizard .wiz-steps button.on { padding: 0 16px 0 4px; background: #A5C715; border-color: #A5C715; color: #0B0E0A; }
+  :root[data-shell="v2"] .modal-wizard .wiz-steps button.on .wiz-name { display: inline; font-weight: 700; }
+  :root[data-shell="v2"] .modal-wizard .wiz-steps button.on .wiz-num { background: #0B0E0A; color: #A5C715; border-color: #0B0E0A; }
+  :root[data-shell="v2"] .modal-wizard .wiz-steps button.done .wiz-num { background: color-mix(in srgb, #A5C715 30%, var(--card)); border-color: #A5C715; font-size: 0; }
+  :root[data-shell="v2"] .modal-wizard .wiz-steps button.done .wiz-num { display: flex; align-items: center; justify-content: center; }
+  :root[data-shell="v2"] .modal-wizard .wiz-steps button.done .wiz-num::after { font-size: 15px; font-weight: 800; line-height: 1; color: var(--text); }
+  :root[data-shell="v2"] .modal-wizard .wiz-bar { margin: 0 -16px; }
+  :root[data-shell="v2"] .modal-wizard .wiz-body {
+    margin: 0 -16px; padding: 4px 16px 24px; overscroll-behavior: contain; -webkit-overflow-scrolling: touch;
+  }
+  :root[data-shell="v2"] .modal-wizard .wiz-grid { grid-template-columns: minmax(0, 1fr); }
+  /* The footer: Back and Continue, then Cancel and Save; never four in a row. */
+  :root[data-shell="v2"] .modal-back:not(.confirm-back) > .modal.modal-wizard .modal-actions {
+    position: static; flex: none; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px;
+    grid-template-areas: "back next" "cancel save";
+    margin: 0 -16px; padding: 12px 16px calc(12px + env(safe-area-inset-bottom, 0px));
+    background: var(--card); border-top: 1px solid var(--line);
+  }
+  :root[data-shell="v2"] .modal-wizard .modal-actions .wiz-spacer { display: none; }
+  :root[data-shell="v2"] .modal-wizard .modal-actions [data-wiz-back] { grid-area: back; }
+  :root[data-shell="v2"] .modal-wizard .modal-actions [data-wiz-next] { grid-area: next; }
+  :root[data-shell="v2"] .modal-wizard .modal-actions #modal-cancel { grid-area: cancel; }
+  :root[data-shell="v2"] .modal-wizard .modal-actions .wiz-save { grid-area: save; }
+  :root[data-shell="v2"] .modal-wizard .modal-actions:has([data-wiz-next][hidden]) { grid-template-areas: "back save" "cancel cancel"; }
+  :root[data-shell="v2"] .modal-wizard .modal-actions .btn { width: 100%; min-height: 44px; margin: 0; }
+  :root[data-shell="v2"] .modal-wizard .modal-actions #modal-cancel { border-color: transparent; background: transparent; min-height: 40px; }
+
+  /* ---- Rows that swipe: say so, with a fade at the edge ---- */
+  :root[data-shell="v2"] :is(.v2-quick, #vai-tabs, #view-dashboard .dash-toolbar .seg, .dv-tabs) {
+    scroll-snap-type: x proximity; scrollbar-width: none;
+    -webkit-mask-image: linear-gradient(90deg, #000 calc(100% - 32px), transparent);
+    mask-image: linear-gradient(90deg, #000 calc(100% - 32px), transparent);
+  }
+  :root[data-shell="v2"] :is(.v2-quick, #vai-tabs, .dv-tabs)::-webkit-scrollbar { display: none; }
+  :root[data-shell="v2"] :is(.v2-quick > *, #vai-tabs > *, .dv-tabs > *) { scroll-snap-align: start; flex: none; }
+  :root[data-shell="v2"] #vai-tabs { display: flex; flex-wrap: nowrap; overflow-x: auto; max-width: 100%; border-radius: 999px; padding-right: 24px; }
+  :root[data-shell="v2"] #vai-tabs .seg-btn { min-height: 40px; padding: 0 16px; white-space: nowrap; }
+
+  /* ---- Devices: the tools in a tidy block ---- */
+  :root[data-shell="v2"] .dv-hero-tools {
+    display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; width: 100%;
+  }
+  :root[data-shell="v2"] .dv-hero-tools .dv-find { grid-column: 1 / -1; display: flex; align-items: center; gap: 8px; min-width: 0; height: 44px; }
+  :root[data-shell="v2"] .dv-hero-tools .dv-find input { flex: 1; min-width: 0; width: 100%; height: 44px; box-sizing: border-box; }
+  :root[data-shell="v2"] .dv-hero-tools .btn { width: 100%; min-height: 40px; margin: 0; justify-content: center; display: inline-flex; align-items: center; gap: 6px; border-radius: 999px; }
+  :root[data-shell="v2"] .dv-hero-tools .dv-live { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 40px; margin: 0; border: 1px solid var(--line); border-radius: 999px; }
+  :root[data-shell="v2"] .dv-hero-tools .dv-live input { margin: 0; width: 18px; height: 18px; }
+}
+
+/* An installed app: clear of the notch and the home bar. */
+@media (display-mode: standalone) {
+  :root[data-shell="v2"] .v2-bar { padding-top: max(env(safe-area-inset-top, 0px), 8px); }
+}
+
+/* ---- Products: Search as a button, the search and filters as a sheet ----
+   (owner, 2026-12-10: "after the add product button I want to add search
+   button ... highlighted properly ... the total search field comes as a
+   bottom sheet with animation"). A phone only; a computer keeps the bar. */
+.v2-head-actions { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.v2-head-actions > * { margin: 0; }
+.v2-find-btn { display: none; }
+@media (max-width: 760px) {
+  :root[data-shell="v2"] .view .v2-head-actions:not(.v2-head-solo) { width: 100%; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+  :root[data-shell="v2"] .view .v2-head-actions > .btn { width: 100%; min-height: 48px; justify-content: center; }
+  :root[data-shell="v2"] .v2-find-btn {
+    display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-width: 0; min-height: 48px; padding: 0 18px;
+    border-radius: 999px; border: 1.5px solid color-mix(in srgb, var(--text) 28%, transparent); background: var(--card); color: var(--text);
+    font: inherit; font-size: 16px; font-weight: 650; cursor: pointer; -webkit-tap-highlight-color: transparent;
+    transition: background-color .18s ease, border-color .18s ease, box-shadow .18s ease, transform .12s ease;
+  }
+  :root[data-shell="v2"] .v2-find-btn svg { flex: none; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; }
+  :root[data-shell="v2"] .v2-find-btn-word { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  :root[data-shell="v2"] .v2-find-btn:active { transform: scale(.97); }
+  /* A search or filter is on: lime, a soft ring, and how many. */
+  :root[data-shell="v2"] .v2-find-btn.on {
+    background: #A5C715; border-color: #A5C715; color: #0B0E0A;
+    box-shadow: 0 0 0 4px rgba(165, 199, 21, .28);
+  }
+  :root[data-shell="v2"] .v2-find-btn-n {
+    flex: none; min-width: 22px; height: 22px; padding: 0 6px; box-sizing: border-box; border-radius: 999px;
+    background: #0B0E0A; color: #A5C715; font-size: 12px; font-weight: 800; line-height: 22px; text-align: center;
+  }
+  :root[data-shell="v2"] .v2-find-btn-n[hidden] { display: none; }
+
+  /* A bar whose fields moved to the sheet keeps only its "Edit selected" strip. */
+  :root[data-shell="v2"] .view > .tbl-bar.v2-sheeted > :is(.sp-pick, .sp-spacer, [id$="-count"], .btn.primary, button.ghost) { display: none !important; }
+  :root[data-shell="v2"] .view > .tbl-bar.v2-sheeted:not(:has(> .bulk-bar:not([hidden]))) { display: none !important; }
+  :root[data-shell="v2"] .view > .tbl-bar.v2-sheeted { display: flex; padding: 10px 12px; }
+  :root[data-shell="v2"] .view > .page-head:has(.v2-head-solo) { flex-direction: column; align-items: stretch; }
+  :root[data-shell="v2"] .v2-head-actions.v2-head-solo { width: 100%; display: flex; }
+  :root[data-shell="v2"] .v2-head-solo .v2-find-btn { width: 100%; }
+
+  /* The sheet */
+  :root[data-shell="v2"] .v2-find-sheet h3 { margin: 0 0 14px; }
+  :root[data-shell="v2"] .v2-find-sheet .v2-find-sheet-fields { display: grid; gap: 14px; }
+  :root[data-shell="v2"] .v2-find-sheet .sp-pick { display: grid; gap: 6px; margin: 0; font-size: 14px; font-weight: 600; color: var(--muted); }
+  :root[data-shell="v2"] .v2-find-sheet :is(input, select) { width: 100%; min-width: 0; height: 52px; box-sizing: border-box; font-size: 16px; border-radius: 14px; }
+  :root[data-shell="v2"] .v2-find-sheet .modal-actions { display: grid; grid-template-columns: 1fr 2fr; gap: 10px; }
+  :root[data-shell="v2"] .v2-find-sheet .modal-actions .btn { min-height: 48px; }
+}
+/* Sheets made in v2.js slide away rather than vanish. */
+:root[data-shell="v2"] .modal-back.v2-howto-back { transition: opacity .2s ease; }
+:root[data-shell="v2"] .modal-back.v2-howto-back.out { opacity: 0; }
+:root[data-shell="v2"] .modal-back.v2-howto-back.out > .modal { transform: translateY(40%); transition: transform .2s ease; }
+
+/* The product sheet's own jobs (Stock info, Duplicate, Delete): icon and word
+   on a computer, round icons beside the title on a phone. The icon and word
+   never take the tap, so the button's own data-* is what is clicked. */
+.modal-extra-btn { display: inline-flex; align-items: center; gap: 6px; }
+.modal-extra-btn > * { pointer-events: none; }
+.modal-extra-btn svg { width: 18px; height: 18px; fill: currentColor; flex: none; }
+
+@media (max-width: 760px) {
+  :root[data-shell="v2"] .modal-back:not(.confirm-back) > .modal.modal-wizard { position: relative; }
+  :root[data-shell="v2"] .modal.modal-wizard > h3 { padding-right: 150px; min-height: 40px; display: flex; align-items: center; margin: 0 0 12px; }
+  :root[data-shell="v2"] .modal.modal-wizard > .modal-extra {
+    position: absolute; top: 22px; right: 16px; margin: 0; gap: 8px; flex-wrap: nowrap;
+  }
+  :root[data-shell="v2"] .modal.modal-wizard > .modal-extra .modal-extra-btn {
+    width: 40px; height: 40px; min-height: 40px; padding: 0; justify-content: center; border-radius: 50%;
+    border: 1px solid var(--line); background: var(--v2-soft); color: var(--text);
+  }
+  :root[data-shell="v2"] .modal.modal-wizard > .modal-extra .modal-extra-btn span { display: none; }
+  :root[data-shell="v2"] .modal.modal-wizard > .modal-extra .modal-extra-btn svg { width: 20px; height: 20px; }
+  :root[data-shell="v2"] .modal.modal-wizard > .modal-extra .modal-extra-btn.danger-text { background: #FBE4E1; border-color: transparent; color: #B3261E; }
+  :root[data-shell="v2"][data-theme="dark"] .modal.modal-wizard > .modal-extra .modal-extra-btn.danger-text { background: #3A1C19; color: #FF8A80; }
+
+  /* The footer in one row: Cancel and Back as icons, Save and Continue with words. */
+  :root[data-shell="v2"] .modal-back:not(.confirm-back) > .modal.modal-wizard .modal-actions {
+    grid-template-columns: 48px 48px minmax(0, 1fr) minmax(0, 1fr);
+    grid-template-areas: "cancel back save next"; gap: 8px; padding-top: 10px;
+  }
+  :root[data-shell="v2"] .modal-wizard .modal-actions:has([data-wiz-next][hidden]) { grid-template-areas: "cancel back save save"; }
+  :root[data-shell="v2"] .modal-wizard .modal-actions :is(#modal-cancel, [data-wiz-back]) {
+    width: 48px; min-height: 48px; height: 48px; padding: 0; border-radius: 50%; font-size: 0; position: relative;
+    border: 1px solid var(--line) !important; background: var(--v2-soft) !important; color: var(--text);
+  }
+  :root[data-shell="v2"] .modal-wizard .modal-actions :is(#modal-cancel, [data-wiz-back])::before {
+    content: ''; position: absolute; inset: 0; margin: auto; width: 22px; height: 22px; background: currentColor;
+    -webkit-mask: var(--ico) center / contain no-repeat; mask: var(--ico) center / contain no-repeat;
+  }
+  :root[data-shell="v2"] .modal-wizard .modal-actions #modal-cancel { --ico: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.4' stroke-linecap='round'%3E%3Cpath d='M6 6l12 12M18 6L6 18'/%3E%3C/svg%3E"); }
+  :root[data-shell="v2"] .modal-wizard .modal-actions [data-wiz-back] { --ico: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M15 5l-7 7 7 7'/%3E%3C/svg%3E"); }
+  :root[data-shell="v2"] .modal-wizard .modal-actions [data-wiz-back]:disabled { opacity: .4; }
+  :root[data-shell="v2"] .modal-wizard .modal-actions :is(.wiz-save, [data-wiz-next]) { min-height: 48px; font-size: 15px; font-weight: 700; padding: 0 12px; white-space: nowrap; }
+  :root[data-shell="v2"] .modal-wizard .modal-actions .wiz-save::before { content: '✓'; margin-right: 6px; font-weight: 800; }
+}
+
+/* ---- Forms in a phone sheet: one field size, one rhythm (owner, 2026-12-10:
+   "maintain the field width height ratio properly and proper user flow").
+   Material and Apple's guidance: 48 px fields and buttons, 16 px text (iOS
+   zooms in on anything smaller), the label above its field, an 8 px grid
+   (6 between a label and its field, 16 between fields), full width in one
+   column so the order read is the order filled. */
+@media (max-width: 760px) {
+  :root[data-shell="v2"] .modal-back > .modal :is(
+      input:not([type=checkbox]):not([type=radio]):not([type=color]):not([type=file]):not([type=range]),
+      select) {
+    width: 100%; max-width: 100%; height: 48px; min-height: 48px; box-sizing: border-box;
+    padding: 0 14px; border-radius: 12px; font-size: 16px; line-height: 1.25;
+  }
+  :root[data-shell="v2"] .modal-back > .modal select { padding-right: 40px; }
+  :root[data-shell="v2"] .modal-back > .modal textarea { width: 100%; min-height: 104px; box-sizing: border-box; padding: 12px 14px; border-radius: 12px; font-size: 16px; line-height: 1.4; }
+  :root[data-shell="v2"] .modal-back > .modal input[type=number] { font-variant-numeric: tabular-nums; }
+  :root[data-shell="v2"] .modal-back > .modal :is(input, select, textarea):focus-visible {
+    outline: none; border-color: #A5C715; box-shadow: 0 0 0 3px rgba(165, 199, 21, .30);
+  }
+  /* Label above its field. */
+  :root[data-shell="v2"] .modal-back > .modal .wiz-grid > label:not(.wiz-check),
+  :root[data-shell="v2"] .modal-back > .modal form > label,
+  :root[data-shell="v2"] .modal-back > .modal.v2-find-sheet .sp-pick {
+    display: flex; flex-direction: column; gap: 6px; margin: 0 0 16px;
+    font-size: 14px; font-weight: 600; line-height: 20px; color: var(--muted);
+  }
+  :root[data-shell="v2"] .modal-back > .modal .wiz-grid { gap: 0; }
+  :root[data-shell="v2"] .modal-back > .modal .wiz-grid > label { margin: 0 0 16px; }
+  :root[data-shell="v2"] .modal-back > .modal .field-hint { margin: 0; font-size: 13px; font-weight: 400; line-height: 18px; color: var(--muted); }
+  /* A field with a button beside it (a question and Add): one height. */
+  :root[data-shell="v2"] .modal-back > .modal :is(.row, .mod-add, .inline-add) > :is(.btn, button) { min-height: 48px; }
+  /* Tick boxes: a 48 px row, the box 22 px. */
+  :root[data-shell="v2"] .modal-back > .modal .wiz-grid > .wiz-check { min-height: 56px; margin: 0 0 16px; padding: 12px 14px; border-radius: 12px; }
+  :root[data-shell="v2"] .modal-back > .modal input[type=checkbox] { width: 22px; height: 22px; accent-color: #A5C715; }
+  /* The search sheet uses the same 48 px. */
+  :root[data-shell="v2"] .v2-find-sheet :is(input, select) { height: 48px; border-radius: 12px; }
+  :root[data-shell="v2"] .v2-find-sheet .v2-find-sheet-fields { gap: 0; }
+}
+@media (max-width: 760px) {
+  /* A button beside a field (Generate, Add) is the field's height. */
+  :root[data-shell="v2"] .modal-back > .modal label :is(button, .btn):not(.wiz-steps button) { min-height: 48px; border-radius: 999px; }
+}
+
+/* ---- Two-line cards that open (owner, 2026-12-10, Sales Explorer) ----
+   Closed: what it is and its amount, then the date and two short facts,
+   with an arrow on the right. Open: every field, as before, and Close.
+   One open at a time; the height animates (v2.js openRow). */
+.v2-sum, .v2-sum-foot { display: none; }
+@media (max-width: 760px) {
+  :root[data-shell="v2"] main .table-cards tr.v2-compact {
+    display: flex; flex-direction: column; overflow: hidden; padding: 12px 12px 12px 16px; gap: 0;
+    border-radius: 16px; box-shadow: 0 1px 2px rgba(11, 14, 10, .05), 0 4px 12px rgba(11, 14, 10, .05);
+    transition: border-color .18s ease, box-shadow .18s ease;
+  }
+  :root[data-shell="v2"] main .table-cards tr.v2-compact:not(.v2-open) {
+    flex-direction: row; align-items: center; gap: 12px; min-height: 72px; box-sizing: border-box;
+  }
+  :root[data-shell="v2"] main .table-cards tr.v2-compact:not(.v2-open) > td:not(.v2-sum):not(.pick-col) { display: none !important; }
+  :root[data-shell="v2"] main .table-cards tr.v2-compact > td.pick-col { order: -2; flex: none; padding: 0; }
+  :root[data-shell="v2"] main .table-cards tr.v2-compact.v2-open > td.pick-col { padding: 0 0 8px; }
+  :root[data-shell="v2"] main .table-cards tr.v2-compact:not(.v2-open) > td.pick-col::before { content: none; }
+
+  :root[data-shell="v2"] main .table-cards tr.v2-compact > td.v2-sum {
+    order: -1; display: grid; grid-template-columns: minmax(0, 1fr) auto auto; align-items: center; gap: 4px 10px;
+    flex: 1; min-width: 0; padding: 0; border: 0; margin: 0;
+  }
+  :root[data-shell="v2"] main .table-cards tr.v2-compact > td.v2-sum::before { content: none; }
+  .v2-sum-main { display: grid; gap: 2px; min-width: 0; }
+  .v2-sum-title { font-size: 16px; line-height: 22px; font-weight: 650; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .v2-sum-sub { font-size: 13px; line-height: 18px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .v2-sum-amt { font-size: 16px; font-weight: 700; font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .v2-sum-tog {
+    width: 40px; height: 40px; border-radius: 50%; border: 1px solid var(--line); background: var(--v2-soft); color: var(--text);
+    display: inline-flex; align-items: center; justify-content: center; cursor: pointer; padding: 0;
+    transition: transform .26s cubic-bezier(.32, .72, 0, 1), background-color .18s ease;
+  }
+  .v2-sum-tog svg { fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
+  .v2-sum-tog:active { transform: scale(.92); }
+  :root[data-shell="v2"] main .table-cards tr.v2-open .v2-sum-tog { transform: rotate(180deg); background: #A5C715; border-color: #A5C715; color: #0B0E0A; }
+
+  /* Open: a lime edge, the header line apart from the fields under it. */
+  :root[data-shell="v2"] main .table-cards tr.v2-compact.v2-open {
+    border-color: #A5C715; box-shadow: 0 0 0 3px rgba(165, 199, 21, .22), 0 10px 24px rgba(11, 14, 10, .10);
+  }
+  :root[data-shell="v2"] main .table-cards tr.v2-open > td.v2-sum { padding: 0 0 10px; margin: 0 0 6px; border-bottom: 1px solid var(--line); }
+  :root[data-shell="v2"] main .table-cards tr.v2-open > td:not(.v2-sum):not(.v2-sum-foot) { animation: v2-sum-in .24s ease both; }
+  :root[data-shell="v2"] main .table-cards tr.v2-compact > td.v2-sum-foot { order: 99; display: none; padding: 10px 0 0; margin: 6px 0 0; border: 0; border-top: 1px solid var(--line); }
+  :root[data-shell="v2"] main .table-cards tr.v2-compact.v2-open > td.v2-sum-foot { display: block; }
+  :root[data-shell="v2"] main .table-cards tr.v2-compact > td.v2-sum-foot::before { content: none; }
+  .v2-sum-close { width: 100%; min-height: 44px; display: inline-flex; align-items: center; justify-content: center; gap: 6px; }
+  .v2-sum-close svg { fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
+  @keyframes v2-sum-in { from { opacity: 0; transform: translateY(-4px); } to { opacity: 1; transform: none; } }
+  @media (prefers-reduced-motion: reduce) {
+    .v2-sum-tog { transition: none; }
+    :root[data-shell="v2"] main .table-cards tr.v2-open > td { animation: none !important; }
+  }
+}
+@media (max-width: 760px) {
+  :root[data-shell="v2"] main .table-cards tr.v2-compact > td,
+  :root[data-shell="v2"] main .table-cards tr.v2-compact:hover > td { background: transparent !important; }
+  :root[data-shell="v2"] main .table-cards tr.v2-open > td.v2-in-sum { display: none !important; }
+  :root[data-shell="v2"] main .table-cards tr.v2-compact.v2-open > td.v2-sum-foot:has(.v2-sum-view) { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+  .v2-sum-view { min-height: 44px; display: inline-flex; align-items: center; justify-content: center; }
+}
+
+/* ---- Phone lists: no box around the cards (owner, 2026-12-10: "why the
+   cards are inside a full card ... I can see the white colour card between
+   the spaces"). On a computer a list sits in one white card; on a phone each
+   row is its own card, so the outer one goes: no fill, border, shadow or
+   padding, and the page colour shows between the cards. */
+@media (max-width: 760px) {
+  :root[data-shell="v2"] main .card:has(> table.table-cards),
+  :root[data-shell="v2"] main .card:has(> .table-wrap > table.table-cards),
+  :root[data-shell="v2"] main .card:has(> .rr-scroll > table.table-cards) {
+    background: transparent !important; border: 0 !important; box-shadow: none !important;
+    padding: 0 !important; overflow: visible !important; border-radius: 0;
+  }
+  :root[data-shell="v2"] main table.table-cards,
+  :root[data-shell="v2"] main table.table-cards > tbody { background: transparent !important; }
+  :root[data-shell="v2"] main .rr-scroll:has(> table.table-cards) { overflow: visible !important; padding: 0; margin: 0; border: 0; background: transparent; }
+  :root[data-shell="v2"] main table.table-cards > tbody { display: grid; gap: 12px; padding: 2px 1px 4px; }
+  :root[data-shell="v2"] main table.table-cards > tbody > tr { margin: 0 !important; }
+  /* "Nothing yet": a card of its own, not a line on the page. */
+  :root[data-shell="v2"] main table.table-cards > tbody > tr:has(> td[colspan]) {
+    border: 1px dashed var(--line); border-radius: 16px; background: var(--card); padding: 20px 16px; text-align: center;
+  }
+}
+
+/* ==== From the owner's recording of Home, Reports and Stock (2026-12-10) ==== */
+.v2-till-chips { display: none; }
+@media (max-width: 760px) {
+  /* Sites and tills: two rows of chips that swipe, never wrapping. */
+  :root[data-shell="v2"] #site-bar:not([hidden]) { display: grid; gap: 10px; margin: 0 0 var(--sp-4); }
+  :root[data-shell="v2"] #site-bar .site-chips {
+    display: flex; flex-wrap: nowrap; gap: 8px; overflow-x: auto; scrollbar-width: none; scroll-snap-type: x proximity;
+    margin: 0; padding: 2px 0;
+    -webkit-mask-image: linear-gradient(90deg, #000 calc(100% - 32px), transparent);
+    mask-image: linear-gradient(90deg, #000 calc(100% - 32px), transparent);
+  }
+  :root[data-shell="v2"] #site-bar .site-chips::-webkit-scrollbar { display: none; }
+  :root[data-shell="v2"] #site-bar .site-chip, :root[data-shell="v2"] #site-bar #site-manage {
+    flex: none; scroll-snap-align: start; min-height: 40px; padding: 0 16px; border-radius: 999px; white-space: nowrap;
+    display: inline-flex; align-items: center; gap: 8px; font-size: 14px; font-weight: 600; margin: 0;
+  }
+  :root[data-shell="v2"] #site-bar .site-chip[aria-selected="true"] { background: #0B0E0A; border-color: #0B0E0A; color: #F2EFE6; }
+  :root[data-shell="v2"][data-theme="dark"] #site-bar .site-chip[aria-selected="true"] { background: #A5C715; border-color: #A5C715; color: #0B0E0A; }
+  :root[data-shell="v2"] #site-bar .v2-till-chips { display: flex; }
+  :root[data-shell="v2"] #site-bar #site-till { display: none; }
+  :root[data-shell="v2"] #site-bar #site-manage { border-style: dashed; }
+
+  /* Customising Home: the card's own bar above it, no second box around it. */
+  :root[data-shell="v2"] .dash-widgets.editing .dash-widget { outline: 0; border-radius: 0; }
+  :root[data-shell="v2"] .dash-widgets.editing .dash-widget-bar {
+    margin: 0 0 8px; padding: 6px 6px 6px 10px; background: transparent; border: 0; border-bottom: 1px dashed var(--line); border-radius: 0;
+  }
+  :root[data-shell="v2"] .dash-widget-tools button { min-height: 36px; min-width: 36px; padding: 0 10px; border-radius: 999px; font-size: 13px; font-weight: 600; }
+
+  /* Reports: the period choices as chips, three to a row, the chosen one lime. */
+  :root[data-shell="v2"] .rr-range-presets { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; padding: 4px 0 8px; }
+  :root[data-shell="v2"] .rr-range-presets button {
+    min-height: 40px; padding: 0 8px; border: 1px solid var(--line); border-radius: 999px; background: var(--card); color: var(--text);
+    text-align: center; font-size: 13.5px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  }
+  :root[data-shell="v2"] .rr-range-presets button:is(.on, .active, [aria-pressed="true"], [aria-selected="true"]) { background: #A5C715; border-color: #A5C715; color: #0B0E0A; }
+
+  /* Stock: the filters moved into the Search sheet, so their card goes. */
+  :root[data-shell="v2"] .rd-card.v2-sheeted-card { display: none; }
+
+}
+
+/* ---- The live till board on Home (phone) ---- */
+@media (max-width: 760px) {
+  :root[data-shell="v2"] #site-bar .v2-board { gap: 10px; padding: 2px 0 6px; align-items: stretch; }
+  :root[data-shell="v2"] #site-bar .v2-board-card {
+    position: relative; display: grid; grid-template-rows: auto auto auto; align-content: center; justify-items: start; gap: 2px;
+    min-width: 128px; min-height: 76px; padding: 10px 14px; border-radius: 16px; text-align: left; white-space: nowrap;
+    background: var(--card); border: 1px solid var(--line); color: var(--text);
+    box-shadow: 0 1px 2px rgba(11, 14, 10, .05), 0 4px 12px rgba(11, 14, 10, .05);
+    transition: border-color .2s ease, box-shadow .2s ease, background-color .2s ease, transform .12s ease;
+  }
+  :root[data-shell="v2"] #site-bar .v2-board-card:active { transform: scale(.97); }
+  .v2-board-name { font-size: 12.5px; font-weight: 600; color: var(--muted); max-width: 168px; overflow: hidden; text-overflow: ellipsis; }
+  .v2-board-value { font-size: 20px; line-height: 26px; font-weight: 750; font-variant-numeric: tabular-nums; letter-spacing: -.01em; }
+  .v2-board-meta { font-size: 12px; color: var(--muted); font-variant-numeric: tabular-nums; }
+  :root[data-shell="v2"] #site-bar .v2-board-card[aria-selected="true"] {
+    background: #0B0E0A; border-color: #0B0E0A; color: #F2EFE6;
+  }
+  :root[data-shell="v2"] #site-bar .v2-board-card[aria-selected="true"] :is(.v2-board-name, .v2-board-meta) { color: rgba(242, 239, 230, .7); }
+  :root[data-shell="v2"][data-theme="dark"] #site-bar .v2-board-card[aria-selected="true"] { background: #A5C715; border-color: #A5C715; color: #0B0E0A; }
+  :root[data-shell="v2"][data-theme="dark"] #site-bar .v2-board-card[aria-selected="true"] :is(.v2-board-name, .v2-board-meta) { color: rgba(11, 14, 10, .7); }
+  /* The mark: a sale lights green with its amount, a refund red. */
+  .v2-board-mark {
+    position: absolute; top: 8px; right: 8px; min-width: 10px; height: 18px; padding: 0 6px; border-radius: 999px;
+    font-size: 11px; font-weight: 800; line-height: 18px; color: #fff; opacity: 0; transform: translateY(4px) scale(.9);
+    transition: opacity .25s ease, transform .25s ease;
+  }
+  .v2-board-sale .v2-board-mark { background: #1E9E4A; opacity: 1; transform: none; }
+  .v2-board-refund .v2-board-mark { background: #D92D20; opacity: 1; transform: none; }
+  :root[data-shell="v2"] #site-bar .v2-board-card.v2-board-sale { border-color: #1E9E4A; box-shadow: 0 0 0 3px rgba(30, 158, 74, .22); animation: v2-board-beat .9s ease 2; }
+  :root[data-shell="v2"] #site-bar .v2-board-card.v2-board-refund { border-color: #D92D20; box-shadow: 0 0 0 3px rgba(217, 45, 32, .22); animation: v2-board-beat .9s ease 2; }
+  @keyframes v2-board-beat { 50% { transform: scale(1.03); } }
+  /* Live: the board's own settings, with a breathing dot. */
+  :root[data-shell="v2"] #site-bar .v2-board-live {
+    display: inline-flex; align-items: center; gap: 8px; min-height: 76px; padding: 0 16px; border-radius: 16px;
+    background: color-mix(in srgb, #A5C715 18%, var(--card)); border: 1px solid color-mix(in srgb, #A5C715 50%, var(--line)); color: var(--text);
+    font-weight: 700; font-size: 14px;
+  }
+  :root[data-shell="v2"] #site-bar .v2-board-live svg { fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; }
+  .v2-board-dot { width: 10px; height: 10px; border-radius: 50%; background: #1E9E4A; box-shadow: 0 0 0 0 rgba(30, 158, 74, .5); animation: v2-board-pulse 1.8s ease-out infinite; }
+  @keyframes v2-board-pulse { 0% { box-shadow: 0 0 0 0 rgba(30, 158, 74, .5); } 80%, 100% { box-shadow: 0 0 0 10px rgba(30, 158, 74, 0); } }
+  :root[data-shell="v2"] #site-bar .v2-board #site-manage { min-height: 76px; border-radius: 16px; }
+  @media (prefers-reduced-motion: reduce) {
+    .v2-board-dot, :root[data-shell="v2"] #site-bar .v2-board-card { animation: none !important; }
+  }
+  /* Its sheet. */
+  .v2-board-sheet h3 { margin: 0 0 4px; }
+  .v2-board-sheet > p { margin: 0 0 12px; }
+  .v2-board-group { border: 0; margin: 0 0 14px; padding: 0; display: grid; gap: 8px; }
+  .v2-board-group legend { font-size: 13px; font-weight: 700; color: var(--muted); text-transform: uppercase; letter-spacing: .04em; margin: 0 0 6px; padding: 0; }
+  .v2-board-opt {
+    display: flex; align-items: center; gap: 12px; min-height: 52px; padding: 8px 14px; border: 1px solid var(--line); border-radius: 14px;
+    background: var(--card); cursor: pointer; font-size: 15px; font-weight: 600;
+  }
+  .v2-board-opt:has(input:checked) { border-color: #A5C715; background: color-mix(in srgb, #A5C715 12%, var(--card)); }
+  .v2-board-opt input { width: 22px; height: 22px; accent-color: #A5C715; flex: none; margin: 0; }
+  .v2-board-opt > span { display: grid; gap: 2px; }
+  .v2-board-opt small { font-size: 12.5px; font-weight: 400; color: var(--muted); }
+  .v2-board-sheet .modal-actions .btn { width: 100%; min-height: 48px; }
+}
+
+/* ---- The bar's title: only once the page's big title has scrolled under it ---- */
+@media (max-width: 960px) {
+  :root[data-shell="v2"] .v2-bar .v2-crumb { opacity: 0; transform: translateY(6px); transition: opacity .22s ease, transform .22s ease; }
+  :root[data-shell="v2"] .v2-bar.v2-titled .v2-crumb { opacity: 1; transform: none; }
+  :root[data-shell="v2"] .v2-bar { transition: border-color .22s ease, box-shadow .22s ease; }
+  :root[data-shell="v2"] .v2-bar:not(.v2-titled) { border-bottom-color: transparent !important; box-shadow: none !important; }
+  @media (prefers-reduced-motion: reduce) { :root[data-shell="v2"] .v2-bar .v2-crumb { transition: none; transform: none; } }
+}
+@media (max-width: 760px) {
+  /* Add product and Search side by side, equal (an older page-head rule made
+     them wrap, Search alone on a second line). */
+  :root[data-shell="v2"] main .view > .page-head > .v2-head-actions:not(.v2-head-solo) {
+    display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 10px; width: 100%;
+  }
+  :root[data-shell="v2"] main .view > .page-head > .v2-head-actions > :is(.btn, .v2-find-btn) { width: 100%; min-height: 48px; margin: 0; justify-content: center; }
+  :root[data-shell="v2"] main .view > .page-head > .v2-head-actions.v2-head-solo { display: flex; width: 100%; }
+}
+
+/* ---- Home: Site and Till as two live fields, Apple style (2026-12-11) ----
+   Replaces the rows of chips on a phone. Grouped, quiet surfaces; one accent;
+   the figure carries the weight. */
+@media (max-width: 760px) {
+  :root[data-shell="v2"] #site-bar > :is(#site-chips, #v2-till-chips, #site-till, #site-manage) { display: none !important; }
+  :root[data-shell="v2"] #site-bar:not([hidden]) { display: block; margin: 0 0 var(--sp-4); }
+  .v2-live-fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+  .v2-live-fields.one { grid-template-columns: minmax(0, 1fr); }
+  .v2-live-field {
+    position: relative; display: grid; grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: "cap arrow" "name arrow" "value value";
+    align-items: center; gap: 2px 8px; padding: 12px 14px 14px; min-height: 96px; text-align: left;
+    background: var(--card); color: var(--text); border: 1px solid var(--line); border-radius: 18px; cursor: pointer;
+    font: inherit; -webkit-tap-highlight-color: transparent;
+    transition: border-color .25s ease, box-shadow .25s ease, transform .12s ease;
+  }
+  .v2-live-field:active { transform: scale(.98); }
+  .v2-live-field > svg { grid-area: arrow; align-self: start; margin-top: 2px; fill: none; stroke: var(--muted); stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
+  .v2-live-cap { grid-area: cap; display: inline-flex; align-items: center; gap: 6px; font-size: 12px; font-weight: 600; letter-spacing: .02em; color: var(--muted); text-transform: uppercase; }
+  .v2-live-cap .v2-board-dot { width: 7px; height: 7px; }
+  .v2-live-name { grid-area: name; font-size: 15px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .v2-live-value { grid-area: value; margin-top: 6px; font-size: 24px; line-height: 28px; font-weight: 700; letter-spacing: -.02em; font-variant-numeric: tabular-nums; }
+  .v2-live-tag {
+    position: absolute; right: 12px; bottom: 14px; padding: 0 8px; height: 20px; border-radius: 999px;
+    font-size: 11px; font-weight: 700; line-height: 20px; color: #fff; opacity: 0; transform: translateY(4px);
+    transition: opacity .25s ease, transform .25s ease; pointer-events: none;
+  }
+  .v2-live-sale { border-color: #34C759 !important; box-shadow: 0 0 0 3px rgba(52, 199, 89, .2); }
+  .v2-live-refund { border-color: #FF3B30 !important; box-shadow: 0 0 0 3px rgba(255, 59, 48, .18); }
+  .v2-live-sale .v2-live-tag { background: #34C759; opacity: 1; transform: none; }
+  .v2-live-refund .v2-live-tag { background: #FF3B30; opacity: 1; transform: none; }
+
+  /* The sheet: an inset grouped list. */
+  .v2-live-sheet { background: var(--surface-2, var(--bg)) !important; }
+  .v2-live-head { display: flex; align-items: center; justify-content: space-between; margin: 0 0 12px; }
+  .v2-live-head h3 { margin: 0; font-size: 20px; font-weight: 700; }
+  .v2-seg { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; padding: 2px; margin: 0 0 14px; border-radius: 10px; background: color-mix(in srgb, var(--text) 8%, transparent); }
+  .v2-seg-btn { min-height: 34px; border: 0; border-radius: 8px; background: transparent; color: var(--text); font: inherit; font-size: 13.5px; font-weight: 600; cursor: pointer; transition: background-color .2s ease, box-shadow .2s ease; }
+  .v2-seg-btn[aria-pressed="true"] { background: var(--card); box-shadow: 0 1px 3px rgba(0, 0, 0, .12), 0 0 0 .5px rgba(0, 0, 0, .04); }
+  .v2-list { background: var(--card); border-radius: 14px; overflow: hidden; margin: 0 0 14px; }
+  .v2-list-label { margin: 6px 16px 6px; font-size: 12.5px; font-weight: 600; text-transform: uppercase; letter-spacing: .03em; color: var(--muted); }
+  .v2-list-row {
+    position: relative; display: flex; align-items: center; gap: 12px; width: 100%; min-height: 56px; padding: 8px 16px; box-sizing: border-box;
+    border: 0; background: transparent; color: var(--text); font: inherit; text-align: left; cursor: pointer;
+  }
+  .v2-list-row + .v2-list-row::before { content: ''; position: absolute; top: 0; left: 16px; right: 0; height: .5px; background: var(--line); }
+  .v2-list-row:active { background: color-mix(in srgb, var(--text) 6%, transparent); }
+  .v2-list-main { flex: 1; min-width: 0; display: grid; gap: 1px; }
+  .v2-list-main > span { font-size: 16px; font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .v2-list-main > small { font-size: 12.5px; color: var(--muted); }
+  .v2-list-rank { flex: none; width: 24px; height: 24px; border-radius: 50%; display: grid; place-items: center; font-size: 12px; font-weight: 700; background: color-mix(in srgb, var(--text) 8%, transparent); color: var(--muted); }
+  .v2-list-rank svg { fill: none; stroke: currentColor; stroke-width: 2.4; stroke-linecap: round; }
+  .v2-list-pick.on .v2-list-rank { background: #A5C715; color: #0B0E0A; }
+  .v2-list-dot { flex: none; width: 10px; height: 10px; border-radius: 50%; }
+  .v2-list-value { flex: none; font-size: 16px; font-weight: 600; font-variant-numeric: tabular-nums; }
+  .v2-list-check { flex: none; width: 20px; display: grid; place-items: center; color: #6E8F0A; }
+  :root[data-theme="dark"] .v2-list-check { color: #A5C715; }
+  .v2-list-check svg { fill: none; stroke: currentColor; stroke-width: 2.6; stroke-linecap: round; stroke-linejoin: round; }
+  .v2-list .v2-live-tag { right: 48px; bottom: auto; top: 6px; }
+  .v2-list .v2-live-sale, .v2-list .v2-live-refund { box-shadow: none; }
+  .v2-list .v2-live-sale { background: rgba(52, 199, 89, .08); }
+  .v2-list .v2-live-refund { background: rgba(255, 59, 48, .07); }
+  .v2-list-link > svg { flex: none; fill: none; stroke: var(--muted); stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
+  /* An iOS switch. */
+  .v2-switch {
+    -webkit-appearance: none; appearance: none; flex: none; position: relative; width: 51px; height: 31px; margin: 0; border-radius: 999px;
+    background: color-mix(in srgb, var(--text) 16%, transparent); cursor: pointer; transition: background-color .2s ease;
+  }
+  .v2-switch::after {
+    content: ''; position: absolute; top: 2px; left: 2px; width: 27px; height: 27px; border-radius: 50%; background: #fff;
+    box-shadow: 0 2px 6px rgba(0, 0, 0, .2); transition: transform .22s cubic-bezier(.32, .72, 0, 1);
+  }
+  .v2-switch:checked { background: #34C759; }
+  .v2-switch:checked::after { transform: translateX(20px); }
+  .v2-live-sheet .modal-actions .btn { width: 100%; min-height: 50px; }
+}
+@media (max-width: 760px) {
+  :root[data-shell="v2"] .modal-back > .modal input[type=checkbox].v2-switch { width: 51px; height: 31px; accent-color: auto; }
+  .v2-live-sheet .v2-list-row { padding-right: 16px; }
+  .v2-live-field .v2-board-dot { animation-duration: 2.4s; }
+}
+@media (max-width: 760px) {
+  :root[data-shell="v2"] .modal-back > .modal.v2-live-sheet .v2-list-row { margin: 0; min-height: 56px; height: auto; padding: 8px 16px; flex-direction: row; font-size: 16px; color: var(--text); }
+  :root[data-shell="v2"] .modal-back > .modal input[type=checkbox].v2-switch { border: 0; padding: 0; box-shadow: none; }
+}
+
+/* iOS switch: exactly 51 x 31 whatever the touch-size rules say (a 44 px
+   minimum stretched the track on a phone and left the knob high; owner's
+   screenshot, 2026-12-11). The knob is centred, not placed from the top. */
+:root[data-shell="v2"] input[type=checkbox].v2-switch,
+:root[data-shell="v2"] .modal-back > .modal input[type=checkbox].v2-switch {
+  box-sizing: border-box; flex: none; align-self: center;
+  width: 51px; min-width: 51px; max-width: 51px; height: 31px; min-height: 31px; max-height: 31px;
+  margin: 0; padding: 0; border: 0; border-radius: 999px; box-shadow: none;
+}
+:root[data-shell="v2"] .v2-switch::after {
+  top: 50%; left: 2px; transform: translateY(-50%);
+}
+:root[data-shell="v2"] .v2-switch:checked::after { transform: translate(20px, -50%); }
+
+/* ---- Sites & tills on a phone: a full page, rows that open (2026-12-11) ---- */
+@media (max-width: 760px) {
+  :root[data-shell="v2"] .sm-overlay { padding: 0; place-items: stretch; background: rgba(11, 14, 10, .45); }
+  :root[data-shell="v2"] .sm-panel {
+    width: 100%; height: 100dvh; max-height: 100dvh; border-radius: 0; box-shadow: none; overscroll-behavior: contain;
+    background: var(--surface-2, var(--bg)); animation: v2-sheet-up .3s cubic-bezier(.32, .72, 0, 1) both;
+  }
+  :root[data-shell="v2"] .sm-head {
+    align-items: flex-start; padding: calc(12px + env(safe-area-inset-top, 0px)) 16px 12px; background: var(--surface-2, var(--bg));
+    border-bottom: 1px solid var(--line);
+  }
+  :root[data-shell="v2"] .sm-head h2 { font-size: 22px; margin: 4px 0 6px; }
+  :root[data-shell="v2"] .sm-head p { font-size: 13.5px; line-height: 19px; margin: 0; }
+  :root[data-shell="v2"] .sm-body { padding: 8px 16px calc(32px + env(safe-area-inset-bottom, 0px)); }
+  :root[data-shell="v2"] .sm-body > h3 { margin: 18px 4px 8px; font-size: 13px; font-weight: 700; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); }
+  :root[data-shell="v2"] .sm-body > p.muted { margin: 0 4px 10px; font-size: 13px; }
+
+  /* A grouped list of rows. */
+  :root[data-shell="v2"] #sm-sites, :root[data-shell="v2"] #sm-tills { display: block; background: var(--card); border-radius: 14px; overflow: hidden; }
+  :root[data-shell="v2"] .sm-body .table-scroll { overflow: visible; }
+  :root[data-shell="v2"] table:has(> #sm-tills), :root[data-shell="v2"] table:has(> #sm-tills) > tbody { display: block; width: 100%; }
+  :root[data-shell="v2"] table:has(> #sm-tills) > thead { display: none; }
+  :root[data-shell="v2"] .sm-site, :root[data-shell="v2"] #sm-tills > tr[data-sm-till] {
+    display: block; position: relative; padding: 0; margin: 0; border: 0; background: transparent; border-radius: 0;
+  }
+  :root[data-shell="v2"] :is(.sm-site, #sm-tills > tr[data-sm-till]) + :is(.sm-site, tr)::before {
+    content: ''; position: absolute; top: 0; left: 40px; right: 0; height: .5px; background: var(--line);
+  }
+  :root[data-shell="v2"] .sm-sum {
+    display: flex; align-items: center; gap: 12px; width: 100%; min-height: 60px; padding: 10px 14px; border: 0; background: transparent;
+    color: var(--text); font: inherit; text-align: left; cursor: pointer;
+  }
+  :root[data-shell="v2"] .sm-sum:active { background: color-mix(in srgb, var(--text) 6%, transparent); }
+  :root[data-shell="v2"] .sm-dot { flex: none; width: 14px; height: 14px; border-radius: 50%; display: block; }
+  :root[data-shell="v2"] .sm-sum-main { flex: 1; min-width: 0; display: grid; gap: 2px; }
+  :root[data-shell="v2"] .sm-sum-main b { font-size: 16px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  :root[data-shell="v2"] .sm-sum-main small { font-size: 12.5px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  :root[data-shell="v2"] .sm-chev { flex: none; color: var(--muted); transition: transform .25s cubic-bezier(.32, .72, 0, 1); }
+  :root[data-shell="v2"] .open > .sm-sum .sm-chev, :root[data-shell="v2"] .open .sm-tsum .sm-chev { transform: rotate(180deg); color: var(--text); }
+
+  /* Closed: only the row. Open: the fields under it. */
+  :root[data-shell="v2"] .sm-site > .sm-edit { display: none; }
+  :root[data-shell="v2"] .sm-site.open > .sm-edit {
+    display: grid; grid-template-columns: 64px minmax(0, 1fr); gap: 12px; padding: 4px 14px 16px; animation: v2-sum-in .22s ease both;
+  }
+  :root[data-shell="v2"] .sm-field { display: grid; gap: 6px; min-width: 0; }
+  :root[data-shell="v2"] .sm-field > span { display: block; font-size: 13px; font-weight: 600; color: var(--muted); }
+  :root[data-shell="v2"] .sm-edit .sm-field:nth-of-type(3) { grid-column: 1 / -1; }
+  :root[data-shell="v2"] .sm-field input[type=text], :root[data-shell="v2"] #sm-tills select, :root[data-shell="v2"] #sm-tills input[type=text], :root[data-shell="v2"] .sm-add input {
+    width: 100%; height: 48px; box-sizing: border-box; padding: 0 14px; border-radius: 12px; font-size: 16px; margin: 0;
+  }
+  :root[data-shell="v2"] .sm-colour input[type=color] { width: 64px; height: 48px; padding: 4px; border-radius: 12px; box-sizing: border-box; }
+  :root[data-shell="v2"] .sm-acts { grid-column: 1 / -1; display: grid; grid-template-columns: 48px minmax(0, 1fr); gap: 10px; }
+  :root[data-shell="v2"] .sm-acts .btn { min-height: 48px; margin: 0; justify-content: center; border-radius: 999px; font-size: 15px; font-weight: 600; }
+  /* Remove: a quiet red icon, never the loudest thing on the page. */
+  :root[data-shell="v2"] .sm-acts .sm-del { width: 48px; padding: 0; background: rgba(255, 59, 48, .1); color: #D92D20; border: 0; }
+  :root[data-shell="v2"] .sm-acts .sm-del span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+
+  /* Tills: the row, then name, site and "in reports" under it. */
+  :root[data-shell="v2"] #sm-tills > tr[data-sm-till] > td { display: none; padding: 0; border: 0; }
+  :root[data-shell="v2"] #sm-tills > tr[data-sm-till] > td.sm-tsum { display: block; }
+  :root[data-shell="v2"] #sm-tills > tr[data-sm-till].open { padding-bottom: 14px; }
+  :root[data-shell="v2"] #sm-tills > tr.open > td:nth-child(3), :root[data-shell="v2"] #sm-tills > tr.open > td:nth-child(4) { display: block; padding: 4px 14px 6px; animation: v2-sum-in .22s ease both; }
+  :root[data-shell="v2"] #sm-tills > tr.open > td:nth-child(3)::before { content: 'Name'; display: block; font-size: 13px; font-weight: 600; color: var(--muted); margin: 0 0 6px; }
+  :root[data-shell="v2"] #sm-tills > tr.open > td:nth-child(4)::before { content: 'Site'; display: block; font-size: 13px; font-weight: 600; color: var(--muted); margin: 0 0 6px; }
+  :root[data-shell="v2"] #sm-tills > tr.open > td:nth-child(5) { display: flex; align-items: center; justify-content: space-between; padding: 10px 14px 0; font-size: 15px; }
+  :root[data-shell="v2"] #sm-tills > tr.open > td:nth-child(5)::before { content: 'Count in reports'; }
+  :root[data-shell="v2"] #sm-tills > tr.open > td:nth-child(2) { display: block; padding: 8px 14px 0; font-size: 12px; color: var(--muted); }
+  :root[data-shell="v2"] #sm-tills > tr.open > td:nth-child(2)::before { content: 'Computer · '; }
+  
+
+  /* Add a site: one card at the foot of the sites. */
+  :root[data-shell="v2"] .sm-add { display: grid; gap: 10px; margin: 12px 0 4px; padding: 14px; background: var(--card); border-radius: 14px; }
+  :root[data-shell="v2"] .sm-add .btn { min-height: 48px; margin: 0; border-radius: 999px; display: inline-flex; align-items: center; justify-content: center; gap: 6px; font-size: 15px; }
+  :root[data-shell="v2"] #sm-msg:not(:empty) { margin: 12px 4px 0; font-size: 14px; }
+}
+
+/* Sites & tills, finished (owner, 2026-12-11: "circular icon properly,
+   input highlight properly, proper size button like delete and save"). */
+:root[data-shell="v2"] .sm-x { width: 44px; height: 44px; min-width: 44px; padding: 0; border-radius: 50%; display: grid; place-items: center; }
+:root[data-shell="v2"] .sm-x svg { width: 20px; height: 20px; }
+:root[data-shell="v2"] #sm :is(input[type=text], select):focus,
+:root[data-shell="v2"] #sm :is(input[type=text], select):focus-visible {
+  outline: none; border-color: #A5C715; box-shadow: 0 0 0 4px rgba(165, 199, 21, .28); background: var(--card);
+}
+/* The colour: a round swatch, ringed like the dot it sets. */
+:root[data-shell="v2"] #sm input[type=color] {
+  -webkit-appearance: none; appearance: none; width: 48px; height: 48px; min-width: 48px; padding: 0; border-radius: 50%;
+  border: 1px solid var(--line); background: var(--card); cursor: pointer; overflow: hidden;
+}
+:root[data-shell="v2"] #sm input[type=color]::-webkit-color-swatch-wrapper { padding: 5px; border-radius: 50%; }
+:root[data-shell="v2"] #sm input[type=color]::-webkit-color-swatch { border: 0; border-radius: 50%; }
+:root[data-shell="v2"] #sm input[type=color]::-moz-color-swatch { border: 0; border-radius: 50%; }
+:root[data-shell="v2"] #sm input[type=color]:focus-visible { outline: none; box-shadow: 0 0 0 4px rgba(165, 199, 21, .28); border-color: #A5C715; }
+@media (max-width: 760px) {
+  :root[data-shell="v2"] .sm-site.open > .sm-edit { grid-template-columns: 48px minmax(0, 1fr); }
+  :root[data-shell="v2"] .sm-colour input[type=color] { width: 48px; height: 48px; padding: 0; border-radius: 50%; }
+  /* Remove and Save: the same size, side by side, icon and word each. */
+  :root[data-shell="v2"] .sm-acts { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+  :root[data-shell="v2"] .sm-acts .btn { width: 100%; height: 48px; min-height: 48px; padding: 0 16px; gap: 8px; display: inline-flex; align-items: center; justify-content: center; }
+  :root[data-shell="v2"] .sm-acts .sm-del { width: 100%; padding: 0 16px; background: rgba(255, 59, 48, .1); color: #D92D20; border: 1px solid rgba(255, 59, 48, .25); }
+  :root[data-shell="v2"] .sm-acts .sm-del span { position: static; width: auto; height: auto; overflow: visible; clip: auto; }
+  :root[data-shell="v2"] .sm-acts .sm-del:active { background: rgba(255, 59, 48, .18); }
+  :root[data-shell="v2"] .sm-acts svg { width: 18px; height: 18px; flex: none; }
+  /* The row dots: true circles of one size. */
+  :root[data-shell="v2"] .sm-dot { width: 14px; height: 14px; min-width: 14px; border-radius: 50%; box-shadow: 0 0 0 3px color-mix(in srgb, currentColor 0%, var(--card)); }
+}
+
+/* ---- Connection pill (2026-12-11): offline, reconnecting, slow, back online ---- */
+.v2-net {
+  position: fixed; left: 50%; bottom: calc(24px + env(safe-area-inset-bottom, 0px)); z-index: 1200;
+  display: flex; align-items: center; gap: 12px; max-width: min(420px, calc(100vw - 32px)); box-sizing: border-box;
+  padding: 10px 18px 10px 14px; border-radius: 999px; background: #0B0E0A; color: #F2EFE6;
+  box-shadow: 0 12px 32px rgba(0, 0, 0, .28); font-size: 14px; line-height: 1.25;
+  transform: translate(-50%, 140%); opacity: 0; pointer-events: none;
+  transition: transform .38s cubic-bezier(.32, .72, 0, 1), opacity .25s ease, background-color .3s ease;
+}
+.v2-net.show { transform: translate(-50%, 0); opacity: 1; }
+@media (max-width: 960px) { .v2-net { bottom: calc(var(--v2-tabbar, 64px) + env(safe-area-inset-bottom, 0px) + 12px); } }
+.v2-net-words { display: grid; gap: 1px; min-width: 0; }
+.v2-net-words b { font-weight: 700; }
+.v2-net-words small { font-size: 12px; opacity: .75; }
+.v2-net.online { background: #1E7B3A; }
+.v2-net.slow { background: #3A3220; }
+.v2-net-snail { font-size: 22px; display: inline-block; animation: v2-net-crawl 2.4s ease-in-out infinite; }
+@keyframes v2-net-crawl { 0%, 100% { transform: translateX(0); } 50% { transform: translateX(4px); } }
+.v2-net-tick { width: 22px; height: 22px; border-radius: 50%; background: #fff; position: relative; flex: none; animation: v2-net-pop .4s cubic-bezier(.32, 1.6, .5, 1) both; }
+.v2-net-tick::after { content: ''; position: absolute; left: 7px; top: 4px; width: 6px; height: 11px; border: solid #1E7B3A; border-width: 0 2.5px 2.5px 0; transform: rotate(45deg); }
+@keyframes v2-net-pop { from { transform: scale(.3); } to { transform: scale(1); } }
+/* The plug: two halves that pull apart (offline) or keep reaching for each other (reconnecting). */
+.v2-net-plug { flex: none; overflow: visible; }
+.v2-net-plug path, .v2-net-plug rect { fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.v2-net-plug .v2-net-spark path { stroke: #FFD60A; }
+.v2-net.offline .v2-net-l { animation: v2-net-left 2.4s ease-in-out infinite; }
+.v2-net.offline .v2-net-r { animation: v2-net-right 2.4s ease-in-out infinite; }
+.v2-net.offline .v2-net-spark { animation: v2-net-spark 2.4s ease-in-out infinite; }
+.v2-net.reconnecting .v2-net-l { animation: v2-net-reach-l 1.2s ease-in-out infinite; }
+.v2-net.reconnecting .v2-net-r { animation: v2-net-reach-r 1.2s ease-in-out infinite; }
+.v2-net.reconnecting .v2-net-spark { animation: v2-net-spark 1.2s ease-in-out infinite; }
+@keyframes v2-net-left { 0%, 100% { transform: translateX(0) rotate(0); } 40% { transform: translateX(-4px) rotate(-6deg); } 60% { transform: translateX(-4px) rotate(4deg); } }
+@keyframes v2-net-right { 0%, 100% { transform: translateX(0) rotate(0); } 40% { transform: translateX(4px) rotate(6deg); } 60% { transform: translateX(4px) rotate(-4deg); } }
+@keyframes v2-net-reach-l { 0%, 100% { transform: translateX(-3px); } 50% { transform: translateX(2px); } }
+@keyframes v2-net-reach-r { 0%, 100% { transform: translateX(3px); } 50% { transform: translateX(-2px); } }
+@keyframes v2-net-spark { 0%, 40%, 100% { opacity: 0; } 50%, 60% { opacity: 1; } }
+.v2-net-plug g { transform-box: fill-box; transform-origin: center; }
+@media (prefers-reduced-motion: reduce) { .v2-net *, .v2-net { animation: none !important; transition: opacity .2s ease !important; } }
+/* No saving while the line is down: the buttons say so by stepping back. */
+body.v2-net-down :is(#modal-root [type=submit], .wiz-save, [data-wiz-next], [data-sm-save], [data-sm-del], #sm-add [type=submit], .v2-find-sheet [type=submit]) {
+  opacity: .45; pointer-events: none; filter: grayscale(.4);
+}
+.v2-net { width: max-content; }
+/* Offline: every field steps back, not only the buttons (2026-12-11). */
+body.v2-net-down :is(main, #modal-root, #sm, .modal-back) :is(input:not([type=search]), select, textarea, [contenteditable="true"]) {
+  opacity: .5; cursor: not-allowed; filter: grayscale(.5);
+}
+body.v2-net-down :is(main, .modal-back) :is(.btn.primary, .btn.danger, [data-edit-product], .ibtn, .icon-btn) { opacity: .45; pointer-events: none; filter: grayscale(.4); }
+
+/* Products on a phone: Edit no bigger than the price (owner, 2026-12-11).
+   A 32 px round pencil under the amount; the whole card opens the editor
+   anyway, so the word is not needed. */
+@media (max-width: 760px) {
+  :root[data-shell="v2"] main #view-products .table-cards tr[data-product] > td:last-child [data-edit-product] {
+    width: 32px; min-width: 32px; height: 32px; min-height: 32px; padding: 0; border-radius: 50%;
+    display: inline-grid; place-items: center; background: var(--v2-soft); border: 1px solid var(--line);
+  }
+  :root[data-shell="v2"] main #view-products .table-cards tr[data-product] > td:last-child [data-edit-product][title]::after { content: none !important; display: none !important; }
+  :root[data-shell="v2"] main #view-products .table-cards tr[data-product] > td:last-child [data-edit-product] svg { width: 16px; height: 16px; }
+  :root[data-shell="v2"] #view-products .table-cards tr[data-product] { row-gap: 6px; }
+}
+
+/* The grab bar: a real handle at the top of a phone sheet, for dragging it down. */
+@media (max-width: 760px) {
+  :root[data-shell="v2"] .modal-back:not(.confirm-back) > .modal:not(.receipt-modal):has(> .v2-sheet-grab)::before { content: none; }
+  .v2-sheet-grab { height: 22px; margin: -4px -16px 6px; touch-action: none; cursor: grab; position: relative; flex: none; }
+  .v2-sheet-grab::after { content: ''; position: absolute; left: 50%; top: 8px; width: 40px; height: 5px; margin-left: -20px; border-radius: 999px; background: color-mix(in srgb, var(--text) 22%, transparent); }
+  :root[data-shell="v2"] .modal-back > .modal > h3, .v2-live-head { touch-action: none; }
+  :root[data-shell="v2"] .modal-back:not(.confirm-back) > .modal.modal-wizard { position: relative; }
+  :root[data-shell="v2"] .modal-back:not(.confirm-back) > .modal.modal-wizard > .modal-extra { top: 30px; }
+}
+body.v2-dragging, body.v2-dragging * { user-select: none !important; -webkit-user-select: none !important; }
+.v2-sheet-grab, :root[data-shell="v2"] .modal-back > .modal > h3 { -webkit-user-select: none; user-select: none; }
+@media (max-width: 760px) {
+  /* Picture and colour fields in a phone sheet: the tile larger, the actions full width beside it. */
+  :root[data-shell="v2"] .modal .img-field { gap: 14px; align-items: stretch; }
+  :root[data-shell="v2"] .modal .img-tile { width: 112px; height: 112px; border-radius: 18px; }
+  :root[data-shell="v2"] .modal .img-tile.wide { width: 160px; height: 90px; }
+  :root[data-shell="v2"] .modal .img-acts { flex: 1; justify-content: center; }
+  :root[data-shell="v2"] .modal .img-acts .btn { width: 100%; min-height: 44px; margin: 0; border-radius: 999px; justify-content: center; display: inline-flex; align-items: center; }
+  :root[data-shell="v2"] .modal .colour-field { display: flex; gap: 10px; align-items: center; }
+  :root[data-shell="v2"] .modal .colour-field input[type=color].colour-swatch { width: 48px; height: 48px; min-height: 48px; }
+  :root[data-shell="v2"] .modal .colour-field input[type=text] { flex: 1; }
+  :root[data-shell="v2"] .modal .colour-chips { gap: 12px; }
+  :root[data-shell="v2"] .modal .colour-chip { width: 36px; height: 36px; min-height: 36px; min-width: 36px; }
+  /* The cropper on a phone: a full sheet, its own controls finger-sized. */
+  :root[data-shell="v2"] .modal.cropper .crop-zoom input[type=range] { width: 100%; height: 32px; accent-color: #A5C715; }
+  :root[data-shell="v2"] .modal.cropper .crop-presets { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+  :root[data-shell="v2"] .modal.cropper .crop-presets .btn, :root[data-shell="v2"] .modal.cropper .modal-actions .btn { min-height: 44px; border-radius: 999px; }
+  :root[data-shell="v2"] .modal.cropper .crop-stage { margin: 8px auto; border-radius: 16px; overflow: hidden; }
+}
+@media (max-width: 760px) {
+  :root[data-shell="v2"] .modal-back > .modal label .colour-chip,
+  :root[data-shell="v2"] .modal-back > .modal .colour-chip { width: 36px; height: 36px; min-width: 36px; min-height: 36px; padding: 0; border-radius: 50%; }
+}
+:root[data-shell="v2"] .colour-chip { width: 36px !important; height: 36px !important; min-width: 36px !important; min-height: 36px !important; max-height: 36px; aspect-ratio: 1; padding: 0 !important; border-radius: 50% !important; flex: none; }
+
+/* ---- Round pictures, everywhere in /v2/ (owner, 2026-12-11: venue logo as an
+   avatar, people photos, product and department pictures). Wide pictures
+   (bands, adverts, receipt logos, idle screens) keep their shape. ---- */
+:root[data-shell="v2"] :is(.thumb, .cust-face, .img-tile:not(.wide), .img-tile:not(.wide) > .img-preview, .img-field:not(:has(.wide)) > .img-preview) { border-radius: 50% !important; }
+:root[data-shell="v2"] .img-tile:not(.wide) { border-radius: 50%; }
+:root[data-shell="v2"] .thumb, :root[data-shell="v2"] .cust-face { object-fit: cover; }
+/* The cropper shows the circle a square picture will be seen in. */
+body.crop-round .cropper .crop-stage:not([style*="height:180px"]) .crop-frame {
+  border-radius: 50%; box-shadow: 0 0 0 2px rgba(255, 255, 255, .85) inset, 0 0 0 999px rgba(11, 14, 10, .45);
+}
+
+/* The venue avatar. */
+.v2-venue-av {
+  --av: 44px; flex: none; width: var(--av); height: var(--av); border-radius: 50%; overflow: hidden;
+  display: inline-grid; place-items: center; background: #A5C715; color: #0B0E0A;
+  font-weight: 800; font-size: calc(var(--av) * .36); letter-spacing: .02em;
+  box-shadow: 0 0 0 2px var(--card), 0 0 0 3px var(--line);
+}
+.v2-venue-av img { width: 100%; height: 100%; object-fit: cover; background: #fff; }
+:root[data-shell="v2"] .v2-greet-wrap.has-av { display: grid; grid-template-columns: auto minmax(0, 1fr); column-gap: 14px; align-items: center; }
+:root[data-shell="v2"] .v2-greet-wrap.has-av > .v2-venue-av { grid-row: span 2; }
+:root[data-shell="v2"] .v2-greet-wrap.has-av > :not(.v2-venue-av) { grid-column: 2; margin: 0; }
+.v2-venue-card { display: none; }
+@media (max-width: 960px) {
+  :root[data-shell="v2"] .v2-panel.is-more > .v2-venue-card {
+    display: flex; align-items: center; gap: 12px; padding: 4px 4px 14px; margin: 0 0 8px; border-bottom: 1px solid var(--line);
+  }
+  .v2-venue-words { display: grid; gap: 2px; min-width: 0; }
+  .v2-venue-words b { font-size: 16px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .v2-venue-words small { font-size: 12.5px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+}
+
+/* ---- Products on touch screens: a picture to choose with, not a tick box ---- */
+.v2-pav { display: none; }
+@media (max-width: 760px), (pointer: coarse) and (max-width: 1194px) {
+  :root[data-shell="v2"] #products td.pick-col:has(.v2-pav) > input[data-pick] { position: absolute; opacity: 0; width: 1px; height: 1px; pointer-events: none; }
+  :root[data-shell="v2"] #products td.pick-col:has(.v2-pav)::before { content: none !important; }
+  :root[data-shell="v2"] #products tr:has(.v2-pav) td:nth-child(2) > :is(.thumb, .emoji) { display: none !important; }
+  .v2-pav {
+    position: relative; display: inline-grid; place-items: center; width: 44px; height: 44px; padding: 0; border: 0; border-radius: 50%;
+    background: transparent; cursor: pointer; touch-action: none; -webkit-tap-highlight-color: transparent; flex: none;
+  }
+  .v2-pav-face {
+    width: 44px; height: 44px; border-radius: 50%; overflow: hidden; display: grid; place-items: center;
+    font-size: 15px; font-weight: 750; color: #3A4220; letter-spacing: .02em; transition: transform .22s cubic-bezier(.32, .72, 0, 1), opacity .18s ease;
+  }
+  .v2-pav-face.emoji { font-size: 22px; }
+  .v2-pav-face img { width: 100%; height: 100%; object-fit: cover; }
+  .v2-pav-tick {
+    position: absolute; inset: 0; border-radius: 50%; display: grid; place-items: center; background: #A5C715; color: #0B0E0A;
+    transform: scale(.4) rotate(-30deg); opacity: 0; transition: transform .25s cubic-bezier(.32, 1.4, .5, 1), opacity .15s ease;
+  }
+  .v2-pav-tick svg { fill: none; stroke: currentColor; stroke-width: 2.8; stroke-linecap: round; stroke-linejoin: round; }
+  .v2-pav[aria-pressed="true"] .v2-pav-tick { transform: none; opacity: 1; }
+  .v2-pav[aria-pressed="true"] .v2-pav-face { transform: scale(.6); opacity: 0; }
+  :root[data-shell="v2"] #view-products .table-cards tr[data-product].v2-sel {
+    border-color: #A5C715; background: color-mix(in srgb, #A5C715 9%, var(--card));
+    box-shadow: 0 0 0 3px rgba(165, 199, 21, .25);
+  }
+  /* While choosing, the pencil steps aside: a tap chooses. */
+  body.v2-selecting #products [data-edit-product] { visibility: hidden; }
+
+  /* The bar: N selected, All, Edit, ✕ */
+  .v2-selbar {
+    position: fixed; left: 12px; right: 12px; bottom: calc(var(--v2-tabbar, 64px) + env(safe-area-inset-bottom, 0px) + 10px); z-index: 70;
+    display: flex; align-items: center; gap: 10px; padding: 8px 8px 8px 8px; border-radius: 999px;
+    background: #0B0E0A; color: #F2EFE6; box-shadow: 0 12px 30px rgba(0, 0, 0, .3);
+    transform: translateY(160%); opacity: 0; pointer-events: none; transition: transform .32s cubic-bezier(.32, .72, 0, 1), opacity .2s ease;
+  }
+  .v2-selbar.show { transform: none; opacity: 1; pointer-events: auto; }
+  .v2-selbar-x { width: 40px; height: 40px; border-radius: 50%; border: 0; background: rgba(255, 255, 255, .12); color: inherit; display: grid; place-items: center; cursor: pointer; flex: none; }
+  .v2-selbar-x svg, .v2-selbar-go svg { fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
+  .v2-selbar-n { flex: 1; font-size: 15px; font-variant-numeric: tabular-nums; }
+  .v2-selbar-all { height: 40px; padding: 0 14px; border-radius: 999px; border: 1px solid rgba(255, 255, 255, .25); background: transparent; color: inherit; font: inherit; font-weight: 600; cursor: pointer; }
+  .v2-selbar-go { height: 40px; padding: 0 18px; border-radius: 999px; border: 0; background: #A5C715; color: #0B0E0A; font: inherit; font-weight: 700; display: inline-flex; align-items: center; gap: 6px; cursor: pointer; }
+  /* The old bulk strip is the bar now. */
+  :root[data-shell="v2"] #view-products .tbl-bar #prod-bulk { display: none !important; }
+  :root[data-shell="v2"] #view-products > .tbl-bar.v2-sheeted { display: none !important; }
+  body.v2-selecting main { padding-bottom: calc(var(--v2-tabbar, 64px) + 90px) !important; }
+}
+@media (max-width: 760px) {
+  :root[data-shell="v2"] #view-products .table-cards tr[data-product] { grid-template-columns: 44px minmax(0, auto) minmax(0, 1fr) auto; column-gap: 14px; }
+}
+:root[data-shell="v2"] #view-products .table-cards tr[data-product] > td,
+:root[data-shell="v2"] #view-products .table-cards tr[data-product] .cell-edit { background: transparent !important; }
+
+/* Product pictures as themselves (owner, 2026-12-11): the photo, corners 6 px,
+   a soft shadow outside; no ring, border or tint. People stay round; an emoji
+   or initials stay a round badge. */
+:root[data-shell="v2"] .v2-pav-face:has(> img) {
+  border-radius: 6px; background: none !important; overflow: hidden;
+  box-shadow: 0 1px 2px rgba(11, 14, 10, .12), 0 4px 10px rgba(11, 14, 10, .12);
+}
+:root[data-shell="v2"] .v2-pav-face > img { border-radius: 6px; }
+:root[data-shell="v2"] .thumb { border-radius: 6px !important; border: 0 !important; box-shadow: 0 1px 2px rgba(11, 14, 10, .12), 0 4px 10px rgba(11, 14, 10, .12); }
+:root[data-shell="v2"] .img-field:not([data-img-for*="photo"]) > .img-tile.has:not(.wide),
+:root[data-shell="v2"] .img-field:not([data-img-for*="photo"]) > .img-tile.has:not(.wide) > .img-preview {
+  border-radius: 6px !important;
+}
+:root[data-shell="v2"] .img-field:not([data-img-for*="photo"]) > .img-tile.has:not(.wide) {
+  border: 0; background: none; box-shadow: 0 1px 2px rgba(11, 14, 10, .12), 0 6px 16px rgba(11, 14, 10, .14);
+}
+
+/* Product pictures: the picture only, corners rounded, nothing else: no
+   shadow, border, ring or tint (owner, 2026-12-11). */
+:root[data-shell="v2"] .v2-pav-face:has(> img),
+:root[data-shell="v2"] .thumb,
+:root[data-shell="v2"] .img-field:not([data-img-for*="photo"]) > .img-tile.has:not(.wide) {
+  box-shadow: none !important; border: 0 !important; background: none !important;
+}
+
+/* ==== Forms and cards, lighter (owner, 2026-12-11, six screenshots) ==== */
+@media (max-width: 760px) {
+  /* ⓘ: the long explanation behind a tap. */
+  .v2-tipped { display: none !important; }
+  .v2-tip {
+    display: inline-grid; place-items: center; width: 28px; height: 28px; margin-left: 8px; vertical-align: middle; padding: 0;
+    border: 0; border-radius: 50%; background: transparent; color: var(--muted); cursor: pointer; flex: none;
+  }
+  .v2-tip svg { fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; }
+  .v2-tip:active { background: var(--v2-soft); color: var(--text); }
+  :root[data-shell="v2"] .modal-back.v2-tip-back { place-items: center !important; padding: 24px; }
+  :root[data-shell="v2"] .modal-back.v2-tip-back > .modal.v2-tip-card {
+    width: min(360px, 100%); max-height: 80dvh; border-radius: 22px !important; padding: 22px 20px 16px; text-align: center;
+    animation: v2-tip-in .26s cubic-bezier(.32, 1.2, .5, 1) both !important;
+  }
+  :root[data-shell="v2"] .modal-back.v2-tip-back > .modal.v2-tip-card::before { content: none; }
+  :root[data-shell="v2"] .modal-back.v2-tip-back .v2-sheet-grab { display: none; }
+  .v2-tip-art { display: inline-grid; place-items: center; width: 56px; height: 56px; margin: 0 auto 10px; border-radius: 50%; background: color-mix(in srgb, #A5C715 22%, var(--card)); color: #4B5A0B; }
+  .v2-tip-art svg { fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+  .v2-tip-card h3 { margin: 0 0 8px; font-size: 18px; }
+  .v2-tip-body { font-size: 15px; line-height: 1.5; color: var(--text); text-align: left; }
+  .v2-tip-card .modal-actions { position: static !important; margin: 16px 0 0 !important; padding: 0 !important; border: 0 !important; background: none !important; }
+  .v2-tip-card .modal-actions .btn { width: 100%; min-height: 46px; }
+  @keyframes v2-tip-in { from { opacity: 0; transform: scale(.92); } to { opacity: 1; transform: none; } }
+
+  /* Cards: nothing shown for what is empty; a lift when pressed, never a grey field wash. */
+  :root[data-shell="v2"] main .table-cards td.v2-empty { display: none !important; }
+  :root[data-shell="v2"] main .table-cards tbody tr,
+  :root[data-shell="v2"] main .table-cards tbody tr:hover { background: var(--card); }
+  :root[data-shell="v2"] main .table-cards tbody tr > td,
+  :root[data-shell="v2"] main .table-cards tbody tr:hover > td,
+  :root[data-shell="v2"] main .table-cards tbody tr:active > td { background: transparent !important; }
+  :root[data-shell="v2"] main .table-cards tbody tr[data-product], :root[data-shell="v2"] main .table-cards tbody tr.v2-compact,
+  :root[data-shell="v2"] main .table-cards tbody tr {
+    box-shadow: 0 1px 2px rgba(11, 14, 10, .06), 0 6px 16px rgba(11, 14, 10, .07);
+    transition: transform .14s ease, box-shadow .18s ease, border-color .18s ease;
+  }
+  :root[data-shell="v2"] main .table-cards tbody tr:active { transform: scale(.985); box-shadow: 0 1px 1px rgba(11, 14, 10, .08), 0 2px 6px rgba(11, 14, 10, .08); }
+
+  /* The arrow: an icon only, a quiet rounded square, no fill. */
+  :root[data-shell="v2"] .v2-sum-tog { width: 36px; height: 36px; border-radius: 10px; border: 0; background: transparent; color: var(--muted); }
+  :root[data-shell="v2"] .v2-sum-tog:active { background: var(--v2-soft); }
+  :root[data-shell="v2"] main .table-cards tr.v2-open .v2-sum-tog { background: transparent; color: var(--text); }
+  /* Stock first, its value under it. */
+  .v2-sum-count { display: grid; justify-items: end; gap: 0; line-height: 1.15; }
+  .v2-sum-count b { font-size: 18px; font-weight: 750; font-variant-numeric: tabular-nums; }
+  .v2-sum-count small { font-size: 12px; font-weight: 500; color: var(--muted); }
+
+  /* Tabs: one line that swipes, never a word on two lines. */
+  :root[data-shell="v2"] .v2-tabs { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; gap: 0; margin-left: calc(-1 * var(--v2-pad, 16px)); margin-right: calc(-1 * var(--v2-pad, 16px)); padding: 0 var(--v2-pad, 16px); scroll-snap-type: x proximity; }
+  :root[data-shell="v2"] .v2-tabs::-webkit-scrollbar { display: none; }
+  :root[data-shell="v2"] .v2-tab { flex: none; white-space: nowrap; min-height: 44px; padding: 0 14px; scroll-snap-align: start; }
+
+  /* Tick boxes in settings: a row with a switch on the right (iOS). */
+  :root[data-shell="v2"] :is(main .view, #modal-root) label:has(> input[type=checkbox]):not(:is(td *, .pick-col, .tick-tiles *, .station-grid *, .allergen-field *, .v2-push-kind, .wiz-check, .sm-field)) {
+    display: flex; flex-direction: row; justify-content: space-between; align-items: center; gap: 14px;
+    min-height: 52px; padding: 6px 0; font-size: 15.5px; font-weight: 500; color: var(--text); cursor: pointer;
+  }
+  :root[data-shell="v2"] :is(main .view, #modal-root) label:has(> input[type=checkbox]):not(:is(td *, .pick-col, .tick-tiles *, .station-grid *, .allergen-field *, .v2-push-kind, .wiz-check, .sm-field)) + label:has(> input[type=checkbox]) { border-top: 1px solid var(--line); }
+  :root[data-shell="v2"] :is(main .view, #modal-root) label:has(> input[type=checkbox]):not(:is(td *, .pick-col, .tick-tiles *, .station-grid *, .allergen-field *, .v2-push-kind, .wiz-check, .sm-field)) > input[type=checkbox] {
+    -webkit-appearance: none; appearance: none; flex: none; order: 2; position: relative; box-sizing: border-box;
+    width: 51px; min-width: 51px; max-width: 51px; height: 31px; min-height: 31px; max-height: 31px; margin: 0; padding: 0; border: 0; border-radius: 999px;
+    background: color-mix(in srgb, var(--text) 16%, transparent); cursor: pointer; transition: background-color .2s ease;
+  }
+  :root[data-shell="v2"] :is(main .view, #modal-root) label:has(> input[type=checkbox]):not(:is(td *, .pick-col, .tick-tiles *, .station-grid *, .allergen-field *, .v2-push-kind, .wiz-check, .sm-field)) > input[type=checkbox]::after {
+    content: ''; position: absolute; top: 50%; left: 2px; width: 27px; height: 27px; border-radius: 50%; background: #fff;
+    box-shadow: 0 2px 6px rgba(0, 0, 0, .2); transform: translateY(-50%); transition: transform .22s cubic-bezier(.32, .72, 0, 1);
+  }
+  :root[data-shell="v2"] :is(main .view, #modal-root) label:has(> input[type=checkbox]):not(:is(td *, .pick-col, .tick-tiles *, .station-grid *, .allergen-field *, .v2-push-kind, .wiz-check, .sm-field)) > input[type=checkbox]:checked { background: #34C759; }
+  :root[data-shell="v2"] :is(main .view, #modal-root) label:has(> input[type=checkbox]):not(:is(td *, .pick-col, .tick-tiles *, .station-grid *, .allergen-field *, .v2-push-kind, .wiz-check, .sm-field)) > input[type=checkbox]:checked::after { transform: translate(20px, -50%); }
+}
+@media (max-width: 760px) {
+  /* A card whose only fact is its name: one line under it, not two. */
+  :root[data-shell="v2"] main .table-cards td.card-title { border-bottom: 0 !important; margin-bottom: 0 !important; }
+}
+
+/* ---- Short cards, Edit only, Delete in the sheet, the save snackbar (2026-12-11) ---- */
+.v2-sheet-del { display: none; }
+@media (max-width: 760px) {
+  /* A few short facts: name, then one line; Edit at the right. */
+  :root[data-shell="v2"] main .table-cards tr.v2-flat {
+    display: flex !important; flex-direction: row; align-items: center; gap: 12px; min-height: 68px; padding: 12px 12px 12px 16px !important; box-sizing: border-box;
+  }
+  :root[data-shell="v2"] main .table-cards tr.v2-flat > td:not(.v2-sum):not(.row-actions-cell):not(.pick-col),
+  :root[data-shell="v2"] main .table-cards tr.v2-flat > td.v2-in-sum { display: none !important; }
+  :root[data-shell="v2"] main .table-cards tr.v2-flat > td.v2-sum { display: block; flex: 1; min-width: 0; padding: 0; border: 0; order: 0; }
+  :root[data-shell="v2"] main .table-cards tr.v2-flat > td.v2-sum::before { content: none; }
+  :root[data-shell="v2"] main .table-cards tr.v2-flat > td.row-actions-cell {
+    display: flex !important; flex: none; order: 2; margin: 0 !important; padding: 0 !important; border: 0 !important; grid-template-columns: none !important;
+  }
+  /* Edit: a quiet round pencil; Delete is in the sheet. */
+  :root[data-shell="v2"] main .table-cards .v2-del-hidden { display: none !important; }
+  :root[data-shell="v2"] main .table-cards td.row-actions-cell:has(.v2-edit-only) { grid-template-columns: 1fr !important; }
+  :root[data-shell="v2"] main .table-cards tr.v2-flat .v2-edit-only {
+    width: 36px !important; min-width: 36px !important; height: 36px !important; min-height: 36px !important; padding: 0 !important; border-radius: 50% !important;
+    display: inline-grid !important; place-items: center; background: var(--v2-soft) !important; border: 1px solid var(--line) !important;
+  }
+  :root[data-shell="v2"] main .table-cards tr.v2-flat .v2-edit-only[title]::after { content: none !important; }
+  :root[data-shell="v2"] main .table-cards tr.v2-flat .v2-edit-only svg { width: 16px !important; height: 16px !important; }
+  /* Compact cards: their edit is in the opened card's foot. */
+  :root[data-shell="v2"] main .table-cards tr.v2-compact:not(.v2-flat) > td.row-actions-cell:has(.v2-edit-only) { display: none !important; }
+
+  /* Delete, at the foot of the edit sheet: quiet red, full width. */
+  :root[data-shell="v2"] .modal .v2-sheet-del {
+    display: inline-flex; align-items: center; justify-content: center; gap: 8px; width: 100%; min-height: 46px; margin: 8px 0 0;
+    border-radius: 999px; border: 1px solid rgba(255, 59, 48, .25); background: rgba(255, 59, 48, .08); color: #D92D20; font-weight: 600;
+  }
+  :root[data-shell="v2"] .modal .v2-sheet-del svg { fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+}
+/* The snackbar: busy line, then a tick, then gone. */
+.v2-snack {
+  position: fixed; left: 50%; bottom: calc(24px + env(safe-area-inset-bottom, 0px)); z-index: 1300; overflow: hidden;
+  display: flex; align-items: center; gap: 10px; width: max-content; max-width: calc(100vw - 32px); padding: 12px 18px 12px 14px; border-radius: 14px;
+  background: #0B0E0A; color: #F2EFE6; font-size: 14.5px; box-shadow: 0 12px 30px rgba(0, 0, 0, .28);
+  transform: translate(-50%, 140%); opacity: 0; pointer-events: none; transition: transform .32s cubic-bezier(.32, .72, 0, 1), opacity .22s ease;
+}
+@media (max-width: 960px) { .v2-snack { bottom: calc(var(--v2-tabbar, 64px) + env(safe-area-inset-bottom, 0px) + 12px); } }
+.v2-snack.show { transform: translate(-50%, 0); opacity: 1; }
+.v2-snack-spin { width: 18px; height: 18px; border-radius: 50%; border: 2.5px solid rgba(255, 255, 255, .25); border-top-color: #A5C715; animation: img-spin .8s linear infinite; flex: none; }
+.v2-snack-line { position: absolute; left: 0; bottom: 0; height: 3px; width: 40%; background: #A5C715; animation: v2-snack-run 1.1s ease-in-out infinite; }
+@keyframes v2-snack-run { from { transform: translateX(-100%); } to { transform: translateX(260%); } }
+.v2-snack-tick { width: 22px; height: 22px; border-radius: 50%; background: #34C759; display: grid; place-items: center; flex: none; animation: v2-net-pop .4s cubic-bezier(.32, 1.6, .5, 1) both; }
+.v2-snack-tick svg { fill: none; stroke: #fff; stroke-width: 3; stroke-linecap: round; stroke-linejoin: round; stroke-dasharray: 24; stroke-dashoffset: 24; animation: v2-snack-draw .35s ease .15s forwards; }
+@keyframes v2-snack-draw { to { stroke-dashoffset: 0; } }
+.v2-snack-bang { width: 22px; height: 22px; border-radius: 50%; background: #FF3B30; color: #fff; display: grid; place-items: center; font-weight: 800; flex: none; }
+@keyframes v2-net-pop { from { transform: scale(.3); } to { transform: scale(1); } }
+@keyframes img-spin { to { transform: rotate(360deg); } }
+
+/* Form tick boxes (a ".check-field" inside the field's label) are iOS switches
+   too: the words on the left, the switch on the right (2026-12-11). */
+@media (max-width: 760px) {
+  :root[data-shell="v2"] #modal-root label:has(> .check-field):not(.wiz-check) {
+    display: flex !important; flex-direction: row !important; justify-content: space-between; align-items: center; gap: 14px;
+    min-height: 52px; padding: 6px 0; font-size: 15.5px; font-weight: 500; color: var(--text); cursor: pointer;
+  }
+  :root[data-shell="v2"] #modal-root label:has(> .check-field) > .check-field { order: 2 !important; flex: none; margin: 0; }
+  /* In the step-by-step forms: a card with the words left, switch right, hint under the words. */
+  :root[data-shell="v2"] #modal-root .wiz-grid > .wiz-check { grid-template-columns: minmax(0, 1fr) auto; min-height: 56px; }
+  :root[data-shell="v2"] #modal-root .wiz-grid > .wiz-check .check-field { grid-column: 2; grid-row: 1; }
+  :root[data-shell="v2"] #modal-root .wiz-grid > .wiz-check .field-hint { grid-column: 1; }
+  :root[data-shell="v2"] #modal-root label > .check-field > input[type=checkbox] {
+    -webkit-appearance: none; appearance: none; position: relative; box-sizing: border-box;
+    width: 51px; min-width: 51px; max-width: 51px; height: 31px; min-height: 31px; max-height: 31px; margin: 0; padding: 0; border: 0; border-radius: 999px;
+    background: color-mix(in srgb, var(--text) 16%, transparent); cursor: pointer; transition: background-color .2s ease;
+  }
+  :root[data-shell="v2"] #modal-root label > .check-field > input[type=checkbox]::after {
+    content: ''; position: absolute; top: 50%; left: 2px; width: 27px; height: 27px; border-radius: 50%; background: #fff;
+    box-shadow: 0 2px 6px rgba(0, 0, 0, .2); transform: translateY(-50%); transition: transform .22s cubic-bezier(.32, .72, 0, 1);
+  }
+  :root[data-shell="v2"] #modal-root label > .check-field > input[type=checkbox]:checked { background: #34C759; }
+  :root[data-shell="v2"] #modal-root label > .check-field > input[type=checkbox]:checked::after { transform: translate(20px, -50%); }
+}
+
+/* ---- Find on the phone: a full-screen sheet grown from the search icon (2026-12-11) ---- */
+.v2-find-head, .v2-find-clear, .v2-find-cancel, .v2-find-kb { display: none; }
+html.v2-find-on, html.v2-find-on body { overflow: hidden; }
+.v2-find.v2-find-full {
+  inset: 0 0 auto 0; height: 100dvh; padding: 0; background: transparent; align-items: stretch; z-index: 1250;
+}
+.v2-find-full .v2-find-card {
+  position: relative; width: 100%; height: 100%; max-width: none; border-radius: 0; box-shadow: none;
+  display: flex; flex-direction: column; background: var(--bg);
+}
+.v2-find-full .v2-find-head {
+  display: flex; align-items: center; gap: 12px; flex: none;
+  padding: calc(10px + env(safe-area-inset-top, 0px)) 16px 10px; background: var(--bg); border-bottom: 1px solid var(--line);
+}
+.v2-find-full .v2-find-field {
+  flex: 1; min-width: 0; display: flex; align-items: center; gap: 8px; height: 44px; padding: 0 6px 0 12px; box-sizing: border-box;
+  border-radius: 12px; background: var(--v2-soft); color: var(--muted); border: 2px solid transparent; transition: border-color .15s ease, background-color .15s ease;
+}
+.v2-find-full .v2-find-field:focus-within { border-color: #A5C715; background: var(--card); }
+.v2-find-full .v2-find-field > svg { flex: none; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; }
+.v2-find-full .v2-find-card .v2-find-field input {
+  flex: 1; min-width: 0; height: 40px; padding: 0; border: 0; background: transparent; color: var(--text); font-size: 17px; outline: 0;
+}
+.v2-find-full .v2-find-field input::-webkit-search-cancel-button { -webkit-appearance: none; display: none; }
+.v2-find-full .v2-find-clear {
+  display: grid; place-items: center; flex: none; width: 30px; height: 30px; min-height: 30px; padding: 0; border: 0; border-radius: 50%;
+  background: color-mix(in srgb, var(--text) 22%, transparent); color: var(--bg); cursor: pointer;
+}
+.v2-find-full .v2-find-clear[hidden] { display: none; }
+.v2-find-full .v2-find-clear svg { fill: none; stroke: currentColor; stroke-width: 3; stroke-linecap: round; }
+.v2-find-full .v2-find-cancel {
+  display: inline-flex; align-items: center; flex: none; min-height: 44px; padding: 0 2px; border: 0; background: transparent;
+  color: var(--v2-up); font: inherit; font-size: 16px; font-weight: 600; cursor: pointer;
+}
+:root[data-theme="dark"] .v2-find-full .v2-find-cancel { color: #A5C715; }
+.v2-find-full .v2-find-list {
+  flex: 1; min-height: 0; max-height: none; overflow-y: auto; overscroll-behavior: contain; -webkit-overflow-scrolling: touch;
+  padding: 4px 16px calc(24px + env(safe-area-inset-bottom, 0px));
+}
+.v2-find-full.v2-kb .v2-find-list { padding-bottom: 72px; }
+.v2-find-full .v2-find-sub {
+  margin: 18px 4px 8px; font-size: 13px; font-weight: 600; letter-spacing: .02em; text-transform: uppercase; color: var(--muted);
+}
+.v2-find-full .v2-find-sub.ai { color: var(--v2-up); }
+:root[data-theme="dark"] .v2-find-full .v2-find-sub.ai { color: #A5C715; }
+.v2-find-full .v2-find-item {
+  min-height: 52px; align-items: center; padding: 10px 14px; border-radius: 0; background: var(--card);
+  border-bottom: 1px solid var(--line); box-shadow: none;
+}
+.v2-find-full .v2-find-item b { font-weight: 600; font-size: 16px; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.v2-find-full .v2-find-item span { flex: none; font-size: 13px; }
+.v2-find-full :is(.v2-find-sub, .v2-find-list > :first-child) + .v2-find-item { border-top-left-radius: 14px; border-top-right-radius: 14px; }
+.v2-find-full .v2-find-item:has(+ :is(.v2-find-sub, .v2-empty)), .v2-find-full .v2-find-item:last-child { border-bottom: 0; border-bottom-left-radius: 14px; border-bottom-right-radius: 14px; }
+.v2-find-full .v2-find-list > .v2-find-item:first-child { margin-top: 12px; border-top-left-radius: 14px; border-top-right-radius: 14px; }
+.v2-find-full .v2-find-item[aria-selected="true"] { background: var(--card); box-shadow: none; }
+.v2-find-full .v2-find-item:active { background: var(--hover); }
+.v2-find-full .v2-find-ask b::before { content: '✦  '; color: #A5C715; }
+.v2-find-full .v2-empty { display: block !important; margin: 24px 4px; color: var(--muted); }
+/* Hide the keyboard: shown only while the keyboard is up, just above it. */
+.v2-find-full .v2-find-kb {
+  display: grid; place-items: center; position: absolute; right: 16px; bottom: 12px; width: 48px; height: 48px; min-height: 48px; padding: 0;
+  border: 1px solid var(--line); border-radius: 50%; background: var(--card); color: var(--text); box-shadow: 0 6px 18px rgba(0, 0, 0, .18);
+  animation: v2-net-pop .3s cubic-bezier(.32, 1.6, .5, 1) both; cursor: pointer;
+}
+.v2-find-full .v2-find-kb[hidden] { display: none; }
+.v2-find-full .v2-find-kb svg { fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+:root[data-shell="v2"] .v2-find-full .v2-find-field input#v2-find-input,
+:root[data-shell="v2"] .v2-find-full .v2-find-field input#v2-find-input:focus {
+  border: 0 !important; box-shadow: none !important; outline: 0 !important; background: transparent !important; min-height: 0 !important; border-radius: 0 !important; padding: 0 !important;
+  /* The form rule's 6 px top margin pushed the words below the middle (owner, 2026-12-11: "Texts are not vertically centered in the search box"). */
+  margin: 0 !important; align-self: center; height: 40px; line-height: 40px;
+}
+
+/* Stock card: count big, value bold like money, packs quiet (2026-12-11). */
+@media (max-width: 760px) {
+  :root[data-shell="v2"] main .table-cards .v2-sum-count { flex: none; width: max-content; max-width: 46%; gap: 1px; text-align: right; }
+  :root[data-shell="v2"] main .table-cards .v2-sum-count b { font-size: 20px; line-height: 1.1; }
+  :root[data-shell="v2"] main .table-cards .v2-sum-count .v2-sum-money { font-size: 14.5px; font-weight: 650; color: var(--text); }
+  :root[data-shell="v2"] main .table-cards .v2-sum-count small { font-size: 12.5px; font-weight: 500; color: var(--muted); white-space: nowrap; }
+}
+
+/* ---- Stock Levels: out of stock in red, selling fast in amber (owner, 2026-12-11) ---- */
+#sk-levels > tr.sk-out > td:first-child { box-shadow: inset 3px 0 0 var(--red); }
+#sk-levels > tr.sk-fast > td:first-child { box-shadow: inset 3px 0 0 var(--warn-ink); }
+#sk-levels > tr.sk-out td[data-label="In stock"] { color: var(--red); font-weight: 700; }
+.badge.sk-fast-badge::before { content: '▲ '; font-size: .8em; }
+@media (max-width: 760px) {
+  :root[data-shell="v2"] main #sk-levels > tr.sk-out.v2-compact { border-color: color-mix(in srgb, var(--red) 55%, transparent) !important; box-shadow: inset 4px 0 0 var(--red) !important; }
+  :root[data-shell="v2"] main #sk-levels > tr.sk-fast.v2-compact { border-color: color-mix(in srgb, var(--warn-ink) 50%, transparent) !important; box-shadow: inset 4px 0 0 var(--warn-ink) !important; }
+  :root[data-shell="v2"] main #sk-levels > tr.sk-out .v2-sum-count > b { color: var(--red); }
+  :root[data-shell="v2"] main #sk-levels > tr.sk-fast .v2-sum-count > b { color: var(--warn-ink); }
+  :root[data-shell="v2"] main #sk-levels > tr td:first-child { box-shadow: none; }
+}
+:root[data-theme="dark"] #sk-levels > tr.sk-fast .v2-sum-count > b { color: #f5a524; }
+/* A row's flag (Out of stock, Selling fast · 2 days) as a small label under its name. */
+.v2-sum-flag { display: none; }
+@media (max-width: 760px) {
+  :root[data-shell="v2"] main .table-cards .v2-sum-flag {
+    display: inline-flex; align-self: flex-start; align-items: center; margin: 3px 0 2px; padding: 2px 8px; border-radius: 999px;
+    font-size: 12px; font-weight: 700; line-height: 1.4; background: var(--warn-wash); color: var(--warn-ink);
+  }
+  :root[data-shell="v2"] main .table-cards .v2-sum-flag.bad { background: var(--bad-wash); color: var(--red); }
+  :root[data-shell="v2"] main .table-cards .v2-sum-main { display: flex; flex-direction: column; min-width: 0; }
+}
+#sk-levels .badge { white-space: nowrap; }
+/* Desktop Stock Levels: headings and short values on one line ("Min / Max" was wrapping); the table scrolls sideways instead. */
+@media (min-width: 761px) {
+  #view-stock .rr-scroll table thead th { white-space: nowrap; }
+  #sk-levels > tr > td[data-label="Pack"], #sk-levels > tr > td[data-label="Product"] strong { white-space: nowrap; }
+  #sk-levels > tr > td[data-label="Product"] { min-width: 150px; }
+}
+/* Choosing cards on any list (owner, 2026-12-11) */
+@media (max-width: 760px), (pointer: coarse) and (max-width: 1194px) {
+  :root[data-shell="v2"] main table.table-cards > tbody > tr.v2-sel {
+    border-color: #A5C715 !important; background: color-mix(in srgb, #A5C715 9%, var(--card)) !important;
+    box-shadow: 0 0 0 3px rgba(165, 199, 21, .25) !important;
+  }
+  :root[data-shell="v2"] main table.table-cards > tbody > tr { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+  body.v2-rows-selecting main table.table-cards .v2-edit-only { visibility: hidden; }
+  body.v2-rows-selecting main { padding-bottom: calc(var(--v2-tabbar, 64px) + 90px) !important; }
+  .v2-selbar-del { background: var(--red) !important; color: #fff !important; }
+}
+/* Desktop Stock Levels: one Edit button, its jobs in a menu (owner, 2026-12-11). */
+:root[data-shell="v2"] .sk-row-menu { display: none; }
+@media (min-width: 761px) {
+  :root[data-shell="v2"] #sk-levels .row-actions-cell .ibtn { display: none; }
+  #sk-levels .row-actions-cell { width: 1%; }
+  :root[data-shell="v2"] #sk-levels .sk-row-menu { display: inline-flex; align-items: center; gap: 4px; white-space: nowrap; }
+  #sk-levels .sk-row-menu svg { fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; transition: transform .15s ease; }
+  #sk-levels .sk-row-menu[aria-expanded="true"] svg { transform: rotate(180deg); }
+}
+.sk-menu-pop {
+  position: fixed; z-index: 400; min-width: 210px; padding: 6px; border-radius: 14px; background: var(--card); color: var(--text);
+  border: 1px solid var(--line); box-shadow: 0 16px 40px rgba(0, 0, 0, .18); display: grid; gap: 2px;
+}
+.sk-menu-item {
+  display: flex; align-items: center; gap: 10px; width: 100%; min-height: 40px; padding: 8px 12px; border: 0; border-radius: 10px;
+  background: transparent; color: inherit; font: inherit; font-size: 14px; text-align: left; cursor: pointer;
+}
+.sk-menu-item:is(:hover, :focus-visible) { background: var(--hover); outline: 0; }
+.sk-menu-item svg { width: 20px; height: 20px; fill: currentColor; flex: none; }
+/* Desktop Stock Levels on two lines: the status under the name, packs under the count, days left under sold. */
+.sk-name-badge { display: none; }
+@media (min-width: 761px) {
+  :root[data-shell="v2"] #sk-levels .sk-line2 { display: block; font-size: 12px; color: var(--muted); font-weight: 500; }
+  :root[data-shell="v2"] #sk-levels .sk-line2::first-letter { text-transform: none; }
+  :root[data-shell="v2"] #sk-levels .sk-name-badge { display: inline-block; margin-left: 8px; vertical-align: 1px; }
+  :root[data-shell="v2"] #sk-levels .sk-name-badge .badge { font-size: 11px; padding: 1px 8px; white-space: nowrap; }
+  :root[data-shell="v2"] #view-stock .rr-scroll table th:nth-last-child(2),
+  :root[data-shell="v2"] #sk-levels > tr > td[data-label="Status"] { display: none; }
+}
+@media (min-width: 761px) {
+  :root[data-shell="v2"] #view-stock .rr-scroll table :is(th, td) { padding-left: 10px; padding-right: 10px; }
+  :root[data-shell="v2"] #sk-levels > tr > td[data-label="Product"] { min-width: 140px; }
+}

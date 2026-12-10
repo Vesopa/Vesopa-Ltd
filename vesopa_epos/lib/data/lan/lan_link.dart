@@ -286,8 +286,23 @@ class LanNode {
 
   int _offset = 0;
 
+  /// The highest [now] handed out, so it never goes backwards.
+  int _lastNow = 0;
+
   /// Milliseconds since the epoch on the main till's clock.
-  int now() => DateTime.now().millisecondsSinceEpoch + (_isHub ? 0 : _offset);
+  ///
+  /// Never earlier than a value already handed out (1.16.66). When the main
+  /// till changes, this till takes the new one's clock, and if that runs
+  /// behind the old one the stamps on this till's bills went backwards: the
+  /// other tills kept the older copy of a table as the newer one for as long
+  /// as the two clocks differed (bug hunt 2026-12-10, id 53). Now the stamp
+  /// holds where it was until the new clock catches up -- equal stamps are
+  /// still taken as the newer copy -- and nothing drifts once it has.
+  int now() {
+    final raw = DateTime.now().millisecondsSinceEpoch + (_isHub ? 0 : _offset);
+    if (raw > _lastNow) _lastNow = raw;
+    return _lastNow;
+  }
 
   // ---- start / stop --------------------------------------------------------
 

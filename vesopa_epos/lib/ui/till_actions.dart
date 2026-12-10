@@ -290,6 +290,7 @@ abstract final class TillActions {
     final repo = ReceiptRepository(
       apiBase: ref.read(apiBaseProvider),
       office: ref.read(officeProvider),
+      terminalToken: ref.read(sessionProvider).terminalToken,
     );
 
     final ReceiptDetail detail;

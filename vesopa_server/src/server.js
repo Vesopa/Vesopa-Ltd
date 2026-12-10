@@ -796,6 +796,9 @@ app.post('/till/events', tillToken, async (req, res, next) => {
     // A refund the venue's people asked to hear about; once, not on a till's retry.
     if (ev.kind === 'refund' && inserted && inserted.affectedRows === 1) {
       boPush.refundTaken(pool, { ...ev, office: ev.office || 'default' });
+      // An open dashboard's live till board marks the till red (2026-12-11).
+      // A nudge only, like order.created: the figures are re-read over its session.
+      broadcast({ type: 'till.refund', terminal: ev.terminal ? String(ev.terminal).slice(0, 128) : null }, { office: ev.office || 'default' });
     }
     res.status(201).json({ ok: true });
   } catch (e) {

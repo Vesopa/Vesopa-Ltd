@@ -434,12 +434,11 @@ class _RefundPageState extends ConsumerState<RefundPage> {
   // ---------------------------------------------------------------------
 
   /// What of this refund goes back onto the gift card(s) the sale was paid
-  /// with: as much as they paid, never more than is being refunded.
+  /// with: as much as they paid and has not gone back already, never more
+  /// than is being refunded (bug hunt 2026-12-10, id 39).
   int get _toGiftCardMinor {
-    final paid = (_detail?.tenders ?? const <ReceiptTender>[])
-        .where((t) => t.method == 'giftcard')
-        .fold<int>(0, (s, t) => s + t.amountMinor);
-    return paid < _refundMinor ? paid : _refundMinor;
+    final left = _detail?.giftCardLeftMinor ?? 0;
+    return left < _refundMinor ? left : _refundMinor;
   }
 
   Future<void> _confirmFromReceipt() async {
@@ -470,14 +469,21 @@ class _RefundPageState extends ConsumerState<RefundPage> {
     // money goes back on the card. "Hand it back the same way" asked the clerk
     // to do something they had no means of doing.
     final toCard = _toGiftCardMinor;
-    final rest = _refundMinor - toCard;
+    var rest = _refundMinor - toCard;
 
     // The bank-card share, when the sale was paid on Dojo: that part can go
     // back to the card from here (full or part), rather than the clerk being
-    // sent to the card machine.
+    // sent to the card machine. Only what is left on each payment: a second
+    // partial refund used to ask for the whole card payment again, get
+    // nothing back, and record the cash handed over as £0.00 (id 39).
     final dojoTenders = detail.tenders.where((t) => t.isDojo || t.isTeya).toList();
-    final dojoPaid = dojoTenders.fold<int>(0, (s, t) => s + t.amountMinor);
-    final toDojo = tillDojo(ref) == null && ref.read(teyaProvider) == null ? 0 : (dojoPaid < rest ? dojoPaid : rest);
+    final canRefundCard = tillDojo(ref) != null || ref.read(teyaProvider) != null;
+    int dojoShare(int of) {
+      if (!canRefundCard) return 0;
+      final left = dojoTenders.fold<int>(0, (s, t) => s + detail.cardLeftMinor(t));
+      return left < of ? left : of;
+    }
+    var toDojo = dojoShare(rest);
 
     final ok = await _confirm(
       title: 'Give back ${money(_refundMinor)}?',
@@ -519,6 +525,7 @@ class _RefundPageState extends ConsumerState<RefundPage> {
     // the Z while the money never reached the card would be a refund nobody
     // received. Never in training -- a trainee's refund moves no real money.
     String? onCard;
+    var giftBack = 0;
     if (toCard > 0 && !ref.read(trainingModeProvider)) {
       try {
         final back = await ref.read(commerceRepositoryProvider).reverseGiftCards(
@@ -527,8 +534,11 @@ class _RefundPageState extends ConsumerState<RefundPage> {
               clerkName: ref.read(servedByProvider),
               note: ['Refund off receipt', ?why].join(' · '),
             );
-        onCard = '${money(back.reversedMinor)} back on gift card'
-            '${back.codes.length == 1 ? ' ${back.codes.first}' : 's ${back.codes.join(', ')}'}';
+        giftBack = back.reversedMinor;
+        if (back.reversedMinor > 0) {
+          onCard = '${money(back.reversedMinor)} back on gift card'
+              '${back.codes.length == 1 ? ' ${back.codes.first}' : 's ${back.codes.join(', ')}'}';
+        }
       } on CommerceException catch (e) {
         if (mounted) {
           PosMessenger.error(context,
@@ -546,6 +556,13 @@ class _RefundPageState extends ConsumerState<RefundPage> {
       }
     }
     if (!mounted) return;
+    // Less went back on the gift card than was asked (it had already been
+    // given back on an earlier refund): the rest goes back the other ways the
+    // sale was paid, worked out from what actually went on the card.
+    if (giftBack < toCard && !ref.read(trainingModeProvider)) {
+      rest = _refundMinor - giftBack;
+      toDojo = dojoShare(rest);
+    }
 
     // The Dojo card share, against the original payment(s). Never in training.
     String? onDojo;
@@ -554,11 +571,13 @@ class _RefundPageState extends ConsumerState<RefundPage> {
       var back = 0;
       for (final t in dojoTenders) {
         if (left <= 0 || !mounted) break;
+        final tLeft = detail.cardLeftMinor(t);
+        if (tLeft <= 0) continue;
         final got = await refundDojoPayment(
           context,
           ref,
           intentId: t.reference!,
-          capMinor: t.amountMinor < left ? t.amountMinor : left,
+          capMinor: tLeft < left ? tLeft : left,
           paidMinor: t.amountMinor,
           alreadyRefundedMinor: detail.cardRefundedMinor[t.reference] ?? 0,
           orderId: detail.summary.id,
@@ -595,16 +614,15 @@ class _RefundPageState extends ConsumerState<RefundPage> {
       reason: why,
       orderId: detail.summary.id,
       lineNos: (_picked.toList()..sort()),
-      // What goes back in cash: what is left after the gift card and Dojo
-      // parts, as far as cash paid for this receipt -- a card paid on the
-      // separate machine goes back on that machine, not out of the drawer.
-      cashMinor: (() {
-        final cashPaid = detail.tenders
-            .where((t) => t.method == 'cash')
-            .fold<int>(0, (s, t) => s + t.amountMinor);
-        final left = rest - toDojo;
-        return left <= 0 ? 0 : (left < cashPaid ? left : cashPaid);
-      })(),
+      // What goes back in cash: what is left after what actually went on the
+      // gift card and the card share still left on Dojo, as far as cash paid
+      // for this receipt -- a card paid on the separate machine goes back on
+      // that machine, not out of the drawer.
+      cashMinor: detail.refundCashMinor(
+        refundMinor: _refundMinor,
+        giftCardMinor: ref.read(trainingModeProvider) ? toCard : giftBack,
+        cardMinor: toDojo,
+      ),
       done: [?onCard, ?onDojo].isEmpty ? null : [?onCard, ?onDojo].join(', '),
     );
   }

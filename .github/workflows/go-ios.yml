@@ -48,7 +48,7 @@ on:
         required: false
         default: ''
       register_udid:
-        description: With devices_only, that iPhone's UDID
+        description: With devices_only, that iPhone's UDID. With adhoc, the build is for this one iPhone only, and must carry Tap to Pay
         required: false
         default: ''
       store_check:
@@ -215,6 +215,7 @@ jobs:
         run: |
           S="$RUNNER_TEMP/signing"
           [ "${{ inputs.adhoc }}" = "true" ] && export ADHOC=1
+          [ "${{ inputs.adhoc }}" = "true" ] && export ONLY_UDID="${{ inputs.register_udid }}"
           "$RUNNER_TEMP/asc/bin/python" vesopa_go/tool/testflight.py signing "$S"
           pass="$(uuidgen)"
           /usr/bin/openssl x509 -inform DER -in "$S/dist.cer" -out "$S/dist.pem"
@@ -253,6 +254,10 @@ jobs:
           if [ -n "$found" ]; then
             /usr/libexec/PlistBuddy -c "Add :$KEY bool true" Runner.entitlements 2>/dev/null || /usr/libexec/PlistBuddy -c "Set :$KEY true" Runner.entitlements
             echo "Tap to Pay on iPhone: in the App Store profile, signed in."
+          elif [ "${{ inputs.adhoc }}" = "true" ] && [ -n "${{ inputs.register_udid }}" ]; then
+            # A build for one iPhone to show Tap to Pay must carry it, or it is no use.
+            echo "::error::Tap to Pay on iPhone is NOT in the development profile. Apple must grant the Tap to Pay development entitlement to com.vesopa.go (Certificates, Identifiers & Profiles > Identifiers > com.vesopa.go > Additional Capabilities)."
+            exit 1
           else
             echo "::warning::Tap to Pay on iPhone is NOT in the App Store profile, so this build cannot take Tap to Pay (Dojo activation fails). Apple must grant the distribution entitlement and it must be ticked on the App ID com.vesopa.go (Certificates, Identifiers & Profiles > Identifiers > Additional Capabilities)."
           fi
@@ -288,6 +293,24 @@ jobs:
           name: vesopa-go-adhoc
           path: ${{ runner.temp }}/export/*.ipa
           retention-days: 14
+
+      # The same development IPA on go.vesopa.com/install, for the registered
+      # iPhones to install from Safari (owner, 2026-12-10: "upload only to
+      # go.vesopa.com/install ... do not submit anything to Play Store or App
+      # Store"). vesopa_go/tool/publish_install.py over SSH, as go-android.yml.
+      - name: go.vesopa.com/install (development IPA)
+        if: inputs.adhoc && inputs.testflight_build == '' && !inputs.listing_only
+        env:
+          VESOPA_SSH_PASSWORD: ${{ secrets.VESOPA_SSH_PASSWORD }}
+        run: |
+          [ -n "$VESOPA_SSH_PASSWORD" ] || { echo "::error::VESOPA_SSH_PASSWORD is not set"; exit 1; }
+          mkdir -p ~/.ssh "$RUNNER_TEMP/ssh"
+          printf 'Host *\n  StrictHostKeyChecking accept-new\n  ConnectTimeout 20\n  ServerAliveInterval 30\n  ControlMaster auto\n  ControlPath %s/cm-%%r@%%h\n  ControlPersist 30m\n' "$RUNNER_TEMP/ssh" > ~/.ssh/config
+          printf '#!/bin/sh\nprintf "%%s\n" "$VESOPA_SSH_PASSWORD"\n' > "$RUNNER_TEMP/ssh/askpass"; chmod 700 "$RUNNER_TEMP/ssh/askpass"
+          export SSH_ASKPASS="$RUNNER_TEMP/ssh/askpass" SSH_ASKPASS_REQUIRE=force DISPLAY=':0'
+          ipa=$(ls "$RUNNER_TEMP"/export/*.ipa | head -1)
+          python3 vesopa_go/tool/publish_install.py "$ipa"
+          rm -rf "$RUNNER_TEMP/ssh"
 
       # The review contact (phone +447848494341) is in testflight.py and
       # store/app_store.json, not ASC_REVIEW_PHONE (the venue apps'). No review

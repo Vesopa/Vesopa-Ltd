@@ -192,6 +192,7 @@ function connectSocket() {
     const msg = JSON.parse(e.data);
     if (msg.type === 'order.created') onNewSale(msg);
     if (msg.type === 'till-sites.updated' && currentView === 'dashboard') sitesQueueRefresh();
+    if (msg.type === 'till.refund' && currentView === 'dashboard') sitesQueueRefresh();
     if (msg.type === 'memberships' && currentView === 'memberships') loadMemberships().catch(() => {});
     if (msg.type === 'events' && currentView === 'events') evRefresh().catch(() => {});
     if (msg.type === 'card-transactions' && currentView === 'card_payments') loadCardLog().catch(() => {});
@@ -444,6 +445,8 @@ const viewForPath = (path) =>
 
 function show(view, { push = true, userInitiated = false } = {}) {
   if (!$(`view-${view}`)) view = 'dashboard';
+  // The first page asked for is on its way: the opening V (v2.js) may lift.
+  document.documentElement.dataset.viewShown = '1';
 
   // The screen editor holds a whole layout in the browser, and leaving the view
   // is the one way out of it that used to throw the layout away without a word.
@@ -871,6 +874,16 @@ const CRUD = {
               .map((p) => String(p.plu_id)),
           }
         : { plu_ids: [] },
+    /**
+     * Asked before anything is saved: a live deal with no products never
+     * fires on the till, and the server refuses one (1.16.66). Asked here as
+     * well because the deal is created before its products are written, so a
+     * refusal there would leave a new deal behind with none.
+     */
+    check: (d) =>
+      ticked(d.active) && ![].concat(d.plu_ids || []).map(Number).some((n) => Number.isFinite(n) && n > 0)
+        ? 'Choose at least one product for this deal, or untick Active. A deal with no products never fires on the till.'
+        : null,
     /** The second table, written once the deal has an id. */
     afterSave: async (id, data) =>
       api(`/mix-match/${id}/products`, {
@@ -1019,22 +1032,34 @@ function imagePicker(name, value, {
   endpoint = '/api/product-image',
 } = {}) {
   const has = !!(value && String(value).trim());
+  // A preview tile that is itself the picker, with Choose / Crop & resize /
+  // Remove beside it (owner, 2026-12-11: "proper ... image picker and
+  // preview and crop and resize option"). Both file inputs go through the
+  // same cropper and upload.
+  const fileInput = `<input type="file" accept="image/*"
+                 data-upload-for="${esc(name)}" data-crop-shape="${esc(crop)}"
+                 data-upload-to="${esc(endpoint)}" />`;
   return `
     <input type="hidden" name="${esc(name)}" id="${esc(name)}" value="${esc(value ?? '')}" />
-    <div class="img-field" data-img-for="${esc(name)}">
-      ${has ? `<img class="img-preview" src="${esc(value)}" alt="" />` : ''}
+    <div class="img-field" data-img-for="${esc(name)}" data-crop-shape="${esc(crop)}" data-upload-to="${esc(endpoint)}">
+      <label class="img-tile${has ? ' has' : ''}${crop === 'landscape' ? ' wide' : ''}" title="${esc(label)}">
+        ${has ? `<img class="img-preview" src="${esc(value)}" alt="" />` : IMG_PLACEHOLDER}
+        <span class="img-busy" aria-hidden="true"></span>
+        ${fileInput}
+      </label>
       <div class="img-acts">
         <label class="btn small filepick-btn">
           <span>${esc(has ? 'Replace' : label)}</span>
-          <input type="file" accept="image/*"
-                 data-upload-for="${esc(name)}" data-crop-shape="${esc(crop)}"
-                 data-upload-to="${esc(endpoint)}" />
+          ${fileInput}
         </label>
-        <button type="button" class="btn small ghost" data-img-clear="${esc(name)}"
+        <button type="button" class="btn small ghost" data-img-edit="${esc(name)}" ${has ? '' : 'hidden'}>Crop &amp; resize</button>
+        <button type="button" class="btn small ghost img-remove" data-img-clear="${esc(name)}"
                 ${has ? '' : 'hidden'}>Remove</button>
       </div>
     </div>`;
 }
+
+const IMG_PLACEHOLDER = `<span class="img-ph"><svg viewBox="0 0 24 24" width="26" height="26" aria-hidden="true"><path d="M4 5h16a1 1 0 0 1 1 1v12a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1z M3 16l5-5 4 4 3-3 6 6 M15.5 9.5h.01"/></svg><small>Add a picture</small></span>`;
 
 /**
  * Make every picker inside `root` work.
@@ -1043,62 +1068,103 @@ function imagePicker(name, value, {
  * binding the same input twice, which would upload the same photograph twice
  * and race the two replies.
  */
+const COLOUR_CHOICES = ['#a5c715', '#1e9e4a', '#14b8a6', '#2f7df6', '#5e35b1', '#ec4899', '#d92d20', '#f59e0b', '#8b5e3c', '#64748b', '#0b0e0a', '#ffffff'];
+/** Ring the chip that matches the colour now chosen, in the field `el` is part of. */
+function colourMark(el) {
+  const label = el.closest('label, .form-bare, .colour-wrap') || el.parentElement.parentElement;
+  const v = (label.querySelector('.colour-field input[type=text]') || {}).value || '';
+  label.querySelectorAll('.colour-chip').forEach((c) => c.classList.toggle('on', c.dataset.colour === v.toLowerCase()));
+}
+document.addEventListener('click', (e) => {
+  const chip = e.target.closest && e.target.closest('.colour-chip');
+  if (!chip) return;
+  e.preventDefault();
+  const label = chip.closest('label, .form-bare') || chip.parentElement.parentElement;
+  const field = label.querySelector('.colour-field');
+  if (!field) return;
+  field.querySelector('input[type=color]').value = chip.dataset.colour;
+  const text = field.querySelector('input[type=text]');
+  text.value = chip.dataset.colour;
+  text.dispatchEvent(new Event('change', { bubbles: true }));
+  colourMark(text);
+});
+
 function wireImagePickers(root) {
   if (!root) return;
+
+  /** Crop, upload and show one picture; `src` is a File or Blob. */
+  const place = async (wrap, name, src) => {
+    let blob;
+    try {
+      // Zoom, pan and crop, so what is stored is the shape the page will draw
+      // it in rather than whatever came off a camera.
+      // People are seen in a circle; everything else as itself (2026-12-11).
+      document.body.classList.toggle('crop-round', /photo/.test(name));
+      blob = await openCropper(src, wrap.dataset.cropShape || 'square');
+    } catch {
+      return; // cancelled, which is not a failure
+    }
+    if (!blob) return;
+    const tile = wrap.querySelector('.img-tile');
+    const say = wrap.querySelector('.filepick-btn span');
+    const was = say?.textContent;
+    if (say) say.textContent = 'Uploading…';
+    tile?.classList.add('busy');
+    const body = new FormData();
+    body.append('image', blob, 'image.png');
+    try {
+      const res = await fetch(wrap.dataset.uploadTo || '/api/product-image', {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${token}` },
+        body,
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || 'Upload failed');
+      const hidden = root.querySelector(`[name="${CSS.escape(name)}"]`) || document.getElementById(name);
+      if (hidden) hidden.value = data.url;
+      wrap.querySelectorAll('.img-preview, .img-ph').forEach((n) => n.remove());
+      const img = document.createElement('img');
+      img.className = 'img-preview';
+      img.src = data.url;
+      img.alt = '';
+      if (tile) { tile.prepend(img); tile.classList.add('has'); } else wrap.prepend(img);
+      wrap.querySelector('[data-img-clear]')?.removeAttribute('hidden');
+      wrap.querySelector('[data-img-edit]')?.removeAttribute('hidden');
+      if (say) say.textContent = 'Replace';
+    } catch (err) {
+      toast(err.message, 'error');
+      if (say) say.textContent = was || 'Choose a picture';
+    } finally {
+      tile?.classList.remove('busy');
+    }
+  };
 
   root.querySelectorAll('[data-upload-for]').forEach((input) => {
     if (input.dataset.wired) return;
     input.dataset.wired = '1';
-
     input.addEventListener('change', async () => {
       const file = input.files[0];
+      input.value = '';
       if (!file) return;
-
-      let blob;
-      try {
-        // Zoom, pan and crop, so what is stored is the shape the page will draw
-        // it in rather than whatever came off a camera.
-        blob = await openCropper(file, input.dataset.cropShape);
-      } catch {
-        input.value = '';
-        return; // cancelled, which is not a failure
-      }
-      if (!blob) return;
-
-      const name = input.dataset.uploadFor;
       const wrap = input.closest('.img-field');
-      const button = input.closest('.filepick-btn');
-      const say = button?.querySelector('span');
-      const was = say?.textContent;
-      if (say) say.textContent = 'Uploading…';
+      if (wrap) await place(wrap, input.dataset.uploadFor, file);
+    });
+  });
 
-      const body = new FormData();
-      body.append('image', blob, 'image.png');
+  // Crop & resize the picture already there: fetched back and opened in the
+  // same cropper, saved as a new picture.
+  root.querySelectorAll('[data-img-edit]').forEach((btn) => {
+    if (btn.dataset.wired) return;
+    btn.dataset.wired = '1';
+    btn.addEventListener('click', async () => {
+      const wrap = btn.closest('.img-field');
+      const src = wrap?.querySelector('.img-preview')?.src;
+      if (!src) return;
       try {
-        const res = await fetch(input.dataset.uploadTo || '/api/product-image', {
-          method: 'POST',
-          headers: { Authorization: `Bearer ${token}` },
-          body,
-        });
-        const data = await res.json();
-        if (!res.ok) throw new Error(data.error || 'Upload failed');
-
-        const hidden = root.querySelector(`[name="${CSS.escape(name)}"]`)
-          || document.getElementById(name);
-        if (hidden) hidden.value = data.url;
-
-        wrap?.querySelector('.img-preview')?.remove();
-        const img = document.createElement('img');
-        img.className = 'img-preview';
-        img.src = data.url;
-        wrap?.prepend(img);
-        wrap?.querySelector('[data-img-clear]')?.removeAttribute('hidden');
-        if (say) say.textContent = 'Replace';
-      } catch (err) {
-        toast(err.message, 'error');
-        if (say) say.textContent = was || 'Choose a picture';
-      } finally {
-        input.value = '';
+        const blob = await (await fetch(src)).blob();
+        await place(wrap, btn.dataset.imgEdit, blob);
+      } catch {
+        toast('That picture could not be opened for cropping. Choose it again instead.', 'error');
       }
     });
   });
@@ -1113,8 +1179,11 @@ function wireImagePickers(root) {
       if (hidden) hidden.value = '';
       const wrap = btn.closest('.img-field');
       wrap?.querySelector('.img-preview')?.remove();
+      const tile = wrap?.querySelector('.img-tile');
+      if (tile && !tile.querySelector('.img-ph')) { tile.insertAdjacentHTML('afterbegin', IMG_PLACEHOLDER); tile.classList.remove('has'); }
       const say = wrap?.querySelector('.filepick-btn span');
       if (say) say.textContent = 'Choose a picture';
+      wrap?.querySelector('[data-img-edit]')?.setAttribute('hidden', '');
       btn.hidden = true;
     });
   });
@@ -4737,12 +4806,17 @@ function fieldHtml(f) {
   if (f.type === 'color') {
     // Paired with a text box: a colour picker alone hides the hex value, and
     // a venue matching a brand colour needs to read and paste it.
+    // And a row of the brand's colours to tap (owner, 2026-12-11: "proper
+    // colour picker"); the chosen one is ringed.
+    const now = String(f.value || '#5e35b1').toLowerCase();
     return `<span class="colour-field">
-      <input type="color" value="${esc(f.value || '#5e35b1')}"
-             oninput="this.nextElementSibling.value = this.value" />
-      <input type="text" name="${f.name}" value="${esc(f.value || '#5e35b1')}"
-             oninput="this.previousElementSibling.value = this.value" />
-    </span>`;
+      <input type="color" class="colour-swatch" value="${esc(now)}" aria-label="Pick a colour"
+             oninput="this.nextElementSibling.value = this.value; colourMark(this)" />
+      <input type="text" name="${f.name}" value="${esc(now)}" maxlength="7" spellcheck="false" autocapitalize="off"
+             oninput="if (/^#[0-9a-f]{6}$/i.test(this.value)) { this.previousElementSibling.value = this.value; colourMark(this); }" />
+    </span>
+    <span class="colour-chips" role="group" aria-label="Colours">${COLOUR_CHOICES.map((c) =>
+      `<button type="button" class="colour-chip${c === now ? ' on' : ''}" data-colour="${c}" style="--c:${c}" aria-label="${c}"></button>`).join('')}</span>`;
   }
   if (f.type === 'select') {
     // Options are either plain strings or {value,label} pairs — the commerce
@@ -4993,7 +5067,15 @@ function fieldHtml(f) {
   }
   // `money` is a pounds amount entered as a decimal number.
   const htmlType = f.type === 'money' ? 'number' : (f.type || 'text');
-  const step = f.type === 'money' ? ' step="0.01"' : '';
+  // The phone's own keypad for the kind of value (2026-12-10: decimal pad for
+  // money, number pad for counts), and money shown in pence, "5.20" not "5.2".
+  const step = f.type === 'money' ? ' step="0.01" min="0" inputmode="decimal"'
+    : htmlType === 'number' ? ' inputmode="decimal"'
+    : htmlType === 'email' ? ' inputmode="email" autocapitalize="off"'
+    : htmlType === 'tel' ? ' inputmode="tel"' : '';
+  if (f.type === 'money' && f.value !== '' && f.value !== null && f.value !== undefined && Number.isFinite(Number(f.value))) {
+    f = { ...f, value: Number(f.value).toFixed(2) };
+  }
   const placeholder = f.placeholder
     ? ` placeholder="${esc(f.placeholder)}"`
     : '';
@@ -6138,7 +6220,7 @@ function setupWizard(root, opts = {}) {
     actions.querySelector('[data-wiz-next]').hidden = last;
     actions.querySelector('.wiz-save').classList.toggle('primary', last);
     if (steps[at].dataset.step === 'review') drawReview();
-    stepper.querySelector('.on')?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+    stepper.querySelector('.on')?.scrollIntoView({ block: 'nearest', inline: 'center', behavior: 'smooth' });
     body.scrollTop = 0;
     // The first box on the step, ready to type into — not on a phone, where
     // it would throw the keyboard up over the step it is meant to show.
@@ -6163,12 +6245,19 @@ function setupWizard(root, opts = {}) {
 
   // Enter in a box moves on, the way it does on a till, rather than saving a
   // product half filled in.
+  // Field by field first (2026-12-10, "proper user flow"): Enter goes to the
+  // next box on this step, and only from the last one to the next step.
   form.addEventListener('keydown', (e) => {
-    if (e.key !== 'Enter' || e.shiftKey) return;
+    if (e.key !== 'Enter' || e.shiftKey || e.isComposing) return;
     const t = e.target;
     if (t.matches('textarea, [contenteditable], button, [type=submit]')) return;
     if (!t.matches('input, select')) return;
     e.preventDefault();
+    const boxes = [...steps[at].querySelectorAll(
+      'input:not([type=hidden]):not([type=checkbox]):not([type=radio]):not([type=file]):not([type=color]):not([disabled]):not([readonly]), select:not([disabled])'
+    )].filter((b) => b.offsetParent !== null);
+    const i = boxes.indexOf(t);
+    if (i >= 0 && i < boxes.length - 1) { boxes[i + 1].focus(); return; }
     if (at < steps.length - 1) next();
   });
 
@@ -7036,6 +7125,8 @@ document.addEventListener('click', async (e) => {
     if (cfg.choices) await cfg.choices();
     const seed = cfg.prefill ? await cfg.prefill(null) : {};
     return modal(`Add ${cfg.title}`, crudModalFields(cfg, seed), async (d) => {
+      const problem = cfg.check ? cfg.check(d) : null;
+      if (problem) throw new Error(problem);
       const created = await api(`/${cfg.path}`, {
         method: 'POST',
         body: JSON.stringify(crudPayload(cfg, d)),
@@ -7077,6 +7168,8 @@ document.addEventListener('click', async (e) => {
     if (cfg.choices) await cfg.choices();
     const full = cfg.prefill ? { ...row, ...(await cfg.prefill(row)) } : row;
     return modal(`Edit ${cfg.title}`, crudModalFields(cfg, full), async (d) => {
+      const problem = cfg.check ? cfg.check(d) : null;
+      if (problem) throw new Error(problem);
       const saved = await api(`/${cfg.path}/${row.id}`, {
         method: 'PUT',
         body: JSON.stringify(crudPayload(cfg, d)),
@@ -7489,6 +7582,19 @@ document.addEventListener('click', async (e) => {
    * was renamed or deleted must not silently re-file every product under it
    * the next time somebody opens the form to change a price.
    */
+  /**
+   * The list's own spelling of a name the product holds, when they differ only
+   * in case or spacing ("Beers " against "Beers"): that is the same
+   * department, and showing it as "(no longer listed)" on a phone was the
+   * owner's screenshot, 2026-12-10.
+   */
+  const fold = (v) => String(v ?? '').trim().replace(/\s+/g, ' ').toLowerCase();
+  const listed = (values, current) => {
+    if (current === undefined || current === null || current === '') return current;
+    const hit = values.find((v) => v !== undefined && v !== null && fold(v) === fold(current));
+    return hit === undefined ? current : hit;
+  };
+
   const pickList = (values, current, blank = 'Please select…') => {
     const options = [{ value: '', label: blank }];
     const seen = new Set();
@@ -7498,7 +7604,9 @@ document.addEventListener('click', async (e) => {
       options.push({ value: v, label: v });
     }
     if (current && !seen.has(String(current))) {
-      options.push({ value: current, label: `${current} (no longer listed)` });
+      // Kept, and named plainly: "(no longer listed)" read as a fault on a
+      // phone (owner's recordings, 2026-12-10). It is the product's own value.
+      options.push({ value: current, label: String(current) });
     }
     return options;
   };
@@ -7532,9 +7640,9 @@ document.addEventListener('click', async (e) => {
       type: 'select',
       options: pickList(
         productRefs.departments.map((d) => d.department_name),
-        p.department_name
+        listed(productRefs.departments.map((d) => d.department_name), p.department_name)
       ),
-      value: p.department_name ?? '',
+      value: listed(productRefs.departments.map((d) => d.department_name), p.department_name) ?? '',
     },
     {
       label: 'Sub Department',
@@ -7542,9 +7650,9 @@ document.addEventListener('click', async (e) => {
       type: 'select',
       options: pickList(
         productRefs.groups.map((g) => g.group_name),
-        p.group_name
+        listed(productRefs.groups.map((g) => g.group_name), p.group_name)
       ),
-      value: p.group_name ?? '',
+      value: listed(productRefs.groups.map((g) => g.group_name), p.group_name) ?? '',
     },
     // `money`, not `number`: a bare number input steps in whole units, so the
     // browser rejected £2.05 and offered the two "nearest valid values", 2 and
@@ -7900,9 +8008,14 @@ document.addEventListener('click', async (e) => {
       // The row's other buttons, here too: on a phone the card has only Edit
       // (owner, 2026-12-10: "edit button may be one button and once tapped
       // then it might open a new sheet from the bottom").
-      extra: `<button type="button" class="btn small ghost" data-stock-info="${p.id}">Stock info</button>`
-        + `<button type="button" class="btn small ghost" data-dup-product="${p.id}">Duplicate</button>`
-        + `<button type="button" class="btn small ghost danger-text" data-del-product="${p.id}">Delete</button>`,
+      // Icon and word on a computer; on a phone the icons alone, beside the
+      // title (owner, 2026-12-10: "no space at the top of ... stock info,
+      // duplicate, delete ... taking too much of mobile space").
+      extra: [['topup', 'Stock info', `data-stock-info="${p.id}"`, ''],
+        ['copy', 'Duplicate', `data-dup-product="${p.id}"`, ''],
+        ['del', 'Delete', `data-del-product="${p.id}"`, ' danger-text']]
+        .map(([icon, word, attr, kind]) => `<button type="button" class="btn small ghost modal-extra-btn${kind}" ${attr} title="${word}" aria-label="${word}">`
+          + `<svg viewBox="0 -960 960 960" aria-hidden="true">${ICONS[icon]}</svg><span>${word}</span></button>`).join(''),
     });
   }
   // Half a catalogue is a variant of the other half — the same burger with
@@ -8201,6 +8314,10 @@ $('login-form').addEventListener('submit', async (e) => {
 })();
 
 function signOut() {
+  // Already signed out and showing the sign-in form: the other requests that
+  // fail with 401 at the same moment change nothing (a cold open with an
+  // expired session rewrote the address a dozen times, owner 2026-12-11).
+  if (!token && !$('login').hidden && $('app').hidden) return;
   token = null;
   me = null;
   clearSession();
@@ -9084,22 +9201,45 @@ function smSay(t, ok) {
 }
 
 function smRender(d) {
+  // Each site and till is a row that opens to edit, one at a time (owner,
+  // 2026-12-11: "design improvements per box with proper icons, input box
+  // styles, icon buttons ... or expandable"). The row says what it is; the
+  // fields and buttons are under it. Same inputs, same order, same handlers.
+  const SM_ICON = {
+    chev: '<svg class="sm-chev" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg>',
+    save: '<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M5 12l5 5 9-10"/></svg>',
+    del: '<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 12a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2l1-12M9 7V4h6v3"/></svg>',
+  };
+  const tillsIn = (id) => d.tills.filter((t) => t.site_id === id).length;
   $('sm-sites').innerHTML = d.sites.length ? d.sites.map((s) => `<div class="sm-site" data-sm-site="${s.id}">
-      <input type="color" value="${esc(s.colour)}" aria-label="Colour">
-      <input type="text" value="${esc(s.name)}" maxlength="80" aria-label="Site name">
-      <input type="text" value="${esc(s.address || '')}" maxlength="160" placeholder="Where (optional)" aria-label="Where">
-      <button class="btn small" type="button" data-sm-save>Save</button>
-      <button class="btn small danger" type="button" data-sm-del>Remove</button></div>`).join('')
+      <button type="button" class="sm-sum" aria-expanded="false">
+        <i class="sm-dot" style="background:${esc(s.colour)}"></i>
+        <span class="sm-sum-main"><b>${esc(s.name)}</b><small>${tillsIn(s.id)} till${tillsIn(s.id) === 1 ? '' : 's'}${s.address ? ` · ${esc(s.address)}` : ''}</small></span>
+        ${SM_ICON.chev}</button>
+      <div class="sm-edit">
+        <label class="sm-field sm-colour"><span>Colour</span><input type="color" value="${esc(s.colour)}" aria-label="Colour"></label>
+        <label class="sm-field"><span>Name</span><input type="text" value="${esc(s.name)}" maxlength="80" aria-label="Site name"></label>
+        <label class="sm-field"><span>Where</span><input type="text" value="${esc(s.address || '')}" maxlength="160" placeholder="Optional" aria-label="Where"></label>
+        <div class="sm-acts">
+          <button class="btn small danger sm-del" type="button" data-sm-del aria-label="Remove ${esc(s.name)}">${SM_ICON.del}<span>Remove</span></button>
+          <button class="btn small primary" type="button" data-sm-save>${SM_ICON.save}<span>Save</span></button>
+        </div>
+      </div></div>`).join('')
     : '<p class="muted small">No sites yet. Add one below, such as Bar or Lounge.</p>';
   const opts = (sel) => '<option value="">No site</option>' + d.sites.map((s) => `<option value="${s.id}"${s.id === sel ? ' selected' : ''}>${esc(s.name)}</option>`).join('');
+  const siteOf = (id) => d.sites.find((x) => x.id === id);
   $('sm-tills').innerHTML = d.tills.length ? d.tills.map((t) => `<tr data-sm-till="${esc(t.terminal)}">
+      <td class="sm-tsum"><button type="button" class="sm-sum" aria-expanded="false">
+        <i class="sm-dot" style="background:${esc((siteOf(t.site_id) || {}).colour || '#9AA0A6')}"></i>
+        <span class="sm-sum-main"><b>${esc(t.label || t.suggested || t.terminal)}</b><small>${esc((siteOf(t.site_id) || {}).name || 'No site')}${t.hidden ? ' · not in reports' : ''} · ${t.last_sale ? siteAgo(t.last_sale) : 'no sales yet'}</small></span>
+        ${SM_ICON.chev}</button></td>
       <td class="small">${esc(t.terminal)}</td>
       <td><input type="text" value="${esc(t.label || '')}" maxlength="80" placeholder="${esc(t.suggested || 'e.g. Bar till 1')}" aria-label="Name for ${esc(t.terminal)}"></td>
       <td><select aria-label="Site for ${esc(t.terminal)}">${opts(t.site_id)}</select></td>
-      <td><input type="checkbox" data-sm-shown${t.hidden ? '' : ' checked'} aria-label="Show ${esc(t.terminal)} in reports"></td>
+      <td><input type="checkbox" class="v2-switch" role="switch" data-sm-shown${t.hidden ? '' : ' checked'} aria-label="Show ${esc(t.terminal)} in reports"></td>
       <td class="small">${t.last_sale ? siteAgo(t.last_sale) : '—'}</td>
       <td class="right">${t.sales_30d || 0}</td></tr>`).join('')
-    : '<tr><td colspan="6" class="empty">No till has taken a sale yet.</td></tr>';
+    : '<tr><td colspan="7" class="empty">No till has taken a sale yet.</td></tr>';
   $('sm-sites').querySelectorAll('[data-sm-site]').forEach((row) => {
     const id = row.dataset.smSite;
     const [colour, name, address] = row.querySelectorAll('input');
@@ -9111,6 +9251,16 @@ function smRender(d) {
       if (!(await confirmDialog(`Remove the site "${name.value}"? Its tills and their sales are kept; they are just in no site.`, { title: 'Remove site', confirmLabel: 'Remove', danger: true }))) return;
       try { const r = await api(`/till-sites/${id}`, { method: 'DELETE' }); smRender(r); smSay(r.message, true); }
       catch (err) { smSay(err.message, false); }
+    };
+  });
+  // One open at a time, in each list.
+  document.querySelectorAll('#sm .sm-sum').forEach((b) => {
+    b.onclick = () => {
+      const item = b.closest('[data-sm-site], [data-sm-till]');
+      const open = !item.classList.contains('open');
+      item.parentElement.querySelectorAll(':scope > .open').forEach((x) => { x.classList.remove('open'); x.querySelector('.sm-sum')?.setAttribute('aria-expanded', 'false'); });
+      item.classList.toggle('open', open);
+      b.setAttribute('aria-expanded', String(open));
     };
   });
   $('sm-tills').querySelectorAll('[data-sm-till]').forEach((row) => {
@@ -9621,10 +9771,11 @@ function promoPayload(data) {
     priority: Number(data.priority) || 0,
     stackable: ticked(data.stackable),
     active: ticked(data.active),
-    // The PLU list is typed as text; anything non-numeric is dropped rather
-    // than sent as NaN.
+    // The PLU list is typed as text; anything non-numeric, and an empty box
+    // (which used to come through as PLU 0), is dropped rather than sent.
     products: String(data.products || '')
-      .split(',').map((s) => Number(s.trim())).filter(Number.isFinite),
+      .split(',').map((s) => s.trim()).filter((s) => s !== '')
+      .map(Number).filter((n) => Number.isFinite(n) && n > 0),
   };
 }
 

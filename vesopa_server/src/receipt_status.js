@@ -99,6 +99,7 @@ async function statusFor(pool, office, orders) {
       refunded_line_nos: [],
       refunds: [],
       card_refunds: {},
+      gift_card_refunded_minor: 0,
       status: 'paid',
     });
   }
@@ -167,6 +168,27 @@ async function statusFor(pool, office, orders) {
   } catch (e) {
     // A server without the card log yet still answers for the till's refunds.
     if (!e || e.code !== 'ER_NO_SUCH_TABLE') throw e;
+  }
+
+  // What has gone back on the gift cards that paid, so a second partial
+  // refund on the till asks only for what is left on them (bug hunt
+  // 2026-12-10, id 39).
+  try {
+    const [gift] = await pool.query(
+      `SELECT order_id, COALESCE(SUM(amount_minor), 0) AS amount_minor
+         FROM epos_gift_card_txns
+        WHERE office = ? AND kind = 'reverse' AND order_id IN (?)
+        GROUP BY order_id`,
+      [office, ids]
+    );
+    for (const g of gift || []) {
+      const s = out.get(g.order_id);
+      if (s) s.gift_card_refunded_minor += Number(g.amount_minor) || 0;
+    }
+  } catch {
+    // A server without gift cards, or a ledger that cannot be read, still
+    // answers for everything else: the till then asks for the whole gift card
+    // share and the server gives back only what is left on it.
   }
 
   for (const o of orders) {

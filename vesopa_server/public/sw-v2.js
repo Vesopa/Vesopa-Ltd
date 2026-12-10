@@ -22,7 +22,7 @@
  */
 'use strict';
 
-const VERSION = '2026-12-10.3';
+const VERSION = '2026-12-11.16';
 const CACHE = `vesopa-v2-${VERSION}`;
 const SHELL = '/v2/__shell';
 
@@ -60,7 +60,10 @@ async function shell(request) {
   const late = new Promise((resolve) => setTimeout(resolve, 6000, null));
   try {
     const first = await Promise.race([network, late]);
-    if (first) return first;
+    // A server error (502 while the back office restarts for a release, 500,
+    // 503) is not a page: the saved copy opens, and the page itself says it is
+    // reconnecting (owner's screenshot, 2026-12-11: "This shouldn't happen").
+    if (first && !(first.status >= 500)) return first;
   } catch {
     // Offline: the saved copy, below.
   }

@@ -147,6 +147,7 @@ class GoTicketClaim {
         discountMinor: 0,
         taxMinor: 0,
         totalMinor: 0,
+        gratuityBp: 0,
         customerDiscountType: 'none',
         customerDiscountValue: 0,
         training: false,
