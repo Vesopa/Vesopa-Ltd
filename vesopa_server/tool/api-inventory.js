@@ -25,6 +25,8 @@ const HEAD = path.join(ROOT, '..', 'docs', 'BACKOFFICE-API.head.md');
 
 // Guards, by the names the modules give them, and what each means.
 const GUARDS = [
+  // A terminal token when one is sent, else the office named (src/till_guard.js).
+  [/\btillToken\b/, 'device if sent'],
   [/\b(requireAdmin|adminOnly|admin|requireAdminRole)\b/, 'admin'],
   [/\bguard\(\s*'([a-z_.]+)'\s*\)|\bmay(?:Edit|View|EditPeople)?\b|accessGuard/, 'session + key'],
   [/\b(auth|requireAuth\(\w*\)|signedIn|venue|backOffice|linkApprover|access)\b/, 'session'],

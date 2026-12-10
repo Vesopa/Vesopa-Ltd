@@ -70,6 +70,8 @@ const { importRoutes } = require('./imports');
 const { customerImportRoutes } = require('./customer_import');
 const { reportRoutes, toPdf } = require('./reports');
 const receiptStatus = require('./receipt_status');
+// The open till routes: a terminal token is taken when sent (src/till_guard.js).
+const tillGuard = require('./till_guard');
 const { stockRoutes } = require('./stock');
 const {
   reportScheduleRoutes,
@@ -714,17 +716,25 @@ app.use(stockRoutes({ pool, broadcast, secret: JWT_SECRET, toPdf, till: true }))
 app.use('/api', stockRoutes({ pool, broadcast, secret: JWT_SECRET, toPdf, kitchen: true }));
 
 /**
+ * The terminal token on the open till routes below: taken when sent, and then
+ * the venue is the token's; refused when it does not verify; and without one
+ * the route answers as before (src/till_guard.js).
+ */
+const tillToken = tillGuard.optionalTerminal(JWT_SECRET, { pool });
+
+/**
  * What the till does that is not a sale: a refund, a no-sale, an expense paid
  * out of the drawer, cashback given. The till has kept these for its own Z
  * report since 1.6 and never sent them; since 1.8.0.0 the outbox posts each
  * one here so the back office can report on them. Idempotent on the id, and
  * a trainee's are dropped, exactly like a void.
  */
-app.post('/till/events', async (req, res, next) => {
+app.post('/till/events', tillToken, async (req, res, next) => {
   const ev = req.body;
   if (!ev || !ev.id || !ev.kind) {
     return res.status(400).json({ error: 'id and kind are required' });
   }
+  if (req.terminal) ev.office = req.office;
   // A void is the till's own Z-report copy of one it has already sent to
   // /till/voids. Tills before 1.14 queued that copy here too, and refusing it
   // with a 400 left it in the outbox for ever: the till showed "Syncing" with a
@@ -740,6 +750,12 @@ app.post('/till/events', async (req, res, next) => {
   try {
     if (await training.isTrainingSale(pool, ev.office, ev)) {
       return res.status(200).json(training.IGNORED);
+    }
+    // A refund must be against a receipt of this venue and no more than is
+    // left on it, or anybody could mark a venue's bills refunded.
+    const refused = await tillGuard.refundEventProblem(pool, ev.office || 'default', ev);
+    if (refused) {
+      return res.status(refused.status).json({ error: refused.error, refused: true });
     }
     const row = [
       ev.id,
@@ -791,9 +807,10 @@ app.post('/till/events', async (req, res, next) => {
 });
 
 /** Wastage rung on the till: a completed one-line wastage document. */
-app.post('/till/wastage', async (req, res, next) => {
+app.post('/till/wastage', tillToken, async (req, res, next) => {
   const w = req.body;
   if (!w || !w.id) return res.status(400).json({ error: 'id is required' });
+  if (req.terminal) w.office = req.office;
   try {
     if (await training.isTrainingSale(pool, w.office, w)) {
       return res.status(200).json(training.IGNORED);
@@ -862,8 +879,8 @@ app.use(
  * Returns the header rows only; the full receipt (lines + tenders) is fetched
  * one at a time when the clerk opens or reprints it, to keep the list light.
  */
-app.get('/till/receipts', async (req, res, next) => {
-  const office = req.query.office;
+app.get('/till/receipts', tillToken, async (req, res, next) => {
+  const office = tillGuard.tillOffice(req, req.query.office);
   if (!office) return res.status(400).json({ error: 'An office is required.' });
 
   const { from, to } = req.query;
@@ -892,15 +909,16 @@ app.get('/till/receipts', async (req, res, next) => {
 });
 
 /** One full receipt, for viewing / PDF / reprint. */
-app.get('/till/receipts/:id', async (req, res, next) => {
-  const office = req.query.office;
+app.get('/till/receipts/:id', tillToken, async (req, res, next) => {
+  const office = tillGuard.tillOffice(req, req.query.office);
   if (!office) return res.status(400).json({ error: 'An office is required.' });
 
   try {
     // Scoped by office as well as id, so one venue cannot pull another's
-    // receipt by guessing an id.
+    // receipt by guessing an id. The columns are named, not *: the row holds
+    // the PIN of the clerk who rang the sale (till_guard.js).
     const [[order]] = await pool.query(
-      'SELECT * FROM epos_orders WHERE id = ? AND email = ?',
+      `SELECT ${tillGuard.RECEIPT_ORDER_SELECT} FROM epos_orders WHERE id = ? AND email = ?`,
       [req.params.id, office]
     );
     if (!order) return res.status(404).json({ error: 'No such receipt' });
@@ -928,8 +946,8 @@ app.get('/till/receipts/:id', async (req, res, next) => {
 });
 
 /** Customer search from the till (attach to a sale). Scoped to the venue. */
-app.get('/till/customers', async (req, res, next) => {
-  const office = req.query.office;
+app.get('/till/customers', tillToken, async (req, res, next) => {
+  const office = tillGuard.tillOffice(req, req.query.office);
   if (!office) return res.status(400).json({ error: 'An office is required.' });
 
   const q = req.query.q ? `%${req.query.q}%` : null;
@@ -1009,19 +1027,30 @@ app.get('/till/customers', async (req, res, next) => {
 });
 
 /** Add a customer from the till. Idempotent on the id the till mints. */
-app.post('/till/customers', async (req, res, next) => {
-  const c = req.body || {};
+app.post('/till/customers', tillToken, async (req, res, next) => {
+  const c = { ...(req.body || {}) };
+  if (req.terminal) c.office = req.office;
   if (!c.office || !c.name) {
     return res.status(400).json({ error: 'office and name are required' });
   }
+  // Without a terminal token the card number is not taken: no till sends one
+  // here, and a card chosen by the caller is how a forged discounted customer
+  // would be swiped at the counter. The discount stays, for a NEW customer
+  // only, because the till's Add customer form sets it (customer_picker.dart).
+  if (!req.terminal) c.card_number = null;
   try {
+    // An id that is another venue's customer is refused, never renamed.
+    const taken = await tillGuard.customerIdProblem(pool, c.office, c.id);
+    if (taken) return res.status(taken.status).json({ error: taken.error });
     const { randomUUID } = require('crypto');
     const id = c.id || randomUUID();
+    // An existing customer keeps its discount and card: only the name moves,
+    // and only for a row of this same office.
     await pool.execute(
       `INSERT INTO epos_customers
          (id, email_key, name, phone, email, card_number, discount_type, discount_value)
        VALUES (?, ?, ?, ?, ?, ?, ?, ?)
-       ON DUPLICATE KEY UPDATE name = VALUES(name)`,
+       ON DUPLICATE KEY UPDATE name = IF(email_key = VALUES(email_key), VALUES(name), name)`,
       [
         id,
         c.office,
@@ -1203,11 +1232,12 @@ app.get('/till/void-reasons', async (req, res, next) => {
  * Record a void. Idempotent on the void id, so a retry from the outbox cannot
  * log the same void twice.
  */
-app.post('/till/voids', async (req, res, next) => {
+app.post('/till/voids', tillToken, async (req, res, next) => {
   const v = req.body;
   if (!v || !v.id || !v.reason) {
     return res.status(400).json({ error: 'id and reason are required' });
   }
+  if (req.terminal) v.office = req.office;
   try {
     // A trainee's voids are practice, like their sales -- a manager reading the
     // void log for the till that loses money must not find the training desk.
@@ -2463,10 +2493,15 @@ app.get(['/till/products', '/products.json'], async (req, res, next) => {
  * the same UUID, and the INSERT IGNORE below collapses the duplicate rather
  * than booking the sale twice. That is what lets the client retry freely.
  */
-app.post(['/till/orders', '/orders'], async (req, res, next) => {
+app.post(['/till/orders', '/orders'], tillToken, async (req, res, next) => {
   const order = req.body;
   if (!order || !order.id) {
     return res.status(400).json({ error: 'order id is required' });
+  }
+  // A signed till's sale is its own venue's, whatever the body says.
+  if (req.terminal) {
+    order.email = req.office;
+    order.office = req.office;
   }
 
   // A paused office's tills are refused. Pausing that only locked the browser
@@ -2539,8 +2574,8 @@ app.post(['/till/orders', '/orders'], async (req, res, next) => {
  * the day's takings of every venue on the platform added together — a figure
  * that was wrong for whoever asked and private to everybody else.
  */
-app.get('/reports/end-of-day', async (req, res, next) => {
-  const office = req.query.office;
+app.get('/reports/end-of-day', tillToken, async (req, res, next) => {
+  const office = tillGuard.tillOffice(req, req.query.office);
   if (!office) return res.status(400).json({ error: 'An office is required.' });
 
   const date = req.query.date || new Date().toISOString().slice(0, 10);

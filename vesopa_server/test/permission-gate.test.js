@@ -90,6 +90,31 @@ async function main() {
     ['POST', '/express/orders/7/ready', 200], // moving an order along by hand, as before
     ['POST', '/wallet/apple/loyalty/12', 200], // a customer's card on their phone
     ['POST', '/loyalty-app/audience', 200], // a count, not a change
+    // The dashboard's own calls keep working on dashboard.view (2026-12-10).
+    ['GET', '/analytics/overview', 200],
+    ['GET', '/home/summary', 200],
+    ['GET', '/dashboard/layout', 200],
+    // Receipts carry customers' names and phones; the void log names clerks.
+    ['GET', '/receipts/abc', 403],
+    ['GET', '/receipts/abc/pdf', 403],
+    ['GET', '/sales', 403],
+    ['GET', '/voids', 403],
+    ['GET', '/open-bills', 403],
+    // Areas that had no rule: reads as before, changes refused.
+    ['GET', '/modules', 200],
+    ['PUT', '/modules/dinein', 403],
+    ['GET', '/memberships/members', 200],
+    ['POST', '/memberships/members/7/renew', 403],
+    ['POST', '/memberships/members/7/cancel', 403],
+    ['POST', '/classes/sessions/3/book', 403],
+    ['GET', '/events', 200],
+    ['POST', '/events', 403],
+    ['POST', '/events/4/issue', 403],
+    ['DELETE', '/events/4', 403],
+    ['PUT', '/gym/settings', 403],
+    ['POST', '/gym/visits/9/close', 403],
+    ['GET', '/lan/settings', 200],
+    ['PUT', '/lan/settings', 403],
   ]);
   await expect('Staff, with a capital letter in the address (Express matches it anyway)', as(4), [
     ['GET', '/Staff', 403],
@@ -108,6 +133,12 @@ async function main() {
     ['PUT', '/products/5', 403],
     ['GET', '/staff', 403],
     ['DELETE', '/floor/tables/2', 403],
+    ['GET', '/receipts/abc', 200], // reports.*
+    ['GET', '/voids', 200],
+    ['GET', '/sales', 200],
+    ['GET', '/open-bills', 200],
+    ['PUT', '/modules/dinein', 403],
+    ['POST', '/events', 403],
   ]);
   await expect('Manager (everything but back-office logins)', as(2), [
     ['GET', '/staff', 200],
@@ -117,11 +148,23 @@ async function main() {
     ['POST', '/promotions', 200],
     ['GET', '/users', 403],
     ['GET', '/user-roles', 403],
+    ['GET', '/receipts/abc', 200],
+    ['PUT', '/modules/dinein', 200],
+    ['POST', '/memberships/members/7/renew', 200],
+    ['POST', '/classes/sessions/3/checkin', 200],
+    ['POST', '/events/4/issue', 200],
+    ['PUT', '/gym/settings', 200],
+    ['POST', '/gym/visits/9/close', 200],
+    ['PUT', '/lan/settings', 200],
   ]);
   await expect('Owner', as(1), [['GET', '/users', 200], ['POST', '/users', 200], ['PUT', '/products/5', 200]]);
   await expect('a login with no role (as before)', as(5), [['GET', '/staff', 200], ['PUT', '/products/5', 200], ['GET', '/users', 200]]);
   await expect('the platform admin', as(9, { role: 'admin' }), [['GET', '/staff', 200], ['DELETE', '/products/5', 200]]);
-  await expect('a till token (the route decides)', jwt.sign({ scope: 'terminal', office: 'v@x.test' }, SECRET), [['GET', '/staff', 200], ['POST', '/promotions', 200]]);
+  await expect('a till token (the route decides)', jwt.sign({ scope: 'terminal', office: 'v@x.test' }, SECRET), [
+    ['GET', '/staff', 200], ['POST', '/promotions', 200],
+    // A till's own calls on the local link and the events door are not a person's.
+    ['POST', '/lan/report', 200], ['POST', '/events/checkin', 200],
+  ]);
   await expect('the service key or a bad token (the route decides)', 'not-a-jwt', [['GET', '/staff', 200]]);
   await expect('no token (the route decides)', null, [['GET', '/staff', 200]]);
 

@@ -3,6 +3,7 @@ const crypto = require('crypto');
 const express = require('express');
 const bcrypt = require('bcryptjs');
 const multer = require('multer');
+const { RECEIPT_ORDER_SELECT } = require('./till_guard');
 const { requireAuth } = require('./auth');
 const {
   ensureMemberNumber,
@@ -2181,7 +2182,7 @@ function backofficeRoutes({ pool, broadcast, secret }) {
       const [rows] = await pool.query(
         `SELECT v.id, v.order_id, v.reason, v.items, v.scope, v.amount_minor,
                 v.voided_at,
-                COALESCE(c.clark_name, v.clerk_pin, '—') AS clerk
+                c.clark_name AS clerk
          FROM epos_void_log v
          LEFT JOIN bo_clarks c
            ON c.pin_code = v.clerk_pin AND c.email = v.email
@@ -2204,8 +2205,10 @@ function backofficeRoutes({ pool, broadcast, secret }) {
    */
   async function receipt(req) {
     const email = await tenantEmail(req);
+    // Named columns, not *: the row holds the PIN of the clerk who rang the
+    // sale, and a receipt is no place for it (src/till_guard.js).
     const [[order]] = await pool.query(
-      `SELECT * FROM epos_orders
+      `SELECT ${RECEIPT_ORDER_SELECT} FROM epos_orders
        WHERE id = ? AND (email = ? OR ? = 'admin')`,
       [req.params.id, email, req.user.role]
     );

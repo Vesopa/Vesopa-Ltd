@@ -48,6 +48,7 @@ const dojoClient = require('./dojo_client');
 const { goOptionsFor, saveGoOptions, goLayoutsFor, saveGoLayout, FORMS } = require('./go_options');
 const { partnerIds } = dojoClient;
 const connectClient = require('./connect_client');
+const { checkApproval, ApprovalError } = require('./go_approval');
 const { regionStore, checkAddress } = require('./region');
 
 /**
@@ -225,6 +226,16 @@ function tapRoutes({ pool, secret, fetchImpl, verifyIdToken, signInDevice }) {
   const opts = { fetchImpl };
   const auth = requireAuth(secret);
   const guard = (key) => [auth, attachAccess({ pool }), requirePermission(key)];
+
+  /** The manager who approved a refund, checked where Go sends the PIN (go_approval.js). */
+  async function approvalOf(req, action) {
+    try {
+      return await checkApproval(pool, req.office, req.body, { action, permission: 'can_refund' });
+    } catch (e) {
+      if (e instanceof ApprovalError) throw new TapError(e.status, e.message);
+      throw e;
+    }
+  }
 
   /** The venue's Tap settings, or the defaults (a venue that never saved, or no table yet). */
   async function settingsFor(office) {
@@ -1188,8 +1199,9 @@ function tapRoutes({ pool, secret, fetchImpl, verifyIdToken, signInDevice }) {
       if (had) return res.json(refundView(had));
       let amount = cleanMinor(b.amount_minor);
       if (amount === null) throw new TapError(400, 'That amount cannot be refunded.');
-      const approvedBy = String(b.approved_by || '').slice(0, 120);
-      if (!approvedBy) throw new TapError(400, 'A refund needs a manager\'s approval.');
+      // Checked against the manager's PIN when Go sends it; today's Go sends
+      // only a name, which is logged and taken as before (go_approval.js).
+      const approvedBy = (await approvalOf(req, 'machine refund')).name;
       const reason = String(b.reason || 'Refund').slice(0, 200);
       const m = await machineFor(req.office);
       const terminalId = String(b.terminal_id || m.terminalId || '');
@@ -1346,8 +1358,7 @@ function tapRoutes({ pool, secret, fetchImpl, verifyIdToken, signInDevice }) {
       const left = total - (Number(row.refunded_minor) || 0);
       const amount = cleanMinor(b.amount_minor ?? left);
       if (amount === null || amount > left) throw new TapError(400, `At most ${(left / 100).toFixed(2)} can be refunded.`);
-      const approvedBy = String(b.approved_by || '').slice(0, 120);
-      if (!approvedBy) throw new TapError(400, 'A refund needs a manager\'s approval.');
+      const approvedBy = (await approvalOf(req, 'card refund')).name;
       const reason = String(b.reason || 'Refund').slice(0, 200);
       const idem = `tap-refund-${row.id}-${(Number(row.refunded_minor) || 0) + amount}`;
       const connected = connectClient.parseRef(row.intent_id);
