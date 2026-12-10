@@ -309,6 +309,23 @@ function stockRoutes({ pool, broadcast, secret, toPdf, till = false, kitchen = f
     };
   }
 
+  /**
+   * Seven days of sales on a product row: how many a day, and how many days
+   * the count lasts at that rate. "Selling fast" is a counted product, still
+   * in stock, that will run out within three days.
+   */
+  function withRate(p, sold7) {
+    const perDay = sold7 > 0 ? sold7 / 7 : 0;
+    const stock = num(p.stock_quantity);
+    const daysLeft = perDay > 0 && stock !== null && stock > 0 ? stock / perDay : null;
+    return {
+      ...p,
+      sold_7d: Number(sold7.toFixed(2)),
+      days_left: daysLeft === null ? null : Number(daysLeft.toFixed(1)),
+      selling_fast: p.level !== 'out' && p.level !== 'untracked' && daysLeft !== null && daysLeft <= 3,
+    };
+  }
+
   async function product(conn, office, pluid) {
     const [[row]] = await conn.query(`${PRODUCT_SELECT} AND p.pluid = ? LIMIT 1`, [
       office,
@@ -541,7 +558,24 @@ function stockRoutes({ pool, broadcast, secret, toPdf, till = false, kitchen = f
           ORDER BY p.department_name, p.group_name, p.product_name`,
         params
       );
-      res.json(rows.map(decorate));
+      // What each sold in the last seven days, so a product running down fast
+      // can be warned about before it runs out (owner, 2026-12-11: "if selling
+      // more items getting out of stock then warning"). Never in the way of
+      // the list: a server without the movements table just has no rate.
+      let sold = new Map();
+      try {
+        const [rate] = await pool.query(
+          `SELECT pluid, -SUM(quantity) AS sold
+             FROM epos_stock_movements
+            WHERE office = ? AND kind = 'sale' AND moved_at >= NOW() - INTERVAL 7 DAY
+            GROUP BY pluid`,
+          [office]
+        );
+        sold = new Map(rate.map((r) => [String(r.pluid), Number(r.sold) || 0]));
+      } catch (e) {
+        console.warn('[stock] sales rate unavailable:', e.code || e.message);
+      }
+      res.json(rows.map((r) => withRate(decorate(r), sold.get(String(r.pluid)) || 0)));
     } catch (e) {
       next(e);
     }

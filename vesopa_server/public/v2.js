@@ -955,7 +955,7 @@
     products: { title: 'Search products', beside: 'add-product' },
     sales_explorer: { title: 'Search sales' },
     customers: { title: 'Search customers' },
-    stock: { title: 'Search stock', bar: ':scope > .rd-card > .rr-controls', fields: ':scope > label' },
+    stock: { title: 'Filter stock', word: 'Filter', icon: 'M4 6h16 M7 12h10 M10 18h4', bar: ':scope > .rd-card > .rr-controls', fields: ':scope > label' },
   };
   function findBar(view) {
     const section = $(`view-${view}`);
@@ -982,8 +982,8 @@
       }
       if (!row) { row = el('div', { class: 'v2-head-actions v2-head-solo' }); head.append(row); }
       btn = el('button', { type: 'button', id: `v2-find-${view}`, class: 'v2-find-btn', 'aria-haspopup': 'dialog' },
-        svg('M11 18a7 7 0 1 0 0-14 7 7 0 0 0 0 14z M20 20l-3.5-3.5', 18),
-        el('span', { class: 'v2-find-btn-word', text: 'Search' }),
+        svg(cfg.icon || 'M11 18a7 7 0 1 0 0-14 7 7 0 0 0 0 14z M20 20l-3.5-3.5', 18),
+        el('span', { class: 'v2-find-btn-word', text: cfg.word || 'Search' }),
         el('span', { class: 'v2-find-btn-n', hidden: '' }));
       btn.addEventListener('click', () => openFilterFind(view));
       row.append(btn);
@@ -1001,6 +1001,7 @@
     for (const f of fields) {
       const on = f.tagName === 'SELECT' ? f.selectedIndex > 0 && f.value !== '' : f.value.trim() !== '';
       if (!on) continue;
+      if (/-sort$/.test(f.id)) continue; // an order, not a filter
       n += 1;
       if (!q && (f.type === 'search' || f.type === 'text' || !f.type)) q = f.value.trim();
     }
@@ -1011,7 +1012,7 @@
     if (!btn) return;
     const f = filterState(view);
     btn.classList.toggle('on', f.n > 0);
-    btn.querySelector('.v2-find-btn-word').textContent = f.q ? `“${f.q.length > 14 ? f.q.slice(0, 13) + '…' : f.q}”` : f.n ? 'Filtered' : 'Search';
+    btn.querySelector('.v2-find-btn-word').textContent = f.q ? `“${f.q.length > 14 ? f.q.slice(0, 13) + '…' : f.q}”` : f.n ? 'Filtered' : ((FIND_PAGES[view] || {}).word || 'Search');
     const n = btn.querySelector('.v2-find-btn-n');
     n.hidden = f.n === 0;
     n.textContent = String(f.n);
@@ -1348,7 +1349,9 @@
       .filter((c) => c !== title && c !== amount && c !== date && c !== count && val(c).length <= 24 && !/^[—–-]$/.test(val(c)) && !/^—\s*\/\s*—$/.test(val(c)))
       .sort((a, b) => rank(a) - rank(b))
       .slice(0, 2);
-    const sub = [date, ...rest].filter((c) => c && c !== title).map(say).join(' · ');
+    // A warning (out of stock, selling fast, low) leads the line, so it is never cut off.
+    const alert = rest.find((c) => /^status$/i.test(lab(c)) && /out of|selling fast|low|overdue|failed/i.test(val(c)));
+    const sub = [date, ...rest].filter((c) => c && c !== title && c !== alert).map(say).join(' · ');
 
     const tog = el('button', { type: 'button', class: 'v2-sum-tog', 'aria-expanded': 'false', 'aria-label': 'Show details' }, svg(CHEVRON, 20));
     const sum = el('td', { class: 'v2-sum' },
@@ -1357,6 +1360,10 @@
           // What else the title cell says (a department under a name) leads line two.
           const more = val(title).slice(first(title).length).replace(/^ · /, '');
           const line = [more, sub].filter(Boolean).join(' · ');
+          if (alert) {
+            const out = /out of|failed|overdue/i.test(val(alert));
+            return el('span', { class: 'v2-sum-sub' }, el('b', { class: `v2-sum-alert ${out ? 'bad' : 'warn'}`, text: val(alert) }), line ? ` · ${line}` : '');
+          }
           return line ? el('span', { class: 'v2-sum-sub', text: line }) : null;
         })()),
       count
@@ -1902,7 +1909,7 @@
     if (view === 'dashboard') { buildHome(); quickJobs(); drawPushHint(); tillChips(); }
     if (view === 'modules') drawPushCard();
     if (FIND_PAGES[view]) filterFind(view);
-    if (view === 'products') { decorateProducts(); } else { const sb = $('v2-selbar'); if (sb) sb.classList.remove('show'); document.body.classList.remove('v2-selecting'); }
+    if (view === 'products') { decorateProducts(); } else { const sb = $('v2-selbar'); if (sb) sb.classList.remove('show'); document.body.classList.remove('v2-selecting'); rowsBody = null; setTimeout(decorateRows, 0); }
     phoneCards(view);
     compactCards(view);
     tipify(view);
@@ -2227,6 +2234,123 @@
     document.addEventListener('change', (e) => { if (e.target.matches && e.target.matches('#products input[data-pick], #prod-pick-all')) markPicks(); });
     const list = $('products');
     if (list && typeof MutationObserver === 'function') new MutationObserver(() => decorateProducts()).observe(list, { childList: true });
+  }
+
+  /**
+   * The same choosing on every other list that can delete rows (Departments,
+   * Groups, Modifiers, Finalise Keys ...; owner, 2026-12-11: "other places
+   * drag like department ... dragging and selecting should also work like
+   * products"): a round initials picture leads each card; tap it, press and
+   * hold the card, or slide down from a picture; the bar says "N selected",
+   * All, and Delete (asked once, then each row deleted in turn).
+   */
+  const ROW_SEL = 'main .view tbody > tr[data-row-id]';
+  const rowName = (r) => ((r.querySelector('td.card-title') || r.cells[r.querySelector('td.drag-cell') ? 1 : 0] || {}).textContent || '').trim();
+  const rowsIn = (tb) => [...tb.querySelectorAll(':scope > tr[data-row-id]')].filter((r) => r.querySelector('[data-del][data-id]'));
+  var rowsBody = null; // var: onShown may run before this line
+  function pickAny(row, state) {
+    const want = state === undefined ? !row.classList.contains('v2-sel') : state;
+    if (row.classList.contains('v2-sel') === want) return;
+    row.classList.toggle('v2-sel', want);
+    const av = row.querySelector('.v2-pav');
+    if (av) av.setAttribute('aria-pressed', String(want));
+    rowsBody = row.parentElement;
+    markAny();
+    if (navigator.vibrate) try { navigator.vibrate(8); } catch { /* not supported */ }
+  }
+  function markAny() {
+    const tb = rowsBody && rowsBody.isConnected ? rowsBody : null;
+    const chosen = tb ? rowsIn(tb).filter((r) => r.classList.contains('v2-sel')) : [];
+    const n = chosen.length;
+    document.body.classList.toggle('v2-selecting', n > 0 && touchList());
+    let bar = $('v2-selbar');
+    if (!bar) { bar = el('div', { id: 'v2-selbar', class: 'v2-selbar', role: 'toolbar', 'aria-label': 'Chosen rows' }); document.body.append(bar); }
+    if (!n || !touchList() || current === 'products') { if (current !== 'products') bar.classList.remove('show'); return; }
+    const shut = el('button', { type: 'button', class: 'v2-selbar-x', 'aria-label': 'Clear the choice' }, svg('M6 6l12 12M18 6L6 18', 18));
+    shut.onclick = () => { rowsIn(tb).forEach((r) => pickAny(r, false)); };
+    const all = el('button', { type: 'button', class: 'v2-selbar-all', text: 'All' });
+    all.onclick = () => rowsIn(tb).forEach((r) => pickAny(r, true));
+    const del = el('button', { type: 'button', class: 'v2-selbar-go v2-selbar-del' }, svg('M4 7h16 M10 11v6 M14 11v6 M6 7l1 13h10l1-13 M9 7V4h6v3', 18), el('span', { text: 'Delete' }));
+    del.onclick = async () => {
+      const ok = typeof confirmDialog === 'function'
+        ? await confirmDialog(`${n} will be deleted. This cannot be undone.`, { title: `Delete ${n}?`, confirmLabel: 'Delete', danger: true })
+        : window.confirm(`Delete ${n}?`);
+      if (!ok) return;
+      for (const r of chosen) {
+        const b = r.querySelector('[data-del][data-id]');
+        try { await api(`/${b.dataset.del}/${b.dataset.id}`, { method: 'DELETE' }); } catch { break; }
+      }
+      bar.classList.remove('show');
+      document.body.classList.remove('v2-selecting');
+      if (typeof render === 'function') render();
+    };
+    bar.replaceChildren(shut, el('b', { class: 'v2-selbar-n', text: `${n} selected` }), all, del);
+    bar.classList.add('show');
+  }
+  function decorateRows() {
+    if (!touchList() || current === 'products') return;
+    document.querySelectorAll(ROW_SEL).forEach((r) => {
+      if (r.closest('#products') || r.querySelector('.v2-pav') || !r.querySelector('[data-del][data-id]')) return;
+      const name = rowName(r);
+      const initials = name.split(/\s+/).filter((w) => /^[A-Za-z0-9£]/.test(w)).slice(0, 2).map((w) => w[0]).join('').toUpperCase() || '·';
+      let hash = 0; for (const ch of name) hash = (hash * 31 + ch.charCodeAt(0)) >>> 0;
+      const av = el('button', { type: 'button', class: 'v2-pav', 'aria-pressed': 'false', 'aria-label': `Choose ${name}` },
+        el('span', { class: 'v2-pav-face', style: `background:${AV_TINTS[hash % AV_TINTS.length]}`, text: initials }),
+        el('span', { class: 'v2-pav-tick', 'aria-hidden': 'true' }, svg('M5 12l5 5 9-10', 20)));
+      const td = el('td', { class: 'pick-col v2-pick-td' }, av);
+      r.insertBefore(td, r.firstChild);
+    });
+  }
+  if (document.addEventListener) {
+    let holdAny = null;
+    document.addEventListener('pointerdown', (e) => {
+      if (!touchList() || !e.target.closest) return;
+      const row = e.target.closest(ROW_SEL);
+      if (!row || row.closest('#products') || !row.querySelector('.v2-pav')) return;
+      if (e.target.closest('.v2-pav')) {
+        const want = !row.classList.contains('v2-sel');
+        pickAny(row, want);
+        suppressTap = true;
+        e.preventDefault();
+        const move = (ev) => {
+          const under = document.elementFromPoint(ev.clientX, ev.clientY);
+          const r = under && under.closest && under.closest(ROW_SEL);
+          if (r && r.parentElement === row.parentElement && r.querySelector('.v2-pav')) pickAny(r, want);
+        };
+        const up = () => {
+          document.removeEventListener('pointermove', move);
+          document.removeEventListener('pointerup', up);
+          document.removeEventListener('pointercancel', up);
+          setTimeout(() => { suppressTap = false; }, 350);
+        };
+        document.addEventListener('pointermove', move);
+        document.addEventListener('pointerup', up);
+        document.addEventListener('pointercancel', up);
+        return;
+      }
+      if (e.target.closest('button, input, select, a, .drag-handle')) return;
+      const x0 = e.clientX, y0 = e.clientY;
+      const cancel = () => { clearTimeout(holdAny); holdAny = null; document.removeEventListener('pointermove', far); document.removeEventListener('pointerup', cancel); };
+      const far = (ev) => { if (Math.abs(ev.clientX - x0) > 8 || Math.abs(ev.clientY - y0) > 8) cancel(); };
+      holdAny = setTimeout(() => { pickAny(row, true); suppressTap = true; cancel(); }, 450);
+      document.addEventListener('pointermove', far);
+      document.addEventListener('pointerup', cancel);
+    });
+    // While anything is chosen, a tap on a card chooses it instead of opening it.
+    document.addEventListener('click', (e) => {
+      if (!e.target.closest) return;
+      const row = e.target.closest(ROW_SEL);
+      if (!row || !row.querySelector('.v2-pav')) return;
+      if (suppressTap) { e.stopPropagation(); e.preventDefault(); return; }
+      if (row.parentElement && row.parentElement.querySelector(':scope > tr.v2-sel') && !e.target.closest('.v2-pav')) {
+        e.stopPropagation(); e.preventDefault(); pickAny(row);
+      }
+    }, true);
+    if (typeof MutationObserver === 'function') {
+      const mainEl = document.querySelector('main');
+      if (mainEl) new MutationObserver(() => { clearTimeout(decorateRows.t); decorateRows.t = setTimeout(() => { decorateRows(); if (rowsBody && !rowsBody.isConnected) { rowsBody = null; markAny(); } }, 60); })
+        .observe(mainEl, { childList: true, subtree: true });
+    }
   }
 
   /**

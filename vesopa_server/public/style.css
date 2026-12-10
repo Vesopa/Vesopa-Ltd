@@ -8664,3 +8664,10 @@ tr.ls-off td { opacity: .55; }
   .sp-guide-acts { display: grid; grid-template-columns: 1fr 1.4fr; gap: 10px; }
   .sp-guide-acts .btn { min-height: 46px; border-radius: 999px; margin: 0; }
 }
+
+/* A file button (a label) and an ordinary button side by side are the same
+   height, words and icon centred (owner, 2026-12-11, Till & Printers). */
+label.btn, .btn.small:has(> svg) { display: inline-flex; align-items: center; justify-content: center; gap: 6px; box-sizing: border-box; vertical-align: middle; }
+.denom-actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: stretch; }
+.denom-actions > .btn { min-height: 40px; height: auto; margin: 0; display: inline-flex; align-items: center; justify-content: center; gap: 6px; box-sizing: border-box; }
+@media (max-width: 760px) { .denom-actions > .btn { min-height: 44px; flex: 1 1 0; } }

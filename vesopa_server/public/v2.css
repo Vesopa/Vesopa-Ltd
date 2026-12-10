@@ -2157,12 +2157,50 @@ html.v2-find-on, html.v2-find-on body { overflow: hidden; }
 :root[data-shell="v2"] .v2-find-full .v2-find-field input#v2-find-input,
 :root[data-shell="v2"] .v2-find-full .v2-find-field input#v2-find-input:focus {
   border: 0 !important; box-shadow: none !important; outline: 0 !important; background: transparent !important; min-height: 0 !important; border-radius: 0 !important; padding: 0 !important;
+  margin: 0 !important; height: 40px !important; line-height: 40px; align-self: center; -webkit-appearance: none; appearance: none;
 }
 
 /* Stock card: count big, value bold like money, packs quiet (2026-12-11). */
 @media (max-width: 760px) {
-  :root[data-shell="v2"] main .table-cards .v2-sum-count { flex: none; max-width: 42%; gap: 1px; text-align: right; }
+  :root[data-shell="v2"] main .table-cards .v2-sum-count { flex: none; width: max-content; max-width: 46%; gap: 1px; text-align: right; }
   :root[data-shell="v2"] main .table-cards .v2-sum-count b { font-size: 20px; line-height: 1.1; }
   :root[data-shell="v2"] main .table-cards .v2-sum-count .v2-sum-money { font-size: 14.5px; font-weight: 650; color: var(--text); }
-  :root[data-shell="v2"] main .table-cards .v2-sum-count small { font-size: 12.5px; font-weight: 500; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
+  :root[data-shell="v2"] main .table-cards .v2-sum-count small { font-size: 12.5px; font-weight: 500; color: var(--muted); white-space: nowrap; }
+}
+
+/* Choosing on every list, as on Products (2026-12-11). */
+@media (max-width: 760px), (pointer: coarse) and (max-width: 1194px) {
+  :root[data-shell="v2"] main .table-cards tr[data-row-id] > td.v2-pick-td { order: -2; flex: none; padding: 0 !important; border: 0 !important; margin: 0 !important; display: block !important; }
+  :root[data-shell="v2"] main .table-cards tr[data-row-id] > td.v2-pick-td::before { content: none !important; }
+  :root[data-shell="v2"] main .table-cards tr[data-row-id].v2-sel {
+    border-color: #A5C715 !important; background: color-mix(in srgb, #A5C715 9%, var(--card)) !important;
+    box-shadow: 0 0 0 3px rgba(165, 199, 21, .25) !important;
+  }
+  body.v2-selecting main .table-cards tr[data-row-id] { -webkit-user-select: none; user-select: none; }
+  .v2-selbar .v2-selbar-del { background: #FF3B30 !important; color: #fff !important; }
+}
+
+/* Stock Levels: out of stock is red, selling fast is amber (2026-12-11). */
+:root[data-shell="v2"] #sk-levels tr.sk-out .badge { background: #FFE5E3; color: #C4271C; border-color: transparent; }
+:root[data-shell="v2"] #sk-levels tr.sk-fast .badge,
+:root[data-shell="v2"] #sk-levels tr.sk-low .badge { background: #FFF1D6; color: #8A5200; border-color: transparent; }
+:root[data-shell="v2"][data-theme="dark"] #sk-levels tr.sk-out .badge { background: #3A1C19; color: #FF8A80; }
+:root[data-shell="v2"][data-theme="dark"] #sk-levels tr:is(.sk-fast, .sk-low) .badge { background: #3A2A10; color: #FFC266; }
+:root[data-shell="v2"] #sk-levels tr.sk-out td[data-label="In stock"] { color: #D92D20; font-weight: 700; }
+:root[data-shell="v2"] #sk-levels tr.sk-fast td[data-label="In stock"] { color: #B25E00; font-weight: 700; }
+@media (max-width: 760px) {
+  :root[data-shell="v2"] main .table-cards tr.sk-out { box-shadow: inset 4px 0 0 #FF3B30, 0 1px 2px rgba(0, 0, 0, .05) !important; }
+  :root[data-shell="v2"] main .table-cards tr.sk-fast { box-shadow: inset 4px 0 0 #FF9500, 0 1px 2px rgba(0, 0, 0, .05) !important; }
+  :root[data-shell="v2"] main .table-cards tr.sk-out .v2-sum-count b { color: #D92D20; }
+  :root[data-shell="v2"] main .table-cards tr.sk-fast .v2-sum-count b { color: #B25E00; }
+  :root[data-shell="v2"][data-theme="dark"] main .table-cards tr.sk-out .v2-sum-count b { color: #FF6B60; }
+  :root[data-shell="v2"][data-theme="dark"] main .table-cards tr.sk-fast .v2-sum-count b { color: #FFB340; }
+}
+.v2-sum-alert { font-weight: 600; }
+.v2-sum-alert.bad { color: #D92D20; }
+.v2-sum-alert.warn { color: #B25E00; }
+:root[data-theme="dark"] .v2-sum-alert.bad { color: #FF6B60; }
+:root[data-theme="dark"] .v2-sum-alert.warn { color: #FFB340; }
+@media (max-width: 760px) {
+  :root[data-shell="v2"] main .denom-actions > .btn { min-height: 44px !important; height: 44px !important; flex: 1 1 0; padding: 0 14px !important; font-size: 15px; }
 }

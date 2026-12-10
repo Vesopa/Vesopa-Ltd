@@ -258,6 +258,12 @@ function skPick({ title = 'Choose products', stockOnly = false, exclude = [], si
 const skProduct = (pluid) => skProducts.find((p) => p.pluid === Number(pluid));
 
 const skLevelBadge = (p) => {
+  // Running down fast: still in stock, gone within three days at this week's rate.
+  if (p.selling_fast) {
+    const d = Number(p.days_left);
+    const left = d < 1 ? 'under a day' : `${Math.round(d)} day${Math.round(d) === 1 ? '' : 's'}`;
+    return `<span class="badge due sk-fast-badge" title="${esc(`${p.sold_7d} sold in the last 7 days`)}">Selling fast · ${left}</span>`;
+  }
   switch (p.level) {
     case 'out':
       return '<span class="badge paused">Out of stock</span>';
@@ -292,6 +298,7 @@ async function loadStockLevels() {
     '<option value="">Every department</option>' +
     skDepartments().map((d) => `<option value="${esc(d)}">${esc(d)}</option>`).join('');
   dept.value = keep;
+  skRestorePrefs();
 
   const tracked = products.filter((p) => p.level !== 'untracked');
   const value = tracked.reduce((a, p) => a + (p.stock_value_minor || 0), 0);
@@ -313,14 +320,40 @@ async function loadStockLevels() {
   skRenderLevels();
 }
 
+/**
+ * The filters and sort on Stock Levels stay as they were left, on this device
+ * (owner, 2026-12-11: "user preferences are saved").
+ */
+const SK_PREFS = 'vesopa.sk.levels';
+let skPrefsRead = false;
+function skRestorePrefs() {
+  if (skPrefsRead) return;
+  skPrefsRead = true;
+  let p = {};
+  try { p = JSON.parse(localStorage.getItem(SK_PREFS) || '{}') || {}; } catch { p = {}; }
+  for (const [id, v] of [['sk-dept', p.dept], ['sk-level', p.level], ['sk-sort', p.sort]]) {
+    const f = $(id);
+    if (f && v !== undefined && [...f.options].some((o) => o.value === v)) f.value = v;
+  }
+  ['sk-dept', 'sk-level', 'sk-sort'].forEach((id) => $(id) && $(id).dispatchEvent(new Event('change', { bubbles: true })));
+}
+function skSavePrefs() {
+  try {
+    localStorage.setItem(SK_PREFS, JSON.stringify({
+      dept: $('sk-dept').value, level: $('sk-level').value, sort: $('sk-sort') ? $('sk-sort').value : '',
+    }));
+  } catch { /* private mode */ }
+}
+
 function skRenderLevels() {
   const dept = $('sk-dept').value;
   const level = $('sk-level').value;
+  const sort = $('sk-sort') ? $('sk-sort').value : '';
   const needle = ($('sk-search').value || '').trim().toLowerCase();
   const rank = { out: 0, low: 1, ok: 2, untracked: 3 };
   const rows = skProducts
     .filter((p) => !dept || (p.department_name || 'Unassigned') === dept)
-    .filter((p) => !level || p.level === level)
+    .filter((p) => !level || (level === 'fast' ? p.selling_fast : p.level === level))
     .filter(
       (p) =>
         !needle ||
@@ -328,12 +361,23 @@ function skRenderLevels() {
         String(p.pluid).includes(needle) ||
         String(p.supplier_name || '').toLowerCase().includes(needle)
     )
-    .sort((a, b) => rank[a.level] - rank[b.level] || String(a.product_name).localeCompare(String(b.product_name)));
+    .sort((a, b) => {
+      const byName = String(a.product_name).localeCompare(String(b.product_name));
+      if (sort === 'name') return byName;
+      if (sort === 'value') return (b.stock_value_minor || 0) - (a.stock_value_minor || 0) || byName;
+      if (sort === 'days') {
+        const d = (p) => (p.level === 'out' ? -1 : p.days_left === null || p.days_left === undefined ? Infinity : p.days_left);
+        return d(a) - d(b) || byName;
+      }
+      // Status: out of stock, then selling fast, then low, then the rest.
+      const r = (p) => (p.level === 'out' ? 0 : p.selling_fast ? 0.5 : rank[p.level]);
+      return r(a) - r(b) || byName;
+    });
 
   $('sk-levels').innerHTML =
     rows
       .map(
-        (p) => `<tr>
+        (p) => `<tr class="sk-${p.level}${p.selling_fast ? ' sk-fast' : ''}">
         <td data-label="PLU">${p.pluid}</td>
         <td data-label="Product"><strong>${esc(p.product_name)}</strong><div class="muted small">${esc(p.department_name || '—')}${p.group_name ? ` · ${esc(p.group_name)}` : ''}</div></td>
         <td data-label="Supplier">${esc(p.supplier_name || '—')}${p.supplier_code ? `<div class="muted small">${esc(p.supplier_code)}</div>` : ''}</td>
@@ -1583,7 +1627,8 @@ function skOrderAddSilently(o, p, packs) {
 // Live inputs: the levels filters, the stock take department picker, and a
 // count typed into a document (its difference column updates as you type).
 document.addEventListener('input', (e) => {
-  if (['sk-dept', 'sk-level', 'sk-search'].includes(e.target.id)) return skRenderLevels();
+  if (['sk-dept', 'sk-level', 'sk-sort'].includes(e.target.id)) skSavePrefs();
+  if (['sk-dept', 'sk-level', 'sk-search', 'sk-sort'].includes(e.target.id)) return skRenderLevels();
   if (e.target.id === 'sk-doc-product' || e.target.id === 'sk-order-product') {
     skSuggestState.on = -1;
     return skSuggestDraw();
