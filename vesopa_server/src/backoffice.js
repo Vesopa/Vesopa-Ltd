@@ -11,7 +11,7 @@ const {
 const { accessGuard } = require('./permissions');
 const loyaltySchemes = require('./loyalty_schemes');
 const receiptStatus = require('./receipt_status');
-const { receiptPdf } = require('./receipt_pdf');
+const { receiptPdf, loadBranding } = require('./receipt_pdf');
 const { ALLERGENS, cleanAllergens } = require('./allergens');
 const { DIETARY, saveProductExtras } = require('./product_info');
 const { inviteToVesopa, LIVE: VESOPA_SIGN_IN, ONLY: VESOPA_ONLY } = require('./backoffice_auth');
@@ -2213,12 +2213,15 @@ function backofficeRoutes({ pool, broadcast, secret }) {
 
     const [lines] = await pool.query(
       `SELECT name, quantity, unit_price_minor, tax_percentage, note,
-              is_modifier
+              is_modifier, discount_minor, promotion_name
        FROM epos_order_lines WHERE order_id = ? ORDER BY line_no`,
       [req.params.id]
     );
+    // The columns the till's own reprint reads (/till/receipts/:id), so the
+    // PDF below shows what was counted in, as the till's receipt does.
     const [payments] = await pool.query(
-      `SELECT method, amount_minor, taken_at, reference, entry_mode
+      `SELECT method, amount_minor, taken_at, reference, entry_mode,
+              gratuity_minor, cash_breakdown
        FROM epos_payments WHERE order_id = ?`,
       [req.params.id]
     );
@@ -2246,7 +2249,10 @@ function backofficeRoutes({ pool, broadcast, secret }) {
     try {
       const r = await receipt(req);
       if (!r) return res.status(404).json({ error: 'No such receipt' });
-      const pdf = await receiptPdf(r, req.user.officeName);
+      // The till's own receipt, in the venue's receipt design (Receipt
+      // Designer, epos_branding), marked as a reprint.
+      const branding = await loadBranding(pool, r.order.email);
+      const pdf = await receiptPdf(r, req.user.officeName, { branding, reprint: true });
       const name = `receipt-${String(r.order.id).slice(0, 8)}.pdf`;
       res.set({
         'Content-Type': 'application/pdf',

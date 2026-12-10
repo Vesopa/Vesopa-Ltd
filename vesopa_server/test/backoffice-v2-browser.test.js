@@ -20,13 +20,14 @@ const path = require('path');
 const WebSocket = require('ws');
 const { launch, sleep } = require('./lib/chrome');
 const { toV2 } = require('../src/v2_shell');
+const { receiptPdf } = require('../src/receipt_pdf');
 
 const PUBLIC = path.join(__dirname, '..', 'public');
 const STAFF_ROLE = ['dashboard.view', 'catalogue.products', 'people.customers'];
 
 function startStub() {
   const state = { feedback: [], role: null };
-  const types = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.woff2': 'font/woff2', '.png': 'image/png' };
+  const types = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.mjs': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.woff2': 'font/woff2', '.ttf': 'font/ttf', '.png': 'image/png' };
   const index = () => fs.readFileSync(path.join(PUBLIC, 'index.html'), 'utf8');
   const server = http.createServer((req, res) => {
     const url = new URL(req.url, 'http://127.0.0.1');
@@ -58,6 +59,16 @@ function startStub() {
         }
         if (url.pathname === '/api/feedback' && req.method === 'POST') { state.feedback.push(json); return send(201, { ok: true }); }
         if (url.pathname === '/api/live') return send(200, { recent: [] });
+        if (url.pathname.startsWith('/api/receipts/r1')) {
+          const r = {
+            order: { id: 'r1aaaaaa-0000', closed_at: '2026-12-10T11:59:00Z', table_number: 1, total_minor: 450, subtotal_minor: 450, tax_minor: 75, clerk_name: 'Muzahid Islam' },
+            lines: [{ name: 'Garlic Bread', quantity: 1, unit_price_minor: 450, tax_percentage: 20 }],
+            payments: [{ method: 'card', amount_minor: 450 }],
+            status: { status: 'refunded', refunded_minor: 450, refunds: [{ at: '2026-12-10T12:02:00Z', amount_minor: 450, staff_name: 'Muzahid Islam', reason: 'Item returned' }], methods: ['card'] },
+          };
+          if (!url.pathname.endsWith('/pdf')) return send(200, r);
+          return receiptPdf(r, 'The Vesopa Kitchen', { reprint: true }).then((pdf) => { res.writeHead(200, { 'Content-Type': 'application/pdf' }); res.end(pdf); });
+        }
         if (url.pathname === '/api/modules') return send(200, ['gym_door', 'memberships', 'events'].map((key) => ({ key, allowed: true })));
         return send(200, req.method === 'GET' ? {} : { ok: true });
       });
@@ -318,6 +329,24 @@ async function main() {
       assert.ok(await cdp.eval(`return getComputedStyle(document.querySelector('#v2-panel .rail-foot')).display !== 'none';`), 'More has the account');
       await cdp.eval(`document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' })); return true;`);
       await shot('phone-more');
+      await cdp.send('Emulation.clearDeviceMetricsOverride');
+    });
+
+    await check('a phone: a receipt opens as the till receipt, drawn in the page, and fits', async () => {
+      await cdp.send('Emulation.setDeviceMetricsOverride', { width: 412, height: 915, deviceScaleFactor: 2, mobile: true });
+      await go('/v2/sales-explorer');
+      await cdp.eval(`showReceipt('r1'); return true;`);
+      const drawn = await cdp.until(`const c = document.querySelector('#receipt-paper canvas'); return !!c && c.width > 300;`, { tries: 100, every: 150 });
+      assert.ok(drawn, 'the receipt PDF was not drawn');
+      const fit = await cdp.eval(`const m = document.querySelector('.receipt-modal').getBoundingClientRect();
+        const btns = [...document.querySelectorAll('.receipt-actions .btn')].map((b) => { const r = b.getBoundingClientRect(); const el = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2); return r.left >= 0 && r.right <= innerWidth && r.bottom <= innerHeight && !!el && el.closest('.btn') === b; });
+        return { left: m.left, right: m.right, w: innerWidth, btns, over: getComputedStyle(document.querySelector('.modal-back')).zIndex };`);
+      assert.ok(fit.left >= 0 && fit.right <= fit.w, JSON.stringify(fit));
+      assert.deepStrictEqual(fit.btns, [true, true, true, true], 'Close, Print, Download PDF and Open PDF in reach');
+      assert.ok(Number(fit.over) > 60, 'the receipt sits above the bar');
+      await shot('phone-receipt');
+      await cdp.eval(`document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' })); return true;`);
+      assert.strictEqual(await cdp.eval(`return document.getElementById('modal-root').innerHTML.trim();`), '');
       await cdp.send('Emulation.clearDeviceMetricsOverride');
     });
 
