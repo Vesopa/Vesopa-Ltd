@@ -2603,3 +2603,43 @@ tr.v2-arrive > td { animation: v2-arrive-glow 2.6s ease both; }
   }
   :root[data-shell="v2"] .sk-doc-table tr[data-sk-line] > td.sk-l-diff { padding-right: 4px !important; }
 }
+
+/* ---- Vesopa AI, compact like Home (owner, 2026-12-11, second pass) ---- */
+@media (max-width: 760px) {
+  /* Site and Invite: side by side, ordinary size. */
+  :root[data-shell="v2"] .vai-head-actions > :is(#vai-site, #vai-invite) { height: 40px !important; min-height: 40px !important; border-radius: 999px !important; font-size: 14px !important; padding: 0 14px !important; }
+  :root[data-shell="v2"] .vai-head-actions > #vai-site { padding-right: 34px !important; background-position: right 12px center; }
+  :root[data-shell="v2"] main .view .vai-head > .vai-head-actions { gap: 8px !important; }
+  /* Tabs: one row that slides, small pills, a fade at the right while there is more. */
+  :root[data-shell="v2"] #vai-tabs {
+    display: flex !important; flex-wrap: nowrap !important; gap: 4px; overflow-x: auto !important; overflow-y: hidden; width: auto; max-width: 100%;
+    padding: 3px !important; border-radius: 999px !important; scrollbar-width: none; touch-action: pan-x; overscroll-behavior-x: contain;
+    -webkit-mask-image: linear-gradient(90deg, #000 calc(100% - 28px), transparent) !important; mask-image: linear-gradient(90deg, #000 calc(100% - 28px), transparent) !important;
+  }
+  :root[data-shell="v2"] #vai-tabs.at-end { -webkit-mask-image: none !important; mask-image: none !important; }
+  :root[data-shell="v2"] #vai-tabs::-webkit-scrollbar { display: none; }
+  :root[data-shell="v2"] #vai-tabs .seg-btn { flex: none; min-height: 36px !important; height: 36px; padding: 0 14px !important; border-radius: 999px !important; font-size: 14px; overflow: visible; }
+  /* The ask box as on Home: + , the words, a round spark. */
+  :root[data-shell="v2"] .vai-composer { background: transparent !important; border: 0 !important; box-shadow: none !important; padding: 0 !important; }
+  :root[data-shell="v2"] .vai-composer .vai-askbar {
+    display: flex !important; align-items: center; gap: 8px; height: 52px; padding: 0 6px 0 18px; box-sizing: border-box;
+    background: var(--card); border: 1px solid var(--line); border-radius: 999px;
+  }
+  :root[data-shell="v2"] .vai-composer .vai-askbar:focus-within { border-color: #A5C715; box-shadow: 0 0 0 3px rgba(165, 199, 21, .25); }
+  :root[data-shell="v2"] .vai-composer .vai-ask-plus { display: inline; color: var(--muted); font-size: 20px; line-height: 1; font-weight: 300; }
+  :root[data-shell="v2"] .vai-composer .vai-askbar input {
+    flex: 1; min-width: 0; height: 100% !important; border: 0 !important; background: transparent !important; box-shadow: none !important; outline: 0 !important;
+    padding: 0 !important; margin: 0 !important; font-size: 15px; border-radius: 0 !important;
+  }
+  :root[data-shell="v2"] .vai-composer .vai-ask-go {
+    flex: none; width: 40px !important; height: 40px !important; min-height: 40px !important; padding: 0 !important; border-radius: 50% !important;
+    background: var(--v2-spark-bg) !important; color: var(--v2-spark-ink) !important; border: 0 !important; justify-content: center;
+  }
+  :root[data-shell="v2"] .vai-composer .vai-ask-word { display: none; }
+  :root[data-shell="v2"] .vai-composer .vai-chips { margin: 8px -16px 0 !important; padding: 0 16px !important; }
+  :root[data-shell="v2"] .vai-composer .vai-chip { min-height: 32px !important; padding: 0 12px !important; font-size: 13.5px !important; font-weight: 500; }
+  :root[data-shell="v2"] .vai-composer-top { margin-bottom: 16px; }
+}
+@media (max-width: 760px) {
+  :root[data-shell="v2"] .vai-head-actions > #vai-site { line-height: 38px !important; padding-top: 0 !important; padding-bottom: 0 !important; }
+}

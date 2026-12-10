@@ -1144,7 +1144,7 @@
   (function pullToRefresh() {
     if (!document.addEventListener) return;
     const LINE = 72, MAX = 120;
-    let y0 = null, pulled = 0, busy = false, pill = null, scroller = null;
+    let y0 = null, x0 = 0, pulled = 0, busy = false, pill = null, scroller = null;
     const phone = () => window.matchMedia('(max-width: 760px)').matches;
     const make = () => {
       if (pill) return pill;
@@ -1172,15 +1172,21 @@
       if (busy || !phone() || e.touches.length !== 1) return;
       if (document.querySelector('.modal-back, .v2-find.v2-find-full, #v2-splash') || document.body.classList.contains('v2-sheet-open')) return;
       const main = document.querySelector('main');
-      if (!main || !main.contains(e.target) || e.target.closest('input, textarea, select, .rr-scroll, [data-no-ptr]')) return;
+      // Never from a strip that slides sideways (the Vesopa AI tabs, quick
+      // jobs, chips): a sideways swipe drifts down a little and was being
+      // taken as a pull (owner, 2026-12-11: "the slider ... not working").
+      if (!main || !main.contains(e.target) || e.target.closest('input, textarea, select, .rr-scroll, [data-no-ptr], .seg, #vai-tabs, .v2-quick, .vai-chips, .dv-tabs, .v2-tabs, .tbl-scroll, .chart')) return;
       scroller = main.scrollTop > 0 ? null : main;
       if (!scroller || (document.scrollingElement && document.scrollingElement.scrollTop > 0)) return;
       y0 = e.touches[0].clientY;
+      x0 = e.touches[0].clientX;
       pulled = 0;
     }, { passive: true });
     document.addEventListener('touchmove', (e) => {
       if (y0 === null) return;
       const dy = e.touches[0].clientY - y0;
+      // A move more sideways than down is not a pull.
+      if (!pulled && Math.abs(e.touches[0].clientX - x0) > Math.abs(dy)) { y0 = null; return; }
       if (dy <= 0 || scroller.scrollTop > 0) { if (pulled) hide(); y0 = dy < -4 ? null : y0; pulled = 0; return; }
       // Resistance: the arrow moves less than the finger, as on iOS.
       pulled = Math.min(MAX, dy * 0.55);
@@ -2812,6 +2818,19 @@
     segFor($('pl-method'), { percent: 'Percent', amount: 'Amount', copy: 'Copy' });
     segFor($('pl-direction'), { up: 'Up', down: 'Down' });
     $('pl-preview')?.parentElement?.classList.add('v2-pl-foot');
+  }
+
+  // The Vesopa AI tabs slide: the chosen one comes into view, and the fade at
+  // the right goes once the last tab is showing.
+  if (document.addEventListener) {
+    document.addEventListener('click', (e) => {
+      const b = e.target.closest && e.target.closest('#vai-tabs .seg-btn');
+      if (b && b.scrollIntoView) b.scrollIntoView({ inline: 'center', block: 'nearest', behavior: 'smooth' });
+    });
+    document.addEventListener('scroll', (e) => {
+      const t = e.target;
+      if (t && t.id === 'vai-tabs') t.classList.toggle('at-end', t.scrollLeft + t.clientWidth >= t.scrollWidth - 4);
+    }, true);
   }
 
   /**

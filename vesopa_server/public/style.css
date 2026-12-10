@@ -8762,3 +8762,5 @@ label.btn, .btn.small:has(> svg) { display: inline-flex; align-items: center; ju
   .donut-wrap > .donut { align-self: center; width: min(230px, 70vw); height: auto; }
   .chart-legend li { padding: 8px 6px; }
 }
+.vai-ask-plus { display: none; }
+.vai-ask-go { display: inline-flex; align-items: center; gap: 6px; }
