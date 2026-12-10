@@ -9120,22 +9120,45 @@ function smSay(t, ok) {
 }
 
 function smRender(d) {
+  // Each site and till is a row that opens to edit, one at a time (owner,
+  // 2026-12-11: "design improvements per box with proper icons, input box
+  // styles, icon buttons ... or expandable"). The row says what it is; the
+  // fields and buttons are under it. Same inputs, same order, same handlers.
+  const SM_ICON = {
+    chev: '<svg class="sm-chev" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg>',
+    save: '<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M5 12l5 5 9-10"/></svg>',
+    del: '<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 12a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2l1-12M9 7V4h6v3"/></svg>',
+  };
+  const tillsIn = (id) => d.tills.filter((t) => t.site_id === id).length;
   $('sm-sites').innerHTML = d.sites.length ? d.sites.map((s) => `<div class="sm-site" data-sm-site="${s.id}">
-      <input type="color" value="${esc(s.colour)}" aria-label="Colour">
-      <input type="text" value="${esc(s.name)}" maxlength="80" aria-label="Site name">
-      <input type="text" value="${esc(s.address || '')}" maxlength="160" placeholder="Where (optional)" aria-label="Where">
-      <button class="btn small" type="button" data-sm-save>Save</button>
-      <button class="btn small danger" type="button" data-sm-del>Remove</button></div>`).join('')
+      <button type="button" class="sm-sum" aria-expanded="false">
+        <i class="sm-dot" style="background:${esc(s.colour)}"></i>
+        <span class="sm-sum-main"><b>${esc(s.name)}</b><small>${tillsIn(s.id)} till${tillsIn(s.id) === 1 ? '' : 's'}${s.address ? ` · ${esc(s.address)}` : ''}</small></span>
+        ${SM_ICON.chev}</button>
+      <div class="sm-edit">
+        <label class="sm-field sm-colour"><span>Colour</span><input type="color" value="${esc(s.colour)}" aria-label="Colour"></label>
+        <label class="sm-field"><span>Name</span><input type="text" value="${esc(s.name)}" maxlength="80" aria-label="Site name"></label>
+        <label class="sm-field"><span>Where</span><input type="text" value="${esc(s.address || '')}" maxlength="160" placeholder="Optional" aria-label="Where"></label>
+        <div class="sm-acts">
+          <button class="btn small danger sm-del" type="button" data-sm-del aria-label="Remove ${esc(s.name)}">${SM_ICON.del}<span>Remove</span></button>
+          <button class="btn small primary" type="button" data-sm-save>${SM_ICON.save}<span>Save</span></button>
+        </div>
+      </div></div>`).join('')
     : '<p class="muted small">No sites yet. Add one below, such as Bar or Lounge.</p>';
   const opts = (sel) => '<option value="">No site</option>' + d.sites.map((s) => `<option value="${s.id}"${s.id === sel ? ' selected' : ''}>${esc(s.name)}</option>`).join('');
+  const siteOf = (id) => d.sites.find((x) => x.id === id);
   $('sm-tills').innerHTML = d.tills.length ? d.tills.map((t) => `<tr data-sm-till="${esc(t.terminal)}">
+      <td class="sm-tsum"><button type="button" class="sm-sum" aria-expanded="false">
+        <i class="sm-dot" style="background:${esc((siteOf(t.site_id) || {}).colour || '#9AA0A6')}"></i>
+        <span class="sm-sum-main"><b>${esc(t.label || t.suggested || t.terminal)}</b><small>${esc((siteOf(t.site_id) || {}).name || 'No site')}${t.hidden ? ' · not in reports' : ''} · ${t.last_sale ? siteAgo(t.last_sale) : 'no sales yet'}</small></span>
+        ${SM_ICON.chev}</button></td>
       <td class="small">${esc(t.terminal)}</td>
       <td><input type="text" value="${esc(t.label || '')}" maxlength="80" placeholder="${esc(t.suggested || 'e.g. Bar till 1')}" aria-label="Name for ${esc(t.terminal)}"></td>
       <td><select aria-label="Site for ${esc(t.terminal)}">${opts(t.site_id)}</select></td>
-      <td><input type="checkbox" data-sm-shown${t.hidden ? '' : ' checked'} aria-label="Show ${esc(t.terminal)} in reports"></td>
+      <td><input type="checkbox" class="v2-switch" role="switch" data-sm-shown${t.hidden ? '' : ' checked'} aria-label="Show ${esc(t.terminal)} in reports"></td>
       <td class="small">${t.last_sale ? siteAgo(t.last_sale) : '—'}</td>
       <td class="right">${t.sales_30d || 0}</td></tr>`).join('')
-    : '<tr><td colspan="6" class="empty">No till has taken a sale yet.</td></tr>';
+    : '<tr><td colspan="7" class="empty">No till has taken a sale yet.</td></tr>';
   $('sm-sites').querySelectorAll('[data-sm-site]').forEach((row) => {
     const id = row.dataset.smSite;
     const [colour, name, address] = row.querySelectorAll('input');
@@ -9147,6 +9170,16 @@ function smRender(d) {
       if (!(await confirmDialog(`Remove the site "${name.value}"? Its tills and their sales are kept; they are just in no site.`, { title: 'Remove site', confirmLabel: 'Remove', danger: true }))) return;
       try { const r = await api(`/till-sites/${id}`, { method: 'DELETE' }); smRender(r); smSay(r.message, true); }
       catch (err) { smSay(err.message, false); }
+    };
+  });
+  // One open at a time, in each list.
+  document.querySelectorAll('#sm .sm-sum').forEach((b) => {
+    b.onclick = () => {
+      const item = b.closest('[data-sm-site], [data-sm-till]');
+      const open = !item.classList.contains('open');
+      item.parentElement.querySelectorAll(':scope > .open').forEach((x) => { x.classList.remove('open'); x.querySelector('.sm-sum')?.setAttribute('aria-expanded', 'false'); });
+      item.classList.toggle('open', open);
+      b.setAttribute('aria-expanded', String(open));
     };
   });
   $('sm-tills').querySelectorAll('[data-sm-till]').forEach((row) => {

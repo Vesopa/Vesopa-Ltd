@@ -5462,21 +5462,21 @@
       <div class="sm-panel" role="dialog" aria-modal="true" aria-labelledby="sm-title">
         <div class="sm-head"><div><h2 id="sm-title">Sites &amp; tills</h2>
           <p class="muted small">Group the venue's tills into sites, such as Bar and Lounge, or each park. The dashboard then shows the whole venue, one site, or one till. Sales already taken count straight away.</p></div>
-          <button type="button" class="btn ghost small" id="sm-close" aria-label="Close">Close</button></div>
+          <button type="button" class="sm-x" id="sm-close" aria-label="Close"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
         <div class="sm-body">
           <h3>Sites</h3>
           <div id="sm-sites"></div>
           <form class="sm-add" id="sm-add">
-            <input id="sm-add-name" maxlength="80" placeholder="New site, e.g. Lounge" required>
-            <input id="sm-add-address" maxlength="160" placeholder="Where (optional)">
-            <button class="btn primary small" type="submit">Add site</button>
+            <label class="sm-field"><span>New site</span><input id="sm-add-name" maxlength="80" placeholder="e.g. Lounge" required></label>
+            <label class="sm-field"><span>Where</span><input id="sm-add-address" maxlength="160" placeholder="Optional"></label>
+            <button class="btn primary small" type="submit"><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg> Add site</button>
           </form>
           <h3>Tills</h3>
           <p class="muted small">Every till that has taken a sale, by the computer's name. Give each a name the team uses and put it in its site.
             Reports call a till by this name, or else by its terminal number (Terminal 1, Vesopa Go 2). Untick
             <strong>In reports</strong> for a device that only sends orders and takes no money.</p>
           <div class="table-scroll"><table>
-            <thead><tr><th>Computer</th><th>Name</th><th>Site</th><th>In reports</th><th>Last sale</th><th class="right">Sales, 30 days</th></tr></thead>
+            <thead><tr><th class="sm-tsum-h"></th><th>Computer</th><th>Name</th><th>Site</th><th>In reports</th><th>Last sale</th><th class="right">Sales, 30 days</th></tr></thead>
             <tbody id="sm-tills"></tbody>
           </table></div>
           <p class="small" id="sm-msg" role="status"></p>

@@ -1440,28 +1440,6 @@ body.sp-popup .v2-rail, body.sp-popup .v2-panel, body.sp-popup .v2-bar { display
   /* Stock: the filters moved into the Search sheet, so their card goes. */
   :root[data-shell="v2"] .rd-card.v2-sheeted-card { display: none; }
 
-  /* Sites & tills: each till a small card: its computer name, then its name and site full width. */
-  :root[data-shell="v2"] #sm-tills { display: grid; gap: 10px; }
-  :root[data-shell="v2"] #sm-tills > tr[data-sm-till] {
-    display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px 10px; align-items: center;
-    padding: 12px; border: 1px solid var(--line); border-radius: 14px; background: var(--card);
-  }
-  :root[data-shell="v2"] #sm-tills > tr[data-sm-till] > td { display: block; padding: 0; border: 0; min-width: 0; }
-  :root[data-shell="v2"] #sm-tills > tr[data-sm-till] > td:nth-child(1) { grid-column: 1 / -1; font-weight: 700; font-size: 14px; }
-  :root[data-shell="v2"] #sm-tills > tr[data-sm-till] > td:nth-child(2),
-  :root[data-shell="v2"] #sm-tills > tr[data-sm-till] > td:nth-child(3) { grid-column: 1 / -1; }
-  :root[data-shell="v2"] #sm-tills > tr[data-sm-till] :is(input[type=text], select) { width: 100%; height: 48px; box-sizing: border-box; font-size: 16px; border-radius: 12px; }
-  :root[data-shell="v2"] #sm-tills > tr[data-sm-till] > td:nth-child(4)::after { content: ' Show in reports'; font-size: 13px; color: var(--muted); }
-  :root[data-shell="v2"] #sm-tills > tr[data-sm-till] > td:nth-child(5),
-  :root[data-shell="v2"] #sm-tills > tr[data-sm-till] > td:nth-child(6) { font-size: 12.5px; color: var(--muted); }
-  :root[data-shell="v2"] #sm-tills > tr[data-sm-till] > td:nth-child(6)::after { content: ' sales (30 days)'; }
-  :root[data-shell="v2"] table:has(> #sm-tills) > thead { display: none; }
-  :root[data-shell="v2"] table:has(> #sm-tills), :root[data-shell="v2"] table:has(> #sm-tills) > tbody { display: block; width: 100%; }
-  :root[data-shell="v2"] .sm-site { display: grid; grid-template-columns: 48px minmax(0, 1fr); gap: 8px; padding: 12px; border: 1px solid var(--line); border-radius: 14px; margin: 0 0 10px; }
-  :root[data-shell="v2"] .sm-site > input[type=text] { grid-column: 2; height: 48px; font-size: 16px; border-radius: 12px; width: 100%; box-sizing: border-box; }
-  :root[data-shell="v2"] .sm-site > input[type=text]:nth-of-type(2) { grid-column: 1 / -1; }
-  :root[data-shell="v2"] .sm-site > input[type=color] { width: 48px; height: 48px; border-radius: 12px; padding: 2px; }
-  :root[data-shell="v2"] .sm-site > .btn { min-height: 44px; margin: 0; }
 }
 
 /* ---- The live till board on Home (phone) ---- */
@@ -1640,3 +1618,80 @@ body.sp-popup .v2-rail, body.sp-popup .v2-panel, body.sp-popup .v2-bar { display
   top: 50%; left: 2px; transform: translateY(-50%);
 }
 :root[data-shell="v2"] .v2-switch:checked::after { transform: translate(20px, -50%); }
+
+/* ---- Sites & tills on a phone: a full page, rows that open (2026-12-11) ---- */
+@media (max-width: 760px) {
+  :root[data-shell="v2"] .sm-overlay { padding: 0; place-items: stretch; background: rgba(11, 14, 10, .45); }
+  :root[data-shell="v2"] .sm-panel {
+    width: 100%; height: 100dvh; max-height: 100dvh; border-radius: 0; box-shadow: none; overscroll-behavior: contain;
+    background: var(--surface-2, var(--bg)); animation: v2-sheet-up .3s cubic-bezier(.32, .72, 0, 1) both;
+  }
+  :root[data-shell="v2"] .sm-head {
+    align-items: flex-start; padding: calc(12px + env(safe-area-inset-top, 0px)) 16px 12px; background: var(--surface-2, var(--bg));
+    border-bottom: 1px solid var(--line);
+  }
+  :root[data-shell="v2"] .sm-head h2 { font-size: 22px; margin: 4px 0 6px; }
+  :root[data-shell="v2"] .sm-head p { font-size: 13.5px; line-height: 19px; margin: 0; }
+  :root[data-shell="v2"] .sm-body { padding: 8px 16px calc(32px + env(safe-area-inset-bottom, 0px)); }
+  :root[data-shell="v2"] .sm-body > h3 { margin: 18px 4px 8px; font-size: 13px; font-weight: 700; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); }
+  :root[data-shell="v2"] .sm-body > p.muted { margin: 0 4px 10px; font-size: 13px; }
+
+  /* A grouped list of rows. */
+  :root[data-shell="v2"] #sm-sites, :root[data-shell="v2"] #sm-tills { display: block; background: var(--card); border-radius: 14px; overflow: hidden; }
+  :root[data-shell="v2"] .sm-body .table-scroll { overflow: visible; }
+  :root[data-shell="v2"] table:has(> #sm-tills), :root[data-shell="v2"] table:has(> #sm-tills) > tbody { display: block; width: 100%; }
+  :root[data-shell="v2"] table:has(> #sm-tills) > thead { display: none; }
+  :root[data-shell="v2"] .sm-site, :root[data-shell="v2"] #sm-tills > tr[data-sm-till] {
+    display: block; position: relative; padding: 0; margin: 0; border: 0; background: transparent; border-radius: 0;
+  }
+  :root[data-shell="v2"] :is(.sm-site, #sm-tills > tr[data-sm-till]) + :is(.sm-site, tr)::before {
+    content: ''; position: absolute; top: 0; left: 40px; right: 0; height: .5px; background: var(--line);
+  }
+  :root[data-shell="v2"] .sm-sum {
+    display: flex; align-items: center; gap: 12px; width: 100%; min-height: 60px; padding: 10px 14px; border: 0; background: transparent;
+    color: var(--text); font: inherit; text-align: left; cursor: pointer;
+  }
+  :root[data-shell="v2"] .sm-sum:active { background: color-mix(in srgb, var(--text) 6%, transparent); }
+  :root[data-shell="v2"] .sm-dot { flex: none; width: 14px; height: 14px; border-radius: 50%; display: block; }
+  :root[data-shell="v2"] .sm-sum-main { flex: 1; min-width: 0; display: grid; gap: 2px; }
+  :root[data-shell="v2"] .sm-sum-main b { font-size: 16px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  :root[data-shell="v2"] .sm-sum-main small { font-size: 12.5px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  :root[data-shell="v2"] .sm-chev { flex: none; color: var(--muted); transition: transform .25s cubic-bezier(.32, .72, 0, 1); }
+  :root[data-shell="v2"] .open > .sm-sum .sm-chev, :root[data-shell="v2"] .open .sm-tsum .sm-chev { transform: rotate(180deg); color: var(--text); }
+
+  /* Closed: only the row. Open: the fields under it. */
+  :root[data-shell="v2"] .sm-site > .sm-edit { display: none; }
+  :root[data-shell="v2"] .sm-site.open > .sm-edit {
+    display: grid; grid-template-columns: 64px minmax(0, 1fr); gap: 12px; padding: 4px 14px 16px; animation: v2-sum-in .22s ease both;
+  }
+  :root[data-shell="v2"] .sm-field { display: grid; gap: 6px; min-width: 0; }
+  :root[data-shell="v2"] .sm-field > span { display: block; font-size: 13px; font-weight: 600; color: var(--muted); }
+  :root[data-shell="v2"] .sm-edit .sm-field:nth-of-type(3) { grid-column: 1 / -1; }
+  :root[data-shell="v2"] .sm-field input[type=text], :root[data-shell="v2"] #sm-tills select, :root[data-shell="v2"] #sm-tills input[type=text], :root[data-shell="v2"] .sm-add input {
+    width: 100%; height: 48px; box-sizing: border-box; padding: 0 14px; border-radius: 12px; font-size: 16px; margin: 0;
+  }
+  :root[data-shell="v2"] .sm-colour input[type=color] { width: 64px; height: 48px; padding: 4px; border-radius: 12px; box-sizing: border-box; }
+  :root[data-shell="v2"] .sm-acts { grid-column: 1 / -1; display: grid; grid-template-columns: 48px minmax(0, 1fr); gap: 10px; }
+  :root[data-shell="v2"] .sm-acts .btn { min-height: 48px; margin: 0; justify-content: center; border-radius: 999px; font-size: 15px; font-weight: 600; }
+  /* Remove: a quiet red icon, never the loudest thing on the page. */
+  :root[data-shell="v2"] .sm-acts .sm-del { width: 48px; padding: 0; background: rgba(255, 59, 48, .1); color: #D92D20; border: 0; }
+  :root[data-shell="v2"] .sm-acts .sm-del span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+
+  /* Tills: the row, then name, site and "in reports" under it. */
+  :root[data-shell="v2"] #sm-tills > tr[data-sm-till] > td { display: none; padding: 0; border: 0; }
+  :root[data-shell="v2"] #sm-tills > tr[data-sm-till] > td.sm-tsum { display: block; }
+  :root[data-shell="v2"] #sm-tills > tr[data-sm-till].open { padding-bottom: 14px; }
+  :root[data-shell="v2"] #sm-tills > tr.open > td:nth-child(3), :root[data-shell="v2"] #sm-tills > tr.open > td:nth-child(4) { display: block; padding: 4px 14px 6px; animation: v2-sum-in .22s ease both; }
+  :root[data-shell="v2"] #sm-tills > tr.open > td:nth-child(3)::before { content: 'Name'; display: block; font-size: 13px; font-weight: 600; color: var(--muted); margin: 0 0 6px; }
+  :root[data-shell="v2"] #sm-tills > tr.open > td:nth-child(4)::before { content: 'Site'; display: block; font-size: 13px; font-weight: 600; color: var(--muted); margin: 0 0 6px; }
+  :root[data-shell="v2"] #sm-tills > tr.open > td:nth-child(5) { display: flex; align-items: center; justify-content: space-between; padding: 10px 14px 0; font-size: 15px; }
+  :root[data-shell="v2"] #sm-tills > tr.open > td:nth-child(5)::before { content: 'Count in reports'; }
+  :root[data-shell="v2"] #sm-tills > tr.open > td:nth-child(2) { display: block; padding: 8px 14px 0; font-size: 12px; color: var(--muted); }
+  :root[data-shell="v2"] #sm-tills > tr.open > td:nth-child(2)::before { content: 'Computer · '; }
+  
+
+  /* Add a site: one card at the foot of the sites. */
+  :root[data-shell="v2"] .sm-add { display: grid; gap: 10px; margin: 12px 0 4px; padding: 14px; background: var(--card); border-radius: 14px; }
+  :root[data-shell="v2"] .sm-add .btn { min-height: 48px; margin: 0; border-radius: 999px; display: inline-flex; align-items: center; justify-content: center; gap: 6px; font-size: 15px; }
+  :root[data-shell="v2"] #sm-msg:not(:empty) { margin: 12px 4px 0; font-size: 14px; }
+}
