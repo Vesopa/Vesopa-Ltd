@@ -451,27 +451,24 @@
     "name": "Child's Sausage",
     "desc": "With chips, and peas or beans",
     "price": 5,
-    "img": "img/kids-sausage.webp",
-    "credit": "Photo: Phil_Parker, CC BY 2.0, background removed",
-    "creditUrl": "https://www.flickr.com/photos/45131642@N00/3625369280"
+    "img": "img/kids-sausage-sf.webp",
+    "credit": "Photo: Scrum Five"
    },
    {
     "id": "kids-nuggets",
     "name": "Child's Nuggets",
     "desc": "With chips, and peas or beans",
     "price": 5,
-    "img": "img/kids-nuggets.webp",
-    "credit": "Photo: JonathanChanUK, CC BY 2.0, background removed",
-    "creditUrl": "https://www.flickr.com/photos/63106425@N03/6292188254"
+    "img": "img/kids-nuggets-sf.webp",
+    "credit": "Photo: Scrum Five"
    },
    {
     "id": "kids-sandwich",
     "name": "Child's Ham or Cheese Sandwich",
     "desc": "With cucumber sticks",
     "price": 3,
-    "img": "img/kids-sandwich.webp",
-    "credit": "Photo: TheHolyCessna553, CC0, background removed",
-    "creditUrl": "https://commons.wikimedia.org/wiki/File:Ham,_Cheese,_Pickle_Sandwich.jpg"
+    "img": "img/kids-sandwich-sf.webp",
+    "credit": "Photo: Scrum Five"
    }
   ]
  }
