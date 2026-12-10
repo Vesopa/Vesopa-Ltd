@@ -306,36 +306,32 @@
     "name": "Chicken Tikka with Mint Sauce",
     "desc": "",
     "price": 7.5,
-    "img": "img/jacket-tikka.webp",
-    "credit": "Photo: August Dominus, CC0",
-    "creditUrl": "https://commons.wikimedia.org/wiki/File:Jacket_potato.jpg"
+    "img": "img/jacket-tikka-sf.webp",
+    "credit": "Photo: Scrum Five"
    },
    {
     "id": "jacket-curry",
     "name": "Chinese Chicken Curry",
     "desc": "",
     "price": 7.5,
-    "img": "img/jacket-curry.webp",
-    "credit": "Photo: Andy Li, CC0, background removed",
-    "creditUrl": "https://commons.wikimedia.org/wiki/File:Baked_potato_with_coronation_chicken_-_Audit_Room_Caf%C3%A9,_Petworth_House_2026-05-04.jpg"
+    "img": "img/jacket-curry-sf.webp",
+    "credit": "Photo: Scrum Five"
    },
    {
     "id": "jacket-tuna",
     "name": "Tuna Mayo with Cheese",
     "desc": "",
     "price": 7.5,
-    "img": "img/jacket-tuna.webp",
-    "credit": "Photo: Andy Li, CC0, background removed",
-    "creditUrl": "https://commons.wikimedia.org/wiki/File:Baked_potato_with_tuna,_sweetcorn_and_mayonnaise_-_Waitrose_caf%C3%A9,_Worthing_2025-12-11.jpg"
+    "img": "img/jacket-tuna-sf.webp",
+    "credit": "Photo: Scrum Five"
    },
    {
     "id": "jacket-beef",
     "name": "Slow Cooked Beef with Pepper Sauce",
     "desc": "",
     "price": 7.5,
-    "img": "img/jacket-beef.webp",
-    "credit": "Photo: hiwarz, CC BY 2.0, background removed",
-    "creditUrl": "https://commons.wikimedia.org/wiki/File:Grilled_steak_with_baked_potato_and_gravy.jpg"
+    "img": "img/jacket-beef-sf.webp",
+    "credit": "Photo: Scrum Five"
    },
    {
     "id": "jacket-cheese-beans",
