@@ -227,7 +227,7 @@
     const more = el('button', { type: 'button', class: 'v2-area v2-more', 'data-area': 'more', 'aria-label': 'More', title: 'More', 'aria-haspopup': 'dialog' },
       // iOS's own "More" (ellipsis.circle): three solid dots in a ring, not
       // three specks (owner, 2026-12-11: "add proper more icon").
-      (() => { const i = el('span', { class: 'v2-area-icon v2-more-icon' }); i.innerHTML = '<svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true"><circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" stroke-width="1.9"/><circle cx="7.8" cy="12" r="1.45" fill="currentColor"/><circle cx="12" cy="12" r="1.45" fill="currentColor"/><circle cx="16.2" cy="12" r="1.45" fill="currentColor"/></svg>'; return i; })(),
+      (() => { const i = el('span', { class: 'v2-area-icon v2-more-icon' }); i.innerHTML = '<svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true"><circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" stroke-width="1.9"/><circle cx="7.6" cy="12" r="1.15" fill="currentColor"/><circle cx="12" cy="12" r="1.15" fill="currentColor"/><circle cx="16.4" cy="12" r="1.15" fill="currentColor"/></svg>'; return i; })(),
       el('span', { class: 'v2-area-label', text: 'More' }));
     more.addEventListener('click', () => { if (!phone()) return; if (sheetOpen() && panelMode === 'more') closeSheet(); else openSheet('more', null, more); });
     v2rail.append(more);
