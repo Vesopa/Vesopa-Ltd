@@ -1318,7 +1318,7 @@
     const val = (c) => parts(c).reduce((out, n) => {
       const t = n.textContent.replace(/\s+/g, ' ').trim();
       if (!t) return out;
-      if (n.classList && n.classList.contains('sk-line2')) return out ? `${out} ${t.replace(/^· /, '· ')}` : t;
+      if (n.classList && n.classList.contains('sk-line2')) return out ? `${out} ${t}` : t;
       return out ? `${out} · ${t}` : t;
     }, '');
     const first = (c) => parts(c).map((n) => n.textContent.replace(/\s+/g, ' ').trim()).find(Boolean) || '';
@@ -2471,18 +2471,32 @@
   // coming back after six hours away, not for six hours of use.
   (function liftSplash() {
     const splash = document.getElementById('v2-splash');
-    const started = window.__v2Splash || 0;
+    const started = window.__v2Splash || Date.now();
+    let lifted = false;
     const lift = () => {
-      const wait = Math.max(0, 1900 - (Date.now() - started));
+      if (lifted) return;
+      lifted = true;
+      // At least the V once formed, so it never just blinks.
+      const wait = Math.max(0, 1000 - (Date.now() - started));
       setTimeout(() => {
         splash.classList.add('out');
         setTimeout(() => splash.remove(), 600);
       }, wait);
     };
+    // Ready = the sign-in form is up, or the app is up with its first page drawn
+    // (owner, 2026-12-11: the V "again and again until it finishes loading the skeleton").
+    const ready = () => {
+      if (document.readyState === 'loading') return false;
+      const login = document.getElementById('login');
+      if (login && !login.hidden) return true;
+      // The app frame alone is not enough: until app.js has shown the page the
+      // address asks for, a default page sits there and would flash.
+      const app = document.getElementById('app');
+      return !!(app && !app.hidden && document.documentElement.dataset.viewShown === '1');
+    };
     if (splash) {
-      if (document.readyState === 'complete') lift();
-      else if (window.addEventListener) window.addEventListener('load', lift, { once: true });
-      setTimeout(lift, 6000); // never left up by a slow request
+      const tick = setInterval(() => { if (ready()) { clearInterval(tick); lift(); } }, 80);
+      setTimeout(() => { clearInterval(tick); lift(); }, 12000); // never left up by a request that hangs
     }
     const touch = () => { try { localStorage.setItem('vesopa.v2.lastOpen', String(Date.now())); } catch { /* private mode */ } };
     if (typeof setInterval === 'function') setInterval(() => { if (document.visibilityState === 'visible') touch(); }, 60000);
