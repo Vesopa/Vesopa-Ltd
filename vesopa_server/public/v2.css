@@ -1047,3 +1047,145 @@ body.sp-popup .v2-rail, body.sp-popup .v2-panel, body.sp-popup .v2-bar { display
 :root[data-shell="v2"] .modal-extra, .modal-extra { display: flex; flex-wrap: wrap; gap: 8px; margin: 4px 0 14px; }
 .modal-extra .btn { margin: 0; }
 .modal-extra .danger-text { color: var(--red, #B3261E); }
+
+/* ==== From the owner's iPhone recording (2026-12-10, dark theme) ==========
+   "Use proper elements and design ... proper touch system and steps showing
+   properly and elements are not broken." */
+
+/* Touch: no grey iOS flash, and every tappable thing answers the finger. */
+:root[data-shell="v2"] { -webkit-tap-highlight-color: transparent; }
+:root[data-shell="v2"] :is(.v2-tile, .v2-job, .v2-area, .v2-page, .seg-btn, .dv-tab-btn, .chip, .site-chip, .v2-pill, .btn, .ibtn, .icon-btn, .wiz-steps button) {
+  transition: transform .12s ease, background-color .15s ease, border-color .15s ease, box-shadow .15s ease;
+}
+:root[data-shell="v2"] :is(.v2-tile, .v2-job, .v2-page, .seg-btn, .dv-tab-btn, .v2-pill, .btn, .wiz-steps button):active { transform: scale(.97); }
+:root[data-shell="v2"] :is(.v2-tile, .v2-job, .v2-page, .dv-tab-btn):active { background: color-mix(in srgb, #A5C715 16%, var(--card)); border-color: #A5C715; }
+
+/* While a sheet is open, only the sheet scrolls (iOS dragged the page behind). */
+:root[data-shell="v2"] body:has(.modal-back) main,
+:root[data-shell="v2"] body.v2-sheet-open main { overflow: hidden !important; touch-action: none; }
+
+/* "Get the app", at the top of Home. */
+.v2-app-card {
+  position: relative; display: grid; grid-template-columns: 48px minmax(0, 1fr); align-items: center; gap: 4px 14px;
+  margin: 0 0 var(--sp-4); padding: 16px 48px 16px 16px; border-radius: 18px;
+  background: linear-gradient(135deg, color-mix(in srgb, #A5C715 22%, var(--card)), var(--card) 70%);
+  border: 1px solid color-mix(in srgb, #A5C715 45%, var(--line));
+  box-shadow: 0 6px 20px rgba(11, 14, 10, .08);
+}
+.v2-app-icon { width: 48px; height: 48px; border-radius: 12px; grid-row: span 2; align-self: start; box-shadow: 0 2px 6px rgba(0, 0, 0, .18); }
+.v2-app-title { margin: 0; font-size: 16px; line-height: 22px; font-weight: 700; }
+.v2-app-say { margin: 2px 0 0; color: var(--muted); font-size: 13.5px; line-height: 19px; }
+.v2-app-do { grid-column: 2; display: flex; gap: 8px; margin-top: 10px; }
+.v2-app-do .v2-pill { min-height: 40px; padding: 0 18px; }
+.v2-app-x {
+  position: absolute; top: 8px; right: 8px; width: 36px; height: 36px; border: 0; border-radius: 50%;
+  background: transparent; color: var(--muted); display: inline-flex; align-items: center; justify-content: center; cursor: pointer;
+}
+.v2-app-x svg { fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; }
+.v2-app-x:active { background: var(--v2-soft); }
+
+/* The steps for Add to Home Screen, and the "switch to classic?" question. */
+.v2-howto h3, .v2-ask h3 { margin: 0 0 12px; font-size: 18px; }
+.v2-howto-steps { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; }
+.v2-howto-steps li {
+  display: grid; grid-template-columns: 26px 44px minmax(0, 1fr); align-items: center; gap: 12px;
+  padding: 12px; border: 1px solid var(--line); border-radius: 14px; background: var(--surface-2, var(--card));
+}
+.v2-howto-n { width: 26px; height: 26px; border-radius: 50%; background: #A5C715; color: #0B0E0A; font-weight: 700; font-size: 13px; display: grid; place-items: center; }
+.v2-howto-icon { width: 44px; height: 44px; border-radius: 12px; background: var(--card); border: 1px solid var(--line); display: grid; place-items: center; color: #2F7DF6; }
+.v2-howto-icon svg { fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.v2-howto-words { display: grid; gap: 2px; font-size: 13.5px; color: var(--muted); }
+.v2-howto-words b { color: var(--text); font-size: 15px; }
+.v2-ask p { margin: 0 0 4px; }
+.v2-howto .modal-actions, .v2-ask .modal-actions { display: flex; gap: 10px; }
+.v2-howto .modal-actions .btn, .v2-ask .modal-actions .btn { flex: 1; min-height: 44px; display: inline-flex; align-items: center; justify-content: center; text-decoration: none; }
+
+/* More: "Use the classic back office" is a plain row at the foot, not a card. */
+:root[data-shell="v2"] .v2-classic-card {
+  display: flex; align-items: center; justify-content: space-between; gap: 8px;
+  flex-direction: row; flex-wrap: nowrap; text-align: left; width: 100%; box-sizing: border-box;
+  min-height: 48px; padding: 0 4px; margin-top: 4px; border: 0; border-top: 1px solid var(--line); border-radius: 0;
+  background: transparent !important; color: var(--muted); font-size: 14px; font-weight: 500; text-decoration: none;
+}
+:root[data-shell="v2"] .v2-classic-card span { flex: 1; }
+:root[data-shell="v2"] .v2-classic-card svg { flex: none; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+
+@media (max-width: 760px) {
+  /* ---- The product sheet and its steps ---- */
+  :root[data-shell="v2"] .modal-back:not(.confirm-back) > .modal.modal-wizard {
+    height: 92dvh; max-height: 92dvh; padding: 8px 16px 0; display: flex; flex-direction: column; overflow: hidden;
+  }
+  :root[data-shell="v2"] .modal.modal-wizard > h3 { margin: 0 0 10px; font-size: 20px; }
+  :root[data-shell="v2"] .modal.modal-wizard .modal-extra { margin: 0 0 10px; }
+  :root[data-shell="v2"] .modal.modal-wizard .modal-extra .btn { min-height: 36px; }
+  :root[data-shell="v2"] .modal-wizard .wiz-stepper { margin: 0 -16px; padding: 0; position: relative; }
+  :root[data-shell="v2"] .modal-wizard .wiz-stepper::after {
+    content: ''; position: absolute; top: 0; right: 0; bottom: 3px; width: 28px; pointer-events: none;
+    background: linear-gradient(90deg, transparent, var(--card));
+  }
+  :root[data-shell="v2"] .modal-wizard .wiz-steps {
+    gap: 8px; padding: 2px 16px 12px; scroll-snap-type: x proximity; scroll-padding: 0 16px;
+  }
+  :root[data-shell="v2"] .modal-wizard .wiz-steps li { flex: 0 0 auto; scroll-snap-align: start; }
+  :root[data-shell="v2"] .modal-wizard .wiz-steps button {
+    width: auto; min-width: 40px; height: 40px; padding: 0 4px; justify-content: center; gap: 8px;
+    background: var(--v2-soft); border: 1px solid var(--line); color: var(--text); font-size: 14px;
+  }
+  :root[data-shell="v2"] .modal-wizard .wiz-steps button .wiz-num {
+    flex: 0 0 30px; width: 30px; height: 30px; font-size: 13px; background: var(--card); color: var(--text); border: 1px solid var(--line);
+  }
+  /* Only the current step says its name; the rest are numbered circles. */
+  :root[data-shell="v2"] .modal-wizard .wiz-steps button .wiz-name { display: none; }
+  :root[data-shell="v2"] .modal-wizard .wiz-steps button.on { padding: 0 16px 0 4px; background: #A5C715; border-color: #A5C715; color: #0B0E0A; }
+  :root[data-shell="v2"] .modal-wizard .wiz-steps button.on .wiz-name { display: inline; font-weight: 700; }
+  :root[data-shell="v2"] .modal-wizard .wiz-steps button.on .wiz-num { background: #0B0E0A; color: #A5C715; border-color: #0B0E0A; }
+  :root[data-shell="v2"] .modal-wizard .wiz-steps button.done .wiz-num { background: color-mix(in srgb, #A5C715 30%, var(--card)); border-color: #A5C715; font-size: 0; }
+  :root[data-shell="v2"] .modal-wizard .wiz-steps button.done .wiz-num { display: flex; align-items: center; justify-content: center; }
+  :root[data-shell="v2"] .modal-wizard .wiz-steps button.done .wiz-num::after { font-size: 15px; font-weight: 800; line-height: 1; color: var(--text); }
+  :root[data-shell="v2"] .modal-wizard .wiz-bar { margin: 0 -16px; }
+  :root[data-shell="v2"] .modal-wizard .wiz-body {
+    margin: 0 -16px; padding: 4px 16px 24px; overscroll-behavior: contain; -webkit-overflow-scrolling: touch;
+  }
+  :root[data-shell="v2"] .modal-wizard .wiz-grid { grid-template-columns: minmax(0, 1fr); }
+  /* The footer: Back and Continue, then Cancel and Save; never four in a row. */
+  :root[data-shell="v2"] .modal-back:not(.confirm-back) > .modal.modal-wizard .modal-actions {
+    position: static; flex: none; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px;
+    grid-template-areas: "back next" "cancel save";
+    margin: 0 -16px; padding: 12px 16px calc(12px + env(safe-area-inset-bottom, 0px));
+    background: var(--card); border-top: 1px solid var(--line);
+  }
+  :root[data-shell="v2"] .modal-wizard .modal-actions .wiz-spacer { display: none; }
+  :root[data-shell="v2"] .modal-wizard .modal-actions [data-wiz-back] { grid-area: back; }
+  :root[data-shell="v2"] .modal-wizard .modal-actions [data-wiz-next] { grid-area: next; }
+  :root[data-shell="v2"] .modal-wizard .modal-actions #modal-cancel { grid-area: cancel; }
+  :root[data-shell="v2"] .modal-wizard .modal-actions .wiz-save { grid-area: save; }
+  :root[data-shell="v2"] .modal-wizard .modal-actions:has([data-wiz-next][hidden]) { grid-template-areas: "back save" "cancel cancel"; }
+  :root[data-shell="v2"] .modal-wizard .modal-actions .btn { width: 100%; min-height: 44px; margin: 0; }
+  :root[data-shell="v2"] .modal-wizard .modal-actions #modal-cancel { border-color: transparent; background: transparent; min-height: 40px; }
+
+  /* ---- Rows that swipe: say so, with a fade at the edge ---- */
+  :root[data-shell="v2"] :is(.v2-quick, #vai-tabs, #view-dashboard .dash-toolbar .seg, .dv-tabs) {
+    scroll-snap-type: x proximity; scrollbar-width: none;
+    -webkit-mask-image: linear-gradient(90deg, #000 calc(100% - 32px), transparent);
+    mask-image: linear-gradient(90deg, #000 calc(100% - 32px), transparent);
+  }
+  :root[data-shell="v2"] :is(.v2-quick, #vai-tabs, .dv-tabs)::-webkit-scrollbar { display: none; }
+  :root[data-shell="v2"] :is(.v2-quick > *, #vai-tabs > *, .dv-tabs > *) { scroll-snap-align: start; flex: none; }
+  :root[data-shell="v2"] #vai-tabs { display: flex; flex-wrap: nowrap; overflow-x: auto; max-width: 100%; border-radius: 999px; padding-right: 24px; }
+  :root[data-shell="v2"] #vai-tabs .seg-btn { min-height: 40px; padding: 0 16px; white-space: nowrap; }
+
+  /* ---- Devices: the tools in a tidy block ---- */
+  :root[data-shell="v2"] .dv-hero-tools {
+    display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; width: 100%;
+  }
+  :root[data-shell="v2"] .dv-hero-tools .dv-find { grid-column: 1 / -1; display: flex; align-items: center; gap: 8px; min-width: 0; height: 44px; }
+  :root[data-shell="v2"] .dv-hero-tools .dv-find input { flex: 1; min-width: 0; width: 100%; height: 44px; box-sizing: border-box; }
+  :root[data-shell="v2"] .dv-hero-tools .btn { width: 100%; min-height: 40px; margin: 0; justify-content: center; display: inline-flex; align-items: center; gap: 6px; border-radius: 999px; }
+  :root[data-shell="v2"] .dv-hero-tools .dv-live { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 40px; margin: 0; border: 1px solid var(--line); border-radius: 999px; }
+  :root[data-shell="v2"] .dv-hero-tools .dv-live input { margin: 0; width: 18px; height: 18px; }
+}
+
+/* An installed app: clear of the notch and the home bar. */
+@media (display-mode: standalone) {
+  :root[data-shell="v2"] .v2-bar { padding-top: max(env(safe-area-inset-top, 0px), 8px); }
+}

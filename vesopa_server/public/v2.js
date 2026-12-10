@@ -178,11 +178,14 @@
     }
     panel.append(pages);
     const foot = rail.querySelector('.rail-foot');
+    // A plain row at the foot of More, and it asks first (owner's recording,
+    // 2026-12-10: a card reading like information, tapped, and the classic
+    // back office came up with no way to tell why).
     const classic = el('a', { class: 'v2-classic-card', href: '/', id: 'v2-to-classic' },
-      el('b', { text: 'New back office' }),
-      el('span', { text: 'Same pages and settings, tidier menu. Click to go back to the classic one.' }));
-    panel.append(classic);
+      el('span', { text: 'Use the classic back office' }),
+      svg('M9 6l6 6-6 6', 16));
     if (foot) panel.append(foot);
+    panel.append(classic);
     app.insertBefore(panel, rail);
     app.insertBefore(v2rail, panel);
 
@@ -234,7 +237,7 @@
     dragToClose(panel);
 
     $('v2-classic').addEventListener('click', toClassic);
-    classic.addEventListener('click', toClassic);
+    classic.addEventListener('click', (e) => { e.preventDefault(); askClassic(); });
     $('v2-find-open').addEventListener('click', openFind);
     $('v2-feedback-open').addEventListener('click', () => openFeedback('button'));
     document.addEventListener('keydown', (e) => {
@@ -693,7 +696,7 @@
   const onIphone = () => /iP(hone|ad|od)/.test(nav.userAgent || '');
   const installed = () => (window.matchMedia && window.matchMedia('(display-mode: standalone)').matches) || nav.standalone === true;
   let installEvent = null;
-  window.addEventListener && window.addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); installEvent = e; drawPushCard(); });
+  window.addEventListener && window.addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); installEvent = e; drawPushCard(); drawPushHint(); });
 
   function keyBytes(b64) {
     const pad = '='.repeat((4 - (b64.length % 4)) % 4);
@@ -792,23 +795,129 @@
     row.prepend(test, off);
   }
 
-  /** Once, on Home: a slim prompt to turn them on, until it is used or put away. */
-  function drawPushHint() {
+  /**
+   * "Get the app", at the top of Home (owner, 2026-12-10: "ask user to add the
+   * app to the home screen and once tapped can be added to the android and iOS
+   * as a web app with notifications enabled").
+   *
+   * Three states, one card:
+   *   - not installed, Chrome offers an install: Install, then notifications;
+   *   - not installed, iPhone or iPad: Add to Home Screen opens the three steps
+   *     (Apple has no install button for a site, and only lets an installed
+   *     web app ask for notifications; delivery is Apple's own web push with
+   *     our VAPID keys, so no APNs key is needed);
+   *   - installed (or a computer): Turn on notifications.
+   * Gone once notifications are on, or when put away on this device.
+   */
+  const APP_ICON = '/assets/v2/icon-192.png';
+  const onAndroid = () => /Android/i.test(nav.userAgent || '');
+  const dismissedApp = () => { try { return localStorage.getItem('vesopa.v2.appCard') === 'no'; } catch { return false; } };
+
+  async function drawPushHint() {
     const slot = $('v2-setup-slot');
-    if (!slot || $('v2-push-hint') || !pushSupported() || Notification.permission !== 'default') return;
-    try { if (localStorage.getItem('vesopa.v2.pushHint') === 'no') return; } catch { /* private mode */ }
-    const on = el('button', { type: 'button', class: 'v2-pill small', text: 'Turn on' });
-    const no = el('button', { type: 'button', class: 'v2-push-hint-x', 'aria-label': 'Not now', text: '×' });
-    const hint = el('div', { id: 'v2-push-hint', class: 'v2-push-hint', role: 'note' },
-      el('span', { text: 'Get refunds, offline tills, orders and the daily total on this device.' }), on, no);
-    on.onclick = async () => {
-      on.disabled = true;
-      try { await turnOnPush(Object.fromEntries(PUSH_KINDS.map(([k]) => [k, true]))); dropPushHint(); } catch (e) { hint.firstChild.textContent = e.message; on.disabled = false; }
+    if (!slot) return;
+    let card = $('v2-push-hint');
+    if (dismissedApp()) { if (card) card.remove(); return; }
+
+    let mode = null;
+    if (!installed() && installEvent) mode = 'install';
+    else if (!installed() && onIphone()) mode = 'ios';
+    else if (pushSupported() && Notification.permission === 'default') mode = 'notify';
+    else if (pushSupported() && Notification.permission === 'granted') {
+      let sub = null;
+      try { sub = await currentSub(); } catch { /* no worker yet */ }
+      if (!sub) mode = 'notify';
+    } else if (!installed() && onAndroid()) mode = 'android';
+    if (!mode) { if (card) card.remove(); return; }
+
+    const say = {
+      install: ['Get the Vesopa app', 'Opens full screen from your Home Screen, with notifications for refunds, offline tills, orders and the day’s takings.', 'Install'],
+      ios: ['Add Vesopa to your Home Screen', 'It opens like an app, and on iPhone that is what lets it send you notifications.', 'Show me how'],
+      android: ['Add Vesopa to your Home Screen', 'Opens full screen, like an app, with notifications.', 'Show me how'],
+      notify: ['Turn on notifications', 'Refunds, tills going offline, new orders and the day’s takings, on this device.', 'Turn on'],
+    }[mode];
+    const go = el('button', { type: 'button', class: 'v2-pill', text: say[2] });
+    const no = el('button', { type: 'button', class: 'v2-app-x', 'aria-label': 'Not now' }, svg('M6 6l12 12M18 6L6 18', 18));
+    const note = el('p', { class: 'v2-app-say', role: 'status', text: say[1] });
+    const fresh = el('section', { id: 'v2-push-hint', class: 'v2-app-card', 'aria-label': say[0], 'data-mode': mode },
+      el('img', { class: 'v2-app-icon', src: APP_ICON, alt: '', width: '48', height: '48' }),
+      el('div', { class: 'v2-app-text' }, el('h3', { class: 'v2-app-title', text: say[0] }), note),
+      el('div', { class: 'v2-app-do' }, go),
+      no);
+    if (card) card.replaceWith(fresh); else slot.before(fresh);
+
+    no.onclick = () => { try { localStorage.setItem('vesopa.v2.appCard', 'no'); } catch { /* private mode */ } fresh.remove(); };
+    go.onclick = async () => {
+      if (mode === 'install') {
+        go.disabled = true;
+        try { installEvent.prompt(); await installEvent.userChoice; } catch { /* closed */ }
+        installEvent = null;
+        go.disabled = false;
+        drawPushHint();
+      } else if (mode === 'ios' || mode === 'android') {
+        howToInstall(mode);
+      } else {
+        go.disabled = true;
+        try {
+          await turnOnPush(Object.fromEntries(PUSH_KINDS.map(([k]) => [k, true])));
+          note.textContent = 'On. You will get them on this device.';
+          setTimeout(() => fresh.remove(), 2400);
+        } catch (e) { note.textContent = e.message; go.disabled = false; }
+      }
     };
-    no.onclick = () => { try { localStorage.setItem('vesopa.v2.pushHint', 'no'); } catch { /* private mode */ } dropPushHint(); };
-    slot.before(hint);
   }
   function dropPushHint() { const h = $('v2-push-hint'); if (h) h.remove(); }
+  window.addEventListener && window.addEventListener('appinstalled', () => { installEvent = null; drawPushHint(); });
+
+  /** Going to the classic back office is asked, not done on a stray tap. */
+  function askClassic() {
+    const back = el('div', { class: 'modal-back v2-howto-back' });
+    const stay = el('button', { type: 'button', class: 'btn ghost', text: 'Stay here' });
+    const go = el('a', { class: 'btn primary', href: '/', text: 'Switch' });
+    go.addEventListener('click', toClassic);
+    back.append(el('div', { class: 'modal v2-ask', role: 'dialog', 'aria-modal': 'true', 'aria-labelledby': 'v2-ask-title' },
+      el('h3', { id: 'v2-ask-title', text: 'Switch to the classic back office?' }),
+      el('p', { class: 'muted', text: 'Same pages and settings, the older layout. You can come back from its menu: Try the new back office.' }),
+      el('div', { class: 'modal-actions' }, stay, go)));
+    const close = () => { back.remove(); document.body.classList.remove('v2-sheet-open'); };
+    stay.onclick = close;
+    back.addEventListener('click', (e) => { if (e.target === back) close(); });
+    document.body.append(back);
+    document.body.classList.add('v2-sheet-open');
+  }
+
+  /** The steps for a phone with no install button, as a sheet from the bottom. */
+  function howToInstall(kind) {
+    const share = 'M12 3v12 M8 7l4-4 4 4 M6 11H5a1 1 0 0 0-1 1v8a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-8a1 1 0 0 0-1-1h-1';
+    const plus = 'M5 3h14a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2z M12 8v8 M8 12h8';
+    const dots = 'M12 5h.01 M12 12h.01 M12 19h.01';
+    const bell = 'M6 8a6 6 0 1 1 12 0c0 7 3 9 3 9H3s3-2 3-9 M10 21a2 2 0 0 0 4 0';
+    const chrome = /CriOS/.test(nav.userAgent || '');
+    const steps = kind === 'ios' ? [
+      [share, 'Tap Share', chrome ? 'In Chrome it is at the top, beside the address.' : 'The square with an arrow, in Safari’s bar (or under •••).'],
+      [plus, 'Tap “Add to Home Screen”', 'Scroll down the list if you do not see it. Keep “Open as Web App” on.'],
+      [bell, 'Open Vesopa from your Home Screen', 'Then tap Turn on notifications on Home.'],
+    ] : [
+      [dots, 'Tap ⋮ in Chrome', 'Top right of the screen.'],
+      [plus, 'Tap “Add to Home screen”', 'Then Install.'],
+      [bell, 'Open Vesopa from your Home screen', 'Then tap Turn on notifications on Home.'],
+    ];
+    const back = el('div', { class: 'modal-back v2-howto-back' });
+    const done = el('button', { type: 'button', class: 'btn primary', text: 'Done' });
+    const box = el('div', { class: 'modal v2-howto', role: 'dialog', 'aria-modal': 'true', 'aria-labelledby': 'v2-howto-title' },
+      el('h3', { id: 'v2-howto-title', text: 'Add Vesopa to your Home Screen' }),
+      el('ol', { class: 'v2-howto-steps' }, ...steps.map(([d, t, sub], i) => el('li', {},
+        el('span', { class: 'v2-howto-n', text: String(i + 1) }),
+        el('span', { class: 'v2-howto-icon' }, svg(d, 22)),
+        el('span', { class: 'v2-howto-words' }, el('b', { text: t }), el('span', { text: sub }))))),
+      el('div', { class: 'modal-actions' }, done));
+    back.append(box);
+    const close = () => { back.remove(); document.body.classList.remove('v2-sheet-open'); };
+    done.onclick = close;
+    back.addEventListener('click', (e) => { if (e.target === back) close(); });
+    document.body.append(back);
+    document.body.classList.add('v2-sheet-open');
+  }
 
   // A tapped notification: the page it is about, without a reload.
   if (nav.serviceWorker && nav.serviceWorker.addEventListener) {
