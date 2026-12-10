@@ -2333,3 +2333,4 @@ html.v2-find-on, html.v2-find-on body { overflow: hidden; }
   .v2-tile .v2-tile-icon svg { width: 28px; height: 28px; stroke-width: 1.7; }
   .v2-tile.active .v2-tile-icon { color: var(--v2-up, #5A6B0B); }
 }
+@media (max-width: 760px) { .v2-tile .v2-tile-name { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; } }

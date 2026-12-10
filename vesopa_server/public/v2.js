@@ -373,8 +373,10 @@
     $('v2-panel-head').textContent = 'More';
     const bar = new Set(barAreas().map((g) => g.key));
     const tiles = GROUPS.filter((g) => !bar.has(g.key) && areaVisible(g)).map((g) =>
-      el('button', { type: 'button', class: `v2-tile${groupOf(current) === g ? ' active' : ''}`, 'data-more-area': g.key },
-        el('span', { class: 'v2-tile-icon' }, svg(ICONS[g.icon], 22)), el('span', { text: g.name })));
+      // One line each: the short name on the tile, the full one as its name
+      // (owner, 2026-12-11: "the two lines word wrapping looking also bad").
+      el('button', { type: 'button', class: `v2-tile${groupOf(current) === g ? ' active' : ''}`, 'data-more-area': g.key, 'aria-label': g.name, title: g.name },
+        el('span', { class: 'v2-tile-icon' }, svg(ICONS[g.icon], 22)), el('span', { class: 'v2-tile-name', text: g.short || g.name })));
     box.replaceChildren(el('div', { class: 'v2-tiles' }, ...tiles));
   }
 
