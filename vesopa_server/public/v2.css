@@ -2157,12 +2157,89 @@ html.v2-find-on, html.v2-find-on body { overflow: hidden; }
 :root[data-shell="v2"] .v2-find-full .v2-find-field input#v2-find-input,
 :root[data-shell="v2"] .v2-find-full .v2-find-field input#v2-find-input:focus {
   border: 0 !important; box-shadow: none !important; outline: 0 !important; background: transparent !important; min-height: 0 !important; border-radius: 0 !important; padding: 0 !important;
+  /* The form rule's 6 px top margin pushed the words below the middle (owner, 2026-12-11: "Texts are not vertically centered in the search box"). */
+  margin: 0 !important; align-self: center; height: 40px; line-height: 40px;
 }
 
 /* Stock card: count big, value bold like money, packs quiet (2026-12-11). */
 @media (max-width: 760px) {
-  :root[data-shell="v2"] main .table-cards .v2-sum-count { flex: none; max-width: 42%; gap: 1px; text-align: right; }
+  :root[data-shell="v2"] main .table-cards .v2-sum-count { flex: none; width: max-content; max-width: 46%; gap: 1px; text-align: right; }
   :root[data-shell="v2"] main .table-cards .v2-sum-count b { font-size: 20px; line-height: 1.1; }
   :root[data-shell="v2"] main .table-cards .v2-sum-count .v2-sum-money { font-size: 14.5px; font-weight: 650; color: var(--text); }
-  :root[data-shell="v2"] main .table-cards .v2-sum-count small { font-size: 12.5px; font-weight: 500; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
+  :root[data-shell="v2"] main .table-cards .v2-sum-count small { font-size: 12.5px; font-weight: 500; color: var(--muted); white-space: nowrap; }
+}
+
+/* ---- Stock Levels: out of stock in red, selling fast in amber (owner, 2026-12-11) ---- */
+#sk-levels > tr.sk-out > td:first-child { box-shadow: inset 3px 0 0 var(--red); }
+#sk-levels > tr.sk-fast > td:first-child { box-shadow: inset 3px 0 0 var(--warn-ink); }
+#sk-levels > tr.sk-out td[data-label="In stock"] { color: var(--red); font-weight: 700; }
+.badge.sk-fast-badge::before { content: '▲ '; font-size: .8em; }
+@media (max-width: 760px) {
+  :root[data-shell="v2"] main #sk-levels > tr.sk-out.v2-compact { border-color: color-mix(in srgb, var(--red) 55%, transparent) !important; box-shadow: inset 4px 0 0 var(--red) !important; }
+  :root[data-shell="v2"] main #sk-levels > tr.sk-fast.v2-compact { border-color: color-mix(in srgb, var(--warn-ink) 50%, transparent) !important; box-shadow: inset 4px 0 0 var(--warn-ink) !important; }
+  :root[data-shell="v2"] main #sk-levels > tr.sk-out .v2-sum-count > b { color: var(--red); }
+  :root[data-shell="v2"] main #sk-levels > tr.sk-fast .v2-sum-count > b { color: var(--warn-ink); }
+  :root[data-shell="v2"] main #sk-levels > tr td:first-child { box-shadow: none; }
+}
+:root[data-theme="dark"] #sk-levels > tr.sk-fast .v2-sum-count > b { color: #f5a524; }
+/* A row's flag (Out of stock, Selling fast · 2 days) as a small label under its name. */
+.v2-sum-flag { display: none; }
+@media (max-width: 760px) {
+  :root[data-shell="v2"] main .table-cards .v2-sum-flag {
+    display: inline-flex; align-self: flex-start; align-items: center; margin: 3px 0 2px; padding: 2px 8px; border-radius: 999px;
+    font-size: 12px; font-weight: 700; line-height: 1.4; background: var(--warn-wash); color: var(--warn-ink);
+  }
+  :root[data-shell="v2"] main .table-cards .v2-sum-flag.bad { background: var(--bad-wash); color: var(--red); }
+  :root[data-shell="v2"] main .table-cards .v2-sum-main { display: flex; flex-direction: column; min-width: 0; }
+}
+#sk-levels .badge { white-space: nowrap; }
+/* Desktop Stock Levels: headings and short values on one line ("Min / Max" was wrapping); the table scrolls sideways instead. */
+@media (min-width: 761px) {
+  #view-stock .rr-scroll table thead th { white-space: nowrap; }
+  #sk-levels > tr > td[data-label="Pack"], #sk-levels > tr > td[data-label="Product"] strong { white-space: nowrap; }
+  #sk-levels > tr > td[data-label="Product"] { min-width: 150px; }
+}
+/* Choosing cards on any list (owner, 2026-12-11) */
+@media (max-width: 760px), (pointer: coarse) and (max-width: 1194px) {
+  :root[data-shell="v2"] main table.table-cards > tbody > tr.v2-sel {
+    border-color: #A5C715 !important; background: color-mix(in srgb, #A5C715 9%, var(--card)) !important;
+    box-shadow: 0 0 0 3px rgba(165, 199, 21, .25) !important;
+  }
+  :root[data-shell="v2"] main table.table-cards > tbody > tr { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+  body.v2-rows-selecting main table.table-cards .v2-edit-only { visibility: hidden; }
+  body.v2-rows-selecting main { padding-bottom: calc(var(--v2-tabbar, 64px) + 90px) !important; }
+  .v2-selbar-del { background: var(--red) !important; color: #fff !important; }
+}
+/* Desktop Stock Levels: one Edit button, its jobs in a menu (owner, 2026-12-11). */
+:root[data-shell="v2"] .sk-row-menu { display: none; }
+@media (min-width: 761px) {
+  :root[data-shell="v2"] #sk-levels .row-actions-cell .ibtn { display: none; }
+  #sk-levels .row-actions-cell { width: 1%; }
+  :root[data-shell="v2"] #sk-levels .sk-row-menu { display: inline-flex; align-items: center; gap: 4px; white-space: nowrap; }
+  #sk-levels .sk-row-menu svg { fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; transition: transform .15s ease; }
+  #sk-levels .sk-row-menu[aria-expanded="true"] svg { transform: rotate(180deg); }
+}
+.sk-menu-pop {
+  position: fixed; z-index: 400; min-width: 210px; padding: 6px; border-radius: 14px; background: var(--card); color: var(--text);
+  border: 1px solid var(--line); box-shadow: 0 16px 40px rgba(0, 0, 0, .18); display: grid; gap: 2px;
+}
+.sk-menu-item {
+  display: flex; align-items: center; gap: 10px; width: 100%; min-height: 40px; padding: 8px 12px; border: 0; border-radius: 10px;
+  background: transparent; color: inherit; font: inherit; font-size: 14px; text-align: left; cursor: pointer;
+}
+.sk-menu-item:is(:hover, :focus-visible) { background: var(--hover); outline: 0; }
+.sk-menu-item svg { width: 20px; height: 20px; fill: currentColor; flex: none; }
+/* Desktop Stock Levels on two lines: the status under the name, packs under the count, days left under sold. */
+.sk-name-badge { display: none; }
+@media (min-width: 761px) {
+  :root[data-shell="v2"] #sk-levels .sk-line2 { display: block; font-size: 12px; color: var(--muted); font-weight: 500; }
+  :root[data-shell="v2"] #sk-levels .sk-line2::first-letter { text-transform: none; }
+  :root[data-shell="v2"] #sk-levels .sk-name-badge { display: inline-block; margin-left: 8px; vertical-align: 1px; }
+  :root[data-shell="v2"] #sk-levels .sk-name-badge .badge { font-size: 11px; padding: 1px 8px; white-space: nowrap; }
+  :root[data-shell="v2"] #view-stock .rr-scroll table th:nth-last-child(2),
+  :root[data-shell="v2"] #sk-levels > tr > td[data-label="Status"] { display: none; }
+}
+@media (min-width: 761px) {
+  :root[data-shell="v2"] #view-stock .rr-scroll table :is(th, td) { padding-left: 10px; padding-right: 10px; }
+  :root[data-shell="v2"] #sk-levels > tr > td[data-label="Product"] { min-width: 140px; }
 }

@@ -8664,3 +8664,6 @@ tr.ls-off td { opacity: .55; }
   .sp-guide-acts { display: grid; grid-template-columns: 1fr 1.4fr; gap: 10px; }
   .sp-guide-acts .btn { min-height: 46px; border-radius: 999px; margin: 0; }
 }
+
+/* The new back office (/v2/) shows one Edit menu per stock row; the classic one keeps its icons. */
+.sk-row-menu { display: none; }
