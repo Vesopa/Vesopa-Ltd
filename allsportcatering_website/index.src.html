@@ -330,6 +330,13 @@ footer a{color:#fff}
 .pay-cards li{background:#fff;border-radius:10px;padding:6px;width:86px;height:56px;display:grid;place-items:center}
 .pay-cards img{width:100%;height:100%;object-fit:contain}
 .pay-cards.mini{list-style:none;display:flex;gap:8px;margin:8px 0 4px}
+.paychoice{border:0;margin:16px 0 0;padding:0}
+.paychoice legend{font-weight:700;margin-bottom:8px}
+.paychoice .pc{display:flex;gap:10px;align-items:flex-start;border:2px solid var(--line);border-radius:12px;padding:10px 12px;margin:0 0 8px;cursor:pointer;transition:border-color .2s,transform .2s}
+.paychoice .pc:has(input:checked){border-color:var(--ink);transform:translateY(-1px)}
+.paychoice input{width:20px;height:20px;min-height:0;margin-top:2px;accent-color:var(--ink);flex:none}
+.paychoice b{display:block}.paychoice small{display:block;color:var(--muted);font-size:.8rem;line-height:1.35}
+.trk .paid{display:inline-block;background:#A5C715;color:#000;font:800 .7rem var(--sans);letter-spacing:.12em;text-transform:uppercase;padding:3px 8px;border-radius:999px;margin-left:8px;vertical-align:middle}
 .pay-cards.mini li{width:54px;height:36px;padding:3px;border:1px solid var(--line);border-radius:8px}
 .pay-note{margin-top:16px;font-size:.88rem}
 .powered b{color:#fff;font-weight:600}
@@ -809,7 +816,7 @@ html.a11y-contrast-2 img{filter:invert(1) hue-rotate(180deg)}
           <h2 id="basket-h" style="font-size:1.6rem">Your basket</h2>
           <ul id="cart-list"></ul>
           <div class="total"><span>Total</span><span id="cart-total">£0.00</span></div>
-          <p class="muted" style="font-size:.82rem"><span class="placeholder" data-sample>Prices are samples. </span>Pay when you collect: card, Apple Pay or Google Pay.</p>
+          <p class="muted" style="font-size:.82rem"><span class="placeholder" data-sample>Prices are samples. </span><span id="pay-say">Pay when you collect: card, Apple Pay or Google Pay.</span></p>
           <ul class="pay-cards mini" aria-label="Ways to pay"><li><img src="{{ASSET:visa.svg}}" alt="Visa"></li><li><img src="{{ASSET:mastercard.svg}}" alt="Mastercard"></li><li><img src="{{ASSET:apple-pay.svg}}" alt="Apple Pay"></li><li><img src="{{ASSET:google-pay.svg}}" alt="Google Pay"></li></ul>
           <form id="order-form" novalidate>
             <div class="hp" aria-hidden="true"><label for="o-web">Leave this empty</label><input id="o-web" tabindex="-1" autocomplete="off"></div>
@@ -828,6 +835,11 @@ html.a11y-contrast-2 img{filter:invert(1) hue-rotate(180deg)}
             </select>
             <label for="o-notes">Notes and allergies (optional)</label>
             <textarea id="o-notes"></textarea>
+            <fieldset class="paychoice" id="paychoice" hidden>
+              <legend>How would you like to pay?</legend>
+              <label class="pc"><input type="radio" name="pay" value="online" checked><span><b>Pay now online</b><small>Card, Apple Pay or Google Pay on Stripe's secure page. Skip the queue at the counter.</small></span></label>
+              <label class="pc"><input type="radio" name="pay" value="collect"><span><b>Pay when I collect</b><small>Card, Apple Pay or Google Pay at the counter.</small></span></label>
+            </fieldset>
             <button class="btn" type="submit" style="width:100%;margin-top:16px" data-submit-order>Check my order</button>
           </form>
           <div class="notice" id="order-notice" role="status" aria-live="polite"></div>
@@ -1005,7 +1017,6 @@ html.a11y-contrast-2 img{filter:invert(1) hue-rotate(180deg)}
       <ul class="pay-partners">
         <li><img src="{{ASSET:dojo.png}}" alt="Dojo" width="120" height="40"></li>
         <li><img src="{{ASSET:teya.svg}}" alt="Teya" width="108" height="40"></li>
-        <li><span class="barclaycard">Barclaycard</span></li>
       </ul>
       <ul class="pay-cards">
         <li><img src="{{ASSET:visa.svg}}" alt="Visa"></li>
@@ -1266,7 +1277,7 @@ html.a11y-contrast-2 img{filter:invert(1) hue-rotate(180deg)}
     var html = lines(), n = count();
     document.getElementById('cart-list').innerHTML = html;
     document.getElementById('drawer-list').innerHTML = html;
-    document.getElementById('cart-total').textContent = fmt(total());
+    document.getElementById('cart-total').textContent = fmt(total()); if (window.SV_RP) SV_RP();
     document.getElementById('drawer-total').textContent = fmt(total());
     ['cart-chip', 'basket-count'].forEach(function(id){ var c = document.getElementById(id); c.hidden = !n; c.textContent = n; });
     document.getElementById('basket-btn').setAttribute('aria-label', 'Basket, ' + n + ' item' + (n === 1 ? '' : 's'));
@@ -1337,14 +1348,22 @@ html.a11y-contrast-2 img{filter:invert(1) hue-rotate(180deg)}
     e.preventDefault(); var form = this;
     if (!count()) { notify('order-notice', 'Add at least one item to your basket.', true); return; }
     if (!check(form)) { notify('order-notice', 'Please fill in your name, phone and collection time.', true); return; }
+    var online = payOnline() && (form.querySelector('[name=pay]:checked') || {}).value === 'online';
     if (!SITE.live) {
-      notify('order-notice', '<strong>Your order looks good: ' + count() + ' item' + (count() > 1 ? 's' : '') + ', ' + fmt(total()) + '.</strong><br>This is the preview, so <strong>nothing has been sent to the café</strong>. To order, call <a href="tel:+441792864811">+44 1792 864811</a>.');
-      demoOrder(); var sb = form.querySelector('[type=submit]').getBoundingClientRect(); burst(sb.left + sb.width / 2, sb.top); return;
+      notify('order-notice', '<strong>Your order looks good: ' + count() + ' item' + (count() > 1 ? 's' : '') + ', ' + fmt(total()) + '.</strong><br>' +
+        (online ? 'On the live site, <strong>Stripe\'s secure payment page opens now</strong> for card, Apple Pay or Google Pay, and the order goes to the kitchen once it\'s paid. ' : '') +
+        'This is the preview, so <strong>nothing has been sent or charged</strong>. To order, call <a href="tel:+441792864811">+44 1792 864811</a>.');
+      demoOrder(online); var sb = form.querySelector('[type=submit]').getBoundingClientRect(); burst(sb.left + sb.width / 2, sb.top); return;
     }
     busy(form, true);
-    post('/api/orders', {name:val('o-name'), phone:val('o-phone'), time:val('o-time'), notes:val('o-notes'), website:val('o-web'),
+    post('/api/orders', {name:val('o-name'), phone:val('o-phone'), time:val('o-time'), notes:val('o-notes'), website:val('o-web'), pay:online ? 'online' : 'collect',
       items:Object.keys(cart).map(function(k){ return {id:k, qty:cart[k]}; })})
       .then(function(j){
+        if (online) {
+          if (!/^https:\/\/checkout\.stripe\.com\//.test(j.pay || '')) throw new Error('We couldn\'t open the payment page. Please try again, or pay when you collect.');
+          MY.unshift({track:j.track, ref:j.ref, total:j.total, status:'new', payment:'pending', time:val('o-time'), lines:Object.keys(cart).map(function(k){ return {id:k, qty:cart[k]}; })}); saveMy();
+          notify('order-notice', '<strong>Opening the secure payment page…</strong>'); location.href = j.pay; return;
+        }
         notify('order-notice', '<strong>Order sent to the café (ref ' + esc(j.ref) + ', ' + fmt(j.total) + ').</strong><br>Follow it live at the top of this page. Pay when you collect.');
         if (j.track) addTracked({track:j.track, ref:j.ref, total:j.total, status:'new', time:val('o-time'), lines:Object.keys(cart).map(function(k){ return {id:k, qty:cart[k]}; })});
         var sb2 = form.querySelector('[type=submit]').getBoundingClientRect(); burst(sb2.left + sb2.width / 2, sb2.top);
@@ -1413,18 +1432,28 @@ html.a11y-contrast-2 img{filter:invert(1) hue-rotate(180deg)}
     document.querySelectorAll('[data-mode-note]').forEach(function(n){
       if (!SITE.live) return;
       var k = n.dataset.modeNote;
-      n.innerHTML = k === 'order' ? '<span class="tag">LIVE</span><span><strong>Orders go straight to the café.</strong> Pay when you collect. For anything urgent, call <a href="tel:+441792864811">+44 1792 864811</a>.</span>'
+      n.innerHTML = k === 'order' ? '<span class="tag">LIVE</span><span><strong>Orders go straight to the café.</strong> ' + (SITE.payOnline ? 'Pay online now or when you collect.' : 'Pay when you collect.') + ' For anything urgent, call <a href="tel:+441792864811">+44 1792 864811</a>.</span>'
         : k === 'book' ? '<span class="tag">LIVE</span><span><strong>This sends a table request to the café.</strong> It\'s confirmed when we call you back.</span>'
         : '<span class="tag">LIVE</span><span>Messages go to the café\'s inbox. We reply by email.</span>';
     });
     if (SITE.live) {
       document.querySelector('[data-submit-order]').textContent = 'Send my order';
       document.querySelector('[data-submit-book]').textContent = 'Send table request';
-      document.querySelector('[data-legal-mode]').textContent = 'Orders and table requests are confirmed by the café. Payment is taken on collection.';
+      document.querySelector('[data-legal-mode]').textContent = 'Orders and table requests are confirmed by the café. ' + (SITE.payOnline ? 'Pay online when you order (by Stripe), or on collection.' : 'Payment is taken on collection.');
     }
     var nt = document.getElementById('site-notice'); nt.textContent = SITE.notice || ''; nt.hidden = !SITE.notice;
   }
-  function renderAll(){ renderFilters(); renderMenus(); renderCart(); renderHours(); applyMode(); }
+  // Online payment (owner, 2026-12-10: "Pay online too", customer chooses). Live only once the café's Stripe key is on the server;
+  // the preview shows the choice as a demo.
+  function payOnline(){ return SITE.live ? !!SITE.payOnline : true; }
+  function renderPay(){
+    var on = payOnline(), pc = document.getElementById('paychoice'); pc.hidden = !on;
+    document.getElementById('pay-say').textContent = on ? 'Pay online now, or when you collect: card, Apple Pay or Google Pay.' : 'Pay when you collect: card, Apple Pay or Google Pay.';
+    var b = document.querySelector('[data-submit-order]'), sel = (pc.querySelector('[name=pay]:checked') || {}).value;
+    if (SITE.live) b.textContent = on && sel === 'online' ? 'Pay ' + fmt(total()) + ' and send order' : 'Send my order';
+  }
+  document.getElementById('paychoice').addEventListener('change', renderPay); window.SV_RP = renderPay;
+  function renderAll(){ renderFilters(); renderMenus(); renderCart(); renderHours(); applyMode(); renderPay(); }
   renderAll();
   if (location.protocol.indexOf('http') === 0) {
     fetch('/api/site', {headers:{'Accept':'application/json'}}).then(function(r){ return r.ok ? r.json() : null; }).then(function(j){
@@ -1603,11 +1632,15 @@ html.a11y-contrast-2 img{filter:invert(1) hue-rotate(180deg)}
   function saveMy(){ try { localStorage.setItem('scrumv-orders', JSON.stringify(MY.slice(0, 5))); } catch (e) {} }
   function trkCard(o){
     var idx = STEPS.map(function(x){ return x[0]; }).indexOf(o.status), cancelled = o.status === 'cancelled';
-    var say = cancelled ? 'This order was cancelled. Please call us if that\'s a surprise.' :
-      o.status === 'ready' ? 'Your food is ready. Come to the counter and pay when you collect.' :
+    var paid = o.payment === 'paid', waiting = o.payment === 'pending';
+    if (waiting) idx = -1;
+    var say = o.payment === 'lapsed' ? 'This order wasn\'t paid, so it wasn\'t sent to the kitchen.' :
+      cancelled ? 'This order was cancelled. Please call us if that\'s a surprise.' :
+      waiting ? 'Waiting for your payment to come through. The kitchen gets your order as soon as it\'s paid.' :
+      o.status === 'ready' ? (paid ? 'Your food is ready and paid for. Just come to the counter.' : 'Your food is ready. Come to the counter and pay when you collect.') :
       o.status === 'collected' ? 'Enjoy your food. See you again soon!' :
       o.status === 'accepted' ? 'The kitchen has your order and is cooking it now.' : 'The café has your order and will start on it shortly.';
-    return '<div class="trk' + (cancelled ? ' cancelled' : '') + '"><div class="trk-top"><h2>' + (o.demo ? 'Demo order' : 'Your order') + '</h2><span class="ref">REF ' + esc(o.ref) + ' · ' + fmt(o.total) + ' · ' + esc(o.time || '') + '</span></div>' +
+    return '<div class="trk' + (cancelled ? ' cancelled' : '') + '"><div class="trk-top"><h2>' + (o.demo ? 'Demo order' : 'Your order') + (paid ? '<span class="paid">Paid online</span>' : '') + '</h2><span class="ref">REF ' + esc(o.ref) + ' · ' + fmt(o.total) + ' · ' + esc(o.time || '') + '</span></div>' +
       '<ol class="trk-steps">' + STEPS.map(function(x, n){ return '<li class="' + (n <= idx ? 'done' : '') + (n === idx + 1 && !cancelled ? ' now' : '') + '">' + x[1] + '</li>'; }).join('') + '</ol>' +
       '<p>' + say + (o.demo ? ' <b>(Preview demo: the steps move by themselves.)</b>' : '') + '</p>' +
       '<div class="btns">' + (o.lines ? '<button class="btn light" type="button" data-reorder="' + esc(o.track) + '">Order again</button>' : '') +
@@ -1622,11 +1655,12 @@ html.a11y-contrast-2 img{filter:invert(1) hue-rotate(180deg)}
     if (act) bar.innerHTML = '<b>Order ' + esc(act.ref) + ':</b> ' + (act.status === 'ready' ? 'ready to collect!' : act.status === 'accepted' ? 'being made' : 'received') + ' <u>Track it</u>';
   }
   function pollOrders(){
-    var live = MY.filter(function(o){ return !o.demo && ['new','accepted','ready'].indexOf(o.status) >= 0; });
+    var live = MY.filter(function(o){ return !o.demo && (o.payment === 'pending' || ['new','accepted','ready'].indexOf(o.status) >= 0); });
     if (!live.length || location.protocol.indexOf('http') !== 0) return;
     live.forEach(function(o){
       fetch('/api/orders/track/' + encodeURIComponent(o.track)).then(function(r){ return r.ok ? r.json() : null; }).then(function(j){
-        if (!j) return; var was = o.status; Object.assign(o, {status:j.status, lines:j.lines, total:j.total, time:j.time}); saveMy(); renderTracker();
+        if (!j) return; var was = o.status, wasPay = o.payment; Object.assign(o, {status:j.status, payment:j.payment, lines:j.lines, total:j.total, time:j.time}); saveMy(); renderTracker();
+        if (wasPay === 'pending' && j.payment === 'paid') toast('Payment received. Order ' + esc(o.ref) + ' is with the kitchen!');
         if (was !== j.status && j.status === 'ready') toast('Order ' + esc(o.ref) + ' is ready to collect!');
       }).catch(function(){});
     });
@@ -1643,12 +1677,25 @@ html.a11y-contrast-2 img{filter:invert(1) hue-rotate(180deg)}
   });
   function addTracked(o){ MY.unshift(o); saveMy(); renderTracker(); var t = document.getElementById('tracker'); if (t.scrollIntoView) t.scrollIntoView({behavior:'smooth', block:'start'}); }
   // On the preview nothing is sent, so a demo order walks through the steps by itself.
-  function demoOrder(){
-    var o = {demo:true, track:'demo' + Date.now(), ref:'DEMO' + String(Date.now()).slice(-2), status:'new', total:total(), time:val('o-time'),
+  function demoOrder(paid){
+    var o = {demo:true, track:'demo' + Date.now(), ref:'DEMO' + String(Date.now()).slice(-2), status:'new', payment:paid ? 'paid' : 'on-collection', total:total(), time:val('o-time'),
       lines:Object.keys(cart).map(function(k){ return {id:k, qty:cart[k]}; })};
     MY = MY.filter(function(x){ return !x.demo; }); addTracked(o);
     ['accepted','ready','collected'].forEach(function(st, n){ setTimeout(function(){ o.status = st; saveMy(); renderTracker(); }, 3500 * (n + 1)); });
   }
+  // Back from Stripe: ?paid=<track> or ?unpaid=<track>.
+  (function(){
+    var q = new URLSearchParams(location.search), pd = q.get('paid'), up = q.get('unpaid');
+    if (!pd && !up) return;
+    history.replaceState(null, '', location.pathname + location.hash);
+    if (pd && /^[A-Za-z0-9_-]{16}$/.test(pd)) {
+      if (!MY.some(function(x){ return x.track === pd; })) MY.unshift({track:pd, ref:'…', total:0, status:'new', payment:'pending'});
+      cart = {}; renderCart(); saveMy(); toast('Thank you! Checking your payment…');
+      setTimeout(function(){ var t = document.getElementById('tracker'); var r = t.getBoundingClientRect(); burst(r.left + r.width / 2, r.top + 40); }, 600);
+    }
+    if (up) { MY = MY.filter(function(x){ return x.track !== up; }); saveMy();
+      setTimeout(function(){ notify('order-notice', '<strong>Payment cancelled, so your order wasn\'t sent.</strong> Your basket is still here: try again, or choose to pay when you collect.', true); }, 300); }
+  })();
   renderTracker(); pollOrders();
 
   // Add to basket: a little rugby ball flies into the basket.

@@ -214,11 +214,11 @@ pre{white-space:pre-wrap;font:inherit}
     var rows = state[kind].filter(function(r){ var f = filter[kind]; return f === 'all' || (f === 'open' ? DONE[kind].indexOf(r.status) < 0 : r.status === f); });
     if (!rows.length) { list.appendChild(el('p', {class:'muted', text:'Nothing here.'})); return; }
     rows.forEach(function(r){
-      var head = el('div', {class:'row'}, [el('span', {class:'status ' + r.status, text:r.status}), el('strong', {class:'grow', text:r.name}), el('span', {class:'muted small', text:when(r.at)})]);
+      var head = el('div', {class:'row'}, [el('span', {class:'status ' + r.status, text:r.status})].concat(r.payment === 'paid' ? [el('span', {class:'status new', text:'paid online'})] : [], [el('strong', {class:'grow', text:r.name}), el('span', {class:'muted small', text:when(r.at)})]));
       var body = [];
       if (kind === 'orders') {
         body.push(el('p', {}, ['Collection: ', el('strong', {text:r.time}), ' · ', el('a', {href:'tel:' + r.phone, text:r.phone}), ' · ref ' + r.id.slice(-6).toUpperCase()]));
-        var t = el('table', {}, [el('tbody', {}, r.lines.map(function(l){ return el('tr', {}, [el('td', {text:l.qty + ' × ' + l.name}), el('td', {text:money(l.qty * l.price)})]); }).concat([el('tr', {}, [el('th', {text:'Total (pay on collection)'}), el('th', {text:money(r.total)})])]))]);
+        var t = el('table', {}, [el('tbody', {}, r.lines.map(function(l){ return el('tr', {}, [el('td', {text:l.qty + ' × ' + l.name}), el('td', {text:money(l.qty * l.price)})]); }).concat([el('tr', {}, [el('th', {text:r.payment === 'paid' ? 'Total (paid online)' : 'Total (pay on collection)'}), el('th', {text:money(r.total)})])]))]);
         body.push(t);
         if (r.notes) body.push(el('p', {class:'small'}, [el('strong', {text:'Notes / allergies: '}), r.notes]));
       } else if (kind === 'bookings') {
