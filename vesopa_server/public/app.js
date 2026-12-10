@@ -872,6 +872,16 @@ const CRUD = {
               .map((p) => String(p.plu_id)),
           }
         : { plu_ids: [] },
+    /**
+     * Asked before anything is saved: a live deal with no products never
+     * fires on the till, and the server refuses one (1.16.66). Asked here as
+     * well because the deal is created before its products are written, so a
+     * refusal there would leave a new deal behind with none.
+     */
+    check: (d) =>
+      ticked(d.active) && ![].concat(d.plu_ids || []).map(Number).some((n) => Number.isFinite(n) && n > 0)
+        ? 'Choose at least one product for this deal, or untick Active. A deal with no products never fires on the till.'
+        : null,
     /** The second table, written once the deal has an id. */
     afterSave: async (id, data) =>
       api(`/mix-match/${id}/products`, {
@@ -7113,6 +7123,8 @@ document.addEventListener('click', async (e) => {
     if (cfg.choices) await cfg.choices();
     const seed = cfg.prefill ? await cfg.prefill(null) : {};
     return modal(`Add ${cfg.title}`, crudModalFields(cfg, seed), async (d) => {
+      const problem = cfg.check ? cfg.check(d) : null;
+      if (problem) throw new Error(problem);
       const created = await api(`/${cfg.path}`, {
         method: 'POST',
         body: JSON.stringify(crudPayload(cfg, d)),
@@ -7154,6 +7166,8 @@ document.addEventListener('click', async (e) => {
     if (cfg.choices) await cfg.choices();
     const full = cfg.prefill ? { ...row, ...(await cfg.prefill(row)) } : row;
     return modal(`Edit ${cfg.title}`, crudModalFields(cfg, full), async (d) => {
+      const problem = cfg.check ? cfg.check(d) : null;
+      if (problem) throw new Error(problem);
       const saved = await api(`/${cfg.path}/${row.id}`, {
         method: 'PUT',
         body: JSON.stringify(crudPayload(cfg, d)),
@@ -9751,10 +9765,11 @@ function promoPayload(data) {
     priority: Number(data.priority) || 0,
     stackable: ticked(data.stackable),
     active: ticked(data.active),
-    // The PLU list is typed as text; anything non-numeric is dropped rather
-    // than sent as NaN.
+    // The PLU list is typed as text; anything non-numeric, and an empty box
+    // (which used to come through as PLU 0), is dropped rather than sent.
     products: String(data.products || '')
-      .split(',').map((s) => Number(s.trim())).filter(Number.isFinite),
+      .split(',').map((s) => s.trim()).filter((s) => s !== '')
+      .map(Number).filter((n) => Number.isFinite(n) && n > 0),
   };
 }
 

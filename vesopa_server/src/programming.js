@@ -321,7 +321,30 @@ function programmingRoutes({ pool, broadcast, secret }) {
     tenantColumn: 'office_id',
     extraSelect: `(SELECT COUNT(*) FROM bo_mix_match_products mp
                     WHERE mp.mix_match_id = bo_mix_match.id) AS product_count`,
+    // A live deal sent with its product list and none in it is refused
+    // (1.16.66): it would list as active and never fire on the till.
+    clean: (body) => {
+      if (Object.prototype.hasOwnProperty.call(body || {}, 'plu_ids') && dealIsActive(body)
+          && !dealPlus(body.plu_ids).length) {
+        return { error: NO_DEAL_PRODUCTS };
+      }
+      return { body };
+    },
   });
+
+  const NO_DEAL_PRODUCTS = 'Choose at least one product for this deal, or untick Active. '
+    + 'A deal with no products never fires on the till.';
+
+  /** Whether a deal as sent is switched on (absent reads as on, the column's default). */
+  function dealIsActive(body) {
+    if (!body || body.active === undefined || body.active === null) return true;
+    return !(body.active === false || Number(body.active) === 0 || body.active === '0');
+  }
+
+  /** The real PLUs in a list as sent. */
+  function dealPlus(list) {
+    return [].concat(list ?? []).map(Number).filter((n) => Number.isFinite(n) && n > 0);
+  }
 
   // ---- Which products a Mix & Match deal applies to ------------------------
   //
@@ -407,9 +430,7 @@ function programmingRoutes({ pool, broadcast, secret }) {
         return res.status(400).json({ error: 'plu_ids must be a list.' });
       }
 
-      const wanted = [...new Set(
-        req.body.plu_ids.map((v) => Number(v)).filter(Number.isFinite)
-      )];
+      const wanted = [...new Set(dealPlus(req.body.plu_ids))];
 
       // Only PLUs this venue actually sells. An id that is not in the
       // catalogue is dropped and reported back rather than refused outright:
@@ -424,6 +445,19 @@ function programmingRoutes({ pool, broadcast, secret }) {
           [email, ...wanted]
         );
         allowed = rows.map((r) => Number(r.pluid));
+      }
+
+      // A live deal left with no products would list as active and never
+      // fire (1.16.66). A deal that is switched off may have none.
+      if (!allowed.length) {
+        const [[deal]] = await conn.query('SELECT active FROM bo_mix_match WHERE id = ?', [req.params.id]);
+        if (deal && Number(deal.active) !== 0) {
+          return res.status(400).json({
+            error: wanted.length
+              ? 'None of those products are in this venue\'s catalogue any more. ' + NO_DEAL_PRODUCTS
+              : NO_DEAL_PRODUCTS,
+          });
+        }
       }
 
       await conn.beginTransaction();

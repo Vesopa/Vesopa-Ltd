@@ -175,6 +175,12 @@ secrets only).
 | Preview links before anything is published; plain web pages that open in any browser (the Flutter web preview did not) | standing |
 | Vesopa AI Business Advisor in the back office (#7): deploy it with the promotion editor's app.js (owner, 2026-12-09) | **live 2026-12-09**: Back office - patch from branch deploy/vesopa-ai-2cc48b4d (run 48294225868: src/ai_advisor.js, ai_answers.js, ai_explain.js, ai_metrics.js, src/permissions.js, src/server.js, public/app.js, index.html, permissions.js, style.css, vesopa_ai.js; healthy), then public/app.js from main (run 48294568391; healthy). Its tables (ai_conversations, ai_messages, ai_members) create themselves. Explanations use DeepSeek only when DEEPSEEK_API_KEY is set on the server |
 
+## Bug-fix plan, 2026-12-10 ("check every bug including the membership and others properly and make a plan to fix properly")
+
+| Ask | Status |
+| --- | --- |
+| Phase 2: money and lost data on the till (EPOS 1.16.66) | **PR #200 open, not released** (branch `fix/phase2-till`). Pay screen: a discount or service charge chosen there is stored on the bill, every payment is written and the sale queued once, and the service charge reaches the back office's Service Charges line (ids 12, 13). VAT on whole-bill offers is shared across the items, on the till and in the back office's department report (id 14). A second part refund off a receipt paid by gift card or Dojo takes only what is left on them, and the cash is what really went out (id 39). A timed-out points or gift card spend is no longer done again on the main till (id 41); points taken are only those the bill used (id 73). Kitchen screen tickets survive a server restart and are never lost while the queue is sending (ids 20, 21). Tables between tills: settled tables are retired even after a restart or a hand-over, a paid bill is never reopened, a bill handed over or taken over is not taken back, who holds a bill is ordered by the server not by till clocks, and a till offline for over a day drops tables that have gone (ids 18, 19, 52-55, 75). The till sends its terminal token on sales, voids, events, wastage, customers, receipts and kitchen tickets (needed for phase 3). Back office: an offer on named products with none named, or a live Mix & Match deal with no products, is refused with a message. Nothing deployed or released; the EPOS version bump and release notes come with the release |
+
 ## Vesopa EPOS till (Windows, `vesopa_epos/`)
 
 | Ask | Status |

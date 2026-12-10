@@ -16,7 +16,7 @@ const A = '11111111-1111-4111-8111-111111111111';
 const B = '22222222-2222-4222-8222-222222222222';
 const C = '33333333-3333-4333-8333-333333333333';
 
-function fakePool({ payments = [], events = [], cards = [], noLineNos = false }) {
+function fakePool({ payments = [], events = [], cards = [], gift = null, noLineNos = false }) {
   const seen = [];
   return {
     seen,
@@ -30,6 +30,7 @@ function fakePool({ payments = [], events = [], cards = [], noLineNos = false })
         return [events];
       }
       if (sql.includes('FROM epos_card_transactions')) return [cards];
+      if (sql.includes('FROM epos_gift_card_txns') && gift) return [gift];
       throw new Error(`unexpected ${sql}`);
     },
   };
@@ -51,6 +52,17 @@ test('a bill refunded in full reads refunded, with its lines', async () => {
   assert.strictEqual(s.refunded_minor, 1000);
   assert.deepStrictEqual(s.refunded_line_nos, [0, 1]);
   assert.deepStrictEqual(s.methods, ['cash']);
+});
+
+test('what went back on gift cards is reported, so a second refund asks only for the rest', async () => {
+  const pool = fakePool({
+    payments: [{ order_id: B, method: 'giftcard' }],
+    gift: [{ order_id: B, amount_minor: 1000 }],
+  });
+  const s = (await statusFor(pool, 'v@x', orders)).get(B);
+  assert.strictEqual(s.gift_card_refunded_minor, 1000);
+  assert.strictEqual((await statusFor(fakePool({}), 'v@x', orders)).get(B).gift_card_refunded_minor, 0,
+    'a ledger that cannot be read reads 0, and the rest of the status still answers');
 });
 
 test('a refund recorded before 1.17 is found by its note', async () => {
