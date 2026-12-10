@@ -1770,3 +1770,33 @@ body.v2-net-down :is(#modal-root [type=submit], .wiz-save, [data-wiz-next], [dat
   opacity: .45; pointer-events: none; filter: grayscale(.4);
 }
 .v2-net { width: max-content; }
+/* Offline: every field steps back, not only the buttons (2026-12-11). */
+body.v2-net-down :is(main, #modal-root, #sm, .modal-back) :is(input:not([type=search]), select, textarea, [contenteditable="true"]) {
+  opacity: .5; cursor: not-allowed; filter: grayscale(.5);
+}
+body.v2-net-down :is(main, .modal-back) :is(.btn.primary, .btn.danger, [data-edit-product], .ibtn, .icon-btn) { opacity: .45; pointer-events: none; filter: grayscale(.4); }
+
+/* Products on a phone: Edit no bigger than the price (owner, 2026-12-11).
+   A 32 px round pencil under the amount; the whole card opens the editor
+   anyway, so the word is not needed. */
+@media (max-width: 760px) {
+  :root[data-shell="v2"] main #view-products .table-cards tr[data-product] > td:last-child [data-edit-product] {
+    width: 32px; min-width: 32px; height: 32px; min-height: 32px; padding: 0; border-radius: 50%;
+    display: inline-grid; place-items: center; background: var(--v2-soft); border: 1px solid var(--line);
+  }
+  :root[data-shell="v2"] main #view-products .table-cards tr[data-product] > td:last-child [data-edit-product][title]::after { content: none !important; display: none !important; }
+  :root[data-shell="v2"] main #view-products .table-cards tr[data-product] > td:last-child [data-edit-product] svg { width: 16px; height: 16px; }
+  :root[data-shell="v2"] #view-products .table-cards tr[data-product] { row-gap: 6px; }
+}
+
+/* The grab bar: a real handle at the top of a phone sheet, for dragging it down. */
+@media (max-width: 760px) {
+  :root[data-shell="v2"] .modal-back:not(.confirm-back) > .modal:not(.receipt-modal):has(> .v2-sheet-grab)::before { content: none; }
+  .v2-sheet-grab { height: 22px; margin: -4px -16px 6px; touch-action: none; cursor: grab; position: relative; flex: none; }
+  .v2-sheet-grab::after { content: ''; position: absolute; left: 50%; top: 8px; width: 40px; height: 5px; margin-left: -20px; border-radius: 999px; background: color-mix(in srgb, var(--text) 22%, transparent); }
+  :root[data-shell="v2"] .modal-back > .modal > h3, .v2-live-head { touch-action: none; }
+  :root[data-shell="v2"] .modal-back:not(.confirm-back) > .modal.modal-wizard { position: relative; }
+  :root[data-shell="v2"] .modal-back:not(.confirm-back) > .modal.modal-wizard > .modal-extra { top: 30px; }
+}
+body.v2-dragging, body.v2-dragging * { user-select: none !important; -webkit-user-select: none !important; }
+.v2-sheet-grab, :root[data-shell="v2"] .modal-back > .modal > h3 { -webkit-user-select: none; user-select: none; }

@@ -14,7 +14,7 @@ const vm = require('vm');
 const express = require('express');
 const jwt = require('jsonwebtoken');
 
-const { toV2 } = require('../src/v2_shell');
+const { toV2, SPLASH } = require('../src/v2_shell');
 const { feedbackRoutes, csvCell } = require('../src/feedback');
 
 const PUBLIC = path.join(__dirname, '..', 'public');
@@ -65,6 +65,7 @@ async function main() {
   assert.ok(page.indexOf('/v2.js') > 0 && page.indexOf('/v2.js') < page.indexOf('<script src="/app.js">'));
   const back = page
     .replace(' data-shell="v2"', '')
+    .replace(SPLASH, '')
     .replace('    <link rel="stylesheet" href="/v2.css" />\n', '')
     .replace('<script src="/v2.js"></script>\n    ', '')
     .replace('href="/manifest-v2.webmanifest"', 'href="/manifest.webmanifest"')
@@ -76,7 +77,8 @@ async function main() {
   assert.ok(page.includes('href="/manifest-v2.webmanifest"'), 'its own app manifest');
   assert.ok(page.includes('href="/assets/v2/icon-180.png"') && page.includes('apple-mobile-web-app-capable'), 'an iPhone Home Screen app');
   assert.strictEqual(back, html);
-  ok('the /v2 page is the classic page plus v2.css, v2.js, its own app manifest and Home Screen tags, nothing else changed');
+  assert.ok(page.includes('id="v2-splash-css"'), 'the opening splash');
+  ok('the /v2 page is the classic page plus v2.css, v2.js, its own app manifest, Home Screen tags and the opening, nothing else changed');
 
   const server = fs.readFileSync(path.join(__dirname, '..', 'src', 'server.js'), 'utf8');
   const m = server.match(/app\.get\((\/\^\\\/v2[^,]+), sendShellV2\)/);
