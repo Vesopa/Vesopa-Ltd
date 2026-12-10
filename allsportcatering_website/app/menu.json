@@ -359,36 +359,32 @@
     "name": "Double Cheese Burger",
     "desc": "American style cheese, pickles, lettuce, tomato and burger sauce",
     "price": 8.95,
-    "img": "img/burger-double.webp",
-    "credit": "Photo: goodiesfirst, CC BY 2.0, background removed",
-    "creditUrl": "https://www.flickr.com/photos/49215102@N00/3864013408"
+    "img": "img/burger-double-sf.webp",
+    "credit": "Photo: Scrum Five"
    },
    {
     "id": "burger-double-bacon",
     "name": "Double Cheese Burger with Bacon",
     "desc": "American style cheese, bacon, pickles, lettuce, tomato and burger sauce",
     "price": 9.95,
-    "img": "img/burger-double-bacon.webp",
-    "credit": "Photo: Clotee Pridgen Allochuku, CC BY 2.0, background removed",
-    "creditUrl": "https://www.flickr.com/photos/44846110@N07/15385863072"
+    "img": "img/burger-double-bacon-sf.webp",
+    "credit": "Photo: Scrum Five"
    },
    {
     "id": "burger-chicken",
     "name": "Crispy Chicken Burger",
     "desc": "American style cheese, chipotle mayo, lettuce, tomato and burger sauce",
     "price": 8.95,
-    "img": "img/burger-chicken.webp",
-    "credit": "Photo: ccnull.de Bilddatenbank, CC BY 2.0, background removed",
-    "creditUrl": "https://www.flickr.com/photos/115225894@N07/54380260364"
+    "img": "img/burger-chicken-sf.webp",
+    "credit": "Photo: Scrum Five"
    },
    {
     "id": "burger-halloumi",
     "name": "Halloumi Burger",
     "desc": "Avocado, garlic mayo, sweet chilli sauce, lettuce and tomato",
     "price": 8.95,
-    "img": "img/burger-halloumi.webp",
-    "credit": "Photo: Ben Sutherland, CC BY 2.0, background removed",
-    "creditUrl": "https://www.flickr.com/photos/60179301@N00/48629474307"
+    "img": "img/burger-halloumi-sf.webp",
+    "credit": "Photo: Scrum Five"
    }
   ]
  },
