@@ -394,6 +394,42 @@ header.scrolled{box-shadow:0 10px 30px -18px rgba(0,0,0,.35)}
 .add.added{background:var(--red-bright);border-color:var(--red-bright);color:#fff}
 
 
+
+/* ---------- 3D: hero dish ring, tilt cards, flip-in reveal (owner, 2026-12-10: "3D animations, fun, eye catchy") ---------- */
+.stage3d{position:absolute;inset:0;perspective:1100px;touch-action:pan-y;cursor:grab;z-index:1}
+.stage3d.drag{cursor:grabbing}
+.scene3d{position:absolute;inset:0;transform-style:preserve-3d;transform:rotateX(-12deg)}
+.ring3d{position:absolute;left:50%;top:66%;width:0;height:0;transform-style:preserve-3d}
+.c3{position:absolute;width:var(--cw,190px);aspect-ratio:4/3;margin:calc(var(--cw,190px) * -.375) 0 0 calc(var(--cw,190px) * -.5);border-radius:16px;overflow:hidden;background:#fff;box-shadow:0 22px 40px -18px rgba(0,0,0,.45);border:2px solid #fff;text-decoration:none;color:var(--ink);backface-visibility:visible}
+.c3 img{width:100%;height:100%;object-fit:cover;pointer-events:none}
+.c3 span{position:absolute;left:8px;right:8px;bottom:8px;background:rgba(18,18,18,.82);color:#fff;font:600 .72rem/1.2 var(--sans);border-radius:999px;padding:5px 10px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.cup3d{position:absolute;left:29%;top:16%;width:42%;transform-style:preserve-3d;transform:translateZ(0);animation:float 6s ease-in-out infinite}
+.cup3d svg.cup{position:static;width:100%;height:auto;animation:none}
+.cup3d .steam{position:absolute;left:24%;top:-38%;width:46%;height:auto}
+.spin-hint{position:absolute;left:0;right:0;bottom:-6px;text-align:center;font:600 .72rem var(--sans);letter-spacing:.16em;text-transform:uppercase;color:var(--muted);z-index:2}
+.hero-art .stamp,.hero-art .chip-f{z-index:3}
+.tilt{transform-style:preserve-3d;will-change:transform}
+.tilt .glare{position:absolute;inset:0;border-radius:inherit;pointer-events:none;background:radial-gradient(circle at var(--gx,50%) var(--gy,50%),rgba(255,255,255,.45),transparent 55%);opacity:0;transition:opacity .2s;z-index:3}
+.tilt:hover .glare{opacity:1}
+.rv{transform:perspective(900px) rotateX(16deg) translateY(36px);transform-origin:50% 100%}
+.rv.in{transform:none}
+.hero h1{text-shadow:1px 1px 0 #ddd,2px 2px 0 #ccc,3px 3px 10px rgba(0,0,0,.14)}
+.hero h1 .script{text-shadow:1px 1px 0 #a31b20,2px 2px 0 #a31b20,3px 3px 8px rgba(200,34,42,.35)}
+.btn{transform-style:preserve-3d}
+.btn:active{transform:translateY(1px) scale(.97)}
+/* game */
+.game-sec{background:linear-gradient(180deg,#fff,var(--paper))}
+.game-wrap{display:grid;gap:28px;align-items:center}
+@media (min-width:900px){.game-wrap{grid-template-columns:.85fr 1.15fr}}
+.game-score{display:flex;gap:12px;margin-top:8px}
+.game-score div{background:var(--ink);color:#fff;border-radius:16px;padding:12px 16px;min-width:92px;text-align:center}
+.game-score b{display:block;font:700 2rem/1 var(--head)}
+.game-score span{font:600 .68rem var(--sans);letter-spacing:.14em;text-transform:uppercase;color:#C9C6C1}
+.game-box{position:relative;border-radius:24px;overflow:hidden;box-shadow:0 30px 60px -30px rgba(0,0,0,.5);background:#2f7a3a}
+.game-box canvas{width:100%;height:auto;display:block;cursor:pointer;touch-action:manipulation}
+.game-kick{position:absolute;right:14px;bottom:14px;background:var(--red-bright);border-color:var(--red-bright)}
+.game-msg{position:absolute;left:0;right:0;top:14px;text-align:center;font:400 clamp(1.4rem,4vw,2.2rem)/1 var(--script);color:#fff;text-shadow:0 2px 0 rgba(0,0,0,.35);pointer-events:none}
+.burst{position:fixed;z-index:90;pointer-events:none}
 /* ---------- order tracker + fly-to-basket ---------- */
 .tracker{display:grid;gap:14px;margin-bottom:26px}
 .trk{background:var(--ink);color:#fff;border-radius:22px;padding:22px;position:relative;overflow:hidden;perspective:900px}
@@ -599,14 +635,18 @@ html.a11y-contrast-2 img{filter:invert(1) hue-rotate(180deg)}
             <span>Ynysderw Road, Pontardawe SA8 4EG</span>
           </div>
         </div>
-        <div class="hero-art" aria-hidden="true">
-          <div class="disc"></div>
-          <div class="ring"><b></b></div>
-          <svg class="steam" viewBox="0 0 120 60"><path d="M38 56c-10-12 10-18 0-32s8-18 2-24"/><path d="M60 56c-10-12 10-18 0-32s8-18 2-24"/><path d="M82 56c-10-12 10-18 0-32s8-18 2-24"/></svg>
-          <svg class="cup" viewBox="0 0 120 100"><use href="#logo"/></svg>
-          <div class="stamp"><div><span>The Front Row</span>£17.95</div></div>
-          <span class="chip-f chip-a"><i></i>Fresh coffee</span>
-          <span class="chip-f chip-b"><i></i>Cooked to order</span>
+        <div class="hero-art">
+          <div class="disc" aria-hidden="true"></div>
+          <div class="ring" aria-hidden="true"><b></b></div>
+          <div class="stage3d" id="stage3d"><div class="scene3d" id="scene3d">
+            <div class="cup3d"><svg class="steam" viewBox="0 0 120 60"><path d="M38 56c-10-12 10-18 0-32s8-18 2-24"/><path d="M60 56c-10-12 10-18 0-32s8-18 2-24"/><path d="M82 56c-10-12 10-18 0-32s8-18 2-24"/></svg>
+            <svg class="cup" viewBox="0 0 120 100"><use href="#logo"/></svg></div>
+            <div class="ring3d" id="ring3d"></div>
+          </div></div>
+          <p class="spin-hint">Drag to spin the menu</p>
+          <div class="stamp" aria-hidden="true"><div><span>The Front Row</span>£17.95</div></div>
+          <span class="chip-f chip-a" aria-hidden="true"><i></i>Fresh coffee</span>
+          <span class="chip-f chip-b" aria-hidden="true"><i></i>Cooked to order</span>
         </div>
       </div>
     </div>
@@ -657,6 +697,24 @@ html.a11y-contrast-2 img{filter:invert(1) hue-rotate(180deg)}
             <div class="r"><span class="price">£10.95</span><br><button class="add" type="button" data-add="hooker" aria-label="Add Hooker to basket">Add</button></div></div>
           <div class="p"><span class="no" aria-hidden="true">9</span><div><h3>Scrum Half</h3><p>Toast, egg, bacon, sausage, black pudding, mushrooms, hash brown, and beans or tinned tomatoes. Veggie option available.</p></div>
             <div class="r"><span class="price">£9.95</span><br><button class="add" type="button" data-add="scrum-half" aria-label="Add Scrum Half to basket">Add</button></div></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Half-time challenge: a small game (owner, 2026-12-10: "fun, eye catchy") -->
+    <div class="sec game-sec">
+      <div class="wrap game-wrap">
+        <div>
+          <p class="kicker">Half-time challenge</p>
+          <h2>Kick the <span class="red">conversion.</span></h2>
+          <p class="lead">Watch the wind, time your kick, and slot it between the posts. How many can you get in a row?</p>
+          <div class="game-score"><div><b id="g-streak">0</b><span>In a row</span></div><div><b id="g-best">0</b><span>Your best</span></div><div><b id="g-pts">0</b><span>Points</span></div></div>
+          <p class="muted" style="font-size:.85rem;margin-top:14px">Tap or click the pitch (or press Space) to kick. Just for fun.</p>
+        </div>
+        <div class="game-box">
+          <canvas id="game" width="640" height="480" role="img" aria-label="Kick the conversion game: a rugby ball, the posts and a moving aim line"></canvas>
+          <button class="btn game-kick" type="button" id="g-kick">Kick!</button>
+          <p class="game-msg" id="g-msg" aria-live="polite"></p>
         </div>
       </div>
     </div>
@@ -1281,7 +1339,7 @@ html.a11y-contrast-2 img{filter:invert(1) hue-rotate(180deg)}
     if (!check(form)) { notify('order-notice', 'Please fill in your name, phone and collection time.', true); return; }
     if (!SITE.live) {
       notify('order-notice', '<strong>Your order looks good: ' + count() + ' item' + (count() > 1 ? 's' : '') + ', ' + fmt(total()) + '.</strong><br>This is the preview, so <strong>nothing has been sent to the café</strong>. To order, call <a href="tel:+441792864811">+44 1792 864811</a>.');
-      demoOrder(); return;
+      demoOrder(); var sb = form.querySelector('[type=submit]').getBoundingClientRect(); burst(sb.left + sb.width / 2, sb.top); return;
     }
     busy(form, true);
     post('/api/orders', {name:val('o-name'), phone:val('o-phone'), time:val('o-time'), notes:val('o-notes'), website:val('o-web'),
@@ -1289,6 +1347,7 @@ html.a11y-contrast-2 img{filter:invert(1) hue-rotate(180deg)}
       .then(function(j){
         notify('order-notice', '<strong>Order sent to the café (ref ' + esc(j.ref) + ', ' + fmt(j.total) + ').</strong><br>Follow it live at the top of this page. Pay when you collect.');
         if (j.track) addTracked({track:j.track, ref:j.ref, total:j.total, status:'new', time:val('o-time'), lines:Object.keys(cart).map(function(k){ return {id:k, qty:cart[k]}; })});
+        var sb2 = form.querySelector('[type=submit]').getBoundingClientRect(); burst(sb2.left + sb2.width / 2, sb2.top);
         cart = {}; renderCart(); form.reset();
       })
       .catch(function(err){ notify('order-notice', esc(err.message) + CALL, true); })
@@ -1389,6 +1448,154 @@ html.a11y-contrast-2 img{filter:invert(1) hue-rotate(180deg)}
   }
 
 
+
+  // ---------- 3D hero: a ring of the café's own dish photos around the cup. Drag or swipe to spin. ----------
+  (function(){
+    var stage = document.getElementById('stage3d'), ring = document.getElementById('ring3d'); if (!stage) return;
+    var PICK = ['front-row','burger-double','fries-hot-honey','pancakes-berries','wrap-chicken','eggs-benedict-salmon','basket-wings','kids-nuggets'];
+    var cards = [], angle = 0, vel = 0.14, drag = null, R = 260, onScreen = true;
+    function build(){
+      var it = PICK.map(function(id){ return ITEMS[id]; }).filter(function(i){ return i && i.img; });
+      if (it.length < 5) { it = Object.keys(ITEMS).map(function(k){ return ITEMS[k]; }).filter(function(i){ return i.img; }).slice(0, 8); }
+      ring.innerHTML = it.map(function(i){ return '<a class="c3" href="#menu" data-goto="m-' + slug(i.cat) + '" draggable="false" aria-label="' + esc(i.name) + ', ' + fmt(i.price) + ': see it on the menu"><img src="' + esc(i.img) + '" alt="" draggable="false"><span>' + esc(i.name) + ' · ' + fmt(i.price) + '</span></a>'; }).join('');
+      cards = [].slice.call(ring.children); size(); draw();
+    }
+    function size(){
+      var w = stage.clientWidth || 400, n = cards.length || 8, cw = Math.round(w * .36);
+      stage.style.setProperty('--cw', cw + 'px');
+      R = Math.max(cw * 1.05, (cw * n * 1.08) / (2 * Math.PI));
+    }
+    function draw(){
+      cards.forEach(function(c, i){
+        var a = angle + i * 360 / cards.length, rad = a * Math.PI / 180, depth = (Math.cos(rad) + 1) / 2;
+        c.style.transform = 'rotateY(' + a + 'deg) translateZ(' + R + 'px)';
+        c.style.opacity = (.35 + depth * .65).toFixed(2);
+        c.style.zIndex = Math.round(depth * 100);
+        c.tabIndex = depth > .8 ? 0 : -1;
+      });
+    }
+    function tick(){
+      if (!drag && !window.SV_STILL && onScreen && !document.hidden && document.getElementById('home').classList.contains('show')) { angle += vel; vel += (0.14 - vel) * .02; draw(); }
+      else if (drag) draw();
+      requestAnimationFrame(tick);
+    }
+    stage.addEventListener('pointerdown', function(e){ drag = {x:e.clientX, a:angle, t:performance.now(), moved:false}; stage.classList.add('drag'); });
+    window.addEventListener('pointermove', function(e){ if (!drag) return; var dx = e.clientX - drag.x; if (Math.abs(dx) > 4) drag.moved = true; var na = drag.a + dx * .35; vel = (na - angle) * .5; angle = na; });
+    window.addEventListener('pointerup', function(){ if (!drag) return; stage.classList.remove('drag'); var m = drag.moved; drag = null; if (m) { stage.dataset.justDragged = '1'; setTimeout(function(){ delete stage.dataset.justDragged; }, 50); } });
+    stage.addEventListener('click', function(e){ if (stage.dataset.justDragged) { e.preventDefault(); e.stopPropagation(); } }, true);
+    stage.addEventListener('keydown', function(e){ if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') { angle += e.key === 'ArrowLeft' ? 45 : -45; draw(); } });
+    if ('IntersectionObserver' in window) new IntersectionObserver(function(es){ onScreen = es[0].isIntersecting; }).observe(stage);
+    window.addEventListener('resize', function(){ size(); draw(); });
+    var _r = renderMenus; renderMenus = function(){ _r(); build(); };
+    build(); requestAnimationFrame(tick);
+  })();
+
+  // ---------- 3D tilt: cards lean towards the pointer, with a light glare ----------
+  (function(){
+    if (!matchMedia('(hover: hover) and (pointer: fine)').matches) return;
+    var SEL = '.dcard, .pick, .tile, .pay-partners li, .ctile, .step, .game-score div';
+    document.addEventListener('pointermove', function(e){
+      var el = e.target.closest && e.target.closest(SEL);
+      if (tilt.cur && tilt.cur !== el) untilt(tilt.cur);
+      if (!el || window.SV_STILL) return;
+      if (!el.classList.contains('tilt')) { el.classList.add('tilt'); if (getComputedStyle(el).position === 'static') el.style.position = 'relative'; var g = document.createElement('i'); g.className = 'glare'; el.appendChild(g); }
+      var r = el.getBoundingClientRect(), x = (e.clientX - r.left) / r.width, y = (e.clientY - r.top) / r.height;
+      el.style.transition = 'transform .12s ease-out';
+      el.style.transform = 'perspective(900px) rotateX(' + ((.5 - y) * 10).toFixed(2) + 'deg) rotateY(' + ((x - .5) * 12).toFixed(2) + 'deg) translateY(-6px)';
+      el.style.setProperty('--gx', (x * 100) + '%'); el.style.setProperty('--gy', (y * 100) + '%');
+      tilt.cur = el;
+    }, {passive:true});
+    function untilt(el){ el.style.transition = 'transform .5s ease'; el.style.transform = ''; tilt.cur = null; }
+    function tilt(){}
+  })();
+
+  // ---------- burst of rugby balls (order sent, a successful kick) ----------
+  function burst(x, y){
+    if (window.SV_STILL) return;
+    for (var n = 0; n < 16; n++) (function(n){
+      var b = document.createElement('div'); b.className = 'flyball burst'; document.body.appendChild(b);
+      var ang = Math.random() * Math.PI * 2, sp = 4 + Math.random() * 6, vx = Math.cos(ang) * sp, vy = Math.sin(ang) * sp - 6, px = x, py = y, rot = 0, life = 0;
+      (function step(){ life++; vy += .35; px += vx; py += vy; rot += vx * 3;
+        b.style.transform = 'translate(' + px + 'px,' + py + 'px) rotate(' + rot + 'deg) scale(' + Math.max(.2, 1 - life / 70) + ')'; b.style.left = 0; b.style.top = 0;
+        if (life < 70) requestAnimationFrame(step); else b.remove(); })();
+    })(n);
+  }
+  window.SV_BURST = burst;
+
+  // ---------- Half-time challenge: kick the conversion ----------
+  (function(){
+    var cv = document.getElementById('game'); if (!cv) return;
+    var cx = cv.getContext('2d'), W = cv.width, H = cv.height;
+    var st = {aim:0, dir:1, wind:0, ball:null, streak:0, pts:0, best:0, msg:'', msgT:0};
+    try { st.best = +localStorage.getItem('scrumv-kick-best') || 0; } catch (e) {}
+    function newWind(){ st.wind = Math.round((Math.random() * 2 - 1) * Math.min(3 + st.streak, 9)); }
+    newWind();
+    function score(){ document.getElementById('g-streak').textContent = st.streak; document.getElementById('g-best').textContent = st.best; document.getElementById('g-pts').textContent = st.pts; }
+    score();
+    var postL = W / 2 - 46, postR = W / 2 + 46, postY = 150;
+    function kick(){
+      if (st.ball) return;
+      st.ball = {t:0, aim:st.aim, wind:st.wind};
+    }
+    function say(m){ st.msg = m; st.msgT = 90; document.getElementById('g-msg').textContent = m; }
+    function draw(){
+      // pitch with perspective stripes
+      var g = cx.createLinearGradient(0, 0, 0, H); g.addColorStop(0, '#9fd3f0'); g.addColorStop(.28, '#dff1fb'); g.addColorStop(.29, '#3f9a4b'); g.addColorStop(1, '#2a6f34');
+      cx.fillStyle = g; cx.fillRect(0, 0, W, H);
+      for (var i = 0; i < 8; i++) { var y0 = H * .29 + Math.pow(i / 8, 1.6) * H * .71, y1 = H * .29 + Math.pow((i + 1) / 8, 1.6) * H * .71; if (i % 2) { cx.fillStyle = 'rgba(255,255,255,.06)'; cx.fillRect(0, y0, W, y1 - y0); } }
+      // crowd + stand
+      cx.fillStyle = '#121212'; cx.fillRect(0, H * .2, W, H * .09);
+      for (var k = 0; k < 64; k++) { cx.fillStyle = ['#E63B3D', '#fff', '#C8222A', '#f5d0d0'][k % 4]; cx.beginPath(); cx.arc(6 + k * 10, H * .22 + (k % 3) * 6, 3, 0, 7); cx.fill(); }
+      cx.fillStyle = '#fff'; cx.font = '600 13px Oswald, sans-serif'; cx.fillText('SCRUM V CAFÉ & BISTRO', 12, H * .275);
+      // posts
+      cx.strokeStyle = '#fff'; cx.lineWidth = 6; cx.lineCap = 'round';
+      cx.beginPath(); cx.moveTo(postL, postY - 110); cx.lineTo(postL, postY + 40); cx.moveTo(postR, postY - 110); cx.lineTo(postR, postY + 40); cx.moveTo(postL, postY); cx.lineTo(postR, postY); cx.stroke();
+      cx.fillStyle = '#E63B3D'; cx.fillRect(postL - 6, postY + 10, 12, 24); cx.fillRect(postR - 6, postY + 10, 12, 24);
+      // wind
+      cx.fillStyle = 'rgba(0,0,0,.35)'; cx.fillRect(W - 150, 14, 136, 40); cx.fillStyle = '#fff'; cx.font = '700 15px Inter, sans-serif';
+      cx.fillText('Wind ' + (st.wind === 0 ? 'calm' : (st.wind > 0 ? '→ ' : '← ') + Math.abs(st.wind)), W - 140, 40);
+      // aim line
+      var bx = W / 2, by = H - 70;
+      if (!st.ball) {
+        cx.setLineDash([10, 10]); cx.strokeStyle = 'rgba(255,255,255,.85)'; cx.lineWidth = 3;
+        cx.beginPath(); cx.moveTo(bx, by); cx.lineTo(W / 2 + st.aim * 170, postY - 10); cx.stroke(); cx.setLineDash([]);
+      }
+      // ball (3D: it shrinks and climbs as it flies away)
+      var b = st.ball, x = bx, y = by, sc = 1, spin = 0;
+      if (b) { var t = b.t; x = bx + (b.aim * 170 + b.wind * 9 * t) * t; y = by - (by - postY + 60) * t - Math.sin(Math.PI * t) * 120; sc = 1 - t * .72; spin = t * 14; }
+      cx.save(); cx.translate(x, y + 30 * sc); cx.scale(sc, sc * .35); cx.fillStyle = 'rgba(0,0,0,.25)'; cx.beginPath(); cx.arc(0, 0, 26, 0, 7); cx.fill(); cx.restore();
+      cx.save(); cx.translate(x, y); cx.rotate(spin); cx.scale(sc, sc);
+      var bg = cx.createRadialGradient(-8, -8, 4, 0, 0, 30); bg.addColorStop(0, '#ff8a8b'); bg.addColorStop(.6, '#C8222A'); bg.addColorStop(1, '#6e0f13');
+      cx.fillStyle = bg; cx.beginPath(); cx.ellipse(0, 0, 32, 20, 0, 0, 7); cx.fill(); cx.strokeStyle = '#fff'; cx.lineWidth = 2.5; cx.stroke();
+      cx.beginPath(); cx.moveTo(-12, 0); cx.lineTo(12, 0); for (var s = -8; s <= 8; s += 4) { cx.moveTo(s, -4); cx.lineTo(s, 4); } cx.stroke();
+      cx.restore();
+    }
+    function step(){
+      var still = window.SV_STILL;
+      if (!st.ball) { st.aim += st.dir * (still ? .006 : .018) * (1 + st.streak * .08); if (st.aim > 1 || st.aim < -1) st.dir *= -1; }
+      else {
+        st.ball.t += still ? .05 : .022;
+        if (st.ball.t >= 1) {
+          var endX = W / 2 + st.ball.aim * 170 + st.ball.wind * 9, good = endX > postL + 6 && endX < postR - 6;
+          if (good) { st.streak++; st.pts += 2; if (st.streak > st.best) { st.best = st.streak; try { localStorage.setItem('scrumv-kick-best', st.best); } catch (e) {} }
+            say(['Over!', 'Bang on!', 'Straight through!', 'Two points!', 'What a kick!'][st.streak % 5]);
+            var r = cv.getBoundingClientRect(); burst(r.left + r.width / 2, r.top + r.height * .3); }
+          else { say(st.streak > 2 ? 'Wide! Streak of ' + st.streak + ' ends.' : (endX < postL ? 'Wide left!' : 'Wide right!')); st.streak = 0; }
+          st.ball = null; newWind(); score();
+        }
+      }
+      if (st.msgT && !--st.msgT) document.getElementById('g-msg').textContent = '';
+      draw();
+    }
+    var running = false;
+    function loop(){ if (!running) return; step(); requestAnimationFrame(loop); }
+    function setRun(on){ if (on && !running) { running = true; requestAnimationFrame(loop); } else if (!on) running = false; }
+    if ('IntersectionObserver' in window) new IntersectionObserver(function(es){ setRun(es[0].isIntersecting); }).observe(cv); else setRun(true);
+    cv.addEventListener('click', kick);
+    document.getElementById('g-kick').addEventListener('click', kick);
+    document.addEventListener('keydown', function(e){ if (e.code === 'Space' && running && document.getElementById('home').classList.contains('show') && !/INPUT|TEXTAREA|SELECT|BUTTON|A/.test(document.activeElement.tagName)) { e.preventDefault(); kick(); } });
+    draw();
+  })();
   // ---------- order tracker (owner, 2026-12-10: online ordering). Orders placed on this device, followed live. ----------
   var STEPS = [['new','Order received'],['accepted','Being made'],['ready','Ready to collect'],['collected','Collected']];
   var MY = [];
