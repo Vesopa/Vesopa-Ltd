@@ -4993,7 +4993,15 @@ function fieldHtml(f) {
   }
   // `money` is a pounds amount entered as a decimal number.
   const htmlType = f.type === 'money' ? 'number' : (f.type || 'text');
-  const step = f.type === 'money' ? ' step="0.01"' : '';
+  // The phone's own keypad for the kind of value (2026-12-10: decimal pad for
+  // money, number pad for counts), and money shown in pence, "5.20" not "5.2".
+  const step = f.type === 'money' ? ' step="0.01" min="0" inputmode="decimal"'
+    : htmlType === 'number' ? ' inputmode="decimal"'
+    : htmlType === 'email' ? ' inputmode="email" autocapitalize="off"'
+    : htmlType === 'tel' ? ' inputmode="tel"' : '';
+  if (f.type === 'money' && f.value !== '' && f.value !== null && f.value !== undefined && Number.isFinite(Number(f.value))) {
+    f = { ...f, value: Number(f.value).toFixed(2) };
+  }
   const placeholder = f.placeholder
     ? ` placeholder="${esc(f.placeholder)}"`
     : '';
@@ -6163,12 +6171,19 @@ function setupWizard(root, opts = {}) {
 
   // Enter in a box moves on, the way it does on a till, rather than saving a
   // product half filled in.
+  // Field by field first (2026-12-10, "proper user flow"): Enter goes to the
+  // next box on this step, and only from the last one to the next step.
   form.addEventListener('keydown', (e) => {
-    if (e.key !== 'Enter' || e.shiftKey) return;
+    if (e.key !== 'Enter' || e.shiftKey || e.isComposing) return;
     const t = e.target;
     if (t.matches('textarea, [contenteditable], button, [type=submit]')) return;
     if (!t.matches('input, select')) return;
     e.preventDefault();
+    const boxes = [...steps[at].querySelectorAll(
+      'input:not([type=hidden]):not([type=checkbox]):not([type=radio]):not([type=file]):not([type=color]):not([disabled]):not([readonly]), select:not([disabled])'
+    )].filter((b) => b.offsetParent !== null);
+    const i = boxes.indexOf(t);
+    if (i >= 0 && i < boxes.length - 1) { boxes[i + 1].focus(); return; }
     if (at < steps.length - 1) next();
   });
 
