@@ -8667,3 +8667,33 @@ tr.ls-off td { opacity: .55; }
 
 /* The new back office (/v2/) shows one Edit menu per stock row; the classic one keeps its icons. */
 .sk-row-menu { display: none; }
+
+/* Receipt window buttons: an icon and one word (owner, 2026-12-11). */
+.receipt-actions .btn { display: inline-flex; align-items: center; justify-content: center; gap: 6px; }
+.receipt-actions .ra-ico { flex: none; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+/* On a phone, an action row as iOS lays one out (owner, 2026-12-11: "use Apple
+   award winning design"): no outlines; each action a soft rounded tile with its
+   icon, its one word underneath; Open the one lime tile; the bottom Close goes,
+   because the × at the top already closes. */
+@media (max-width: 760px) {
+  .receipt-actions {
+    grid-template-columns: repeat(3, 1fr) !important; gap: 0 !important; justify-items: center;
+    padding: 10px 24px calc(10px + env(safe-area-inset-bottom, 0px)) !important;
+    background: color-mix(in srgb, var(--card) 88%, transparent) !important; -webkit-backdrop-filter: saturate(180%) blur(20px); backdrop-filter: saturate(180%) blur(20px);
+  }
+  .receipt-actions #receipt-close { display: none; }
+  .receipt-actions .btn {
+    flex-direction: column; gap: 6px; width: auto !important; min-width: 72px; height: auto !important; max-height: none !important; min-height: 0 !important; padding: 2px 4px !important; line-height: 1.2;
+    background: transparent !important; border: 0 !important; box-shadow: none !important; color: var(--text) !important;
+    font-size: 12px; font-weight: 500; letter-spacing: .01em; border-radius: 0;
+  }
+  .receipt-actions .ra-ico {
+    box-sizing: content-box; width: 24px; height: 24px; padding: 14px; border-radius: 16px;
+    background: var(--v2-soft, rgba(11, 14, 10, .06)); stroke-width: 1.8; transition: transform .15s ease, background-color .15s ease;
+  }
+  .receipt-actions #receipt-pdf-btn .ra-ico { background: #A5C715; color: #0B0E0A; }
+  .receipt-actions .btn:active .ra-ico { transform: scale(.92); }
+}
+
+/* The Export icon passes taps to its button (the handler reads e.target). */
+.br-ico { pointer-events: none; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; margin-right: 6px; vertical-align: -3px; }

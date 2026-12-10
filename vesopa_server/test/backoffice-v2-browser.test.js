@@ -341,11 +341,12 @@ async function main() {
       const drawn = await cdp.until(`const c = document.querySelector('#receipt-paper canvas'); return !!c && c.width > 300;`, { tries: 100, every: 150 });
       assert.ok(drawn, 'the receipt PDF was not drawn');
       const fit = await cdp.eval(`const m = document.querySelector('.receipt-modal').getBoundingClientRect();
-        const btns = [...document.querySelectorAll('.receipt-actions .btn')].map((b) => { const r = b.getBoundingClientRect(); const el = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2); return r.left >= 0 && r.right <= innerWidth && r.bottom <= innerHeight && !!el && el.closest('.btn') === b; });
+        const btns = [...document.querySelectorAll('.receipt-actions .btn:not(#receipt-close)')].map((b) => { const r = b.getBoundingClientRect(); const el = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2); return r.left >= 0 && r.right <= innerWidth && r.bottom <= innerHeight && !!el && el.closest('.btn') === b; });
         const foot = document.elementFromPoint(innerWidth / 2, innerHeight - 4);
         return { left: m.left, right: m.right, top: m.top, bottom: m.bottom, w: innerWidth, h: innerHeight, btns, over: getComputedStyle(document.querySelector('.modal-back')).zIndex, foot: !!foot && !!foot.closest('.receipt-modal'), x: !!document.getElementById('receipt-x') && document.getElementById('receipt-x').getBoundingClientRect().top < 80 };`);
       assert.ok(fit.left >= 0 && fit.right <= fit.w, JSON.stringify(fit));
-      assert.deepStrictEqual(fit.btns, [true, true, true, true], 'Close, Print, Download PDF and Open PDF in reach');
+      // Close is the × at the top on a phone (owner, 2026-12-11: iOS-style action row).
+      assert.deepStrictEqual(fit.btns, [true, true, true], 'Print, Download and Open in reach');
       assert.ok(Number(fit.over) > 60, 'the receipt sits above the bar');
       assert.ok(fit.top === 0 && Math.round(fit.bottom) === fit.h && fit.foot, `the receipt is full screen, nothing over it: ${JSON.stringify(fit)}`);
       assert.ok(fit.x, 'a close button at the top');

@@ -841,6 +841,7 @@ body.sp-popup .v2-rail, body.sp-popup .v2-panel, body.sp-popup .v2-bar { display
   :root[data-shell="v2"] .receipt-modal { border-radius: 0; }
 }
 :root[data-shell="v2"] .receipt-actions .btn { min-height: 44px; }
+@media (max-width: 760px) { :root[data-shell="v2"] .receipt-actions .btn { min-height: 0; } }
 
 /* Notifications: the card on the first Settings page, and the once-only prompt on Home. */
 .v2-push-card { margin-bottom: var(--sp-5); }
@@ -2243,3 +2244,27 @@ html.v2-find-on, html.v2-find-on body { overflow: hidden; }
   :root[data-shell="v2"] #view-stock .rr-scroll table :is(th, td) { padding-left: 10px; padding-right: 10px; }
   :root[data-shell="v2"] #sk-levels > tr > td[data-label="Product"] { min-width: 140px; }
 }
+/* A card's second line: whole facts, wrapping as a unit, a dot between (owner, 2026-12-11). */
+.v2-sum-sub.v2-sum-facts { display: block; white-space: normal; overflow: hidden; text-overflow: clip; }
+.v2-facts-in { display: flex; flex-wrap: wrap; row-gap: 1px; margin-left: -14px; }
+.v2-facts-in > .v2-fact { white-space: nowrap; }
+/* Every fact carries its dot in a 14 px gutter; the list is pulled 14 px left
+   and clipped, so the dot of whichever fact starts a line is never seen. */
+.v2-facts-in > .v2-fact::before { content: '·'; display: inline-block; width: 14px; text-align: center; }
+/* Bill Report: "T1" rides with the bill number; the desktop keeps its Table column. */
+@media (min-width: 761px) { :root[data-shell="v2"] #billreport .br-t { display: none; } }
+:root:not([data-shell="v2"]) #billreport .br-t { display: none; }
+/* "1d5f6761 · T1": the reference in a lighter, tabular weight, the table in extra bold; one colour (owner, 2026-12-11). */
+.v2-sum-title .v2-sum-ref { font-weight: 500; font-variant-numeric: tabular-nums; letter-spacing: .01em; }
+.v2-sum-title .v2-sum-sep { font-weight: 300; opacity: .55; }
+.v2-sum-title .v2-sum-tag { font-weight: 800; letter-spacing: -.01em; }
+/* A plain button beside Filter is its twin: same height, padding, border, white, type (owner, 2026-12-11). */
+@media (max-width: 760px) {
+  :root[data-shell="v2"] main .view > .page-head > .v2-head-actions > .btn.ghost {
+    display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 48px; padding: 0 18px;
+    border-radius: 999px; border: 1.5px solid color-mix(in srgb, var(--text) 28%, transparent); background: var(--card); color: var(--text);
+    font-size: 16px; font-weight: 650;
+  }
+}
+.br-ico { pointer-events: none; flex: none; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; margin-right: 6px; vertical-align: -3px; }
+:root[data-shell="v2"] .v2-head-actions .br-ico { margin-right: 0; }

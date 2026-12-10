@@ -869,13 +869,48 @@
 
         <!-- Bill Report -->
         <section id="view-bill_report" class="view" hidden>
-          <div class="page-head"><div><h2>Bill Report</h2><p class="muted small">Click a bill to view or print its receipt.</p></div><button class="btn ghost" data-print-report>Export PDF</button></div>
+          <div class="page-head"><div><h2>Bill Report</h2><p class="muted small">Click a bill to view or print its receipt.</p></div><button class="btn ghost" id="br-export" data-print-report><svg class="br-ico" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M12 3v12 M7 10l5 5 5-5 M5 21h14"/></svg>Export PDF</button></div>
           <!-- Paid bills, and the card payments and refunds that failed: kept
                apart so a declined or unconfirmed card never reads as a sale,
                each failure with Dojo's reference and the reason. -->
           <div class="seg" id="br-tabs" style="margin-bottom:12px">
             <button class="seg-btn active" data-br="paid">Paid bills</button>
             <button class="seg-btn" data-br="failed">Failed card payments</button>
+          </div>
+          <!-- Which bills (owner, 2026-12-11): a period in the venue's own time,
+               a table, how it was paid. On a phone, behind a Filter button and
+               bottom sheet (v2.js FIND_PAGES). -->
+          <div class="tbl-bar" id="br-bar">
+            <label class="sp-pick">Period
+              <select id="br-period">
+                <option value="">Any time</option>
+                <option value="today">Today</option>
+                <option value="yesterday">Yesterday</option>
+                <option value="7">Last 7 days</option>
+                <option value="30">Last 30 days</option>
+                <option value="month">This month</option>
+                <option value="lastmonth">Last month</option>
+                <option value="custom">Choose dates…</option>
+              </select>
+            </label>
+            <label class="sp-pick br-date" hidden>From
+              <input type="date" id="br-from">
+            </label>
+            <label class="sp-pick br-date" hidden>To
+              <input type="date" id="br-to">
+            </label>
+            <label class="sp-pick">Table
+              <input type="number" id="br-table" inputmode="numeric" min="0" placeholder="Any table">
+            </label>
+            <label class="sp-pick">Paid by
+              <select id="br-method">
+                <option value="">Any way</option>
+                <option value="cash">Cash</option>
+                <option value="card">Card</option>
+                <option value="voucher">Voucher</option>
+                <option value="account">Account</option>
+              </select>
+            </label>
           </div>
           <div class="card" id="br-paid"><table>
             <thead><tr><th>When</th><th>Bill</th><th>Table</th><th>Covers</th><th>Tender</th><th class="right">Total</th><th class="right">Status</th></tr></thead>
