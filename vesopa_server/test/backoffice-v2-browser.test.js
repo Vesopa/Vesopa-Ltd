@@ -305,12 +305,14 @@ async function main() {
       await go('/v2/');
       await cdp.until(`return !document.getElementById('view-dashboard').classList.contains('is-loading');`);
       await cdp.eval(`window.__same = 1; const pad = document.createElement('div'); pad.style.height = '2000px'; document.getElementById('view-dashboard').append(pad); document.querySelector('main').scrollTop = 150; return true;`);
-      await sleep(120);
+      // Settled: the page has seen its own scroll before the tab changes.
+      await cdp.until(`return document.querySelector('main').scrollTop === 150;`, { tries: 40, every: 50 });
+      await sleep(250);
       await cdp.clickOn('.v2-area[data-area="menu"]');
       await cdp.until(`return location.pathname === '/v2/products';`);
       await cdp.clickOn('.v2-area[data-area="home"]');
       await cdp.until(`return !document.getElementById('view-dashboard').hidden;`);
-      await sleep(150);
+      await cdp.until(`return Math.abs(document.querySelector('main').scrollTop - 150) < 4;`, { tries: 40, every: 50 });
       const back = await cdp.eval(`return { same: window.__same, loading: document.getElementById('view-dashboard').classList.contains('is-loading'), top: document.querySelector('main').scrollTop };`);
       assert.strictEqual(back.same, 1, 'the page reloaded');
       assert.strictEqual(back.loading, false, 'a page seen before waited under a placeholder');

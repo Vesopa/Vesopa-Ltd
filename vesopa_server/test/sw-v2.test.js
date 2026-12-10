@@ -74,7 +74,8 @@ async function main() {
   w = load({ online: false });
   await w.activate();
   const cache = w.stores;
-  cache.set('vesopa-v2-2026-12-10.2', new Map([['/v2/__shell', 'SAVED PAGE']]));
+  const version = /const VERSION = '([^']+)'/.exec(fs.readFileSync(path.join(__dirname, '..', 'public', 'sw-v2.js'), 'utf8'))[1];
+  cache.set(`vesopa-v2-${version}`, new Map([['/v2/__shell', 'SAVED PAGE']]));
   const offline = await w.fire(w.request('/v2/', 'navigate'));
   assert.strictEqual(offline, 'SAVED PAGE');
   ok('the saved copy only when the server cannot be reached');
@@ -90,6 +91,43 @@ async function main() {
   await w.fire(w.request('/app.js?v=abc'));
   assert.deepStrictEqual(w.fetched, ['/app.js'], 'a versioned file is fetched once');
   ok('versioned files come from the device after the first time');
+
+  // Notifications: shown with the app's icon and badge; a tap opens the page it is about.
+  {
+    const listeners = {};
+    const shown = [];
+    const posted = [];
+    const opened = [];
+    const win = { url: 'https://bo.test/v2/', focus: async () => {}, postMessage: (m) => posted.push(m) };
+    const self = {
+      location: { origin: 'https://bo.test' }, addEventListener: (t, f) => { listeners[t] = f; }, skipWaiting() {},
+      registration: { showNotification: async (title, o) => shown.push({ title, ...o }) },
+      clients: { claim: async () => {}, matchAll: async () => (opened.useWindow ? [win] : []), openWindow: async (u) => opened.push(u) },
+    };
+    const sb = { self, caches: { keys: async () => [] }, URL, Promise, setTimeout, console, fetch: async () => ({}) };
+    vm.createContext(sb);
+    vm.runInContext(fs.readFileSync(path.join(__dirname, '..', 'public', 'sw-v2.js'), 'utf8'), sb);
+    let w;
+    listeners.push({ data: { json: () => ({ title: 'Refund £4.50', body: 'Till 1 · M. Islam', url: '/v2/bill-report', tag: 'refund-1' }) }, waitUntil: (p) => { w = p; } });
+    await w;
+    assert.strictEqual(shown[0].title, 'Refund £4.50');
+    assert.strictEqual(shown[0].body, 'Till 1 · M. Islam');
+    assert.strictEqual(shown[0].icon, '/assets/v2/icon-192.png');
+    assert.strictEqual(shown[0].data.url, '/v2/bill-report');
+    listeners.push({ data: { json: () => ({ title: 'x', url: 'https://evil.example/' }) }, waitUntil: (p) => { w = p; } });
+    await w;
+    assert.strictEqual(shown[1].data.url, '/v2/', 'a link off the back office is never followed');
+    let closed = false;
+    listeners.notificationclick({ notification: { close: () => { closed = true; }, data: { url: '/v2/bill-report' } }, waitUntil: (p) => { w = p; } });
+    await w;
+    assert.ok(closed);
+    assert.deepStrictEqual(opened, ['/v2/bill-report'], 'no window open: one opens on the page');
+    opened.useWindow = true;
+    listeners.notificationclick({ notification: { close() {}, data: { url: '/v2/devices' } }, waitUntil: (p) => { w = p; } });
+    await w;
+    assert.deepStrictEqual(JSON.parse(JSON.stringify(posted)), [{ type: 'vesopa:open', url: '/v2/devices' }], 'a window open: it changes page itself');
+    ok('a notification shows with the app icon; a tap opens its page, never a link elsewhere');
+  }
 
   const v2 = fs.readFileSync(path.join(__dirname, '..', 'public', 'v2.js'), 'utf8');
   assert.ok(/updateViaCache: 'none'/.test(v2) && /controllerchange/.test(v2) && /reg\.update\(\)/.test(v2));

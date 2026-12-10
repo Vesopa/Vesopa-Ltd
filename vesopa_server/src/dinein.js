@@ -1977,6 +1977,8 @@ function dineinRoutes({ pool, broadcast, secret }) {
   }
 
   function tellTill(email, { orderId, publicId, label, total, lineCount }) {
+    // The venue's people, when they asked to hear about orders (src/bo_push.js; once per order).
+    require('./bo_push').orderPlaced(pool, email, { id: orderId, table: label, total, lines: lineCount });
     broadcast(
       {
         type: 'dinein.order',

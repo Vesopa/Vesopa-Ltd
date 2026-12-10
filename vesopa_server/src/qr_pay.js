@@ -817,7 +817,7 @@ h1{font-size:22px;margin:0 0 4px}.amount{font-size:46px;font-weight:800;margin:1
       const row = await rowByCode(String(req.params.code));
       if (!row || row.status !== 'paid') return res.status(404).type('text').send('No receipt for this payment yet.');
       // The venue's own receipt design, as the till prints it; the customer's own copy, not a reprint.
-      const pdf = await receiptPdf(receiptFor(row), await venueName(row.office), { branding: await loadBranding(pool, row.office), reprint: false });
+      const pdf = await receiptPdf(receiptFor(row), await venueName(row.office), { branding: await loadBranding(pool, row.office), reprint: false, receiptUrl: `${/^(localhost|127\.0\.0\.1)(:\d+)?$/.test(req.get('host') || '') ? req.protocol : 'https'}://${req.get('host')}/pay/${encodeURIComponent(row.code)}` });
       const name = `receipt-${row.code.slice(0, 8)}.pdf`;
       res.set('Content-Disposition', `${req.query.save ? 'attachment' : 'inline'}; filename="${name}"`);
       res.type('application/pdf').send(pdf);

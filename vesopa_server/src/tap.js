@@ -1427,7 +1427,7 @@ function tapRoutes({ pool, secret, fetchImpl, verifyIdToken, signInDevice }) {
       const { receiptPdf, loadBranding } = require('./receipt_pdf');
       const { sendMail } = require('./mailer');
       // The venue's own receipt, as the till prints it; the customer's copy, not a reprint.
-      const pdf = await receiptPdf({ order, lines, payments: pays, status: null }, venue, { branding: await loadBranding(pool, req.office), reprint: false });
+      const pdf = await receiptPdf({ order, lines, payments: pays, status: null }, venue, { branding: await loadBranding(pool, req.office), reprint: false, receiptUrl: require('./public_receipt').receiptUrl(req, order.id, secret) });
       const total = (Number(order.total_minor) / 100).toFixed(2);
       await sendMail({
         to,

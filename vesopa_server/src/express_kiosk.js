@@ -1418,6 +1418,7 @@ function expressKioskRoutes({ pool, broadcast, secret }) {
     );
     // A till is told about food to make. A membership is not that.
     if (order.order_type !== MEMBERSHIP_ORDER) {
+      require('./bo_push').orderPlaced(pool, order.office, { id: order.id, table: order.number ? `Kiosk #${order.number}` : null, total: order.total_minor, kind: 'kiosk' });
       broadcast(
         {
           type: 'express.order',

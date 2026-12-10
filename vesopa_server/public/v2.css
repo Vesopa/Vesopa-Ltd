@@ -841,3 +841,63 @@ body.sp-popup .v2-rail, body.sp-popup .v2-panel, body.sp-popup .v2-bar { display
   :root[data-shell="v2"] .receipt-modal { border-radius: 0; }
 }
 :root[data-shell="v2"] .receipt-actions .btn { min-height: 44px; }
+
+/* Notifications: the card on the first Settings page, and the once-only prompt on Home. */
+.v2-push-card { margin-bottom: var(--sp-5); }
+.v2-push-card h3 { margin: 0 0 6px; }
+.v2-push-say { margin: 0 0 var(--sp-3); }
+.v2-push-kinds { display: grid; gap: 4px; margin: 0 0 var(--sp-3); }
+.v2-push-kind { display: flex; align-items: center; gap: 12px; min-height: 40px; font-size: 14px; cursor: pointer; }
+.v2-push-kind input { width: 20px; height: 20px; accent-color: #A5C715; }
+.v2-push-hint {
+  display: flex; align-items: center; gap: 12px; margin: 0 0 var(--sp-4); padding: 10px 8px 10px 16px;
+  background: var(--brand-soft); border: 1px solid var(--line); border-radius: 14px; font-size: 13.5px;
+}
+.v2-push-hint > span { flex: 1; min-width: 0; }
+.v2-push-hint-x { border: 0; background: transparent; color: var(--muted); font-size: 22px; width: 36px; height: 36px; border-radius: 50%; cursor: pointer; }
+
+/* ---- Buttons that can be seen (owner, 2026-12-10: "proper buttons ... visible and vivid") ----
+   Icon buttons were pale outlines on paper. Now: a solid soft fill, a darker
+   icon at 20 px, 40 px to tap, lime when pressed or hovered; red ones stay red. */
+:root[data-shell="v2"] main .ibtn, :root[data-shell="v2"] main .icon-btn {
+  width: 40px; height: 40px; border-radius: 12px; border: 1px solid transparent;
+  background: var(--v2-soft); color: var(--text); transition: background-color .15s ease, transform .1s ease;
+}
+:root[data-shell="v2"] main .ibtn svg { width: 22px; height: 22px; fill: currentColor; }
+:root[data-shell="v2"] main .icon-btn svg { width: 20px; height: 20px; stroke-width: 2; }
+:root[data-shell="v2"] main .ibtn:hover, :root[data-shell="v2"] main .icon-btn:hover { background: #A5C715; color: #0B0E0A; border-color: #A5C715; }
+:root[data-shell="v2"] main .ibtn:active, :root[data-shell="v2"] main .icon-btn:active { transform: scale(.94); }
+:root[data-shell="v2"] main .ibtn.danger, :root[data-shell="v2"] main .icon-btn.danger { background: #FBE4E1; color: #B3261E; }
+:root[data-shell="v2"][data-theme="dark"] main .ibtn.danger, :root[data-shell="v2"][data-theme="dark"] main .icon-btn.danger { background: #3A1C19; color: #FF8A80; }
+:root[data-shell="v2"] main .btn.ghost { border-width: 1.5px; border-color: color-mix(in srgb, var(--text) 28%, transparent); }
+
+/* On a phone, list cards: the buttons in a row of their own, each with its name. */
+@media (max-width: 760px) {
+  :root[data-shell="v2"] main .table-cards td.row-actions-cell,
+  :root[data-shell="v2"] main .table-cards td:last-child:has(.ibtn, .icon-btn) {
+    display: flex; flex-wrap: wrap; gap: 8px; padding: 12px 0 0; margin-top: 8px; border-top: 1px solid var(--line);
+  }
+  :root[data-shell="v2"] main .table-cards td:last-child:has(.ibtn, .icon-btn)::before { content: none; }
+  :root[data-shell="v2"] main .table-cards :is(.ibtn, .icon-btn)[title] {
+    width: auto; min-width: 0; height: 40px; padding: 0 14px 0 10px; gap: 6px; flex: 1 1 auto; border-radius: 999px;
+    font: inherit; font-size: 13px; font-weight: 600;
+  }
+  :root[data-shell="v2"] main .table-cards :is(.ibtn, .icon-btn)[title]::after {
+    content: attr(title); white-space: nowrap; position: static; transform: none; opacity: 1;
+    background: none; color: inherit; padding: 0; font-size: 13px; font-weight: 600; border-radius: 0; z-index: auto;
+  }
+  :root[data-shell="v2"] main .table-cards :is(.ibtn, .icon-btn)[title] { display: inline-flex; align-items: center; justify-content: center; }
+  :root[data-shell="v2"] main .table-cards { border-collapse: separate; }
+  :root[data-shell="v2"] main .table-cards tbody tr { background: var(--card); }
+}
+
+/* Find: sections for "Did you mean" and the AI's picks. */
+.v2-find-sub { font-size: var(--fs-overline); font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); padding: 12px 14px 4px; }
+.v2-find-sub.ai { color: var(--brand-deep); display: flex; align-items: center; gap: 6px; }
+.v2-find-sub.ai::before { content: '✦'; color: #A5C715; font-size: 13px; }
+
+/* Summary tiles on a phone: two to a row, so the list is in reach (Stock Levels). */
+@media (max-width: 760px) {
+  :root[data-shell="v2"] main .rr-tiles { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+  :root[data-shell="v2"] main .rr-tiles > * { margin: 0; min-width: 0; }
+}

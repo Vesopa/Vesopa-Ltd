@@ -49,6 +49,7 @@ const { dashboardLayoutRoutes } = require('./dashboard_layout');
 const { permissionGate } = require('./permission_gate');
 const { feedbackRoutes } = require('./feedback');
 const { homeSummaryRoutes } = require('./home_summary');
+const boPush = require('./bo_push');
 const { toV2 } = require('./v2_shell');
 const { fontsRoutes, tillFontRoutes } = require('./fonts');
 const { assetVersions, staticCache } = require('./assets');
@@ -511,6 +512,12 @@ app.use('/api', dashboardLayoutRoutes({ pool, secret: JWT_SECRET }));
 app.use('/api', feedbackRoutes({ pool, secret: JWT_SECRET }));
 // The new back office's Home: set-up steps and what needs attention (public/v2.js).
 app.use('/api', homeSummaryRoutes({ pool, secret: JWT_SECRET }));
+// Notifications for the venue's people: refunds, offline tills, orders, the day's total (src/bo_push.js).
+app.use('/api', boPush.boPushRoutes({ pool, secret: JWT_SECRET }));
+// Find anything, with AI: pages for a search that was mistyped or worded differently (src/find_ai.js).
+app.use('/api', require('./find_ai').findAiRoutes({ secret: JWT_SECRET }));
+// The customer's own receipt, from the QR on it: /r/<signed id> (src/public_receipt.js).
+app.use(require('./public_receipt').publicReceiptRoutes({ pool, secret: JWT_SECRET }));
 app.use('/api', screensRoutes({ pool, broadcast, secret: JWT_SECRET }));
 app.use('/api', tillScreenRoutes({ pool }));
 // Beside the screens, and split the same way: the authed half for the back
@@ -750,8 +757,9 @@ app.post('/till/events', async (req, res, next) => {
     // The receipt lines a refund gave back (EPOS 1.17), so the refund screen
     // greys them out next time and the bill shows as refunded.
     const lines = receiptStatus.lineNos(ev.line_nos);
+    let inserted = null;
     try {
-      await pool.execute(
+      [inserted] = await pool.execute(
         `INSERT IGNORE INTO epos_till_events
            (id, office, kind, amount_minor, note, reason, staff_name, terminal,
             session_id, order_id, at, line_nos)
@@ -761,13 +769,17 @@ app.post('/till/events', async (req, res, next) => {
     } catch (e) {
       // Before schema_refund_lines.sql has run: keep the refund, lose the lines.
       if (!e || e.code !== 'ER_BAD_FIELD_ERROR') throw e;
-      await pool.execute(
+      [inserted] = await pool.execute(
         `INSERT IGNORE INTO epos_till_events
            (id, office, kind, amount_minor, note, reason, staff_name, terminal,
             session_id, order_id, at)
          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
         row
       );
+    }
+    // A refund the venue's people asked to hear about; once, not on a till's retry.
+    if (ev.kind === 'refund' && inserted && inserted.affectedRows === 1) {
+      boPush.refundTaken(pool, { ...ev, office: ev.office || 'default' });
     }
     res.status(201).json({ ok: true });
   } catch (e) {
@@ -1199,7 +1211,7 @@ app.post('/till/voids', async (req, res, next) => {
     if (await training.isTrainingSale(pool, v.office, v)) {
       return res.status(200).json(training.IGNORED);
     }
-    await pool.execute(
+    const [voided] = await pool.execute(
       `INSERT IGNORE INTO epos_void_log
          (id, email, order_id, clerk_pin, reason, items, scope, amount_minor,
           voided_at, terminal)
@@ -1222,6 +1234,7 @@ app.post('/till/voids', async (req, res, next) => {
       ]
     );
     broadcast({ type: 'voids.updated' });
+    if (voided && voided.affectedRows === 1) boPush.voidTaken(pool, { ...v, office: v.office || 'default' });
     res.status(201).json({ ok: true });
   } catch (e) {
     next(e);
@@ -2625,6 +2638,11 @@ require('./venue_backup').startBackupScheduler({ pool });
 setInterval(() => {
   sendReminders(pool).catch((e) => console.error('membership reminders', e.message));
 }, 60 * 60 * 1000).unref();
+
+// Notifications (src/bo_push.js): a till gone quiet while in use, and the
+// day's takings late each evening (UK). Both minute ticks, unref'd.
+boPush.startOfflineSweep({ pool });
+boPush.startDailySummary({ pool });
 
 /*
  * Say at boot which Dojo webhook environments can actually verify a delivery.

@@ -77,6 +77,13 @@ function cashTally(raw) {
   return counts.map(([v, c]) => `${c} x ${v % 100 === 0 ? `£${v / 100}` : `£${(v / 100).toFixed(2)}`}`).join(', ');
 }
 
+/** "Muzahid Islam" -> "M. Islam": short, as the owner asked. */
+const shortName = (name) => {
+  const parts = str(name).split(/\s+/).filter(Boolean);
+  if (parts.length < 2) return parts[0] || '';
+  return `${parts[0][0].toUpperCase()}. ${parts[parts.length - 1]}`;
+};
+
 const TRAINING = 'TRAINING - NOT A VALID RECEIPT';
 const STATUS = { part_refunded: '*** PART REFUNDED ***', refunded: '*** REFUNDED ***' };
 
@@ -141,7 +148,8 @@ function logoBytes(url) {
 /**
  * @param {{order, lines, payments, status}} r   as GET /api/receipts/:id sends it
  * @param {string} venue                         the venue's name, when the design has none
- * @param {{branding?: object, reprint?: boolean, logo?: Buffer|null}} [opts]
+ * @param {{branding?: object, reprint?: boolean, logo?: Buffer|null, receiptUrl?: string}} [opts]
+ *   receiptUrl: the customer's own copy online (src/public_receipt.js), as a QR at the foot
  * @returns {Promise<Buffer>}
  */
 function receiptPdf(r, venue, opts = {}) {
@@ -196,19 +204,41 @@ function receiptPdf(r, venue, opts = {}) {
     const small = (s, gap = 0) => centred(s, { size: base - 1, color: '#616161', gap });
 
     // Label left (wraps), amount right: a long item name never pushes the price off the roll.
-    const row = (left, right, { bold = false, size = base, color = '#000' } = {}) => {
+    const row = (left, right, { bold = false, size = base, color = '#000', indent = 0 } = {}) => {
       font(bold).fontSize(size);
       const r = safe(right);
       const rw = r ? doc.widthOfString(r) : 0;
-      const lw = Math.max(20, inner - rw - (r ? 6 : 0));
+      const lw = Math.max(20, inner - indent - rw - (r ? 6 : 0));
       const l = safe(left);
-      const h = Math.max(doc.heightOfString(l || ' ', { width: lw }), doc.currentLineHeight());
+      const h = Math.max(doc.heightOfString(l || ' ', { width: lw, lineGap: 1.2 }), doc.currentLineHeight());
       y += 0.8;
       if (!measuring) {
-        doc.fillColor(color).text(l, MARGIN, y, { width: lw });
+        doc.fillColor(color).text(l, MARGIN + indent, y, { width: lw, lineGap: 1.2 });
         if (r) doc.text(r, MARGIN + inner - rw, y, { width: rw + 1, lineBreak: false });
       }
       y += h + 0.8;
+    };
+    // An item: its quantity in bold, its name beside it wrapping under the name
+    // (not under the quantity), its price on the right of the first line.
+    const itemRow = (qty, name, right) => {
+      const size = base + 0.5;
+      font(true).fontSize(size);
+      const q = `${qty}`;
+      const qw = Math.max(doc.widthOfString(q) + 5, 12);
+      const r = safe(right);
+      font(false).fontSize(size);
+      const rw = r ? doc.widthOfString(r) : 0;
+      const nw = Math.max(20, inner - qw - rw - (r ? 6 : 0));
+      const n = safe(name);
+      const h = Math.max(doc.heightOfString(n, { width: nw, lineGap: 1.2 }), doc.currentLineHeight());
+      y += 1.2;
+      if (!measuring) {
+        font(true).fontSize(size).fillColor('#000').text(q, MARGIN, y, { lineBreak: false });
+        font(false).fontSize(size).text(n, MARGIN + qw, y, { width: nw, lineGap: 1.2 });
+        if (r) doc.text(r, MARGIN + inner - rw, y, { width: rw + 1, lineBreak: false });
+      }
+      y += h + 1.2;
+      return qw;
     };
     const indented = (s, { italic = false, size = base - 1, color = '#616161', left = 10 } = {}) => {
       font(false, italic).fontSize(size);
@@ -217,10 +247,14 @@ function receiptPdf(r, venue, opts = {}) {
       if (!measuring) doc.fillColor(color).text(t, MARGIN + left, y, { width: inner - left });
       y += h + 1;
     };
+    // Section rules: a dashed hairline between sections, a solid heavy one before the footer.
     const rule = (heavy = false) => {
-      y += 3;
-      if (!measuring) doc.rect(MARGIN, y, inner, heavy ? 1.1 : 0.5).fill(heavy ? '#000' : '#9e9e9e');
-      y += (heavy ? 1.1 : 0.5) + 3;
+      y += 4;
+      if (!measuring) {
+        if (heavy) doc.rect(MARGIN, y, inner, 1.1).fill('#000');
+        else doc.save().moveTo(MARGIN, y + 0.25).lineTo(MARGIN + inner, y + 0.25).lineWidth(0.5).dash(2, { space: 1.6 }).strokeColor('#8a8a8a').stroke().undash().restore();
+      }
+      y += (heavy ? 1.1 : 0.5) + 4;
     };
     const boxed = (s) => {
       font(true).fontSize(base);
@@ -251,9 +285,9 @@ function receiptPdf(r, venue, opts = {}) {
         // An image pdfkit cannot read is left off, as the till leaves off one it cannot fetch.
       }
     }
-    centred((str(b.venue_name) || venue || 'Vesopa EPOS').toUpperCase(), { size: narrow ? 11 : 13, bold: true, spacing: 0.6 });
+    centred((str(b.venue_name) || venue || 'Vesopa EPOS').toUpperCase(), { size: narrow ? 12 : 14, bold: true, spacing: 0.7, gap: 2 });
     for (const line of [b.address_line1, b.address_line2, [str(b.city), str(b.postcode)].filter(Boolean).join(' ')].map(str).filter(Boolean)) {
-      y += 1;
+      y += 1.5;
       small(line);
     }
     if (str(b.phone)) small(`Tel ${str(b.phone)}`);
@@ -274,13 +308,19 @@ function receiptPdf(r, venue, opts = {}) {
     rule();
 
     // ---- Items ----
+    let lastIndent = 12;
     for (const l of lines) {
       const q = Number(l.quantity) || 1;
       const lineTotal = Math.round((Number(l.unit_price_minor) || 0) * q);
       const mod = flag(l.is_modifier);
-      row(mod ? `     + ${l.name}` : `${qtyText(q)}  ${l.name}`, mod && lineTotal === 0 ? '' : money(lineTotal));
-      if (q !== 1 && !mod) indented(`@ ${money(l.unit_price_minor)} each`);
-      if (str(l.note)) indented(`* ${str(l.note)}`, { italic: true, color: '#000' });
+      if (mod) {
+        // A modifier belongs to the item above: smaller, grey, under its name.
+        row(`+ ${l.name}`, lineTotal === 0 ? '' : money(lineTotal), { size: base - 1, color: '#555555', indent: 12 });
+      } else {
+        lastIndent = itemRow(qtyText(q), l.name, money(lineTotal));
+        if (q !== 1) indented(`@ ${money(l.unit_price_minor)} each`, { left: lastIndent });
+      }
+      if (str(l.note)) indented(`* ${str(l.note)}`, { italic: true, color: '#000', left: mod ? 18 : lastIndent });
     }
     rule();
 
@@ -291,7 +331,7 @@ function receiptPdf(r, venue, opts = {}) {
     if (service > 0) row('Service', money(service));
     y += 2;
     {
-      const size = narrow ? 11 : 12.5;
+      const size = narrow ? 11.5 : 13;
       font(true).fontSize(size);
       const h = doc.currentLineHeight() + 6;
       if (!measuring) {
@@ -318,8 +358,10 @@ function receiptPdf(r, venue, opts = {}) {
       boxed(STATUS[status.status]);
       y += 1;
       for (const f of status.refunds || []) {
-        row(`Refund ${dateStamp(f.at)} ${timeStamp(f.at)}`, `-${money(f.amount_minor)}`, { color: '#b3261e' });
-        const who = [str(f.staff_name), str(f.reason)].filter(Boolean).join(' · ');
+        // Short: the time, or the day and time when it was another day.
+        const sameDay = dateStamp(f.at) === dateStamp(closed);
+        row(`Refund ${sameDay ? '' : `${dateStamp(f.at).replace(/ \d{4}$/, '')} `}${timeStamp(f.at)}`, `-${money(f.amount_minor)}`, { color: '#b3261e' });
+        const who = [shortName(f.staff_name), str(f.reason)].filter(Boolean).join(' · ');
         if (who) indented(who, { left: 8 });
       }
       if (!(status.refunds || []).length && int(status.refunded_minor) > 0) {
@@ -393,9 +435,32 @@ function receiptPdf(r, venue, opts = {}) {
             for (let c = 0; c < n; c++) if (matrix[r0][c]) doc.rect(x0 + c * cell, y + r0 * cell, cell + 0.02, cell + 0.02).fill('#000');
           }
         }
-        y += 52;
+        y += 52 + 2;
+        // Which of the two codes is which: the venue's says where it goes.
+        let host = '';
+        try { host = new URL(str(b.qr_url)).host.replace(/^www\./, ''); } catch { host = ''; }
+        if (host) small(host);
       } catch {
         // A link too long for a code is left off.
+      }
+    }
+    if (str(opts.receiptUrl)) {
+      y += 7;
+      try {
+        const { matrix } = qr.encode(str(opts.receiptUrl));
+        const n = matrix.length;
+        const side = narrow ? 58 : 66;
+        const cell = side / n;
+        const x0 = MARGIN + (inner - side) / 2;
+        if (!measuring) {
+          for (let r0 = 0; r0 < n; r0++) {
+            for (let c = 0; c < n; c++) if (matrix[r0][c]) doc.rect(x0 + c * cell, y + r0 * cell, cell + 0.02, cell + 0.02).fill('#000');
+          }
+        }
+        y += side + 3;
+        centred('Scan for your receipt', { size: base - 1, bold: true });
+      } catch {
+        // An address too long for a code is left off.
       }
     }
     y += 4;

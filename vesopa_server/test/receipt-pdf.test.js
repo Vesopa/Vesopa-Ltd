@@ -72,7 +72,7 @@ async function main() {
   const text = pdfText(buf);
   for (const want of ['PONTARDAWE RFC', 'The Clubhouse', 'Pontardawe SA8 4EG', 'Tel 01792 862000', 'VAT No GB123456789', 'Up the Swans',
     '*** REPRINT ***', 'Date', 'Thu 10 Dec 2026', 'Time', '11:59', 'Table', 'Covers', 'Served by', 'Muzahid Islam',
-    '1  Hooker', '+ Beans', '* No ketchup', '2  Blackcurrant Fruit Shoot', '@ £1.00 each', 'TOTAL', '£19.85', 'Card (Dojo)',
+    'Hooker', '+ Beans', '* No ketchup', 'Blackcurrant Fruit Shoot', '@ £1.00 each', 'TOTAL', '£19.85', 'Card (Dojo)',
     'VAT ANALYSIS', '20%', 'Points earned', 'Points balance', 'Diolch yn fawr', 'Open every day', 'Receipt 1D5F6761',
     'Co. No 01234567', 'Powered by VESOPA EPOS']) {
     assert.ok(text.includes(want), `missing "${want}" in:\n${text}`);
@@ -83,6 +83,11 @@ async function main() {
   assert.strictEqual(pageWidthMm(buf), 80);
   ok('the till\'s sections, in the venue\'s own design, on an 80mm roll');
 
+  const withQr = pdfText(await receiptPdf({ order, lines, payments }, 'X', { branding, receiptUrl: 'https://bo.test/r/abc.def' }));
+  assert.ok(withQr.includes('Scan for your receipt') && withQr.includes('pontardawerfc.com'), withQr);
+  assert.ok(!text.includes('Scan for your receipt'), 'no receipt QR without its address');
+  ok('the customer\'s receipt QR, "Scan for your receipt", and the venue\'s own QR labelled with its site');
+
   const narrow = await receiptPdf({ order, lines, payments }, 'The Vesopa Kitchen', { branding: { ...branding, paper_width_mm: 58 } });
   assert.strictEqual(pageWidthMm(narrow), 58);
   assert.ok(pdfText(narrow).includes('PONTARDAWE RFC'));
@@ -92,10 +97,10 @@ async function main() {
     order, lines, payments,
     status: { status: 'refunded', refunds: [{ at: '2026-12-10T12:02:00Z', amount_minor: 1985, staff_name: 'Muzahid Islam', reason: 'Item returned' }] },
   }, 'X', { branding }));
-  assert.ok(refunded.includes('*** REFUNDED ***') && refunded.includes('-£19.85') && refunded.includes('Muzahid Islam · Item returned'), refunded);
+  assert.ok(refunded.includes('*** REFUNDED ***') && refunded.includes('-£19.85') && refunded.includes('M. Islam · Item returned') && refunded.includes('Refund 12:02'), refunded);
   const part = pdfText(await receiptPdf({ order, lines, payments, status: { status: 'part_refunded', refunds: [{ at: '2026-12-10T12:02:00Z', amount_minor: 500 }] } }, 'X', { branding }));
   assert.ok(part.includes('*** PART REFUNDED ***') && part.includes('-£5.00'));
-  ok('a refunded or part-refunded bill says so, with each refund');
+  ok('a refunded or part-refunded bill says so, each refund short: the time, the amount, M. Islam · reason');
 
   const own = pdfText(await receiptPdf({ order, lines, payments }, 'X', { branding, reprint: false }));
   assert.ok(!own.includes('REPRINT'), 'a customer\'s own copy is not a reprint');

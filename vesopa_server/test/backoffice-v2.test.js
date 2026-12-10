@@ -66,9 +66,11 @@ async function main() {
   const back = page
     .replace(' data-shell="v2"', '')
     .replace('    <link rel="stylesheet" href="/v2.css" />\n', '')
-    .replace('<script src="/v2.js"></script>\n    ', '');
+    .replace('<script src="/v2.js"></script>\n    ', '')
+    .replace('href="/manifest-v2.webmanifest"', 'href="/manifest.webmanifest"');
+  assert.ok(page.includes('href="/manifest-v2.webmanifest"'), 'its own app manifest');
   assert.strictEqual(back, html);
-  ok('the /v2 page is the classic page plus v2.css and v2.js, nothing else changed');
+  ok('the /v2 page is the classic page plus v2.css, v2.js and its own app manifest, nothing else changed');
 
   const server = fs.readFileSync(path.join(__dirname, '..', 'src', 'server.js'), 'utf8');
   const m = server.match(/app\.get\((\/\^\\\/v2[^,]+), sendShellV2\)/);
