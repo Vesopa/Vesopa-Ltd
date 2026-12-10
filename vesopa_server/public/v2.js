@@ -1189,7 +1189,21 @@
   document.addEventListener('click', (e) => {
     if (!window.matchMedia('(max-width: 760px)').matches) return;
     const row = e.target.closest?.('#products > tr[data-product]');
-    if (!row || e.target.closest('.pick-col, [data-edit-product]')) return;
+    if (!row) return;
+    // The card stays lit while its sheet is open, so it is clear which one is
+    // being changed; it lets go when the sheet closes.
+    if (!e.target.closest('.pick-col')) {
+      document.querySelectorAll('#products > tr.is-picked').forEach((r) => r.classList.remove('is-picked'));
+      row.classList.add('is-picked');
+      const root = document.getElementById('modal-root');
+      if (root && !root.dataset.pickWatch) {
+        root.dataset.pickWatch = '1';
+        new MutationObserver(() => {
+          if (!root.querySelector('.modal')) document.querySelectorAll('#products > tr.is-picked').forEach((r) => r.classList.remove('is-picked'));
+        }).observe(root, { childList: true });
+      }
+    }
+    if (e.target.closest('.pick-col, [data-edit-product]')) return;
     row.querySelector('[data-edit-product]')?.click();
   });
 
