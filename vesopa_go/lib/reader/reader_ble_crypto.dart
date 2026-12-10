@@ -4,11 +4,13 @@
 /// made fresh for each connection with X25519. The reader's side is
 /// vesopa_go/vesopa_reader/firmware/vesopa_reader/ble_crypto.h.
 ///
+/// ```text
 ///   reader INFO "pk": its X25519 public key for this connection (base64)
 ///   Go:   {"op":"hello","pk": base64(Go's X25519 public key)}       plain
 ///   key = HMAC-SHA256(shared secret, "vesopa-reader-ble-v1" | reader pk | Go pk)
 ///   then: {"op":"sealed","n": base64(12-byte nonce),"c": base64(ciphertext + tag)}
 ///         aad "vesopa-ble:<reader id>", inside the message with "seq" 1, 2, 3...
+/// ```
 ///
 /// A reader already paired to this device (firmware 0.6.0) takes set-up only
 /// with "proof" = base64 HMAC-SHA256(pairing key, "vesopa-reader-ble-auth" |

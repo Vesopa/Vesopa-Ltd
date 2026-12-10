@@ -53,10 +53,11 @@ const { rateLimit, ipKeyGenerator } = require('express-rate-limit');
  * address). Real use is a few a minute, so this only stops a runaway or
  * hostile client. Shared with src/venue_features.js.
  */
-function callerLimit({ max = 300, windowMs = 60 * 1000 } = {}) {
+function callerLimit({ max = 300, windowMs = 60 * 1000, skip } = {}) {
   return rateLimit({
     windowMs,
     limit: max,
+    ...(skip ? { skip } : {}),
     standardHeaders: 'draft-8',
     legacyHeaders: false,
     keyGenerator: (req) => {
@@ -444,7 +445,8 @@ const numbers = (r) => ({ ...r, gross_minor: Number(r.gross_minor), gateway_fee_
  */
 function bdMerchantRoutes({ pool, secret, onboarding, regions, qrPay }) {
   const router = express.Router();
-  router.use(['/api/admin/bd', '/api/venue/region', '/api/venue/payouts'], callerLimit());
+  // Mounted under /api (server.js), so these paths are relative to it.
+  router.use(['/admin/bd', '/venue/region', '/venue/payouts'], callerLimit());
   regions = regions || require('./region').regionStore(pool);
   const admin = [requireAuth(secret), requireAdmin];
   const by = (req) => String((req.user && req.user.email) || 'admin').slice(0, 190);

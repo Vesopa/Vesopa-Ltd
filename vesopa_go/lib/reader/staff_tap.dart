@@ -13,7 +13,6 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../data/api.dart';
 import '../data/models.dart';
 import '../data/session.dart';
-import '../data/till_permissions.dart';
 import 'vesopa_reader.dart';
 
 /// The server's name for what is being approved.

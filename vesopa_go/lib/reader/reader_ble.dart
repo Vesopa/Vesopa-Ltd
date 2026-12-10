@@ -6,7 +6,6 @@ library;
 
 import 'dart:async';
 import 'dart:convert';
-import 'dart:typed_data';
 
 import 'package:flutter/foundation.dart';
 import 'package:universal_ble/universal_ble.dart';
@@ -199,7 +198,7 @@ class ReaderBle {
   Future<void> sendSecret(Map<String, Object?> msg, {String? pairingKey}) async {
     final c = _crypto;
     if (c == null) {
-      await send({...msg, if (pairingKey != null) 'auth': pairingKey});
+      await send({...msg, 'auth': ?pairingKey});
       return;
     }
     await send(await c.seal({...msg, if (pairingKey != null) 'proof': c.proof(pairingKey)}));
@@ -241,7 +240,7 @@ class ReaderBle {
         }
       }
       if (!done.isCompleted) throw TimeoutException('The reader did not answer in time.');
-      return done.future;
+      return await done.future;
     } finally {
       await sub.cancel();
     }

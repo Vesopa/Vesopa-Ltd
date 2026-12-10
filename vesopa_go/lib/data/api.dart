@@ -400,7 +400,7 @@ class TapApi {
       _send('POST', '/api/tap/qr', {
         'id': id,
         'amount_minor': amountMinor,
-        if (billRef != null) 'bill_ref': billRef,
+        'bill_ref': ?billRef,
         if (billName != null && billName.isNotEmpty) 'bill_name': billName,
         if (customerName != null && customerName.isNotEmpty) 'customer_name': customerName,
         // The lines, so the customer's page and receipt show what it is for.
@@ -713,7 +713,7 @@ class TapApi {
   Future<Map<String, dynamic>> readerJob(String readerId, {required String id, required String kind, int amountMinor = 0, String? purpose, String? prompt}) =>
       _send('POST', '/api/go/readers/${Uri.encodeComponent(readerId)}/jobs', {
         'id': id, 'kind': kind, if (kind == 'pay') 'amount_minor': amountMinor, 'currency': 'GBP',
-        if (purpose != null) 'purpose': purpose, if (prompt != null) 'prompt': prompt,
+        'purpose': ?purpose, 'prompt': ?prompt,
       });
 
   /// Clocks in or out the member of staff an identify job named (the server's state decides which).

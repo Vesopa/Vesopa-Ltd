@@ -1,4 +1,4 @@
-﻿import 'package:flutter/material.dart';
+import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -65,34 +65,35 @@ void main() {
     await tester.pumpAndSettle();
     expect(Tp.palette, sky);
     expect(box().color, sky.colour);
-    expect((await SharedPreferences.getInstance()).getString('go_accent'), 'aqua');
+    expect((await SharedPreferences.getInstance()).getString('go_colour'), 'aqua');
   });
 
-  testWidgets('the first time, the welcome page asks for a colour once', (tester) async {
-    SharedPreferences.setMockInitialValues({});
+  testWidgets('Vesopa Lime by default: a colour kept before 2026-12-10 is forgotten once', (tester) async {
+    SharedPreferences.setMockInitialValues({'go_accent': 'pink', 'go_accent_asked': true});
     late WidgetRef captured;
     await tester.pumpWidget(ProviderScope(
       child: Consumer(builder: (context, ref, _) {
         captured = ref;
-        ref.watch(accentAskedProvider);
         Tp.palette = ref.watch(accentProvider);
-        return MaterialApp(theme: Tp.theme(Brightness.dark), home: const AccentWelcomePage());
+        return const Directionality(textDirection: TextDirection.ltr, child: Center(child: _Swatch()));
       }),
     ));
     await tester.pumpAndSettle();
-    expect(captured.read(accentAskedProvider), isFalse);
-    tester.view.physicalSize = const Size(1170, 2532);
-    tester.view.devicePixelRatio = 3;
-    addTearDown(tester.view.reset);
+    expect(captured.read(accentProvider), GoPalette.lime);
+    expect(tester.widget<ColoredBox>(find.byKey(const Key('swatch'))).color, GoPalette.lime.colour);
+  });
+
+  testWidgets('a colour picked since is kept', (tester) async {
+    SharedPreferences.setMockInitialValues({'go_colour': 'mint'});
+    late WidgetRef captured;
+    await tester.pumpWidget(ProviderScope(
+      child: Consumer(builder: (context, ref, _) {
+        captured = ref;
+        Tp.palette = ref.watch(accentProvider);
+        return const SizedBox();
+      }),
+    ));
     await tester.pumpAndSettle();
-    await tester.tap(find.byKey(const ValueKey('accent-pink')));
-    await tester.pumpAndSettle();
-    expect(find.text('Continue with Hot Pink'), findsOneWidget);
-    await tester.tap(find.byKey(const ValueKey('accent-continue')));
-    await tester.pumpAndSettle();
-    expect(captured.read(accentAskedProvider), isTrue);
-    final prefs = await SharedPreferences.getInstance();
-    expect(prefs.getString('go_accent'), 'pink');
-    expect(prefs.getBool('go_accent_asked'), isTrue);
+    expect(captured.read(accentProvider).id, 'mint');
   });
 }
