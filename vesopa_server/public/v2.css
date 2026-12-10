@@ -1823,3 +1823,35 @@ body.v2-dragging, body.v2-dragging * { user-select: none !important; -webkit-use
   :root[data-shell="v2"] .modal-back > .modal .colour-chip { width: 36px; height: 36px; min-width: 36px; min-height: 36px; padding: 0; border-radius: 50%; }
 }
 :root[data-shell="v2"] .colour-chip { width: 36px !important; height: 36px !important; min-width: 36px !important; min-height: 36px !important; max-height: 36px; aspect-ratio: 1; padding: 0 !important; border-radius: 50% !important; flex: none; }
+
+/* ---- Round pictures, everywhere in /v2/ (owner, 2026-12-11: venue logo as an
+   avatar, people photos, product and department pictures). Wide pictures
+   (bands, adverts, receipt logos, idle screens) keep their shape. ---- */
+:root[data-shell="v2"] :is(.thumb, .cust-face, .img-tile:not(.wide), .img-tile:not(.wide) > .img-preview, .img-field:not(:has(.wide)) > .img-preview) { border-radius: 50% !important; }
+:root[data-shell="v2"] .img-tile:not(.wide) { border-radius: 50%; }
+:root[data-shell="v2"] .thumb, :root[data-shell="v2"] .cust-face { object-fit: cover; }
+/* The cropper shows the circle a square picture will be seen in. */
+:root[data-shell="v2"] .cropper .crop-stage:not([style*="height:180px"]) .crop-frame {
+  border-radius: 50%; box-shadow: 0 0 0 2px rgba(255, 255, 255, .85) inset, 0 0 0 999px rgba(11, 14, 10, .45);
+}
+
+/* The venue avatar. */
+.v2-venue-av {
+  --av: 44px; flex: none; width: var(--av); height: var(--av); border-radius: 50%; overflow: hidden;
+  display: inline-grid; place-items: center; background: #A5C715; color: #0B0E0A;
+  font-weight: 800; font-size: calc(var(--av) * .36); letter-spacing: .02em;
+  box-shadow: 0 0 0 2px var(--card), 0 0 0 3px var(--line);
+}
+.v2-venue-av img { width: 100%; height: 100%; object-fit: cover; background: #fff; }
+:root[data-shell="v2"] .v2-greet-wrap.has-av { display: grid; grid-template-columns: auto minmax(0, 1fr); column-gap: 14px; align-items: center; }
+:root[data-shell="v2"] .v2-greet-wrap.has-av > .v2-venue-av { grid-row: span 2; }
+:root[data-shell="v2"] .v2-greet-wrap.has-av > :not(.v2-venue-av) { grid-column: 2; margin: 0; }
+.v2-venue-card { display: none; }
+@media (max-width: 960px) {
+  :root[data-shell="v2"] .v2-panel.is-more > .v2-venue-card {
+    display: flex; align-items: center; gap: 12px; padding: 4px 4px 14px; margin: 0 0 8px; border-bottom: 1px solid var(--line);
+  }
+  .v2-venue-words { display: grid; gap: 2px; min-width: 0; }
+  .v2-venue-words b { font-size: 16px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .v2-venue-words small { font-size: 12.5px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+}
