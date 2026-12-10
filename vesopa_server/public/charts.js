@@ -94,169 +94,255 @@ const Charts = (() => {
    * `rows` is [{ label, value }]. Values are minor units; the axis is
    * formatted compactly so a busy venue's £12,400 does not overflow the gutter.
    */
-  function line(el, rows, { colour, height = 200, format = money } = {}) {
-    if (!rows?.length) return empty(el);
-    colour = resolve(colour) || primary();
+  /**
+   * Tap or hover a bar, a point or a slice and its figure shows (owner,
+   * 2026-12-11: "tap or hover to each bar or circular portion should show the
+   * tooltips"). One floating label for the page; anything with data-tip.
+   */
+  let tipEl = null;
+  let tipTimer = null;
+  function tipShow(target, x, y) {
+    if (!tipEl) {
+      tipEl = document.createElement('div');
+      tipEl.className = 'chart-tip';
+      tipEl.setAttribute('role', 'status');
+      document.body.appendChild(tipEl);
+    }
+    const [head, value] = String(target.getAttribute('data-tip')).split('\n');
+    tipEl.innerHTML = `<span>${esc(head)}</span><b>${esc(value || '')}</b>`;
+    tipEl.classList.add('show');
+    const r = tipEl.getBoundingClientRect();
+    const left = Math.min(window.innerWidth - r.width - 8, Math.max(8, x - r.width / 2));
+    const top = y - r.height - 12 < 8 ? y + 16 : y - r.height - 12;
+    tipEl.style.left = `${Math.round(left)}px`;
+    tipEl.style.top = `${Math.round(top)}px`;
+    // A slice and its legend line light together.
+    const scope = target.closest('.donut-wrap') || target.closest('svg');
+    const svg = scope && (scope.matches('svg') ? scope : scope.querySelector('svg'));
+    if (scope && svg) {
+      document.querySelectorAll('svg.has-on').forEach((o) => { if (o !== svg) { o.classList.remove('has-on'); o.querySelectorAll('.is-on').forEach((n) => n.classList.remove('is-on')); } });
+      scope.querySelectorAll('.is-on').forEach((n) => n.classList.remove('is-on'));
+      svg.classList.add('has-on');
+      const key = target.getAttribute('data-i');
+      scope.querySelectorAll(`[data-i="${key}"]`).forEach((n) => n.classList.add('is-on'));
+    }
+  }
+  function tipHide() {
+    if (tipEl) tipEl.classList.remove('show');
+    document.querySelectorAll('svg.has-on').forEach((svg) => {
+      svg.classList.remove('has-on');
+      (svg.closest('.donut-wrap') || svg).querySelectorAll('.is-on').forEach((n) => n.classList.remove('is-on'));
+    });
+  }
+  if (typeof document !== 'undefined' && document.addEventListener) {
+    const at = (e) => {
+      const t = e.target && e.target.closest && e.target.closest('[data-tip]');
+      if (!t) return null;
+      const box = t.getBoundingClientRect();
+      const x = e.clientX || box.left + box.width / 2;
+      return { t, x, y: Math.min(e.clientY || box.top, box.top + 4) };
+    };
+    document.addEventListener('pointerover', (e) => {
+      if (e.pointerType !== 'mouse') return;
+      const hit = at(e);
+      if (hit) tipShow(hit.t, hit.x, hit.y);
+    });
+    document.addEventListener('pointerout', (e) => {
+      if (e.pointerType === 'mouse' && e.target.closest && e.target.closest('[data-tip]')) tipHide();
+    });
+    document.addEventListener('pointerdown', (e) => {
+      if (e.pointerType === 'mouse') return;
+      const hit = at(e);
+      clearTimeout(tipTimer);
+      if (!hit) return tipHide();
+      tipShow(hit.t, hit.x, hit.y);
+      tipTimer = setTimeout(tipHide, 3000);
+    }, { passive: true });
+    window.addEventListener('scroll', () => { if (tipEl && tipEl.classList.contains('show')) tipHide(); }, { passive: true, capture: true });
+  }
 
-    const w = 800;
-    const h = height;
-    const pad = { top: 14, right: 14, bottom: 26, left: 52 };
+  /** The size a chart is drawn at: the box's real width, and taller on a phone. */
+  function frame(el, height) {
+    const w = Math.round(el.clientWidth || (el.parentElement && el.parentElement.clientWidth) || 800);
+    const phone = w < 600;
+    const h = phone ? Math.round(Math.max(height, Math.min(300, w * 0.68))) : height;
+    return { w: Math.max(260, w), h, phone, real: Math.round(el.clientWidth || 0) };
+  }
+
+  /** Redrawn at the new width when the window changes size. */
+  const drawn = new Set();
+  let resizeTimer = null;
+  if (typeof window !== 'undefined' && window.addEventListener) {
+    window.addEventListener('resize', () => {
+      clearTimeout(resizeTimer);
+      resizeTimer = setTimeout(() => {
+        for (const el of [...drawn]) {
+          if (!el.isConnected) { drawn.delete(el); continue; }
+          const d = el.__chart;
+          if (d && Math.abs((el.clientWidth || 0) - d.w) > 8) d.fn(el, d.rows, { ...d.opts, still: true });
+        }
+      }, 180);
+    });
+  }
+  // A chart drawn while its box was hidden (no width yet) is drawn again,
+  // still, once the box has a size; and again when that size changes.
+  const sized = typeof ResizeObserver === 'function'
+    ? new ResizeObserver((entries) => {
+      for (const en of entries) {
+        const el = en.target;
+        const d = el.__chart;
+        const cw = Math.round(en.contentRect.width);
+        if (d && cw > 0 && Math.abs(cw - d.w) > 8) d.fn(el, d.rows, { ...d.opts, still: true });
+      }
+    })
+    : null;
+  const remember = (el, fn, rows, opts, w) => {
+    const keep = el.__chart || {};
+    el.__chart = { ...keep, fn, rows, opts, w };
+    drawn.add(el);
+    if (sized && !el.__sized) { el.__sized = true; sized.observe(el); }
+  };
+  const quiet = () => typeof window !== 'undefined' && window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+  function line(el, rows, opts = {}) {
+    const { height = 200, format = money } = opts;
+    if (!rows?.length) return empty(el);
+    const colour = resolve(opts.colour) || primary();
+    const { w, h, phone } = frame(el, height);
+    const pad = { top: 16, right: 14, bottom: 26, left: phone ? 40 : 52 };
     const innerW = w - pad.left - pad.right;
     const innerH = h - pad.top - pad.bottom;
-
     const values = rows.map((r) => Number(r.value) || 0);
     const max = Math.max(...values, 1);
-    // Always anchor at zero: a line chart with a floating baseline exaggerates
-    // small changes, which is misleading on takings.
-    const x = (i) => pad.left + (rows.length === 1
-      ? innerW / 2
-      : (i / (rows.length - 1)) * innerW);
+    // Always anchored at zero: a floating baseline exaggerates small changes.
+    const x = (i) => pad.left + (rows.length === 1 ? innerW / 2 : (i / (rows.length - 1)) * innerW);
     const y = (v) => pad.top + innerH - (v / max) * innerH;
-
-    const points = rows.map((r, i) => `${x(i)},${y(Number(r.value) || 0)}`);
-    const area = `M${pad.left},${pad.top + innerH} L${points.join(' L')} L${x(rows.length - 1)},${pad.top + innerH} Z`;
-
-    // Four gridlines is enough to read a value off without crowding the plot.
-    const ticks = [0, 0.25, 0.5, 0.75, 1].map((f) => ({
-      v: max * f,
-      y: pad.top + innerH - f * innerH,
-    }));
-
-    // Label every nth point, so a 90-day window does not overprint itself.
-    const step = Math.max(1, Math.ceil(rows.length / 8));
-
+    const points = rows.map((r, i) => `${x(i).toFixed(1)},${y(Number(r.value) || 0).toFixed(1)}`);
+    const base = pad.top + innerH;
+    const area = rows.length === 1
+      ? `M${x(0) - 24},${base} L${x(0)},${y(values[0])} L${x(0) + 24},${base} Z`
+      : `M${pad.left},${base} L${points.join(' L')} L${x(rows.length - 1)},${base} Z`;
+    const ticks = [0, 0.25, 0.5, 0.75, 1].map((f) => ({ v: max * f, y: pad.top + innerH - f * innerH }));
+    const step = Math.max(1, Math.ceil(rows.length / (phone ? 5 : 8)));
+    const slot = rows.length === 1 ? innerW : innerW / (rows.length - 1);
+    const first = !el.__chart && !opts.still && !quiet();
+    const gid = `cg-${Math.random().toString(36).slice(2, 8)}`;
     el.innerHTML = `
-      <svg class="chart" viewBox="0 0 ${w} ${h}" preserveAspectRatio="none"
-           role="img" aria-label="Trend chart">
-        <defs>
-          <linearGradient id="cg-${colour.slice(1)}" x1="0" x2="0" y1="0" y2="1">
-            <stop offset="0%" stop-color="${colour}" stop-opacity="0.28"/>
-            <stop offset="100%" stop-color="${colour}" stop-opacity="0"/>
-          </linearGradient>
-        </defs>
-        ${ticks.map((t) => `
-          <line x1="${pad.left}" x2="${w - pad.right}" y1="${t.y}" y2="${t.y}"
-                class="chart-grid"/>
-          <text x="${pad.left - 8}" y="${t.y + 4}" class="chart-axis" text-anchor="end">
-            ${esc(compact(t.v))}
-          </text>`).join('')}
-        <path d="${area}" fill="url(#cg-${colour.slice(1)})"/>
-        <polyline points="${points.join(' ')}" fill="none" stroke="${colour}"
-                  stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round"/>
-        ${rows.map((r, i) => `
-          <circle cx="${x(i)}" cy="${y(Number(r.value) || 0)}" r="3.5"
-                  fill="#fff" stroke="${colour}" stroke-width="2">
-            <title>${esc(r.label)} — ${esc(format(r.value))}</title>
-          </circle>`).join('')}
-        ${rows.map((r, i) => (i % step === 0 || i === rows.length - 1) ? `
-          <text x="${x(i)}" y="${h - 8}" class="chart-axis" text-anchor="middle">
-            ${esc(r.label)}
-          </text>` : '').join('')}
+      <svg class="chart chart-line${first ? ' grow' : ''}" viewBox="0 0 ${w} ${h}" width="${w}" height="${h}" role="img" aria-label="Trend chart">
+        <defs><linearGradient id="${gid}" x1="0" x2="0" y1="0" y2="1">
+          <stop offset="0%" stop-color="${colour}" stop-opacity="0.28"/><stop offset="100%" stop-color="${colour}" stop-opacity="0"/>
+        </linearGradient></defs>
+        ${ticks.map((t) => `<line x1="${pad.left}" x2="${w - pad.right}" y1="${t.y}" y2="${t.y}" class="chart-grid"/>
+          <text x="${pad.left - 8}" y="${t.y + 4}" class="chart-axis" text-anchor="end">${esc(compact(t.v))}</text>`).join('')}
+        <path class="chart-area" d="${area}" fill="url(#${gid})"/>
+        ${rows.length > 1 ? `<polyline class="chart-stroke" pathLength="1" points="${points.join(' ')}" fill="none" stroke="${colour}" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round"/>` : ''}
+        ${rows.map((r, i) => `<line class="chart-guide" data-i="${i}" x1="${x(i)}" x2="${x(i)}" y1="${pad.top}" y2="${base}"/>`).join('')}
+        ${rows.map((r, i) => `<circle class="chart-dot" data-i="${i}" cx="${x(i)}" cy="${y(Number(r.value) || 0)}" r="4" fill="var(--card, #fff)" stroke="${colour}" stroke-width="2.2"/>`).join('')}
+        ${rows.map((r, i) => (i % step === 0 || i === rows.length - 1) ? `<text x="${x(i)}" y="${h - 8}" class="chart-axis" text-anchor="${rows.length > 1 && i === rows.length - 1 ? 'end' : rows.length > 1 && i === 0 ? 'start' : 'middle'}">${esc(r.label)}</text>` : '').join('')}
+        ${rows.map((r, i) => `<rect class="chart-hit" data-i="${i}" data-tip="${esc(r.label)}&#10;${esc(format(r.value))}"
+            x="${Math.max(pad.left - 6, x(i) - slot / 2)}" y="${pad.top}" width="${Math.min(slot, innerW + 12)}" height="${innerH}" fill="transparent"/>`).join('')}
       </svg>`;
+    remember(el, line, rows, opts, el.clientWidth ? w : 0);
   }
 
-  /** Vertical bars — trade by hour, takings by weekday. */
-  function bar(el, rows, { colour, height = 200, format = money } = {}) {
-    colour = resolve(colour) || primary();
+  /** Vertical bars — trade by hour, takings by weekday. They grow from where they were. */
+  function bar(el, rows, opts = {}) {
+    const { height = 200, format = money } = opts;
     if (!rows?.length) return empty(el);
-
-    const w = 800;
-    const h = height;
-    const pad = { top: 14, right: 14, bottom: 26, left: 52 };
+    const colour = resolve(opts.colour) || primary();
+    const { w, h, phone } = frame(el, height);
+    const pad = { top: 16, right: 10, bottom: 26, left: phone ? 40 : 52 };
     const innerW = w - pad.left - pad.right;
     const innerH = h - pad.top - pad.bottom;
-
     const max = Math.max(...rows.map((r) => Number(r.value) || 0), 1);
     const slot = innerW / rows.length;
-    // Leave a gap between bars, but never let them vanish on a 24-hour chart.
-    const barW = Math.max(3, Math.min(slot * 0.62, 46));
-
-    const ticks = [0, 0.5, 1].map((f) => ({
-      v: max * f, y: pad.top + innerH - f * innerH,
-    }));
-
+    const barW = Math.max(4, Math.min(slot * 0.62, 46));
+    const ticks = [0, 0.5, 1].map((f) => ({ v: max * f, y: pad.top + innerH - f * innerH }));
+    // What each bar stood at before, by label, so a sale grows its own bar.
+    const before = (el.__chart && el.__chart.heights) || null;
+    const heights = {};
+    const still = opts.still || quiet();
     el.innerHTML = `
-      <svg class="chart" viewBox="0 0 ${w} ${h}" preserveAspectRatio="none"
-           role="img" aria-label="Bar chart">
-        ${ticks.map((t) => `
-          <line x1="${pad.left}" x2="${w - pad.right}" y1="${t.y}" y2="${t.y}"
-                class="chart-grid"/>
-          <text x="${pad.left - 8}" y="${t.y + 4}" class="chart-axis" text-anchor="end">
-            ${esc(compact(t.v))}
-          </text>`).join('')}
+      <svg class="chart chart-bars" viewBox="0 0 ${w} ${h}" width="${w}" height="${h}" role="img" aria-label="Bar chart">
+        ${ticks.map((t) => `<line x1="${pad.left}" x2="${w - pad.right}" y1="${t.y}" y2="${t.y}" class="chart-grid"/>
+          <text x="${pad.left - 8}" y="${t.y + 4}" class="chart-axis" text-anchor="end">${esc(compact(t.v))}</text>`).join('')}
         ${rows.map((r, i) => {
           const v = Number(r.value) || 0;
-          const bh = (v / max) * innerH;
+          const bh = Math.max((v / max) * innerH, v > 0 ? 2 : 0);
+          heights[r.label] = bh;
           const bx = pad.left + i * slot + (slot - barW) / 2;
           const by = pad.top + innerH - bh;
-          return `<rect x="${bx}" y="${by}" width="${barW}" height="${Math.max(bh, 0)}"
-                        rx="3" fill="${r.colour || colour}" opacity="0.9">
-                    <title>${esc(r.label)} — ${esc(format(v))}</title>
-                  </rect>`;
+          const was = before ? (before[r.label] || 0) : 0;
+          const from = bh > 0 ? Math.min(1, was / bh) : 1;
+          return `<rect class="chart-bar" data-i="${i}" x="${bx}" y="${by}" width="${barW}" height="${bh}" rx="4" fill="${r.colour || colour}"
+                    ${still || Math.abs(from - 1) < 0.001 ? '' : `style="transform:scaleY(${from.toFixed(3)});animation-delay:${Math.min(i * 18, 240)}ms" data-grow="1"`}/>`;
         }).join('')}
         ${rows.map((r, i) => {
-          const step = Math.max(1, Math.ceil(rows.length / 12));
+          const step = Math.max(1, Math.ceil(rows.length / (phone ? 8 : 12)));
           if (i % step !== 0 && i !== rows.length - 1) return '';
-          return `<text x="${pad.left + i * slot + slot / 2}" y="${h - 8}"
-                        class="chart-axis" text-anchor="middle">${esc(r.label)}</text>`;
+          return `<text x="${pad.left + i * slot + slot / 2}" y="${h - 8}" class="chart-axis" text-anchor="middle">${esc(r.label)}</text>`;
         }).join('')}
+        ${rows.map((r, i) => `<rect class="chart-hit" data-i="${i}" data-tip="${esc(r.label)}&#10;${esc(format(r.value))}"
+            x="${pad.left + i * slot}" y="${pad.top}" width="${slot}" height="${innerH}" fill="transparent"/>`).join('')}
       </svg>`;
+    remember(el, bar, rows, opts, el.clientWidth ? w : 0);
+    el.__chart.heights = heights;
+    // Then to where they are now.
+    const grow = el.querySelectorAll('[data-grow]');
+    if (grow.length) requestAnimationFrame(() => requestAnimationFrame(() => grow.forEach((g) => { g.style.transform = 'scaleY(1)'; })));
   }
 
-  /** Donut — share of a total, e.g. cash vs card. */
-  function donut(el, rows, { size = 190, thickness = 26, format = money } = {}) {
+  /** Donut — share of a total, e.g. cash vs card. Slices sweep to their new share. */
+  function donut(el, rows, opts = {}) {
+    const { size = 190, thickness = 26, format = money } = opts;
     const data = (rows || []).filter((r) => (Number(r.value) || 0) > 0);
     if (!data.length) return empty(el);
-
     const total = data.reduce((s, r) => s + (Number(r.value) || 0), 0);
     const r = size / 2 - thickness / 2;
     const c = size / 2;
-    const circumference = 2 * Math.PI * r;
-
-    // Resolved once per draw rather than once per segment: eight
-    // getComputedStyle calls per slice on a donut that is redrawn every
-    // time the period changes is a lot of style recalculation for a
-    // value that cannot change between two segments of the same chart.
+    const C = 2 * Math.PI * r;
     const series = palette();
+    const before = (el.__chart && el.__chart.slices) || null;
+    const still = opts.still || quiet();
+    const slices = {};
     let offset = 0;
-    const segments = data.map((row, i) => {
+    const segs = data.map((row, i) => {
       const value = Number(row.value) || 0;
       const fraction = value / total;
-      const dash = fraction * circumference;
-      const seg = `
-        <circle cx="${c}" cy="${c}" r="${r}" fill="none"
-                stroke="${resolve(row.colour) || series[i % series.length]}"
-                stroke-width="${thickness}"
-                stroke-dasharray="${dash} ${circumference - dash}"
-                stroke-dashoffset="${-offset}"
-                transform="rotate(-90 ${c} ${c})">
-          <title>${esc(row.label)} — ${esc(format(value))} (${(fraction * 100).toFixed(1)}%)</title>
-        </circle>`;
+      const dash = fraction * C;
+      slices[row.label] = { dash, offset };
+      const was = before ? before[row.label] || { dash: 0, offset } : { dash: 0, offset: 0 };
+      const colourOf = resolve(row.colour) || series[i % series.length];
+      const seg = { i, colourOf, dash, offset, was, label: row.label, value, fraction };
       offset += dash;
       return seg;
-    }).join('');
-
+    });
     el.innerHTML = `
       <div class="donut-wrap">
-        <svg class="donut" viewBox="0 0 ${size} ${size}" width="${size}" height="${size}"
-             role="img" aria-label="Share chart">
-          ${segments}
-          <text x="${c}" y="${c - 4}" text-anchor="middle" class="donut-total">
-            ${esc(compact(total))}
-          </text>
-          <text x="${c}" y="${c + 14}" text-anchor="middle" class="donut-caption">
-            total
-          </text>
+        <svg class="donut" viewBox="-6 -6 ${size + 12} ${size + 12}" width="${size + 12}" height="${size + 12}" role="img" aria-label="Share chart">
+          ${segs.map((s) => `<circle class="donut-seg" data-i="${s.i}" cx="${c}" cy="${c}" r="${r}" fill="none" stroke="${s.colourOf}" stroke-width="${thickness}"
+                stroke-dasharray="${still ? s.dash : s.was.dash} ${C}" stroke-dashoffset="${-(still ? s.offset : s.was.offset)}"
+                data-dash="${s.dash}" data-off="${-s.offset}" transform="rotate(-90 ${c} ${c})"
+                data-tip="${esc(s.label)}&#10;${esc(format(s.value))} · ${(s.fraction * 100).toFixed(0)}%"/>`).join('')}
+          <text x="${c}" y="${c - 4}" text-anchor="middle" class="donut-total">${esc(compact(total))}</text>
+          <text x="${c}" y="${c + 16}" text-anchor="middle" class="donut-caption">total</text>
         </svg>
         <ul class="chart-legend">
-          ${data.map((row, i) => `
-            <li>
-              <span class="swatch" style="background:${resolve(row.colour) || series[i % series.length]}"></span>
-              <span class="legend-label">${esc(row.label)}</span>
-              <span class="legend-value">${esc(format(row.value))}</span>
+          ${segs.map((s) => `<li data-i="${s.i}" data-tip="${esc(s.label)}&#10;${esc(format(s.value))} · ${(s.fraction * 100).toFixed(0)}%">
+              <span class="swatch" style="background:${s.colourOf}"></span>
+              <span class="legend-label">${esc(s.label)}</span>
+              <span class="legend-value">${esc(format(s.value))}</span>
             </li>`).join('')}
         </ul>
       </div>`;
+    remember(el, donut, rows, opts, el.clientWidth || 0);
+    el.__chart.slices = slices;
+    if (!still) {
+      requestAnimationFrame(() => requestAnimationFrame(() => el.querySelectorAll('.donut-seg').forEach((g) => {
+        g.style.strokeDasharray = `${g.dataset.dash} ${C}`;
+        g.style.strokeDashoffset = g.dataset.off;
+      })));
+    }
   }
 
   /** Horizontal ranked bars — top products, departments, clerks. */
