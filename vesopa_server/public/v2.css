@@ -1463,3 +1463,81 @@ body.sp-popup .v2-rail, body.sp-popup .v2-panel, body.sp-popup .v2-bar { display
   :root[data-shell="v2"] .sm-site > input[type=color] { width: 48px; height: 48px; border-radius: 12px; padding: 2px; }
   :root[data-shell="v2"] .sm-site > .btn { min-height: 44px; margin: 0; }
 }
+
+/* ---- The live till board on Home (phone) ---- */
+@media (max-width: 760px) {
+  :root[data-shell="v2"] #site-bar .v2-board { gap: 10px; padding: 2px 0 6px; align-items: stretch; }
+  :root[data-shell="v2"] #site-bar .v2-board-card {
+    position: relative; display: grid; grid-template-rows: auto auto auto; align-content: center; justify-items: start; gap: 2px;
+    min-width: 128px; min-height: 76px; padding: 10px 14px; border-radius: 16px; text-align: left; white-space: nowrap;
+    background: var(--card); border: 1px solid var(--line); color: var(--text);
+    box-shadow: 0 1px 2px rgba(11, 14, 10, .05), 0 4px 12px rgba(11, 14, 10, .05);
+    transition: border-color .2s ease, box-shadow .2s ease, background-color .2s ease, transform .12s ease;
+  }
+  :root[data-shell="v2"] #site-bar .v2-board-card:active { transform: scale(.97); }
+  .v2-board-name { font-size: 12.5px; font-weight: 600; color: var(--muted); max-width: 168px; overflow: hidden; text-overflow: ellipsis; }
+  .v2-board-value { font-size: 20px; line-height: 26px; font-weight: 750; font-variant-numeric: tabular-nums; letter-spacing: -.01em; }
+  .v2-board-meta { font-size: 12px; color: var(--muted); font-variant-numeric: tabular-nums; }
+  :root[data-shell="v2"] #site-bar .v2-board-card[aria-selected="true"] {
+    background: #0B0E0A; border-color: #0B0E0A; color: #F2EFE6;
+  }
+  :root[data-shell="v2"] #site-bar .v2-board-card[aria-selected="true"] :is(.v2-board-name, .v2-board-meta) { color: rgba(242, 239, 230, .7); }
+  :root[data-shell="v2"][data-theme="dark"] #site-bar .v2-board-card[aria-selected="true"] { background: #A5C715; border-color: #A5C715; color: #0B0E0A; }
+  :root[data-shell="v2"][data-theme="dark"] #site-bar .v2-board-card[aria-selected="true"] :is(.v2-board-name, .v2-board-meta) { color: rgba(11, 14, 10, .7); }
+  /* The mark: a sale lights green with its amount, a refund red. */
+  .v2-board-mark {
+    position: absolute; top: 8px; right: 8px; min-width: 10px; height: 18px; padding: 0 6px; border-radius: 999px;
+    font-size: 11px; font-weight: 800; line-height: 18px; color: #fff; opacity: 0; transform: translateY(4px) scale(.9);
+    transition: opacity .25s ease, transform .25s ease;
+  }
+  .v2-board-sale .v2-board-mark { background: #1E9E4A; opacity: 1; transform: none; }
+  .v2-board-refund .v2-board-mark { background: #D92D20; opacity: 1; transform: none; }
+  :root[data-shell="v2"] #site-bar .v2-board-card.v2-board-sale { border-color: #1E9E4A; box-shadow: 0 0 0 3px rgba(30, 158, 74, .22); animation: v2-board-beat .9s ease 2; }
+  :root[data-shell="v2"] #site-bar .v2-board-card.v2-board-refund { border-color: #D92D20; box-shadow: 0 0 0 3px rgba(217, 45, 32, .22); animation: v2-board-beat .9s ease 2; }
+  @keyframes v2-board-beat { 50% { transform: scale(1.03); } }
+  /* Live: the board's own settings, with a breathing dot. */
+  :root[data-shell="v2"] #site-bar .v2-board-live {
+    display: inline-flex; align-items: center; gap: 8px; min-height: 76px; padding: 0 16px; border-radius: 16px;
+    background: color-mix(in srgb, #A5C715 18%, var(--card)); border: 1px solid color-mix(in srgb, #A5C715 50%, var(--line)); color: var(--text);
+    font-weight: 700; font-size: 14px;
+  }
+  :root[data-shell="v2"] #site-bar .v2-board-live svg { fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; }
+  .v2-board-dot { width: 10px; height: 10px; border-radius: 50%; background: #1E9E4A; box-shadow: 0 0 0 0 rgba(30, 158, 74, .5); animation: v2-board-pulse 1.8s ease-out infinite; }
+  @keyframes v2-board-pulse { 0% { box-shadow: 0 0 0 0 rgba(30, 158, 74, .5); } 80%, 100% { box-shadow: 0 0 0 10px rgba(30, 158, 74, 0); } }
+  :root[data-shell="v2"] #site-bar .v2-board #site-manage { min-height: 76px; border-radius: 16px; }
+  @media (prefers-reduced-motion: reduce) {
+    .v2-board-dot, :root[data-shell="v2"] #site-bar .v2-board-card { animation: none !important; }
+  }
+  /* Its sheet. */
+  .v2-board-sheet h3 { margin: 0 0 4px; }
+  .v2-board-sheet > p { margin: 0 0 12px; }
+  .v2-board-group { border: 0; margin: 0 0 14px; padding: 0; display: grid; gap: 8px; }
+  .v2-board-group legend { font-size: 13px; font-weight: 700; color: var(--muted); text-transform: uppercase; letter-spacing: .04em; margin: 0 0 6px; padding: 0; }
+  .v2-board-opt {
+    display: flex; align-items: center; gap: 12px; min-height: 52px; padding: 8px 14px; border: 1px solid var(--line); border-radius: 14px;
+    background: var(--card); cursor: pointer; font-size: 15px; font-weight: 600;
+  }
+  .v2-board-opt:has(input:checked) { border-color: #A5C715; background: color-mix(in srgb, #A5C715 12%, var(--card)); }
+  .v2-board-opt input { width: 22px; height: 22px; accent-color: #A5C715; flex: none; margin: 0; }
+  .v2-board-opt > span { display: grid; gap: 2px; }
+  .v2-board-opt small { font-size: 12.5px; font-weight: 400; color: var(--muted); }
+  .v2-board-sheet .modal-actions .btn { width: 100%; min-height: 48px; }
+}
+
+/* ---- The bar's title: only once the page's big title has scrolled under it ---- */
+@media (max-width: 960px) {
+  :root[data-shell="v2"] .v2-bar .v2-crumb { opacity: 0; transform: translateY(6px); transition: opacity .22s ease, transform .22s ease; }
+  :root[data-shell="v2"] .v2-bar.v2-titled .v2-crumb { opacity: 1; transform: none; }
+  :root[data-shell="v2"] .v2-bar { transition: border-color .22s ease, box-shadow .22s ease; }
+  :root[data-shell="v2"] .v2-bar:not(.v2-titled) { border-bottom-color: transparent !important; box-shadow: none !important; }
+  @media (prefers-reduced-motion: reduce) { :root[data-shell="v2"] .v2-bar .v2-crumb { transition: none; transform: none; } }
+}
+@media (max-width: 760px) {
+  /* Add product and Search side by side, equal (an older page-head rule made
+     them wrap, Search alone on a second line). */
+  :root[data-shell="v2"] main .view > .page-head > .v2-head-actions:not(.v2-head-solo) {
+    display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 10px; width: 100%;
+  }
+  :root[data-shell="v2"] main .view > .page-head > .v2-head-actions > :is(.btn, .v2-find-btn) { width: 100%; min-height: 48px; margin: 0; justify-content: center; }
+  :root[data-shell="v2"] main .view > .page-head > .v2-head-actions.v2-head-solo { display: flex; width: 100%; }
+}

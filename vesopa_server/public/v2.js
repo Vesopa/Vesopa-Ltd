@@ -464,6 +464,35 @@
       el('b', { text: pageName(current) }));
   }
 
+  /**
+   * The bar's title appears only once the page's own big title has scrolled
+   * up under it, and goes again at the top (owner, 2026-12-11: "top should
+   * not contain the text and once the user scroll passes ... it fades and
+   * sits to the topbar unless the user tries to go back to the top"). The
+   * large-title pattern phones use, so the name is never shown twice.
+   */
+  let titleWatch = null;
+  function watchTitle() {
+    const bar = $('v2-bar');
+    const main = document.querySelector('main');
+    if (!bar || !main) return;
+    const check = () => {
+      titleWatch = null;
+      const section = $(`view-${current}`);
+      const big = section && (section.querySelector(':scope > .page-head h2, :scope > .page-head h1') || $('v2-greet'));
+      let past = true;
+      if (big && big.offsetParent !== null) past = big.getBoundingClientRect().bottom <= bar.getBoundingClientRect().bottom + 4;
+      bar.classList.toggle('v2-titled', past);
+    };
+    if (!main.dataset.v2TitleWatch) {
+      main.dataset.v2TitleWatch = '1';
+      main.addEventListener('scroll', () => { if (!titleWatch) titleWatch = requestAnimationFrame(check); }, { passive: true });
+      window.addEventListener('resize', () => { if (!titleWatch) titleWatch = requestAnimationFrame(check); });
+    }
+    requestAnimationFrame(check);
+    setTimeout(check, 300);
+  }
+
   // ---- Tabs on long pages --------------------------------------------------
 
   function tabify(view) {
@@ -1003,36 +1032,148 @@
   }
 
   /**
-   * Home on a phone: the tills as one row of chips that swipes, like the
-   * dates and the sites (owner, 2026-12-10: "choosing a till buttons in a
-   * single row scrollable like the date time selector"). The chips drive the
-   * page's own One till list, so nothing else changes; Sites & tills sits at
-   * the end of the row.
+   * Home on a phone: the live till board (owner, 2026-12-11: "a text like
+   * field button showing live value changing with the sales paid of each till
+   * ... the most selling ... at the left ... rolling number animation slow
+   * and speed and slow again ... refund indicator red ... configured ...
+   * a bottom sheet").
+   *
+   * One row of till cards that swipes: each till's takings for the chosen
+   * period, rolling to the new figure (ease in, fast, ease out) whenever a
+   * sale lands; a green mark and "+£" on a new sale, a red one and "−£" on a
+   * refund. Sorted by takings, by number of sales or by name; the Live card
+   * at the start opens the sheet for that. Tapping a till still shows that
+   * till's figures; "All tills" goes back. The figures are the page's own
+   * (app.js sitesData), re-read from the server on every sale and refund.
    */
+  const BOARD_KEY = 'vesopa.v2.tillBoard';
+  const boardPrefs = () => {
+    try { return { sort: 'takings', empty: true, marks: true, roll: true, ...JSON.parse(localStorage.getItem(BOARD_KEY) || '{}') }; }
+    catch { return { sort: 'takings', empty: true, marks: true, roll: true }; }
+  };
+  const saveBoard = (p) => { try { localStorage.setItem(BOARD_KEY, JSON.stringify(p)); } catch { /* private mode */ } };
+  const lastSeen = new Map(); // terminal -> { gross, refunds }
+  const pounds2 = (minor) => `£${(Math.round(minor) / 100).toLocaleString('en-GB', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+  const easeInOut = (t) => (t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2);
+  function rollTo(node, from, to, ms = 1400) {
+    if (!boardPrefs().roll || reduceMotion() || from === to) { node.textContent = pounds2(to); return; }
+    const start = performance.now();
+    const step = (now) => {
+      const t = Math.min(1, (now - start) / ms);
+      node.textContent = pounds2(from + (to - from) * easeInOut(t));
+      if (t < 1 && node.isConnected) requestAnimationFrame(step);
+    };
+    requestAnimationFrame(step);
+  }
   function tillChips() {
     const sel = $('site-till');
     const bar = $('site-bar');
     if (!sel || !bar || !window.matchMedia('(max-width: 760px)').matches) return;
     let row = $('v2-till-chips');
     if (!row) {
-      row = el('div', { id: 'v2-till-chips', class: 'site-chips v2-till-chips', role: 'tablist', 'aria-label': 'One till' });
+      row = el('div', { id: 'v2-till-chips', class: 'site-chips v2-till-chips v2-board', role: 'tablist', 'aria-label': 'Tills, live' });
       sel.after(row);
       new MutationObserver(() => tillChips()).observe(sel, { childList: true });
       sel.addEventListener('change', () => tillChips());
     }
-    const manage = $('site-manage');
-    const chips = [...sel.options].map((o, i) => {
-      const b = el('button', { type: 'button', class: 'site-chip', role: 'tab', 'aria-selected': String(sel.value === o.value), text: i === 0 ? 'All tills' : o.textContent });
+    const prefs = boardPrefs();
+    const data = (typeof sitesData !== 'undefined' && sitesData && Array.isArray(sitesData.sites)) ? sitesData : null;
+    const tills = data ? data.sites.flatMap((x) => (Array.isArray(x.tills) ? x.tills : [])) : [];
+    const byTerm = new Map(tills.map((t) => [t.terminal, t]));
+    // "Android (Vesopa Go) 7D1C" reads as "Go 7D1C" on a card this size.
+    const short = (n) => n.replace(/^Android \(Vesopa Go\)\s*/i, 'Go ').replace(/^iPhone \(Vesopa Go\)\s*/i, 'Go ');
+    const names = new Map([...sel.options].slice(1).map((o) => [o.value, short(o.textContent)]));
+    let list = [...names.keys()].map((term) => ({ term, name: names.get(term), t: byTerm.get(term) || { gross_minor: 0, sales: 0, refunds: 0, refunds_minor: 0 } }));
+    if (!prefs.empty) list = list.filter((x) => x.t.sales > 0 || sel.value === x.term);
+    const by = {
+      takings: (a, b) => b.t.gross_minor - a.t.gross_minor,
+      sales: (a, b) => b.t.sales - a.t.sales || b.t.gross_minor - a.t.gross_minor,
+      name: (a, b) => a.name.localeCompare(b.name),
+    }[prefs.sort] || ((a, b) => b.t.gross_minor - a.t.gross_minor);
+    list.sort(by);
+    const total = tills.reduce((a, t) => a + (Number(t.gross_minor) || 0), 0);
+
+    const card = (term, name, t, isAll) => {
+      const selected = sel.value === term;
+      const before = lastSeen.get(term || '*');
+      const gross = isAll ? total : Number(t.gross_minor) || 0;
+      const refunds = isAll ? tills.reduce((a, x) => a + (Number(x.refunds) || 0), 0) : Number(t.refunds) || 0;
+      const value = el('b', { class: 'v2-board-value', text: pounds2(before ? before.gross : gross) });
+      const meta = isAll ? `${tills.reduce((a, x) => a + (Number(x.sales) || 0), 0)} sales` : `${t.sales || 0} sale${t.sales === 1 ? '' : 's'}${refunds ? ` · ${refunds} refund${refunds === 1 ? '' : 's'}` : ''}`;
+      const mark = el('span', { class: 'v2-board-mark', 'aria-hidden': 'true' });
+      const b = el('button', { type: 'button', class: 'site-chip v2-board-card', role: 'tab', 'aria-selected': String(selected), 'data-term': term || '' },
+        el('span', { class: 'v2-board-name', text: name }), value, el('span', { class: 'v2-board-meta', text: meta }), mark);
       b.addEventListener('click', () => {
-        if (sel.value === o.value) return;
-        sel.value = o.value;
+        if (sel.value === term) return;
+        sel.value = term;
         sel.dispatchEvent(new Event('change', { bubbles: true }));
       });
+      // What moved since the last look: a sale (green) or a refund (red).
+      if (before) {
+        rollTo(value, before.gross, gross);
+        if (prefs.marks && refunds > before.refunds) {
+          b.classList.add('v2-board-refund');
+          mark.textContent = '−';
+          setTimeout(() => b.classList.remove('v2-board-refund'), 4000);
+        } else if (prefs.marks && gross > before.gross) {
+          b.classList.add('v2-board-sale');
+          mark.textContent = `+${pounds2(gross - before.gross)}`;
+          setTimeout(() => b.classList.remove('v2-board-sale'), 4000);
+        }
+      } else if (data) {
+        rollTo(value, 0, gross, 1100);
+      }
+      if (data) lastSeen.set(term || '*', { gross, refunds });
       return b;
-    });
-    row.replaceChildren(...chips);
+    };
+
+    const live = el('button', { type: 'button', class: 'site-chip v2-board-live', 'aria-haspopup': 'dialog', 'aria-label': 'Live board: sort and filters' },
+      el('span', { class: 'v2-board-dot', 'aria-hidden': 'true' }), el('span', { text: 'Live' }), svg('M4 6h16M7 12h10M10 18h4', 16));
+    live.addEventListener('click', openBoardSheet);
+    const kids = [live, card('', 'All tills', null, true), ...list.map((x) => card(x.term, x.name, x.t, false))];
+    const manage = $('site-manage');
+    row.replaceChildren(...kids);
     if (manage) row.append(manage);
     row.querySelector('[aria-selected="true"]')?.scrollIntoView({ block: 'nearest', inline: 'center' });
+  }
+  function openBoardSheet() {
+    const prefs = boardPrefs();
+    const back = el('div', { class: 'modal-back v2-howto-back' });
+    const radio = (key, value, label) => {
+      const i = el('input', { type: 'radio', name: `v2b-${key}`, value });
+      i.checked = prefs[key] === value;
+      return el('label', { class: 'v2-board-opt' }, i, el('span', { text: label }));
+    };
+    const tick = (key, label, hint) => {
+      const i = el('input', { type: 'checkbox', name: `v2b-${key}` });
+      i.checked = !!prefs[key];
+      return el('label', { class: 'v2-board-opt' }, i, el('span', {}, el('b', { text: label }), hint ? el('small', { text: hint }) : null));
+    };
+    const done = el('button', { type: 'submit', class: 'btn primary', text: 'Done' });
+    const box = el('form', { class: 'modal v2-board-sheet', role: 'dialog', 'aria-modal': 'true', 'aria-labelledby': 'v2-board-title' },
+      el('h3', { id: 'v2-board-title', text: 'Live till board' }),
+      el('p', { class: 'muted small', text: 'Each till’s takings for the period chosen above, updated as sales and refunds come in.' }),
+      el('fieldset', { class: 'v2-board-group' }, el('legend', { text: 'Sort, left first' }),
+        radio('sort', 'takings', 'Most takings'), radio('sort', 'sales', 'Most sales'), radio('sort', 'name', 'By name')),
+      el('fieldset', { class: 'v2-board-group' }, el('legend', { text: 'Show' }),
+        tick('empty', 'Tills with no sales yet'),
+        tick('marks', 'Sale and refund marks', 'Green with the amount on a sale, red on a refund'),
+        tick('roll', 'Rolling numbers', 'The figure rolls up to its new value')),
+      el('div', { class: 'modal-actions' }, done));
+    back.append(box);
+    const close = () => { back.classList.add('out'); setTimeout(() => back.remove(), 200); document.body.classList.remove('v2-sheet-open'); };
+    box.addEventListener('change', () => {
+      const next = { ...prefs };
+      next.sort = (box.querySelector('input[name="v2b-sort"]:checked') || {}).value || 'takings';
+      for (const k of ['empty', 'marks', 'roll']) next[k] = box.querySelector(`input[name="v2b-${k}"]`).checked;
+      saveBoard(next);
+      Object.assign(prefs, next);
+      tillChips();
+    });
+    box.addEventListener('submit', (e) => { e.preventDefault(); close(); });
+    back.addEventListener('click', (e) => { if (e.target === back) close(); });
+    document.body.append(back);
+    document.body.classList.add('v2-sheet-open');
   }
 
   /**
@@ -1533,6 +1674,7 @@
     restoreScroll(view);
     setTimeout(fadeAll, 60);
     drawCrumb();
+    watchTitle();
     tabify(view);
     if (view === 'dashboard') { buildHome(); quickJobs(); drawPushHint(); tillChips(); }
     if (view === 'modules') drawPushCard();
