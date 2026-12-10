@@ -173,7 +173,7 @@
     "name": "Chicken Tikka with Mint Sauce",
     "desc": "",
     "price": 7.5,
-    "img": "img/fries-tikka.webp",
+    "img": "img/fries-tikka-sf.webp",
     "credit": "Photo: Scrum Five"
    },
    {
@@ -181,7 +181,7 @@
     "name": "Chinese Chicken Curry",
     "desc": "",
     "price": 7.5,
-    "img": "img/fries-curry.webp",
+    "img": "img/fries-curry-sf.webp",
     "credit": "Photo: Scrum Five"
    },
    {
@@ -189,7 +189,7 @@
     "name": "Slow Cooked Beef with Pepper Sauce",
     "desc": "",
     "price": 7.5,
-    "img": "img/fries-beef.webp",
+    "img": "img/fries-beef-sf.webp",
     "credit": "Photo: Scrum Five"
    },
    {
@@ -197,7 +197,7 @@
     "name": "Hot Honey with Crispy Chicken Strips",
     "desc": "",
     "price": 7.5,
-    "img": "img/fries-hot-honey.webp",
+    "img": "img/fries-hot-honey-sf.webp",
     "credit": "Photo: Scrum Five"
    },
    {
