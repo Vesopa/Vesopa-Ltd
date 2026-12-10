@@ -1916,7 +1916,7 @@
     const splash = document.getElementById('v2-splash');
     const started = window.__v2Splash || 0;
     const lift = () => {
-      const wait = Math.max(0, 1600 - (Date.now() - started));
+      const wait = Math.max(0, 1900 - (Date.now() - started));
       setTimeout(() => {
         splash.classList.add('out');
         setTimeout(() => splash.remove(), 600);
