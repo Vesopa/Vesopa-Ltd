@@ -445,6 +445,8 @@ const viewForPath = (path) =>
 
 function show(view, { push = true, userInitiated = false } = {}) {
   if (!$(`view-${view}`)) view = 'dashboard';
+  // The first page asked for is on its way: the opening V (v2.js) may lift.
+  document.documentElement.dataset.viewShown = '1';
 
   // The screen editor holds a whole layout in the browser, and leaving the view
   // is the one way out of it that used to throw the layout away without a word.
@@ -8312,6 +8314,10 @@ $('login-form').addEventListener('submit', async (e) => {
 })();
 
 function signOut() {
+  // Already signed out and showing the sign-in form: the other requests that
+  // fail with 401 at the same moment change nothing (a cold open with an
+  // expired session rewrote the address a dozen times, owner 2026-12-11).
+  if (!token && !$('login').hidden && $('app').hidden) return;
   token = null;
   me = null;
   clearSession();
