@@ -37,6 +37,10 @@ const CARD_REFUNDS = [
  * back-office user's. null for no token, a bad one, the platform admin or
  * the service key: those are never locked here.
  */
+// A session's office id to its venue email, for a minute: the feature gate
+// asks on every gated request, and an office's email hardly ever changes.
+const OFFICE_CACHE = new Map();
+
 async function officeOf(pool, secret, req) {
   const header = req.headers.authorization || '';
   if (!header.startsWith('Bearer ')) return null;
@@ -50,9 +54,14 @@ async function officeOf(pool, secret, req) {
   if (claims.office) return String(claims.office).toLowerCase();
   if (claims.scope) return null;
   if (claims.officeId) {
+    const hit = OFFICE_CACHE.get(claims.officeId);
+    if (hit && hit.until > Date.now()) return hit.email || (claims.email ? String(claims.email).toLowerCase() : null);
     try {
       const [[o]] = await pool.query('SELECT contact_email FROM offices WHERE id = ?', [claims.officeId]);
-      if (o && o.contact_email) return String(o.contact_email).toLowerCase();
+      const email = o && o.contact_email ? String(o.contact_email).toLowerCase() : null;
+      if (OFFICE_CACHE.size > 5000) OFFICE_CACHE.clear();
+      OFFICE_CACHE.set(claims.officeId, { email, until: Date.now() + 60 * 1000 });
+      if (email) return email;
     } catch (_) { /* fall back to the login's email */ }
   }
   return claims.email ? String(claims.email).toLowerCase() : null;
@@ -71,6 +80,16 @@ function lockedAction(req) {
   }
   if (req.method === 'POST' && CARD_REFUNDS.some((re) => re.test(path))) return { action: 'card_refund', orderId: null };
   return null;
+}
+
+/**
+ * A per-caller limit that counts only the changes the lock looks at (refunds,
+ * cancelling or merging a bill, card refunds), so a till replaying its sales
+ * after being offline is never slowed; a caller trying hundreds of refunds a
+ * minute is.
+ */
+function lockLimit({ max = 120, windowMs = 60 * 1000 } = {}) {
+  return require('./bd_merchants').callerLimit({ max, windowMs, skip: (req) => !lockedAction(req) });
 }
 
 function paidOnlineLock({ pool, secret, regions }) {
@@ -98,4 +117,4 @@ function paidOnlineLock({ pool, secret, regions }) {
   };
 }
 
-module.exports = { paidOnlineLock, officeOf, lockedAction, CARD_REFUNDS };
+module.exports = { lockLimit, paidOnlineLock, officeOf, lockedAction, CARD_REFUNDS };

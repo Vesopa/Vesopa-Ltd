@@ -53,7 +53,7 @@
       <span>Coming next</span>
       <p>People, sign in as a venue, then billing.</p>
     </div>
-    <form class="me" method="post" action="/signout">
+    <form class="me" method="post" action="/signout"><input type="hidden" name="_csrf" value="<%= me.csrf %>">
       <div><b><%= me.name %></b><small><%= me.roleLabel %><%= me.apps === '*' ? '' : ' · ' + me.apps.map((a) => roles.APPS[a]).join(', ') %></small></div>
       <span class="me-actions">
         <button class="link" type="submit" name="switch" value="1">Switch account</button>

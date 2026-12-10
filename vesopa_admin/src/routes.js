@@ -99,6 +99,15 @@ router.use(async (req, _res, next) => {
   next();
 });
 
+// Every change made with a signed-in session carries that session's token
+// (a form's _csrf, or the X-CSRF-Token header), whichever route it goes to;
+// the routes' own csrf checks stay as a second line. A request with no
+// session has nothing to borrow, and signedIn sends it to sign in.
+router.use(function csrfProtection(req, res, next) {
+  if (['GET', 'HEAD', 'OPTIONS'].includes(req.method) || !req.me) return next();
+  return csrf(req, res, next);
+});
+
 function signedIn(req, res, next) {
   if (!req.me) return res.redirect(303, '/signin');
   next();

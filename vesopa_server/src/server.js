@@ -195,7 +195,7 @@ app.use('/api', permissionGate({ pool, secret: JWT_SECRET }));
 
 // Paid online is permanent at a Bangladesh venue (src/bd_lock.js, owner
 // 2026-12-10): no refund, cancel or merge of a QR-paid sale; only Vesopa can.
-app.use(require('./bd_lock').paidOnlineLock({ pool, secret: JWT_SECRET }));
+app.use(require('./bd_lock').lockLimit(), require('./bd_lock').paidOnlineLock({ pool, secret: JWT_SECRET }));
 
 // A Bangladesh venue's QR starter set (src/venue_features.js, owner
 // 2026-12-10): the rest is requested from the back office, under Features.

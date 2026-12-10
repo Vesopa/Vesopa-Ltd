@@ -146,7 +146,7 @@ void main() {
       tester.platformDispatcher.accessibilityFeaturesTestValue = const FakeAccessibilityFeatures(disableAnimations: true);
       addTearDown(tester.platformDispatcher.clearAccessibilityFeaturesTestValue);
       FlutterSecureStorage.setMockInitialValues({});
-      SharedPreferences.setMockInitialValues({'go_accent_asked': true});
+      SharedPreferences.setMockInitialValues({});
       Journal.persist = false;
 
       Future<void> tap(Finder f) async {
@@ -220,7 +220,7 @@ void main() {
       tester.platformDispatcher.accessibilityFeaturesTestValue = const FakeAccessibilityFeatures(disableAnimations: true);
       addTearDown(tester.platformDispatcher.clearAccessibilityFeaturesTestValue);
       FlutterSecureStorage.setMockInitialValues({});
-      SharedPreferences.setMockInitialValues({'go_accent_asked': true});
+      SharedPreferences.setMockInitialValues({});
       Journal.persist = false;
 
       await tester.pumpWidget(const ProviderScope(child: GoApp()));

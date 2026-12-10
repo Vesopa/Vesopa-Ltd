@@ -420,6 +420,18 @@ function qrPayRoutes({ pool, broadcast, secret, fetchImpl, regions: sharedRegion
    * must match to the poisha, and the money is written to the ledger of what
    * Vesopa owes the venue.
    */
+  /** A ledger write; a failure is logged and alerted, and thrown when asked. */
+  async function ledgerWrite(fn, row, rethrow = true) {
+    try {
+      return await fn();
+    } catch (e) {
+      console.error('[qr-pay] ledger write failed for', row.id, e.message);
+      await bdLedger().alert(pool, { office: row.office, qrId: row.id, kind: 'ledger_failed', detail: e.message }).catch(() => {});
+      if (rethrow) throw e;
+      return null;
+    }
+  }
+
   async function settleBosheBoshe(q, { source }) {
     await ensureTables();
     const tranId = String(q.tran_id || '');
@@ -429,12 +441,29 @@ function qrPayRoutes({ pool, broadcast, secret, fetchImpl, regions: sharedRegion
       [tranId, ref.replace(/^vqr-/, '')]);
     if (!row) return null;
     const paid = bosheboshe.isPaidStatus(q.status);
+    const amountOk = q.amount === undefined || Math.round(Number(q.amount) * 100) === Number(row.amount_minor);
     if (row.status !== 'waiting') {
-      // The signed return page settled it first and left the ledger entry
-      // held; BosheBoshe's own signed IPN now confirms it.
-      if (row.status === 'paid' && paid && source === 'ipn'
-        && (q.amount === undefined || Math.round(Number(q.amount) * 100) === Number(row.amount_minor))) {
-        await bdLedger().confirmByIpn(pool, row, q).catch((e) => console.error('[qr-pay] ledger confirm failed for', row.id, e.message));
+      if (row.status === 'paid' && paid && source === 'ipn' && amountOk) {
+        // Already settled: by the signed return page (its held entry is now
+        // verified), or by this IPN before, whose ledger write failed (it is
+        // written now; INSERT IGNORE makes a second one a no-op).
+        await ledgerWrite(() => bdLedger().recordPayment(pool, row, { tranId, source, raw: q }), row);
+        await ledgerWrite(() => bdLedger().confirmByIpn(pool, row, q), row);
+      } else if (row.status !== 'paid' && paid && source === 'ipn' && amountOk) {
+        // Paid after the QR was cancelled, expired or failed: the money is in
+        // Vesopa's account, so it is counted, and Vesopa is told to check it
+        // against the bill.
+        const [r] = await pool.execute(
+          `UPDATE epos_qr_payments SET status = 'paid', paid_at = NOW(), method = ? WHERE id = ? AND status = ?`,
+          [bosheboshe.describeMethod(q), row.id, row.status]);
+        const fresh = await rowById(row.office, row.id);
+        if (r.affectedRows) {
+          tell(fresh);
+          await ledgerWrite(() => bdLedger().recordPayment(pool, fresh, { tranId, source, raw: q }), row);
+          await bdLedger().alert(pool, { office: row.office, qrId: row.id, kind: 'paid_after_close',
+            detail: `Paid through BosheBoshe after the QR was ${row.status}: check the bill it was for` }).catch(() => {});
+        }
+        return fresh;
       }
       return row;
     }
@@ -452,8 +481,9 @@ function qrPayRoutes({ pool, broadcast, secret, fetchImpl, regions: sharedRegion
     if (r.affectedRows) {
       tell(fresh);
       if (paid) {
-        await bdLedger().recordPayment(pool, fresh, { tranId, source, raw: q })
-          .catch((e) => console.error('[qr-pay] ledger write failed for', row.id, e.message));
+        // An IPN whose ledger write fails answers 500, so BosheBoshe sends it
+        // again; the return page shows the customer their receipt regardless.
+        await ledgerWrite(() => bdLedger().recordPayment(pool, fresh, { tranId, source, raw: q }), row, source === 'ipn');
       }
     }
     return fresh;

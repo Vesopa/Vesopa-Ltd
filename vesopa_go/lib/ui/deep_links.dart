@@ -4,7 +4,7 @@
 /// A screen or TV shows a QR holding https://go.vesopa.com/link/?c=CODE. On a
 /// phone or iPad with Go, the camera opens Go itself (iOS universal links:
 /// `applinks:go.vesopa.com`; Android verified app links, AndroidManifest.xml),
-/// straight at "Connect <the TV's name>?" (link_screen_page.dart). Without Go,
+/// straight at "Connect `<the TV's name>`?" (link_screen_page.dart). Without Go,
 /// the same address is a web page that says how to get it.
 library;
 

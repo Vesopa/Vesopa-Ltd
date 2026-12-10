@@ -53,10 +53,11 @@ const { rateLimit, ipKeyGenerator } = require('express-rate-limit');
  * address). Real use is a few a minute, so this only stops a runaway or
  * hostile client. Shared with src/venue_features.js.
  */
-function callerLimit({ max = 300, windowMs = 60 * 1000 } = {}) {
+function callerLimit({ max = 300, windowMs = 60 * 1000, skip } = {}) {
   return rateLimit({
     windowMs,
     limit: max,
+    ...(skip ? { skip } : {}),
     standardHeaders: 'draft-8',
     legacyHeaders: false,
     keyGenerator: (req) => {
@@ -272,7 +273,22 @@ async function confirmByIpn(pool, row, raw = {}) {
   const [r] = await pool.execute(
     "UPDATE bo_bd_ledger SET verification = 'verified', verify_note = 'IPN arrived after the return page', verified_by = 'BosheBoshe IPN', verified_at = NOW() WHERE qr_id = ? AND verification = 'held' AND source = 'return'",
     [row.id]);
-  return Boolean(r && r.affectedRows);
+  if (!(r && r.affectedRows)) return false;
+  // The return page cannot say where the card was issued; the IPN can. A
+  // card that turns out to be international pays 3%, not 2%: the difference
+  // is its own line, since a ledger line's money is never rewritten.
+  const [[e]] = await pool.query('SELECT * FROM bo_bd_ledger WHERE qr_id = ?', [row.id]);
+  if (e && e.kind === 'sale') {
+    const c = classify(raw);
+    const { rate, fee, net } = feeFor(Number(e.gross_minor), c.international);
+    const diff = net - Number(e.net_minor);
+    if (diff !== 0) {
+      await pool.execute(INSERT_ENTRY, [
+        e.office, `fee-${e.id}`, e.tran_id, e.environment, 0, 0, -diff, diff, e.method, 'ipn', rate, c.international ? 1 : 0, c.issuer,
+        'adjustment', 'verified', `fee ${Number(e.fee_bps) / 100}% to ${rate / 100}% from the IPN`, e.id, 'Fee set by the IPN', null, 'BosheBoshe IPN']);
+    }
+  }
+  return true;
 }
 
 /** A Bangladesh venue? (region.js; no row = UK.) */
@@ -367,12 +383,40 @@ const payoutZone = () => process.env.BD_PAYOUT_TZ || 'Europe/London';
  * day is claimed with INSERT IGNORE so only one process, once, makes the
  * day's batches. Exported so a test can drive it with any `now`.
  */
+/** 'YYYY-MM-DD' for the day before a 'YYYY-MM-DD' (calendar, not 24 hours). */
+function dayBefore(date) {
+  const [y, m, d] = date.split('-').map(Number);
+  return new Date(Date.UTC(y, m - 1, d - 1)).toISOString().slice(0, 10);
+}
+
+/**
+ * The day's run, for one process only. A run that started more than half an
+ * hour ago and never finished (the process stopped mid-run) is taken over:
+ * createPayout only pays what no payout has, so running it again is safe.
+ */
+async function claimRun(pool, date, now) {
+  const [claim] = await pool.execute('INSERT IGNORE INTO bo_bd_payout_runs (run_date, started_at) VALUES (?, ?)', [date, now]);
+  if (claim && claim.affectedRows) return true;
+  const [stale] = await pool.execute(
+    'UPDATE bo_bd_payout_runs SET started_at = ? WHERE run_date = ? AND finished_at IS NULL AND started_at < ?',
+    [now, date, new Date(now.getTime() - 30 * 60 * 1000)]);
+  return Boolean(stale && stale.affectedRows);
+}
+
 async function tickPayouts({ pool, now = new Date(), send, canSend } = {}) {
   await ensure(pool);
-  const { date, minutes } = clockIn(payoutZone(), now);
-  if (minutes < payoutAt()) return { ran: false, date };
-  const [claim] = await pool.execute('INSERT IGNORE INTO bo_bd_payout_runs (run_date, started_at) VALUES (?, ?)', [date, now]);
-  if (!claim || !claim.affectedRows) return { ran: false, date };
+  const today = clockIn(payoutZone(), now);
+  let date = today.date;
+  if (today.minutes < payoutAt()) {
+    // Before today's run: if the server was down through yesterday's (and
+    // the clock has run before, so this is not a first start), run it now.
+    const yesterday = dayBefore(today.date);
+    const [[seen]] = await pool.query('SELECT MAX(run_date) AS last FROM bo_bd_payout_runs');
+    const last = seen && seen.last ? String(seen.last instanceof Date ? seen.last.toISOString() : seen.last).slice(0, 10) : null;
+    if (!last || last >= yesterday) return { ran: false, date };
+    date = yesterday;
+  }
+  if (!(await claimRun(pool, date, now))) return { ran: false, date };
   const [venues] = await pool.query(
     "SELECT g.office, o.name AS venue FROM go_onboarding g LEFT JOIN offices o ON o.contact_email = g.office WHERE g.country = 'BD' AND g.approval_status = 'approved'");
   const made = [];
@@ -444,7 +488,8 @@ const numbers = (r) => ({ ...r, gross_minor: Number(r.gross_minor), gateway_fee_
  */
 function bdMerchantRoutes({ pool, secret, onboarding, regions, qrPay }) {
   const router = express.Router();
-  router.use(['/api/admin/bd', '/api/venue/region', '/api/venue/payouts'], callerLimit());
+  // Mounted under /api (server.js), so these paths are relative to it.
+  router.use(['/admin/bd', '/venue/region', '/venue/payouts'], callerLimit());
   regions = regions || require('./region').regionStore(pool);
   const admin = [requireAuth(secret), requireAdmin];
   const by = (req) => String((req.user && req.user.email) || 'admin').slice(0, 190);
@@ -629,6 +674,9 @@ function bdMerchantRoutes({ pool, secret, onboarding, regions, qrPay }) {
       if (reason.length < 3) return res.status(400).json({ error: 'Give the reason.' });
       const e = await entry(req.params.id);
       if (e.environment !== 'live') return res.status(409).json({ error: 'Practice payments are not corrected.' });
+      // Neither was ever counted towards a payout, so neither can take money off one.
+      if (e.kind === 'test') return res.status(409).json({ error: 'Vesopa\'s test payments are never paid out, so they are not corrected.' });
+      if (e.verification === 'held') return res.status(409).json({ error: 'This payment is held. Verify it first; until then it is not counted.' });
       if (refund) {
         if (!reference) return res.status(400).json({ error: 'Give BosheBoshe\'s refund reference.' });
         amount = -Math.abs(amount);
@@ -785,7 +833,7 @@ async function markReceiptRefunded(pool, e, amount, reason) {
     [crypto.randomUUID(), e.office, amount, 'Refunded by Vesopa (QR Pay)', reason.slice(0, 120), (qr && qr.bill_ref) || null]);
 }
 
-module.exports = { callerLimit,
+module.exports = { callerLimit, dayBefore,
   bdMerchantRoutes,
   recordPayment,
   confirmByIpn,

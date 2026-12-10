@@ -46,6 +46,7 @@ Future<void> maybeShowTapToPayIntro(BuildContext context, WidgetRef ref) async {
   if (prefs.getBool(key) == true || !context.mounted) return;
   if (await pay.whyUnavailable() != null || !context.mounted) return;
   await prefs.setBool(key, true);
+  if (!context.mounted) return;
   await showTapToPayIntro(context);
 }
 

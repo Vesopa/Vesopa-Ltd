@@ -89,7 +89,7 @@ async function call(server, method, path, { body, token } = {}) {
   const pool = fakePool();
   const app = express();
   app.use(express.json());
-  app.use(paidOnlineLock({ pool, secret: SECRET, regions }));
+  app.use(require('../src/bd_lock').lockLimit({ max: 1000 }), paidOnlineLock({ pool, secret: SECRET, regions }));
   app.use('/api', featureGate({ pool, secret: SECRET, regions }));
   app.use(venueFeatureRoutes({ pool, secret: SECRET, regions }));
   const okRoute = (req, res) => res.status(200).json({ ok: true });

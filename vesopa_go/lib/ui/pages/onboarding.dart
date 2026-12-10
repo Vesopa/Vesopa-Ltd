@@ -85,10 +85,12 @@ class _OnboardingPageState extends ConsumerState<OnboardingPage> {
   Future<void> _load({bool refresh = false}) async {
     try {
       final s = await _api.onboardingStatus(refresh: refresh);
-      if (mounted) setState(() {
-        _status = s;
-        _error = null;
-      });
+      if (mounted) {
+        setState(() {
+          _status = s;
+          _error = null;
+        });
+      }
     } on TapApiError catch (e) {
       if (mounted) setState(() => _error = e.message);
     }
@@ -240,10 +242,12 @@ class _OnboardingPageState extends ConsumerState<OnboardingPage> {
     setState(() => _busy = 'skip');
     try {
       final s = await _api.onboardingSkip(step);
-      if (mounted) setState(() {
-        _status = s;
-        _page = null;
-      });
+      if (mounted) {
+        setState(() {
+          _status = s;
+          _page = null;
+        });
+      }
     } on TapApiError catch (e) {
       if (mounted) setState(() => _error = e.message);
     } finally {

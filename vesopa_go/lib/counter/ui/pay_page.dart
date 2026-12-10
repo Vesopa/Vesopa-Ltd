@@ -323,7 +323,7 @@ class _PayPageState extends ConsumerState<PayPage> {
       barrierDismissible: false,
       builder: (c) => AlertDialog(
         title: Text('Vesopa Reader ${money(amount)} (Stripe test mode)'),
-        content: ValueListenableBuilder<String>(valueListenable: prompt, builder: (_, p, __) => Text(p)),
+        content: ValueListenableBuilder<String>(valueListenable: prompt, builder: (_, p, _) => Text(p)),
         actions: [TextButton(onPressed: () { if (!cancel.isCompleted) cancel.complete(); }, child: const Text('Cancel'))],
       ),
     ));
