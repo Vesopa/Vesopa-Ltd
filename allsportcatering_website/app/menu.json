@@ -270,27 +270,24 @@
     "name": "Dragon Sausages with BBQ Ranch",
     "desc": "Hot dragon sausages with BBQ ranch sauce",
     "price": 7.5,
-    "img": "img/basket-dragon.webp",
-    "credit": "Photo: TwinBoo, CC BY 4.0, background removed",
-    "creditUrl": "https://commons.wikimedia.org/wiki/File:Battered_sausage_%26_chips.jpg"
+    "img": "img/basket-dragon-sf.webp",
+    "credit": "Photo: Scrum Five"
    },
    {
     "id": "basket-wings",
     "name": "Sticky Korean Chicken Wings",
     "desc": "Crispy chicken wings in a sticky Korean glaze",
     "price": 7.5,
-    "img": "img/basket-wings.webp",
-    "credit": "Photo: T.Tseng, CC BY 2.0, background removed",
-    "creditUrl": "https://commons.wikimedia.org/wiki/File:Korean_fried_chicken_wings_-_48112567596.jpg"
+    "img": "img/basket-wings-sf.webp",
+    "credit": "Photo: Scrum Five"
    },
    {
     "id": "basket-scampi",
     "name": "Whole Tail Scampi",
     "desc": "Breaded whole tail scampi with tartare sauce",
     "price": 7.5,
-    "img": "img/basket-scampi.webp",
-    "credit": "Photo: tedesco57, CC BY 2.0, background removed",
-    "creditUrl": "https://www.flickr.com/photos/10621515@N05/5320052424"
+    "img": "img/basket-scampi-sf.webp",
+    "credit": "Photo: Scrum Five"
    },
    {
     "id": "basket-deal",
