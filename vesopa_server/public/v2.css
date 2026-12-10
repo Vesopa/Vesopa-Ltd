@@ -1695,3 +1695,34 @@ body.sp-popup .v2-rail, body.sp-popup .v2-panel, body.sp-popup .v2-bar { display
   :root[data-shell="v2"] .sm-add .btn { min-height: 48px; margin: 0; border-radius: 999px; display: inline-flex; align-items: center; justify-content: center; gap: 6px; font-size: 15px; }
   :root[data-shell="v2"] #sm-msg:not(:empty) { margin: 12px 4px 0; font-size: 14px; }
 }
+
+/* Sites & tills, finished (owner, 2026-12-11: "circular icon properly,
+   input highlight properly, proper size button like delete and save"). */
+:root[data-shell="v2"] .sm-x { width: 44px; height: 44px; min-width: 44px; padding: 0; border-radius: 50%; display: grid; place-items: center; }
+:root[data-shell="v2"] .sm-x svg { width: 20px; height: 20px; }
+:root[data-shell="v2"] #sm :is(input[type=text], select):focus,
+:root[data-shell="v2"] #sm :is(input[type=text], select):focus-visible {
+  outline: none; border-color: #A5C715; box-shadow: 0 0 0 4px rgba(165, 199, 21, .28); background: var(--card);
+}
+/* The colour: a round swatch, ringed like the dot it sets. */
+:root[data-shell="v2"] #sm input[type=color] {
+  -webkit-appearance: none; appearance: none; width: 48px; height: 48px; min-width: 48px; padding: 0; border-radius: 50%;
+  border: 1px solid var(--line); background: var(--card); cursor: pointer; overflow: hidden;
+}
+:root[data-shell="v2"] #sm input[type=color]::-webkit-color-swatch-wrapper { padding: 5px; border-radius: 50%; }
+:root[data-shell="v2"] #sm input[type=color]::-webkit-color-swatch { border: 0; border-radius: 50%; }
+:root[data-shell="v2"] #sm input[type=color]::-moz-color-swatch { border: 0; border-radius: 50%; }
+:root[data-shell="v2"] #sm input[type=color]:focus-visible { outline: none; box-shadow: 0 0 0 4px rgba(165, 199, 21, .28); border-color: #A5C715; }
+@media (max-width: 760px) {
+  :root[data-shell="v2"] .sm-site.open > .sm-edit { grid-template-columns: 48px minmax(0, 1fr); }
+  :root[data-shell="v2"] .sm-colour input[type=color] { width: 48px; height: 48px; padding: 0; border-radius: 50%; }
+  /* Remove and Save: the same size, side by side, icon and word each. */
+  :root[data-shell="v2"] .sm-acts { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+  :root[data-shell="v2"] .sm-acts .btn { width: 100%; height: 48px; min-height: 48px; padding: 0 16px; gap: 8px; display: inline-flex; align-items: center; justify-content: center; }
+  :root[data-shell="v2"] .sm-acts .sm-del { width: 100%; padding: 0 16px; background: rgba(255, 59, 48, .1); color: #D92D20; border: 1px solid rgba(255, 59, 48, .25); }
+  :root[data-shell="v2"] .sm-acts .sm-del span { position: static; width: auto; height: auto; overflow: visible; clip: auto; }
+  :root[data-shell="v2"] .sm-acts .sm-del:active { background: rgba(255, 59, 48, .18); }
+  :root[data-shell="v2"] .sm-acts svg { width: 18px; height: 18px; flex: none; }
+  /* The row dots: true circles of one size. */
+  :root[data-shell="v2"] .sm-dot { width: 14px; height: 14px; min-width: 14px; border-radius: 50%; box-shadow: 0 0 0 3px color-mix(in srgb, currentColor 0%, var(--card)); }
+}
