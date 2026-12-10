@@ -562,6 +562,22 @@
           <div class="dash-hidden-tray" id="dash-hidden-tray" hidden></div>
 
           <div class="dash-widgets" id="dash-widgets">
+            <!-- The new back office's Home (/v2/, owner 2026-12-10, after
+                 Square's Home): Today, Needs your attention and Top products
+                 are the three cards a first visit shows; every other card is
+                 under "Add cards". Classic hides these two (data-classic). -->
+            <div class="dash-widget" data-widget="today" data-size="half" data-title="Today" data-v2-default="show" data-v2-order="1" data-classic="hidden">
+              <div class="card panel home-today" id="home-today" aria-live="polite">
+                <div class="panel-head"><h3 id="home-today-title">Today</h3><span class="muted small" id="home-today-window"></span></div>
+                <div class="home-today-body" id="home-today-body"></div>
+              </div>
+            </div>
+            <div class="dash-widget" data-widget="attention" data-size="half" data-title="Needs your attention" data-v2-default="show" data-v2-order="2" data-classic="hidden">
+              <div class="card panel home-attention">
+                <div class="panel-head"><h3>Needs your attention</h3></div>
+                <div id="home-attention"></div>
+              </div>
+            </div>
             <div class="dash-widget" data-widget="sites" data-size="full" data-title="Sites, live">
               <div class="card panel sites-card">
                 <div class="panel-head"><h3>Sites <span class="sites-live" id="sites-live" title="Updates the moment a till takes a sale">LIVE</span></h3>
@@ -589,7 +605,7 @@
               <div class="card panel"><h3>Payment breakdown</h3><div id="dash-tenders" class="chart-box"></div></div>
             </div>
 
-            <div class="dash-widget" data-widget="products" data-size="half" data-title="Top products">
+            <div class="dash-widget" data-widget="products" data-size="half" data-title="Top products" data-v2-default="show" data-v2-order="3">
               <div class="card panel"><h3>Top products</h3><div id="dash-products"></div></div>
             </div>
             <div class="dash-widget" data-widget="departments" data-size="half" data-title="Departments">
