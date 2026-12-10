@@ -50,7 +50,7 @@ const { permissionGate } = require('./permission_gate');
 const { feedbackRoutes } = require('./feedback');
 const { homeSummaryRoutes } = require('./home_summary');
 const boPush = require('./bo_push');
-const { toV2 } = require('./v2_shell');
+const { toV2, SPLASH } = require('./v2_shell');
 const { fontsRoutes, tillFontRoutes } = require('./fonts');
 const { assetVersions, staticCache } = require('./assets');
 const { modifierRoutes, tillModifierRoutes } = require('./modifiers');
@@ -2222,8 +2222,10 @@ const assets = assetVersions(PUBLIC_DIR);
 const ADMIN_CONSOLE_URL = /^https:\/\/[a-z0-9.-]+$/i.test(process.env.ADMIN_CONSOLE_URL || '')
   ? process.env.ADMIN_CONSOLE_URL
   : '';
+// The classic back office opens with the same V as the new one, day or night
+// (owner, 2026-12-11: "only in the new back office and if possible old ones too").
 const shell = assets.rewrite(
-  fs.readFileSync(path.join(PUBLIC_DIR, 'index.html'), 'utf8')
+  fs.readFileSync(path.join(PUBLIC_DIR, 'index.html'), 'utf8').replace('<meta charset="utf-8" />', `<meta charset="utf-8" />${SPLASH}`)
 ).replace('</head>', ADMIN_CONSOLE_URL
   ? `  <meta name="vesopa-admin-console" content="${ADMIN_CONSOLE_URL}">\n</head>`
   : '</head>');
