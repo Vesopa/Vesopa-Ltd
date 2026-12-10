@@ -358,6 +358,23 @@ class ReceiptBuilder {
   int get _wideColumns => columns ~/ 2;
 
   /// The line a practice sale (training mode) prints top and bottom.
+
+  /// The customer's own receipt online (2026-12-10): a QR and one line under
+  /// it. Nothing when the till has no link yet, and nothing on a printer that
+  /// cannot draw a QR: the slip prints as before.
+  List<int> _receiptQr(String? url) {
+    if (url == null || url.isEmpty) return const [];
+    final bytes = <int>[];
+    try {
+      bytes.addAll(_generator.feed(1));
+      bytes.addAll(_generator.qrcode(url, size: QRSize.size5, align: PosAlign.center));
+      bytes.addAll(_text('Scan for your receipt', styles: const PosStyles(align: PosAlign.center, bold: true)));
+    } catch (_) {
+      return const [];
+    }
+    return bytes;
+  }
+
   List<int> _trainingLine() => _text(
         trainingReceiptLine,
         styles: const PosStyles(align: PosAlign.center, bold: true),
@@ -431,6 +448,7 @@ class ReceiptBuilder {
     String? heading,
     List<GiftCardBalance> giftCards = const [],
     String? tableName,
+    String? receiptUrl,
   }) {
     final bytes = _begin();
 
@@ -572,6 +590,8 @@ class ReceiptBuilder {
       );
     }
 
+    if (!order.training) bytes.addAll(_receiptQr(receiptUrl));
+
     if (order.training) bytes.addAll(_trainingLine());
 
     bytes.addAll(_finish());
@@ -592,6 +612,7 @@ class ReceiptBuilder {
     String? footer,
     Uint8List? logo,
     String? heading,
+    String? receiptUrl,
   }) {
     final bytes = _begin();
     final summary = detail.summary;
@@ -739,6 +760,8 @@ class ReceiptBuilder {
         _text(footer, styles: const PosStyles(align: PosAlign.center)),
       );
     }
+
+    if (!summary.training) bytes.addAll(_receiptQr(receiptUrl));
 
     if (summary.training) bytes.addAll(_trainingLine());
 

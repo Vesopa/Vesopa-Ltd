@@ -34,6 +34,7 @@ Future<Uint8List> buildReceiptPdf(
   Branding branding = const Branding(),
   bool isReprint = false,
   bool isBill = false,
+  String? receiptUrl,
 }) async {
   // A Unicode font when one is bundled; otherwise text is degraded so "£" and
   // non-Western names stay legible instead of silently vanishing.
@@ -429,6 +430,22 @@ Future<Uint8List> buildReceiptPdf(
                 drawText: false,
               ),
             ),
+          ],
+
+          // The customer's own receipt online (2026-12-10, data/receipt_link.dart).
+          if (receiptUrl != null && receiptUrl.isNotEmpty && !s.training) ...[
+            pw.SizedBox(height: 7),
+            pw.Center(
+              child: pw.BarcodeWidget(
+                barcode: pw.Barcode.qrCode(),
+                data: receiptUrl,
+                width: narrow ? 58 : 66,
+                height: narrow ? 58 : 66,
+                drawText: false,
+              ),
+            ),
+            pw.SizedBox(height: 3),
+            centred('Scan for your receipt', style: boldStyle.copyWith(fontSize: base - 1)),
           ],
 
           pw.SizedBox(height: 4),

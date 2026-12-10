@@ -8,6 +8,7 @@ import 'package:path_provider/path_provider.dart';
 import 'package:printing/printing.dart';
 import 'package:url_launcher/url_launcher.dart';
 
+import '../data/receipt_link.dart';
 import '../data/receipt_repository.dart';
 import '../data/refund_ledger.dart';
 import '../main.dart';
@@ -311,6 +312,7 @@ class _ReceiptDialog extends ConsumerWidget {
         venueName: ref.read(sessionProvider).venueName,
         branding: ref.read(brandingProvider),
         isReprint: true,
+        receiptUrl: ReceiptLink.urlFor(r.summary.id),
       ),
     );
 
@@ -345,6 +347,7 @@ class _ReceiptDialog extends ConsumerWidget {
                     venueName: ref.read(sessionProvider).venueName,
                     branding: ref.read(brandingProvider),
                     isReprint: true,
+                    receiptUrl: ReceiptLink.urlFor(r.summary.id),
                   ),
                   // "The receipt PDF cannot be viewed on the computer." When
                   // the preview cannot draw it, say so and offer the file in
@@ -435,6 +438,7 @@ Future<void> _printReprint(
         footer: branding.footerMessage,
         logo: branding.showLogo ? branding.logoBytes : null,
         heading: 'REPRINT',
+        receiptUrl: ReceiptLink.urlFor(r.summary.id),
       ),
     );
     if (context.mounted) {

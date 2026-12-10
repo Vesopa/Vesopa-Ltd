@@ -1182,6 +1182,17 @@
     });
   }
 
+  // Products on a phone: each product is one compact card, and tapping it
+  // opens its sheet (owner, 2026-12-10: "edit button may be one button and
+  // once tapped then it might open a new sheet from the bottom"). The tick
+  // box keeps its own job.
+  document.addEventListener('click', (e) => {
+    if (!window.matchMedia('(max-width: 760px)').matches) return;
+    const row = e.target.closest?.('#products > tr[data-product]');
+    if (!row || e.target.closest('.pick-col, [data-edit-product]')) return;
+    row.querySelector('[data-edit-product]')?.click();
+  });
+
   // For the tests.
   window.VESOPA_V2 = { GROUPS, TABS, QUICK_JOBS, BAR, unplaced, visible };
 })();

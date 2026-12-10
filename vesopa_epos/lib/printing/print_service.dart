@@ -2,6 +2,7 @@ import 'dart:typed_data';
 
 import '../data/local/database.dart';
 import '../data/printer_settings.dart';
+import '../data/receipt_link.dart';
 import '../data/session_repository.dart';
 // Re-exports print_targets.dart, which is where PrintTarget lives.
 import 'print_categories.dart';
@@ -144,6 +145,8 @@ class PrintService {
         heading: target == PrintTarget.merchantCopy ? 'MERCHANT COPY' : null,
         giftCards: giftCards,
         tableName: tableName,
+        // The customer's own receipt online, as a QR (not on the venue's copy).
+        receiptUrl: target == PrintTarget.merchantCopy ? null : ReceiptLink.urlFor(order.id),
       ),
     );
   }

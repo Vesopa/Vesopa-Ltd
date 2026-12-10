@@ -913,3 +913,120 @@ body.sp-popup .v2-rail, body.sp-popup .v2-panel, body.sp-popup .v2-bar { display
   :root[data-shell="v2"] main .rr-tiles { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
   :root[data-shell="v2"] main .rr-tiles > * { margin: 0; min-width: 0; }
 }
+
+/* ---- Products on a phone (owner, 2026-12-10, three screenshots) ----
+   "Edit button may be one button and once tapped then it might open a new
+   sheet from the bottom ... proper margin, maintain height, maintain borders."
+   Each product is one card of two lines, every card the same height:
+     [ ] [pic] Guinness Pint                £5.20
+               Beers · Alcohol              [Edit]
+   The whole card opens the product's sheet; case size, unit cost, VAT and
+   printing are in the sheet, not in the list. */
+@media (max-width: 760px) {
+  :root[data-shell="v2"] #view-products .card:has(> .table-cards) {
+    padding: 0; border: 0; background: transparent; box-shadow: none; overflow: visible;
+  }
+  :root[data-shell="v2"] #view-products .table-cards tbody { display: grid; gap: 10px; }
+  :root[data-shell="v2"] #view-products .table-cards tr[data-product] {
+    display: grid; align-items: center; column-gap: 12px; row-gap: 2px;
+    grid-template-columns: 22px minmax(0, auto) minmax(0, 1fr) auto;
+    grid-template-areas: "pick name name price" "pick dept sub edit";
+    min-height: 76px; box-sizing: border-box; margin: 0; padding: 12px 14px;
+    border: 1px solid var(--line); border-radius: 16px; background: var(--card);
+    cursor: pointer; -webkit-tap-highlight-color: transparent; transition: transform .12s ease, border-color .15s ease;
+  }
+  :root[data-shell="v2"] #view-products .table-cards tr[data-product]:active { transform: scale(.985); border-color: #A5C715; }
+  :root[data-shell="v2"] #view-products .table-cards tr[data-product] > td {
+    display: flex; align-items: center; gap: 8px; min-width: 0; margin: 0; padding: 0; border: 0;
+  }
+  :root[data-shell="v2"] #view-products .table-cards tr[data-product] > td::before { content: none !important; display: none; }
+  :root[data-shell="v2"] #view-products .table-cards tr[data-product] > td:nth-child(1) { grid-area: pick; }
+  :root[data-shell="v2"] #view-products .table-cards tr[data-product] > td:nth-child(2) { grid-area: name; }
+  :root[data-shell="v2"] #view-products .table-cards tr[data-product] > td:nth-child(3) { grid-area: dept; }
+  :root[data-shell="v2"] #view-products .table-cards tr[data-product] > td:nth-child(4) { grid-area: sub; }
+  :root[data-shell="v2"] #view-products .table-cards tr[data-product] > td:nth-child(7) { grid-area: price; justify-content: flex-end; }
+  :root[data-shell="v2"] #view-products .table-cards tr[data-product] > td:last-child { grid-area: edit; justify-content: flex-end; }
+  :root[data-shell="v2"] #view-products .table-cards tr[data-product] > td:is(:nth-child(5), :nth-child(6), :nth-child(8), :nth-child(9)) { display: none; }
+
+  /* The list shows the values; they are changed in the sheet. */
+  :root[data-shell="v2"] #view-products .table-cards tr[data-product] .cell-edit {
+    pointer-events: none; -webkit-appearance: none; appearance: none; width: 100%; min-width: 0; height: auto; min-height: 0;
+    margin: 0; padding: 0; border: 0; border-radius: 0; background: none; box-shadow: none; color: inherit;
+    font: inherit; text-overflow: ellipsis; white-space: nowrap; overflow: hidden;
+  }
+  :root[data-shell="v2"] #view-products .table-cards td:nth-child(2) .cell-edit { font-size: 16px; font-weight: 650; line-height: 22px; }
+  :root[data-shell="v2"] #view-products .table-cards td:is(:nth-child(3), :nth-child(4)) .cell-edit { font-size: 13px; line-height: 18px; color: var(--muted); }
+  :root[data-shell="v2"] #view-products .table-cards td:nth-child(3) .cell-edit { width: auto; field-sizing: content; max-width: 100%; }
+  :root[data-shell="v2"] #view-products .table-cards tr[data-product] > td:nth-child(4)::before { content: '·' !important; display: inline !important; color: var(--muted); margin: 0; font-size: 13px; }
+  :root[data-shell="v2"] #view-products .table-cards tr[data-product] > td:nth-child(7)::before {
+    content: attr(data-price-text) !important; display: inline !important; margin: 0; color: var(--text);
+    font-size: 16px; font-weight: 700; letter-spacing: 0; text-transform: none; font-variant-numeric: tabular-nums;
+  }
+  :root[data-shell="v2"] #view-products .table-cards tr[data-product] > td:nth-child(7) > .cell-edit { display: none; }
+  :root[data-shell="v2"] #view-products .table-cards td:nth-child(4):has(option[value=""]:checked) { visibility: hidden; }
+  :root[data-shell="v2"] #view-products .table-cards td:nth-child(7) .cell-edit { width: 6ch; field-sizing: content; min-width: 3ch; text-align: right; font-size: 16px; font-weight: 700; font-variant-numeric: tabular-nums; }
+  :root[data-shell="v2"] #view-products .table-cards td:nth-child(7):has(.cell-edit)::after { content: none; }
+  :root[data-shell="v2"] #view-products .table-cards td:nth-child(2) .thumb,
+  :root[data-shell="v2"] #view-products .table-cards td:nth-child(2) .emoji {
+    flex: none; width: 22px; height: 22px; margin: 0; border-radius: 6px; font-size: 18px; line-height: 22px; text-align: center; object-fit: cover;
+  }
+  :root[data-shell="v2"] #view-products .table-cards td:nth-child(2) .badge { flex: none; font-size: 11px; }
+  :root[data-shell="v2"] #view-products .table-cards td.pick-col input { width: 20px; height: 20px; margin: 0; }
+
+  /* One button: Edit. Stock info, Duplicate and Delete are in its sheet. */
+  :root[data-shell="v2"] main #view-products .table-cards tr[data-product] > td:last-child {
+    display: flex; margin: 0; padding: 0; border: 0; grid-template-columns: none;
+  }
+  :root[data-shell="v2"] main #view-products .table-cards tr[data-product] > td:last-child > :not([data-edit-product]) { display: none; }
+  :root[data-shell="v2"] main #view-products .table-cards tr[data-product] > td:last-child [data-edit-product] {
+    width: auto; height: 32px; min-height: 32px; padding: 0 14px; border-radius: 999px; font-size: 13px;
+    background: var(--v2-soft); color: var(--text);
+  }
+  :root[data-shell="v2"] main #view-products .table-cards tr[data-product] > td:last-child [data-edit-product] svg { width: 16px; height: 16px; }
+  :root[data-shell="v2"] main #view-products .table-cards tr[data-product] > td:last-child [data-edit-product][title]::after { font-size: 13px; }
+
+  /* The filters: one tidy block, full-width controls, the same 44 px height. */
+  :root[data-shell="v2"] #view-products .tbl-bar {
+    display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; padding: 14px; border-radius: 16px;
+  }
+  :root[data-shell="v2"] #view-products .tbl-bar > .sp-pick { min-width: 0; margin: 0; font-size: 13px; }
+  :root[data-shell="v2"] #view-products .tbl-bar > .sp-pick:first-child { grid-column: 1 / -1; }
+  :root[data-shell="v2"] #view-products .tbl-bar :is(input, select) { width: 100%; min-width: 0; height: 44px; box-sizing: border-box; }
+  :root[data-shell="v2"] #view-products .tbl-bar > .sp-spacer { display: none; }
+  :root[data-shell="v2"] #view-products .tbl-bar > #prod-clear { height: 40px; align-self: center; }
+  :root[data-shell="v2"] #view-products .tbl-bar > #prod-count { align-self: center; justify-self: end; }
+  :root[data-shell="v2"] #view-products .tbl-bar > .bulk-bar:not([hidden]) { grid-column: 1 / -1; display: flex; gap: 8px; align-items: center; }
+
+  /* Its placeholder: the same cards, so nothing jumps when they land. */
+  :root[data-shell="v2"] #view-products > .view-skeleton .sk-panel { padding: 0; border: 0; background: transparent; display: grid; gap: 10px; }
+  :root[data-shell="v2"] #view-products > .view-skeleton .sk-tr {
+    min-height: 76px; box-sizing: border-box; padding: 14px; border: 1px solid var(--line); border-radius: 16px; background: var(--card);
+    grid-template-columns: minmax(0, 1fr) 64px; gap: 10px;
+  }
+
+  /* Every form is a sheet from the bottom, over the bar: a grab line, round
+     top corners, the page dimmed behind, Save always in reach. */
+  :root[data-shell="v2"] .modal-back:not(:has(> .receipt-modal)):not(.confirm-back) { place-items: end stretch; }
+  :root[data-shell="v2"] .modal-back:not(.confirm-back) > .modal:not(.receipt-modal) {
+    width: 100%; max-width: none; max-height: 92dvh; margin: 0; box-sizing: border-box;
+    padding: 8px 16px calc(16px + env(safe-area-inset-bottom, 0px)); border-radius: 20px 20px 0 0;
+    animation: v2-sheet-up .28s cubic-bezier(.32, .72, 0, 1) both; overscroll-behavior: contain;
+  }
+  :root[data-shell="v2"] .modal-back:not(.confirm-back) > .modal:not(.receipt-modal)::before {
+    content: ''; display: block; width: 36px; height: 4px; margin: 2px auto 12px; border-radius: 999px; background: var(--line);
+  }
+  :root[data-shell="v2"] .modal-back:not(.confirm-back) > .modal:not(.receipt-modal) .modal-actions {
+    position: sticky; bottom: calc(-16px - env(safe-area-inset-bottom, 0px)); z-index: 2; margin: 20px -16px 0; padding: 12px 16px calc(12px + env(safe-area-inset-bottom, 0px));
+    background: var(--card); border-top: 1px solid var(--line);
+  }
+  :root[data-shell="v2"] .modal-back:not(.confirm-back) > .modal:not(.receipt-modal) .modal-actions .btn { flex: 1; min-height: 44px; }
+  @keyframes v2-sheet-up { from { transform: translateY(100%); } to { transform: none; } }
+  @media (prefers-reduced-motion: reduce) {
+    :root[data-shell="v2"] .modal-back > .modal { animation: none !important; }
+  }
+}
+
+/* The product sheet's other jobs, under its title. */
+:root[data-shell="v2"] .modal-extra, .modal-extra { display: flex; flex-wrap: wrap; gap: 8px; margin: 4px 0 14px; }
+.modal-extra .btn { margin: 0; }
+.modal-extra .danger-text { color: var(--red, #B3261E); }
