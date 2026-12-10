@@ -419,36 +419,32 @@
     "name": "Child's Breakfast",
     "desc": "Pick any 5 items to build their breakfast",
     "price": 4.5,
-    "img": "img/kids-breakfast.webp",
-    "credit": "Photo: Andy Li, CC0, background removed",
-    "creditUrl": "https://commons.wikimedia.org/wiki/File:Veggie_Breakfast_-_Snais%27s_Cafe_2025-12-19.jpg"
+    "img": "img/kids-breakfast-sf.webp",
+    "credit": "Photo: Scrum Five"
    },
    {
     "id": "kids-pancakes",
     "name": "Child's Pancakes",
     "desc": "With Nutella or maple syrup",
     "price": 3.5,
-    "img": "img/kids-pancakes.webp",
-    "credit": "Photo: franksteiner, CC BY 2.0, background removed",
-    "creditUrl": "https://www.flickr.com/photos/21500897@N07/6741195843"
+    "img": "img/kids-pancakes-sf.webp",
+    "credit": "Photo: Scrum Five"
    },
    {
     "id": "kids-beans",
     "name": "Child's Beans on Toast",
     "desc": "",
     "price": 3.5,
-    "img": "img/kids-beans.webp",
-    "credit": "Photo: F7wiki, CC0, background removed",
-    "creditUrl": "https://commons.wikimedia.org/wiki/File:BeansOnToast.jpg"
+    "img": "img/kids-beans-sf.webp",
+    "credit": "Photo: Scrum Five"
    },
    {
     "id": "kids-egg",
     "name": "Child's Egg on Toast",
     "desc": "",
     "price": 3.5,
-    "img": "img/kids-egg.webp",
-    "credit": "Photo: Yortw from Auckland, New Zealand, CC BY 2.0, background removed",
-    "creditUrl": "https://commons.wikimedia.org/wiki/File:Boiled_Egg_with_Soldiers_(5514568964).jpg"
+    "img": "img/kids-egg-sf.webp",
+    "credit": "Photo: Scrum Five"
    },
    {
     "id": "kids-sausage",
