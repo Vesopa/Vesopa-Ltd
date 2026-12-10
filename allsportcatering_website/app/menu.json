@@ -217,36 +217,32 @@
     "name": "Chicken Tikka with Mint Sauce",
     "desc": "",
     "price": 6.5,
-    "img": "img/wrap-tikka.webp",
-    "credit": "Photo: Thriving Vegetarian, CC BY 2.0, background removed",
-    "creditUrl": "https://www.flickr.com/photos/90155432@N02/8462205332"
+    "img": "img/wrap-tikka-sf.webp",
+    "credit": "Photo: Scrum Five"
    },
    {
     "id": "wrap-tuna",
     "name": "Tuna Melt with Cheese",
     "desc": "",
     "price": 6.5,
-    "img": "img/wrap-tuna.webp",
-    "credit": "Photo: franksteiner, CC BY 2.0, background removed",
-    "creditUrl": "https://www.flickr.com/photos/21500897@N07/5844049561"
+    "img": "img/wrap-tuna-sf.webp",
+    "credit": "Photo: Scrum Five"
    },
    {
     "id": "wrap-beef",
     "name": "Slow Cooked Beef with Pepper Sauce",
     "desc": "",
     "price": 6.5,
-    "img": "img/wrap-beef.webp",
-    "credit": "Photo: Jessie Pearl, CC BY 2.0, background removed",
-    "creditUrl": "https://www.flickr.com/photos/21656109@N00/1085903173"
+    "img": "img/wrap-beef-sf.webp",
+    "credit": "Photo: Scrum Five"
    },
    {
     "id": "wrap-chicken",
     "name": "Crispy Chicken Strips with Hot Honey",
     "desc": "",
     "price": 6.5,
-    "img": "img/wrap-chicken.webp",
-    "credit": "Photo: Discover Lehigh Valley, PA, CC BY 2.0, background removed",
-    "creditUrl": "https://www.flickr.com/photos/32075561@N06/8830622816"
+    "img": "img/wrap-chicken-sf.webp",
+    "credit": "Photo: Scrum Five"
    },
    {
     "id": "wrap-halloumi",
