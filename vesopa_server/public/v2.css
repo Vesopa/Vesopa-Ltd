@@ -2334,3 +2334,24 @@ html.v2-find-on, html.v2-find-on body { overflow: hidden; }
   .v2-tile.active .v2-tile-icon { color: var(--v2-up, #5A6B0B); }
 }
 @media (max-width: 760px) { .v2-tile .v2-tile-name { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; } }
+/* Home's reminders: folded cards, the next peeking under the top one; done is said, then the card slides out (owner, 2026-12-11). */
+.v2-app-stack { display: grid; margin: 0 0 var(--sp-4); }
+.v2-app-stack.many { padding-bottom: 14px; }
+.v2-app-stack > .v2-app-card { grid-area: 1 / 1; margin: 0; transform-origin: 50% 100%;
+  transition: transform .42s cubic-bezier(.32, .72, 0, 1), opacity .42s ease, height .45s ease, margin .45s ease, padding .45s ease; }
+.v2-app-stack > .v2-app-card[data-depth="1"] { transform: translateY(10px) scale(.95); opacity: .85; }
+.v2-app-stack > .v2-app-card[data-depth="2"] { transform: translateY(18px) scale(.9); opacity: .6; }
+.v2-app-stack > .v2-app-card[data-depth="1"] > :not(.v2-app-icon),
+.v2-app-stack > .v2-app-card[data-depth="2"] > * { visibility: hidden; }
+.v2-app-stack > .v2-app-card.lift { transform: translateY(-14px) scale(1.02); opacity: 0; }
+.v2-app-stack > .v2-app-card.out { transform: translateX(110%); opacity: 0; height: 0 !important; padding-top: 0; padding-bottom: 0; overflow: hidden; }
+.v2-app-card.ok { background: color-mix(in srgb, #34C759 14%, var(--card)); border-color: color-mix(in srgb, #34C759 55%, var(--line)); }
+.v2-app-card.ok .v2-app-x { display: none; }
+.v2-app-tick { grid-row: span 2; width: 48px; height: 48px; border-radius: 50%; display: grid; place-items: center; background: #34C759; color: #fff; }
+.v2-app-tick svg { fill: none; stroke: currentColor; stroke-width: 2.6; stroke-linecap: round; stroke-linejoin: round; stroke-dasharray: 24; stroke-dashoffset: 24; animation: v2-tick-draw .45s ease .1s forwards; }
+@keyframes v2-tick-draw { to { stroke-dashoffset: 0; } }
+@media (prefers-reduced-motion: reduce) { .v2-app-stack > .v2-app-card { transition: none; } }
+.v2-app-stack > .v2-app-card { align-self: start; }
+.v2-app-card.ok { align-items: center; padding-top: 14px; padding-bottom: 14px; }
+.v2-app-card.ok .v2-app-text { grid-row: span 2; align-self: center; }
+.v2-app-card.ok .v2-app-title { font-size: 16px; }

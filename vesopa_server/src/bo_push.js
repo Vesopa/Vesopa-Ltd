@@ -2,6 +2,7 @@
  * Notifications for the people who run a venue (owner, 2026-12-10: "how to
  * request activate notification"; chose all four kinds):
  *
+ *   sales    every sale taken on a till: money in         (key reports.sales)
  *   refunds  a refund or a void rung on a till            (key reports.voids)
  *   offline  a till or a Vesopa Reader gone quiet          (key programming.devices)
  *   orders   a new dine-in, QR, online or kiosk order      (key dashboard.view)
@@ -25,7 +26,7 @@ const { requireAuth } = require('./auth');
 const { parsePermissions } = require('./permissions');
 const push = require('./loyalty_push');
 
-const KINDS = { refunds: 'reports.voids', offline: 'programming.devices', orders: 'dashboard.view', daily: 'reports.sales' };
+const KINDS = { sales: 'reports.sales', refunds: 'reports.voids', offline: 'programming.devices', orders: 'dashboard.view', daily: 'reports.sales' };
 const ALL_ON = Object.fromEntries(Object.keys(KINDS).map((k) => [k, true]));
 const isMissing = (e) => e && (e.code === 'ER_NO_SUCH_TABLE' || e.errno === 1146);
 
@@ -139,6 +140,25 @@ async function notifyVenue(pool, office, kind, msg, { send = push.sendWebPush } 
 }
 
 // ---- The triggers ----------------------------------------------------------------
+
+const METHOD = { cash: 'Cash', card: 'Card', voucher: 'Voucher', gift_card: 'Gift card', account: 'Account', qr: 'QR' };
+/**
+ * A sale taken on a till: money in (owner, 2026-12-11: "after every
+ * successful order ... money in and out show notifications"), as a bank app
+ * says a payment: "£4.05 in", then how it was paid, where, and the table.
+ */
+function saleTaken(pool, order, opts) {
+  const total = Number(order.total_minor) || 0;
+  if (!order || !order.id || total <= 0) return Promise.resolve(0);
+  const methods = [...new Set((order.payments || []).map((p) => METHOD[p.method] || (p.method ? String(p.method) : '')).filter(Boolean))];
+  const table = order.table_number != null && String(order.table_number).trim() !== '' ? `T${order.table_number}` : '';
+  return notifyVenue(pool, order.email, 'sales', {
+    title: `${money(total)} in`,
+    body: join(methods.join(' + '), tillName(order.terminal), table, shortName(order.clerk_name)),
+    url: '/v2/bill-report',
+    tag: `sale-${order.id}`,
+  }, opts);
+}
 
 /** A refund newly recorded from a till. */
 function refundTaken(pool, ev, opts) {
@@ -393,5 +413,5 @@ function boPushRoutes({ pool, secret, send = push.sendWebPush }) {
 
 module.exports = {
   boPushRoutes, notifyVenue, refundTaken, voidTaken, orderPlaced, readerOffline,
-  startOfflineSweep, dailySummary, startDailySummary, shortName, KINDS, ukNow,
+  saleTaken, startOfflineSweep, dailySummary, startDailySummary, shortName, KINDS, ukNow,
 };

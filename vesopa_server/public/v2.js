@@ -769,7 +769,8 @@
   // Home. The server side is src/bo_push.js; the worker shows them (sw-v2.js).
 
   const PUSH_KINDS = [
-    ['refunds', 'Refunds and voids'],
+    ['sales', 'Every sale (money in)'],
+    ['refunds', 'Refunds and voids (money out)'],
     ['offline', 'Tills and card readers offline'],
     ['orders', 'Online, QR and kiosk orders'],
     ['daily', 'Daily takings, at 23:20'],
@@ -896,61 +897,126 @@
   const onAndroid = () => /Android/i.test(nav.userAgent || '');
   const dismissedApp = () => { try { return localStorage.getItem('vesopa.v2.appCard') === 'no'; } catch { return false; } };
 
+  /*
+   * Home's reminders as a stack of folded cards (owner, 2026-12-11): "Add
+   * Vesopa to your Home Screen" and "Turn on notifications", one behind the
+   * other; every 15 s on Home the top card lifts away and goes to the back.
+   * Done is said, then the card slides out: "Added to your Home Screen",
+   * "Notifications are on". Chrome offers Install again only once the app has
+   * been removed, so a removed app brings its card back by itself.
+   */
+  const dismissedKind = (k) => { try { return localStorage.getItem('vesopa.v2.appCard') === 'no' || localStorage.getItem(`vesopa.v2.appCard.${k}`) === 'no'; } catch { return false; } };
+  async function pendingHints() {
+    const out = [];
+    if (!installed()) {
+      const m = installEvent ? 'install' : onIphone() ? 'ios' : onAndroid() ? 'android' : null;
+      if (m && !dismissedKind('install')) out.push(m);
+    }
+    if (pushSupported() && !dismissedKind('notify')) {
+      if (Notification.permission === 'default') out.push('notify');
+      else if (Notification.permission === 'granted') {
+        let sub = null;
+        try { sub = await currentSub(); } catch { /* no worker yet */ }
+        if (!sub) out.push('notify');
+      }
+    }
+    return out;
+  }
+  const HINT_SAY = {
+    install: ['Get the Vesopa app', 'Opens full screen from your Home Screen, with notifications for sales, refunds, offline tills and orders.', 'Install'],
+    ios: ['Add Vesopa to your Home Screen', 'It opens like an app, and on iPhone that is what lets it send you notifications.', 'Show me how'],
+    android: ['Add Vesopa to your Home Screen', 'Opens full screen, like an app, with notifications.', 'Show me how'],
+    notify: ['Turn on notifications', 'Every sale and refund, tills going offline, new orders and the day’s takings, on this device.', 'Turn on'],
+  };
+  let hintTimer = null;
+  function hintDone(card, words) {
+    card.classList.add('ok');
+    card.querySelector('.v2-app-title').textContent = words;
+    card.querySelector('.v2-app-say').textContent = '';
+    const tick = el('span', { class: 'v2-app-tick', 'aria-hidden': 'true' }, svg('M5 12l5 5 9-10', 22));
+    card.querySelector('.v2-app-icon').replaceWith(tick);
+    card.querySelector('.v2-app-do')?.remove();
+    setTimeout(() => {
+      const h = card.offsetHeight;
+      card.style.height = `${h}px`;
+      card.classList.add('out');
+      setTimeout(() => { card.remove(); restack(); }, 520);
+    }, 1600);
+  }
+  function restack() {
+    const stack = $('v2-push-hint');
+    if (!stack) return;
+    const cards = [...stack.querySelectorAll(':scope > .v2-app-card:not(.out)')];
+    if (!cards.length) { stack.remove(); return; }
+    stack.classList.toggle('many', cards.length > 1);
+    cards.forEach((c, i) => { c.style.zIndex = String(10 - i); c.dataset.depth = String(Math.min(i, 2)); c.inert = i > 0; });
+  }
+  function rotateHints() {
+    const stack = $('v2-push-hint');
+    if (!stack || current !== 'dashboard' || document.hidden || stack.matches(':hover, :focus-within')) return;
+    const cards = [...stack.querySelectorAll(':scope > .v2-app-card:not(.out)')];
+    if (cards.length < 2 || reduceMotion()) { if (cards.length > 1 && reduceMotion()) { stack.append(cards[0]); restack(); } return; }
+    const top = cards[0];
+    top.classList.add('lift');
+    setTimeout(() => { top.classList.remove('lift'); stack.append(top); restack(); }, 420);
+  }
   async function drawPushHint() {
     const slot = $('v2-setup-slot');
     if (!slot) return;
-    let card = $('v2-push-hint');
-    if (dismissedApp()) { if (card) card.remove(); return; }
-
-    let mode = null;
-    if (!installed() && installEvent) mode = 'install';
-    else if (!installed() && onIphone()) mode = 'ios';
-    else if (pushSupported() && Notification.permission === 'default') mode = 'notify';
-    else if (pushSupported() && Notification.permission === 'granted') {
-      let sub = null;
-      try { sub = await currentSub(); } catch { /* no worker yet */ }
-      if (!sub) mode = 'notify';
-    } else if (!installed() && onAndroid()) mode = 'android';
-    if (!mode) { if (card) card.remove(); return; }
-
-    const say = {
-      install: ['Get the Vesopa app', 'Opens full screen from your Home Screen, with notifications for refunds, offline tills, orders and the day’s takings.', 'Install'],
-      ios: ['Add Vesopa to your Home Screen', 'It opens like an app, and on iPhone that is what lets it send you notifications.', 'Show me how'],
-      android: ['Add Vesopa to your Home Screen', 'Opens full screen, like an app, with notifications.', 'Show me how'],
-      notify: ['Turn on notifications', 'Refunds, tills going offline, new orders and the day’s takings, on this device.', 'Turn on'],
-    }[mode];
-    const go = el('button', { type: 'button', class: 'v2-pill', text: say[2] });
-    const no = el('button', { type: 'button', class: 'v2-app-x', 'aria-label': 'Not now' }, svg('M6 6l12 12M18 6L6 18', 18));
-    const note = el('p', { class: 'v2-app-say', role: 'status', text: say[1] });
-    const fresh = el('section', { id: 'v2-push-hint', class: 'v2-app-card', 'aria-label': say[0], 'data-mode': mode },
-      el('img', { class: 'v2-app-icon', src: APP_ICON, alt: '', width: '48', height: '48' }),
-      el('div', { class: 'v2-app-text' }, el('h3', { class: 'v2-app-title', text: say[0] }), note),
-      el('div', { class: 'v2-app-do' }, go),
-      no);
-    if (card) card.replaceWith(fresh); else slot.before(fresh);
-
-    no.onclick = () => { try { localStorage.setItem('vesopa.v2.appCard', 'no'); } catch { /* private mode */ } fresh.remove(); };
-    go.onclick = async () => {
-      if (mode === 'install') {
-        go.disabled = true;
-        try { installEvent.prompt(); await installEvent.userChoice; } catch { /* closed */ }
-        installEvent = null;
-        go.disabled = false;
-        drawPushHint();
-      } else if (mode === 'ios' || mode === 'android') {
-        howToInstall(mode);
-      } else {
-        go.disabled = true;
-        try {
-          await turnOnPush(Object.fromEntries(PUSH_KINDS.map(([k]) => [k, true])));
-          note.textContent = 'On. You will get them on this device.';
-          setTimeout(() => fresh.remove(), 2400);
-        } catch (e) { note.textContent = e.message; go.disabled = false; }
-      }
-    };
+    const modes = await pendingHints();
+    let stack = $('v2-push-hint');
+    if (!modes.length) { if (stack) stack.remove(); return; }
+    if (!stack) { stack = el('div', { id: 'v2-push-hint', class: 'v2-app-stack', role: 'region', 'aria-label': 'Set up this device' }); slot.before(stack); }
+    // Keep cards that still apply (in their order), add new ones at the back.
+    const have = new Map([...stack.children].map((c) => [c.dataset.mode, c]));
+    have.forEach((c, m) => { if (!modes.includes(m) && !c.classList.contains('ok')) c.remove(); });
+    for (const mode of modes) {
+      if (have.has(mode)) continue;
+      const say = HINT_SAY[mode];
+      const go = el('button', { type: 'button', class: 'v2-pill', text: say[2] });
+      const no = el('button', { type: 'button', class: 'v2-app-x', 'aria-label': 'Not now' }, svg('M6 6l12 12M18 6L6 18', 18));
+      const note = el('p', { class: 'v2-app-say', role: 'status', text: say[1] });
+      const card = el('section', { class: 'v2-app-card', 'aria-label': say[0], 'data-mode': mode },
+        el('img', { class: 'v2-app-icon', src: APP_ICON, alt: '', width: '48', height: '48' }),
+        el('div', { class: 'v2-app-text' }, el('h3', { class: 'v2-app-title', text: say[0] }), note),
+        el('div', { class: 'v2-app-do' }, go),
+        no);
+      stack.append(card);
+      no.onclick = () => {
+        try { localStorage.setItem(`vesopa.v2.appCard.${mode === 'notify' ? 'notify' : 'install'}`, 'no'); } catch { /* private mode */ }
+        card.style.height = `${card.offsetHeight}px`;
+        card.classList.add('out');
+        setTimeout(() => { card.remove(); restack(); }, 520);
+      };
+      go.onclick = async () => {
+        if (mode === 'install') {
+          go.disabled = true;
+          let choice = null;
+          try { installEvent.prompt(); choice = await installEvent.userChoice; } catch { /* closed */ }
+          installEvent = null;
+          go.disabled = false;
+          if (choice && choice.outcome === 'accepted') hintDone(card, 'Added to your Home Screen');
+        } else if (mode === 'ios' || mode === 'android') {
+          howToInstall(mode);
+        } else {
+          go.disabled = true;
+          try {
+            await turnOnPush(Object.fromEntries(PUSH_KINDS.map(([k]) => [k, true])));
+            hintDone(card, 'Notifications are on');
+          } catch (e) { note.textContent = e.message; go.disabled = false; }
+        }
+      };
+    }
+    restack();
+    if (!hintTimer && typeof setInterval === 'function') hintTimer = setInterval(rotateHints, 15000);
   }
+  // Added from Chrome's own menu, or from the card: said, then gone.
+  window.addEventListener && window.addEventListener('appinstalled', () => {
+    installEvent = null;
+    const c = document.querySelector('#v2-push-hint > .v2-app-card[data-mode="install"], #v2-push-hint > .v2-app-card[data-mode="android"]');
+    if (c && !c.classList.contains('ok')) hintDone(c, 'Added to your Home Screen');
+  });
   function dropPushHint() { const h = $('v2-push-hint'); if (h) h.remove(); }
-  window.addEventListener && window.addEventListener('appinstalled', () => { installEvent = null; drawPushHint(); });
 
   /**
    * Products on a phone: Search is a button beside Add product, lit while a

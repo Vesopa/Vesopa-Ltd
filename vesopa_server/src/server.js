@@ -2560,6 +2560,8 @@ app.post(['/till/orders', '/orders'], tillToken, async (req, res, next) => {
     }, { office: order.email });
 
     res.status(201).json({ status: 'accepted', id: order.id });
+    // Money in, to the venue's people who asked for it (src/bo_push.js).
+    boPush.saleTaken(pool, order).catch(() => {});
   } catch (err) {
     await conn.rollback();
     next(err);
