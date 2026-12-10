@@ -8,54 +8,48 @@
     "name": "The Front Row",
     "desc": "Toast, fried bread, 3 eggs, 3 bacon, 3 black pudding, 3 sausages, 3 hash browns, mushrooms, beans, tomatoes and sauté potatoes",
     "price": 17.95,
-    "img": "img/front-row.webp",
-    "credit": "Photo: unknown, CC0",
-    "creditUrl": "https://www.rawpixel.com/image/5927933/photo-image-public-domain-coffee-food"
+    "img": "img/front-row-sf.webp",
+    "credit": "Photo: Scrum Five"
    },
    {
     "id": "hooker",
     "name": "Hooker",
     "desc": "Toast, 2 eggs, 2 bacon, 2 sausages, black pudding, mushrooms, hash brown, and beans or tinned tomatoes",
     "price": 10.95,
-    "img": "img/hooker.webp",
-    "credit": "Photo: peasap, CC BY 2.0, background removed",
-    "creditUrl": "https://www.flickr.com/photos/21314760@N00/3016306391"
+    "img": "img/hooker-sf.webp",
+    "credit": "Photo: Scrum Five"
    },
    {
     "id": "scrum-half",
     "name": "Scrum Half",
     "desc": "Toast, egg, bacon, sausage, black pudding, mushrooms, hash brown, and beans or tinned tomatoes. Veggie option available",
     "price": 9.95,
-    "img": "img/scrum-half.webp",
-    "credit": "Photo: Taylor and Kevin, CC BY 2.0, background removed",
-    "creditUrl": "https://www.flickr.com/photos/23612670@N00/943635751"
+    "img": "img/scrum-half-sf.webp",
+    "credit": "Photo: Scrum Five"
    },
    {
     "id": "steak-eggs",
     "name": "Steak & Eggs",
     "desc": "8oz rump steak, 2 eggs, 2 hash browns and grilled tomatoes, with garlic butter or chimichurri",
     "price": 14.95,
-    "img": "img/steak-eggs.webp",
-    "credit": "Photo: Steam Pipe Trunk Distribution Venue, CC BY 2.0, background removed",
-    "creditUrl": "https://www.flickr.com/photos/65067366@N00/53791547179"
+    "img": "img/steak-eggs-sf.webp",
+    "credit": "Photo: Scrum Five"
    },
    {
     "id": "breakfast-wrap",
     "name": "Breakfast Wrap",
     "desc": "Sausage, bacon, scrambled egg and cheese, with hash brown puffs and beans. Veggie option available",
     "price": 7.95,
-    "img": "img/breakfast-wrap.webp",
-    "credit": "Photo: Ruth and Dave, CC BY 2.0, background removed",
-    "creditUrl": "https://www.flickr.com/photos/95142644@N00/52152008426"
+    "img": "img/breakfast-wrap-sf.webp",
+    "credit": "Photo: Scrum Five"
    },
    {
     "id": "avocado-eggs",
     "name": "Avocado Eggs",
     "desc": "Smashed avocado on tiger bread toast with bacon, a poached egg and chilli sauce",
     "price": 7.95,
-    "img": "img/avocado-eggs.webp",
-    "credit": "Photo: Ruth and Dave, CC BY 2.0, background removed",
-    "creditUrl": "https://www.flickr.com/photos/95142644@N00/52216756191"
+    "img": "img/avocado-eggs-sf.webp",
+    "credit": "Photo: Scrum Five"
    },
    {
     "id": "breakfast-roll",
