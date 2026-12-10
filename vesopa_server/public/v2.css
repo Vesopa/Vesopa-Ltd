@@ -871,30 +871,42 @@ body.sp-popup .v2-rail, body.sp-popup .v2-panel, body.sp-popup .v2-bar { display
 :root[data-shell="v2"][data-theme="dark"] main .ibtn.danger, :root[data-shell="v2"][data-theme="dark"] main .icon-btn.danger { background: #3A1C19; color: #FF8A80; }
 :root[data-shell="v2"] main .btn.ghost { border-width: 1.5px; border-color: color-mix(in srgb, var(--text) 28%, transparent); }
 
-/* On a phone, list cards: the buttons in a row of their own, each with its name. */
+/* On a phone, list cards: the buttons in a grid of their own, each with its
+   name (owner, 2026-12-10: "why the button spaces and the box are extra ...
+   why the buttons are not the same size? Follow standard guidelines").
+   Standard: equal-width buttons, one height (44 px, the touch-target
+   minimum), one 8 px gap, the card's own padding and nothing else. The
+   desktop table's sticky actions column (its own background, shadow and
+   position) is switched off inside a card, which is what drew the extra box. */
 @media (max-width: 760px) {
   :root[data-shell="v2"] main .table-cards td.row-actions-cell,
   :root[data-shell="v2"] main .table-cards td:last-child:has(.ibtn, .icon-btn) {
-    display: flex; flex-wrap: wrap; gap: 8px; padding: 12px 0 0; margin-top: 8px; border-top: 1px solid var(--line);
+    position: static; right: auto; z-index: auto; background: transparent; box-shadow: none;
+    display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px;
+    width: auto; margin: 12px 0 0; padding: 12px 0 0; border: 0; border-top: 1px solid var(--line);
+    text-align: left; white-space: normal;
   }
-  :root[data-shell="v2"] main .table-cards td:last-child:has(.ibtn, .icon-btn)::before { content: none; }
-  :root[data-shell="v2"] main .table-cards :is(.ibtn, .icon-btn)[title] {
-    width: auto; min-width: 0; height: 40px; padding: 0 14px 0 10px; gap: 6px; flex: 1 1 auto; border-radius: 999px;
-    font: inherit; font-size: 13px; font-weight: 600;
+  :root[data-shell="v2"] main .table-cards td.row-actions-cell::before,
+  :root[data-shell="v2"] main .table-cards td:last-child:has(.ibtn, .icon-btn)::before { content: none; display: none; }
+  :root[data-shell="v2"] main .table-cards tbody tr:hover > td:last-child { background: transparent; }
+  /* One button alone takes the row. */
+  :root[data-shell="v2"] main .table-cards td.row-actions-cell > :only-child { grid-column: 1 / -1; }
+  :root[data-shell="v2"] main .table-cards td.row-actions-cell :is(.ibtn, .icon-btn, .btn),
+  :root[data-shell="v2"] main .table-cards td:last-child :is(.ibtn, .icon-btn) {
+    width: 100%; min-width: 0; height: 44px; min-height: 44px; margin: 0; padding: 0 12px;
+    display: inline-flex; align-items: center; justify-content: center; gap: 8px; border-radius: 999px;
+    font: inherit; font-size: 14px; font-weight: 600; line-height: 1; box-sizing: border-box;
   }
+  :root[data-shell="v2"] main .table-cards :is(.ibtn, .icon-btn) + :is(.ibtn, .icon-btn) { margin-left: 0; }
+  :root[data-shell="v2"] main .table-cards :is(.ibtn, .icon-btn) svg { flex: none; width: 20px; height: 20px; }
   :root[data-shell="v2"] main .table-cards :is(.ibtn, .icon-btn)[title]::after {
-    content: attr(title); white-space: nowrap; position: static; transform: none; opacity: 1;
-    background: none; color: inherit; padding: 0; font-size: 13px; font-weight: 600; border-radius: 0; z-index: auto;
+    content: attr(title); position: static; transform: none; opacity: 1; min-width: 0;
+    overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+    background: none; color: inherit; padding: 0; font-size: 14px; font-weight: 600; border-radius: 0; z-index: auto;
   }
-  :root[data-shell="v2"] main .table-cards :is(.ibtn, .icon-btn)[title] { display: inline-flex; align-items: center; justify-content: center; }
   :root[data-shell="v2"] main .table-cards { border-collapse: separate; }
   :root[data-shell="v2"] main .table-cards tbody tr { background: var(--card); }
 }
-
-/* Find: sections for "Did you mean" and the AI's picks. */
-.v2-find-sub { font-size: var(--fs-overline); font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); padding: 12px 14px 4px; }
-.v2-find-sub.ai { color: var(--brand-deep); display: flex; align-items: center; gap: 6px; }
-.v2-find-sub.ai::before { content: '✦'; color: #A5C715; font-size: 13px; }
 
 /* Summary tiles on a phone: two to a row, so the list is in reach (Stock Levels). */
 @media (max-width: 760px) {
