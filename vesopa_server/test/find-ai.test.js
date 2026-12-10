@@ -34,6 +34,20 @@ async function main() {
   await assert.rejects(suggest('x', pages, { env: { DEEPSEEK_API_KEY: 'k' }, fetchImpl: async () => ({ ok: false, status: 500 }) }));
   ok('a failed call is reported to the route, which answers "no suggestion"');
 
+  {
+    const express = require('express');
+    const http = require('http');
+    const { findAiRoutes } = require('../src/find_ai');
+    const web = express();
+    web.use('/api', findAiRoutes({ secret: 's', env: { DEEPSEEK_API_KEY: 'secret-key' } }));
+    const srv = await new Promise((r) => { const x = web.listen(0, '127.0.0.1', () => r(x)); });
+    const body = await new Promise((resolve) => http.get({ host: '127.0.0.1', port: srv.address().port, path: '/api/find/config' }, (res) => { let d = ''; res.on('data', (c) => (d += c)); res.on('end', () => resolve(d)); }));
+    srv.close();
+    assert.deepStrictEqual(JSON.parse(body), { ai: true, provider: 'deepseek' });
+    assert.ok(!body.includes('secret-key'));
+    ok('a public check says whether AI is on, never the key');
+  }
+
   console.log(`\n${passed} checks passed`);
 }
 main().catch((e) => { console.error(e); process.exit(1); });

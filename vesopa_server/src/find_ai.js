@@ -74,6 +74,8 @@ function findAiRoutes({ secret, fetchImpl = fetch, env = process.env }) {
     keyGenerator: (req) => (req.user && req.user.sub ? `u${req.user.sub}` : ipKeyGenerator(req.ip)),
     message: { error: 'Too many searches. Try again in a minute.' },
   });
+  // Public: only whether AI suggestions are switched on on this server, never a key.
+  router.get('/find/config', (_req, res) => res.json({ ai: Boolean(env.DEEPSEEK_API_KEY || env.GEMINI_API_KEY), provider: env.DEEPSEEK_API_KEY ? 'deepseek' : env.GEMINI_API_KEY ? 'gemini' : null }));
   router.post('/find/suggest', requireAuth(secret), limit, express.json({ limit: '64kb' }), async (req, res) => {
     const q = String((req.body && req.body.q) || '').trim().slice(0, 120);
     const pages = Array.isArray(req.body && req.body.pages) ? req.body.pages.slice(0, 160)
