@@ -56,36 +56,32 @@
     "name": "Breakfast Roll",
     "desc": "Sausage patty, hash brown, streaky bacon, cheese and egg",
     "price": 6.5,
-    "img": "img/breakfast-roll.webp",
-    "credit": "Photo: ecastro, CC BY 2.0, background removed",
-    "creditUrl": "https://www.flickr.com/photos/30182398@N00/18599285204"
+    "img": "img/breakfast-roll-sf.webp",
+    "credit": "Photo: Scrum Five"
    },
    {
     "id": "american-breakfast",
     "name": "American Breakfast",
     "desc": "Scrambled egg, 2 fluffy pancakes, smoked streaky bacon and maple syrup",
     "price": 7.5,
-    "img": "img/american-breakfast.webp",
-    "credit": "Photo: unknown, CC0, background removed",
-    "creditUrl": "https://www.rawpixel.com/image/3282846/free-photo-image-comida-bread-bacon-and-eggs"
+    "img": "img/american-breakfast-sf.webp",
+    "credit": "Photo: Scrum Five"
    },
    {
     "id": "mushrooms-toast",
     "name": "Mushrooms on Toast",
     "desc": "Creamy garlic and herb mushrooms on toast with bacon and a poached egg",
     "price": 6.5,
-    "img": "img/mushrooms-toast.webp",
-    "credit": "Photo: Radarsmum67, CC BY 2.0, background removed",
-    "creditUrl": "https://www.flickr.com/photos/65811939@N00/51947950424"
+    "img": "img/mushrooms-toast-sf.webp",
+    "credit": "Photo: Scrum Five"
    },
    {
     "id": "eggs-benedict",
     "name": "Eggs Benedict",
     "desc": "Toasted English muffin, two poached eggs and hollandaise, with ham, or mushrooms and avocado",
     "price": 7.95,
-    "img": "img/eggs-benedict.webp",
-    "credit": "Photo: ultrakml, CC BY 2.0, background removed",
-    "creditUrl": "https://www.flickr.com/photos/34948727@N00/8076681251"
+    "img": "img/eggs-benedict-sf.webp",
+    "credit": "Photo: Scrum Five"
    },
    {
     "id": "eggs-benedict-salmon",
@@ -101,36 +97,32 @@
     "name": "Bacon or Sausage Bap",
     "desc": "Tell us which when you order",
     "price": 4.5,
-    "img": "img/bap.webp",
-    "credit": "Photo: oatsy40, CC BY 2.0, background removed",
-    "creditUrl": "https://www.flickr.com/photos/68089229@N06/52431878382"
+    "img": "img/bap-sf.webp",
+    "credit": "Photo: Scrum Five"
    },
    {
     "id": "egg-toast",
     "name": "Egg on Toast",
     "desc": "",
     "price": 4.5,
-    "img": "img/egg-toast.webp",
-    "credit": "Photo: Daderot, CC0, background removed",
-    "creditUrl": "https://commons.wikimedia.org/wiki/File:Fried_egg_on_minced_beef_on_sourdough_toast_-_Auckland,_New_Zealand.jpg"
+    "img": "img/egg-toast-sf.webp",
+    "credit": "Photo: Scrum Five"
    },
    {
     "id": "toast-jam",
     "name": "Toast with Jam or Marmalade",
     "desc": "",
     "price": 3,
-    "img": "img/toast-jam.webp",
-    "credit": "Photo: moriza, CC BY 2.0, background removed",
-    "creditUrl": "https://www.flickr.com/photos/44373968@N00/2390513602"
+    "img": "img/toast-jam-sf.webp",
+    "credit": "Photo: Scrum Five"
    },
    {
     "id": "toast",
     "name": "Two Slices of Toast",
     "desc": "",
     "price": 2,
-    "img": "img/toast.webp",
-    "credit": "Photo: Ruth and Dave, CC BY 2.0, background removed",
-    "creditUrl": "https://www.flickr.com/photos/95142644@N00/10294904906"
+    "img": "img/toast-sf.webp",
+    "credit": "Photo: Scrum Five"
    }
   ]
  },
