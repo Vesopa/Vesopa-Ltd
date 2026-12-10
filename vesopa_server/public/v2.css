@@ -835,5 +835,9 @@ body.sp-popup .v2-rail, body.sp-popup .v2-panel, body.sp-popup .v2-bar { display
    its sheet, never under them (owner's screenshot, 2026-12-10). */
 :root[data-shell="v2"] .modal-back { z-index: 80; }
 :root[data-shell="v2"] .receipt-modal { border-radius: 20px; }
-@media (max-width: 600px) { :root[data-shell="v2"] .receipt-modal { border-radius: 20px 20px 0 0; } }
+@media (max-width: 600px) {
+  /* A phone: the receipt is full screen, over the bar and its sheet. */
+  :root[data-shell="v2"] .receipt-back { z-index: 90; }
+  :root[data-shell="v2"] .receipt-modal { border-radius: 0; }
+}
 :root[data-shell="v2"] .receipt-actions .btn { min-height: 44px; }

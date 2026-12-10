@@ -6,15 +6,23 @@
  * Registered by v2.js with scope /v2/. What it keeps, and nothing else:
  *   - versioned files (`?v=<hash>`, src/assets.js) and /assets/v2/*: from the
  *     device first; a new release has new addresses, so it is fetched anew;
- *   - the /v2/ page itself (the same frame for every /v2/ address, with no
- *     venue data in it): shown from the device at once, and refreshed in the
- *     background for next time.
+ *   - a copy of the /v2/ page itself, used ONLY when the network fails or the
+ *     server takes longer than 6 s. The page always comes from the server
+ *     first, because it is the page that names the current files.
+ *
+ * 2026-12-10, second version: the first one answered page loads from its copy
+ * and refreshed it behind the scenes, so a phone kept running the release
+ * before last (the owner's receipt fix was live and the phone still showed
+ * the old receipt window). Never again: the page is network-first, and the old
+ * worker's caches are deleted the moment this one takes over. (A page this
+ * worker finds open reloads itself when it takes over: v2.js, controllerchange.)
+ *
  * Never kept: /api/* (figures, sales, anything a person can see), the live
  * socket, anything that is not a GET, and other sites.
  */
 'use strict';
 
-const VERSION = '2026-12-10.1';
+const VERSION = '2026-12-10.2';
 const CACHE = `vesopa-v2-${VERSION}`;
 const SHELL = '/v2/__shell';
 
@@ -23,7 +31,8 @@ self.addEventListener('install', () => self.skipWaiting());
 self.addEventListener('activate', (event) => {
   event.waitUntil((async () => {
     const keys = await caches.keys();
-    await Promise.all(keys.filter((k) => k.startsWith('vesopa-v2-') && k !== CACHE).map((k) => caches.delete(k)));
+    const old = keys.filter((k) => k.startsWith('vesopa-v2-') && k !== CACHE);
+    await Promise.all(old.map((k) => caches.delete(k)));
     await self.clients.claim();
   })());
 });
@@ -39,20 +48,24 @@ async function fromDeviceFirst(request) {
   return res;
 }
 
+/** The /v2/ page: from the server, always; the saved copy only when the server cannot be reached in 6 s. */
 async function shell(request) {
   const cache = await caches.open(CACHE);
-  const hit = await cache.match(SHELL);
-  const fresh = fetch(request).then((res) => {
+  const network = fetch(request).then((res) => {
     if (keepable(res) && (res.headers.get('content-type') || '').includes('text/html')) {
       cache.put(SHELL, res.clone()).catch(() => {});
     }
     return res;
   });
-  if (hit) {
-    fresh.catch(() => {});
-    return hit;
+  const late = new Promise((resolve) => setTimeout(resolve, 6000, null));
+  try {
+    const first = await Promise.race([network, late]);
+    if (first) return first;
+  } catch {
+    // Offline: the saved copy, below.
   }
-  return fresh;
+  const saved = await cache.match(SHELL);
+  return saved || network;
 }
 
 self.addEventListener('fetch', (event) => {

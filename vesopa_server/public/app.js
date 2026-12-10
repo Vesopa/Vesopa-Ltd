@@ -6609,6 +6609,10 @@ async function showReceipt(id) {
   root.innerHTML = `
     <div class="modal-back receipt-back">
       <div class="modal receipt-modal" role="dialog" aria-modal="true" aria-label="Receipt ${esc(number)}">
+        <div class="receipt-top">
+          <strong>Receipt ${esc(number)}</strong>
+          <button type="button" class="receipt-x" id="receipt-x" aria-label="Close the receipt">×</button>
+        </div>
         <div class="receipt-status st-${esc(st.status)}">
           ${receiptBadge({ ...st, total_minor: order.total_minor })}
           <span>${esc(receiptStatusLine({ ...st, total_minor: order.total_minor }))}</span>
@@ -6660,6 +6664,7 @@ async function showReceipt(id) {
   document.addEventListener('keydown', onKey);
   back.addEventListener('click', (e) => { if (e.target === back) close(); });
   $('receipt-close').onclick = close;
+  $('receipt-x').onclick = close;
   $('receipt-print-btn').onclick = () => printReceiptPdf(id, pdf);
   $('receipt-pdf-btn').onclick = () => openReceiptPdf(id, false, pdf);
   $('receipt-download-btn').onclick = () => openReceiptPdf(id, true, pdf);

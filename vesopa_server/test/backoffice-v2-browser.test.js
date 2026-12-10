@@ -332,7 +332,7 @@ async function main() {
       await cdp.send('Emulation.clearDeviceMetricsOverride');
     });
 
-    await check('a phone: a receipt opens as the till receipt, drawn in the page, and fits', async () => {
+    await check('a phone: a receipt opens full screen as the till receipt, drawn in the page', async () => {
       await cdp.send('Emulation.setDeviceMetricsOverride', { width: 412, height: 915, deviceScaleFactor: 2, mobile: true });
       await go('/v2/sales-explorer');
       await cdp.eval(`showReceipt('r1'); return true;`);
@@ -340,10 +340,13 @@ async function main() {
       assert.ok(drawn, 'the receipt PDF was not drawn');
       const fit = await cdp.eval(`const m = document.querySelector('.receipt-modal').getBoundingClientRect();
         const btns = [...document.querySelectorAll('.receipt-actions .btn')].map((b) => { const r = b.getBoundingClientRect(); const el = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2); return r.left >= 0 && r.right <= innerWidth && r.bottom <= innerHeight && !!el && el.closest('.btn') === b; });
-        return { left: m.left, right: m.right, w: innerWidth, btns, over: getComputedStyle(document.querySelector('.modal-back')).zIndex };`);
+        const foot = document.elementFromPoint(innerWidth / 2, innerHeight - 4);
+        return { left: m.left, right: m.right, top: m.top, bottom: m.bottom, w: innerWidth, h: innerHeight, btns, over: getComputedStyle(document.querySelector('.modal-back')).zIndex, foot: !!foot && !!foot.closest('.receipt-modal'), x: !!document.getElementById('receipt-x') && document.getElementById('receipt-x').getBoundingClientRect().top < 80 };`);
       assert.ok(fit.left >= 0 && fit.right <= fit.w, JSON.stringify(fit));
       assert.deepStrictEqual(fit.btns, [true, true, true, true], 'Close, Print, Download PDF and Open PDF in reach');
       assert.ok(Number(fit.over) > 60, 'the receipt sits above the bar');
+      assert.ok(fit.top === 0 && Math.round(fit.bottom) === fit.h && fit.foot, `the receipt is full screen, nothing over it: ${JSON.stringify(fit)}`);
+      assert.ok(fit.x, 'a close button at the top');
       await shot('phone-receipt');
       await cdp.eval(`document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' })); return true;`);
       assert.strictEqual(await cdp.eval(`return document.getElementById('modal-root').innerHTML.trim();`), '');

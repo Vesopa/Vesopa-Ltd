@@ -869,8 +869,24 @@
   // that cached everything"): sw-v2.js, for /v2/ only. Never figures or sales.
   const secure = typeof location !== 'undefined' && (location.protocol === 'https:' || /^(localhost|127\.0\.0\.1)$/.test(location.hostname || ''));
   if (typeof navigator !== 'undefined' && 'serviceWorker' in navigator && secure && !popup) {
+    // A new release must reach the phone on its next visit, never later
+    // (2026-12-10: an older worker kept showing the release before last):
+    // the worker's own file is always checked with the server, checked again
+    // whenever the back office is brought back to the front, and when a new
+    // worker takes over this page loads again, once.
+    const hadWorker = !!navigator.serviceWorker.controller;
+    let reloaded = false;
+    navigator.serviceWorker.addEventListener('controllerchange', () => {
+      if (!hadWorker || reloaded) return;
+      reloaded = true;
+      location.reload();
+    });
     window.addEventListener('load', () => {
-      navigator.serviceWorker.register('/sw-v2.js', { scope: '/v2/' }).catch(() => { /* the page works without it */ });
+      navigator.serviceWorker.register('/sw-v2.js', { scope: '/v2/', updateViaCache: 'none' }).then((reg) => {
+        document.addEventListener('visibilitychange', () => {
+          if (document.visibilityState === 'visible') reg.update().catch(() => {});
+        });
+      }).catch(() => { /* the page works without it */ });
     });
   }
 
