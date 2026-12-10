@@ -392,6 +392,57 @@ header.scrolled{box-shadow:0 10px 30px -18px rgba(0,0,0,.35)}
 .dcard::before{content:"";position:absolute;left:18px;right:18px;top:0;height:3px;border-radius:0 0 3px 3px;background:var(--red-bright);transform:scaleX(0);transform-origin:left;transition:transform .35s ease}
 .dcard:hover::before{transform:scaleX(1)}
 .add.added{background:var(--red-bright);border-color:var(--red-bright);color:#fff}
+
+/* ---------- accessibility menu (owner, 2026-12-10: "like joejuice.com") ---------- */
+.a11y-btn{position:fixed;left:16px;bottom:16px;z-index:44;width:58px;height:58px;border-radius:50%;border:3px solid #fff;background:var(--ink);color:#fff;display:grid;place-items:center;cursor:pointer;box-shadow:0 0 0 3px var(--red-bright),0 14px 30px -10px rgba(0,0,0,.5);transition:transform .2s}
+.a11y-btn:hover{transform:scale(1.07)}
+.a11y-btn svg{width:30px;height:30px}
+.a11y-right .a11y-btn{left:auto;right:16px;bottom:84px}
+.a11y-hidden .a11y-btn{display:none}
+.a11y-panel{position:fixed;left:12px;bottom:12px;top:12px;z-index:55;width:min(420px,calc(100% - 24px));background:#EEF0F3;border-radius:24px;box-shadow:0 30px 80px -20px rgba(0,0,0,.55);display:flex;flex-direction:column;overflow:hidden;transform:translateY(20px) scale(.98);opacity:0;visibility:hidden;transition:transform .25s ease,opacity .25s ease,visibility .25s}
+.a11y-right .a11y-panel{left:auto;right:12px}
+.a11y-panel.open{transform:none;opacity:1;visibility:visible}
+.a11y-head{display:flex;align-items:center;justify-content:space-between;gap:12px;background:var(--red-bright);color:#fff;padding:16px 16px 16px 22px}
+.a11y-head h2{font:600 1.3rem var(--sans);text-transform:none;letter-spacing:0;margin:0}
+.a11y-x{width:52px;height:52px;border-radius:50%;border:3px solid #fff;background:var(--ink);color:#fff;font-size:1.4rem;cursor:pointer;display:grid;place-items:center}
+.a11y-body{flex:1;overflow:auto;padding:16px}
+.a11y-grid{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.a11y-t{position:relative;background:#fff;border:3px solid transparent;border-radius:18px;min-height:132px;padding:16px 10px 20px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;text-align:center;font:600 1rem/1.2 var(--sans);color:var(--ink);cursor:pointer;transition:border-color .15s,box-shadow .15s}
+.a11y-t:hover{border-color:#C9CDD4}
+.a11y-t[aria-pressed="true"]{border-color:var(--ink);box-shadow:0 0 0 4px #C9CDD4}
+.a11y-t svg{width:40px;height:40px}
+.a11y-t .ck{position:absolute;right:10px;top:10px;width:24px;height:24px;border-radius:50%;background:#C9CDD4;display:none;place-items:center;font-size:.8rem}
+.a11y-t[aria-pressed="true"] .ck{display:grid}
+.a11y-t .lv{position:absolute;left:16px;right:16px;bottom:10px;display:flex;gap:6px}
+.a11y-t .lv i{flex:1;height:4px;border-radius:2px;background:#C9CDD4}
+.a11y-t .lv i.on{background:var(--ink)}
+.a11y-t small{font:500 .75rem var(--sans);color:var(--muted)}
+.a11y-reset{width:100%;margin-top:16px;min-height:56px;border:0;border-radius:16px;background:var(--red-tint);color:var(--ink);font:700 1.05rem var(--sans);cursor:pointer;display:flex;align-items:center;justify-content:center;gap:12px}
+.a11y-reset:hover{background:#F8D7D7}
+.a11y-row{display:flex;gap:10px;margin-top:12px}
+.a11y-row button{flex:1;min-height:48px;border-radius:14px;border:1.5px solid #C9CDD4;background:#fff;font:600 .9rem var(--sans);cursor:pointer;color:var(--ink)}
+.a11y-foot{padding:12px 20px;font-size:.78rem;color:var(--muted);background:#fff;border-top:1px solid var(--line)}
+.a11y-guide{position:fixed;left:0;right:0;height:14px;margin-top:-7px;background:rgba(230,59,61,.25);border-block:2px solid var(--red-bright);pointer-events:none;z-index:70;display:none}
+.a11y-guide-on .a11y-guide{display:block}
+/* what each setting does */
+html.a11y-text-1{font-size:112.5%} html.a11y-text-2{font-size:125%} html.a11y-text-3{font-size:140%}
+html.a11y-contrast-1 body{--muted:#2A2A2A;--line:#8A8580} html.a11y-contrast-1 .lead,html.a11y-contrast-1 .muted{color:#1a1a1a!important}
+html.a11y-contrast-1 .dark .lead,html.a11y-contrast-1 .dark .muted,html.a11y-contrast-1 footer{color:#fff!important}
+html.a11y-links a{text-decoration:underline!important;text-decoration-thickness:3px!important;background:#FFF36B!important;color:#121212!important}
+html.a11y-space-1 body *{letter-spacing:.06em!important;word-spacing:.12em!important}
+html.a11y-space-2 body *{letter-spacing:.1em!important;word-spacing:.2em!important}
+html.a11y-space-3 body *{letter-spacing:.14em!important;word-spacing:.3em!important}
+html.a11y-lh-1 body *{line-height:1.8!important} html.a11y-lh-2 body *{line-height:2.1!important} html.a11y-lh-3 body *{line-height:2.4!important}
+html.a11y-align-1 main *,html.a11y-align-1 footer *{text-align:left!important}
+html.a11y-align-2 main *,html.a11y-align-2 footer *{text-align:center!important}
+html.a11y-align-3 main *,html.a11y-align-3 footer *{text-align:right!important}
+html.a11y-align-4 main p,html.a11y-align-4 footer p{text-align:justify!important}
+html.a11y-dys body,html.a11y-dys body *:not(svg):not(svg *){font-family:"Atkinson Hyperlegible",Verdana,Tahoma,sans-serif!important;font-style:normal!important}
+html.a11y-dys h1,html.a11y-dys h2,html.a11y-dys h3{text-transform:none!important}
+html.a11y-noimg main img,html.a11y-noimg main .hero-art,html.a11y-noimg main .stage3d,html.a11y-noimg main .pick .img svg,html.a11y-noimg main .tile .art,html.a11y-noimg main .course-head .art{visibility:hidden!important}
+html.a11y-still *,html.a11y-still *::before,html.a11y-still *::after{animation-play-state:paused!important;transition:none!important;scroll-behavior:auto!important}
+html.a11y-cursor,html.a11y-cursor *{cursor:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='48' height='48' viewBox='0 0 48 48'%3E%3Cpath d='M6 4l30 16-13 3-6 13z' fill='%23121212' stroke='%23fff' stroke-width='3'/%3E%3C/svg%3E") 4 4,auto!important}
+html.a11y-contrast-2 img{filter:invert(1) hue-rotate(180deg)}
 @media (prefers-reduced-motion:reduce){
   .rv{opacity:1;transform:none}
   html{scroll-behavior:auto}
@@ -879,11 +930,24 @@ header.scrolled{box-shadow:0 10px 30px -18px rgba(0,0,0,.35)}
     <details class="credits" id="credits" hidden><summary>Photo credits</summary><p style="margin-top:8px">Some dish photos are free-licence stock pictures (background removed, shown for illustration); our dishes may look different.</p><ul id="credits-list"></ul></details>
     <div class="legal">
       <span>© <span id="year"></span> All Sport Catering, trading as Scrum V Café &amp; Bistro</span>
+      <button type="button" class="linkish" data-a11y-open style="color:#fff">Accessibility</button>
       <span data-legal-mode>Ordering and booking forms on this preview are demos and send nothing.</span>
     </div>
   </div>
 </footer>
 
+
+<button class="a11y-btn" type="button" id="a11y-btn" aria-haspopup="dialog" aria-controls="a11y-panel" aria-label="Accessibility menu"><svg viewBox="0 0 48 48" fill="currentColor" aria-hidden="true"><circle cx="24" cy="9" r="4.5"/><path d="M8 16.5c5 1.7 10.3 2.5 16 2.5s11-.8 16-2.5l1.3 4c-4.5 1.5-8.8 2.3-13 2.7V30l4.4 13.3-4 1.4L24 33.3 19.3 44.7l-4-1.4L19.7 30v-6.8c-4.2-.4-8.5-1.2-13-2.7z"/></svg></button>
+<div class="a11y-guide" id="a11y-guide" aria-hidden="true"></div>
+<div class="a11y-panel" id="a11y-panel" role="dialog" aria-modal="true" aria-labelledby="a11y-h" aria-hidden="true">
+  <div class="a11y-head"><h2 id="a11y-h">Accessibility menu</h2><button class="a11y-x" type="button" id="a11y-close" aria-label="Close accessibility menu">✕</button></div>
+  <div class="a11y-body">
+    <div class="a11y-grid"><button type="button" class="a11y-t" data-a11y="text" data-levels="3" aria-pressed="false"><span class="ck" aria-hidden="true">✓</span><svg viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 38L16 10l10 28M9 29h14"/><path d="M28 38l7-19 7 19M30 32h10"/></svg><span class="lbl">Bigger text</span><small data-a11y-lvl></small><span class="lv" aria-hidden="true"><i></i><i></i><i></i></span></button><button type="button" class="a11y-t" data-a11y="contrast" data-levels="2" aria-pressed="false"><span class="ck" aria-hidden="true">✓</span><svg viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="24" cy="24" r="17"/><path d="M24 7v34a17 17 0 0 0 0-34z" fill="currentColor"/></svg><span class="lbl">Contrast +</span><small data-a11y-lvl></small><span class="lv" aria-hidden="true"><i></i><i></i></span></button><button type="button" class="a11y-t" data-a11y="links" data-levels="1" aria-pressed="false"><span class="ck" aria-hidden="true">✓</span><svg viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 28l8-8"/><path d="M22 14l3-3a8 8 0 0 1 12 12l-3 3M26 34l-3 3a8 8 0 0 1-12-12l3-3"/></svg><span class="lbl">Highlight links</span><small data-a11y-lvl></small></button><button type="button" class="a11y-t" data-a11y="space" data-levels="3" aria-pressed="false"><span class="ck" aria-hidden="true">✓</span><svg viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 24h36M6 24l6-6M6 24l6 6M42 24l-6-6M42 24l-6 6"/><path d="M16 12h16M16 36h16"/></svg><span class="lbl">Text spacing</span><small data-a11y-lvl></small><span class="lv" aria-hidden="true"><i></i><i></i><i></i></span></button><button type="button" class="a11y-t" data-a11y="still" data-levels="1" aria-pressed="false"><span class="ck" aria-hidden="true">✓</span><svg viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="24" cy="24" r="17" stroke-dasharray="4 5"/><path d="M19 17v14M29 17v14"/></svg><span class="lbl">Pause animations</span><small data-a11y-lvl></small></button><button type="button" class="a11y-t" data-a11y="noimg" data-levels="1" aria-pressed="false"><span class="ck" aria-hidden="true">✓</span><svg viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="6" y="11" width="32" height="26" rx="3"/><path d="M6 32l10-9 9 8 5-4 8 7"/><path d="M34 6l8 8M42 6l-8 8"/></svg><span class="lbl">Hide images</span><small data-a11y-lvl></small></button><button type="button" class="a11y-t" data-a11y="dys" data-levels="1" aria-pressed="false"><span class="ck" aria-hidden="true">✓</span><svg viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 12h8a10 12 0 0 1 0 24H8z"/><path d="M38 12h-6a4 4 0 0 0-4 4v20M24 22h10"/></svg><span class="lbl">Dyslexia friendly</span><small data-a11y-lvl></small></button><button type="button" class="a11y-t" data-a11y="lh" data-levels="3" aria-pressed="false"><span class="ck" aria-hidden="true">✓</span><svg viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 8v32M5 13l5-5 5 5M5 35l5 5 5-5"/><path d="M22 12h20M22 20h20M22 28h20M22 36h20"/></svg><span class="lbl">Line height</span><small data-a11y-lvl></small><span class="lv" aria-hidden="true"><i></i><i></i><i></i></span></button><button type="button" class="a11y-t" data-a11y="align" data-levels="4" aria-pressed="false"><span class="ck" aria-hidden="true">✓</span><svg viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 12h32M8 20h22M8 28h32M8 36h22"/></svg><span class="lbl">Text align</span><small data-a11y-lvl></small><span class="lv" aria-hidden="true"><i></i><i></i><i></i><i></i></span></button><button type="button" class="a11y-t" data-a11y="sat" data-levels="3" aria-pressed="false"><span class="ck" aria-hidden="true">✓</span><svg viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M24 5c7 10 13 17 13 24a13 13 0 0 1-26 0c0-7 6-14 13-24z"/><path d="M24 42a13 13 0 0 1-13-13c0-7 6-14 13-24z" fill="currentColor"/></svg><span class="lbl">Saturation</span><small data-a11y-lvl></small><span class="lv" aria-hidden="true"><i></i><i></i><i></i></span></button><button type="button" class="a11y-t" data-a11y="cursor" data-levels="1" aria-pressed="false"><span class="ck" aria-hidden="true">✓</span><svg viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 6l24 13-11 3-5 12z"/></svg><span class="lbl">Big cursor</span><small data-a11y-lvl></small></button><button type="button" class="a11y-t" data-a11y="guide" data-levels="1" aria-pressed="false"><span class="ck" aria-hidden="true">✓</span><svg viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="19" width="38" height="10" rx="2"/><path d="M10 10h28M10 38h28"/></svg><span class="lbl">Reading guide</span><small data-a11y-lvl></small></button></div>
+    <button class="a11y-reset" type="button" id="a11y-reset"><svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12a9 9 0 0 1 15-6.7L21 8M21 3v5h-5M21 12a9 9 0 0 1-15 6.7L3 16M3 21v-5h5"/></svg>Reset all accessibility settings</button>
+    <div class="a11y-row"><button type="button" id="a11y-move">Move button to the other side</button><button type="button" id="a11y-hide">Hide the button</button></div>
+  </div>
+  <p class="a11y-foot">Your choices are saved on this device. Hid the button? Use the <b>Accessibility</b> link at the bottom of every page.</p>
+</div>
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
 <button class="fab" type="button" id="fab" aria-haspopup="dialog" aria-controls="drawer"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 7h12l-1 13H7L6 7z"/><path d="M9 7V6a3 3 0 0 1 6 0v1"/></svg><span id="fab-text">Basket</span></button>
@@ -1292,6 +1356,58 @@ header.scrolled{box-shadow:0 10px 30px -18px rgba(0,0,0,.35)}
       el.classList.add('rv'); el.style.transitionDelay = (n % 3) * 80 + 'ms'; io.observe(el);
     });
   }
+
+  // ---------- accessibility menu (owner, 2026-12-10). Settings live on <html> as classes, saved per device. ----------
+  (function(){
+    var root = document.documentElement, KEY = 'scrumv-a11y', st = {};
+    try { st = JSON.parse(localStorage.getItem(KEY) || '{}') || {}; } catch (e) { st = {}; }
+    var LVL = {text:['Bigger','Large','Largest'], contrast:['More contrast','Invert colours'], space:['Wider','Wide','Widest'], lh:['1.8','2.1','2.4'],
+      align:['Left','Centre','Right','Justify'], sat:['Low','High','Greyscale']};
+    var panel = document.getElementById('a11y-panel'), btn = document.getElementById('a11y-btn'), guide = document.getElementById('a11y-guide');
+    var fontLoaded = false;
+    function apply(){
+      root.className = root.className.split(' ').filter(function(c){ return c && c.indexOf('a11y-') !== 0; }).join(' ');
+      Object.keys(st).forEach(function(k){
+        var v = st[k]; if (!v) return;
+        if (k === 'side') { if (v === 'right') root.classList.add('a11y-right'); return; }
+        if (k === 'hidden') { root.classList.add('a11y-hidden'); return; }
+        if (k === 'guide') { root.classList.add('a11y-guide-on'); return; }
+        root.classList.add(v === true ? 'a11y-' + k : 'a11y-' + k + '-' + v);
+      });
+      if (st.dys && !fontLoaded) { fontLoaded = true; var l = document.createElement('link'); l.rel = 'stylesheet'; l.href = 'https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible:wght@400;700&display=swap'; document.head.appendChild(l); }
+      root.style.filter = [st.contrast === 2 ? 'invert(1) hue-rotate(180deg)' : '', ['', 'saturate(.4)', 'saturate(1.8)', 'grayscale(1)'][st.sat || 0]].join(' ').trim();
+      window.SV_STILL = !!st.still || matchMedia('(prefers-reduced-motion: reduce)').matches;
+      document.dispatchEvent(new Event('sv-motion'));
+      panel.querySelectorAll('[data-a11y]').forEach(function(t){
+        var k = t.dataset.a11y, v = st[k], n = +t.dataset.levels;
+        t.setAttribute('aria-pressed', String(!!v));
+        t.querySelectorAll('.lv i').forEach(function(i, x){ i.classList.toggle('on', !!v && x < v); });
+        var sm = t.querySelector('[data-a11y-lvl]'); sm.textContent = n > 1 && v ? LVL[k][v - 1] : '';
+      });
+      try { localStorage.setItem(KEY, JSON.stringify(st)); } catch (e) {}
+    }
+    panel.addEventListener('click', function(e){
+      var t = e.target.closest('[data-a11y]'); if (!t) return;
+      var k = t.dataset.a11y, n = +t.dataset.levels;
+      st[k] = n > 1 ? ((st[k] || 0) + 1) % (n + 1) : !st[k];
+      apply();
+    });
+    function open(){ panel.classList.add('open'); panel.setAttribute('aria-hidden', 'false'); document.getElementById('a11y-close').focus(); }
+    function close(){ panel.classList.remove('open'); panel.setAttribute('aria-hidden', 'true'); if (!st.hidden) btn.focus(); }
+    btn.addEventListener('click', open);
+    document.getElementById('a11y-close').addEventListener('click', close);
+    document.addEventListener('click', function(e){ if (e.target.closest('[data-a11y-open]')) { st.hidden = false; apply(); open(); } });
+    document.addEventListener('keydown', function(e){
+      if (!panel.classList.contains('open')) return;
+      if (e.key === 'Escape') close();
+      if (e.key === 'Tab') { var f = panel.querySelectorAll('button'); if (e.shiftKey && document.activeElement === f[0]) { e.preventDefault(); f[f.length - 1].focus(); } else if (!e.shiftKey && document.activeElement === f[f.length - 1]) { e.preventDefault(); f[0].focus(); } }
+    });
+    document.getElementById('a11y-reset').addEventListener('click', function(){ var side = st.side; st = {side:side}; apply(); });
+    document.getElementById('a11y-move').addEventListener('click', function(){ st.side = st.side === 'right' ? 'left' : 'right'; apply(); });
+    document.getElementById('a11y-hide').addEventListener('click', function(){ st.hidden = true; apply(); close(); toast('Accessibility button hidden. Find it again at the bottom of the page.'); });
+    document.addEventListener('mousemove', function(e){ if (st.guide) guide.style.top = e.clientY + 'px'; }, {passive:true});
+    apply();
+  })();
   reveal();
   var _renderMenus = renderMenus; renderMenus = function(){ _renderMenus(); reveal(); };
   document.addEventListener('click', function(e){
