@@ -88,9 +88,8 @@
     "name": "Eggs Benedict with Smoked Salmon",
     "desc": "Toasted English muffin, two poached eggs, hollandaise and smoked salmon",
     "price": 8.95,
-    "img": "img/eggs-benedict-salmon.webp",
-    "credit": "Photo: Andy Li, CC0, background removed",
-    "creditUrl": "https://commons.wikimedia.org/wiki/File:Lunch_at_Kooks,_Gardner_Street,_Brighton_2024-02-22.jpg"
+    "img": "img/eggs-benedict-salmon-sf.webp",
+    "credit": "Photo: Scrum Five"
    },
    {
     "id": "bap",
@@ -233,9 +232,8 @@
     "name": "Halloumi Sticks with Hot Honey",
     "desc": "",
     "price": 6.5,
-    "img": "img/wrap-halloumi.webp",
-    "credit": "Photo: deborah's perspective, CC BY 2.0, background removed",
-    "creditUrl": "https://www.flickr.com/photos/38911919@N00/49930076681"
+    "img": "img/wrap-halloumi-sf.webp",
+    "credit": "Photo: Scrum Five"
    },
    {
     "id": "wrap-deal",
@@ -322,9 +320,8 @@
     "name": "Cheese & Beans",
     "desc": "",
     "price": 7.5,
-    "img": "img/jacket-cheese-beans.webp",
-    "credit": "Photo: Andy Li, CC0, background removed",
-    "creditUrl": "https://commons.wikimedia.org/wiki/File:Baked_Beans_%26_Mature_Cheddar_Jacket_-_Jonny%27s_2026-06-12.jpg"
+    "img": "img/jacket-cheese-beans-sf.webp",
+    "credit": "Photo: Scrum Five"
    },
    {
     "id": "jacket-deal",
