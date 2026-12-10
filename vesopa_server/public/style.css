@@ -8564,3 +8564,18 @@ tr.ls-off td { opacity: .55; }
 .try-v2::after { content: '›'; font-weight: 700; font-size: 16px; }
 .try-v2:hover { filter: brightness(1.05); }
 .try-v2:focus-visible { outline: 2px solid var(--text); outline-offset: 2px; }
+
+/* Sites & tills (2026-12-11): rows that open to edit on a phone; on a wider
+   screen the fields stay in one line as before. */
+.sm-x {
+  flex: none; width: 40px; height: 40px; border-radius: 50%; border: 1px solid var(--line, #e3e6ec); background: var(--surface-2, #f4f5f7);
+  color: var(--text); display: inline-flex; align-items: center; justify-content: center; cursor: pointer;
+}
+.sm-x svg, .sm-sum svg, .sm-acts svg, .sm-add svg { fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
+.sm-sum, .sm-tsum, .sm-tsum-h { display: none; }
+.sm-edit { display: contents; }
+.sm-field { display: contents; }
+.sm-field > span { display: none; }
+.sm-acts { display: contents; }
+.sm-acts .btn { display: inline-flex; align-items: center; gap: 6px; }
+.sm-site .sm-dot { display: none; }
