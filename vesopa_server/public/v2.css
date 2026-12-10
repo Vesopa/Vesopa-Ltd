@@ -1376,3 +1376,24 @@ body.sp-popup .v2-rail, body.sp-popup .v2-panel, body.sp-popup .v2-bar { display
   :root[data-shell="v2"] main .table-cards tr.v2-compact.v2-open > td.v2-sum-foot:has(.v2-sum-view) { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
   .v2-sum-view { min-height: 44px; display: inline-flex; align-items: center; justify-content: center; }
 }
+
+/* ---- Phone lists: no box around the cards (owner, 2026-12-10: "why the
+   cards are inside a full card ... I can see the white colour card between
+   the spaces"). On a computer a list sits in one white card; on a phone each
+   row is its own card, so the outer one goes: no fill, border, shadow or
+   padding, and the page colour shows between the cards. */
+@media (max-width: 760px) {
+  :root[data-shell="v2"] main .card:has(> table.table-cards),
+  :root[data-shell="v2"] main .card:has(> .table-wrap > table.table-cards) {
+    background: transparent !important; border: 0 !important; box-shadow: none !important;
+    padding: 0 !important; overflow: visible !important; border-radius: 0;
+  }
+  :root[data-shell="v2"] main table.table-cards,
+  :root[data-shell="v2"] main table.table-cards > tbody { background: transparent !important; }
+  :root[data-shell="v2"] main table.table-cards > tbody { display: grid; gap: 12px; padding: 2px 1px 4px; }
+  :root[data-shell="v2"] main table.table-cards > tbody > tr { margin: 0 !important; }
+  /* "Nothing yet": a card of its own, not a line on the page. */
+  :root[data-shell="v2"] main table.table-cards > tbody > tr:has(> td[colspan]) {
+    border: 1px dashed var(--line); border-radius: 16px; background: var(--card); padding: 20px 16px; text-align: center;
+  }
+}
