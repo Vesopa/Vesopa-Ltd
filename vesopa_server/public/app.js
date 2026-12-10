@@ -1581,7 +1581,8 @@ function render() {
   const load = VIEW_LOADERS[view];
 
   if (load) {
-    Promise.resolve(load())
+    // Returned, so pull-to-refresh (v2.js) can spin until the figures are in.
+    return Promise.resolve(load())
       .then(() => {
         const section = $(`view-${view}`);
         if (section) section.dataset.loaded = '1';
@@ -1937,13 +1938,73 @@ document.addEventListener('click', (e) => {
   document.querySelectorAll('#br-tabs .seg-btn').forEach((b) => b.classList.toggle('active', b === btn));
   const failed = btn.dataset.br === 'failed';
   $('br-paid').hidden = failed;
+  $('br-bar').hidden = failed;
   $('br-more').hidden = failed;
   $('br-failed').hidden = !failed;
   if (failed) loadFailedCards().catch((err) => toast(err.message));
 });
 document.addEventListener('change', (e) => {
   if (e.target && e.target.id === 'br-failed-days') loadFailedCards().catch((err) => toast(err.message));
+  if (e.target && ['br-period', 'br-from', 'br-to', 'br-table', 'br-method'].includes(e.target.id)) {
+    document.querySelectorAll('#br-bar .br-date').forEach((l) => { l.hidden = $('br-period').value !== 'custom'; });
+    loadBillReport().catch((err) => toast(err.message));
+  }
 });
+
+/*
+ * Times as the venue keeps them, said the way people say them (owner,
+ * 2026-12-11: "Time format can we show like month wise?"): "Today 11:59",
+ * "Yesterday 11:59", "Tue 8 Dec, 11:59" this week, "10 Dec, 11:59" this
+ * year, "10 Dec 2025, 11:59" before. In the venue's time zone, as on its
+ * receipt, not the phone's.
+ */
+let brTz = 'Europe/London';
+function tzParts(at, tz) {
+  const p = {};
+  new Intl.DateTimeFormat('en-GB', { timeZone: tz, year: 'numeric', month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' })
+    .formatToParts(at).forEach((x) => { p[x.type] = x.value; });
+  return { y: +p.year, m: +p.month, d: +p.day, hh: p.hour, mm: p.minute };
+}
+function brWhen(iso, tz = brTz) {
+  if (!iso) return '—';
+  const at = new Date(iso);
+  if (Number.isNaN(at.getTime())) return '—';
+  let t;
+  try { t = tzParts(at, tz); } catch { tz = 'Europe/London'; t = tzParts(at, tz); }
+  const n = tzParts(new Date(), tz);
+  const dayNo = (x) => Date.UTC(x.y, x.m - 1, x.d) / 864e5;
+  const ago = dayNo(n) - dayNo(t);
+  const clock = `${t.hh}:${t.mm}`;
+  const fmt = (o) => new Intl.DateTimeFormat('en-GB', { timeZone: tz, ...o }).format(at).replace(/,/g, '');
+  if (ago === 0) return `Today ${clock}`;
+  if (ago === 1) return `Yesterday ${clock}`;
+  if (ago > 1 && ago < 7) return `${fmt({ weekday: 'short', day: 'numeric', month: 'short' })}, ${clock}`;
+  if (t.y === n.y) return `${fmt({ day: 'numeric', month: 'short' })}, ${clock}`;
+  return `${fmt({ day: 'numeric', month: 'short', year: 'numeric' })}, ${clock}`;
+}
+/** Midnight at the start of a venue-local day (y, m, d may roll over), as an instant. */
+function tzMidnight(y, m, d, tz) {
+  const guess = Date.UTC(y, m - 1, d);
+  const off = (at) => { const p = tzParts(new Date(at), tz); return Date.UTC(p.y, p.m - 1, p.d, +p.hh, +p.mm) - at; };
+  let at = guess - off(guess);
+  at = guess - off(at);
+  return new Date(at);
+}
+/** The chosen period as since/until instants, in the venue's own days. */
+function brRange() {
+  const v = $('br-period').value;
+  if (!v) return {};
+  const n = tzParts(new Date(), brTz);
+  const day = (dy, dm = 0, dd = 0) => tzMidnight(n.y + dy, n.m + dm, n.d + dd, brTz);
+  if (v === 'today') return { since: day(0) };
+  if (v === 'yesterday') return { since: day(0, 0, -1), until: day(0) };
+  if (v === '7' || v === '30') return { since: day(0, 0, -(Number(v) - 1)) };
+  if (v === 'month') return { since: tzMidnight(n.y, n.m, 1, brTz) };
+  if (v === 'lastmonth') return { since: tzMidnight(n.y, n.m - 1, 1, brTz), until: tzMidnight(n.y, n.m, 1, brTz) };
+  const ymd = (s) => (/^\d{4}-\d{2}-\d{2}$/.test(s) ? s.split('-').map(Number) : null);
+  const f = ymd($('br-from').value), t = ymd($('br-to').value);
+  return { since: f ? tzMidnight(f[0], f[1], f[2], brTz) : undefined, until: t ? tzMidnight(t[0], t[1], t[2] + 1, brTz) : undefined };
+}
 
 /** Card payments and refunds that failed, with Dojo's reference and why. */
 async function loadFailedCards() {
@@ -2000,9 +2061,15 @@ async function brNextPage() {
   const params = new URLSearchParams();
   params.set('limit', String(BR_PAGE));
   params.set('offset', String(brFeed.offset));
+  const range = brRange();
+  if (range.since) params.set('since', range.since.toISOString());
+  if (range.until) params.set('until', range.until.toISOString());
+  if ($('br-table').value.trim()) params.set('table', $('br-table').value.trim());
+  if ($('br-method').value) params.set('method', $('br-method').value);
 
   try {
     const rows = await api(`/bill-report?${params}`);
+    if (rows[0] && rows[0].tz) brTz = rows[0].tz;
     // A reload that has since been replaced — the view was left and reopened.
     if (mine !== brFeed.token) return;
 
@@ -2011,9 +2078,9 @@ async function brNextPage() {
       rows
         .map(
           (r) => `<tr class="clickable" data-receipt="${esc(r.id)}">
-        <td>${date(r.closed_at)} ${time(r.closed_at)}</td>
-        <td class="muted small">${esc(String(r.id).slice(0, 8))}</td>
-        <td>${r.table_number ?? '—'}</td>
+        <td data-label="When">${esc(brWhen(r.closed_at, r.tz || brTz))}</td>
+        <td data-label="Bill" class="muted small">${esc(String(r.id).slice(0, 8))}${r.table_number != null ? `<span class="br-t">T${esc(String(r.table_number))}</span>` : ''}</td>
+        <td data-label="Table" class="br-table-cell v2-no-sum">${r.table_number ?? '—'}</td>
         <td>${r.covers ?? '—'}</td>
         <td>${esc((Array.isArray(r.methods) ? r.methods.join(', ') : r.methods) || '—')}</td>
         <td class="right">${money(r.total_minor)}</td>
@@ -2030,7 +2097,7 @@ async function brNextPage() {
 
     if (!brFeed.offset) {
       $('billreport').innerHTML =
-        '<tr><td colspan="7" class="empty">No bills.</td></tr>';
+        `<tr><td colspan="7" class="empty">${$('br-period').value || $('br-table').value || $('br-method').value ? 'No bills match.' : 'No bills.'}</td></tr>`;
       feedSay('br-more', '');
     } else if (brFeed.done) {
       feedSay('br-more', `All ${brFeed.offset} bills.`);
@@ -6737,10 +6804,11 @@ async function showReceipt(id) {
           <p class="r-sub" style="margin-top:14px">Thank you</p>
         </div>
         <div class="modal-actions receipt-actions">
-          <button type="button" class="btn ghost" id="receipt-close">Close</button>
-          <button type="button" class="btn ghost" id="receipt-print-btn">Print</button>
-          <button type="button" class="btn ghost" id="receipt-download-btn">Download PDF</button>
-          <button type="button" class="btn primary" id="receipt-pdf-btn">Open PDF</button>
+          <!-- Icon and one word each (owner, 2026-12-11: "bottom icon buttons single word buttons"). -->
+          <button type="button" class="btn ghost" id="receipt-close" aria-label="Close"><svg class="ra-ico" viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg><span>Close</span></button>
+          <button type="button" class="btn ghost" id="receipt-print-btn" aria-label="Print"><svg class="ra-ico" viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M7 9V3h10v6 M7 18H5a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2 M7 14h10v7H7z"/></svg><span>Print</span></button>
+          <button type="button" class="btn ghost" id="receipt-download-btn" aria-label="Download PDF"><svg class="ra-ico" viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M12 3v12 M7 10l5 5 5-5 M5 21h14"/></svg><span>Download</span></button>
+          <button type="button" class="btn primary" id="receipt-pdf-btn" aria-label="Open PDF"><svg class="ra-ico" viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M14 3h7v7 M21 3l-9 9 M19 14v5a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2h5"/></svg><span>Open</span></button>
         </div>
       </div>
     </div>`;

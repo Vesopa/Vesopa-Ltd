@@ -225,7 +225,10 @@
       v2rail.append(b);
     }
     const more = el('button', { type: 'button', class: 'v2-area v2-more', 'data-area': 'more', 'aria-label': 'More', title: 'More', 'aria-haspopup': 'dialog' },
-      el('span', { class: 'v2-area-icon' }, svg(ICONS.more)), el('span', { class: 'v2-area-label', text: 'More' }));
+      // iOS's own "More" (ellipsis.circle): three solid dots in a ring, not
+      // three specks (owner, 2026-12-11: "add proper more icon").
+      (() => { const i = el('span', { class: 'v2-area-icon v2-more-icon' }); i.innerHTML = '<svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true"><circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" stroke-width="1.9"/><circle cx="7.6" cy="12" r="1.15" fill="currentColor"/><circle cx="12" cy="12" r="1.15" fill="currentColor"/><circle cx="16.4" cy="12" r="1.15" fill="currentColor"/></svg>'; return i; })(),
+      el('span', { class: 'v2-area-label', text: 'More' }));
     more.addEventListener('click', () => { if (!phone()) return; if (sheetOpen() && panelMode === 'more') closeSheet(); else openSheet('more', null, more); });
     v2rail.append(more);
     // The sheet's backdrop and grab handle (phones).
@@ -370,8 +373,10 @@
     $('v2-panel-head').textContent = 'More';
     const bar = new Set(barAreas().map((g) => g.key));
     const tiles = GROUPS.filter((g) => !bar.has(g.key) && areaVisible(g)).map((g) =>
-      el('button', { type: 'button', class: `v2-tile${groupOf(current) === g ? ' active' : ''}`, 'data-more-area': g.key },
-        el('span', { class: 'v2-tile-icon' }, svg(ICONS[g.icon], 22)), el('span', { text: g.name })));
+      // One line each: the short name on the tile, the full one as its name
+      // (owner, 2026-12-11: "the two lines word wrapping looking also bad").
+      el('button', { type: 'button', class: `v2-tile${groupOf(current) === g ? ' active' : ''}`, 'data-more-area': g.key, 'aria-label': g.name, title: g.name },
+        el('span', { class: 'v2-tile-icon' }, svg(ICONS[g.icon], 22)), el('span', { class: 'v2-tile-name', text: g.short || g.name })));
     box.replaceChildren(el('div', { class: 'v2-tiles' }, ...tiles));
   }
 
@@ -642,7 +647,13 @@
   async function venueAvatars() {
     if (!venueLogoAsked && typeof api === 'function') {
       venueLogoAsked = true;
-      try { const b = await api('/branding'); venueLogo = (b && b.logo_url) || null; } catch { /* initials */ }
+      try { const b = await api('/branding'); venueLogo = (b && b.logo_url) || null; } catch { /* next */ }
+      // No receipt logo: the venue's picture from Your Menu Page (its logo,
+      // then its banner), which most venues already have (owner, 2026-12-11:
+      // "It should have the image already").
+      if (!venueLogo) {
+        try { const v = await api('/dinein/venue'); venueLogo = (v && (v.logo_url || v.banner_url)) || null; } catch { /* initials */ }
+      }
     }
     const wrap = document.querySelector('#v2-home .v2-greet-wrap');
     if (wrap) {
@@ -956,6 +967,8 @@
     sales_explorer: { title: 'Search sales' },
     customers: { title: 'Search customers' },
     stock: { title: 'Filter stock', word: 'Filter', bar: ':scope > .rd-card > .rr-controls', fields: ':scope > label' },
+    // Export PDF and Filter side by side, one height (owner, 2026-12-11).
+    bill_report: { title: 'Filter bills', word: 'Filter', bar: ':scope > #br-bar', beside: 'br-export' },
   };
   function findBar(view) {
     const section = $(`view-${view}`);
@@ -994,6 +1007,139 @@
     }
     markFilterFind(view);
   }
+  /**
+   * A page's actions as round icons at the right of its title, on a phone
+   * (owner, 2026-12-11: "switch to top right icon buttons ... every page
+   * wherever possible with proper icons"): Filter (its count as a badge),
+   * Search, Export / Print as iOS's share symbol, Add / New as a lime +.
+   * The buttons themselves move, so every handler works as before; their
+   * words stay as the accessible name. A button with no clear icon stays.
+   */
+  const HEAD_ICONS = [
+    [/^(add|new)\b/i, 'M12 5v14 M5 12h14', 'add'],
+    [/export|print|pdf|download/i, 'M12 15V3 M8 7l4-4 4 4 M5 11v8a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-8', 'share'],
+  ];
+  const FILTER_ICON = 'M4 6h16 M7 12h10 M10 18h4';
+  const SEARCH_ICON = 'M11 18a7 7 0 1 0 0-14 7 7 0 0 0 0 14z M20 20l-3.5-3.5';
+  function headIcons(view) {
+    if (!window.matchMedia('(max-width: 760px)').matches) return;
+    const section = $(`view-${view}`);
+    const head = section && section.querySelector(':scope > .page-head');
+    const h2 = head && head.querySelector('h2');
+    if (!h2) return;
+    let row = head.querySelector('.v2-title-row');
+    if (!row) {
+      row = el('div', { class: 'v2-title-row' });
+      h2.replaceWith(row);
+      row.append(h2, el('div', { class: 'v2-title-actions' }));
+    }
+    const box = row.querySelector('.v2-title-actions');
+    const label = (b) => (b.getAttribute('aria-label') || b.textContent || '').replace(/\s+/g, ' ').trim();
+    const cands = [...head.querySelectorAll(':scope > .btn, :scope > button, :scope > .v2-head-actions > .btn, :scope > .v2-head-actions > button, :scope > .v2-head-actions > .v2-find-btn')]
+      .filter((b) => !b.classList.contains('v2-ib') && !b.hidden);
+    for (const b of cands) {
+      let path = null, kind = '';
+      if (b.classList.contains('v2-find-btn')) {
+        path = ((FIND_PAGES[view] || {}).word === 'Filter') ? FILTER_ICON : SEARCH_ICON;
+        kind = 'find';
+        const old = b.querySelector(':scope > svg');
+        if (old) old.remove();
+      } else {
+        const hit = HEAD_ICONS.find(([re]) => re.test(label(b)));
+        if (!hit) continue;
+        [, path, kind] = hit;
+        if (!b.querySelector('.v2-ib-word')) {
+          const word = el('span', { class: 'v2-ib-word' });
+          word.append(...b.childNodes);
+          b.append(word);
+        }
+        if (!b.getAttribute('aria-label')) b.setAttribute('aria-label', label(b));
+      }
+      b.classList.add('v2-ib', `v2-ib-${kind}`);
+      if (!b.title) b.title = b.getAttribute('aria-label') || label(b);
+      const ico = svg(path, 21);
+      ico.classList.add('v2-ib-ico');
+      b.prepend(ico);
+      box.append(b);
+    }
+    // Filter last, nearest the thumb; Add first.
+    [...box.children].sort((a, b) => rankIb(a) - rankIb(b)).forEach((b) => box.append(b));
+    head.querySelectorAll(':scope > .v2-head-actions').forEach((r) => { r.hidden = !r.querySelector('.btn, button, .v2-find-btn'); });
+  }
+  const rankIb = (b) => (b.classList.contains('v2-ib-add') ? 0 : b.classList.contains('v2-ib-share') ? 1 : 2);
+
+  /**
+   * Pull down to refresh (owner, 2026-12-11): from the top of a page, pull
+   * down; a round arrow comes down with the finger and turns as it goes.
+   * Past the line (72 px) it turns lime and flips: let go and the page reads
+   * its figures again while it spins. Let go before the line and it slides
+   * back up, nothing done. Not while a sheet or dialog is open.
+   */
+  (function pullToRefresh() {
+    if (!document.addEventListener) return;
+    const LINE = 72, MAX = 120;
+    let y0 = null, pulled = 0, busy = false, pill = null, scroller = null;
+    const phone = () => window.matchMedia('(max-width: 760px)').matches;
+    const make = () => {
+      if (pill) return pill;
+      pill = el('div', { class: 'v2-ptr', 'aria-hidden': 'true' });
+      pill.innerHTML = '<svg viewBox="0 0 24 24" width="22" height="22"><path d="M20 12a8 8 0 1 1-2.34-5.66"/><path d="M20 4v5h-5"/></svg>';
+      document.body.append(pill);
+      return pill;
+    };
+    const place = (d, ready) => {
+      const p = make();
+      p.classList.toggle('ready', ready);
+      p.style.transition = 'none';
+      p.style.transform = `translate(-50%, ${Math.round(d - 56)}px) rotate(${Math.round(d * 3)}deg)`;
+      p.style.opacity = String(Math.min(1, d / 40));
+    };
+    const hide = () => {
+      if (!pill) return;
+      // Back up the way it came: the turn unwinds anticlockwise as it goes (owner, 2026-12-11).
+      pill.style.transition = 'transform .45s cubic-bezier(.32,.72,0,1), opacity .35s ease';
+      pill.style.transform = 'translate(-50%, -56px) rotate(0deg)';
+      pill.style.opacity = '0';
+      pill.classList.remove('ready', 'spin');
+    };
+    document.addEventListener('touchstart', (e) => {
+      if (busy || !phone() || e.touches.length !== 1) return;
+      if (document.querySelector('.modal-back, .v2-find.v2-find-full, #v2-splash') || document.body.classList.contains('v2-sheet-open')) return;
+      const main = document.querySelector('main');
+      if (!main || !main.contains(e.target) || e.target.closest('input, textarea, select, .rr-scroll, [data-no-ptr]')) return;
+      scroller = main.scrollTop > 0 ? null : main;
+      if (!scroller || (document.scrollingElement && document.scrollingElement.scrollTop > 0)) return;
+      y0 = e.touches[0].clientY;
+      pulled = 0;
+    }, { passive: true });
+    document.addEventListener('touchmove', (e) => {
+      if (y0 === null) return;
+      const dy = e.touches[0].clientY - y0;
+      if (dy <= 0 || scroller.scrollTop > 0) { if (pulled) hide(); y0 = dy < -4 ? null : y0; pulled = 0; return; }
+      // Resistance: the arrow moves less than the finger, as on iOS.
+      pulled = Math.min(MAX, dy * 0.55);
+      if (e.cancelable) e.preventDefault();
+      place(pulled, pulled >= LINE);
+    }, { passive: false });
+    const end = async () => {
+      if (y0 === null) return;
+      y0 = null;
+      if (pulled < LINE) { pulled = 0; hide(); return; }
+      pulled = 0;
+      busy = true;
+      const p = make();
+      p.style.transition = 'transform .2s ease';
+      p.style.transform = `translate(-50%, ${LINE - 40}px) rotate(${LINE * 3}deg)`;
+      p.classList.add('spin');
+      if (navigator.vibrate) try { navigator.vibrate(10); } catch { /* not supported */ }
+      const t0 = Date.now();
+      try { if (typeof render === 'function') await render(); } catch { /* the page says what went wrong */ }
+      setTimeout(() => { hide(); busy = false; }, Math.max(0, 700 - (Date.now() - t0)));
+    };
+    document.addEventListener('touchend', end, { passive: true });
+    document.addEventListener('touchcancel', () => { y0 = null; pulled = 0; hide(); }, { passive: true });
+  })();
+
   function filterState(view) {
     const bar = findBar(view);
     const fields = bar ? [...bar.querySelectorAll(':is(.sp-pick, label) :is(input, select)')] : [];
@@ -1015,7 +1161,9 @@
     const n = btn.querySelector('.v2-find-btn-n');
     n.hidden = f.n === 0;
     n.textContent = String(f.n);
-    btn.setAttribute('aria-label', f.n ? `Search and filters, ${f.n} on` : 'Search and filter');
+    const name = (FIND_PAGES[view] || {}).word === 'Filter' ? 'Filter' : 'Search and filter';
+    btn.setAttribute('aria-label', f.n ? `${name}, ${f.n} on` : name);
+    btn.title = name;
   }
   function openFilterFind(view) {
     const cfg = FIND_PAGES[view];
@@ -1321,7 +1469,21 @@
       if (n.classList && n.classList.contains('sk-line2')) return out ? `${out} ${t}` : t;
       return out ? `${out} · ${t}` : t;
     }, '');
-    const first = (c) => parts(c).map((n) => n.textContent.replace(/\s+/g, ' ').trim()).find(Boolean) || '';
+    // "1d5f6761 · T1": a part marked .br-t belongs to the title itself.
+    const titleParts = (c) => {
+      const ps = parts(c).map((n) => [n, n.textContent.replace(/\s+/g, ' ').trim()]).filter(([, t]) => t);
+      if (!ps.length) return { main: '', tags: [] };
+      const tags = [];
+      for (const [n, t] of ps.slice(1)) { if (n.classList && n.classList.contains('br-t')) tags.push(t); else break; }
+      return { main: ps[0][1], tags };
+    };
+    const first = (c) => { const t = titleParts(c); return [t.main, ...t.tags].join(' · '); };
+    // The title as words: a tag ("T1") set apart by weight, not colour (owner, 2026-12-11).
+    const titleEl = (c) => {
+      const t = titleParts(c);
+      return el('b', { class: 'v2-sum-title' }, el('span', { class: t.tags.length ? 'v2-sum-ref' : '', text: t.main }),
+        ...t.tags.flatMap((g) => [el('span', { class: 'v2-sum-sep', text: ' · ' }), el('span', { class: 'v2-sum-tag', text: g })]));
+    };
     const lab = (c) => c.getAttribute('data-label') || '';
     const cells = [...tr.cells].filter((c) => !c.matches('.row-actions-cell, .pick-col, .drag-cell, [colspan]'));
     const filled = cells.filter((c) => val(c) && !/^[—–-]$/.test(val(c)));
@@ -1353,6 +1515,7 @@
     // Two short facts, the telling ones first (stock, status, quantity), never a dash.
     const rank = (c) => (/stock|status|qty|quantity|level|department|site|till|scheme|role/i.test(lab(c)) ? 0 : 1);
     const rest = filled
+      .filter((c) => !c.classList.contains('v2-no-sum'))
       .filter((c) => c !== title && c !== amount && c !== date && c !== count && val(c).length <= 24 && !/^[—–-]$/.test(val(c)) && !/^—\s*\/\s*—$/.test(val(c)))
       .sort((a, b) => rank(a) - rank(b))
       .slice(0, 2);
@@ -1363,13 +1526,17 @@
 
     const tog = el('button', { type: 'button', class: 'v2-sum-tog', 'aria-expanded': 'false', 'aria-label': 'Show details' }, svg(CHEVRON, 20));
     const sum = el('td', { class: 'v2-sum' },
-      el('div', { class: 'v2-sum-main' }, el('b', { class: 'v2-sum-title', text: first(title) }),
+      el('div', { class: 'v2-sum-main' }, titleEl(title),
         flag ? el('span', { class: `v2-sum-flag${tr.dataset.v2FlagTone === 'bad' ? ' bad' : ''}`, text: flag }) : null,
         (() => {
           // What else the title cell says (a department under a name) leads line two.
           const more = val(title).slice(first(title).length).replace(/^ · /, '');
           const line = [more, sub].filter(Boolean).join(' · ');
-          return line ? el('span', { class: 'v2-sum-sub', text: line }) : null;
+          if (!line) return null;
+          // Each fact whole: one that does not fit moves to the next line,
+          // rather than being cut off mid-word (owner, 2026-12-11).
+          const facts = line.split(' · ');
+          return el('span', { class: 'v2-sum-sub v2-sum-facts' }, el('span', { class: 'v2-facts-in' }, ...facts.map((f) => el('span', { class: 'v2-fact', text: f }))));
         })()),
       count
         ? (() => {
@@ -1383,13 +1550,18 @@
         })()
         : amount ? el('span', { class: 'v2-sum-amt', text: val(amount) }) : null,
       tog);
-    const shut = el('button', { type: 'button', class: 'v2-pill soft v2-sum-close' }, svg('M18 15l-6-6-6 6', 18), el('span', { text: 'Close' }));
-    const foot = el('td', { class: 'v2-sum-foot' }, shut);
+    // No Close: the arrow at the top folds the card (owner, 2026-12-11: "no
+    // need cancel maybe as collapse is there"). The row's own buttons go on one
+    // line, an icon and one word each.
+    const foot = el('td', { class: 'v2-sum-foot' });
+    shortWords(tr);
     // What line one already says is not said again underneath.
     [title, amount, count].forEach((c) => c && c.classList.add('v2-in-sum'));
     // A row that can be edited says so, beside Close; Delete is in its sheet.
+    // Only when the row's own buttons are folded away; otherwise Edit is
+    // already in the line of actions.
     const editBtn = tr.querySelector('.v2-edit-only');
-    if (editBtn) {
+    if (editBtn && editBtn.closest('td.row-actions-cell')) {
       const ed = el('button', { type: 'button', class: 'v2-pill v2-sum-view' }, el('span', { text: 'Edit' }));
       ed.addEventListener('click', (e) => { e.stopPropagation(); editBtn.click(); });
       foot.prepend(ed);
@@ -1403,7 +1575,6 @@
     tr.append(sum, foot);
     tr.classList.add('v2-compact');
     tog.addEventListener('click', (e) => { e.stopPropagation(); openRow(tr, !tr.classList.contains('v2-open')); });
-    shut.addEventListener('click', (e) => { e.stopPropagation(); openRow(tr, false); });
     // A row with nothing of its own to open expands on a tap anywhere.
     if (!tr.matches('[data-receipt], [data-open], [onclick]')) {
       tr.addEventListener('click', (e) => {
@@ -1411,6 +1582,20 @@
         openRow(tr, !tr.classList.contains('v2-open'));
       });
     }
+  }
+  /* One word for each of a card's buttons ("Book a delivery" -> Delivery). */
+  const SHORT = [[/^cards?\b/i, 'Cards'], [/deliver/i, 'Delivery'], [/count/i, 'Count'], [/movement|history/i, 'History'], [/setting/i, 'Settings'],
+    [/wallet|on a phone/i, 'Wallet'], [/^print/i, 'Print'], [/^edit/i, 'Edit'], [/^(delete|remove)/i, 'Delete'],
+    [/^(view|open)/i, 'Open'], [/duplicate|copy/i, 'Copy'], [/^refund/i, 'Refund'], [/^resend|^send/i, 'Send']];
+  function shortWords(tr) {
+    tr.querySelectorAll('td.row-actions-cell > button, td:has(> .ibtn, > .icon-btn) > button').forEach((b) => {
+      const name = (b.getAttribute('title') || b.getAttribute('aria-label') || b.textContent || '').replace(/\s+/g, ' ').trim();
+      if (!name || b.dataset.short) return;
+      const hit = SHORT.find(([re]) => re.test(name));
+      const words = name.split(' ');
+      b.dataset.short = hit ? hit[1] : words.length === 1 ? name : words[words.length - 1].replace(/^./, (c) => c.toUpperCase());
+      if (!b.getAttribute('aria-label')) b.setAttribute('aria-label', name);
+    });
   }
   function openRow(tr, open) {
     if (open) [...tr.parentNode.querySelectorAll(':scope > tr.v2-open')].filter((r) => r !== tr).forEach((r) => openRow(r, false));
@@ -1915,11 +2100,12 @@
     if (view === 'dashboard') { buildHome(); quickJobs(); drawPushHint(); tillChips(); }
     if (view === 'modules') drawPushCard();
     if (FIND_PAGES[view]) filterFind(view);
+    headIcons(view);
     if (view === 'products') { decorateProducts(); } else { const sb = $('v2-selbar'); if (sb) sb.classList.remove('show'); document.body.classList.remove('v2-selecting'); }
     phoneCards(view);
     compactCards(view);
     tipify(view);
-    setTimeout(() => { if (current === view) { compactCards(view); tipify(view); } }, 600);
+    setTimeout(() => { if (current === view) { compactCards(view); tipify(view); headIcons(view); } }, 600);
     setTimeout(() => { if (current === view) tipify(view); }, 2000);
     clearTimeout(timer);
     timer = setTimeout(() => { if (current === view) maybeAsk('time'); }, 2 * 60 * 1000);
@@ -2469,35 +2655,10 @@
   // V has finished forming, never sooner than 1.6 s from its start. While the
   // back office is in use, "last opened" keeps moving, so the splash is for
   // coming back after six hours away, not for six hours of use.
-  (function liftSplash() {
-    const splash = document.getElementById('v2-splash');
-    const started = window.__v2Splash || Date.now();
-    let lifted = false;
-    const lift = () => {
-      if (lifted) return;
-      lifted = true;
-      // At least the V once formed, so it never just blinks.
-      const wait = Math.max(0, 1000 - (Date.now() - started));
-      setTimeout(() => {
-        splash.classList.add('out');
-        setTimeout(() => splash.remove(), 600);
-      }, wait);
-    };
-    // Ready = the sign-in form is up, or the app is up with its first page drawn
-    // (owner, 2026-12-11: the V "again and again until it finishes loading the skeleton").
-    const ready = () => {
-      if (document.readyState === 'loading') return false;
-      const login = document.getElementById('login');
-      if (login && !login.hidden) return true;
-      // The app frame alone is not enough: until app.js has shown the page the
-      // address asks for, a default page sits there and would flash.
-      const app = document.getElementById('app');
-      return !!(app && !app.hidden && document.documentElement.dataset.viewShown === '1');
-    };
-    if (splash) {
-      const tick = setInterval(() => { if (ready()) { clearInterval(tick); lift(); } }, 80);
-      setTimeout(() => { clearInterval(tick); lift(); }, 12000); // never left up by a request that hangs
-    }
+  // The opening V lifts itself (src/v2_shell.js SPLASH, also on the classic
+  // page): once the sign-in form is up or app.js has shown the page asked for
+  // (owner, 2026-12-11). Here, only "last opened" is kept moving.
+  (function lastOpen() {
     const touch = () => { try { localStorage.setItem('vesopa.v2.lastOpen', String(Date.now())); } catch { /* private mode */ } };
     if (typeof setInterval === 'function') setInterval(() => { if (document.visibilityState === 'visible') touch(); }, 60000);
     if (document.addEventListener) document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') touch(); });

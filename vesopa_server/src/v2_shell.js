@@ -11,8 +11,9 @@
  * "opening the back office after closing Chrome ... showing too much
  * redirects instead of showing a loading V formation animation again and
  * again until it finishes loading the skeleton": on every full load of /v2/.
- * The V forms, then breathes (its pieces part and re-form) until v2.js sees
- * the sign-in form or the first page drawn, and lifts it.
+ * The V forms, then breathes (its pieces part and re-form) until the sign-in
+ * form is up or app.js has shown the page asked for, and lifts itself (its own
+ * script, so the classic back office, which has no v2.js, gets it too).
  */
 const SPLASH = `
     <style id="v2-splash-css">
@@ -36,7 +37,7 @@ const SPLASH = `
       @keyframes v2sp-c { 0%, 100% { opacity: 1; transform: none; } 50% { opacity: .35; transform: translate(0, 6px) scale(.85); } }
       @media (prefers-reduced-motion: reduce) { #v2-splash * { animation-duration: .01s !important; animation-delay: 0s !important; } }
     </style>
-    <script>(function(){try{var n=Date.now();try{localStorage.setItem('vesopa.v2.lastOpen',String(n));}catch(e){}var s=document.createElement('div');s.id='v2-splash';s.setAttribute('aria-hidden','true');s.innerHTML='<svg viewBox="0 0 46.35 33.09"><polygon class="p1" points="9.95 0 0 0 18.01 33.09 27.96 33.09 9.95 0"/><polygon class="p2" points="27.4 16.54 37.35 16.54 46.35 0 36.4 0 27.4 16.54"/><polygon class="p3" points="27.4 16.54 18.39 33.09 28.34 33.09 37.35 16.54 27.4 16.54"/></svg>';if(!(function(){try{var t=localStorage.getItem('vesopa.theme');if(t==='dark')return true;if(t==='light')return false;}catch(e){}return !!(window.matchMedia&&matchMedia('(prefers-color-scheme: dark)').matches);})())s.className='day';document.documentElement.appendChild(s);window.__v2Splash=n;setTimeout(function(){if(s.parentNode&&!s.classList.contains('out'))s.classList.add('wait');},1250);}catch(e){}})();</script>`;
+    <script>(function(){try{var n=Date.now();try{localStorage.setItem('vesopa.v2.lastOpen',String(n));}catch(e){}var s=document.createElement('div');s.id='v2-splash';s.setAttribute('aria-hidden','true');s.innerHTML='<svg viewBox="0 0 46.35 33.09"><polygon class="p1" points="9.95 0 0 0 18.01 33.09 27.96 33.09 9.95 0"/><polygon class="p2" points="27.4 16.54 37.35 16.54 46.35 0 36.4 0 27.4 16.54"/><polygon class="p3" points="27.4 16.54 18.39 33.09 28.34 33.09 37.35 16.54 27.4 16.54"/></svg>';if(!(function(){try{var t=localStorage.getItem('vesopa.theme');if(t==='dark')return true;if(t==='light')return false;}catch(e){}return !!(window.matchMedia&&matchMedia('(prefers-color-scheme: dark)').matches);})())s.className='day';document.documentElement.appendChild(s);window.__v2Splash=n;setTimeout(function(){if(s.parentNode&&!s.classList.contains('out'))s.classList.add('wait');},1250);var done=false,lift=function(){if(done)return;done=true;clearInterval(iv);setTimeout(function(){s.classList.add('out');setTimeout(function(){if(s.parentNode)s.parentNode.removeChild(s);},600);},Math.max(0,1000-(Date.now()-n)));},ready=function(){if(document.readyState==='loading')return false;var l=document.getElementById('login');if(l&&!l.hidden)return true;var a=document.getElementById('app');return !!(a&&!a.hidden&&document.documentElement.getAttribute('data-view-shown')==='1');},iv=setInterval(function(){if(ready())lift();},80);setTimeout(lift,12000);}catch(e){}})();</script>`;
 
 function toV2(html) {
   return String(html)
