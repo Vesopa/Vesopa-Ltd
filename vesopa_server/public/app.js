@@ -1086,6 +1086,8 @@ function wireImagePickers(root) {
     try {
       // Zoom, pan and crop, so what is stored is the shape the page will draw
       // it in rather than whatever came off a camera.
+      // People are seen in a circle; everything else as itself (2026-12-11).
+      document.body.classList.toggle('crop-round', /photo/.test(name));
       blob = await openCropper(src, wrap.dataset.cropShape || 'square');
     } catch {
       return; // cancelled, which is not a failure
