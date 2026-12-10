@@ -66,6 +66,10 @@ on:
         description: For runs grant-venue-apps, venue-login and grant-developer-all — the Vesopa account (as shown on the "not been given access" page) to let into the back office, till, kitchen, display and kiosk
         required: false
         default: ''
+      overwrite:
+        description: Files from the list above to replace even though they were edited on the server (only with the owner's say-so, each time); the server's copy is kept in the backup first
+        required: false
+        default: ''
       confirm:
         description: Type deploy to change the live server
         required: false
@@ -92,6 +96,7 @@ jobs:
       APP_USER: vesopasoftware
       TARGET: ${{ inputs.target }}
       FILES: ${{ inputs.files }}
+      OVERWRITE: ${{ inputs.overwrite }}
       SETTINGS: ${{ inputs.settings }}
       RUN_TOOL: ${{ inputs.run }}
     steps:
@@ -221,6 +226,13 @@ jobs:
               echo "$f: already the new version, left as it is"
             elif [ "$remote" = "$before" ]; then
               echo "$f: the version before ${last:0:8}, will be replaced"
+              echo "$f" >> "$RUNNER_TEMP/to-copy"
+            elif printf ' %s ' $OVERWRITE | grep -qF " $f "; then
+              # The owner said to replace it (2026-12-11, src/backoffice_auth.js).
+              # The backup step below keeps the server's copy first; how much
+              # it differed is said here, without printing what it holds.
+              diffs=$( { ssh -n "$SERVER" "cat '$REMOTE_APP/$f' 2>/dev/null" || true; } | tr -d '\r' | diff - "$local_path" | grep -c '^[<>]' || true)
+              echo "::warning::$f was edited on the server ($diffs lines differ from git); replaced as asked, the server's copy is in the backup."
               echo "$f" >> "$RUNNER_TEMP/to-copy"
             else
               known=$(git log --format=%H -- "$local_path" | while read c; do [ "$(git rev-parse "$c:$local_path" 2>/dev/null)" = "$remote" ] && { echo "${c:0:8}"; break; }; done || true)
