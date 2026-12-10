@@ -30,6 +30,11 @@ secrets only).
 - **Vesopa Go does everything** (owner, 2026-11-26): admin, managers,
   clerks, customers and kitchen staff should be able to do all their work,
   analytics included, in Vesopa Go without opening the back office.
+- **Colour:** Vesopa Lime is always the default colour, everywhere: the
+  Vesopa Go app, go.vesopa.com and passport.vesopa.com (owner, 2026-12-10).
+  Nothing asks for a colour on a first open or visit; another colour is only
+  ever a deliberate choice (Go: Settings, Appearance; the sites: the Colour
+  button).
 - **Vesopa Go releases** go to Play open testing (`beta`) for both the phone
   and Android TV (`tv:beta`), and to TestFlight.
 - **Google Wallet** passes for every venue are issued by **Vesopa Software
@@ -98,6 +103,7 @@ secrets only).
 | Android TV: proper TV app, TV screenshots, TV banner, TV store listing, remote buttons work | 1.2.71: kitchen grid on a TV, the remote works throughout, 4 TV screenshots, banner, listing. The owner then opts in under Play Console > Advanced settings > Form factors > Android TV |
 | Dedicated Android TV and Wear OS tracks (switched on by the owner, 2026-11-19). Play's TV track takes only a bundle that requires leanback, so each Go release builds a TV-only bundle (version code 2,000,000 + build) for tv:<track> (else tv:internal); TV screenshots, banner and the TV opt-in are done | go-android.yml, tool/play_upload.py |
 | On a TV offer only Kitchen and Customer display (same app, same `com.vesopa.go` listing; Android TV is a form factor, not a second app) | 1.2.71 |
+| "the choosing the colour should always be default to Vesopa Lime everywhere including the go website and go app and passport vesopa.com" (owner, 2026-12-10) | built 2026-12-10: Go 1.2.87 no longer shows the first-open "Pick your colour" page and keeps the colour under a new key (`go_colour`), so a colour picked before is forgotten once and every device opens in Vesopa Lime; Settings, Appearance still changes it. go.vesopa.com and passport.vesopa.com (`web/site/js/accent.js`, `?v=2`): the colour card no longer opens by itself on a first visit, and a colour kept before (`vesopa_accent`) is forgotten once (`vesopa_colour` now); the Colour button still changes it. Checked in a browser: new visitors and ones who had picked pink both get #A5C715 and no card |
 | Read the Loughor members' card by NFC (Android phone and Wear OS) | 1.2.70 |
 | go.vesopa.com/install: Android and Android TV downloads (owner, 2026-11-19) | live with 1.2.72: the page has an Android TV section (the same APK, via Google Play on the TV or the Downloader app); publish_install.py stamps its version |
 | Publish the new Go to Play open testing, matching the Wallet cards' NFC (owner, 2026-11-19) | 1.2.72: the card sheet also reads a Wallet NFC reader that types the card number (Google Smart Tap / Apple VAS readers by USB or Bluetooth). Live 2026-11-19: 1.2.72 (73) on Play open testing (beta) and Android TV open testing (tv:beta, 2000073); go.vesopa.com/install 200 |

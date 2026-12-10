@@ -4,15 +4,18 @@
  *
  * It sets the page's --lime, --lime-hi, --on-lime and --lime-rgb, and tells
  * the 3D stage (go.js) with a "vesopa:accent" event. Where the page has the
- * site's header it adds a Colour button there, and on a first visit opens its
- * card once (after the sound welcome, if that is showing). An element with
- * data-accent-inline gets the swatches set out in it instead (the demo's
- * share page).
+ * site's header it adds a Colour button there; the card only opens when
+ * that button is pressed. An element with data-accent-inline gets the
+ * swatches set out in it instead (the demo's share page).
  *
- * The choice is kept in this browser. It is also written in the keys the
- * web demo app reads (flutter.go_accent, flutter.go_accent_asked), so where
- * the page and the demo share an address, the demo opens in the same colour
- * and does not ask again.
+ * Vesopa Lime is the default everywhere (owner, 2026-12-10: "the choosing the
+ * colour should always be default to Vesopa Lime everywhere including the go
+ * website and go app and passport"): nobody is asked on a first visit, and a
+ * colour kept before then (vesopa_accent) is forgotten once.
+ *
+ * A colour someone does choose is kept in this browser, and also written in
+ * the key the web demo app reads (flutter.go_colour), so where the page and
+ * the demo share an address, the demo opens in the same colour.
  */
 (function () {
   var P = [
@@ -24,7 +27,7 @@
     ['pink', 'Hot Pink', '#FF2D95', '#FF7DBE', '#2B0016'],
     ['pearl', 'Pearl', '#E8ECDF', '#FFFFFF', '#10130A']
   ];
-  var KEY = 'vesopa_accent', SEEN = 'vesopa_accent_seen';
+  var KEY = 'vesopa_colour';
   var doc = document.documentElement;
 
   function find(id) {
@@ -60,10 +63,8 @@
   function choose(p) {
     apply(p);
     put(KEY, p[0]);
-    put(SEEN, '1');
-    // The web demo app's own keys (shared_preferences on the web).
-    put('flutter.go_accent', JSON.stringify(p[0]));
-    put('flutter.go_accent_asked', 'true');
+    // The web demo app's own key (shared_preferences on the web).
+    put('flutter.go_colour', JSON.stringify(p[0]));
   }
 
   apply(current);
@@ -144,20 +145,11 @@
     btn.addEventListener('click', function (e) { e.stopPropagation(); open(!pop.classList.contains('open')); });
     pop.addEventListener('click', function (e) { e.stopPropagation(); });
     foot.querySelector('.acc-ok').addEventListener('click', function () { choose(current); open(false); });
-    foot.querySelector('.acc-later').addEventListener('click', function () { put(SEEN, '1'); open(false); });
-    document.addEventListener('click', function () { if (pop.classList.contains('open')) { put(SEEN, '1'); open(false); } });
+    foot.querySelector('.acc-later').addEventListener('click', function () { open(false); });
+    document.addEventListener('click', function () { if (pop.classList.contains('open')) open(false); });
     document.addEventListener('keydown', function (e) { if (e.key === 'Escape') open(false); });
     apply(current);
 
-    // A first visit: open the card once, after the sound welcome has gone.
-    if (!get(SEEN)) {
-      var tries = 0;
-      (function wait() {
-        var w = document.querySelector('.welcome:not(.gone)');
-        if (w && tries++ < 240) return setTimeout(wait, 500);
-        setTimeout(function () { if (!get(SEEN)) open(true); }, 900);
-      })();
-    }
   }
 
   function start() {
