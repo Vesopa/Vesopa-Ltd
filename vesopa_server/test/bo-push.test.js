@@ -93,7 +93,7 @@ async function main() {
   assert.strictEqual(pool.db.subs.length, 2);
   assert.ok(pool.db.subs.every((s) => s.office === 'venue@x.test'));
   const prefs = await call('GET', `/push/prefs?endpoint=${encodeURIComponent('https://fcm.googleapis.com/fcm/send/staff')}`, staff);
-  assert.deepStrictEqual(prefs.json, { subscribed: true, prefs: { refunds: true, offline: true, orders: true, daily: false } });
+  assert.deepStrictEqual(prefs.json, { subscribed: true, prefs: { sales: true, refunds: true, offline: true, orders: true, daily: false } });
   ok('a device signs up for its own venue, with its choice of kinds; other push services are refused');
 
   await bo.refundTaken(pool, { id: 'e1', office: 'venue@x.test', amount_minor: 450, terminal: '1', staff_name: 'Muzahid Islam', reason: 'Item returned' }, { send });
