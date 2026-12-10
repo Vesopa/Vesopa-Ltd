@@ -988,9 +988,21 @@
                 <select id="sk-level">
                   <option value="">Everything</option>
                   <option value="out">Out of stock</option>
+                  <option value="fast">Selling fast</option>
                   <option value="low">Low</option>
                   <option value="ok">In stock</option>
                   <option value="untracked">Not tracked</option>
+                </select>
+              </label>
+              <label>Sort
+                <select id="sk-sort">
+                  <option value="need">Needs attention first</option>
+                  <option value="name">Name, A to Z</option>
+                  <option value="days">Fewest days left</option>
+                  <option value="sold">Best sellers (7 days)</option>
+                  <option value="low">Lowest count</option>
+                  <option value="high">Highest count</option>
+                  <option value="value">Highest value</option>
                 </select>
               </label>
             </div>
@@ -998,7 +1010,7 @@
           <div class="card">
             <div class="rr-scroll">
               <table class="table" data-no-cards>
-                <thead><tr><th>PLU</th><th>Product</th><th>Supplier</th><th>Pack</th><th class="right">In stock</th><th class="right">Min / Max</th><th class="right">Unit cost</th><th class="right">Value</th><th>Status</th><th></th></tr></thead>
+                <thead><tr><th>PLU</th><th>Product</th><th>Supplier</th><th>Pack</th><th class="right">In stock</th><th class="right">Min / Max</th><th class="right">Unit cost</th><th class="right">Value</th><th class="right" title="Sold in the last 7 days, and the days left at that rate">This week</th><th>Status</th><th></th></tr></thead>
                 <tbody id="sk-levels"></tbody>
               </table>
             </div>

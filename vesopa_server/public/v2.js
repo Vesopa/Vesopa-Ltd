@@ -955,7 +955,7 @@
     products: { title: 'Search products', beside: 'add-product' },
     sales_explorer: { title: 'Search sales' },
     customers: { title: 'Search customers' },
-    stock: { title: 'Search stock', bar: ':scope > .rd-card > .rr-controls', fields: ':scope > label' },
+    stock: { title: 'Filter stock', word: 'Filter', bar: ':scope > .rd-card > .rr-controls', fields: ':scope > label' },
   };
   function findBar(view) {
     const section = $(`view-${view}`);
@@ -983,7 +983,7 @@
       if (!row) { row = el('div', { class: 'v2-head-actions v2-head-solo' }); head.append(row); }
       btn = el('button', { type: 'button', id: `v2-find-${view}`, class: 'v2-find-btn', 'aria-haspopup': 'dialog' },
         svg('M11 18a7 7 0 1 0 0-14 7 7 0 0 0 0 14z M20 20l-3.5-3.5', 18),
-        el('span', { class: 'v2-find-btn-word', text: 'Search' }),
+        el('span', { class: 'v2-find-btn-word', text: cfg.word || 'Search' }),
         el('span', { class: 'v2-find-btn-n', hidden: '' }));
       btn.addEventListener('click', () => openFilterFind(view));
       row.append(btn);
@@ -1011,7 +1011,7 @@
     if (!btn) return;
     const f = filterState(view);
     btn.classList.toggle('on', f.n > 0);
-    btn.querySelector('.v2-find-btn-word').textContent = f.q ? `“${f.q.length > 14 ? f.q.slice(0, 13) + '…' : f.q}”` : f.n ? 'Filtered' : 'Search';
+    btn.querySelector('.v2-find-btn-word').textContent = f.q ? `“${f.q.length > 14 ? f.q.slice(0, 13) + '…' : f.q}”` : f.n ? 'Filtered' : ((FIND_PAGES[view] || {}).word || 'Search');
     const n = btn.querySelector('.v2-find-btn-n');
     n.hidden = f.n === 0;
     n.textContent = String(f.n);
@@ -1312,8 +1312,16 @@
     if (tr.dataset.v2c) return;
     // A cell's parts with a space between them ("Fanta" "Starters · Soft
     // Drinks" read as "FantaStarters" when its text was taken whole).
-    const val = (c) => [...c.childNodes].map((n) => n.textContent.replace(/\s+/g, ' ').trim()).filter(Boolean).join(' · ');
-    const first = (c) => [...c.childNodes].map((n) => n.textContent.replace(/\s+/g, ' ').trim()).find(Boolean) || '';
+    // Parts only the desktop shows (.sk-name-badge) are left out; a second
+    // line (.sk-line2) carries on the same phrase ("8 (1.33 Pack of 6)").
+    const parts = (c) => [...c.childNodes].filter((n) => !(n.classList && n.classList.contains('sk-name-badge')));
+    const val = (c) => parts(c).reduce((out, n) => {
+      const t = n.textContent.replace(/\s+/g, ' ').trim();
+      if (!t) return out;
+      if (n.classList && n.classList.contains('sk-line2')) return out ? `${out} ${t.replace(/^· /, '· ')}` : t;
+      return out ? `${out} · ${t}` : t;
+    }, '');
+    const first = (c) => parts(c).map((n) => n.textContent.replace(/\s+/g, ' ').trim()).find(Boolean) || '';
     const lab = (c) => c.getAttribute('data-label') || '';
     const cells = [...tr.cells].filter((c) => !c.matches('.row-actions-cell, .pick-col, .drag-cell, [colspan]'));
     const filled = cells.filter((c) => val(c) && !/^[—–-]$/.test(val(c)));
@@ -1348,11 +1356,15 @@
       .filter((c) => c !== title && c !== amount && c !== date && c !== count && val(c).length <= 24 && !/^[—–-]$/.test(val(c)) && !/^—\s*\/\s*—$/.test(val(c)))
       .sort((a, b) => rank(a) - rank(b))
       .slice(0, 2);
-    const sub = [date, ...rest].filter((c) => c && c !== title).map(say).join(' · ');
+    // A row may carry a flag of its own (Stock Levels: "Out of stock", "Selling
+    // fast · 2 days"): a coloured label under the name, not said again in line two.
+    const flag = tr.dataset.v2Flag || '';
+    const sub = [date, ...rest].filter((c) => c && c !== title && !(flag && /^status$/i.test(lab(c)))).map(say).join(' · ');
 
     const tog = el('button', { type: 'button', class: 'v2-sum-tog', 'aria-expanded': 'false', 'aria-label': 'Show details' }, svg(CHEVRON, 20));
     const sum = el('td', { class: 'v2-sum' },
       el('div', { class: 'v2-sum-main' }, el('b', { class: 'v2-sum-title', text: first(title) }),
+        flag ? el('span', { class: `v2-sum-flag${tr.dataset.v2FlagTone === 'bad' ? ' bad' : ''}`, text: flag }) : null,
         (() => {
           // What else the title cell says (a department under a name) leads line two.
           const more = val(title).slice(first(title).length).replace(/^ · /, '');
@@ -1888,6 +1900,7 @@
   function onShown(view) {
     if (view !== current) countVisit(view);
     current = view;
+    if (document.body.classList.contains('v2-rows-selecting')) clearCards();
     if (!$('v2-rail')) build();
     const g = groupOf(view);
     openGroup = g ? g.key : 'settings';
@@ -2227,6 +2240,118 @@
     document.addEventListener('change', (e) => { if (e.target.matches && e.target.matches('#products input[data-pick], #prod-pick-all')) markPicks(); });
     const list = $('products');
     if (list && typeof MutationObserver === 'function') new MutationObserver(() => decorateProducts()).observe(list, { childList: true });
+  }
+
+  /**
+   * Choosing several cards on any list, and deleting them together (owner,
+   * 2026-12-11): press and hold a card to choose it, keep the finger down and
+   * slide to choose every card it passes; while anything is chosen a tap
+   * chooses or lets go. A bar: ✕, "N selected", All, Delete. Delete asks once
+   * ("Delete 3 items?") and then deletes each the way its own Delete would
+   * (the list's data-del / data-id). Products keep their own choosing above.
+   */
+  const ROW_LIST = 'main .view:not(#view-products) table.table-cards > tbody';
+  const rowDelBtn = (tr) => { const d = ROW_DEL.get(tr); return d && d.dataset.del && d.dataset.id ? d : null; };
+  const rowPickable = (tr) => !!(tr && tr.matches && tr.matches(`${ROW_LIST} > tr`) && rowDelBtn(tr));
+  const rowsPicked = () => [...document.querySelectorAll(`${ROW_LIST} > tr.v2-sel`)].filter(rowPickable);
+  let rowSuppressTap = false;
+  let rowDrag = null;
+  function pickCard(tr, state) {
+    if (!rowPickable(tr)) return;
+    const want = state === undefined ? !tr.classList.contains('v2-sel') : state;
+    if (tr.classList.contains('v2-sel') === want) return;
+    tr.classList.toggle('v2-sel', want);
+    tr.setAttribute('aria-selected', String(want));
+    if (navigator.vibrate) try { navigator.vibrate(8); } catch { /* not supported */ }
+    markCards();
+  }
+  function clearCards() {
+    document.querySelectorAll(`${ROW_LIST} > tr.v2-sel`).forEach((r) => { r.classList.remove('v2-sel'); r.removeAttribute('aria-selected'); });
+    markCards();
+  }
+  function markCards() {
+    const picked = rowsPicked();
+    const n = picked.length;
+    document.body.classList.toggle('v2-rows-selecting', n > 0);
+    let bar = $('v2-rowbar');
+    if (!bar) {
+      bar = el('div', { id: 'v2-rowbar', class: 'v2-selbar v2-rowbar', role: 'toolbar', 'aria-label': 'Chosen items' });
+      document.body.append(bar);
+    }
+    if (!n) { bar.classList.remove('show'); return; }
+    const body = picked[0].parentNode;
+    const shut = el('button', { type: 'button', class: 'v2-selbar-x', 'aria-label': 'Clear the choice' }, svg('M6 6l12 12M18 6L6 18', 18));
+    shut.onclick = clearCards;
+    const all = el('button', { type: 'button', class: 'v2-selbar-all', text: 'All' });
+    all.onclick = () => [...body.rows].forEach((r) => pickCard(r, true));
+    const del = el('button', { type: 'button', class: 'v2-selbar-go v2-selbar-del' },
+      svg('M4 7h16M10 11v6M14 11v6M6 7l1 12a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2l1-12M9 7V4h6v3', 18), el('span', { text: 'Delete' }));
+    del.onclick = () => deleteCards();
+    bar.replaceChildren(shut, el('b', { class: 'v2-selbar-n', text: `${n} selected` }), all, del);
+    bar.classList.add('show');
+  }
+  async function deleteCards() {
+    const picked = rowsPicked();
+    if (!picked.length) return;
+    const n = picked.length;
+    const ok = typeof confirmDialog === 'function'
+      ? await confirmDialog('This cannot be undone.', { title: `Delete ${n} item${n === 1 ? '' : 's'}?`, confirmLabel: 'Delete', danger: true })
+      : window.confirm(`Delete ${n} item${n === 1 ? '' : 's'}?`);
+    if (!ok) return;
+    let failed = 0;
+    for (const tr of picked) {
+      const d = rowDelBtn(tr);
+      try { await api(`/${d.dataset.del}/${d.dataset.id}`, { method: 'DELETE' }); } catch { failed += 1; }
+    }
+    clearCards();
+    if (failed && typeof toast === 'function') toast(`${failed} could not be deleted.`);
+    try { if (typeof render === 'function') render(); } catch { /* the page carries on */ }
+  }
+  if (document.addEventListener) {
+    document.addEventListener('pointerdown', (e) => {
+      if (!touchList()) return;
+      const tr = e.target.closest && e.target.closest(`${ROW_LIST} > tr`);
+      if (!rowPickable(tr) || e.target.closest('button, a, input, select, textarea, label, .drag-cell, .v2-sum-foot')) return;
+      const x0 = e.clientX, y0 = e.clientY;
+      let hold = null;
+      const stop = () => {
+        clearTimeout(hold);
+        document.removeEventListener('pointermove', move);
+        document.removeEventListener('pointerup', stop);
+        document.removeEventListener('pointercancel', stop);
+        if (rowDrag) { rowDrag = null; setTimeout(() => { rowSuppressTap = false; }, 350); }
+      };
+      const move = (ev) => {
+        if (rowDrag) {
+          const under = document.elementFromPoint(ev.clientX, ev.clientY);
+          const r = under && under.closest && under.closest(`${ROW_LIST} > tr`);
+          if (r && r.parentNode === tr.parentNode) pickCard(r, rowDrag.want);
+        } else if (Math.abs(ev.clientX - x0) > 8 || Math.abs(ev.clientY - y0) > 8) stop();
+      };
+      // Held still: choose it, and from now on the finger chooses what it passes.
+      hold = setTimeout(() => {
+        const want = !tr.classList.contains('v2-sel');
+        pickCard(tr, want);
+        rowDrag = { want };
+        rowSuppressTap = true;
+      }, 450);
+      document.addEventListener('pointermove', move);
+      document.addEventListener('pointerup', stop);
+      document.addEventListener('pointercancel', stop);
+    });
+    // While a finger is choosing, the list does not scroll under it.
+    document.addEventListener('touchmove', (e) => { if (rowDrag) e.preventDefault(); }, { passive: false });
+    document.addEventListener('contextmenu', (e) => { if (touchList() && e.target.closest && rowPickable(e.target.closest(`${ROW_LIST} > tr`))) e.preventDefault(); });
+    // A tap while choosing chooses (it does not open the card or its editor).
+    document.addEventListener('click', (e) => {
+      const tr = e.target.closest && e.target.closest(`${ROW_LIST} > tr`);
+      if (!rowPickable(tr)) return;
+      if (rowSuppressTap) { e.preventDefault(); e.stopPropagation(); return; }
+      if (!document.body.classList.contains('v2-rows-selecting') || e.target.closest('.v2-rowbar')) return;
+      e.preventDefault();
+      e.stopPropagation();
+      pickCard(tr);
+    }, true);
   }
 
   /**
