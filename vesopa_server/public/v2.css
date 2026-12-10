@@ -1002,18 +1002,6 @@ body.sp-popup .v2-rail, body.sp-popup .v2-panel, body.sp-popup .v2-bar { display
   :root[data-shell="v2"] main #view-products .table-cards tr[data-product] > td:last-child [data-edit-product] svg { width: 16px; height: 16px; }
   :root[data-shell="v2"] main #view-products .table-cards tr[data-product] > td:last-child [data-edit-product][title]::after { font-size: 13px; }
 
-  /* The filters: one tidy block, full-width controls, the same 44 px height. */
-  :root[data-shell="v2"] #view-products .tbl-bar {
-    display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; padding: 14px; border-radius: 16px;
-  }
-  :root[data-shell="v2"] #view-products .tbl-bar > .sp-pick { min-width: 0; margin: 0; font-size: 13px; }
-  :root[data-shell="v2"] #view-products .tbl-bar > .sp-pick:first-child { grid-column: 1 / -1; }
-  :root[data-shell="v2"] #view-products .tbl-bar :is(input, select) { width: 100%; min-width: 0; height: 44px; box-sizing: border-box; }
-  :root[data-shell="v2"] #view-products .tbl-bar > .sp-spacer { display: none; }
-  :root[data-shell="v2"] #view-products .tbl-bar > #prod-clear { height: 40px; align-self: center; }
-  :root[data-shell="v2"] #view-products .tbl-bar > #prod-count { align-self: center; justify-self: end; }
-  :root[data-shell="v2"] #view-products .tbl-bar > .bulk-bar:not([hidden]) { grid-column: 1 / -1; display: flex; gap: 8px; align-items: center; }
-
   /* Its placeholder: the same cards, so nothing jumps when they land. */
   :root[data-shell="v2"] #view-products > .view-skeleton .sk-panel { padding: 0; border: 0; background: transparent; display: grid; gap: 14px; }
   :root[data-shell="v2"] #view-products > .view-skeleton .sk-tr {
@@ -1189,3 +1177,51 @@ body.sp-popup .v2-rail, body.sp-popup .v2-panel, body.sp-popup .v2-bar { display
 @media (display-mode: standalone) {
   :root[data-shell="v2"] .v2-bar { padding-top: max(env(safe-area-inset-top, 0px), 8px); }
 }
+
+/* ---- Products: Search as a button, the search and filters as a sheet ----
+   (owner, 2026-12-10: "after the add product button I want to add search
+   button ... highlighted properly ... the total search field comes as a
+   bottom sheet with animation"). A phone only; a computer keeps the bar. */
+.v2-head-actions { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.v2-head-actions > * { margin: 0; }
+.v2-find-btn { display: none; }
+@media (max-width: 760px) {
+  :root[data-shell="v2"] #view-products .v2-head-actions { width: 100%; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+  :root[data-shell="v2"] #view-products .v2-head-actions > .btn { width: 100%; min-height: 48px; justify-content: center; }
+  :root[data-shell="v2"] .v2-find-btn {
+    display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-width: 0; min-height: 48px; padding: 0 18px;
+    border-radius: 999px; border: 1.5px solid color-mix(in srgb, var(--text) 28%, transparent); background: var(--card); color: var(--text);
+    font: inherit; font-size: 16px; font-weight: 650; cursor: pointer; -webkit-tap-highlight-color: transparent;
+    transition: background-color .18s ease, border-color .18s ease, box-shadow .18s ease, transform .12s ease;
+  }
+  :root[data-shell="v2"] .v2-find-btn svg { flex: none; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; }
+  :root[data-shell="v2"] .v2-find-btn-word { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  :root[data-shell="v2"] .v2-find-btn:active { transform: scale(.97); }
+  /* A search or filter is on: lime, a soft ring, and how many. */
+  :root[data-shell="v2"] .v2-find-btn.on {
+    background: #A5C715; border-color: #A5C715; color: #0B0E0A;
+    box-shadow: 0 0 0 4px rgba(165, 199, 21, .28);
+  }
+  :root[data-shell="v2"] .v2-find-btn-n {
+    flex: none; min-width: 22px; height: 22px; padding: 0 6px; box-sizing: border-box; border-radius: 999px;
+    background: #0B0E0A; color: #A5C715; font-size: 12px; font-weight: 800; line-height: 22px; text-align: center;
+  }
+  :root[data-shell="v2"] .v2-find-btn-n[hidden] { display: none; }
+
+  /* The bar under the head keeps only the "Edit selected" strip on a phone. */
+  :root[data-shell="v2"] #view-products .tbl-bar > :is(.sp-pick, #prod-clear, #prod-count, .sp-spacer) { display: none !important; }
+  :root[data-shell="v2"] #view-products .tbl-bar:not(:has(> .bulk-bar:not([hidden]))) { display: none !important; }
+  :root[data-shell="v2"] #view-products .tbl-bar { display: flex; padding: 10px 12px; }
+
+  /* The sheet */
+  :root[data-shell="v2"] .v2-find-sheet h3 { margin: 0 0 14px; }
+  :root[data-shell="v2"] .v2-find-sheet .v2-find-sheet-fields { display: grid; gap: 14px; }
+  :root[data-shell="v2"] .v2-find-sheet .sp-pick { display: grid; gap: 6px; margin: 0; font-size: 14px; font-weight: 600; color: var(--muted); }
+  :root[data-shell="v2"] .v2-find-sheet :is(input, select) { width: 100%; min-width: 0; height: 52px; box-sizing: border-box; font-size: 16px; border-radius: 14px; }
+  :root[data-shell="v2"] .v2-find-sheet .modal-actions { display: grid; grid-template-columns: 1fr 2fr; gap: 10px; }
+  :root[data-shell="v2"] .v2-find-sheet .modal-actions .btn { min-height: 48px; }
+}
+/* Sheets made in v2.js slide away rather than vanish. */
+:root[data-shell="v2"] .modal-back.v2-howto-back { transition: opacity .2s ease; }
+:root[data-shell="v2"] .modal-back.v2-howto-back.out { opacity: 0; }
+:root[data-shell="v2"] .modal-back.v2-howto-back.out > .modal { transform: translateY(40%); transition: transform .2s ease; }
