@@ -1020,22 +1020,34 @@ function imagePicker(name, value, {
   endpoint = '/api/product-image',
 } = {}) {
   const has = !!(value && String(value).trim());
+  // A preview tile that is itself the picker, with Choose / Crop & resize /
+  // Remove beside it (owner, 2026-12-11: "proper ... image picker and
+  // preview and crop and resize option"). Both file inputs go through the
+  // same cropper and upload.
+  const fileInput = `<input type="file" accept="image/*"
+                 data-upload-for="${esc(name)}" data-crop-shape="${esc(crop)}"
+                 data-upload-to="${esc(endpoint)}" />`;
   return `
     <input type="hidden" name="${esc(name)}" id="${esc(name)}" value="${esc(value ?? '')}" />
-    <div class="img-field" data-img-for="${esc(name)}">
-      ${has ? `<img class="img-preview" src="${esc(value)}" alt="" />` : ''}
+    <div class="img-field" data-img-for="${esc(name)}" data-crop-shape="${esc(crop)}" data-upload-to="${esc(endpoint)}">
+      <label class="img-tile${has ? ' has' : ''}${crop === 'landscape' ? ' wide' : ''}" title="${esc(label)}">
+        ${has ? `<img class="img-preview" src="${esc(value)}" alt="" />` : IMG_PLACEHOLDER}
+        <span class="img-busy" aria-hidden="true"></span>
+        ${fileInput}
+      </label>
       <div class="img-acts">
         <label class="btn small filepick-btn">
           <span>${esc(has ? 'Replace' : label)}</span>
-          <input type="file" accept="image/*"
-                 data-upload-for="${esc(name)}" data-crop-shape="${esc(crop)}"
-                 data-upload-to="${esc(endpoint)}" />
+          ${fileInput}
         </label>
-        <button type="button" class="btn small ghost" data-img-clear="${esc(name)}"
+        <button type="button" class="btn small ghost" data-img-edit="${esc(name)}" ${has ? '' : 'hidden'}>Crop &amp; resize</button>
+        <button type="button" class="btn small ghost img-remove" data-img-clear="${esc(name)}"
                 ${has ? '' : 'hidden'}>Remove</button>
       </div>
     </div>`;
 }
+
+const IMG_PLACEHOLDER = `<span class="img-ph"><svg viewBox="0 0 24 24" width="26" height="26" aria-hidden="true"><path d="M4 5h16a1 1 0 0 1 1 1v12a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1z M3 16l5-5 4 4 3-3 6 6 M15.5 9.5h.01"/></svg><small>Add a picture</small></span>`;
 
 /**
  * Make every picker inside `root` work.
@@ -1044,62 +1056,101 @@ function imagePicker(name, value, {
  * binding the same input twice, which would upload the same photograph twice
  * and race the two replies.
  */
+const COLOUR_CHOICES = ['#a5c715', '#1e9e4a', '#14b8a6', '#2f7df6', '#5e35b1', '#ec4899', '#d92d20', '#f59e0b', '#8b5e3c', '#64748b', '#0b0e0a', '#ffffff'];
+/** Ring the chip that matches the colour now chosen, in the field `el` is part of. */
+function colourMark(el) {
+  const label = el.closest('label, .form-bare, .colour-wrap') || el.parentElement.parentElement;
+  const v = (label.querySelector('.colour-field input[type=text]') || {}).value || '';
+  label.querySelectorAll('.colour-chip').forEach((c) => c.classList.toggle('on', c.dataset.colour === v.toLowerCase()));
+}
+document.addEventListener('click', (e) => {
+  const chip = e.target.closest && e.target.closest('.colour-chip');
+  if (!chip) return;
+  e.preventDefault();
+  const label = chip.closest('label, .form-bare') || chip.parentElement.parentElement;
+  const field = label.querySelector('.colour-field');
+  if (!field) return;
+  field.querySelector('input[type=color]').value = chip.dataset.colour;
+  const text = field.querySelector('input[type=text]');
+  text.value = chip.dataset.colour;
+  text.dispatchEvent(new Event('change', { bubbles: true }));
+  colourMark(text);
+});
+
 function wireImagePickers(root) {
   if (!root) return;
+
+  /** Crop, upload and show one picture; `src` is a File or Blob. */
+  const place = async (wrap, name, src) => {
+    let blob;
+    try {
+      // Zoom, pan and crop, so what is stored is the shape the page will draw
+      // it in rather than whatever came off a camera.
+      blob = await openCropper(src, wrap.dataset.cropShape || 'square');
+    } catch {
+      return; // cancelled, which is not a failure
+    }
+    if (!blob) return;
+    const tile = wrap.querySelector('.img-tile');
+    const say = wrap.querySelector('.filepick-btn span');
+    const was = say?.textContent;
+    if (say) say.textContent = 'Uploading…';
+    tile?.classList.add('busy');
+    const body = new FormData();
+    body.append('image', blob, 'image.png');
+    try {
+      const res = await fetch(wrap.dataset.uploadTo || '/api/product-image', {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${token}` },
+        body,
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || 'Upload failed');
+      const hidden = root.querySelector(`[name="${CSS.escape(name)}"]`) || document.getElementById(name);
+      if (hidden) hidden.value = data.url;
+      wrap.querySelectorAll('.img-preview, .img-ph').forEach((n) => n.remove());
+      const img = document.createElement('img');
+      img.className = 'img-preview';
+      img.src = data.url;
+      img.alt = '';
+      if (tile) { tile.prepend(img); tile.classList.add('has'); } else wrap.prepend(img);
+      wrap.querySelector('[data-img-clear]')?.removeAttribute('hidden');
+      wrap.querySelector('[data-img-edit]')?.removeAttribute('hidden');
+      if (say) say.textContent = 'Replace';
+    } catch (err) {
+      toast(err.message, 'error');
+      if (say) say.textContent = was || 'Choose a picture';
+    } finally {
+      tile?.classList.remove('busy');
+    }
+  };
 
   root.querySelectorAll('[data-upload-for]').forEach((input) => {
     if (input.dataset.wired) return;
     input.dataset.wired = '1';
-
     input.addEventListener('change', async () => {
       const file = input.files[0];
+      input.value = '';
       if (!file) return;
-
-      let blob;
-      try {
-        // Zoom, pan and crop, so what is stored is the shape the page will draw
-        // it in rather than whatever came off a camera.
-        blob = await openCropper(file, input.dataset.cropShape);
-      } catch {
-        input.value = '';
-        return; // cancelled, which is not a failure
-      }
-      if (!blob) return;
-
-      const name = input.dataset.uploadFor;
       const wrap = input.closest('.img-field');
-      const button = input.closest('.filepick-btn');
-      const say = button?.querySelector('span');
-      const was = say?.textContent;
-      if (say) say.textContent = 'Uploading…';
+      if (wrap) await place(wrap, input.dataset.uploadFor, file);
+    });
+  });
 
-      const body = new FormData();
-      body.append('image', blob, 'image.png');
+  // Crop & resize the picture already there: fetched back and opened in the
+  // same cropper, saved as a new picture.
+  root.querySelectorAll('[data-img-edit]').forEach((btn) => {
+    if (btn.dataset.wired) return;
+    btn.dataset.wired = '1';
+    btn.addEventListener('click', async () => {
+      const wrap = btn.closest('.img-field');
+      const src = wrap?.querySelector('.img-preview')?.src;
+      if (!src) return;
       try {
-        const res = await fetch(input.dataset.uploadTo || '/api/product-image', {
-          method: 'POST',
-          headers: { Authorization: `Bearer ${token}` },
-          body,
-        });
-        const data = await res.json();
-        if (!res.ok) throw new Error(data.error || 'Upload failed');
-
-        const hidden = root.querySelector(`[name="${CSS.escape(name)}"]`)
-          || document.getElementById(name);
-        if (hidden) hidden.value = data.url;
-
-        wrap?.querySelector('.img-preview')?.remove();
-        const img = document.createElement('img');
-        img.className = 'img-preview';
-        img.src = data.url;
-        wrap?.prepend(img);
-        wrap?.querySelector('[data-img-clear]')?.removeAttribute('hidden');
-        if (say) say.textContent = 'Replace';
-      } catch (err) {
-        toast(err.message, 'error');
-        if (say) say.textContent = was || 'Choose a picture';
-      } finally {
-        input.value = '';
+        const blob = await (await fetch(src)).blob();
+        await place(wrap, btn.dataset.imgEdit, blob);
+      } catch {
+        toast('That picture could not be opened for cropping. Choose it again instead.', 'error');
       }
     });
   });
@@ -1114,8 +1165,11 @@ function wireImagePickers(root) {
       if (hidden) hidden.value = '';
       const wrap = btn.closest('.img-field');
       wrap?.querySelector('.img-preview')?.remove();
+      const tile = wrap?.querySelector('.img-tile');
+      if (tile && !tile.querySelector('.img-ph')) { tile.insertAdjacentHTML('afterbegin', IMG_PLACEHOLDER); tile.classList.remove('has'); }
       const say = wrap?.querySelector('.filepick-btn span');
       if (say) say.textContent = 'Choose a picture';
+      wrap?.querySelector('[data-img-edit]')?.setAttribute('hidden', '');
       btn.hidden = true;
     });
   });
@@ -4738,12 +4792,17 @@ function fieldHtml(f) {
   if (f.type === 'color') {
     // Paired with a text box: a colour picker alone hides the hex value, and
     // a venue matching a brand colour needs to read and paste it.
+    // And a row of the brand's colours to tap (owner, 2026-12-11: "proper
+    // colour picker"); the chosen one is ringed.
+    const now = String(f.value || '#5e35b1').toLowerCase();
     return `<span class="colour-field">
-      <input type="color" value="${esc(f.value || '#5e35b1')}"
-             oninput="this.nextElementSibling.value = this.value" />
-      <input type="text" name="${f.name}" value="${esc(f.value || '#5e35b1')}"
-             oninput="this.previousElementSibling.value = this.value" />
-    </span>`;
+      <input type="color" class="colour-swatch" value="${esc(now)}" aria-label="Pick a colour"
+             oninput="this.nextElementSibling.value = this.value; colourMark(this)" />
+      <input type="text" name="${f.name}" value="${esc(now)}" maxlength="7" spellcheck="false" autocapitalize="off"
+             oninput="if (/^#[0-9a-f]{6}$/i.test(this.value)) { this.previousElementSibling.value = this.value; colourMark(this); }" />
+    </span>
+    <span class="colour-chips" role="group" aria-label="Colours">${COLOUR_CHOICES.map((c) =>
+      `<button type="button" class="colour-chip${c === now ? ' on' : ''}" data-colour="${c}" style="--c:${c}" aria-label="${c}"></button>`).join('')}</span>`;
   }
   if (f.type === 'select') {
     // Options are either plain strings or {value,label} pairs — the commerce

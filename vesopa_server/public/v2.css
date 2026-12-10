@@ -1800,3 +1800,26 @@ body.v2-net-down :is(main, .modal-back) :is(.btn.primary, .btn.danger, [data-edi
 }
 body.v2-dragging, body.v2-dragging * { user-select: none !important; -webkit-user-select: none !important; }
 .v2-sheet-grab, :root[data-shell="v2"] .modal-back > .modal > h3 { -webkit-user-select: none; user-select: none; }
+@media (max-width: 760px) {
+  /* Picture and colour fields in a phone sheet: the tile larger, the actions full width beside it. */
+  :root[data-shell="v2"] .modal .img-field { gap: 14px; align-items: stretch; }
+  :root[data-shell="v2"] .modal .img-tile { width: 112px; height: 112px; border-radius: 18px; }
+  :root[data-shell="v2"] .modal .img-tile.wide { width: 160px; height: 90px; }
+  :root[data-shell="v2"] .modal .img-acts { flex: 1; justify-content: center; }
+  :root[data-shell="v2"] .modal .img-acts .btn { width: 100%; min-height: 44px; margin: 0; border-radius: 999px; justify-content: center; display: inline-flex; align-items: center; }
+  :root[data-shell="v2"] .modal .colour-field { display: flex; gap: 10px; align-items: center; }
+  :root[data-shell="v2"] .modal .colour-field input[type=color].colour-swatch { width: 48px; height: 48px; min-height: 48px; }
+  :root[data-shell="v2"] .modal .colour-field input[type=text] { flex: 1; }
+  :root[data-shell="v2"] .modal .colour-chips { gap: 12px; }
+  :root[data-shell="v2"] .modal .colour-chip { width: 36px; height: 36px; min-height: 36px; min-width: 36px; }
+  /* The cropper on a phone: a full sheet, its own controls finger-sized. */
+  :root[data-shell="v2"] .modal.cropper .crop-zoom input[type=range] { width: 100%; height: 32px; accent-color: #A5C715; }
+  :root[data-shell="v2"] .modal.cropper .crop-presets { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+  :root[data-shell="v2"] .modal.cropper .crop-presets .btn, :root[data-shell="v2"] .modal.cropper .modal-actions .btn { min-height: 44px; border-radius: 999px; }
+  :root[data-shell="v2"] .modal.cropper .crop-stage { margin: 8px auto; border-radius: 16px; overflow: hidden; }
+}
+@media (max-width: 760px) {
+  :root[data-shell="v2"] .modal-back > .modal label .colour-chip,
+  :root[data-shell="v2"] .modal-back > .modal .colour-chip { width: 36px; height: 36px; min-width: 36px; min-height: 36px; padding: 0; border-radius: 50%; }
+}
+:root[data-shell="v2"] .colour-chip { width: 36px !important; height: 36px !important; min-width: 36px !important; min-height: 36px !important; max-height: 36px; aspect-ratio: 1; padding: 0 !important; border-radius: 50% !important; flex: none; }
