@@ -225,7 +225,10 @@
       v2rail.append(b);
     }
     const more = el('button', { type: 'button', class: 'v2-area v2-more', 'data-area': 'more', 'aria-label': 'More', title: 'More', 'aria-haspopup': 'dialog' },
-      el('span', { class: 'v2-area-icon' }, svg(ICONS.more)), el('span', { class: 'v2-area-label', text: 'More' }));
+      // iOS's own "More" (ellipsis.circle): three solid dots in a ring, not
+      // three specks (owner, 2026-12-11: "add proper more icon").
+      (() => { const i = el('span', { class: 'v2-area-icon v2-more-icon' }); i.innerHTML = '<svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true"><circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" stroke-width="1.9"/><circle cx="7.8" cy="12" r="1.45" fill="currentColor"/><circle cx="12" cy="12" r="1.45" fill="currentColor"/><circle cx="16.2" cy="12" r="1.45" fill="currentColor"/></svg>'; return i; })(),
+      el('span', { class: 'v2-area-label', text: 'More' }));
     more.addEventListener('click', () => { if (!phone()) return; if (sheetOpen() && panelMode === 'more') closeSheet(); else openSheet('more', null, more); });
     v2rail.append(more);
     // The sheet's backdrop and grab handle (phones).
@@ -956,6 +959,8 @@
     sales_explorer: { title: 'Search sales' },
     customers: { title: 'Search customers' },
     stock: { title: 'Filter stock', word: 'Filter', bar: ':scope > .rd-card > .rr-controls', fields: ':scope > label' },
+    // Export PDF and Filter side by side, one height (owner, 2026-12-11).
+    bill_report: { title: 'Filter bills', word: 'Filter', bar: ':scope > #br-bar', beside: 'br-export' },
   };
   function findBar(view) {
     const section = $(`view-${view}`);
@@ -1321,7 +1326,21 @@
       if (n.classList && n.classList.contains('sk-line2')) return out ? `${out} ${t}` : t;
       return out ? `${out} · ${t}` : t;
     }, '');
-    const first = (c) => parts(c).map((n) => n.textContent.replace(/\s+/g, ' ').trim()).find(Boolean) || '';
+    // "1d5f6761 · T1": a part marked .br-t belongs to the title itself.
+    const titleParts = (c) => {
+      const ps = parts(c).map((n) => [n, n.textContent.replace(/\s+/g, ' ').trim()]).filter(([, t]) => t);
+      if (!ps.length) return { main: '', tags: [] };
+      const tags = [];
+      for (const [n, t] of ps.slice(1)) { if (n.classList && n.classList.contains('br-t')) tags.push(t); else break; }
+      return { main: ps[0][1], tags };
+    };
+    const first = (c) => { const t = titleParts(c); return [t.main, ...t.tags].join(' · '); };
+    // The title as words: a tag ("T1") set apart by weight, not colour (owner, 2026-12-11).
+    const titleEl = (c) => {
+      const t = titleParts(c);
+      return el('b', { class: 'v2-sum-title' }, el('span', { class: t.tags.length ? 'v2-sum-ref' : '', text: t.main }),
+        ...t.tags.flatMap((g) => [el('span', { class: 'v2-sum-sep', text: ' · ' }), el('span', { class: 'v2-sum-tag', text: g })]));
+    };
     const lab = (c) => c.getAttribute('data-label') || '';
     const cells = [...tr.cells].filter((c) => !c.matches('.row-actions-cell, .pick-col, .drag-cell, [colspan]'));
     const filled = cells.filter((c) => val(c) && !/^[—–-]$/.test(val(c)));
@@ -1353,6 +1372,7 @@
     // Two short facts, the telling ones first (stock, status, quantity), never a dash.
     const rank = (c) => (/stock|status|qty|quantity|level|department|site|till|scheme|role/i.test(lab(c)) ? 0 : 1);
     const rest = filled
+      .filter((c) => !c.classList.contains('v2-no-sum'))
       .filter((c) => c !== title && c !== amount && c !== date && c !== count && val(c).length <= 24 && !/^[—–-]$/.test(val(c)) && !/^—\s*\/\s*—$/.test(val(c)))
       .sort((a, b) => rank(a) - rank(b))
       .slice(0, 2);
@@ -1363,13 +1383,17 @@
 
     const tog = el('button', { type: 'button', class: 'v2-sum-tog', 'aria-expanded': 'false', 'aria-label': 'Show details' }, svg(CHEVRON, 20));
     const sum = el('td', { class: 'v2-sum' },
-      el('div', { class: 'v2-sum-main' }, el('b', { class: 'v2-sum-title', text: first(title) }),
+      el('div', { class: 'v2-sum-main' }, titleEl(title),
         flag ? el('span', { class: `v2-sum-flag${tr.dataset.v2FlagTone === 'bad' ? ' bad' : ''}`, text: flag }) : null,
         (() => {
           // What else the title cell says (a department under a name) leads line two.
           const more = val(title).slice(first(title).length).replace(/^ · /, '');
           const line = [more, sub].filter(Boolean).join(' · ');
-          return line ? el('span', { class: 'v2-sum-sub', text: line }) : null;
+          if (!line) return null;
+          // Each fact whole: one that does not fit moves to the next line,
+          // rather than being cut off mid-word (owner, 2026-12-11).
+          const facts = line.split(' · ');
+          return el('span', { class: 'v2-sum-sub v2-sum-facts' }, el('span', { class: 'v2-facts-in' }, ...facts.map((f) => el('span', { class: 'v2-fact', text: f }))));
         })()),
       count
         ? (() => {
