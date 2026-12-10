@@ -317,6 +317,9 @@
 
         <nav>
           <button class="nav active" data-view="dashboard">Dashboard</button>
+          <!-- Bangladesh venues only (src/venue_features.js): the QR starter
+               set, what to request, and the venue's own QR payouts. -->
+          <button class="nav" data-view="features">Features &amp; payouts</button>
           <button class="nav nav-ai" data-view="vesopa_ai">Vesopa AI</button>
 
           <button class="nav-group" data-group="reports">Reports<span class="caret">▼</span></button>
@@ -510,6 +513,7 @@
           <div class="page-head">
             <div><h2>Dashboard</h2><p class="muted small" id="who"></p></div>
           </div>
+          <div class="card panel" id="bd-plan-banner" hidden></div>
           <div class="dash-toolbar">
             <!-- Today first, and selected: the question a manager opens this
                  page to answer is almost always "how are we doing today?", and
@@ -5249,6 +5253,36 @@
         <!-- Subscriptions (super admin) -->
         <!-- Feedback on the new back office (/v2/, 2026-12-09): src/feedback.js.
              Also on admin.vesopa.com > Feedback. -->
+        <section id="view-features" class="view" hidden>
+          <div class="page-head">
+            <div><h2>Features &amp; payouts</h2><p class="muted small">Your venue starts with QR Pay and everything needed to sell. Ask Vesopa for anything else here.</p></div>
+          </div>
+          <div class="card panel">
+            <h3>Included</h3>
+            <p class="muted small" id="feat-core"></p>
+          </div>
+          <div class="card panel">
+            <h3>Request more</h3>
+            <div id="feat-list" class="grid-cards"></div>
+          </div>
+          <div class="card panel">
+            <h3>QR Pay payouts</h3>
+            <p class="muted small" id="feat-payout-terms"></p>
+            <table>
+              <thead><tr><th>Made</th><th class="right">Amount</th><th class="right">Payments</th><th>To</th><th>Status</th><th>Reference</th></tr></thead>
+              <tbody id="feat-payouts"></tbody>
+            </table>
+          </div>
+          <div class="card panel">
+            <h3>QR payments</h3>
+            <p class="muted small">Paid online, so only Vesopa can refund or change one. Ask from here if one needs a refund.</p>
+            <table>
+              <thead><tr><th>When</th><th class="right">Paid</th><th class="right">Fee</th><th class="right">Yours</th><th>How</th><th>Checked</th><th>Paid out</th></tr></thead>
+              <tbody id="feat-entries"></tbody>
+            </table>
+          </div>
+        </section>
+
         <section id="view-feedback" class="view" hidden>
           <div class="page-head">
             <div><h2>Feedback</h2><p class="muted small">What people say about the new back office at /v2/, per page. Newest first.</p></div>

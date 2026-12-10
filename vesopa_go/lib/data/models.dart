@@ -393,6 +393,10 @@ class Bill {
   int get serviceMinor => ((subtotalMinor - discountMinor) * serviceChargePercent / 100).round();
   int get totalMinor => subtotalMinor - discountMinor + serviceMinor;
   int get paidMinor => tenders.fold(0, (s, t) => s + t.amountMinor);
+
+  /// Part paid by QR Pay. At a Bangladesh venue such a bill is Vesopa's to
+  /// change from then on: no voids, no refunds (owner, 2026-12-10).
+  bool get paidOnline => tenders.any((t) => t.kind == 'qr');
   int get tipsMinor => tenders.fold(0, (s, t) => s + t.tipMinor);
   int get dueMinor => totalMinor - paidMinor;
   bool get hasUnsent => lines.any((l) => !l.sent && !l.held);

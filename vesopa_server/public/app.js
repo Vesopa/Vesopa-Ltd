@@ -302,6 +302,7 @@ function bars(el, rows, color) {
  */
 const ROUTES = {
   dashboard: '/dashboard',
+  features: '/features',
   vesopa_ai: '/vesopa-ai',
   report: '/report',
   sales_explorer: '/sales-explorer',
@@ -1377,6 +1378,7 @@ function makeSortable(tbody, path) {
 const VIEW_LOADERS = {
     price_levels: loadPriceLevels,
     dashboard: loadDashboard,
+    features: loadFeatures,
     vesopa_ai: loadVesopaAi,
     report: loadReports,
     sales_explorer: loadExplorer,
@@ -8258,6 +8260,10 @@ async function start() {
   // added is taken off the menu. After applyAccess so it only ever hides more.
   await applyModules();
 
+  // A Bangladesh venue's QR starter set: what it has not asked for is off the
+  // menu (src/venue_features.js). After applyModules, so it only hides more.
+  await applyFeatures();
+
   // Land on whatever the URL asks for, so a refresh or a bookmarked page
   // reopens where the user left off.
   // Somebody invited to Vesopa AI holds nothing else (2026-11-16): they land
@@ -13148,6 +13154,95 @@ async function applyModules() {
     if (nav && !allowed.has(key)) nav.hidden = true;
     else if (nav && nav.dataset.moduleHidden) nav.hidden = false;
     if (nav) nav.dataset.moduleHidden = allowed.has(key) ? '' : '1';
+  }
+}
+
+/**
+ * A Bangladesh venue's QR starter set (src/venue_features.js, 2026-12-10):
+ * the features it has not asked for yet are off the menu, and Features &
+ * payouts is on it. A UK venue, and Vesopa's admin, see no change.
+ */
+let venueFeatures = null;
+async function applyFeatures() {
+  try {
+    const r = await api('/venue/features');
+    venueFeatures = r && r.starter ? r : null;
+  } catch {
+    venueFeatures = null;
+  }
+  const nav = document.querySelector('.nav[data-view="features"]');
+  if (nav) nav.hidden = !venueFeatures;
+  const banner = $('bd-plan-banner');
+  if (!venueFeatures || me?.role === 'admin') {
+    if (banner) banner.hidden = true;
+    return;
+  }
+  for (const view of venueFeatures.locked_views || []) {
+    const item = document.querySelector(`.nav[data-view="${view}"]`);
+    if (item) { item.hidden = true; item.dataset.featureHidden = '1'; }
+  }
+  for (const f of venueFeatures.features || []) {
+    if (f.status !== 'on') continue;
+    for (const view of f.views || []) {
+      const item = document.querySelector(`.nav[data-view="${view}"]`);
+      if (item && item.dataset.featureHidden) { item.hidden = false; item.dataset.featureHidden = ''; }
+    }
+  }
+  if (banner) {
+    const waiting = (venueFeatures.features || []).filter((f) => f.status === 'requested').length;
+    banner.hidden = false;
+    banner.innerHTML = `<strong>QR Pay with BosheBoshe</strong> <span class="muted small">Your plan has QR Pay and everything to sell.
+      ${waiting ? `${waiting} request${waiting === 1 ? '' : 's'} waiting for Vesopa.` : 'Need tables, stock, loyalty or more?'}</span>
+      <button class="btn ghost" type="button" data-go-features>Features &amp; payouts</button>`;
+    banner.querySelector('[data-go-features]').onclick = () => document.querySelector('.nav[data-view="features"]')?.click();
+  }
+}
+
+const taka = (minor) => `৳${((Number(minor) || 0) / 100).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+
+async function loadFeatures() {
+  await applyFeatures();
+  if (!venueFeatures) {
+    $('feat-list').innerHTML = '<p class="muted small">Every feature is already open to this venue.</p>';
+    return;
+  }
+  $('feat-core').textContent = (venueFeatures.core || []).join(' · ');
+  const label = { on: 'On', requested: 'Asked: waiting for Vesopa', declined: 'Declined: ask again', locked: '' };
+  $('feat-list').innerHTML = (venueFeatures.features || []).map((f) => `
+    <article class="module-card ${f.status === 'on' ? '' : 'not-added'}">
+      <h3>${esc(f.label)}</h3>
+      <p>${esc(f.summary)}</p>
+      ${f.status === 'on' || f.status === 'requested'
+        ? `<p class="muted small">${esc(label[f.status])}</p>`
+        : `<button class="btn" type="button" data-request-feature="${esc(f.key)}">Request</button>${f.status === 'declined' ? `<p class="muted small">${esc(label.declined)}</p>` : ''}`}
+    </article>`).join('');
+  $('feat-list').querySelectorAll('[data-request-feature]').forEach((b) => {
+    b.onclick = async () => {
+      const note = await textDialog('Anything Vesopa should know? (optional)', { title: 'Request this feature', confirmLabel: 'Request', maxLength: 500 });
+      if (note === null) return;
+      b.disabled = true;
+      try {
+        await api(`/venue/features/${encodeURIComponent(b.dataset.requestFeature)}/request`, { method: 'POST', body: JSON.stringify({ note }) });
+        toast('Asked. Vesopa will let you know.');
+        await loadFeatures();
+      } catch (e) { toast(e.message, 'error'); b.disabled = false; }
+    };
+  });
+  try {
+    const p = await api('/venue/payouts');
+    const pct = (bps) => `${(Number(bps) / 100).toFixed(bps % 100 ? 1 : 0)}%`;
+    $('feat-payout-terms').textContent = `Vesopa's fee is ${pct(p.fees.domestic_bps)} of each payment (${pct(p.fees.international_bps)} on a card from outside Bangladesh), BosheBoshe's charge included. What is yours is paid every day at ${p.payout_at.replace(', every day', '')}.`;
+    $('feat-payouts').innerHTML = p.payouts.length ? p.payouts.map((x) => `<tr>
+      <td>${esc(new Date(x.created_at).toLocaleString())}</td><td class="right">${taka(x.amount_minor)}</td><td class="right">${Number(x.payments)}</td>
+      <td>${esc(x.payout_hint || '')}</td><td>${x.status === 'paid' ? 'Paid' : 'Sending'}</td><td>${esc(x.reference || '')}</td></tr>`).join('')
+      : '<tr><td colspan="6" class="muted small">No payouts yet.</td></tr>';
+    $('feat-entries').innerHTML = p.entries.length ? p.entries.map((e) => `<tr>
+      <td>${esc(new Date(e.created_at).toLocaleString())}</td><td class="right">${taka(e.gross_minor)}</td><td class="right">${taka(e.vesopa_fee_minor)}</td>
+      <td class="right">${taka(e.net_minor)}</td><td>${esc(e.kind === 'adjustment' ? 'Vesopa correction' : (e.method || 'QR'))}${e.environment !== 'live' ? ' (practice)' : ''}</td>
+      <td>${e.verification === 'held' ? 'Being checked' : 'Checked'}</td><td>${e.payout_id ? 'Yes' : e.environment === 'live' ? 'Next payout' : '—'}</td></tr>`).join('')
+      : '<tr><td colspan="7" class="muted small">No QR payments yet.</td></tr>';
+  } catch (e) {
+    $('feat-payouts').innerHTML = `<tr><td colspan="6" class="muted small">${esc(e.message)}</td></tr>`;
   }
 }
 

@@ -235,6 +235,7 @@ class _SellPageState extends ConsumerState<SellPage> {
         final bill = _bill;
         final last = bill?.lines.where((l) => !l.sent && l.paidQuantity == 0).lastOrNull;
         if (bill == null || last == null) return _say('Nothing to void: a sent line is voided from the sale with a reason.');
+        if (ref.read(tapProvider.notifier).lockedOnline(bill)) return _say('Paid online: only Vesopa can change this bill. Ask from the back office.');
         final why = await askReason(context, ref, 'void', title: 'Void ${last.product.name}?', subtitle: money(last.totalMinor));
         if (why == null) return;
         tapper.changeQuantity(bill.id, last.id, -last.quantity);

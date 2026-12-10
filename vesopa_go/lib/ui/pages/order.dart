@@ -39,6 +39,10 @@ class _OrderPageState extends ConsumerState<OrderPage> {
 
   Future<void> _void(Bill bill, BillLine line) async {
     final s = ref.read(tapProvider);
+    if (ref.read(tapProvider.notifier).lockedOnline(bill)) {
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Paid online: only Vesopa can change this bill. Ask from the back office.')));
+      return;
+    }
     // The venue's own reasons (back office), as the till offers them.
     final reasons = await reasonsFor(ref, 'void');
     if (!mounted) return;

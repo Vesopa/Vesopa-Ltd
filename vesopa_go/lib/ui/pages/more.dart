@@ -27,6 +27,7 @@ import 'connection_page.dart';
 import '../gateway_mark.dart';
 import '../app_version.dart';
 import 'onboarding.dart';
+import 'features_page.dart';
 import '../../remote/remote_page.dart';
 
 class MorePage extends ConsumerStatefulWidget {
@@ -187,8 +188,23 @@ class _MorePageState extends ConsumerState<MorePage> {
         );
         }),
       const SizedBox(height: 12),
+      // A Bangladesh venue's QR starter set: ask Vesopa for the rest (2026-12-10).
+      if (s.config.bangladesh && s.config.features.isNotEmpty)
+        Padding(
+          padding: const EdgeInsets.only(bottom: 12),
+          child: Card(
+            child: ListTile(
+              key: const ValueKey('request-features'),
+              leading: const Icon(Icons.add_circle_outline_rounded),
+              title: const Text('Request more features'),
+              subtitle: const Text('Tables, kitchen screens, customers and loyalty, stock and more'),
+              trailing: const Icon(Icons.chevron_right_rounded),
+              onTap: () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const FeaturesPage())),
+            ),
+          ),
+        ),
       // Vesopa AI (2026-11-16): managers only, first thing on More.
-      const VesopaAiTile(),
+      if (s.config.featureOn('ai')) const VesopaAiTile(),
       if (!s.config.bangladesh) _TapToPayCard(status: _tapStatus),
       if (!ref.watch(tapProvider.select((s) => s.demo))) const AddPrintersTile(),
       const SizedBox(height: 12),

@@ -70,6 +70,7 @@ function describe(action) {
   if (parts[0] === 'signin') return parts[1] === 'refused' ? 'Sign-in refused' : 'Signed in';
   if (parts[0] === 'admin') return `Admin ${parts[1] || ''}`.trim();
   if (parts[0] === 'catalogue') return 'Catalogue price or switch changed';
+  if (parts[0] === 'bd') return `Bangladesh: ${String(parts.slice(1).join(' ')).replace(/_/g, ' ')}`;
   if (parts[0] === 'hosting') return `Hosting service ${DID[parts[1]] || parts[1]}`;
   if (parts[0] === 'subscription') return `Subscription: ${String(parts[1] || '').replace(/_/g, ' ')}`;
   if (parts[0] === 'release') return `Installer ${{ download: 'downloaded', withdraw: 'withdrawn', restore: 'put back' }[parts[1]] || parts[1]}`;
@@ -681,6 +682,146 @@ router.get('/feedback', signedIn, allow('audit.view'), async (req, res, next) =>
     page(req, res, 'feedback', { title: 'Feedback', rows: data.rows, pages: data.pages, venues, office, view, error });
   } catch (e) { next(e); }
 });
+
+// ---- Bangladesh merchants (2026-12-10) ----------------------------------------
+//
+// Vesopa's own control of every Bangladesh venue: QR payments go into
+// Vesopa's one BosheBoshe account, so Vesopa approves each venue after its
+// own test payment, checks every payment, makes refunds and corrections (never
+// deletions), and sends the payouts the back office batches at 23:00 UK time.
+// Reading: licences.view; anything that moves money or decides: licences.sell.
+
+const taka = (minor) => `৳${(Number(minor || 0) / 100).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+const poisha = (v) => Math.round(Number(String(v || '').replace(/[৳,\s]/g, '')) * 100);
+const officeOf = (v) => String(v || '').trim().toLowerCase().slice(0, 190);
+const settle = async (p) => { try { return await p; } catch (e) { return { error: e.message }; } };
+const back = (office) => (office ? `/bd/merchant?office=${encodeURIComponent(office)}` : '/bd');
+
+router.get('/bd', signedIn, allow('licences.view', 'epos'), async (req, res, next) => {
+  try {
+    const status = ['pending', 'approved', 'rejected'].includes(req.query.status) ? req.query.status : '';
+    const as = req.me.email;
+    const [merchants, balances, alerts, requests, runs] = await Promise.all([
+      settle(epos.bd.merchants(status, as)), settle(epos.bd.balances(as)), settle(epos.bd.alerts(true, as)),
+      settle(epos.bd.featureRequests({ status: 'requested' }, as)), settle(epos.bd.runs(as)),
+    ]);
+    const error = [merchants, balances, alerts, requests, runs].map((x) => x && x.error).find(Boolean) || null;
+    page(req, res, 'bd', {
+      title: 'Bangladesh merchants', taka, status, error,
+      merchants: merchants.merchants || [], balances: balances.balances || [], alerts: alerts.alerts || [],
+      requests: requests.requests || [], runs: runs.runs || [], payoutAt: runs.payout_at || '23:00',
+    });
+  } catch (e) { next(e); }
+});
+
+router.get('/bd/merchant', signedIn, allow('licences.view', 'epos'), async (req, res, next) => {
+  try {
+    const office = officeOf(req.query.office);
+    const as = req.me.email;
+    const [detail, ledger, requests, payouts] = await Promise.all([
+      settle(epos.bd.merchant(office, as)), settle(epos.bd.ledger({ office }, as)),
+      settle(epos.bd.featureRequests({ office }, as)), settle(epos.bd.payouts({ office }, as)),
+    ]);
+    // Shown once, after Vesopa makes a test payment: the page to pay it on.
+    const pay = /^https:\/\/[^\s"'<>]+\/pay\/[a-f0-9]+$/.test(String(req.query.pay || '')) ? String(req.query.pay) : null;
+    page(req, res, 'bd_merchant', {
+      title: 'Bangladesh merchant', taka, office, pay,
+      error: detail.error || ledger.error || null,
+      m: detail.merchant || null, details: detail.payout_details || null, status: detail.status || null,
+      testPassed: Boolean(detail.test_passed), tests: detail.test_payments || [], trail: detail.audit || [],
+      entries: ledger.entries || [], requests: requests.requests || [], payouts: payouts.payouts || [],
+    });
+  } catch (e) { next(e); }
+});
+
+/** One admin action on the back office, then back to the page it came from. */
+function bdAction(handler) {
+  return async (req, res) => {
+    const b = req.body || {};
+    const office = officeOf(b.office);
+    try {
+      const out = await handler(req, b, office);
+      await audit.record({ actor: req.me.email, action: `bd.${out.action}`, app: 'epos', detail: `${office} ${out.detail || ''}`.trim().slice(0, 250) });
+      flash(res, 'ok', out.message);
+      res.redirect(303, out.to || back(office));
+    } catch (e) {
+      flash(res, 'bad', e.message);
+      res.redirect(303, b.from === 'payouts' ? '/bd/payouts' : back(office));
+    }
+  };
+}
+
+router.post('/bd/merchant/test-payment', signedIn, csrf, allow('licences.sell', 'epos'), bdAction(async (req, b, office) => {
+  const amount = poisha(b.amount || '10');
+  const made = await epos.bd.testPayment(office, amount, req.me.email);
+  return { action: 'test_payment', detail: `${made.id} ${amount}`, message: `Test payment of ${taka(amount)} made (${made.environment === 'live' ? 'live' : 'practice'}). Pay it now from the link below.`,
+    to: `${back(office)}&pay=${encodeURIComponent(made.url)}` };
+}));
+
+for (const action of ['approve', 'reject']) {
+  router.post(`/bd/merchant/${action}`, signedIn, csrf, allow('licences.sell', 'epos'), bdAction(async (req, b, office) => {
+    await epos.bd.decide(office, action === 'approve', String(b.note || '').slice(0, 500), req.me.email);
+    return { action, message: action === 'approve' ? 'Approved: the venue takes live QR payments now.' : 'Sent back to the venue with your note.' };
+  }));
+}
+
+router.post('/bd/ledger/:id/verify', signedIn, csrf, allow('licences.sell', 'epos'), bdAction(async (req, b) => {
+  await epos.bd.verify(req.params.id, String(b.note || '').slice(0, 255), req.me.email);
+  return { action: 'verify', detail: `entry ${Number(req.params.id)}`, message: 'Verified: it goes in the next payout.' };
+}));
+
+for (const kind of ['adjust', 'refund']) {
+  router.post(`/bd/ledger/:id/${kind}`, signedIn, csrf, allow('licences.sell', 'epos'), bdAction(async (req, b) => {
+    const amount = poisha(b.amount) * (kind === 'adjust' && b.direction === 'minus' ? -1 : 1);
+    const body = { amount_minor: amount, reason: String(b.reason || '').slice(0, 255), reference: String(b.reference || '').slice(0, 120) };
+    await epos.bd[kind](req.params.id, body, req.me.email);
+    return { action: kind, detail: `entry ${Number(req.params.id)} ${amount}`, message: kind === 'refund'
+      ? `Refund of ${taka(Math.abs(amount))} recorded. Make sure it is refunded in BosheBoshe's panel too.`
+      : `Correction of ${taka(amount)} recorded.` };
+  }));
+}
+
+for (const action of ['approve', 'decline']) {
+  router.post(`/bd/feature/:id/${action}`, signedIn, csrf, allow('licences.sell', 'epos'), bdAction(async (req, b) => {
+    await epos.bd.decideFeature(req.params.id, action === 'approve', String(b.note || '').slice(0, 500), req.me.email);
+    return { action: `feature_${action}`, detail: `request ${Number(req.params.id)}`, message: action === 'approve' ? 'Feature switched on for the venue.' : 'Request declined.',
+      to: b.from === 'list' ? '/bd' : undefined };
+  }));
+}
+
+router.post('/bd/alerts/:id/resolve', signedIn, csrf, allow('licences.sell', 'epos'), bdAction(async (req, b) => {
+  await epos.bd.resolveAlert(req.params.id, String(b.note || '').slice(0, 200), req.me.email);
+  return { action: 'alert_resolved', detail: `alert ${Number(req.params.id)}`, message: 'Alert resolved.', to: '/bd' };
+}));
+
+router.get('/bd/payouts', signedIn, allow('licences.view', 'epos'), async (req, res, next) => {
+  try {
+    const as = req.me.email;
+    const status = ['pending', 'paid'].includes(req.query.status) ? req.query.status : 'pending';
+    const list = await settle(epos.bd.payouts({ status }, as));
+    const payouts = list.payouts || [];
+    // The account to send each waiting payout to: only for those who may pay.
+    const canPay = roles.can(req.me, 'licences.sell', 'epos');
+    const details = {};
+    if (canPay && status === 'pending') {
+      await Promise.all(payouts.slice(0, 50).map(async (p) => {
+        const d = await settle(epos.bd.payout(p.id, as));
+        details[p.id] = d.payout_details || null;
+      }));
+    }
+    page(req, res, 'bd_payouts', { title: 'Bangladesh payouts', taka, status, payouts, details, canPay, error: list.error || null });
+  } catch (e) { next(e); }
+});
+
+router.post('/bd/payouts/:id/paid', signedIn, csrf, allow('licences.sell', 'epos'), bdAction(async (req, b) => {
+  await epos.bd.paid(req.params.id, String(b.reference || '').slice(0, 120), req.me.email);
+  return { action: 'payout_paid', detail: `payout ${Number(req.params.id)}`, message: 'Marked paid.', to: '/bd/payouts' };
+}));
+
+router.post('/bd/payouts', signedIn, csrf, allow('licences.sell', 'epos'), bdAction(async (req, b, office) => {
+  const made = await epos.bd.makePayout(office, req.me.email);
+  return { action: 'payout', detail: `payout ${made.payout.id}`, message: `Payout of ${taka(made.payout.amount_minor)} made. Send it, then mark it paid.`, to: '/bd/payouts' };
+}));
 
 // ---- Admins -----------------------------------------------------------------
 

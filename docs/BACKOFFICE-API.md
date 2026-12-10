@@ -91,7 +91,7 @@ A custom role that could see a page but had no change key could save there befor
 
 ## Every route, by module
 
-1146 routes in 80 modules. 464 are called by back office pages.
+1163 routes in 81 modules. 466 are called by back office pages.
 
 Columns:
 
@@ -287,14 +287,24 @@ Columns:
 | Method | Path | Who | Page | Server checks |
 |---|---|---|---|---|
 | GET | `/venue/region` | public |  |  |
+| GET | `/venue/payouts` | public |  |  |
 | GET | `/admin/bd/merchants` | admin |  |  |
 | GET | `/admin/bd/merchants/:office` | admin |  |  |
+| POST | `/admin/bd/merchants/:office/test-payment` | admin |  |  |
 | POST | `/admin/bd/merchants/:office/approve` | admin |  |  |
 | POST | `/admin/bd/merchants/:office/reject` | admin |  |  |
 | GET | `/admin/bd/ledger` | admin |  |  |
+| POST | `/admin/bd/ledger/:id/verify` | admin |  |  |
+| POST | `/admin/bd/ledger/:id/adjust` | admin |  |  |
+| POST | `/admin/bd/ledger/:id/refund` | admin |  |  |
 | GET | `/admin/bd/balances` | admin |  |  |
+| GET | `/admin/bd/alerts` | admin |  |  |
+| POST | `/admin/bd/alerts/:id/resolve` | admin |  |  |
+| GET | `/admin/bd/audit` | admin |  |  |
 | POST | `/admin/bd/payouts` | admin |  |  |
 | GET | `/admin/bd/payouts` | admin |  |  |
+| GET | `/admin/bd/payout-runs` | admin |  |  |
+| GET | `/admin/bd/payouts/:id` | admin |  |  |
 | POST | `/admin/bd/payouts/:id/paid` | admin |  |  |
 
 ### cards
@@ -1708,6 +1718,20 @@ Columns:
 | DELETE | `/till-sites/:id` | session + `programming.devices` |  | programming.devices (route) |
 | PUT | `/till-names` | session + `programming.devices` |  | programming.devices (route) |
 | GET | `/analytics/sites` | session + `dashboard.view` |  | dashboard.view (route) |
+
+### venue_features
+
+`vesopa_server/src/venue_features.js`, mounted at its own paths.
+
+| Method | Path | Who | Page | Server checks |
+|---|---|---|---|---|
+| GET | `/api/venue/features` | public | yes |  |
+| POST | `/api/venue/features/:key/request` | public | yes |  |
+| GET | `/api/tap/features` | device |  |  |
+| POST | `/api/tap/features/:key/request` | device |  |  |
+| GET | `/api/admin/bd/feature-requests` | admin |  |  |
+| POST | `/api/admin/bd/feature-requests/:id/approve` | admin |  |  |
+| POST | `/api/admin/bd/feature-requests/:id/decline` | admin |  |  |
 
 ### vesopa_reader
 
