@@ -46,6 +46,26 @@
 const crypto = require('crypto');
 const express = require('express');
 const { requireAuth } = require('./auth');
+const { rateLimit, ipKeyGenerator } = require('express-rate-limit');
+
+/**
+ * At most `max` requests a minute from one caller (its token, else its
+ * address). Real use is a few a minute, so this only stops a runaway or
+ * hostile client. Shared with src/venue_features.js.
+ */
+function callerLimit({ max = 300, windowMs = 60 * 1000 } = {}) {
+  return rateLimit({
+    windowMs,
+    limit: max,
+    standardHeaders: 'draft-8',
+    legacyHeaders: false,
+    keyGenerator: (req) => {
+      const auth = String(req.headers.authorization || '');
+      return auth ? `t:${auth.slice(-48)}` : `ip:${ipKeyGenerator(req.ip || '')}`;
+    },
+    message: { error: 'Too many requests. Wait a moment and try again.' },
+  });
+}
 
 const LEDGER_COLUMNS = [
   ['fee_bps', 'INT NOT NULL DEFAULT 0'],
@@ -424,6 +444,7 @@ const numbers = (r) => ({ ...r, gross_minor: Number(r.gross_minor), gateway_fee_
  */
 function bdMerchantRoutes({ pool, secret, onboarding, regions, qrPay }) {
   const router = express.Router();
+  router.use(['/api/admin/bd', '/api/venue/region', '/api/venue/payouts'], callerLimit());
   regions = regions || require('./region').regionStore(pool);
   const admin = [requireAuth(secret), requireAdmin];
   const by = (req) => String((req.user && req.user.email) || 'admin').slice(0, 190);
@@ -764,7 +785,7 @@ async function markReceiptRefunded(pool, e, amount, reason) {
     [crypto.randomUUID(), e.office, amount, 'Refunded by Vesopa (QR Pay)', reason.slice(0, 120), (qr && qr.bill_ref) || null]);
 }
 
-module.exports = {
+module.exports = { callerLimit,
   bdMerchantRoutes,
   recordPayment,
   confirmByIpn,

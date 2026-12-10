@@ -177,6 +177,7 @@ async function mailRequest({ office, feature, note, by }) {
 
 function venueFeatureRoutes({ pool, secret, regions }) {
   const router = express.Router();
+  router.use(['/api/venue/features', '/api/tap/features', '/api/admin/bd/feature-requests'], require('./bd_merchants').callerLimit());
   regions = regions || require('./region').regionStore(pool);
   const adminOnly = (req, res, next) => (req.user && req.user.role === 'admin' ? next() : res.status(403).json({ error: 'Administrator access only' }));
   const bd = () => require('./bd_merchants');
