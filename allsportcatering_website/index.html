@@ -113,8 +113,8 @@ h3{font-weight:600;font-size:1.2rem;margin-bottom:6px;letter-spacing:.02em}
 .cupstage.drag{cursor:grabbing}
 .cupstage canvas{display:block;width:100%!important;height:100%!important;animation:cupfade .6s ease both}
 @keyframes cupfade{from{opacity:0}to{opacity:1}}
-.hero-art svg.cup.fallback{display:none}
-.hero-art.no3d svg.cup.fallback{display:block}
+.hero-art img.cup-photo{position:absolute;left:4%;top:20%;width:92%;height:auto;z-index:1;filter:drop-shadow(0 0 0 transparent)}
+.hero-art.is3d img.cup-photo{visibility:hidden}
 .hero-art.no3d .spin-hint{display:none}
 .spin-hint{position:absolute;left:0;right:0;bottom:-6px;text-align:center;font:600 .72rem var(--sans);letter-spacing:.16em;text-transform:uppercase;color:var(--muted);z-index:2;opacity:0;transition:opacity .6s 3.4s}
 .hero-art.is3d .spin-hint{opacity:1}
@@ -630,8 +630,8 @@ html.a11y-contrast-2 img{filter:invert(1) hue-rotate(180deg)}
         </div>
         <div class="hero-art">
           <div class="disc" aria-hidden="true"></div>
-          <div class="cupstage" id="cupstage" title="Drag to turn the cup. Double-tap to pour again."></div>
-          <svg class="cup fallback" viewBox="0 0 120 100" aria-hidden="true"><use href="#logo"/></svg>
+          <div class="cupstage" id="cupstage" title="Drag to turn the cup. Double-tap to play it again."></div>
+          <img class="cup-photo" src="img/scrumv-cup.webp" alt="A latte with a heart in a black Scrum V cup" width="1100" height="868">
           <p class="spin-hint" aria-hidden="true">Drag to turn the cup</p>
         </div>
       </div>
@@ -1457,9 +1457,9 @@ html.a11y-contrast-2 img{filter:invert(1) hue-rotate(180deg)}
 
 
 
-  // ---------- 3D hero: a realistic coffee cup (owner, 2026-12-10: "realistic coffee cup 3D animation, short").
-  // Plays once (about 3.5 s: cup lands, beans burst out, espresso then milk pour, latte-art heart forms),
-  // then turns gently with steam. Drag to turn it. three.js r128 from cdnjs, loaded only for the home page.
+  // ---------- Hero: the café's own cup (owner's photo, 2026-12-10: "use a realistic coffee cup"), in a short 3D scene.
+  // About 3 s: the cup rises in turning, coffee beans burst out from behind it and orbit, steam rises; then it
+  // sways gently and leans towards the pointer. Drag to turn it, double-tap to replay. three.js r128 from cdnjs.
   (function(){
     var stage = document.getElementById('cupstage'); if (!stage) return;
     var art = stage.closest('.hero-art');
@@ -1469,185 +1469,110 @@ html.a11y-contrast-2 img{filter:invert(1) hue-rotate(180deg)}
     var s = document.createElement('script');
     s.src = 'https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js';
     s.integrity = 'sha384-CI3ELBVUz9XQO+97x6nwMDPosPR5XvsxW2ua7N1Xeygeh1IxtgqtCkGfQY9WWdHu'; s.crossOrigin = 'anonymous';
-    s.onload = function(){ try { start(window.THREE); } catch (e) { fail(); } };
+    s.onload = function(){ try { new window.THREE.TextureLoader().load(art.querySelector('img.cup-photo').src, start, undefined, fail); } catch (e) { fail(); } };
     s.onerror = fail;
     document.head.appendChild(s);
 
-    function start(T){
-      var W = stage.clientWidth || 400, H = stage.clientHeight || 400;
+    function start(photo){
+      var T = window.THREE, W = stage.clientWidth || 400, H = stage.clientHeight || 400;
       var renderer = new T.WebGLRenderer({antialias:true, alpha:true, powerPreference:'low-power'});
       renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2)); renderer.setSize(W, H);
-      renderer.outputEncoding = T.sRGBEncoding; renderer.toneMapping = T.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.05;
-      renderer.shadowMap.enabled = true; renderer.shadowMap.type = T.PCFSoftShadowMap;
+      renderer.outputEncoding = T.sRGBEncoding; renderer.toneMapping = T.ACESFilmicToneMapping;
       renderer.domElement.setAttribute('aria-hidden', 'true');
       stage.appendChild(renderer.domElement);
-      var scene = new T.Scene(), cam = new T.PerspectiveCamera(30, W / H, .1, 50);
+      var scene = new T.Scene(), cam = new T.PerspectiveCamera(28, W / H, .1, 50);
 
-      // Studio light: a soft-box room baked into an environment map, so the china has real reflections.
+      // Light for the beans, matched to the photo (soft light from the top left).
       var pm = new T.PMREMGenerator(renderer), env = new T.Scene();
-      env.add(new T.Mesh(new T.BoxGeometry(12, 12, 12), new T.MeshBasicMaterial({color:0x6d6760, side:T.BackSide})));
-      [[0, 5.5, 0, 6, 6, 1.0], [-5.5, 1.5, 1, 4, 3, 2.2], [5.5, 2, -1, 3, 4, 1.4], [0, 1, 5.5, 5, 2.5, .9]].forEach(function(b){
-        var m = new T.Mesh(new T.PlaneGeometry(b[3], b[4]), new T.MeshBasicMaterial({color:new T.Color(b[5], b[5], b[5] * .97)}));
-        m.position.set(b[0], b[1], b[2]); m.lookAt(0, 0, 0); env.add(m);
+      env.add(new T.Mesh(new T.BoxGeometry(12, 12, 12), new T.MeshBasicMaterial({color:0x5a5550, side:T.BackSide})));
+      [[-4, 5, 3, 6, 5, 2.2], [5, 2, 2, 3, 4, 1.0], [0, -1, 6, 6, 2, .6]].forEach(function(b){
+        var m = new T.Mesh(new T.PlaneGeometry(b[3], b[4]), new T.MeshBasicMaterial({color:new T.Color(b[5], b[5], b[5])})); m.position.set(b[0], b[1], b[2]); m.lookAt(0, 0, 0); env.add(m);
       });
       scene.environment = pm.fromScene(env, .04).texture;
-      scene.add(new T.HemisphereLight(0xfff6ea, 0xd9cfc4, .35));
-      var key = new T.DirectionalLight(0xfff3e2, 1.6); key.position.set(-2.2, 4, 2.6); key.castShadow = true;
-      key.shadow.mapSize.set(1024, 1024); key.shadow.radius = 6; key.shadow.bias = -.0006;
-      Object.assign(key.shadow.camera, {left:-1.6, right:1.6, top:1.6, bottom:-1.6, near:1, far:10});
-      scene.add(key);
+      var key = new T.DirectionalLight(0xfff1df, 1.1); key.position.set(-2, 3, 3); scene.add(key);
+      scene.add(new T.HemisphereLight(0xffffff, 0xd8cfc6, .5));
 
-      var china = new T.MeshPhysicalMaterial({color:0xfbfaf7, roughness:.16, clearcoat:1, clearcoatRoughness:.08, envMapIntensity:1.1});
-      var lathe = function(pts, seg){ return new T.LatheGeometry(pts.map(function(p){ return new T.Vector2(p[0], p[1]); }), seg || 96); };
-      var V = function(x, y){ return [x, y]; };
+      // The photo, on a card that turns in 3D.
+      photo.encoding = T.sRGBEncoding; photo.anisotropy = renderer.capabilities.getMaxAnisotropy();
+      var PW = 2.2, PH = PW * photo.image.height / photo.image.width;
+      var card = new T.Group(); scene.add(card);
+      var cup = new T.Mesh(new T.PlaneGeometry(PW, PH), new T.MeshBasicMaterial({map:photo, transparent:true, depthWrite:false, toneMapped:false}));
+      card.add(cup);
+      // Where the coffee is in the photo (measured from the cut-out: centre 485,177 of 1100x868).
+      var CX = (485 / 1100 - .5) * PW, CY = (.5 - 177 / 868) * PH;
 
-      // Cup: an outer wall, a rounded lip and an inner wall, turned on a lathe.
-      var outer = function(y){ var u = Math.min(1, Math.max(0, (y - .06) / .86)); return .30 + .28 * (1 - Math.pow(1 - u, 2.3)); };
-      var prof = [V(0, 0), V(.27, 0), V(.30, .012), V(.305, .045), V(.295, .06)];
-      for (var y = .07; y <= .92; y += .025) prof.push(V(outer(y), y));
-      var rimR = outer(.92);
-      for (var a = 0; a <= Math.PI; a += Math.PI / 8) prof.push(V(rimR - .0155 + Math.cos(a) * .0155, .92 + Math.sin(a) * .0155));
-      for (y = .92; y >= .14; y -= .025) prof.push(V(outer(y) - .031, y));
-      prof.push(V(.2, .125), V(0, .12));
-      var group = new T.Group(); scene.add(group);
-      var cupG = new T.Group(); group.add(cupG);
-      var cup = new T.Mesh(lathe(prof), china); cup.castShadow = true; cup.receiveShadow = true; cupG.add(cup);
-      var handle = new T.Mesh(new T.TorusGeometry(.17, .036, 20, 64, Math.PI * 1.24), china);
-      handle.rotation.z = -Math.PI * .62; handle.position.set(.6, .52, 0); handle.scale.set(1, 1.12, 1); handle.castShadow = true; cupG.add(handle);
-      var gold = new T.Mesh(new T.TorusGeometry(rimR - .0155, .0045, 8, 128), new T.MeshStandardMaterial({color:0xc8222a, roughness:.35}));
-      gold.rotation.x = Math.PI / 2; gold.position.y = .905; cupG.add(gold);
-
-      // Saucer.
-      var sp = [V(0, .035), V(.33, .035), V(.36, .05), V(.40, .04), V(.62, .055), V(.82, .085), V(.93, .115), V(.955, .118), V(.96, .108), V(.93, .09), V(.78, .055), V(.5, .012), V(.36, .0), V(.34, -.008), V(0, -.008)];
-      var saucer = new T.Mesh(lathe(sp, 128), china); saucer.receiveShadow = true; saucer.castShadow = true; group.add(saucer);
-      cupG.position.y = .035;
-      var ground = new T.Mesh(new T.CircleGeometry(3, 48), new T.ShadowMaterial({opacity:.16}));
-      ground.rotation.x = -Math.PI / 2; ground.position.y = -.009; ground.receiveShadow = true; scene.add(ground);
-
-      // Coffee: a disc whose texture is redrawn as the espresso, crema and milk go in.
-      var cv = document.createElement('canvas'); cv.width = cv.height = 512; var cx = cv.getContext('2d');
-      var tex = new T.CanvasTexture(cv); tex.encoding = T.sRGBEncoding; tex.anisotropy = 4;
-      var coffee = new T.Mesh(new T.CircleGeometry(1, 72), new T.MeshPhysicalMaterial({map:tex, roughness:.28, clearcoat:.7, clearcoatRoughness:.15}));
-      coffee.rotation.x = -Math.PI / 2; coffee.receiveShadow = true; cupG.add(coffee);
-      var speck = []; for (var i = 0; i < 900; i++) speck.push([Math.random(), Math.random(), Math.random()]);
-      function paint(crema, milk, heart){
-        var g = cx.createRadialGradient(256, 256, 20, 256, 256, 256);
-        g.addColorStop(0, mix('#2a140a', '#8a4d22', crema)); g.addColorStop(.7, mix('#1f0e06', '#6a3816', crema)); g.addColorStop(1, mix('#140803', '#3e1d0a', crema));
-        cx.fillStyle = g; cx.fillRect(0, 0, 512, 512);
-        cx.globalAlpha = .18 * crema; speck.forEach(function(p){ cx.fillStyle = p[2] > .5 ? '#e7c08a' : '#4a2410'; cx.fillRect(p[0] * 512, p[1] * 512, 2, 2); }); cx.globalAlpha = 1;
-        if (milk > 0) {
-          // The milk rises as a soft round blob, then is pulled through into a heart.
-          var r = 112 * milk, yy = 262 - 22 * heart;
-          cx.save(); cx.shadowColor = 'rgba(90,45,15,.8)'; cx.shadowBlur = 14; var mg = cx.createRadialGradient(256, yy - r * .2, 4, 256, yy, r * 1.4); mg.addColorStop(0, '#fbf3e6'); mg.addColorStop(.8, '#f0dcc0'); mg.addColorStop(1, '#d9b88f'); cx.fillStyle = mg;
-          cx.beginPath();
-          if (heart <= 0) cx.arc(256, yy, r, 0, Math.PI * 2);
-          else {
-            var k = heart, top = yy - r * (1 - .25 * k), w = r * (1 + .12 * k), tip = yy + r * (1 + .45 * k);
-            cx.moveTo(256, top + r * .35 * k);
-            cx.bezierCurveTo(256 - w * .15, top - r * .05, 256 - w * 1.05, top, 256 - w, yy);
-            cx.bezierCurveTo(256 - w * .95, yy + r * .55, 256 - w * .35 * (1 + k), yy + r * .8, 256, tip);
-            cx.bezierCurveTo(256 + w * .35 * (1 + k), yy + r * .8, 256 + w * .95, yy + r * .55, 256 + w, yy);
-            cx.bezierCurveTo(256 + w * 1.05, top, 256 + w * .15, top - r * .05, 256, top + r * .35 * k);
-          }
-          cx.fill(); cx.restore();
-          // A faint ring of crema around the edge of the milk.
-          cx.strokeStyle = 'rgba(160,100,50,.35)'; cx.lineWidth = 3; cx.stroke();
-        }
-        tex.needsUpdate = true;
-      }
-      function mix(a, b, t){ var p = function(h, i){ return parseInt(h.substr(1 + i * 2, 2), 16); }; return 'rgb(' + [0, 1, 2].map(function(i){ return Math.round(p(a, i) + (p(b, i) - p(a, i)) * t); }).join(',') + ')'; }
-
-      // The pour: a thin, slightly wobbling stream from above.
-      var streamM = new T.MeshPhysicalMaterial({color:0x2a1409, roughness:.2, clearcoat:.8});
-      var stream = new T.Mesh(new T.CylinderGeometry(.022, .03, 1, 16, 1, true), streamM); stream.visible = false; cupG.add(stream);
-
-      // Coffee beans that burst out and orbit, like the inside of an advert.
+      // Coffee beans: a bean shape with its centre crease.
       var bg = new T.SphereGeometry(1, 28, 18), pos = bg.attributes.position;
-      for (i = 0; i < pos.count; i++) { var bx = pos.getX(i), bz = pos.getZ(i); if (bz > 0) pos.setZ(i, bz - .42 * Math.exp(-bx * bx / .025) * bz); }
-      bg.computeVertexNormals(); bg.scale(.06, .045, .038);
-      var beanM = new T.MeshPhysicalMaterial({color:0x24100a, roughness:.42, clearcoat:.6, clearcoatRoughness:.25, envMapIntensity:.7});
+      for (var i = 0; i < pos.count; i++) { var bx = pos.getX(i), bz = pos.getZ(i); if (bz > 0) pos.setZ(i, bz - .42 * Math.exp(-bx * bx / .025) * bz); }
+      bg.computeVertexNormals(); bg.scale(.075, .056, .047);
+      var beanM = new T.MeshPhysicalMaterial({color:0x140703, roughness:.5, clearcoat:.35, clearcoatRoughness:.35, envMapIntensity:.45});
       var beans = [];
-      for (i = 0; i < 11; i++) {
-        var b = new T.Mesh(bg, beanM); b.castShadow = true;
-        var ang = i / 11 * Math.PI * 2 + (i % 2) * .3;
-        b.userData = {ang:ang, r:1.05 + (i % 3) * .14, y:.25 + ((i * 7) % 5) * .17, spin:new T.Vector3(Math.random() * 2 - 1, Math.random() * 2 - 1, Math.random() * 2 - 1).normalize(), sp:.6 + Math.random() * .8, ph:Math.random() * 6};
+      for (i = 0; i < 12; i++) {
+        var b = new T.Mesh(bg, beanM);
+        b.userData = {ang:i / 12 * Math.PI * 2 + (i % 2) * .26, r:1.12 + (i % 3) * .1, y:((i * 7) % 5 - 2) * .07,
+          spin:new T.Vector3(Math.random() * 2 - 1, Math.random() * 2 - 1, Math.random() * 2 - 1).normalize(), sp:.6 + Math.random() * .8, ph:Math.random() * 6};
         b.rotation.set(Math.random() * 6, Math.random() * 6, Math.random() * 6);
-        group.add(b); beans.push(b);
+        scene.add(b); beans.push(b);
       }
 
-      // Steam: soft sprites rising and fading.
+      // Steam rising from the coffee.
       var sc = document.createElement('canvas'); sc.width = sc.height = 128; var sx = sc.getContext('2d');
-      var sg = sx.createRadialGradient(64, 64, 0, 64, 64, 64); sg.addColorStop(0, 'rgba(255,255,255,1)'); sg.addColorStop(1, 'rgba(255,255,255,0)'); sx.fillStyle = sg; sx.fillRect(0, 0, 128, 128);
+      var sg = sx.createRadialGradient(64, 64, 0, 64, 64, 64); sg.addColorStop(0, 'rgba(255,255,255,1)'); sg.addColorStop(.5, 'rgba(255,255,255,.45)'); sg.addColorStop(1, 'rgba(255,255,255,0)');
+      sx.fillStyle = sg; sx.fillRect(0, 0, 128, 128);
       var steamT = new T.CanvasTexture(sc), puffs = [];
-      for (i = 0; i < 14; i++) {
-        var pf = new T.Sprite(new T.SpriteMaterial({map:steamT, color:0xb9b0a6, transparent:true, opacity:0, depthWrite:false}));
-        pf.userData.t = i / 14; cupG.add(pf); puffs.push(pf);
+      for (i = 0; i < 16; i++) {
+        var pf = new T.Sprite(new T.SpriteMaterial({map:steamT, color:0xd6d0c9, transparent:true, opacity:0, depthWrite:false, toneMapped:false}));
+        pf.userData.t = i / 16; card.add(pf); puffs.push(pf);
       }
 
-      // ---- timeline ----
       var ease = function(t){ t = Math.min(1, Math.max(0, t)); return 1 - Math.pow(1 - t, 3); };
       var inout = function(t){ t = Math.min(1, Math.max(0, t)); return t * t * (3 - 2 * t); };
-      var DUR = 3.6, t0 = null, yaw = 0, vel = 0, drag = null, lastPaint = '';
-      var still = function(){ return !!window.SV_STILL; };
-      function level(t){ return .16 + .52 * inout((t - .75) / 1.2) + .17 * inout((t - 1.95) / 1.0); }
+      var DUR = 3, t0 = null, yaw = 0, vel = 0, drag = null, tx = 0, ty = 0, lx = 0, ly = 0;
       function pose(t, now){
-        var land = ease(t / 1.0);
-        group.position.y = -.35 * (1 - land); group.scale.setScalar(.82 + .18 * land);
-        cupG.rotation.y = -1.6 * (1 - land) + yaw + (t >= DUR ? Math.sin(now * .00035) * .35 : 0);
-        // Coffee level and surface size follow the inside of the cup.
-        var L = level(t); coffee.position.y = L; var rr = outer(L) - .031; coffee.scale.set(rr, rr, 1);
-        var crema = inout((t - 1.1) / .8), milk = ease((t - 2.05) / .55), heart = inout((t - 2.55) / .55);
-        var key2 = crema.toFixed(2) + milk.toFixed(2) + heart.toFixed(2);
-        if (key2 !== lastPaint) { paint(crema, milk, heart); lastPaint = key2; }
-        // Stream: espresso first, then milk; it pulls up and away at the end.
-        var on = t > .7 && t < 3.15;
-        stream.visible = on;
-        if (on) {
-          var top = 1.9, bot = t > 2.95 ? L + (t - 2.95) / .2 * (top - L) : L;
-          stream.scale.y = Math.max(.001, top - bot); stream.position.set(0, (top + bot) / 2, 0);
-          stream.position.x = Math.sin(now * .02) * .004;
-          streamM.color.set(t < 1.95 ? 0x2a1409 : 0xf3e6d2);
-          var thin = t < .85 ? (t - .7) / .15 : t > 1.85 && t < 2.05 ? .35 : 1; stream.scale.x = stream.scale.z = Math.max(.2, thin);
-        }
-        // Beans burst from behind the cup, then drift round it.
+        var k = ease(t / 1.1);
+        // Rise in, turning; then a gentle sway and a lean towards the pointer. Kept small: it is a photo.
+        lx += (tx - lx) * .06; ly += (ty - ly) * .06;
+        var sway = t > DUR ? Math.sin(now * .0006) * .05 : 0;
+        card.rotation.y = -.55 * (1 - k) + yaw + sway + lx * .16;
+        card.rotation.x = .18 * (1 - k) - ly * .1;
+        card.position.y = -.45 * (1 - k) + (t > DUR ? Math.sin(now * .0009) * .02 : 0);
+        card.scale.setScalar(.86 + .14 * k);
+        cup.material.opacity = inout(t / .45);
+        // Beans: out from behind the cup, then a slow orbit (behind the cup they are hidden by it).
         beans.forEach(function(b, n){
-          var u = b.userData, k = ease((t - .25 - n * .03) / .9), a2 = u.ang + now * .00012 + (1 - k) * 2;
-          var r2 = u.r * k, y2 = .45 + (u.y - .45) * k + Math.sin(now * .0011 * u.sp + u.ph) * .03 * k;
-          b.position.set(Math.cos(a2) * r2, y2, Math.sin(a2) * r2 - .25 * (1 - k));
-          b.rotateOnAxis(u.spin, .006 * u.sp + (1 - k) * .12);
-          b.visible = t > .2;
+          var u = b.userData, q = ease((t - .3 - n * .035) / 1.0), a2 = u.ang + now * .00013 + (1 - q) * 2.2;
+          // a tilted ring: low in front (under the saucer, never over the name), high at the back (above the cup)
+          b.position.set(Math.cos(a2) * u.r * q, (u.y - .2 - .62 * Math.sin(a2)) * q + Math.sin(now * .0011 * u.sp + u.ph) * .035 * q, Math.sin(a2) * .8 * q - .3 * (1 - q));
+          b.rotateOnAxis(u.spin, .007 * u.sp + (1 - q) * .14);
+          b.visible = t > .3;
         });
-        // Steam only once the cup is full.
-        var sOn = inout((t - 2.6) / 1.2);
+        var sOn = inout((t - 1.1) / 1.4);
         puffs.forEach(function(p){
-          var u = (p.userData.t + now * .00011) % 1;
-          p.position.set(Math.sin(u * 7 + p.userData.t * 20) * .08 * (1 + u), .95 + u * .9, Math.cos(u * 5 + p.userData.t * 13) * .06);
-          p.scale.setScalar(.18 + u * .55); p.material.opacity = sOn * .22 * Math.sin(Math.PI * u);
+          var u = (p.userData.t + now * .00009) % 1;
+          p.position.set(CX + Math.sin(u * 6 + p.userData.t * 20) * .1 * (1 + u), CY - .05 + u * 1.0, .05);
+          p.scale.setScalar(.22 + u * .6); p.material.opacity = sOn * .42 * Math.sin(Math.PI * u) * (1 - u * .4);
         });
-        // A short, slow camera move, then settle.
-        var c = ease(t / 2.4), cr = 4.5 + .9 * (1 - c), ce = .5 - .2 * (1 - c), ca = -.5 * (1 - c);
-        cam.position.set(Math.sin(ca) * cr * Math.cos(ce), .4 + Math.sin(ce) * cr, Math.cos(ca) * cr * Math.cos(ce));
-        cam.lookAt(0, .4, 0); window.__cupT = t;
+        cam.position.set(0, .15, 6.1); cam.lookAt(0, -.02, 0);
       }
       var visible = true, home = document.getElementById('home');
       if ('IntersectionObserver' in window) new IntersectionObserver(function(es){ visible = es[0].isIntersecting; }).observe(stage);
       function frame(now){
         requestAnimationFrame(frame);
-        var active = visible && !document.hidden && (!home || home.classList.contains('show'));
-        if (!active) return;
-        if (still()) { if (!frame.done || drag || Math.abs(vel) > .0005) { if (!drag) { yaw += vel; vel *= .9; } pose(DUR + 1, 0); renderer.render(scene, cam); frame.done = true; } return; }
+        if (!visible || document.hidden || (home && !home.classList.contains('show'))) return;
+        if (!drag) { yaw += vel; vel *= .93; yaw *= .985; }
+        if (window.SV_STILL) { if (frame.done && !drag && Math.abs(vel) < .0005 && Math.abs(yaw) < .001) return; pose(DUR + 2, 0); renderer.render(scene, cam); frame.done = true; return; }
         frame.done = false;
         if (t0 === null) t0 = now;
-        if (!drag) { yaw += vel; vel *= .94; }
         pose(typeof window.__cupAt === 'number' ? window.__cupAt : (now - t0) / 1000, now); renderer.render(scene, cam);
       }
       stage.addEventListener('pointerdown', function(e){ drag = {x:e.clientX, y:yaw}; stage.classList.add('drag'); });
-      window.addEventListener('pointermove', function(e){ if (!drag) return; var ny = drag.y + (e.clientX - drag.x) * .012; vel = (ny - yaw) * .6; yaw = ny; });
+      window.addEventListener('pointermove', function(e){
+        var r = stage.getBoundingClientRect(); tx = Math.max(-1, Math.min(1, (e.clientX - r.left) / r.width * 2 - 1)); ty = Math.max(-1, Math.min(1, (e.clientY - r.top) / r.height * 2 - 1));
+        if (!drag) return; var ny = Math.max(-.5, Math.min(.5, drag.y + (e.clientX - drag.x) * .006)); vel = (ny - yaw) * .5; yaw = ny; });
       window.addEventListener('pointerup', function(){ if (drag) { drag = null; stage.classList.remove('drag'); } });
-      // Tap the cup to watch the pour again.
       stage.addEventListener('dblclick', function(){ t0 = null; });
-      window.addEventListener('resize', function(){ var w = stage.clientWidth, h = stage.clientHeight; if (!w || !h) return; renderer.setSize(w, h); cam.aspect = w / h; cam.updateProjectionMatrix(); });
-      cam.aspect = W / H; cam.updateProjectionMatrix();
+      function fit(){ var w = stage.clientWidth, h = stage.clientHeight; if (!w || !h) return; renderer.setSize(w, h); cam.aspect = w / h; cam.updateProjectionMatrix(); }
+      window.addEventListener('resize', fit); fit();
       art.classList.add('is3d'); requestAnimationFrame(frame);
     }
   })();
