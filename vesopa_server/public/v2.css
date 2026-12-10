@@ -659,42 +659,174 @@
 /* The screen editor's own window keeps the whole screen (v2.js skips the frame there too). */
 body.sp-popup .v2-rail, body.sp-popup .v2-panel, body.sp-popup .v2-bar { display: none !important; }
 
-/* ---- Phones and small tablets: the rail is a bar along the bottom, the pages a sheet above it */
+/* ---- Phones and small tablets (owner, 2026-12-10, with a screen recording) ----
+   Like an installed app:
+   - the page scrolls inside <main>, not the document, so Chrome's own address
+     bar and toolbar stay where they are and our bar never slides under them;
+   - a bar of four areas and More, never a row that scrolls;
+   - the pages in a white sheet that slides up over a dimmed page;
+   - no scrollbars; rows that scroll sideways fade at the edge while there is
+     more to see. */
+:root[data-shell="v2"] { --v2-tabbar: 64px; --v2-safe-b: env(safe-area-inset-bottom, 0px); }
+.v2-more, .v2-scrim, .v2-grab, .v2-tiles { display: none; }
+.v2-area-icon { display: inline-flex; align-items: center; justify-content: center; }
+.v2-fb-word { display: inline; }
+#v2-feedback-open svg { display: none; }
+
 @media (max-width: 960px) {
+  /* The app shell */
+  :root[data-shell="v2"], :root[data-shell="v2"] body { height: 100%; overflow: hidden; overscroll-behavior: none; }
+  :root[data-shell="v2"] body { height: 100dvh; }
+  :root[data-shell="v2"] #app:not([hidden]) { height: 100dvh; min-height: 0; overflow: hidden; display: block; }
+  :root[data-shell="v2"] main {
+    height: 100dvh; overflow-y: auto; overflow-x: hidden; overscroll-behavior-y: contain; -webkit-overflow-scrolling: touch;
+    padding-bottom: calc(var(--v2-tabbar) + var(--v2-safe-b) + 32px); box-sizing: border-box;
+  }
+
+  /* The bar: four areas and More, five equal columns */
   .v2-rail {
-    position: fixed; left: 0; right: 0; bottom: 0; top: auto; height: 64px; width: 100%; flex-direction: row;
-    padding: 4px 8px; overflow-x: auto; overflow-y: hidden; justify-content: flex-start;
+    position: fixed; left: 0; right: 0; bottom: 0; top: auto; z-index: 60; width: 100%;
+    height: calc(var(--v2-tabbar) + var(--v2-safe-b)); padding: 6px 4px var(--v2-safe-b);
+    display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; align-items: start; gap: 0;
+    overflow: hidden; -webkit-mask-image: none; mask-image: none;
+    background: var(--v2-rail); border-top: 1px solid rgba(255, 255, 255, .06);
   }
   .v2-mark { display: none; }
-  .v2-area { flex: 0 0 64px; min-height: 54px; }
-  .v2-panel {
-    position: fixed; left: 0; right: 0; bottom: 64px; top: auto; height: auto; max-height: 70vh; width: 100%;
-    border-right: 0; border-top: 1px solid var(--v2-panel-line); border-radius: 20px 20px 0 0; display: none;
-    box-shadow: 0 -10px 30px rgba(0,0,0,.25);
+  .v2-area { display: none; }
+  .v2-area[data-bar]:not([hidden]), .v2-more { display: flex; }
+  .v2-area {
+    width: auto; min-height: 52px; padding: 2px 0 0; gap: 4px; border-radius: 0; background: transparent !important;
+    color: var(--v2-rail-ink); -webkit-tap-highlight-color: transparent;
   }
-  body.v2-panel-open .v2-panel { display: flex; }
-  :root[data-shell="v2"] main { padding-bottom: 96px; }
-  .v2-bar { min-height: 56px; margin-bottom: var(--sp-4); padding: 8px 64px 8px var(--v2-pad); flex-wrap: nowrap; }
+  .v2-area-icon { width: 56px; height: 30px; border-radius: 999px; transition: background-color .2s ease, transform .12s ease; }
+  .v2-area-label { font-size: 11px; line-height: 14px; font-weight: 600; }
+  .v2-area[aria-current="page"] { color: #F2EFE6; }
+  .v2-area[aria-current="page"] .v2-area-icon { background: #A5C715; color: #0B0E0A; }
+  .v2-area:active .v2-area-icon { transform: scale(.92); }
+  .v2-area.active, .v2-area:hover { background: transparent; }
+
+  /* The sheet */
+  .v2-scrim {
+    display: block; position: fixed; inset: 0; z-index: 55; background: rgba(11, 14, 10, .45);
+    opacity: 0; pointer-events: none; transition: opacity .26s ease;
+  }
+  body.v2-panel-open .v2-scrim { opacity: 1; pointer-events: auto; }
+  .v2-panel {
+    display: flex; position: fixed; left: 0; right: 0; top: auto; z-index: 58; width: 100%;
+    bottom: calc(var(--v2-tabbar) + var(--v2-safe-b)); height: auto; max-height: min(72dvh, 640px);
+    padding: 6px 16px 16px; gap: 2px; border: 0; border-radius: 20px 20px 0 0;
+    background: var(--card); box-shadow: 0 -12px 40px rgba(0, 0, 0, .22);
+    transform: translateY(calc(100% + var(--v2-tabbar) + 24px)); visibility: hidden;
+    transition: transform .26s cubic-bezier(.32, .72, 0, 1), visibility 0s linear .26s;
+    overscroll-behavior: contain; touch-action: pan-y;
+  }
+  body.v2-panel-open .v2-panel { transform: translateY(0); visibility: visible; transition: transform .26s cubic-bezier(.32, .72, 0, 1), visibility 0s; }
+  .v2-panel.dragging { transition: none !important; }
+  .v2-grab { display: block; width: 36px; height: 4px; border-radius: 999px; background: var(--line); margin: 4px auto 10px; flex: none; }
+  .v2-panel-head { display: flex; align-items: center; gap: 8px; padding: 4px 4px 12px; font-size: 18px; }
+  .v2-sheet-back {
+    width: 36px; height: 36px; border-radius: 50%; border: 0; background: var(--v2-soft); color: var(--text);
+    display: inline-flex; align-items: center; justify-content: center; cursor: pointer;
+  }
+  .v2-sheet-back svg { fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
+  .v2-page { min-height: 48px; padding: 12px 14px; font-size: 15px; border-radius: 12px; }
+  .v2-page:active { background: var(--hover); }
+  .v2-sub { padding: 14px 14px 6px; }
+
+  /* What belongs to More only: the account, the venue, Classic */
+  .v2-panel:not(.is-more) > .site-switch, .v2-panel:not(.is-more) > .demo-banner,
+  .v2-panel:not(.is-more) > .v2-classic-card, .v2-panel:not(.is-more) > .rail-foot { display: none !important; }
+  .v2-panel.is-more > .v2-classic-card { margin-top: 12px; background: var(--surface-2); }
+  .v2-panel .rail-foot {
+    margin-top: 8px; padding: 12px 4px 0; border-top: 1px solid var(--line); color: var(--text);
+    display: flex; flex-wrap: wrap; align-items: center; gap: 10px 16px; font-size: 14px;
+  }
+  .v2-panel .rail-foot .link { color: var(--text); font-weight: 600; font-size: 14px; min-height: 40px; }
+  .v2-panel .rail-foot #live-text { color: var(--muted); }
+  .v2-tiles { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
+  .v2-tile {
+    display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; min-height: 92px; padding: 12px 6px;
+    border: 1px solid var(--line); border-radius: 16px; background: var(--surface-2); color: var(--text);
+    font: inherit; font-size: 13px; font-weight: 600; text-align: center; cursor: pointer; transition: transform .12s ease;
+  }
+  .v2-tile:active { transform: scale(.96); }
+  .v2-tile.active { border-color: #A5C715; background: var(--brand-soft); }
+  .v2-tile-icon {
+    width: 44px; height: 44px; border-radius: 14px; background: var(--card); border: 1px solid var(--line);
+    display: inline-flex; align-items: center; justify-content: center;
+  }
+  .v2-tile-icon svg { fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+
+  /* The top bar: the page's name, Find and Feedback as icons */
+  .v2-bar {
+    min-height: 56px; margin-bottom: var(--sp-4); padding: 8px 60px 8px var(--v2-pad); flex-wrap: nowrap; gap: 8px;
+    padding-top: calc(8px + env(safe-area-inset-top, 0px));
+  }
   .v2-crumb { flex: 1 1 0; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; display: block; }
-  .v2-bar-end { flex: none; }
-  /* More areas to the right: fade the edge so it reads as "swipe". */
-  .v2-rail { -webkit-mask-image: linear-gradient(to right, #000 82%, transparent); mask-image: linear-gradient(to right, #000 82%, transparent); padding-right: 48px; }
+  .v2-crumb > span { display: none; }
+  .v2-crumb b { font-family: var(--font-head); font-size: 17px; font-weight: 650; letter-spacing: -.01em; }
+  .v2-bar-end { flex: none; gap: 6px; }
   .v2-find-open span, .v2-find-open kbd { display: none; }
-  .v2-find-open { flex: 0 0 auto; padding: 0 12px; }
+  .v2-find-open { flex: 0 0 40px; width: 40px; height: 40px; padding: 0; justify-content: center; }
   .v2-bar-end .ghost { display: none; }
-  .v2-fb { left: 12px; right: 12px; width: auto; bottom: 76px; }
+  #v2-feedback-open { width: 40px; height: 40px; padding: 0; }
+  #v2-feedback-open svg { display: block; fill: none; stroke: currentColor; stroke-width: 2; stroke-linejoin: round; }
+  .v2-fb-word { display: none; }
+  .v2-fb { left: 12px; right: 12px; width: auto; bottom: calc(var(--v2-tabbar) + var(--v2-safe-b) + 12px); }
+
+  /* Page heads: the title, a line, then one tidy row of buttons */
+  :root[data-shell="v2"] main .page-head { margin-bottom: var(--sp-5); gap: 12px; }
+  :root[data-shell="v2"] main .page-head > div:last-child:not(:first-child),
+  :root[data-shell="v2"] main .page-head > .denom-actions {
+    display: flex; flex-wrap: wrap; gap: 8px; width: 100%; justify-content: flex-start;
+  }
+  :root[data-shell="v2"] main .page-head .btn,
+  :root[data-shell="v2"] main .page-head .chip { flex: 0 0 auto; width: auto; margin: 0; }
+  :root[data-shell="v2"] main .page-head p { margin-top: 6px; }
+
+  /* Taps answer at once */
+  :root[data-shell="v2"] main .btn:active, .v2-pill:active, .v2-job:active, :root[data-shell="v2"] main .seg-btn:active { transform: scale(.97); }
 }
+
+/* No scrollbars on a touch screen; rows that scroll sideways fade at the edge
+   while there is more to see (v2.js sets v2-overflow / v2-at-end). */
+@media (pointer: coarse), (max-width: 960px) {
+  :root[data-shell="v2"] *, :root[data-shell="v2"] { scrollbar-width: none; }
+  :root[data-shell="v2"] *::-webkit-scrollbar { display: none; width: 0; height: 0; }
+  :root[data-shell="v2"] main .seg, :root[data-shell="v2"] .v2-tabs, :root[data-shell="v2"] #vai-tabs {
+    flex-wrap: nowrap; overflow-x: auto; max-width: 100%; scroll-snap-type: x proximity;
+  }
+  :root[data-shell="v2"] .v2-overflow:not(.v2-at-end) {
+    -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 40px), transparent);
+    mask-image: linear-gradient(to right, #000 calc(100% - 40px), transparent);
+  }
+  :root[data-shell="v2"] .v2-overflow:not(.v2-at-start):not(.v2-at-end) {
+    -webkit-mask-image: linear-gradient(to right, transparent, #000 32px, #000 calc(100% - 40px), transparent);
+    mask-image: linear-gradient(to right, transparent, #000 32px, #000 calc(100% - 40px), transparent);
+  }
+  :root[data-shell="v2"] .v2-overflow.v2-at-end:not(.v2-at-start) {
+    -webkit-mask-image: linear-gradient(to right, transparent, #000 32px);
+    mask-image: linear-gradient(to right, transparent, #000 32px);
+  }
+}
+
 @media (max-width: 760px) {
   /* Quick jobs: one row that swipes, as Square's chips do. */
   .v2-quick {
     flex-wrap: nowrap; overflow-x: auto; margin-left: calc(-1 * var(--v2-pad)); margin-right: calc(-1 * var(--v2-pad));
-    padding: 0 var(--v2-pad) 2px; scrollbar-width: none;
+    padding: 0 var(--v2-pad) 2px;
   }
-  .v2-quick::-webkit-scrollbar { display: none; }
   .v2-job { flex: none; }
   .v2-ai-hint { font-size: 14px; }
   .v2-upnext { padding: var(--sp-4); }
   /* A phone shows only what is next; the whole list is on a bigger screen. */
   .v2-steps { display: none; }
-  :root[data-shell="v2"] #view-dashboard .dash-toolbar .seg { max-width: 100%; overflow-x: auto; scrollbar-width: none; }
+  /* The range and Customise share one row: the range swipes, Customise stays. */
+  :root[data-shell="v2"] #view-dashboard .dash-toolbar { flex-wrap: nowrap; }
+  :root[data-shell="v2"] #view-dashboard .dash-toolbar .seg { flex: 1 1 auto; min-width: 0; }
+  :root[data-shell="v2"] #view-dashboard .dash-customise { flex: none; margin-left: 0; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .v2-panel, body.v2-panel-open .v2-panel, .v2-scrim { transition: none !important; }
 }

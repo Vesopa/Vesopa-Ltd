@@ -512,14 +512,21 @@ function show(view, { push = true, userInitiated = false } = {}) {
   // Only where something is actually coming. A view that fetches nothing is
   // already complete, and a skeleton over it would be a lie that never
   // resolves.
-  if (VIEW_LOADERS[view]) {
+  // The new back office (/v2/, owner 2026-12-10: "switch in milliseconds like
+  // an app that cached everything"): a page already opened in this visit shows
+  // what it had at once and is refreshed quietly, with no placeholder and no
+  // bar; only a first visit waits under the placeholder. v2.js keeps each
+  // page's scroll position, so the jump to the top is classic's alone.
+  const v2Shell = document.documentElement.dataset.shell === 'v2';
+  const seen = v2Shell && $(`view-${view}`).dataset.loaded === '1';
+  if (VIEW_LOADERS[view] && !seen) {
     paintSkeleton(view);
     loadbar.start();
   }
 
   // The page starts at the top, as it would on a real navigation. Without this
   // a long list left the next view scrolled halfway down its own skeleton.
-  window.scrollTo({ top: 0, behavior: 'auto' });
+  if (!v2Shell) window.scrollTo({ top: 0, behavior: 'auto' });
 
   // The screen editor opens in a window of its own, and this tab draws a card
   // saying where it went. Asked here rather than inside loadScreens because it
@@ -1501,6 +1508,10 @@ function render() {
 
   if (load) {
     Promise.resolve(load())
+      .then(() => {
+        const section = $(`view-${view}`);
+        if (section) section.dataset.loaded = '1';
+      })
       .then(cardsInView)
       .catch((e) => console.error(e))
       .finally(() => {

@@ -35,7 +35,16 @@
     chip: 'M7 7h10v10H7z M3 10h4 M3 14h4 M17 10h4 M17 14h4 M10 3v4 M14 3v4 M10 17v4 M14 17v4',
     team: 'M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8z M2 21c0-4 3-6 7-6s7 2 7 6 M17 11a3 3 0 1 0 0-6 M22 21c0-3-2-5-5-5',
     gear: 'M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6z M12 2v3 M12 19v3 M2 12h3 M19 12h3 M4.9 4.9l2.1 2.1 M17 17l2.1 2.1 M4.9 19.1L7 17 M17 7l2.1-2.1',
+    more: 'M5 12h.01 M12 12h.01 M19 12h.01',
+    back: 'M15 18l-6-6 6-6',
+    chat: 'M21 12a8 8 0 0 1-11.6 7.1L4 20l1-4.6A8 8 0 1 1 21 12z',
   };
+
+  // A phone's bar (owner, 2026-12-10): four areas and More, never a row that
+  // scrolls. These four first, as far as the person's role allows; the rest
+  // are under More.
+  const BAR = ['home', 'reports', 'menu', 'stock'];
+  const phone = () => window.matchMedia('(max-width: 960px)').matches;
 
   // Every one of the classic menu's pages, in ten areas. test/backoffice-v2.test.js
   // checks that each data-view in index.html is here exactly once.
@@ -186,22 +195,43 @@
         el('kbd', { text: 'Ctrl K' })),
       el('div', { class: 'v2-bar-end' },
         el('a', { href: '/', class: 'v2-btn ghost', id: 'v2-classic' , text: 'Classic back office' }),
-        el('button', { type: 'button', class: 'v2-btn lime', id: 'v2-feedback-open', text: 'Feedback' })));
+        el('button', { type: 'button', class: 'v2-btn lime', id: 'v2-feedback-open', 'aria-label': 'Feedback' },
+          svg(ICONS.chat, 18), el('span', { class: 'v2-fb-word', text: 'Feedback' }))));
     main.prepend(bar);
 
     for (const g of GROUPS) {
       const b = el('button', { type: 'button', class: 'v2-area', 'data-area': g.key, 'aria-label': g.name, title: g.name },
-        svg(ICONS[g.icon]), el('span', { text: g.short }));
+        el('span', { class: 'v2-area-icon' }, svg(ICONS[g.icon])), el('span', { class: 'v2-area-label', text: g.short }));
       b.addEventListener('click', () => {
+        if (phone()) {
+          // A phone: the tab opens its area where it was left; the tab already
+          // open shows that area's pages in the sheet.
+          if (groupOf(current) === g) return sheetOpen() && panelMode === 'area' && openGroup === g.key ? closeSheet() : openSheet('area', g.key, b);
+          closeSheet();
+          const to = lastPage(g);
+          if (to && typeof show === 'function') show(to, { userInitiated: true });
+          return;
+        }
         openGroup = g.key;
+        panelMode = 'area';
         drawPanel();
-        document.body.classList.add('v2-panel-open');
         // Straight to the area's first page when it is not already open.
         const first = g.sections.flatMap((s) => s.views).find(visible);
         if (first && groupOf(current) !== g && typeof show === 'function') show(first, { userInitiated: true });
       });
       v2rail.append(b);
     }
+    const more = el('button', { type: 'button', class: 'v2-area v2-more', 'data-area': 'more', 'aria-label': 'More', title: 'More', 'aria-haspopup': 'dialog' },
+      el('span', { class: 'v2-area-icon' }, svg(ICONS.more)), el('span', { class: 'v2-area-label', text: 'More' }));
+    more.addEventListener('click', () => { if (!phone()) return; if (sheetOpen() && panelMode === 'more') closeSheet(); else openSheet('more', null, more); });
+    v2rail.append(more);
+    // The sheet's backdrop and grab handle (phones).
+    const scrim = el('div', { id: 'v2-scrim', class: 'v2-scrim', 'aria-hidden': 'true' });
+    scrim.addEventListener('click', () => closeSheet());
+    app.append(scrim);
+    panel.prepend(el('div', { class: 'v2-grab', 'aria-hidden': 'true' }));
+    panel.setAttribute('aria-modal', 'false');
+    dragToClose(panel);
 
     $('v2-classic').addEventListener('click', toClassic);
     classic.addEventListener('click', toClassic);
@@ -211,19 +241,26 @@
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); openFind(); }
       if (e.key === 'Escape') {
         closeFind();
-        document.body.classList.remove('v2-panel-open');
+        closeSheet();
         const fb = $('v2-fb');
         if (fb) fb.querySelector('.v2-fb-close').click();
       }
     });
     panel.addEventListener('click', (e) => {
-      if (e.target.closest('[data-view]')) document.body.classList.remove('v2-panel-open');
+      if (e.target.closest('[data-view]')) closeSheet();
+      const tile = e.target.closest('[data-more-area]');
+      if (tile) { openGroup = tile.dataset.moreArea; panelMode = 'area'; fromMore = true; drawPanel(); focusSheet(); }
+      if (e.target.closest('.v2-sheet-back')) { panelMode = 'more'; fromMore = false; drawPanel(); focusSheet(); }
     });
-    document.addEventListener('click', (e) => {
-      if (document.body.classList.contains('v2-panel-open') && !e.target.closest('#v2-panel, #v2-rail')) {
-        document.body.classList.remove('v2-panel-open');
-      }
-    });
+    // Rows that scroll sideways fade at the edge only while there is more to see.
+    document.addEventListener('scroll', (e) => { if (e.target && e.target.nodeType === 1) edgeFade(e.target); }, { passive: true, capture: true });
+    window.addEventListener('resize', () => { if (!phone()) closeSheet(); drawAreas(); fadeAll(); });
+    // Each page keeps its place: scrolling is remembered per page.
+    const scroller = () => (phone() ? main : document.scrollingElement);
+    const remember = () => { if (!restoring) scrollAt[current] = scroller().scrollTop; };
+    main.addEventListener('scroll', remember, { passive: true });
+    window.addEventListener('scroll', remember, { passive: true });
+    v2scroller = scroller;
   }
 
   function toClassic(e) {
@@ -240,9 +277,114 @@
       .filter((v) => !placed.has(v));
   }
 
+  // ---- The sheet (phones) and the panel (bigger screens) ----------------------
+
+  let panelMode = 'area';   // 'area': one area's pages; 'more': the areas not on the bar
+  let fromMore = false;
+  let sheetFrom = null;
+  const sheetOpen = () => document.body.classList.contains('v2-panel-open');
+
+  function openSheet(mode, key, from) {
+    panelMode = mode;
+    fromMore = false;
+    if (key) openGroup = key;
+    sheetFrom = from || null;
+    drawPanel();
+    const panel = $('v2-panel');
+    panel.style.transform = '';
+    panel.setAttribute('role', 'dialog');
+    panel.setAttribute('aria-modal', 'true');
+    panel.setAttribute('aria-label', mode === 'more' ? 'More' : 'Pages');
+    document.body.classList.add('v2-panel-open');
+    focusSheet();
+  }
+
+  function closeSheet() {
+    if (!sheetOpen()) return;
+    document.body.classList.remove('v2-panel-open');
+    const panel = $('v2-panel');
+    if (panel) { panel.style.transform = ''; panel.removeAttribute('role'); panel.setAttribute('aria-modal', 'false'); }
+    if (sheetFrom && document.contains(sheetFrom) && phone()) sheetFrom.focus({ preventScroll: true });
+    sheetFrom = null;
+  }
+
+  function focusSheet() {
+    if (!phone()) return;
+    requestAnimationFrame(() => {
+      const first = document.querySelector('#v2-panel .v2-sheet-back, #v2-panel .v2-tile, #v2-panel .v2-page.active, #v2-panel .v2-page');
+      if (first) first.focus({ preventScroll: true });
+    });
+  }
+
+  /** Pull the sheet down to close it: past 80 px, or a quick flick. */
+  function dragToClose(panel) {
+    let start = null;
+    panel.addEventListener('pointerdown', (e) => {
+      if (!phone() || !sheetOpen()) return;
+      const onTop = e.target.closest('.v2-grab, .v2-panel-head') || (panel.scrollTop <= 0 && e.pointerType === 'touch');
+      if (!onTop) return;
+      start = { y: e.clientY, t: performance.now(), id: e.pointerId, dy: 0 };
+    });
+    panel.addEventListener('pointermove', (e) => {
+      if (!start || e.pointerId !== start.id) return;
+      start.dy = Math.max(0, e.clientY - start.y);
+      if (start.dy > 6) {
+        panel.classList.add('dragging');
+        panel.style.transform = `translateY(${start.dy}px)`;
+      }
+    });
+    const end = (e) => {
+      if (!start || (e && e.pointerId !== start.id)) return;
+      const speed = start.dy / Math.max(1, performance.now() - start.t);
+      panel.classList.remove('dragging');
+      if (start.dy > 80 || (start.dy > 24 && speed > 0.6)) closeSheet();
+      else panel.style.transform = '';
+      start = null;
+    };
+    panel.addEventListener('pointerup', end);
+    panel.addEventListener('pointercancel', end);
+  }
+
+  /** Which areas sit on a phone's bar, as far as this person may see them. */
+  function barAreas() {
+    const can = GROUPS.filter((g) => areaVisible(g));
+    const first = BAR.map((k) => can.find((g) => g.key === k)).filter(Boolean);
+    for (const g of can) if (first.length < 4 && !first.includes(g)) first.push(g);
+    return first;
+  }
+  const areaVisible = (area) => area.sections.some((s) => s.views.some(visible)) || (area.key === 'settings' && unplaced().some(visible));
+
+  /** The page an area was left on in this visit, or its first. */
+  const lastPage = (g) => {
+    let last = null;
+    try { last = sessionStorage.getItem(`v2last:${g.key}`); } catch { /* private mode */ }
+    const views = g.sections.flatMap((s) => s.views).concat(g.key === 'settings' ? unplaced() : []);
+    return last && views.includes(last) && visible(last) ? last : views.find(visible);
+  };
+
+  function drawMore() {
+    const box = $('v2-pages');
+    $('v2-panel-head').textContent = 'More';
+    const bar = new Set(barAreas().map((g) => g.key));
+    const tiles = GROUPS.filter((g) => !bar.has(g.key) && areaVisible(g)).map((g) =>
+      el('button', { type: 'button', class: `v2-tile${groupOf(current) === g ? ' active' : ''}`, 'data-more-area': g.key },
+        el('span', { class: 'v2-tile-icon' }, svg(ICONS[g.icon], 22)), el('span', { text: g.name })));
+    box.replaceChildren(el('div', { class: 'v2-tiles' }, ...tiles));
+  }
+
   function drawPanel() {
     const g = GROUPS.find((x) => x.key === openGroup) || GROUPS[0];
-    $('v2-panel-head').textContent = g.name;
+    const panel = $('v2-panel');
+    panel.classList.toggle('is-more', panelMode === 'more');
+    const head = $('v2-panel-head');
+    if (panelMode === 'more' && phone()) {
+      drawMore();
+      drawAreas();
+      return;
+    }
+    head.replaceChildren(...(fromMore && phone()
+      ? [el('button', { type: 'button', class: 'v2-sheet-back', 'aria-label': 'Back to More' }, svg(ICONS.back, 20)), el('span', { text: g.name })]
+      : [el('span', { text: g.name })]));
     const box = $('v2-pages');
     box.replaceChildren();
     const sections = g.key === 'settings' && unplaced().length
@@ -257,11 +399,51 @@
       }
     }
     if (!box.children.length) box.append(el('p', { class: 'v2-empty', text: 'Nothing here for your role.' }));
+    drawAreas();
+  }
+
+  /** The rail's (and a phone's bar's) buttons: shown, on the bar, current. */
+  function drawAreas() {
+    const bar = new Set(barAreas().map((g) => g.key));
+    const here = groupOf(current)?.key || 'settings';
     document.querySelectorAll('.v2-area').forEach((b) => {
+      if (b.dataset.area === 'more') {
+        b.hidden = !phone();
+        b.setAttribute('aria-current', !bar.has(here) ? 'page' : 'false');
+        return;
+      }
       const area = GROUPS.find((x) => x.key === b.dataset.area);
-      b.hidden = !area.sections.some((s) => s.views.some(visible)) && !(area.key === 'settings' && unplaced().some(visible));
-      b.classList.toggle('active', b.dataset.area === openGroup);
-      b.setAttribute('aria-current', b.dataset.area === groupOf(current)?.key ? 'page' : 'false');
+      b.hidden = !areaVisible(area);
+      b.toggleAttribute('data-bar', bar.has(area.key));
+      b.classList.toggle('active', b.dataset.area === openGroup && !phone());
+      b.setAttribute('aria-current', b.dataset.area === here ? 'page' : 'false');
+    });
+  }
+
+  // ---- Sideways rows: a fade at the edge while there is more to see ----------
+
+  const ROWS = '.seg, .v2-tabs, #vai-tabs, .v2-quick, .ex-chips, .chips, .act-chips';
+  function edgeFade(n) {
+    if (!n.matches || !n.matches(ROWS)) return;
+    const more = n.scrollWidth - n.clientWidth > 2;
+    n.classList.toggle('v2-overflow', more);
+    n.classList.toggle('v2-at-start', n.scrollLeft <= 2);
+    n.classList.toggle('v2-at-end', n.scrollLeft + n.clientWidth >= n.scrollWidth - 2);
+  }
+  function fadeAll() { document.querySelectorAll(ROWS).forEach(edgeFade); }
+
+  // ---- Each page keeps its place ------------------------------------------------
+
+  const scrollAt = {};
+  let restoring = false;
+  let v2scroller = null;
+  function restoreScroll(view) {
+    if (!v2scroller) return;
+    const to = scrollAt[view] || 0;
+    restoring = true;
+    requestAnimationFrame(() => {
+      v2scroller().scrollTop = to;
+      requestAnimationFrame(() => { restoring = false; });
     });
   }
 
@@ -654,7 +836,11 @@
     if (!$('v2-rail')) build();
     const g = groupOf(view);
     openGroup = g ? g.key : 'settings';
+    try { sessionStorage.setItem(`v2last:${openGroup}`, view); } catch { /* private mode */ }
+    if (!sheetOpen()) { panelMode = 'area'; fromMore = false; }
     drawPanel();
+    restoreScroll(view);
+    setTimeout(fadeAll, 60);
     drawCrumb();
     tabify(view);
     if (view === 'dashboard') { buildHome(); quickJobs(); }
@@ -679,6 +865,15 @@
   // office" in classic sets it, "Classic back office" here clears it. Opening a
   // /v2/ link someone sent does not change where they land next time.
 
+  // The app's own files kept on the device (owner, 2026-12-10: "like an app
+  // that cached everything"): sw-v2.js, for /v2/ only. Never figures or sales.
+  const secure = typeof location !== 'undefined' && (location.protocol === 'https:' || /^(localhost|127\.0\.0\.1)$/.test(location.hostname || ''));
+  if (typeof navigator !== 'undefined' && 'serviceWorker' in navigator && secure && !popup) {
+    window.addEventListener('load', () => {
+      navigator.serviceWorker.register('/sw-v2.js', { scope: '/v2/' }).catch(() => { /* the page works without it */ });
+    });
+  }
+
   // For the tests.
-  window.VESOPA_V2 = { GROUPS, TABS, QUICK_JOBS, unplaced, visible };
+  window.VESOPA_V2 = { GROUPS, TABS, QUICK_JOBS, BAR, unplaced, visible };
 })();
