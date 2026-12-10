@@ -1125,10 +1125,15 @@ function terminalLicenceRoutes({ pool, secret, auth, requireAdmin }) {
         fingerprint: clamp(req.query.fingerprint, 64),
       });
       const rows = await store.settings(row.id);
+      // The venue's receipt-link key and this server's address, so the till can
+      // print a signed "Scan for your receipt" QR, offline too (src/public_receipt.js).
+      const host = req.get('host') || '';
+      const local = /^(localhost|127\.0\.0\.1)(:\d+)?$/.test(host);
       res.json({
         terminal: terminalView(row),
         rev: Number(row.settings_rev),
         settings: rows.map((r) => ({ category: r.category, name: r.name, value: parse(r.value) })),
+        receipt_link: { key: require('./public_receipt').officeKey(req.office, secret), base: `${local ? req.protocol : 'https'}://${host}` },
       });
     } catch (e) { next(e); }
   });

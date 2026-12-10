@@ -8,7 +8,7 @@
 const assert = require('assert');
 const http = require('http');
 const express = require('express');
-const { publicReceiptRoutes, receiptToken, readToken } = require('../src/public_receipt');
+const { publicReceiptRoutes, receiptToken, readToken, officeSig } = require('../src/public_receipt');
 
 let passed = 0;
 const ok = (name) => { passed++; console.log(`  ok  ${name}`); };
@@ -64,6 +64,13 @@ async function main() {
     assert.strictEqual((await get(bad)).code, 404, bad);
   }
   ok('anything else is "not found"');
+
+  // A till signs with its venue's key (GET /api/device/terminal hands it over).
+  const tillToken = `${ID}.${officeSig(ID, 'V@x.test', 's')}`;
+  assert.strictEqual((await get(`/r/${tillToken}`)).code, 200);
+  assert.strictEqual((await get(`/r/${tillToken}.pdf`)).code, 200);
+  assert.strictEqual((await get(`/r/${ID}.${officeSig(ID, 'other@venue.test', 's')}`)).code, 404, 'another venue\'s key');
+  ok('a link printed by the venue\'s own till opens; one signed with another venue\'s key does not');
 
   srv.close();
   const fs = require('fs');

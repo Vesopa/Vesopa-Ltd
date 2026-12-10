@@ -2856,7 +2856,7 @@ function renderProducts() {
         <td>${cellSelect('group_name', productRefs.groups.map((g) => g.group_name), p.group_name)}</td>
         <td>${caseSizeSelect(p)}</td>
         <td class="right nowrap" data-unit-cost="${p.id}">${unitCostText(p)}</td>
-        <td class="right"><input class="cell-edit right" data-cell="price" type="number" step="0.01" min="0" value="${Number(p.price || 0).toFixed(2)}" /></td>
+        <td class="right" data-price-text="£${Number(p.price || 0).toFixed(2)}"><input class="cell-edit right" data-cell="price" type="number" step="0.01" min="0" value="${Number(p.price || 0).toFixed(2)}" /></td>
         <td class="right">${p.tax_percentage || 0}%</td>
         <td>${routeChips(p)}</td>
         <td class="right">
@@ -5746,6 +5746,7 @@ function modal(title, fields, onSubmit, opts = {}) {
     <div class="modal-back">
       <form class="modal${sections.length ? ' modal-sectioned' : ''}${opts.wizard && sections.length ? ' modal-wizard' : ''}" id="modal-form">
         <h3>${esc(title)}</h3>
+        ${opts.extra ? `<div class="modal-extra">${opts.extra}</div>` : ''}
         ${sections.length ? `<nav class="form-section-nav" aria-label="Sections">${sections
           .map((f, i) => `<button type="button" class="${i === 0 ? 'on' : ''}" data-form-jump="${esc(f.key)}">${esc(f.label)}</button>`)
           .join('')}</nav>` : ''}
@@ -7141,6 +7142,8 @@ document.addEventListener('click', async (e) => {
 
   if (t.dataset.delProduct && await confirmDialog('Delete this product?')) {
     await api(`/products/${t.dataset.delProduct}`, { method: 'DELETE' });
+    // Asked from inside the product's own sheet: that sheet is for nothing now.
+    if (t.closest('#modal-root')) $('modal-root').innerHTML = '';
     return loadProducts();
   }
   // Deleting removes the person; their past sales keep the name that was
@@ -7892,7 +7895,15 @@ document.addEventListener('click', async (e) => {
       await saveProductStock(p.id, d, p);
       await saveChildProducts(p, d, kids);
       await placeOnPage(p.pluid, { _place_screen: place });
-    }, { wizard: true });
+    }, {
+      wizard: true,
+      // The row's other buttons, here too: on a phone the card has only Edit
+      // (owner, 2026-12-10: "edit button may be one button and once tapped
+      // then it might open a new sheet from the bottom").
+      extra: `<button type="button" class="btn small ghost" data-stock-info="${p.id}">Stock info</button>`
+        + `<button type="button" class="btn small ghost" data-dup-product="${p.id}">Duplicate</button>`
+        + `<button type="button" class="btn small ghost danger-text" data-del-product="${p.id}">Delete</button>`,
+    });
   }
   // Half a catalogue is a variant of the other half — the same burger with
   // cheese, the same wine by the glass. This opens the add form with everything

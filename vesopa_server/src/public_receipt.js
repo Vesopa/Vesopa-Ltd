@@ -17,17 +17,33 @@ const receiptStatus = require('./receipt_status');
 
 const sig = (id, secret) => crypto.createHmac('sha256', String(secret)).update(`receipt:${id}`).digest().subarray(0, 16).toString('base64url');
 
+/**
+ * A venue's own receipt-link key, for its tills (2026-12-10: the till prints
+ * the same "Scan for your receipt" QR, offline too). A till signs with it;
+ * the server works it out again from the secret, so nothing is stored, and a
+ * key only ever signs that venue's receipts.
+ */
+const officeKey = (office, secret) => crypto.createHmac('sha256', String(secret)).update(`receipt-key:${String(office || '').toLowerCase()}`).digest().toString('base64url');
+const officeSig = (id, office, secret) => crypto.createHmac('sha256', Buffer.from(officeKey(office, secret), 'base64url')).update(`receipt:${id}`).digest().subarray(0, 16).toString('base64url');
+const same = (a, b) => { const x = Buffer.from(a); const y = Buffer.from(b); return x.length === y.length && crypto.timingSafeEqual(x, y); };
+
 /** The public token for one order. */
 const receiptToken = (id, secret) => `${id}.${sig(id, secret)}`;
 
-/** The order id inside a token whose signature holds, or null. */
-function readToken(token, secret) {
+/** The id and signature inside a token of the right shape, or null. */
+function parseToken(token) {
   const m = /^([0-9a-fA-F-]{8,64})\.([A-Za-z0-9_-]{22})$/.exec(String(token || ''));
-  if (!m) return null;
-  const want = Buffer.from(sig(m[1], secret));
-  const got = Buffer.from(m[2]);
-  return want.length === got.length && crypto.timingSafeEqual(want, got) ? m[1] : null;
+  return m ? { id: m[1], sig: m[2] } : null;
 }
+
+/** The order id inside a token signed by the server, or null. (A till's: see tokenHolds.) */
+function readToken(token, secret) {
+  const t = parseToken(token);
+  return t && same(sig(t.id, secret), t.sig) ? t.id : null;
+}
+
+/** Does this signature hold for this order: the server's, or its venue's till's? */
+const tokenHolds = (t, office, secret) => same(sig(t.id, secret), t.sig) || same(officeSig(t.id, office, secret), t.sig);
 
 /** The full public address of a receipt, for its QR. */
 const receiptUrl = (req, id, secret) => {
@@ -61,9 +77,10 @@ function publicReceiptRoutes({ pool, secret }) {
 
   router.get('/r/:token.pdf', async (req, res, next) => {
     try {
-      const id = readToken(req.params.token, secret);
-      const got = id && (await readReceipt(pool, id));
-      if (!got) return notFound(res);
+      const t = parseToken(req.params.token);
+      const got = t && (await readReceipt(pool, t.id));
+      if (!got || !tokenHolds(t, got.r.order.email, secret)) return notFound(res);
+      const id = t.id;
       const branding = await loadBranding(pool, got.r.order.email);
       const pdf = await receiptPdf(got.r, got.venue, { branding, reprint: false, receiptUrl: receiptUrl(req, id, secret) });
       res.set({
@@ -78,9 +95,10 @@ function publicReceiptRoutes({ pool, secret }) {
 
   router.get('/r/:token', async (req, res, next) => {
     try {
-      const id = readToken(req.params.token, secret);
-      const got = id && (await readReceipt(pool, id));
-      if (!got) return notFound(res);
+      const t = parseToken(req.params.token);
+      const got = t && (await readReceipt(pool, t.id));
+      if (!got || !tokenHolds(t, got.r.order.email, secret)) return notFound(res);
+      const id = t.id;
       const branding = await loadBranding(pool, got.r.order.email);
       const venue = branding.venue_name || got.venue || 'Your receipt';
       const number = id.replace(/-/g, '').slice(0, 8).toUpperCase();
@@ -143,4 +161,4 @@ function publicReceiptRoutes({ pool, secret }) {
   return router;
 }
 
-module.exports = { publicReceiptRoutes, receiptToken, readToken, receiptUrl };
+module.exports = { publicReceiptRoutes, receiptToken, readToken, receiptUrl, officeKey, officeSig };

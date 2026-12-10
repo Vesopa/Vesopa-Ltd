@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:printing/printing.dart';
 
 import '../data/branding.dart';
+import '../data/receipt_link.dart';
 import '../data/receipt_repository.dart';
 // Re-exports print_targets.dart, which is where PrintTarget lives.
 import '../printing/printer_transport.dart';
@@ -104,6 +105,7 @@ class _PrintReceiptSheetState extends ConsumerState<PrintReceiptSheet> {
         branding: widget.branding,
         isReprint: widget.isReprint,
         isBill: widget.isBill,
+        receiptUrl: widget.isBill ? null : ReceiptLink.urlFor(widget.receipt.summary.id),
       );
 
   Future<Uint8List> _kitchenPdf() => buildKitchenTicketPdf(
@@ -155,6 +157,9 @@ class _PrintReceiptSheetState extends ConsumerState<PrintReceiptSheet> {
       await PrinterTransport.of(printer).send(
         builder.receiptFromDetail(
           widget.receipt,
+          receiptUrl: widget.isBill || target == PrintTarget.merchantCopy
+              ? null
+              : ReceiptLink.urlFor(widget.receipt.summary.id),
           shopName: _shopName,
           footer: widget.branding.footerMessage,
           logo: widget.branding.showLogo ? widget.branding.logoBytes : null,
