@@ -62,6 +62,18 @@ async function loadVesopaAi() {
     return;
   }
   vaiChrome();
+  // A question asked on the new back office's Home (/v2/, v2.js): a fresh
+  // conversation, asked here, so the answer has the whole page.
+  const handed = window.VAI_HANDOFF;
+  window.VAI_HANDOFF = null;
+  if (handed) {
+    VAI.convo = null;
+    VAI.thread = [];
+    VAI.tab = 'ask';
+    document.querySelectorAll('#vai-tabs .seg-btn').forEach((b) => b.classList.toggle('active', b.dataset.tab === 'ask'));
+    await vaiAsk($('vai-body'));
+    return vaiSend(handed);
+  }
   vaiShowTab(VAI.tab);
 }
 

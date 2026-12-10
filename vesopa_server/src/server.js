@@ -48,6 +48,7 @@ const { screenScheduleRoutes } = require('./screen_schedules');
 const { dashboardLayoutRoutes } = require('./dashboard_layout');
 const { permissionGate } = require('./permission_gate');
 const { feedbackRoutes } = require('./feedback');
+const { homeSummaryRoutes } = require('./home_summary');
 const { toV2 } = require('./v2_shell');
 const { fontsRoutes, tillFontRoutes } = require('./fonts');
 const { assetVersions, staticCache } = require('./assets');
@@ -508,6 +509,8 @@ app.use('/api', screenScheduleRoutes({ pool, broadcast, secret: JWT_SECRET }));
 // Each person's dashboard: the cards in their own order (public/dashboard.js).
 app.use('/api', dashboardLayoutRoutes({ pool, secret: JWT_SECRET }));
 app.use('/api', feedbackRoutes({ pool, secret: JWT_SECRET }));
+// The new back office's Home: set-up steps and what needs attention (public/v2.js).
+app.use('/api', homeSummaryRoutes({ pool, secret: JWT_SECRET }));
 app.use('/api', screensRoutes({ pool, broadcast, secret: JWT_SECRET }));
 app.use('/api', tillScreenRoutes({ pool }));
 // Beside the screens, and split the same way: the authed half for the back

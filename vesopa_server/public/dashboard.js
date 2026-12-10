@@ -22,13 +22,28 @@
 
 /* global $, api, esc, toast, loadDashboardAnalytics */
 
-const DW_STORE = 'vesopa_dashboard_layout_v1';
+// The new back office (/v2/) has its own layout and its own standard: a few
+// cards the first time (owner, 2026-12-10, after Square's Home), the rest one
+// tap away under "Add cards". Classic keeps every card, as before.
+const DW_V2 = document.documentElement.dataset.shell === 'v2';
+const DW_STORE = DW_V2 ? 'vesopa_dashboard_layout_v2' : 'vesopa_dashboard_layout_v1';
+const DW_URL = DW_V2 ? '/dashboard/layout?shell=v2' : '/dashboard/layout';
+
+/** Hidden in the standard layout: in /v2/ every card not marked to show; in classic, cards made for /v2/. */
+function dwHiddenByDefault(w) {
+  return DW_V2 ? w.dataset.v2Default !== 'show' : w.dataset.classic === 'hidden';
+}
 
 /** The standard layout: the order and widths index.html ships with. */
 function dwDefault() {
-  return [...document.querySelectorAll('#dash-widgets .dash-widget')]
-    .sort((a, b) => Number(a.dataset.dwHome) - Number(b.dataset.dwHome))
-    .map((w) => ({ key: w.dataset.widget, size: w.dataset.sizeHome || w.dataset.size || 'half', hidden: false }));
+  const all = [...document.querySelectorAll('#dash-widgets .dash-widget')]
+    .sort((a, b) => Number(a.dataset.dwHome) - Number(b.dataset.dwHome));
+  // In /v2/ the cards it shows come first, in the order they are marked.
+  if (DW_V2) {
+    const rank = (w) => (w.dataset.v2Default === 'show' ? Number(w.dataset.v2Order || 0) : 100);
+    all.sort((a, b) => rank(a) - rank(b) || Number(a.dataset.dwHome) - Number(b.dataset.dwHome));
+  }
+  return all.map((w) => ({ key: w.dataset.widget, size: w.dataset.sizeHome || w.dataset.size || 'half', hidden: dwHiddenByDefault(w) }));
 }
 
 /**
@@ -140,7 +155,7 @@ async function dwLoad() {
   const defaults = dwDefault();
   let saved = null;
   try {
-    const r = await api('/dashboard/layout');
+    const r = await api(DW_URL);
     saved = r && Array.isArray(r.layout) ? r.layout : null;
     if (!saved) saved = dwReadLocal();
   } catch {
@@ -154,7 +169,7 @@ async function dwLoad() {
 async function dwSave() {
   dwWriteLocal(dwLayout);
   try {
-    await api('/dashboard/layout', { method: 'PUT', body: JSON.stringify({ layout: dwLayout }) });
+    await api(DW_URL, { method: 'PUT', body: JSON.stringify({ layout: dwLayout }) });
   } catch {
     // Kept in this browser; the server copy catches up on the next save.
   }
@@ -192,7 +207,7 @@ function dwRedrawCharts() {
 document.addEventListener('click', (e) => {
   const t = e.target.closest('button');
   if (!t) return;
-  if (t.id === 'dash-customise') {
+  if (t.id === 'dash-customise' || t.id === 'v2-add-cards') {
     dwEditing = true;
     return dwRender();
   }

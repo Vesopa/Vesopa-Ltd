@@ -320,19 +320,171 @@
   // ---- Quick jobs on the dashboard ----------------------------------------
 
   function quickJobs() {
-    const section = $('view-dashboard');
-    if (!section) return;
+    const home = $('v2-home');
+    if (!home) return;
     let box = $('v2-quick');
     if (!box) {
-      box = el('div', { id: 'v2-quick', class: 'v2-quick' }, el('span', { class: 'v2-quick-label', text: 'Quick jobs' }));
-      const head = section.querySelector(':scope > .page-head');
-      (head || section.firstElementChild).after(box);
+      box = el('div', { id: 'v2-quick', class: 'v2-quick', role: 'group', 'aria-label': 'Quick jobs' });
+      home.querySelector('.v2-greet-wrap').after(box);
     }
     box.querySelectorAll('.v2-job').forEach((b) => b.remove());
     for (const [name, view, key] of QUICK_JOBS) {
       if (visible(view) && mayDo(key)) box.append(el('button', { type: 'button', class: 'v2-job', 'data-view': view, text: name }));
     }
     box.hidden = !box.querySelector('.v2-job');
+  }
+
+
+  // ---- Home (owner, 2026-12-10: after Square's Home) ------------------------
+  //
+  // A greeting, the quick jobs, the Vesopa AI bar, and "Set up your venue"
+  // until it is done; then the person's cards (dashboard.js: Today, Needs your
+  // attention and Top products on a first visit) and "+ Add cards".
+
+  const STEPS = {
+    products: ['Add your products', 'What you sell, its price and where it prints.', 'products', 'Add products'],
+    screens: ['Lay out the till screen', 'Put your products on buttons, the way your staff work.', 'screens', 'Lay it out'],
+    staff: ['Add your staff', 'Everyone signs on at the till with their own PIN.', 'staff', 'Add staff'],
+    till: ['Connect a till', 'Sign a till in to this venue, so its sales arrive here.', 'devices', 'Connect a till'],
+    card: ['Take your first card payment', 'Connect a card machine and take a payment at the till.', 'card_payments', 'Set up card payments'],
+    printing: ['Set up printing and receipts', 'Your receipt printer, kitchen printers and what a receipt says.', 'idle', 'Set up printing'],
+  };
+  const SUGGEST = [
+    'See what changed since last week, and why',
+    'How much did we make today?',
+    'Which products make the most profit?',
+    'What stock should I reorder?',
+    'What should I focus on tomorrow?',
+  ];
+  const signedInUser = () => (typeof me !== 'undefined' && me) || {};
+  const hello = () => {
+    const h = new Date().getHours();
+    return h < 12 ? 'Good morning' : h < 18 ? 'Good afternoon' : 'Good evening';
+  };
+  const firstName = (u) => {
+    const n = String(u.name || '').trim();
+    return n && !n.includes('@') ? n.split(/\s+/)[0] : '';
+  };
+
+  let suggestTimer = null;
+  let skipped = 0;
+
+  function buildHome() {
+    const section = $('view-dashboard');
+    if (!section) return;
+    let home = $('v2-home');
+    if (!home) {
+      home = el('div', { id: 'v2-home', class: 'v2-home' },
+        el('div', { class: 'v2-greet-wrap' },
+          el('h1', { id: 'v2-greet', class: 'v2-greet' }),
+          el('p', { id: 'v2-greet-sub', class: 'v2-greet-sub' })),
+        el('div', { id: 'v2-ai-slot' }),
+        el('div', { id: 'v2-setup-slot' }));
+      const head = section.querySelector(':scope > .page-head');
+      (head || section.firstElementChild).after(home);
+      const widgets = $('dash-widgets');
+      if (widgets && !$('v2-add-cards')) {
+        widgets.after(el('div', { class: 'v2-addcards' },
+          el('button', { type: 'button', id: 'v2-add-cards', class: 'v2-pill soft', text: '+ Add cards' })));
+        $('v2-add-cards').addEventListener('click', () => setTimeout(() => {
+          const bar = $('dash-edit-bar');
+          if (bar) bar.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        }, 30));
+      }
+    }
+    const u = signedInUser();
+    const name = firstName(u);
+    $('v2-greet').textContent = name ? `${hello()}, ${name}` : hello();
+    const day = new Date().toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long' });
+    $('v2-greet-sub').textContent = [day, u.officeName].filter(Boolean).join(' · ');
+    aiBar();
+    if (lastSummary) setupCard(lastSummary);
+  }
+
+  /** "Ask Vesopa AI anything": asked on the Vesopa AI page (vesopa_ai.js, VAI_HANDOFF). */
+  function aiBar() {
+    const slot = $('v2-ai-slot');
+    if (!slot) return;
+    if (!visible('vesopa_ai')) { slot.replaceChildren(); clearInterval(suggestTimer); return; }
+    if ($('v2-ai')) return;
+    const ask = (q) => {
+      q = String(q || '').trim();
+      if (!q) return;
+      window.VAI_HANDOFF = q;
+      if (typeof show === 'function') show('vesopa_ai', { userInitiated: true });
+    };
+    const hint = el('button', { type: 'button', class: 'v2-ai-hint', id: 'v2-ai-hint' },
+      el('span', { class: 'v2-spark', 'aria-hidden': 'true', text: '✦' }), el('span', { id: 'v2-ai-hint-text', text: SUGGEST[0] }));
+    const input = el('input', { type: 'text', id: 'v2-ai-input', maxlength: '500', autocomplete: 'off',
+      placeholder: 'Ask Vesopa AI anything', 'aria-label': 'Ask Vesopa AI' });
+    const form = el('form', { id: 'v2-ai', class: 'v2-ai', role: 'search' },
+      hint,
+      el('div', { class: 'v2-ai-field' },
+        el('span', { class: 'v2-ai-plus', 'aria-hidden': 'true', text: '+' }),
+        input,
+        el('button', { type: 'submit', class: 'v2-ai-go', 'aria-label': 'Ask' }, svg('M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8z', 20))));
+    hint.addEventListener('click', () => ask($('v2-ai-hint-text').textContent));
+    form.addEventListener('submit', (e) => { e.preventDefault(); ask(input.value); });
+    slot.replaceChildren(form);
+    let i = 0;
+    clearInterval(suggestTimer);
+    const still = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    if (!still) {
+      suggestTimer = setInterval(() => {
+        const t = $('v2-ai-hint-text');
+        if (!t || current !== 'dashboard') return;
+        i = (i + 1) % SUGGEST.length;
+        t.classList.add('v2-fade');
+        setTimeout(() => { t.textContent = SUGGEST[i]; t.classList.remove('v2-fade'); }, 220);
+      }, 6000);
+    }
+  }
+
+  let lastSummary = null;
+  document.addEventListener('vesopa:home-summary', (e) => {
+    lastSummary = e.detail;
+    setupCard(lastSummary);
+  });
+
+  /** "Set up your venue": N of 6 done, the next one up, until done or dismissed. */
+  function setupCard(sum) {
+    const slot = $('v2-setup-slot');
+    if (!slot) return;
+    const steps = (sum && sum.setup) || [];
+    const todo = steps.filter((s) => !s.done && STEPS[s.key] && visible(STEPS[s.key][2]));
+    if (!steps.length || sum.setup_dismissed || !todo.length) { slot.replaceChildren(); return; }
+    const done = steps.filter((s) => s.done).length;
+    const next = todo[skipped % todo.length];
+    const [title, body, view, cta] = STEPS[next.key];
+    const dismiss = el('button', { type: 'button', class: 'v2-pill text', text: 'Dismiss' });
+    const later = el('button', { type: 'button', class: 'v2-pill text', text: todo.length > 1 ? 'Show another' : 'Later' });
+    const card = el('section', { class: 'v2-setup', 'aria-labelledby': 'v2-setup-title' },
+      el('div', { class: 'v2-setup-head' },
+        el('div', {},
+          el('h2', { id: 'v2-setup-title', text: 'Set up your venue' }),
+          el('p', { text: `${done} of ${steps.length} steps done` })),
+        dismiss),
+      el('div', { class: 'v2-progress', role: 'progressbar', 'aria-valuemin': '0', 'aria-valuemax': String(steps.length), 'aria-valuenow': String(done), 'aria-label': 'Set-up progress' },
+        el('i', { style: `width:${Math.round((done / steps.length) * 100)}%` })),
+      el('div', { class: 'v2-upnext' },
+        el('div', { class: 'v2-overline', text: 'Up next' }),
+        el('h3', { text: title }),
+        el('p', { text: body }),
+        el('div', { class: 'v2-actions' },
+          el('button', { type: 'button', class: 'v2-pill', 'data-view': view, text: cta }),
+          later)),
+      el('ul', { class: 'v2-steps' }, ...steps.filter((s) => STEPS[s.key]).map((s) =>
+        el('li', { class: s.done ? 'done' : '' },
+          el('span', { class: 'v2-step-mark', 'aria-hidden': 'true', text: s.done ? '✓' : '' }),
+          el('span', { class: 'v2-step-name', text: STEPS[s.key][0] }),
+          el('span', { class: 'v2-sr', text: s.done ? ' (done)' : ' (to do)' })))));
+    later.addEventListener('click', () => { skipped += 1; setupCard(sum); });
+    dismiss.addEventListener('click', async () => {
+      sum.setup_dismissed = true;
+      slot.replaceChildren();
+      try { await api('/home/setup-dismiss', { method: 'PUT', body: JSON.stringify({ dismissed: true }) }); } catch { /* shown again next time */ }
+    });
+    slot.replaceChildren(card);
   }
 
   // ---- Find anything -------------------------------------------------------
@@ -504,7 +656,7 @@
     drawPanel();
     drawCrumb();
     tabify(view);
-    if (view === 'dashboard') quickJobs();
+    if (view === 'dashboard') { buildHome(); quickJobs(); }
     clearTimeout(timer);
     timer = setTimeout(() => { if (current === view) maybeAsk('time'); }, 2 * 60 * 1000);
   }

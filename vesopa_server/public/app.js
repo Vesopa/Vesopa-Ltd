@@ -1963,12 +1963,21 @@ function brWatch() {
 async function loadDashboard() {
   // The cards in this person's own order, widths and choice (dashboard.js).
   if (typeof dwApply === 'function') dwApply();
+  // Each Home card shows its own placeholder until its own figures land
+  // (owner, 2026-12-10: the page used to drop its skeleton when /live came
+  // back and show empty boxes until the analytics did).
+  homeSkeletons();
   // The analytics strip and charts come from the aggregate endpoint; the live
   // sales table below still comes from /live, which is what the WebSocket
-  // prepends to as sales land.
-  loadDashboardAnalytics();
-
-  const d = await api('/live');
+  // prepends to as sales land. Waited for together, so the page's skeleton
+  // stays until there is something to show.
+  const [, , live] = await Promise.allSettled([
+    loadDashboardAnalytics(),
+    loadHomeSummary(),
+    api('/live'),
+  ]);
+  if (live.status === 'rejected') throw live.reason;
+  const d = live.value;
 
   $('recent').innerHTML = (d.recent || [])
     .map(
@@ -8988,6 +8997,7 @@ async function loadDashboardAnalytics() {
         '<p class="muted small">Could not load analytics. ' +
         'The live sales table below is unaffected.</p>';
     }
+    homeCardFailed('home-today-body', loadDashboardAnalytics);
     return;
   }
 
@@ -9080,6 +9090,132 @@ async function loadDashboardAnalytics() {
       <div class="${Number(s.out_of_stock) ? 'warn' : ''}"><span>Out of stock</span><b>${Number(s.out_of_stock || 0)}</b></div>
       <div class="${Number(s.low_stock) ? 'warn' : ''}"><span>Low stock</span><b>${Number(s.low_stock || 0)}</b></div>
     </div>`;
+  // The new back office's Today card, last: it reads the window named above.
+  homeToday(data);
+}
+
+// ---- Home cards (the new back office, /v2/, 2026-12-10) ----------------------
+//
+// Today and Needs your attention: the two cards a first visit to /v2/ shows
+// beside Top products (dashboard.js, data-v2-default). Classic hides them, so
+// these only draw into cards that are there.
+
+const HOME_SK = {
+  'home-today-body': '<div class="home-sk" aria-hidden="true"><i class="sk-line w40"></i><i class="sk-line big w60"></i><i class="sk-line w30"></i><i class="sk-block"></i><div class="home-sk-row"><i class="sk-line"></i><i class="sk-line"></i><i class="sk-line"></i></div></div>',
+  'home-attention': '<div class="home-sk" aria-hidden="true"><i class="sk-line w80"></i><i class="sk-line w60"></i><i class="sk-line w70"></i></div>',
+  'dash-products': '<div class="home-sk" aria-hidden="true"><i class="sk-line w80"></i><i class="sk-line w70"></i><i class="sk-line w60"></i><i class="sk-line w50"></i></div>',
+};
+
+/** Placeholders shaped like each Home card, until its figures arrive. */
+function homeSkeletons() {
+  for (const [id, html] of Object.entries(HOME_SK)) {
+    const el = $(id);
+    if (el && !el.dataset.filled) el.innerHTML = html;
+  }
+}
+
+/** One card could not load: say so in that card only, with a way to try again. */
+function homeCardFailed(id, retry) {
+  const el = $(id);
+  if (!el) return;
+  el.innerHTML = '<div class="home-failed"><span>Couldn’t load this.</span> <button type="button" class="btn ghost small">Try again</button></div>';
+  el.querySelector('button').onclick = () => {
+    el.innerHTML = HOME_SK[id] || '';
+    Promise.resolve(retry()).catch(() => {});
+  };
+}
+
+/** "vs ..." for the comparison, named for the window the server compared with. */
+function homeVersus(data) {
+  if (data.window_kind === 'yesterday') return 'vs the day before';
+  if (data.window_kind === 'custom') return 'vs the same length before';
+  return data.window_days === 1 ? 'vs all of yesterday' : `vs the ${data.window_days} days before`;
+}
+
+/** A small line under the big figure: by hour for a day, by day for longer. */
+function homeSpark(points) {
+  const vals = points.map((p) => Number(p) || 0);
+  if (vals.length < 2 || !vals.some((v) => v > 0)) return '';
+  const w = 300;
+  const h = 56;
+  const max = Math.max(...vals);
+  const step = w / (vals.length - 1);
+  const xy = vals.map((v, i) => [Math.round(i * step * 10) / 10, Math.round((h - 4 - (v / max) * (h - 8)) * 10) / 10]);
+  const line = xy.map(([x, y], i) => `${i ? 'L' : 'M'}${x} ${y}`).join(' ');
+  return `<svg class="home-spark" viewBox="0 0 ${w} ${h}" preserveAspectRatio="none" aria-hidden="true">
+      <path class="home-spark-area" d="${line} L${w} ${h} L0 ${h} Z"/>
+      <path class="home-spark-line" d="${line}"/>
+    </svg>`;
+}
+
+const homeMoney = (minor) => (num(minor) / 100).toLocaleString('en-GB', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+
+function homeToday(data) {
+  const body = $('home-today-body');
+  if (!body) return;
+  const t = data.totals || {};
+  const p = data.previous || {};
+  const gross = num(t.gross_minor);
+  const before = num(p.gross_minor);
+  const change = before ? ((gross - before) / before) * 100 : null;
+  const label = data.window_kind === 'yesterday' ? 'Yesterday'
+    : data.window_kind === 'custom' ? 'Chosen period'
+      : data.window_days === 1 ? 'Today' : `Last ${data.window_days} days`;
+  $('home-today-title').textContent = label;
+  // The window is the title; beside it only which site or till, if one is picked.
+  const win = $('dash-window') ? $('dash-window').textContent : '';
+  $('home-today-window').textContent = win.includes(' · ') ? win.split(' · ').slice(1).join(' · ') : '';
+  const series = data.window_days === 1 && data.window_kind !== 'custom'
+    ? (data.hourly || []).map((x) => x.gross_minor)
+    : (data.daily || []).map((x) => x.gross_minor);
+  body.dataset.filled = '1';
+  body.innerHTML = `
+    <div class="home-overline">Takings</div>
+    <div class="home-figure">£${homeMoney(gross)}</div>
+    ${change === null
+      ? `<div class="home-trend">Nothing to compare with yet</div>`
+      : `<div class="home-trend ${change >= 0 ? 'up' : 'down'}">${change >= 0 ? '▲' : '▼'} ${Math.abs(change).toFixed(1)}% <span>${esc(homeVersus(data))}</span></div>`}
+    ${homeSpark(series)}
+    <div class="home-mini">
+      <div><span>Sales</span><b>${Number(t.sales || 0).toLocaleString('en-GB')}</b></div>
+      <div><span>Average sale</span><b>£${homeMoney(t.average_minor)}</b></div>
+      <div><span>Covers</span><b>${Number(t.covers || 0).toLocaleString('en-GB')}</b></div>
+      <div><span>Net of VAT</span><b>£${homeMoney(gross - num(t.tax_minor))}</b></div>
+    </div>`;
+}
+
+const HOME_ATTENTION = {
+  out_of_stock: (n) => `${n} ${n === 1 ? 'product is' : 'products are'} out of stock`,
+  low_stock: (n) => `${n} ${n === 1 ? 'product is' : 'products are'} running low`,
+  tills_offline: (n) => `${n} ${n === 1 ? 'till has' : 'tills have'} gone quiet`,
+};
+
+let homeSummary = null;
+
+/** Set-up steps and what needs attention, in one call (src/home_summary.js). */
+async function loadHomeSummary() {
+  const box = $('home-attention');
+  const v2 = document.documentElement.dataset.shell === 'v2';
+  if (!v2 && (!box || box.closest('[hidden]'))) return;
+  try {
+    homeSummary = await api('/home/summary');
+  } catch (err) {
+    homeCardFailed('home-attention', loadHomeSummary);
+    return;
+  }
+  if (box) {
+    const items = (homeSummary.attention || []).filter((a) => HOME_ATTENTION[a.kind]);
+    box.dataset.filled = '1';
+    box.innerHTML = items.length
+      ? `<ul class="home-list">${items.map((a) => `
+          <li class="home-item ${a.kind === 'low_stock' ? 'warn' : 'bad'}">
+            <span class="home-dot" aria-hidden="true"></span>
+            <span class="home-item-text">${esc(HOME_ATTENTION[a.kind](Number(a.count) || 0))}</span>
+            <button type="button" class="v2-pill soft small" data-view="${esc(a.view)}">View</button>
+          </li>`).join('')}</ul>`
+      : '<div class="home-allgood"><span class="home-tick" aria-hidden="true">✓</span><div><b>All good</b><span class="muted small">Nothing needs you right now.</span></div></div>';
+  }
+  document.dispatchEvent(new CustomEvent('vesopa:home-summary', { detail: homeSummary }));
 }
 
 function trendHint(now, before) {

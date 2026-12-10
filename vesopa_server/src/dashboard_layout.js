@@ -43,7 +43,13 @@ function dashboardLayoutRoutes({ pool, secret }) {
     }
     return req.user.email;
   }
-  const person = (req) => String(req.user.sub ?? req.user.id ?? req.user.email ?? '').slice(0, 120);
+  // The new back office (/v2/, ?shell=v2) keeps its own layout: its Home
+  // starts with a few cards (owner, 2026-12-10), and arranging one must not
+  // move the other.
+  const person = (req) => {
+    const who = String(req.user.sub ?? req.user.id ?? req.user.email ?? '').slice(0, 112);
+    return req.query && req.query.shell === 'v2' ? `${who}:v2` : who;
+  };
 
   router.get('/dashboard/layout', auth, async (req, res, next) => {
     try {

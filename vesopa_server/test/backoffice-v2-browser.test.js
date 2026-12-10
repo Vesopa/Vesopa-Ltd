@@ -127,6 +127,17 @@ async function main() {
     });
     await shot('home');
 
+    await check('Home: a greeting, the Vesopa AI bar, and only three cards on a first visit', async () => {
+      await cdp.until(`return !!document.getElementById('v2-greet') && !document.getElementById('view-dashboard').classList.contains('is-loading');`);
+      assert.ok(/^Good (morning|afternoon|evening), Store$/.test(await cdp.eval(`return document.getElementById('v2-greet').textContent;`)));
+      assert.ok(await cdp.eval(`return !!document.querySelector('#v2-ai input#v2-ai-input');`), 'the AI bar');
+      const cards = await cdp.eval(`return [...document.querySelectorAll('#dash-widgets .dash-widget')].filter((w) => !w.hidden).map((w) => w.dataset.widget);`);
+      assert.deepStrictEqual(cards, ['today', 'attention', 'products']);
+      assert.ok(await cdp.eval(`return !!document.getElementById('v2-add-cards');`), '+ Add cards');
+      assert.strictEqual(await cdp.eval(`return getComputedStyle(document.querySelector('#view-dashboard > .page-head')).display;`), 'none');
+      assert.strictEqual(await cdp.eval(`return getComputedStyle(document.body).fontFamily.split(',')[0].replace(/["']/g, '');`), 'Inter');
+    });
+
     await check('an area opens its first page at its /v2/ address', async () => {
       await cdp.clickOn('.v2-area[data-area="menu"]');
       await cdp.until(`return location.pathname === '/v2/products' && !document.getElementById('view-products').hidden;`);
