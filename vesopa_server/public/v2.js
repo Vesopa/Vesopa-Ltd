@@ -617,8 +617,51 @@
     $('v2-greet').textContent = name ? `${hello()}, ${name}` : hello();
     const day = new Date().toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long' });
     $('v2-greet-sub').textContent = [day, u.officeName].filter(Boolean).join(' · ');
+    venueAvatars();
     aiBar();
     if (lastSummary) setupCard(lastSummary);
+  }
+
+  /**
+   * The venue as a round avatar: its logo (Branding) in a circle, or its
+   * initials on lime when it has none (owner, 2026-12-11: "circular image
+   * ... wherever there is venue pictures"). Beside the greeting on Home and
+   * at the top of More. Read once per visit; a new logo shows next visit.
+   */
+  let venueLogo = null;
+  let venueLogoAsked = false;
+  function venueAvatar(size) {
+    const u = signedInUser();
+    const name = String(u.officeName || 'Venue');
+    const initials = name.split(/\s+/).filter((w) => /^[A-Za-z0-9]/.test(w)).slice(0, 2).map((w) => w[0]).join('').toUpperCase() || 'V';
+    const av = el('span', { class: 'v2-venue-av', style: `--av:${size}px`, 'aria-hidden': 'true' });
+    if (venueLogo) av.append(el('img', { src: venueLogo, alt: '' }));
+    else av.textContent = initials;
+    return av;
+  }
+  async function venueAvatars() {
+    if (!venueLogoAsked && typeof api === 'function') {
+      venueLogoAsked = true;
+      try { const b = await api('/branding'); venueLogo = (b && b.logo_url) || null; } catch { /* initials */ }
+    }
+    const wrap = document.querySelector('#v2-home .v2-greet-wrap');
+    if (wrap) {
+      wrap.querySelector(':scope > .v2-venue-av')?.remove();
+      wrap.classList.add('has-av');
+      wrap.prepend(venueAvatar(48));
+    }
+    const panel = $('v2-panel');
+    if (panel) {
+      let card = $('v2-venue-card');
+      const u = signedInUser();
+      if (!card) {
+        card = el('div', { id: 'v2-venue-card', class: 'v2-venue-card' });
+        const grab = panel.querySelector('.v2-grab');
+        (grab || panel.firstChild) ? panel.insertBefore(card, grab ? grab.nextSibling : panel.firstChild) : panel.append(card);
+      }
+      card.replaceChildren(venueAvatar(44),
+        el('span', { class: 'v2-venue-words' }, el('b', { text: u.officeName || 'Your venue' }), el('small', { text: u.email || '' })));
+    }
   }
 
   /** "Ask Vesopa AI anything": asked on the Vesopa AI page (vesopa_ai.js, VAI_HANDOFF). */
