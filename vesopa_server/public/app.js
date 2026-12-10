@@ -3690,7 +3690,7 @@ async function loadBackups() {
 
   $('bk-run').disabled = d.running;
   $('bk-run').onclick = async () => {
-    if (!confirm('Back up every venue and the whole database now? It runs in the background and takes a minute or two.')) return;
+    if (!(await confirmDialog('Back up every venue and the whole database now? It runs in the background and takes a minute or two.', { title: 'Back up now', confirmLabel: 'Back up' }))) return;
     try { const r = await api('/admin/backups/run', { method: 'POST' }); toast(r.message); loadBackups(); } catch (e) { toast(e.message); }
   };
   document.querySelectorAll('[data-bk-now]').forEach((b) => {
@@ -8940,7 +8940,7 @@ function smRender(d) {
       catch (err) { smSay(err.message, false); }
     };
     row.querySelector('[data-sm-del]').onclick = async () => {
-      if (!confirm(`Remove the site "${name.value}"? Its tills and their sales are kept; they are just in no site.`)) return;
+      if (!(await confirmDialog(`Remove the site "${name.value}"? Its tills and their sales are kept; they are just in no site.`, { title: 'Remove site', confirmLabel: 'Remove', danger: true }))) return;
       try { const r = await api(`/till-sites/${id}`, { method: 'DELETE' }); smRender(r); smSay(r.message, true); }
       catch (err) { smSay(err.message, false); }
     };
@@ -13129,7 +13129,14 @@ const MODULE_VIEWS = { gym: 'gym_door', memberships: 'memberships', events: 'eve
 
 async function applyModules() {
   try {
-    venueModules = await api('/modules');
+    const list = await api('/modules');
+    // start() awaits this before it shows the first view, so an answer that
+    // is not a list (an older server, a proxy's error page read as {}) must
+    // not throw below: venueModules.filter would leave the whole back office
+    // on a blank page. Treat it like a failed request: the menu stays whole,
+    // as applyAccess does for an unreadable role.
+    if (!Array.isArray(list)) throw new Error('modules: not a list');
+    venueModules = list;
   } catch {
     venueModules = [];
     return;
@@ -13338,7 +13345,7 @@ async function msAction(m, kind) {
   };
   if (kind === 'renew') {
     const p = m.plan;
-    if (!confirm(`Renew ${m.name}${p ? ` on ${p.name} for ${money(p.fee_minor)}` : ''}? Take the payment at the till.`)) return;
+    if (!(await confirmDialog(`Renew ${m.name}${p ? ` on ${p.name} for ${money(p.fee_minor)}` : ''}? Take the payment at the till.`, { title: 'Renew membership', confirmLabel: 'Renew' }))) return;
     await api(url('renew'), { method: 'POST', body: JSON.stringify({ amount_minor: p ? p.fee_minor : null }) });
     return done('Renewed.');
   }
@@ -13382,7 +13389,7 @@ async function msAction(m, kind) {
     });
   }
   if (kind === 'leave') {
-    if (!confirm(`Take ${m.name} off the family plan? They stay a customer, with no membership.`)) return;
+    if (!(await confirmDialog(`Take ${m.name} off the family plan? They stay a customer, with no membership.`, { title: 'Leave the family plan', confirmLabel: 'Take off', danger: true }))) return;
     await api(url('leave-family'), { method: 'POST', body: '{}' });
     return done('Taken off the family plan.', m.family_head_id);
   }
@@ -13613,7 +13620,7 @@ async function msOpenSession(id) {
   };
   const cancelBtn = $('ms-session-cancel');
   if (cancelBtn) cancelBtn.onclick = async () => {
-    if (!confirm('Cancel this class? Everybody booked sees it cancelled in the app.')) return;
+    if (!(await confirmDialog('Cancel this class? Everybody booked sees it cancelled in the app.', { title: 'Cancel class', confirmLabel: 'Yes, cancel it', danger: true }))) return;
     try { await post('cancel'); await again('Class cancelled.'); } catch (e) { toast(e.message, 'error'); }
   };
   root.querySelectorAll('[data-ms-checkin]').forEach((b) => { b.onclick = async () => {
@@ -14051,7 +14058,7 @@ async function openPartnerKeys(officeId, name) {
   $('partner-close').onclick = () => { root.innerHTML = ''; };
   $('partner-issue').onclick = async () => {
     try {
-      const label = prompt('What is the key for?', 'Metric Membership');
+      const label = await textDialog('What is the key for?', { title: 'New partner key', value: 'Metric Membership', confirmLabel: 'Issue key' });
       if (label === null) return;
       const { key } = await api(`/admin/offices/${officeId}/partner-keys`, { method: 'POST', body: JSON.stringify({ label }) });
       await openPartnerKeys(officeId, name);
@@ -14060,7 +14067,7 @@ async function openPartnerKeys(officeId, name) {
     } catch (e) { toast(e.message, 'error'); }
   };
   root.querySelectorAll('[data-partner-revoke]').forEach((b) => { b.onclick = async () => {
-    if (!confirm('Revoke this key? Whatever uses it stops working at once.')) return;
+    if (!(await confirmDialog('Revoke this key? Whatever uses it stops working at once.', { title: 'Revoke key', confirmLabel: 'Revoke', danger: true }))) return;
     try {
       await api(`/admin/partner-keys/${b.dataset.partnerRevoke}/revoke`, { method: 'POST', body: '{}' });
       toast('Key revoked.');
@@ -14307,7 +14314,7 @@ async function loadDeviceHealth() {
         const mode = $('self-when').value;
         const at = $('self-at').value;
         if (mode === 'at' && !at) return toast('Choose when to install', 'error');
-        if (!confirm('Update every ' + $('self-app').selectedOptions[0].textContent.toLowerCase() + ' to Vesopa\'s latest version?')) return;
+        if (!(await confirmDialog('Update every ' + $('self-app').selectedOptions[0].textContent.toLowerCase() + ' to Vesopa\'s latest version?', { title: 'Update', confirmLabel: 'Update' }))) return;
         try {
           const r = await api('/app-installs/update', { method: 'POST', body: JSON.stringify({ app: $('self-app').value, mode, install_at: mode === 'at' ? new Date(at).toISOString() : null }) });
           toast('Moving to ' + r.version + (mode === 'now' ? ' now' : mode === 'at' ? ' at the time chosen' : ': each machine asks'), 'success');
@@ -15707,7 +15714,7 @@ async function loadBarclays() {
   };
   $('bc-keys-remove').onclick = async () => {
     const env = document.querySelector('input[name="bc-key-env"]:checked').value;
-    if (!confirm(`Remove the ${env} Barclaycard keys? The menu goes back to Teya or Dojo if it was using them.`)) return;
+    if (!(await confirmDialog(`Remove the ${env} Barclaycard keys? The menu goes back to Teya or Dojo if it was using them.`, { title: 'Remove keys', confirmLabel: 'Remove', danger: true }))) return;
     try { render(await api('/barclaycard/keys/' + env, { method: 'DELETE' })); say('bc-keys-msg', 'Removed.', true); } catch (e) { say('bc-keys-msg', e.message, false); }
   };
 }
@@ -15815,7 +15822,7 @@ function qrTestShow(v) {
 async function qrTestStart() {
   const pounds = Number($('qrpay-test-amount').value) || 1;
   const live = $('qrpay-env').textContent === 'live';
-  if (live && !confirm(`This venue's key is LIVE: a test of £${pounds.toFixed(2)} is a real card payment. Refund it from Dojo afterwards. Go on?`)) return;
+  if (live && !(await confirmDialog(`This venue's key is LIVE: a test of £${pounds.toFixed(2)} is a real card payment. Refund it from Dojo afterwards. Go on?`, { title: 'Live card payment', confirmLabel: 'Take the payment', danger: true }))) return;
   try {
     const v = await api('/qr-pay/test', { method: 'POST', body: JSON.stringify({ amount_minor: Math.round(pounds * 100) }) });
     $('qrpay-test-box').hidden = false;
@@ -16013,7 +16020,7 @@ async function loadTeya() {
       online_provider: teyaPicked('teya-online'),
     };
     if (body.environment === 'live' && teyaState.environment !== 'live'
-      && !confirm('Switch Teya to Live? Card payments through Teya will take real money.')) return;
+      && !(await confirmDialog('Switch Teya to Live? Card payments through Teya will take real money.', { title: 'Switch to Live', confirmLabel: 'Switch to Live', danger: true }))) return;
     teyaSay('teya-msg', 'Saving…', true);
     try {
       const r = await api('/teya-settings', { method: 'PUT', body: JSON.stringify(body) });
@@ -16108,7 +16115,7 @@ async function loadTeya() {
   };
   $('teya-app-reset').onclick = async () => {
     const env = teyaPicked('teya-app-env');
-    if (!confirm('Remove this venue\'s own ' + env + ' credentials?')) return;
+    if (!(await confirmDialog('Remove this venue\'s own ' + env + ' credentials?', { title: 'Remove credentials', confirmLabel: 'Remove', danger: true }))) return;
     try {
       const r = await api('/teya/app', { method: 'PUT', body: JSON.stringify({ environment: env, reset: true }) });
       teyaRender(r); teyaSay('teya-app-msg', r.message, true);
@@ -16116,14 +16123,14 @@ async function loadTeya() {
   };
 
   $('teya-disconnect-card').onclick = async () => {
-    if (!confirm('Disconnect Teya card machines? Tills go back to Dojo.')) return;
+    if (!(await confirmDialog('Disconnect Teya card machines? Tills go back to Dojo.', { title: 'Disconnect', confirmLabel: 'Disconnect', danger: true }))) return;
     try {
       const r = await api('/teya/disconnect', { method: 'POST', body: JSON.stringify({ environment: teyaPicked('teya-env'), part: 'card' }) });
       teyaRender(r); teyaSay('teya-card-msg', r.message, true);
     } catch (e) { teyaSay('teya-card-msg', e.message, false); }
   };
   $('teya-disconnect-online').onclick = async () => {
-    if (!confirm('Disconnect Teya online payments? The menu goes back to Dojo.')) return;
+    if (!(await confirmDialog('Disconnect Teya online payments? The menu goes back to Dojo.', { title: 'Disconnect', confirmLabel: 'Disconnect', danger: true }))) return;
     try {
       const r = await api('/teya/disconnect', { method: 'POST', body: JSON.stringify({ environment: teyaPicked('teya-env'), part: 'online' }) });
       teyaRender(r); teyaSay('teya-online-msg', r.message, true);
@@ -16267,7 +16274,7 @@ async function loadCardPayments() {
     } catch (e) { dojoSay(e.message, false); }
   };
   $('dojo-use-sandbox').onclick = async () => {
-    if (!confirm('Switch this venue back to the public Dojo sandbox key? Cards will take test money only.')) return;
+    if (!(await confirmDialog('Switch this venue back to the public Dojo sandbox key? Cards will take test money only.', { title: 'Use the sandbox key', confirmLabel: 'Switch' }))) return;
     try {
       const r = await api('/dojo-settings', { method: 'PUT', body: JSON.stringify({ reset: true }) });
       toast(r.message || 'Back on the sandbox key');

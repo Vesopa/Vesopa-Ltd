@@ -374,9 +374,15 @@ void main() {
       pointValueMinor: 1,
     );
 
-    test('redemption is rounded down to a whole step', () {
-      // 750 points is worth £7.50, but steps of 100 cap it at 700.
-      expect(customer.maxRedeemableAgainst(10000), 700);
+    // Was "redemption is rounded down to a whole step" (expected 700). Stale
+    // since fbbff7c4 (2026-10-22, Meirion): redeeming is by MONEY, not by
+    // whole steps of points, so a redemption can clear any price to the penny
+    // and the remainder stays on the card. The step no longer caps it; see
+    // LoyaltyCustomer.maxRedeemMinor in lib/data/commerce.dart and
+    // test/loyalty_customer_test.dart, which was updated in that commit.
+    test('the whole balance is redeemable, not rounded down to a step', () {
+      // 750 points is worth £7.50, and all of it can come off a £100 bill.
+      expect(customer.maxRedeemableAgainst(10000), 750);
     });
 
     test('never redeems more than the bill', () {
