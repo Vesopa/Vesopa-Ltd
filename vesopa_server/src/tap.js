@@ -1421,12 +1421,13 @@ function tapRoutes({ pool, secret, fetchImpl, verifyIdToken, signInDevice }) {
         `SELECT name, quantity, unit_price_minor, tax_percentage, note, is_modifier
            FROM epos_order_lines WHERE order_id = ? ORDER BY line_no`, [order.id]);
       const [pays] = await pool.query(
-        'SELECT method, amount_minor, taken_at, reference, entry_mode FROM epos_payments WHERE order_id = ?', [order.id]);
+        'SELECT method, amount_minor, taken_at, reference, entry_mode, cash_breakdown FROM epos_payments WHERE order_id = ?', [order.id]);
       const [[office]] = await pool.query('SELECT name FROM offices WHERE contact_email = ?', [req.office]);
       const venue = (office && office.name) || 'Your venue';
-      const { receiptPdf } = require('./receipt_pdf');
+      const { receiptPdf, loadBranding } = require('./receipt_pdf');
       const { sendMail } = require('./mailer');
-      const pdf = await receiptPdf({ order, lines, payments: pays, status: null }, venue);
+      // The venue's own receipt, as the till prints it; the customer's copy, not a reprint.
+      const pdf = await receiptPdf({ order, lines, payments: pays, status: null }, venue, { branding: await loadBranding(pool, req.office), reprint: false });
       const total = (Number(order.total_minor) / 100).toFixed(2);
       await sendMail({
         to,

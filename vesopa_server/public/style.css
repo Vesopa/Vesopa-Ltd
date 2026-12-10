@@ -798,7 +798,10 @@ tr.new { animation: flash 1.6s ease-out; }
   z-index: 50;
 }
 .modal {
-  width: 440px;
+  /* Never wider than the screen it is on: a fixed 440px spilled off a 412px
+     phone on both sides (owner's screenshot, 2026-12-10). */
+  width: min(440px, calc(100vw - 24px));
+  box-sizing: border-box;
   max-height: 86vh;
   overflow: auto;
   background: var(--card);
@@ -1395,6 +1398,48 @@ tr[draggable="true"] { cursor: grabbing; }
 .receipt-view .r-tot td { border-top: 1px dashed var(--line); font-weight: 700; padding-top: 8px; }
 .receipt-view .r-line-tot { text-align: right; }
 .receipt-view .r-refund td { color: #a3221a; font-size: 12.5px; }
+/* Names and refund lines wrap; the amounts never leave the receipt. */
+.receipt-view td { white-space: normal; overflow-wrap: anywhere; }
+.receipt-view td.r-line-tot, .receipt-view td.r-qty { white-space: nowrap; width: 1%; }
+
+/* The till's own receipt, drawn from its PDF (app.js drawReceiptPdf, 2026-12-10). */
+.receipt-modal { width: min(540px, calc(100vw - 24px)); padding: 22px; display: flex; flex-direction: column; }
+.receipt-modal .receipt-status, .receipt-modal .receipt-paper, .receipt-modal .receipt-view, .receipt-modal .receipt-actions { flex: none; }
+.receipt-modal .receipt-status > span:last-child { flex: 1 1 180px; min-width: 0; }
+.receipt-paper {
+  display: flex; justify-content: center; align-items: flex-start; padding: 16px 12px;
+  background: var(--surface-2, #f3f3f3); border-radius: 12px; min-height: 240px;
+}
+.receipt-paper canvas {
+  display: block; max-width: 100%; height: auto; background: #fff; border-radius: 2px;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, .08), 0 6px 18px rgba(0, 0, 0, .12);
+}
+.receipt-paper[hidden] { display: none; }
+.receipt-sk { width: min(300px, 86%); background: #fff; border-radius: 2px; padding: 22px 18px; display: grid; gap: 12px; }
+.receipt-sk .sk-line { display: block; height: 10px; }
+.receipt-sk .sk-line.big { height: 22px; }
+.receipt-sk .sk-line.w50 { width: 50%; } .receipt-sk .sk-line.w60 { width: 60%; } .receipt-sk .sk-line.w80 { width: 80%; }
+.receipt-actions {
+  flex-wrap: wrap; position: sticky; bottom: -22px; z-index: 1;
+  margin: 16px -22px -22px; padding: 14px 22px 18px; background: var(--card); border-top: 1px solid var(--line);
+}
+.receipt-actions .btn { white-space: nowrap; }
+.receipt-print-frame { position: fixed; right: 0; bottom: 0; width: 1px; height: 1px; border: 0; opacity: 0; pointer-events: none; }
+@media (max-width: 600px) {
+  /* A phone: the receipt comes up from the bottom, the buttons stay in reach. */
+  .receipt-back { place-items: end stretch; }
+  .receipt-modal {
+    width: 100%; max-width: none; max-height: 92dvh; border-radius: 20px 20px 0 0;
+    padding: 16px 16px 0; box-shadow: 0 -12px 40px rgba(0, 0, 0, .25);
+  }
+  .receipt-paper { padding: 12px 8px; }
+  .receipt-actions {
+    position: sticky; bottom: 0; display: grid; grid-template-columns: 1fr 1fr; gap: 8px;
+    margin: 12px -16px 0; padding: 12px 16px calc(12px + env(safe-area-inset-bottom, 0px));
+    background: var(--card); border-top: 1px solid var(--line);
+  }
+  .receipt-actions .btn { width: 100%; margin: 0; }
+}
 
 /* Paid / Part refunded / Refunded, with how the bill was paid (EPOS 1.17). */
 .r-badges { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }

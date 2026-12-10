@@ -6558,11 +6558,15 @@ function wireTips() {
 // ---- Receipt viewer -------------------------------------------------------
 
 /**
- * Show one order as an 80mm-style receipt in a modal, with a Print button.
- * Printing goes through the browser's print dialog (which offers "Save as PDF"
- * everywhere), so there is no PDF library to ship — the same reason the bar
- * charts are hand-rolled. The receipt node is isolated for print via an @media
- * print rule in the stylesheet.
+ * One order's receipt, in a window: the Vesopa EPOS till's own receipt.
+ *
+ * Owner, 2026-12-10: "I want the exact pdf receipt to be shown here rendering
+ * inline in the browsers. Exact receipt from the Vesopa EPOS." The server draws
+ * it as the till does (src/receipt_pdf.js, in the venue's receipt design) and
+ * it is drawn here with pdf.js (public/vendor/pdfjs), because Chrome on Android
+ * has no PDF viewer of its own: a PDF in a frame there is a download or a blank.
+ * The same file is what Open PDF, Download PDF and Print use. If the viewer
+ * cannot draw it, the receipt is shown as before, in HTML, so it is never lost.
  */
 async function showReceipt(id) {
   let data;
@@ -6576,7 +6580,7 @@ async function showReceipt(id) {
   const linesHtml = lines
     .map(
       (l) => `<tr>
-        <td>${l.quantity}×</td>
+        <td class="r-qty">${l.quantity}×</td>
         <td>${esc(l.name)}</td>
         <td class="r-line-tot">${money(l.unit_price_minor * l.quantity)}</td>
       </tr>`
@@ -6600,15 +6604,23 @@ async function showReceipt(id) {
     )
     .join('');
 
+  const number = String(order.id).replace(/-/g, '').slice(0, 8).toUpperCase();
   const root = $('modal-root');
   root.innerHTML = `
-    <div class="modal-back">
-      <div class="modal">
+    <div class="modal-back receipt-back">
+      <div class="modal receipt-modal" role="dialog" aria-modal="true" aria-label="Receipt ${esc(number)}">
         <div class="receipt-status st-${esc(st.status)}">
           ${receiptBadge({ ...st, total_minor: order.total_minor })}
           <span>${esc(receiptStatusLine({ ...st, total_minor: order.total_minor }))}</span>
         </div>
-        <div id="receipt-print" class="receipt-view">
+        <div class="receipt-paper" id="receipt-paper" aria-busy="true">
+          <div class="receipt-sk" aria-hidden="true">
+            <i class="sk-line w40"></i><i class="sk-line w70"></i><i class="sk-line w60"></i>
+            <i class="sk-line"></i><i class="sk-line w80"></i><i class="sk-line w70"></i><i class="sk-line w50"></i>
+            <i class="sk-line big"></i><i class="sk-line w60"></i><i class="sk-line w40"></i>
+          </div>
+        </div>
+        <div id="receipt-print" class="receipt-view" hidden>
           <h3>${esc(me?.officeName || 'Vesopa EPOS')}</h3>
           <p class="r-sub">
             ${date(order.closed_at)} ${time(order.closed_at)}<br/>
@@ -6626,7 +6638,7 @@ async function showReceipt(id) {
           </table>
           <p class="r-sub" style="margin-top:14px">Thank you</p>
         </div>
-        <div class="modal-actions">
+        <div class="modal-actions receipt-actions">
           <button type="button" class="btn ghost" id="receipt-close">Close</button>
           <button type="button" class="btn ghost" id="receipt-print-btn">Print</button>
           <button type="button" class="btn ghost" id="receipt-download-btn">Download PDF</button>
@@ -6635,36 +6647,105 @@ async function showReceipt(id) {
       </div>
     </div>`;
 
-  $('receipt-close').onclick = () => (root.innerHTML = '');
-  $('receipt-print-btn').onclick = () => {
-    document.body.classList.add('printing-receipt');
-    // Taken off after the dialog closes, not straight after print() returns:
-    // on Safari and some Windows browsers print() does not block, so the page
-    // printed (or saved) everything instead of the receipt.
-    const done = () => {
-      document.body.classList.remove('printing-receipt');
-      window.removeEventListener('afterprint', done);
-    };
-    window.addEventListener('afterprint', done);
-    window.print();
+  // One fetch of the file, for the picture and the three buttons.
+  let file = null;
+  const pdf = () => (file ||= receiptPdfBlob(id).catch((err) => { file = null; throw err; }));
+
+  const back = root.querySelector('.receipt-back');
+  const close = () => {
+    root.innerHTML = '';
+    document.removeEventListener('keydown', onKey);
   };
-  // A real PDF file from the server, so it opens in any PDF reader on any
-  // computer. "Receipt PDFs can't be viewed or opened on a computer."
-  $('receipt-pdf-btn').onclick = () => openReceiptPdf(id, false);
-  $('receipt-download-btn').onclick = () => openReceiptPdf(id, true);
+  const onKey = (e) => { if (e.key === 'Escape') close(); };
+  document.addEventListener('keydown', onKey);
+  back.addEventListener('click', (e) => { if (e.target === back) close(); });
+  $('receipt-close').onclick = close;
+  $('receipt-print-btn').onclick = () => printReceiptPdf(id, pdf);
+  $('receipt-pdf-btn').onclick = () => openReceiptPdf(id, false, pdf);
+  $('receipt-download-btn').onclick = () => openReceiptPdf(id, true, pdf);
+
+  const paper = $('receipt-paper');
+  try {
+    await drawReceiptPdf(await pdf(), paper, `Receipt ${number}`);
+  } catch (err) {
+    console.warn('Receipt viewer fell back to the HTML receipt:', err);
+    if (!document.contains(paper)) return;
+    paper.hidden = true;
+    $('receipt-print').hidden = false;
+  }
 }
 
-/** Fetch /api/receipts/:id/pdf with the session and open or save it. */
-async function openReceiptPdf(id, download) {
+/** The receipt's PDF, fetched with the session: the till's receipt, drawn by the server. */
+async function receiptPdfBlob(id) {
+  const res = await fetch(`/api/receipts/${encodeURIComponent(id)}/pdf`, {
+    headers: token ? { Authorization: `Bearer ${token}` } : {},
+  });
+  if (!res.ok) throw new Error((await res.json().catch(() => ({}))).error || res.statusText);
+  return res.blob();
+}
+
+// pdf.js, loaded the first time a receipt is opened. Versioned addresses, so
+// the new back office keeps them on the device (sw-v2.js).
+const PDFJS = '/vendor/pdfjs/pdf.min.mjs?v=4.4.168';
+const PDFJS_WORKER = '/vendor/pdfjs/pdf.worker.min.mjs?v=4.4.168';
+let pdfjsReady = null;
+function loadPdfjs() {
+  pdfjsReady ||= import(PDFJS).then((lib) => {
+    lib.GlobalWorkerOptions.workerSrc = PDFJS_WORKER;
+    return lib;
+  }).catch((err) => {
+    pdfjsReady = null;
+    throw err;
+  });
+  return pdfjsReady;
+}
+
+/**
+ * Draw the first page of a PDF into `host`, as wide as the window allows and
+ * sharp at the screen's own pixel density. The receipt is one page, as tall as
+ * the roll.
+ */
+async function drawReceiptPdf(blob, host, label) {
+  const pdfjs = await loadPdfjs();
+  const doc = await pdfjs.getDocument({
+    data: new Uint8Array(await blob.arrayBuffer()),
+    // Helvetica, which the receipt uses and does not embed, drawn with Liberation Sans
+    // (the same widths), so it reads the same on every device.
+    standardFontDataUrl: '/vendor/pdfjs/standard_fonts/',
+    useSystemFonts: false,
+    isEvalSupported: false,
+  }).promise;
+  try {
+    const page = await doc.getPage(1);
+    const one = page.getViewport({ scale: 1 });
+    const room = Math.max(220, (host.clientWidth || 340) - 24);
+    const cssWidth = Math.min(room, 380);
+    const dpr = Math.min(window.devicePixelRatio || 1, 3);
+    const view = page.getViewport({ scale: (cssWidth / one.width) * dpr });
+    const canvas = document.createElement('canvas');
+    canvas.width = Math.ceil(view.width);
+    canvas.height = Math.ceil(view.height);
+    canvas.style.width = `${cssWidth}px`;
+    canvas.style.height = `${Math.round(view.height / dpr)}px`;
+    canvas.setAttribute('role', 'img');
+    canvas.setAttribute('aria-label', label);
+    await page.render({ canvasContext: canvas.getContext('2d'), viewport: view }).promise;
+    if (!document.contains(host)) return;
+    host.replaceChildren(canvas);
+    host.removeAttribute('aria-busy');
+    host.classList.add('drawn');
+  } finally {
+    doc.destroy();
+  }
+}
+
+/** Open the receipt PDF in a tab, or save it. */
+async function openReceiptPdf(id, download, pdf = () => receiptPdfBlob(id)) {
   // Opened before the fetch, so the browser treats it as the click's own
   // window rather than a pop-up to block.
   const win = download ? null : window.open('', '_blank');
   try {
-    const res = await fetch(`/api/receipts/${encodeURIComponent(id)}/pdf`, {
-      headers: token ? { Authorization: `Bearer ${token}` } : {},
-    });
-    if (!res.ok) throw new Error((await res.json().catch(() => ({}))).error || res.statusText);
-    const blob = await res.blob();
+    const blob = await pdf();
     const url = URL.createObjectURL(blob);
     const name = `receipt-${String(id).slice(0, 8)}.pdf`;
     if (win) {
@@ -6681,6 +6762,35 @@ async function openReceiptPdf(id, download) {
   } catch (err) {
     if (win) win.close();
     toast(`Could not open the receipt PDF: ${err.message}`, 'error');
+  }
+}
+
+/**
+ * Print the receipt PDF itself. On a computer, through a hidden frame and the
+ * browser's print dialog; on a phone or tablet, where a frame cannot print a
+ * PDF, it opens in the phone's own viewer, which prints and shares.
+ */
+async function printReceiptPdf(id, pdf) {
+  const touch = window.matchMedia && window.matchMedia('(pointer: coarse)').matches;
+  if (touch) return openReceiptPdf(id, false, pdf);
+  try {
+    const url = URL.createObjectURL(await pdf());
+    const frame = document.createElement('iframe');
+    frame.className = 'receipt-print-frame';
+    frame.setAttribute('aria-hidden', 'true');
+    frame.src = url;
+    frame.onload = () => {
+      try {
+        frame.contentWindow.focus();
+        frame.contentWindow.print();
+      } catch {
+        openReceiptPdf(id, false, pdf);
+      }
+      setTimeout(() => { frame.remove(); URL.revokeObjectURL(url); }, 60000);
+    };
+    document.body.appendChild(frame);
+  } catch (err) {
+    toast(`Could not print the receipt: ${err.message}`, 'error');
   }
 }
 
