@@ -388,6 +388,59 @@
 }
 .home-sk-row { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; }
 @media (prefers-reduced-motion: reduce) { .home-sk .sk-block { animation: none; } }
+/* Before the frame is drawn (the first moments after a sign-in or a reload,
+   while the venue's access is fetched): the frame's shape, and a placeholder
+   in the page after 300 ms, never the bare page. */
+:root[data-shell="v2"] body:not(.v2-ready) #app:not([hidden]) {
+  background: linear-gradient(to right, var(--v2-rail) 0 76px, var(--v2-panel) 76px 316px, var(--bg) 316px);
+  min-height: 100vh;
+}
+:root[data-shell="v2"] body:not(.v2-ready) #app > main > * { visibility: hidden; }
+@media (min-width: 961px) { :root[data-shell="v2"] body:not(.v2-ready) #app > main { padding-left: calc(316px + var(--v2-pad)); } }
+:root[data-shell="v2"] body:not(.v2-ready) #app > main::before {
+  content: ''; display: block; height: 320px; max-width: 1240px; margin: 96px auto 0; border-radius: var(--radius);
+  background: linear-gradient(90deg, var(--track) 0%, var(--surface-2) 45%, var(--track) 90%); background-size: 300% 100%;
+  opacity: 0; animation: v2-sk-show .2s ease .3s forwards, sk-sweep 1.25s ease-in-out infinite;
+}
+@media (max-width: 960px) {
+  :root[data-shell="v2"] body:not(.v2-ready) #app:not([hidden]) {
+    background: linear-gradient(to top, var(--v2-rail) 0 64px, var(--bg) 64px);
+  }
+  :root[data-shell="v2"] body:not(.v2-ready) #app > main::before { margin-top: 72px; height: 240px; }
+}
+/* Until the person's own layout is known, only the first-visit cards show:
+   no flash of every card collapsing to three. */
+:root[data-shell="v2"] #dash-widgets:not(.dw-ready) .dash-widget:not([data-v2-default="show"]) { display: none; }
+
+/* A page's placeholder waits 300 ms before it shows: a page whose figures
+   arrive sooner opens straight onto them, with no grey flash (owner,
+   2026-12-10: "skeleton loading before loading the actual page, or if it's
+   fast then ignore"). When the figures land they fade in rather than pop. */
+:root[data-shell="v2"] .view.is-loading > .view-skeleton { opacity: 0; animation: v2-sk-show .2s ease .3s forwards; }
+:root[data-shell="v2"] .home-sk { opacity: 0; animation: v2-sk-show .2s ease .3s forwards; }
+@keyframes v2-sk-show { to { opacity: 1; } }
+:root[data-shell="v2"] .view.is-revealed > *:not(.page-head):not(#v2-home) { animation: v2-reveal .22s ease both; }
+@keyframes v2-reveal { from { opacity: 0; } to { opacity: 1; } }
+@media (prefers-reduced-motion: reduce) {
+  :root[data-shell="v2"] .view.is-loading > .view-skeleton,
+  :root[data-shell="v2"] .home-sk { animation-duration: .01s; }
+  :root[data-shell="v2"] .view.is-revealed > * { animation: none; }
+}
+
+/* List pages: a row of controls over a card of rows. */
+.sk-table { gap: var(--sp-4); }
+.sk-toolbar { display: flex; gap: var(--sp-3); align-items: center; }
+.sk-toolbar .sk-line { height: 36px; border-radius: 999px; }
+.sk-panel {
+  background: var(--card); border: 1px solid var(--line); border-radius: var(--radius);
+  padding: 6px var(--card-pad);
+}
+.sk-tr { display: grid; grid-template-columns: 3fr 2fr 1fr; gap: var(--sp-6); align-items: center; padding: 14px 0; border-bottom: 1px solid var(--line); }
+.sk-tr:last-child { border-bottom: 0; }
+.sk-tr .sk-line { height: 12px; border-radius: 6px; width: auto; }
+.sk-tr .sk-line.w10 { justify-self: end; width: 70%; }
+.sk-toolbar .sk-line.w30 { width: 30%; } .sk-toolbar .sk-line.w15 { width: 15%; }
+
 /* The Home's own placeholder: the shapes of Today, Needs your attention and
    Top products, where they will land, so nothing jumps when they do. */
 :root[data-shell="v2"] #view-dashboard > .view-skeleton .sk-row { grid-template-columns: minmax(0, 1fr); gap: var(--v2-gap); }

@@ -109,6 +109,7 @@ function dwRender() {
     host.appendChild(w);
   }
   host.classList.toggle('editing', dwEditing);
+  host.classList.add('dw-ready');
   document.querySelectorAll('#dash-widgets .dash-widget').forEach((w) => dwChrome(w));
   const tray = $('dash-hidden-tray');
   const hidden = dwLayout.filter((i) => i.hidden);

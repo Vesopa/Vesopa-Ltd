@@ -1474,7 +1474,8 @@ function paintSkeleton(view) {
   sk.setAttribute('aria-hidden', 'true');
   // Two shapes: pages that lead with figures, and pages that lead with a list.
   const figures = ['dashboard', 'report', 'financial', 'till_report', 'bill_report'];
-  sk.innerHTML = figures.includes(view) ? SKELETONS.stats : SKELETONS.list;
+  const v2 = document.documentElement.dataset.shell === 'v2';
+  sk.innerHTML = figures.includes(view) ? SKELETONS.stats : v2 ? SKELETONS.table : SKELETONS.list;
 
   const head = section.querySelector(':scope > .page-head');
   if (head && head.nextSibling) section.insertBefore(sk, head.nextSibling);
@@ -1484,6 +1485,12 @@ function paintSkeleton(view) {
 function clearSkeleton(view) {
   const section = $(`view-${view}`);
   if (!section) return;
+  // What the loader drew comes in gently (the new back office styles it; v2.css).
+  if (section.classList.contains('is-loading')) {
+    section.classList.add('is-revealed');
+    clearTimeout(section.revealTimer);
+    section.revealTimer = setTimeout(() => section.classList.remove('is-revealed'), 400);
+  }
   section.classList.remove('is-loading');
   section.querySelectorAll(':scope > .view-skeleton').forEach((el) => el.remove());
 }
@@ -6385,6 +6392,12 @@ const SKELETONS = {
   list: '<div class="sk">' +
     '<div class="sk-line w40"></div><div class="sk-card"></div>' +
     '<div class="sk-line w70"></div><div class="sk-card"></div></div>',
+  // The new back office (/v2/): a list page's placeholder is a table, a row
+  // of controls over a card of rows, the shape most of those pages land as.
+  table: '<div class="sk sk-table"><div class="sk-toolbar"><div class="sk-line w30"></div><div class="sk-line w15"></div></div>' +
+    '<div class="sk-panel">' +
+    '<div class="sk-tr"><div class="sk-line w30"></div><div class="sk-line w20"></div><div class="sk-line w10"></div></div>'.repeat(7) +
+    '</div></div>',
 };
 
 function showSkeleton(hostId, kind) {

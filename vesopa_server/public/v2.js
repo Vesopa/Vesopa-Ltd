@@ -155,6 +155,7 @@
     const app = $('app');
     const rail = $('rail');
     if (!app || !rail || $('v2-rail')) return;
+    document.body.classList.add('v2-ready');
 
     const v2rail = el('nav', { id: 'v2-rail', class: 'v2-rail', 'aria-label': 'Areas' },
       el('div', { class: 'v2-mark', 'aria-hidden': 'true', text: 'V' }));
