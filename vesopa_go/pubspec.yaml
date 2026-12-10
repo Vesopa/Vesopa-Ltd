@@ -59,6 +59,14 @@ dependencies:
   pay: ^3.3.0
   app_links: ^7.2.2
   speech_to_text: ^7.5.0
+  # Notifications for the people who run the venue (owner, 2026-12-11): every
+  # sale, refunds and voids, tills gone offline, new orders and the day's
+  # takings, as the back office sends by Web Push (vesopa_server/src/bo_push.js).
+  # Firebase Cloud Messaging only: no Analytics, no Crashlytics. Optional at
+  # run time: a build without the Firebase files runs, without notifications
+  # (lib/data/go_push.dart).
+  firebase_core: ^5.2.0
+  firebase_messaging: ^17.1.0
 
 dev_dependencies:
   flutter_test:

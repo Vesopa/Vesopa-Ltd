@@ -864,4 +864,16 @@ class TapApi {
 
   Future<void> teyaCancel(String id) => _send('POST', '/api/till/teya/payments/${Uri.encodeComponent(id)}/cancel');
   Future<void> emailReceipt(String orderId, String email) => _send('POST', '/api/tap/receipts', {'order_id': orderId, 'email': email});
+
+  // ---- Notifications (vesopa_server/src/bo_push.js) ---------------------------
+
+  /// This phone's Firebase Cloud Messaging token, under the venue it is signed
+  /// in to: the same messages the back office sends by Web Push (a sale, a
+  /// refund, a till gone offline, a new order, the day's takings). Safe to
+  /// send again; the answer carries the kinds this phone gets (`prefs`).
+  Future<Map<String, dynamic>> pushDevice(String fcmToken, String platform) =>
+      _send('POST', '/api/push/device', {'token': fcmToken, 'platform': platform, 'app': 'go'});
+
+  /// No more notifications to this phone (signing out of the venue).
+  Future<void> pushDeviceRemove(String fcmToken) => _send('POST', '/api/push/device/remove', {'token': fcmToken});
 }

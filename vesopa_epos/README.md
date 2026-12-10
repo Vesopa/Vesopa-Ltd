@@ -95,6 +95,46 @@ preferences, never in source.
 | Updates | installer URL given by the back office (files on admin.vesopa.com); Microsoft Store update service for Store copies | till downloads | SHA-256 check before install | `lib/data/app_update.dart`, `windows/runner/store_update.cpp` |
 | Microsoft Store | https://apps.microsoft.com/detail/9PDMNJXNFZCW | link only | none | `lib/ui/about_page.dart` |
 
+## Windows notifications
+
+The till raises Windows' own notifications (the toasts in the corner and the
+notification centre), so news reaches somebody who has another program in front
+of the till. Windows only; on Android and macOS the feature does nothing.
+
+- **What:** new orders from a table's QR code, Vesopa Go or a kiosk (beside the
+  card that slides in, `lib/ui/dinein_toasts.dart`); refunds and voids rung on
+  **other** tills; and, only if turned on, sales on other tills ("£4.05 in",
+  then "Card · Till 2 · T3"). Never this till's own sale or refund. Wording as
+  the back office's phone notifications (`vesopa_server/src/bo_push.js`).
+- **From:** the till's existing socket to `/ws` (`SyncService.messages`):
+  `order.created` (`id`, `terminal`, `total_minor`, `table_number`,
+  `methods`), `till.refund` (`id`, `terminal`, `amount_minor`), and
+  `till.void` (`id`, `terminal`, `amount_minor`, `reason`) once the server
+  sends it. The money fields (`total_minor`, `table_number`, `methods`;
+  refund `id`, `amount_minor`) come only to a socket that subscribed with the
+  till's terminal token (`{"type":"subscribe","office":…,"token":…}`, sent by
+  `SyncService._subscribe`). Without them the toast says "New sale" or
+  "Refund" and where, with no figure.
+- **Not a buzz per sale:** sales at most one a minute (the rest added up,
+  silent); refunds in a 20 second burst become one; voids under £1 are grouped
+  per till for ten minutes, as the back office does. Focus Assist / Do not
+  disturb is Windows' own and holds them back by itself.
+- **Settings:** on the till, Settings › Windows notifications: on/off, New
+  orders, Refunds and voids, Sales. Kept on the machine (shared preferences,
+  `till.win_notify_*`). Defaults: orders and refunds on, sales off. The back
+  office's notification switches still win (`lib/data/notifications.dart`).
+- **Clicking one** brings the till to the front. In the Store package this is
+  the `toast_activator` in `pubspec.yaml`'s `msix_config`, whose `clsid` must
+  equal `AppNotifications.toastActivatorGuid`. Outside the package (installer
+  build, `flutter run`) the till registers the AUMID `Vesopa.EPOS.Till`
+  itself. Neither may ever change: Windows keeps the venue's "allow
+  notifications" choice against them.
+- **Package:** `flutter_local_notifications_windows` (the Windows half of
+  flutter_local_notifications), which uses the Store package's identity when
+  it has one. Code: `lib/data/notifications.dart`,
+  `lib/data/till_activity_toasts.dart`, tests in
+  `test/till_activity_toasts_test.dart`.
+
 ## Structure
 
 Generated folders are not described: `build/` (build output, including

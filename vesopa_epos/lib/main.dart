@@ -682,6 +682,10 @@ final notificationsProvider = Provider<AppNotifications>((ref) {
   // switching notifications off in the back office reaches every terminal in
   // the building without anybody restarting anything.
   notifier.policy = ref.watch(tillSettingsProvider).notify;
+  // This terminal's own "Windows notifications" switches (Settings): which
+  // kinds it wants at all. Rebuilding here is cheap, the Windows side is set
+  // up once per process (data/notifications.dart).
+  notifier.windows = ref.watch(windowsNotifyPrefsProvider);
   return notifier;
 });
 
