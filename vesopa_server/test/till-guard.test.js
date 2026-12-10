@@ -65,6 +65,8 @@ async function middleware() {
   guard._resetForTests();
   const app = express();
   app.use(express.json());
+  // A generous limit, as the real routes sit behind (CodeQL js/missing-rate-limiting).
+  app.use(require('express-rate-limit').rateLimit({ windowMs: 60 * 1000, limit: 10000 }));
   const seen = (req, res) => res.json({
     office: guard.tillOffice(req, req.query.office || (req.body && (req.body.office || req.body.email))),
     signed: !!req.terminal,
