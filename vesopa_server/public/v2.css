@@ -2379,3 +2379,8 @@ tr.v2-arrive > td { animation: v2-arrive-glow 2.6s ease both; }
   :root[data-shell="v2"] main .table-cards tr.v2-arrive > td { animation: none; }
 }
 @media (prefers-reduced-motion: reduce) { .v2-live-pill { transition: opacity .2s; } tr.v2-arrive, .v2-bump, .v2-dip { animation: none; } }
+
+/* Till & Printers: Upload and Use default, the same touch size (2026-12-11). */
+@media (max-width: 760px) {
+  :root[data-shell="v2"] main .denom-actions > .btn { min-height: 44px !important; height: 44px !important; flex: 1 1 0; padding: 0 14px !important; font-size: 15px; }
+}

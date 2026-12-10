@@ -1663,9 +1663,9 @@
                 </p>
                 <div id="idle-preview" class="idle-preview"></div>
                 <div class="denom-actions" style="margin-top:10px">
-                  <label class="btn ghost small" for="idle-image">Choose an image…</label>
+                  <label class="btn ghost small" for="idle-image" title="Choose an image for the idle screen"><svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" style="fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round"><path d="M12 16V4M7 9l5-5 5 5M5 20h14"/></svg><span>Upload</span></label>
                   <input type="file" id="idle-image" accept="image/*" hidden>
-                  <button type="button" class="btn ghost small" id="idle-image-clear">Use the Vesopa screen</button>
+                  <button type="button" class="btn ghost small" id="idle-image-clear" title="Use the built-in Vesopa screen">Use default</button>
                 </div>
                 <label style="margin-top:12px">Message under the logo
                   <input data-idle="idle_message" maxlength="160" placeholder="Touch to begin">
@@ -2502,7 +2502,7 @@
                     <div class="sp-image-row">
                       <span class="sp-image-preview" id="sp-image-preview"></span>
                       <div class="sp-image-actions">
-                        <button type="button" class="btn ghost small" id="sp-image-upload">Upload a picture…</button>
+                        <button type="button" class="btn ghost small" id="sp-image-upload" title="Upload a picture"><svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" style="fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round"><path d="M12 16V4M7 9l5-5 5 5M5 20h14"/></svg><span>Upload</span></button>
                         <input type="file" id="sp-image-file" accept="image/*" hidden>
                       </div>
                     </div>
@@ -2644,7 +2644,7 @@
                 </label>
                 <div class="sp-font-list" id="sp-font-list"></div>
                 <div class="denom-actions" style="margin-top:10px">
-                  <button type="button" class="btn ghost small" id="sp-font-add">Upload a font…</button>
+                  <button type="button" class="btn ghost small" id="sp-font-add" title="Upload a font"><svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" style="fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round"><path d="M12 16V4M7 9l5-5 5 5M5 20h14"/></svg><span>Upload font</span></button>
                   <input type="file" id="sp-font-file" accept=".ttf,.otf,font/ttf,font/otf,application/font-sfnt" hidden>
                 </div>
                 <p class="muted small" style="margin:8px 0 0">
@@ -4010,7 +4010,7 @@
                       <input type="password" id="exp-dojo-key" autocomplete="off" placeholder="sk_live_...">
                     </label>
                   </div>
-                  <button class="btn small" id="exp-key-clear" hidden>Use the Vesopa key instead</button>
+                  <button class="btn small" id="exp-key-clear" title="Use the Vesopa key instead" hidden>Use default</button>
                   <p class="muted small">
                     The key stays on the server, sealed, and is never sent to a
                     kiosk. Only its last four characters are shown here again. Each

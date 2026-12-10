@@ -8697,3 +8697,9 @@ tr.ls-off td { opacity: .55; }
 
 /* The Export icon passes taps to its button (the handler reads e.target). */
 .br-ico { pointer-events: none; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; margin-right: 6px; vertical-align: -3px; }
+
+/* A file button (a label) and an ordinary button side by side are the same
+   height, words and icon centred (owner, 2026-12-11, Till & Printers). */
+label.btn, .btn.small:has(> svg) { display: inline-flex; align-items: center; justify-content: center; gap: 6px; box-sizing: border-box; vertical-align: middle; }
+.denom-actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: stretch; }
+.denom-actions > .btn { min-height: 40px; height: auto; margin: 0; display: inline-flex; align-items: center; justify-content: center; gap: 6px; box-sizing: border-box; }
