@@ -393,6 +393,34 @@ header.scrolled{box-shadow:0 10px 30px -18px rgba(0,0,0,.35)}
 .dcard:hover::before{transform:scaleX(1)}
 .add.added{background:var(--red-bright);border-color:var(--red-bright);color:#fff}
 
+
+/* ---------- order tracker + fly-to-basket ---------- */
+.tracker{display:grid;gap:14px;margin-bottom:26px}
+.trk{background:var(--ink);color:#fff;border-radius:22px;padding:22px;position:relative;overflow:hidden;perspective:900px}
+.trk::after{content:"";position:absolute;right:-60px;top:-60px;width:200px;height:200px;border-radius:50%;background:radial-gradient(circle,rgba(230,59,61,.55),transparent 70%)}
+.trk-top{display:flex;flex-wrap:wrap;justify-content:space-between;gap:8px 16px;align-items:baseline;position:relative;z-index:1}
+.trk-top h2{font-size:1.5rem;margin:0}
+.trk-top .ref{font:700 .8rem var(--sans);letter-spacing:.16em;color:#C9C6C1}
+.trk-steps{list-style:none;display:grid;grid-template-columns:repeat(4,1fr);gap:6px;margin:20px 0 14px;position:relative;z-index:1;counter-reset:s}
+.trk-steps li{position:relative;text-align:center;font:600 .78rem/1.25 var(--sans);color:#8F8B86;padding-top:48px}
+.trk-steps li::before{counter-increment:s;content:counter(s);position:absolute;left:50%;top:0;width:38px;height:38px;margin-left:-19px;border-radius:50%;border:2px solid #4A4845;display:grid;place-items:center;font:700 1rem/34px var(--head);background:var(--ink);z-index:1;transition:transform .5s,background .3s}
+.trk-steps li::after{content:"";position:absolute;top:18px;left:calc(-50% + 19px);right:calc(50% + 19px);height:3px;background:#4A4845}
+.trk-steps li:first-child::after{display:none}
+.trk-steps li.done{color:#fff}
+.trk-steps li.done::before{content:"✓";background:var(--red-bright);border-color:var(--red-bright);transform:rotateY(360deg)}
+.trk-steps li.done::after{background:var(--red-bright)}
+.trk-steps li.now::before{animation:trkpulse 1.6s ease-in-out infinite}
+@keyframes trkpulse{0%,100%{box-shadow:0 0 0 0 rgba(230,59,61,.7)}50%{box-shadow:0 0 0 10px rgba(230,59,61,0)}}
+.trk p{position:relative;z-index:1;color:#DAD6D0;font-size:.92rem}
+.trk .btns{margin-top:14px;position:relative;z-index:1}
+.trk .btn{min-height:42px;padding:8px 18px;font-size:.82rem}
+.trk.cancelled .trk-steps{opacity:.35}
+.trk-bar{display:flex;justify-content:center;gap:10px;align-items:center;background:var(--red-bright);color:#fff;text-decoration:none;font:600 .9rem var(--sans);padding:10px 16px;position:sticky;top:var(--hdr,70px);z-index:19}
+.trk-bar[hidden]{display:none}
+.flyball{position:fixed;z-index:80;width:34px;height:22px;margin:-11px 0 0 -17px;border-radius:50%;background:radial-gradient(ellipse at 35% 35%,#ff7a7c,#C8222A 60%,#7e1015);box-shadow:inset 0 0 0 2px #fff;pointer-events:none}
+.flyball::after{content:"";position:absolute;left:8px;right:8px;top:50%;height:2px;margin-top:-1px;background:#fff;border-radius:2px}
+.bump{animation:bump .5s ease}
+@keyframes bump{30%{transform:scale(1.25) rotate(-8deg)}60%{transform:scale(.95) rotate(4deg)}}
 /* ---------- accessibility menu (owner, 2026-12-10: "like joejuice.com") ---------- */
 .a11y-btn{position:fixed;left:16px;bottom:16px;z-index:44;width:58px;height:58px;border-radius:50%;border:3px solid #fff;background:var(--ink);color:#fff;display:grid;place-items:center;cursor:pointer;box-shadow:0 0 0 3px var(--red-bright),0 14px 30px -10px rgba(0,0,0,.5);transition:transform .2s}
 .a11y-btn:hover{transform:scale(1.07)}
@@ -548,6 +576,7 @@ html.a11y-contrast-2 img{filter:invert(1) hue-rotate(180deg)}
   </div>
 </header>
 <div class="site-notice" id="site-notice" role="status" hidden></div>
+<a class="trk-bar" id="trk-bar" href="#order" hidden></a>
 
 <main id="main" tabindex="-1">
 
@@ -711,6 +740,7 @@ html.a11y-contrast-2 img{filter:invert(1) hue-rotate(180deg)}
       <h1 id="order-h">Order <span class="red">ahead</span></h1>
       <p class="lead">Pick your food, choose a collection time and pay at the counter.</p>
       <div class="demo-banner" role="note" data-mode-note="order"><span class="tag">DEMO</span><span><strong>Online ordering isn't connected on this preview.</strong> This form checks your order but doesn't send it. To order now, call <a href="tel:+441792864811">+44 1792 864811</a>.</span></div>
+      <div id="tracker" class="tracker" hidden aria-live="polite"></div>
       <div class="order-layout">
         <div><details class="filter" data-filter>
         <summary><span>Allergen filter</span><span class="sel" data-filter-sel>None selected</span></summary>
@@ -1251,13 +1281,14 @@ html.a11y-contrast-2 img{filter:invert(1) hue-rotate(180deg)}
     if (!check(form)) { notify('order-notice', 'Please fill in your name, phone and collection time.', true); return; }
     if (!SITE.live) {
       notify('order-notice', '<strong>Your order looks good: ' + count() + ' item' + (count() > 1 ? 's' : '') + ', ' + fmt(total()) + '.</strong><br>This is the preview, so <strong>nothing has been sent to the café</strong>. To order, call <a href="tel:+441792864811">+44 1792 864811</a>.');
-      return;
+      demoOrder(); return;
     }
     busy(form, true);
     post('/api/orders', {name:val('o-name'), phone:val('o-phone'), time:val('o-time'), notes:val('o-notes'), website:val('o-web'),
       items:Object.keys(cart).map(function(k){ return {id:k, qty:cart[k]}; })})
       .then(function(j){
-        notify('order-notice', '<strong>Order sent to the café (ref ' + esc(j.ref) + ', ' + fmt(j.total) + ').</strong><br>We\'ll call you if anything changes. Pay when you collect.');
+        notify('order-notice', '<strong>Order sent to the café (ref ' + esc(j.ref) + ', ' + fmt(j.total) + ').</strong><br>Follow it live at the top of this page. Pay when you collect.');
+        if (j.track) addTracked({track:j.track, ref:j.ref, total:j.total, status:'new', time:val('o-time'), lines:Object.keys(cart).map(function(k){ return {id:k, qty:cart[k]}; })});
         cart = {}; renderCart(); form.reset();
       })
       .catch(function(err){ notify('order-notice', esc(err.message) + CALL, true); })
@@ -1357,6 +1388,76 @@ html.a11y-contrast-2 img{filter:invert(1) hue-rotate(180deg)}
     });
   }
 
+
+  // ---------- order tracker (owner, 2026-12-10: online ordering). Orders placed on this device, followed live. ----------
+  var STEPS = [['new','Order received'],['accepted','Being made'],['ready','Ready to collect'],['collected','Collected']];
+  var MY = [];
+  try { MY = JSON.parse(localStorage.getItem('scrumv-orders') || '[]'); } catch (e) { MY = []; }
+  function saveMy(){ try { localStorage.setItem('scrumv-orders', JSON.stringify(MY.slice(0, 5))); } catch (e) {} }
+  function trkCard(o){
+    var idx = STEPS.map(function(x){ return x[0]; }).indexOf(o.status), cancelled = o.status === 'cancelled';
+    var say = cancelled ? 'This order was cancelled. Please call us if that\'s a surprise.' :
+      o.status === 'ready' ? 'Your food is ready. Come to the counter and pay when you collect.' :
+      o.status === 'collected' ? 'Enjoy your food. See you again soon!' :
+      o.status === 'accepted' ? 'The kitchen has your order and is cooking it now.' : 'The café has your order and will start on it shortly.';
+    return '<div class="trk' + (cancelled ? ' cancelled' : '') + '"><div class="trk-top"><h2>' + (o.demo ? 'Demo order' : 'Your order') + '</h2><span class="ref">REF ' + esc(o.ref) + ' · ' + fmt(o.total) + ' · ' + esc(o.time || '') + '</span></div>' +
+      '<ol class="trk-steps">' + STEPS.map(function(x, n){ return '<li class="' + (n <= idx ? 'done' : '') + (n === idx + 1 && !cancelled ? ' now' : '') + '">' + x[1] + '</li>'; }).join('') + '</ol>' +
+      '<p>' + say + (o.demo ? ' <b>(Preview demo: the steps move by themselves.)</b>' : '') + '</p>' +
+      '<div class="btns">' + (o.lines ? '<button class="btn light" type="button" data-reorder="' + esc(o.track) + '">Order again</button>' : '') +
+      '<a class="btn ghost" style="color:#fff;border-color:#fff" href="tel:+441792864811">Call the café</a>' +
+      (idx >= 3 || cancelled ? '<button class="btn ghost" style="color:#fff;border-color:#fff" type="button" data-forget="' + esc(o.track) + '">Hide</button>' : '') + '</div></div>';
+  }
+  function renderTracker(){
+    var box = document.getElementById('tracker'), bar = document.getElementById('trk-bar');
+    box.innerHTML = MY.map(trkCard).join(''); box.hidden = !MY.length;
+    var act = MY.filter(function(o){ return ['new','accepted','ready'].indexOf(o.status) >= 0; })[0];
+    bar.hidden = !act || location.hash === '#order';
+    if (act) bar.innerHTML = '<b>Order ' + esc(act.ref) + ':</b> ' + (act.status === 'ready' ? 'ready to collect!' : act.status === 'accepted' ? 'being made' : 'received') + ' <u>Track it</u>';
+  }
+  function pollOrders(){
+    var live = MY.filter(function(o){ return !o.demo && ['new','accepted','ready'].indexOf(o.status) >= 0; });
+    if (!live.length || location.protocol.indexOf('http') !== 0) return;
+    live.forEach(function(o){
+      fetch('/api/orders/track/' + encodeURIComponent(o.track)).then(function(r){ return r.ok ? r.json() : null; }).then(function(j){
+        if (!j) return; var was = o.status; Object.assign(o, {status:j.status, lines:j.lines, total:j.total, time:j.time}); saveMy(); renderTracker();
+        if (was !== j.status && j.status === 'ready') toast('Order ' + esc(o.ref) + ' is ready to collect!');
+      }).catch(function(){});
+    });
+  }
+  setInterval(function(){ if (!document.hidden) pollOrders(); }, 20000);
+  document.addEventListener('visibilitychange', function(){ if (!document.hidden) pollOrders(); });
+  window.addEventListener('hashchange', renderTracker);
+  document.addEventListener('click', function(e){
+    var r = e.target.closest('[data-reorder]'), f = e.target.closest('[data-forget]');
+    if (r) { var o = MY.filter(function(x){ return x.track === r.dataset.reorder; })[0]; if (!o) return;
+      var n = 0; (o.lines || []).forEach(function(l){ if (ITEMS[l.id]) { cart[l.id] = (cart[l.id] || 0) + l.qty; n++; } }); renderCart();
+      toast(n ? 'Added your last order to the basket.' : 'Those dishes aren\'t on the menu right now.'); }
+    if (f) { MY = MY.filter(function(x){ return x.track !== f.dataset.forget; }); saveMy(); renderTracker(); }
+  });
+  function addTracked(o){ MY.unshift(o); saveMy(); renderTracker(); var t = document.getElementById('tracker'); if (t.scrollIntoView) t.scrollIntoView({behavior:'smooth', block:'start'}); }
+  // On the preview nothing is sent, so a demo order walks through the steps by itself.
+  function demoOrder(){
+    var o = {demo:true, track:'demo' + Date.now(), ref:'DEMO' + String(Date.now()).slice(-2), status:'new', total:total(), time:val('o-time'),
+      lines:Object.keys(cart).map(function(k){ return {id:k, qty:cart[k]}; })};
+    MY = MY.filter(function(x){ return !x.demo; }); addTracked(o);
+    ['accepted','ready','collected'].forEach(function(st, n){ setTimeout(function(){ o.status = st; saveMy(); renderTracker(); }, 3500 * (n + 1)); });
+  }
+  renderTracker(); pollOrders();
+
+  // Add to basket: a little rugby ball flies into the basket.
+  document.addEventListener('click', function(e){
+    var b = e.target.closest('[data-add]'); if (!b || window.SV_STILL) return;
+    var to = document.getElementById(document.getElementById('fab').classList.contains('show') ? 'fab' : 'basket-btn');
+    var a = b.getBoundingClientRect(), z = to.getBoundingClientRect();
+    var ball = document.createElement('div'); ball.className = 'flyball'; document.body.appendChild(ball);
+    var x0 = a.left + a.width / 2, y0 = a.top + a.height / 2, x1 = z.left + z.width / 2, y1 = z.top + z.height / 2, t0 = performance.now(), D = 700;
+    (function step(now){
+      var t = Math.min(1, (now - t0) / D), k = t * t * (3 - 2 * t);
+      var x = x0 + (x1 - x0) * k, y = y0 + (y1 - y0) * k - Math.sin(Math.PI * t) * 140;
+      ball.style.transform = 'translate(' + x + 'px,' + y + 'px) rotate(' + t * 720 + 'deg) scale(' + (1 - t * .5) + ')'; ball.style.left = 0; ball.style.top = 0;
+      if (t < 1) requestAnimationFrame(step); else { ball.remove(); to.classList.remove('bump'); void to.offsetWidth; to.classList.add('bump'); }
+    })(t0);
+  });
   // ---------- accessibility menu (owner, 2026-12-10). Settings live on <html> as classes, saved per device. ----------
   (function(){
     var root = document.documentElement, KEY = 'scrumv-a11y', st = {};

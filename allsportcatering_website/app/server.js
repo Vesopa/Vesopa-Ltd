@@ -237,11 +237,12 @@ async function postOrder(req, res) {
   }
   if (!lines.length) return send(res, 400, { error: 'Your basket is empty, or its items are no longer on the menu.' });
   const total = Math.round(lines.reduce((t, l) => t + l.qty * l.price, 0) * 100) / 100;
-  const order = { id: id(), at: nowIso(), status: 'new', name, phone, time, notes, lines, total };
+  // track: a secret link for the customer's order tracker (no name or phone is ever shown with it).
+  const order = { id: id(), track: crypto.randomBytes(12).toString('base64url'), at: nowIso(), status: 'new', name, phone, time, notes, lines, total };
   const all = load('orders', []); all.unshift(order); save('orders', all.slice(0, 5000));
   mail(site().notifyEmail, `New order: ${name}, £${total.toFixed(2)} (${time})`,
     `${lines.map((l) => `${l.qty} x ${l.name}  £${(l.qty * l.price).toFixed(2)}`).join('\n')}\nTotal £${total.toFixed(2)}\n\nName: ${name}\nPhone: ${phone}\nCollection: ${time}\nNotes: ${notes || '-'}\n\nOpen the admin: ${SITE_URL}/admin`);
-  send(res, 200, { ok: true, ref: order.id.slice(-6).toUpperCase(), total });
+  send(res, 200, { ok: true, ref: order.id.slice(-6).toUpperCase(), total, track: order.track });
 }
 
 async function postBooking(req, res) {
@@ -353,6 +354,15 @@ const server = http.createServer(async (req, res) => {
       if (p === '/api/orders') return await postOrder(req, res);
       if (p === '/api/bookings') return await postBooking(req, res);
       return await postMessage(req, res);
+    }
+    // Order tracker (owner, 2026-12-10: online ordering): status only, found by the order's secret link.
+    const tm = /^\/api\/orders\/track\/([A-Za-z0-9_-]{16})$/.exec(p);
+    if (tm && req.method === 'GET') {
+      if (limited('track:' + ip(req), 120, 10 * 60e3)) return send(res, 429, { error: 'Too many requests.' });
+      const o = load('orders', []).find((r) => r.track === tm[1]);
+      if (!o) return send(res, 404, { error: 'Order not found.' });
+      return send(res, 200, { ref: o.id.slice(-6).toUpperCase(), status: o.status, at: o.at, updatedAt: o.updatedAt || o.at, time: o.time,
+        lines: o.lines.map((l) => ({ id: l.id, name: l.name, qty: l.qty })), total: o.total });
     }
     if (p.startsWith('/api/admin/')) return await admin(req, res, p.slice('/api/admin/'.length));
     if (p === '/admin' || p === '/admin/') return serveFile(res, path.join(__dirname, 'admin', 'index.html'), 'no-store');
