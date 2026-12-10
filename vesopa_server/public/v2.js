@@ -1582,6 +1582,8 @@
     const rank = (c) => (/stock|status|qty|quantity|level|department|site|till|scheme|role/i.test(lab(c)) ? 0 : 1);
     const rest = filled
       .filter((c) => !c.classList.contains('v2-no-sum'))
+      // "In stock" says nothing a count does not (owner, 2026-12-11: "No need to write in stock").
+      .filter((c) => !/^in stock$/i.test(val(c)))
       .filter((c) => c !== title && c !== amount && c !== date && c !== count && val(c).length <= 24 && !/^[—–-]$/.test(val(c)) && !/^—\s*\/\s*—$/.test(val(c)))
       .sort((a, b) => rank(a) - rank(b))
       .slice(0, 2);
