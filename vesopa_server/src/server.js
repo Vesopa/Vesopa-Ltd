@@ -152,6 +152,11 @@ const app = express();
 // the whole platform after a handful of requests.
 app.set('trust proxy', 1);
 app.use(cors());
+// The back office's session lives in an HttpOnly cookie, not in the page
+// (src/bo_cookie.js, owner 2026-12-11). First, so every route and the
+// permission gate below see the usual Authorization header.
+const boCookie = require('./bo_cookie');
+app.use(boCookie.cookieSession({ secret: JWT_SECRET }));
 /*
  * loyalty.vesopa.com is served by this same process. The gate goes first so
  * that on that name only the loyalty app, its API and its callbacks answer,
@@ -540,6 +545,8 @@ app.use('/api', feedbackRoutes({ pool, secret: JWT_SECRET }));
 app.use('/api', homeSummaryRoutes({ pool, secret: JWT_SECRET }));
 // Notifications for the venue's people: refunds, offline tills, orders, the day's total (src/bo_push.js).
 app.use('/api', boPush.boPushRoutes({ pool, secret: JWT_SECRET }));
+// Moving a session into the cookie, and ending it (src/bo_cookie.js).
+app.use('/api', boCookie.cookieRoutes({ secret: JWT_SECRET, express }));
 // Find anything, with AI: pages for a search that was mistyped or worded differently (src/find_ai.js).
 app.use('/api', require('./find_ai').findAiRoutes({ secret: JWT_SECRET }));
 // The customer's own receipt, from the QR on it: /r/<signed id> (src/public_receipt.js).
@@ -2772,7 +2779,10 @@ server.on('upgrade', (req, socket, head) => {
 });
 attachDisplayRelay(wss, { pool, secret: JWT_SECRET });
 
-wss.on('connection', (ws) => {
+wss.on('connection', (ws, req) => {
+  // A back office's session cookie, sent by the browser with the upgrade: the
+  // socket's proof of its venue when its subscribe says only "cookie".
+  ws.cookieToken = boCookie.sameSite(req) ? boCookie.readCookie(req) : null;
   clients.add(ws);
   // Liveness, refreshed by the client's pong below.
   ws.isAlive = true;
@@ -2802,9 +2812,10 @@ wss.on('connection', (ws) => {
         ws.trustedOffice = null;
         // With a token that belongs to the same venue, this socket is trusted
         // with the details of what happened there (amounts, tables).
-        if (msg.token && ws.office) {
+        const proof = msg.token === boCookie.PLACEHOLDER ? ws.cookieToken : msg.token;
+        if (proof && ws.office) {
           const want = ws.office;
-          socketOffice(msg.token).then((o) => { if (o && o === want && ws.office === want) ws.trustedOffice = o; });
+          socketOffice(proof).then((o) => { if (o && o === want && ws.office === want) ws.trustedOffice = o; });
         }
       }
     } catch {

@@ -149,6 +149,9 @@ async function api(path, options = {}) {
     ...options,
     headers: {
       'Content-Type': 'application/json',
+      // Says this is the back office itself: a session token in the reply is
+      // put in the HttpOnly cookie, and the page gets "cookie" (src/bo_cookie.js).
+      'X-Vesopa-Request': '1',
       ...(token ? { Authorization: `Bearer ${token}` } : {}),
       ...(options.headers || {}),
     },
@@ -8491,7 +8494,7 @@ $('login-form').addEventListener('submit', async (e) => {
   try {
     const res = await fetch('/api/login', {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: { 'Content-Type': 'application/json', 'X-Vesopa-Request': '1' },
       body: JSON.stringify({
         email: $('email').value.trim(),
         password: $('password').value,
@@ -8576,11 +8579,34 @@ $('login-form').addEventListener('submit', async (e) => {
   }
 })();
 
+/*
+ * The session lives in an HttpOnly cookie the page cannot read (owner,
+ * 2026-12-11: "Local browser shouldn't keep any sensitive information to
+ * interact with servers"); the page keeps only the word "cookie". A browser
+ * still holding a real token from before is moved over once, here.
+ */
+(async function adoptCookieSession() {
+  if (!token || token === 'cookie' || String(token).split('.').length !== 3) return;
+  try {
+    const res = await fetch('/api/session/adopt', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}`, 'X-Vesopa-Request': '1' },
+      body: '{}',
+    });
+    if (!res.ok) return;
+    token = 'cookie';
+    const remember = localStorage.getItem(SESSION_KEYS.token) !== null;
+    saveSession(remember);
+  } catch { /* offline: the real token keeps working until next time */ }
+})();
+
 function signOut() {
   // Already signed out and showing the sign-in form: the other requests that
   // fail with 401 at the same moment change nothing (a cold open with an
   // expired session rewrote the address a dozen times, owner 2026-12-11).
   if (!token && !$('login').hidden && $('app').hidden) return;
+  // Ends the cookie too (best effort: an offline browser keeps it until it expires).
+  try { fetch('/api/session/end', { method: 'POST', headers: { 'X-Vesopa-Request': '1' } }).catch(() => {}); } catch { /* old browser */ }
   token = null;
   me = null;
   clearSession();
