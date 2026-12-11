@@ -316,8 +316,8 @@ function handOver(token, user, claimsEmail = '') {
 <meta name="theme-color" content="#0B0E0A">
 <body style="margin:0;min-height:100vh;display:grid;place-items:center;background:#0B0E0A;color:#F2EFE6;font:15px -apple-system,'Segoe UI',Roboto,Arial,sans-serif">
 <!-- The V, as the back office opens with it (owner, 2026-12-11), not words on a black page. -->
-<script>try{if(!(function(){try{var t=localStorage.getItem('vesopa.theme');if(t==='dark')return true;if(t==='light')return false;}catch(e){}return !!(window.matchMedia&&matchMedia('(prefers-color-scheme: dark)').matches);})())document.body.style.background='#F2EFE6';}catch(e){}</script>
-<div role="status" aria-label="Signing you in…"><svg style="width:132px;height:auto" fill="#A5C715" aria-hidden="true" viewBox="0 0 46.35 33.09"><polygon class="p1" points="9.95 0 0 0 18.01 33.09 27.96 33.09 9.95 0"/><polygon class="p2" points="27.4 16.54 37.35 16.54 46.35 0 36.4 0 27.4 16.54"/><polygon class="p3" points="27.4 16.54 18.39 33.09 28.34 33.09 37.35 16.54 27.4 16.54"/></svg></div>
+<script>try{if(!(function(){try{var t=localStorage.getItem('vesopa.theme');if(t==='dark')return true;if(t==='light')return false;}catch(e){}return !!(window.matchMedia&&matchMedia('(prefers-color-scheme: dark)').matches);})())document.body.style.background='#F2EFE6';document.addEventListener('DOMContentLoaded',function(){var p=document.querySelector('.p3');if(p)p.setAttribute('fill','#1D1D1B');});}catch(e){}</script>
+<div role="status" aria-label="Signing you in…"><svg style="width:132px;height:auto" fill="#A5C715" aria-hidden="true" viewBox="0 0 46.35 33.09"><polygon class="p1" points="9.95 0 0 0 18.01 33.09 27.96 33.09 9.95 0"/><polygon class="p2" points="27.4 16.54 37.35 16.54 46.35 0 36.4 0 27.4 16.54"/><polygon class="p3" fill="#FFFFFF" points="27.4 16.54 18.39 33.09 28.34 33.09 37.35 16.54 27.4 16.54"/></svg></div>
 <script>
 try {
   // localStorage, matching "keep me signed in": somebody who has just come

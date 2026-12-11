@@ -59,7 +59,12 @@ function applyTheme(choice) {
   const meta = document.getElementById('theme-colour');
   if (meta) {
     const rail = getComputedStyle(root).getPropertyValue('--rail').trim();
-    if (rail) meta.setAttribute('content', rail);
+    // The new back office (owner, 2026-12-11: "android top bar and bottom bar
+    // both colours should be Vesopa colours"): Vesopa Lime by day, Vesopa
+    // black at night, so a dark page never sits under a bright bar.
+    const dark = choice === 'dark' || (choice === 'system' && window.matchMedia && matchMedia('(prefers-color-scheme: dark)').matches);
+    if (root.dataset.shell === 'v2') meta.setAttribute('content', dark ? '#0B0E0A' : '#A5C715');
+    else if (rail) meta.setAttribute('content', rail);
   }
 
   document.querySelectorAll('[data-theme-set]').forEach((b) => {
@@ -1058,32 +1063,55 @@ function imagePicker(name, value, {
   endpoint = '/api/product-image',
 } = {}) {
   const has = !!(value && String(value).trim());
-  // A preview tile that is itself the picker, with Choose / Crop & resize /
-  // Remove beside it (owner, 2026-12-11: "proper ... image picker and
-  // preview and crop and resize option"). Both file inputs go through the
-  // same cropper and upload.
-  const fileInput = `<input type="file" accept="image/*"
+  // One unit: the preview tile, and a single row of equal buttons under it
+  // (owner, 2026-12-11: "picture image and button layout can be improved
+  // properly"). The phone screenshots showed a dashed tile beside one huge
+  // "Choose a picture" button, which read as two unrelated things. Both file
+  // inputs go through the same editor and upload.
+  //
+  // The tile's own file input is for a tap on the picture. It is hidden from
+  // the keyboard and screen readers so they meet one "Choose" control, not two
+  // that do the same thing.
+  const fileInput = (extra = '') => `<input type="file" accept="image/*"
                  data-upload-for="${esc(name)}" data-crop-shape="${esc(crop)}"
-                 data-upload-to="${esc(endpoint)}" />`;
+                 data-upload-to="${esc(endpoint)}" ${extra} />`;
   return `
     <input type="hidden" name="${esc(name)}" id="${esc(name)}" value="${esc(value ?? '')}" />
-    <div class="img-field" data-img-for="${esc(name)}" data-crop-shape="${esc(crop)}" data-upload-to="${esc(endpoint)}">
+    <div class="img-field${has ? ' has-img' : ''}" data-img-for="${esc(name)}" data-crop-shape="${esc(crop)}" data-upload-to="${esc(endpoint)}">
       <label class="img-tile${has ? ' has' : ''}${crop === 'landscape' ? ' wide' : ''}" title="${esc(label)}">
         ${has ? `<img class="img-preview" src="${esc(value)}" alt="" />` : IMG_PLACEHOLDER}
         <span class="img-busy" aria-hidden="true"></span>
-        ${fileInput}
+        ${fileInput('tabindex="-1" aria-hidden="true"')}
       </label>
-      <div class="img-acts">
+      <div class="img-acts" role="group" aria-label="Picture">
         <label class="btn small filepick-btn">
-          <span>${esc(has ? 'Replace' : label)}</span>
-          ${fileInput}
+          ${IMG_ICONS.choose}<span>${esc(has ? 'Replace' : label)}</span>
+          ${fileInput(`aria-label="${esc(label)}"`)}
         </label>
-        <button type="button" class="btn small ghost" data-img-edit="${esc(name)}" ${has ? '' : 'hidden'}>Crop &amp; resize</button>
+        <button type="button" class="btn small ghost img-edit" data-img-edit="${esc(name)}"
+                title="Crop, zoom and rotate" aria-label="Edit picture: crop, zoom and rotate" ${has ? '' : 'hidden'}>${IMG_ICONS.edit}<span>Edit</span></button>
         <button type="button" class="btn small ghost img-remove" data-img-clear="${esc(name)}"
-                ${has ? '' : 'hidden'}>Remove</button>
+                aria-label="Remove picture" ${has ? '' : 'hidden'}>${IMG_ICONS.remove}<span>Remove</span></button>
       </div>
     </div>`;
 }
+
+// Line icons for the picture buttons and the editor's tools. Drawn with the
+// text colour so the quiet red of Remove and the lime of a primary button carry
+// through without a second set of icons.
+const IMG_ICON = (d) => `<svg class="img-ico" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" focusable="false"><path d="${d}"/></svg>`;
+const IMG_ICONS = {
+  choose: IMG_ICON('M4 7h3l2-3h6l2 3h3a1 1 0 0 1 1 1v11a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V8a1 1 0 0 1 1-1z M12 10.5a3.5 3.5 0 1 0 0 7a3.5 3.5 0 1 0 0-7z'),
+  edit: IMG_ICON('M6 2v14a2 2 0 0 0 2 2h14 M2 6h14a2 2 0 0 1 2 2v14'),
+  remove: IMG_ICON('M4 7h16 M10 11v6 M14 11v6 M6 7l1 13h10l1-13 M9 7V4h6v3'),
+  rotL: IMG_ICON('M3 4v6h6 M3.5 15a9 9 0 1 0 2.1-9.4L3 10'),
+  rotR: IMG_ICON('M21 4v6h-6 M20.5 15a9 9 0 1 1-2.1-9.4L21 10'),
+  zoomIn: IMG_ICON('M11 4a7 7 0 1 0 0 14a7 7 0 1 0 0-14z M20 20l-4-4 M8 11h6 M11 8v6'),
+  zoomOut: IMG_ICON('M11 4a7 7 0 1 0 0 14a7 7 0 1 0 0-14z M20 20l-4-4 M8 11h6'),
+  fit: IMG_ICON('M4 9V4h5 M20 9V4h-5 M4 15v5h5 M20 15v5h-5 M9 9h6v6H9z'),
+  fill: IMG_ICON('M3 3h18v18H3z M8 12h8 M12 8v8'),
+  reset: IMG_ICON('M4 12a8 8 0 1 0 2.3-5.7 M4 4v4h4'),
+};
 
 const IMG_PLACEHOLDER = `<span class="img-ph"><svg viewBox="0 0 24 24" width="26" height="26" aria-hidden="true"><path d="M4 5h16a1 1 0 0 1 1 1v12a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1z M3 16l5-5 4 4 3-3 6 6 M15.5 9.5h.01"/></svg><small>Add a picture</small></span>`;
 
@@ -1127,15 +1155,24 @@ function wireImagePickers(root) {
       // People are seen in a circle; everything else as itself (2026-12-11).
       document.body.classList.toggle('crop-round', /photo/.test(name));
       blob = await openCropper(src, wrap.dataset.cropShape || 'square');
-    } catch {
-      return; // cancelled, which is not a failure
+    } catch (err) {
+      // Cancel is not a failure and says nothing. A file the browser cannot
+      // draw (a PDF picked from Files, a camera format it does not know) used
+      // to fail just as silently, which looked like the button was broken.
+      if (err && err.message === 'Bad image') toast('That file could not be opened as a picture. Try a JPEG or PNG.', 'error');
+      return;
     }
     if (!blob) return;
+    // Keep the file as chosen, so a second Edit starts from the full-size
+    // original rather than re-cropping the 512px copy and losing detail.
+    if (src instanceof Blob && !wrap.dataset.editing) imgOriginals.set(wrap, src);
     const tile = wrap.querySelector('.img-tile');
     const say = wrap.querySelector('.filepick-btn span');
     const was = say?.textContent;
     if (say) say.textContent = 'Uploading…';
     tile?.classList.add('busy');
+    wrap.setAttribute('aria-busy', 'true');
+    wrap.querySelectorAll('.img-acts button').forEach((b) => { b.disabled = true; });
     const body = new FormData();
     body.append('image', blob, 'image.png');
     try {
@@ -1156,12 +1193,15 @@ function wireImagePickers(root) {
       if (tile) { tile.prepend(img); tile.classList.add('has'); } else wrap.prepend(img);
       wrap.querySelector('[data-img-clear]')?.removeAttribute('hidden');
       wrap.querySelector('[data-img-edit]')?.removeAttribute('hidden');
+      wrap.classList.add('has-img');
       if (say) say.textContent = 'Replace';
     } catch (err) {
       toast(err.message, 'error');
       if (say) say.textContent = was || 'Choose a picture';
     } finally {
       tile?.classList.remove('busy');
+      wrap.removeAttribute('aria-busy');
+      wrap.querySelectorAll('.img-acts button').forEach((b) => { b.disabled = false; });
     }
   };
 
@@ -1177,8 +1217,9 @@ function wireImagePickers(root) {
     });
   });
 
-  // Crop & resize the picture already there: fetched back and opened in the
-  // same cropper, saved as a new picture.
+  // Edit the picture already there in the same editor, saved as a new
+  // picture. The original file is used when this page still has it; a
+  // picture saved on an earlier visit is fetched back instead.
   root.querySelectorAll('[data-img-edit]').forEach((btn) => {
     if (btn.dataset.wired) return;
     btn.dataset.wired = '1';
@@ -1186,12 +1227,15 @@ function wireImagePickers(root) {
       const wrap = btn.closest('.img-field');
       const src = wrap?.querySelector('.img-preview')?.src;
       if (!src) return;
+      let blob = imgOriginals.get(wrap);
       try {
-        const blob = await (await fetch(src)).blob();
-        await place(wrap, btn.dataset.imgEdit, blob);
+        if (!blob) blob = await (await fetch(src)).blob();
       } catch {
-        toast('That picture could not be opened for cropping. Choose it again instead.', 'error');
+        toast('That picture could not be opened for editing. Choose it again instead.', 'error');
+        return;
       }
+      wrap.dataset.editing = '1';
+      try { await place(wrap, btn.dataset.imgEdit, blob); } finally { delete wrap.dataset.editing; }
     });
   });
 
@@ -1210,10 +1254,17 @@ function wireImagePickers(root) {
       const say = wrap?.querySelector('.filepick-btn span');
       if (say) say.textContent = 'Choose a picture';
       wrap?.querySelector('[data-img-edit]')?.setAttribute('hidden', '');
+      wrap?.classList.remove('has-img');
+      if (wrap) imgOriginals.delete(wrap);
       btn.hidden = true;
+      // Focus would otherwise fall to the page when the button hides itself.
+      wrap?.querySelector('.filepick-btn input[type=file]')?.focus();
     });
   });
 }
+
+/** The file each picture field was last given, for Edit to start from. */
+const imgOriginals = new WeakMap();
 
 /**
  * Let a table become a stack of cards on a phone.
@@ -1581,11 +1632,10 @@ function paintSkeleton(view) {
   sk.setAttribute('aria-hidden', 'true');
   // Two shapes: pages that lead with figures, and pages that lead with a list.
   const figures = ['dashboard', 'report', 'financial', 'till_report', 'bill_report'];
-  const v2 = document.documentElement.dataset.shell === 'v2';
-  // The new back office shows only the Vesopa V breathing (owner, 2026-12-11).
-  sk.innerHTML = v2
-    ? '<div class="v2-vload-page"><svg class="v2-vload" viewBox="0 0 46.35 33.09" aria-hidden="true"><polygon class="p1" points="9.95 0 0 0 18.01 33.09 27.96 33.09 9.95 0"/><polygon class="p2" points="27.4 16.54 37.35 16.54 46.35 0 36.4 0 27.4 16.54"/><polygon class="p3" points="27.4 16.54 18.39 33.09 28.34 33.09 37.35 16.54 27.4 16.54"/></svg></div>'
-    : figures.includes(view) ? SKELETONS.stats : SKELETONS.list;
+  // The shape of what is coming, in the new back office too (owner,
+  // 2026-12-11: "Skeleton loading was better than loading V inside"): the V
+  // is for a fresh start only (v2_shell.js), never inside a page.
+  sk.innerHTML = figures.includes(view) ? SKELETONS.stats : SKELETONS.list;
 
   const head = section.querySelector(':scope > .page-head');
   if (head && head.nextSibling) section.insertBefore(sk, head.nextSibling);
@@ -5069,12 +5119,12 @@ function fieldHtml(f) {
         : `pick ${g.min_select || 0}–${g.max_select}`;
       return `<li class="mod-row" data-mod-id="${g.id}">
         <input type="hidden" name="${f.name}" value="${g.id}" />
-        <span class="mod-name">${esc(g.name)}</span>
-        <span class="muted small">${esc(rule)}${Number(g.min_select) ? '' : ', skippable'}</span>
+        <span class="mod-text"><span class="mod-name">${esc(g.name)}</span>
+        <span class="muted small mod-rule">${esc(rule)}${Number(g.min_select) ? '' : ', skippable'}</span></span>
         <span class="mod-keys">
-          <button type="button" class="btn small ghost" data-mod-up>↑</button>
-          <button type="button" class="btn small ghost" data-mod-down>↓</button>
-          <button type="button" class="btn small danger" data-mod-remove>✕</button>
+          <button type="button" class="btn small ghost mod-key" data-mod-up aria-label="Ask earlier" title="Ask earlier"><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M12 19V5 M6 11l6-6 6 6"/></svg></button>
+          <button type="button" class="btn small ghost mod-key" data-mod-down aria-label="Ask later" title="Ask later"><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M12 5v14 M6 13l6 6 6-6"/></svg></button>
+          <button type="button" class="btn small ghost mod-key mod-del" data-mod-remove aria-label="Remove this question" title="Remove"><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 12a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2l1-12M9 7V4h6v3"/></svg></button>
         </span>
       </li>`;
     };
@@ -5476,17 +5526,112 @@ function clampCropOffset(drawn, view, off) {
 }
 
 /**
- * Crop / zoom / resize a chosen image before it is uploaded.
+ * The picture's size once it has been turned a number of quarter turns.
+ *
+ * A quarter or three-quarter turn swaps the sides, and everything downstream
+ * (cover, contain, where it may sit) is worked out on the turned picture, so
+ * the frame never has to know a picture was rotated at all.
+ */
+function cropRotatedSize(w, h, turns) {
+  return ((turns % 4) + 4) % 2 ? { w: h, h: w } : { w, h };
+}
+
+/**
+ * Where a drawn edge moves to when the picture is scaled by `ratio` about a
+ * fixed point, along one axis.
+ *
+ * Used for every kind of zoom — the slider and Fit/Fill about the middle of
+ * the frame, the mouse wheel about the pointer, a pinch about the point
+ * between the two fingers — so the bit of the picture under the fingers stays
+ * under the fingers instead of sliding away as it grows.
+ */
+function cropZoomAt(off, focus, ratio) {
+  return focus - (focus - off) * ratio;
+}
+
+/**
+ * Where a point of the picture ends up after a quarter turn, as fractions of
+ * the turned picture's width and height (0 to 1).
+ *
+ * `dir` is +1 for clockwise and -1 for anticlockwise. Rotating keeps whatever
+ * was in the middle of the frame in the middle, rather than throwing the
+ * framing away and starting again.
+ */
+function cropRotatePoint(u, v, dir) {
+  return dir > 0 ? { u: 1 - v, v: u } : { u: v, v: 1 - u };
+}
+
+/**
+ * What a key does in the picture editor, or null for a key it leaves alone.
+ *
+ * Arrows move the picture (further with Shift), + and - zoom, R turns it
+ * clockwise and Shift+R anticlockwise, 0 puts everything back. Kept apart from
+ * the editor so the mapping can be tested without a browser.
+ */
+function cropKeyAction(key, shift) {
+  const step = shift ? 40 : 10;
+  if (key === 'ArrowLeft') return { pan: [step, 0] };
+  if (key === 'ArrowRight') return { pan: [-step, 0] };
+  if (key === 'ArrowUp') return { pan: [0, step] };
+  if (key === 'ArrowDown') return { pan: [0, -step] };
+  if (key === '+' || key === '=') return { zoom: 1.1 };
+  if (key === '-' || key === '_') return { zoom: 1 / 1.1 };
+  if (key === 'r') return { rotate: 1 };
+  if (key === 'R') return { rotate: shift ? -1 : 1 };
+  if (key === '0') return { reset: true };
+  return null;
+}
+
+/**
+ * How much one wheel event zooms by, as a ratio.
+ *
+ * A trackpad pinch arrives as a wheel event with ctrlKey set and small deltas;
+ * a mouse wheel arrives in larger steps, sometimes counted in lines rather than
+ * pixels. Both are turned into the same smooth exponential scale, so a notch of
+ * the wheel and a little pinch feel alike and zooming in then out by the same
+ * amount comes back to where it started.
+ */
+function cropWheelFactor(deltaY, deltaMode, ctrlKey) {
+  const px = deltaMode === 1 ? deltaY * 16 : deltaMode === 2 ? deltaY * 400 : deltaY;
+  const clamped = Math.max(-120, Math.min(120, px));
+  return Math.exp(-clamped * (ctrlKey ? 0.01 : 0.0015));
+}
+
+/**
+ * Draw the picture, turned and scaled, with its turned box's top-left corner
+ * at (offX, offY) in frame units, onto a context whose units are `k` pixels.
+ * The editor's screen and the exported file both use this, so what is framed
+ * on screen and what uploads cannot drift apart.
+ */
+function drawCropped(ctx, img, turns, scale, offX, offY, k) {
+  const { w, h } = cropRotatedSize(img.width, img.height, turns);
+  ctx.setTransform(k, 0, 0, k, 0, 0);
+  ctx.translate(offX + (w * scale) / 2, offY + (h * scale) / 2);
+  ctx.rotate((turns * Math.PI) / 2);
+  ctx.imageSmoothingEnabled = true;
+  ctx.imageSmoothingQuality = 'high';
+  ctx.drawImage(img, (-img.width * scale) / 2, (-img.height * scale) / 2, img.width * scale, img.height * scale);
+  ctx.setTransform(1, 0, 0, 1, 0, 0);
+}
+
+/**
+ * Edit a chosen picture before it is uploaded: see it first, then move, zoom,
+ * turn and frame it (owner, 2026-12-11: "preview before showing zoom, pinch,
+ * rotate, crop or other options possible for the image").
  *
  * Returns a Promise that resolves with a PNG Blob sized per `shape` (see
- * CROP_SHAPES), or rejects if the manager cancels. Hand-rolled on a <canvas>
+ * CROP_SHAPES), or rejects if the manager cancels ('cancelled') or the file is
+ * not a picture the browser can draw ('Bad image'). Hand-rolled on a <canvas>
  * rather than pulling in a cropper library, to keep the back office a
  * dependency-free set of static files.
  *
- * The image is drawn into a viewport shaped like the field's on-till target;
- * the manager drags to pan and uses the slider to zoom. On save we redraw the
- * visible region into an offscreen canvas at the same scale/offset, so what
- * they framed is exactly what uploads.
+ * The editor opens with the picture already framed the way it would be saved,
+ * so the first thing seen is a preview; the tools sit underneath it. Drag to
+ * move; pinch with two fingers, scroll or use the slider to zoom; turn it a
+ * quarter at a time; Fit shows the whole picture, Fill fills the frame. All of
+ * it is worked in "frame units" (VIEW_W by VIEW_H), whatever size the frame is
+ * drawn on screen, and on Done the same drawing is made again at the output
+ * size, turn included, so what was framed is exactly what uploads.
  */
 function openCropper(file, shape = 'square') {
   return new Promise((resolve, reject) => {
@@ -5497,137 +5642,313 @@ function openCropper(file, shape = 'square') {
     img.src = url;
 
     const { OUT_W, OUT_H, VIEW_W, VIEW_H } = CROP_SHAPES[shape] || CROP_SHAPES.square;
+    const MAX_ZOOM = 4;
+    const calm = () => !!(window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches);
+    const touchFirst = !!(window.matchMedia && matchMedia('(pointer: coarse)').matches);
 
     function start() {
       const root = $('cropper-root');
+      const opener = document.activeElement;
+      const tool = (id, icon, text, title) =>
+        `<button type="button" class="btn ghost small crop-tool" id="${id}" title="${esc(title)}" aria-label="${esc(title)}">${icon}<span>${esc(text)}</span></button>`;
       root.innerHTML = `
-        <div class="modal-back">
-          <div class="modal cropper">
-            <h3>Position the picture</h3>
-            <p class="muted small">Drag to move, slide to zoom. The frame is what appears on the till.</p>
-            <p class="muted small">Zoom out past the frame to fit a whole picture in — the space around it stays clear.</p>
-            <div class="crop-stage" style="width:${VIEW_W}px;height:${VIEW_H}px">
-              <canvas id="crop-canvas" width="${VIEW_W}" height="${VIEW_H}"></canvas>
-              <div class="crop-frame"></div>
+        <div class="modal-back crop-back">
+          <div class="modal cropper" role="dialog" aria-modal="true" aria-labelledby="crop-title" aria-describedby="crop-help">
+            <h3 id="crop-title">Edit picture</h3>
+            <div class="crop-stage" id="crop-stage" tabindex="0" role="application" data-shape="${esc(shape)}"
+                 aria-roledescription="picture framer"
+                 aria-label="Picture in its frame. Arrow keys move it, plus and minus zoom, R rotates."
+                 style="--crop-w:${VIEW_W};--crop-h:${VIEW_H}">
+              <canvas id="crop-canvas" width="${VIEW_W}" height="${VIEW_H}" aria-hidden="true"></canvas>
+              <div class="crop-frame" aria-hidden="true"><i></i><i></i><i></i><i></i></div>
             </div>
-            <label class="crop-zoom">Zoom
-              <input type="range" id="crop-zoom" min="1" max="4" step="0.01" value="1" />
-            </label>
-            <div class="crop-presets">
-              <button type="button" class="btn ghost small" id="crop-fit">Fit whole picture</button>
-              <button type="button" class="btn ghost small" id="crop-fill">Fill the frame</button>
+            <p class="crop-help muted small" id="crop-help">${touchFirst
+              ? 'Drag to move, pinch to zoom. The frame is what is saved.'
+              : 'Drag to move, scroll or pinch to zoom. The frame is what is saved.'}</p>
+            <div class="crop-zoom">
+              <button type="button" class="btn ghost small crop-icon" id="crop-zoom-out" aria-label="Zoom out" title="Zoom out (−)">${IMG_ICONS.zoomOut}</button>
+              <input type="range" id="crop-zoom" min="1" max="${MAX_ZOOM}" step="0.01" value="1" aria-label="Zoom" />
+              <button type="button" class="btn ghost small crop-icon" id="crop-zoom-in" aria-label="Zoom in" title="Zoom in (+)">${IMG_ICONS.zoomIn}</button>
             </div>
-            <div class="modal-actions">
-              <button type="button" class="btn ghost" id="crop-cancel">Cancel</button>
-              <button type="button" class="btn primary" id="crop-save">Use picture</button>
+            <div class="crop-tools" role="toolbar" aria-label="Picture tools">
+              ${tool('crop-rot-l', IMG_ICONS.rotL, 'Left', 'Rotate left 90°')}
+              ${tool('crop-rot-r', IMG_ICONS.rotR, 'Right', 'Rotate right 90° (R)')}
+              ${tool('crop-fit', IMG_ICONS.fit, 'Fit', 'Fit the whole picture in the frame')}
+              ${tool('crop-fill', IMG_ICONS.fill, 'Fill', 'Fill the frame')}
+              ${tool('crop-reset', IMG_ICONS.reset, 'Reset', 'Reset: undo every change (0)')}
+            </div>
+            <div class="modal-actions crop-actions">
+              <button type="button" class="btn ghost" id="crop-cancel" data-no>Cancel</button>
+              <button type="button" class="btn primary" id="crop-save">Done</button>
             </div>
           </div>
         </div>`;
 
+      const back = root.querySelector('.crop-back');
+      const modal = root.querySelector('.cropper');
+      const stage = $('crop-stage');
       const canvas = $('crop-canvas');
       const ctx = canvas.getContext('2d');
+      const zoomEl = $('crop-zoom');
 
       // Two reference scales, and the difference between them is the whole of
-      // this control.
-      //
-      //   cover   — the shortest side fills the frame. The long side is cropped
-      //             off. This is where the slider starts, because it is what a
-      //             till tile wants most of the time.
-      //   contain — the LONGEST side fits inside the frame, so the entire
-      //             picture is visible with clear space around it.
-      //
-      // The slider used to bottom out at cover, which meant a picture could
-      // only ever be cropped and never fitted: a tall bottle shot lost its top
-      // and bottom and there was no way to get them back. That is the "too
-      // zoomed in" complaint — not that the zoom was wrong, but that the floor
-      // was in the wrong place.
-      const { cover, minZoom } = cropGeometry(
-        img.width, img.height, VIEW_W, VIEW_H
-      );
-
+      // the zoom control (see cropGeometry):
+      //   cover   — the shortest side fills the frame; where it starts, because
+      //             it is what a till tile wants most of the time.
+      //   contain — the longest side fits, so the whole picture shows with
+      //             clear space around it. The slider's floor.
+      // Both are worked on the picture as turned, and again after each turn.
+      let turns = 0;
+      let geo;
       let zoom = 1;
-      let offX = (VIEW_W - img.width * cover) / 2;
-      let offY = (VIEW_H - img.height * cover) / 2;
+      let offX = 0;
+      let offY = 0;
+      const size = () => cropRotatedSize(img.width, img.height, turns);
+      const scale = () => geo.cover * zoom;
+      const drawnW = () => size().w * scale();
+      const drawnH = () => size().h * scale();
 
-      const scale = () => cover * zoom;
-
-      // Clamped to the frame while the picture covers it, centred once it no
-      // longer does. Without the second half, zooming out would leave the
-      // picture pinned to a corner by the old "never show a gap" rule — a gap
-      // is now a legitimate thing to ask for, and a fitted picture that sits
-      // off to one side looks like a bug rather than a choice.
-      function clamp() {
-        offX = clampCropOffset(img.width * scale(), VIEW_W, offX);
-        offY = clampCropOffset(img.height * scale(), VIEW_H, offY);
+      function measure() {
+        const { w, h } = size();
+        geo = cropGeometry(w, h, VIEW_W, VIEW_H);
+        zoomEl.min = geo.minZoom.toFixed(4);
       }
-      function draw() {
-        clamp();
-        ctx.clearRect(0, 0, VIEW_W, VIEW_H);
-        ctx.drawImage(img, offX, offY, img.width * scale(), img.height * scale());
+      function centre() {
+        offX = (VIEW_W - drawnW()) / 2;
+        offY = (VIEW_H - drawnH()) / 2;
       }
-      draw();
 
-      // Drag to pan.
-      let dragging = false, lastX = 0, lastY = 0;
-      canvas.addEventListener('pointerdown', (e) => {
-        dragging = true; lastX = e.clientX; lastY = e.clientY;
-        canvas.setPointerCapture(e.pointerId);
-      });
-      canvas.addEventListener('pointermove', (e) => {
-        if (!dragging) return;
-        offX += e.clientX - lastX; offY += e.clientY - lastY;
-        lastX = e.clientX; lastY = e.clientY;
-        draw();
-      });
-      canvas.addEventListener('pointerup', () => (dragging = false));
+      // The canvas is drawn at the size it is shown, times the screen's pixel
+      // density, so a picture on a phone is sharp rather than a stretched
+      // 320px bitmap. Its sums stay in frame units throughout.
+      let px = 1;
+      function fitCanvas() {
+        const shown = stage.getBoundingClientRect().width || VIEW_W;
+        px = (shown / VIEW_W) * (window.devicePixelRatio || 1);
+        const w = Math.round(VIEW_W * px);
+        const h = Math.round(VIEW_H * px);
+        if (canvas.width !== w || canvas.height !== h) { canvas.width = w; canvas.height = h; }
+      }
 
-      // The slider can now go below 1. Set here rather than in the markup
-      // because it depends on the picture's own proportions — a panorama can
-      // zoom a long way out, a square cannot zoom out at all.
-      const zoomEl = $('crop-zoom');
-      zoomEl.min = minZoom.toFixed(4);
-      zoomEl.value = 1;
+      let queued = false;
+      function paint() {
+        queued = false;
+        // Pinned to the frame while the picture covers it, centred once it no
+        // longer does (see clampCropOffset).
+        offX = clampCropOffset(drawnW(), VIEW_W, offX);
+        offY = clampCropOffset(drawnH(), VIEW_H, offY);
+        ctx.setTransform(1, 0, 0, 1, 0, 0);
+        ctx.clearRect(0, 0, canvas.width, canvas.height);
+        drawCropped(ctx, img, turns, scale(), offX, offY, px);
+        zoomEl.value = zoom;
+        zoomEl.setAttribute('aria-valuetext', `${Math.round(zoom * 100)}%`);
+      }
+      // A pinch or a wheel can fire far faster than the screen redraws; one
+      // paint per frame is all that can be seen anyway.
+      const draw = () => { if (!queued) { queued = true; requestAnimationFrame(paint); } };
 
-      // Zoom keeps the viewport centre stable so the framing does not lurch.
-      function setZoom(next) {
-        const wanted = Math.min(4, Math.max(minZoom, next));
-        const cx = VIEW_W / 2, cy = VIEW_H / 2;
-        const k = (cover * wanted) / scale();
-        offX = cx - (cx - offX) * k;
-        offY = cy - (cy - offY) * k;
+      /** Zoom to `next`, keeping the point (fx, fy) of the frame still. */
+      function zoomAt(next, fx = VIEW_W / 2, fy = VIEW_H / 2) {
+        const wanted = Math.min(MAX_ZOOM, Math.max(geo.minZoom, next));
+        const ratio = wanted / zoom;
+        offX = cropZoomAt(offX, fx, ratio);
+        offY = cropZoomAt(offY, fy, ratio);
         zoom = wanted;
-        zoomEl.value = wanted;
         draw();
       }
 
-      zoomEl.addEventListener('input', (e) => setZoom(parseFloat(e.target.value)));
+      // Fit, Fill, Reset and the zoom buttons glide rather than jump, so the
+      // eye can follow what changed; not for anybody who has asked their
+      // device for less motion.
+      let glide = 0;
+      function zoomSmooth(target) {
+        cancelAnimationFrame(glide);
+        target = Math.min(MAX_ZOOM, Math.max(geo.minZoom, target));
+        if (calm()) return zoomAt(target);
+        const from = zoom;
+        const t0 = performance.now();
+        const step = (now) => {
+          const t = Math.min(1, (now - t0) / 180);
+          zoomAt(from + (target - from) * (1 - Math.pow(1 - t, 3)));
+          if (t < 1) glide = requestAnimationFrame(step);
+        };
+        glide = requestAnimationFrame(step);
+      }
 
-      // The two ends of the slider, as buttons. A manager who wants the whole
-      // bottle in the picture should not have to discover that by dragging a
-      // slider to a place it previously refused to go.
-      $('crop-fit').onclick = () => setZoom(minZoom);
-      $('crop-fill').onclick = () => setZoom(1);
+      /** A quarter turn; +1 clockwise, -1 anticlockwise. */
+      function rotate(dir) {
+        cancelAnimationFrame(glide);
+        // The point in the middle of the frame, as a fraction of the picture.
+        const u = (VIEW_W / 2 - offX) / drawnW();
+        const v = (VIEW_H / 2 - offY) / drawnH();
+        const p = cropRotatePoint(u, v, dir);
+        turns = (turns + dir + 4) % 4;
+        measure();
+        zoom = Math.min(MAX_ZOOM, Math.max(geo.minZoom, zoom));
+        offX = VIEW_W / 2 - p.u * drawnW();
+        offY = VIEW_H / 2 - p.v * drawnH();
+        paint();
+      }
 
-      const done = (blob) => { URL.revokeObjectURL(url); root.innerHTML = ''; blob ? resolve(blob) : reject(new Error('cancelled')); };
+      function reset() {
+        cancelAnimationFrame(glide);
+        turns = 0;
+        measure();
+        zoom = 1;
+        centre();
+        paint();
+      }
+
+      fitCanvas();
+      reset();
+
+      // ---- Pointer: one finger or the mouse moves, two fingers pinch ------
+      const pointers = new Map();
+      let pinch = null;
+      const toFrame = (x, y) => {
+        const r = stage.getBoundingClientRect();
+        return { x: ((x - r.left) / r.width) * VIEW_W, y: ((y - r.top) / r.height) * VIEW_H };
+      };
+      const unitsPerPx = () => VIEW_W / (stage.getBoundingClientRect().width || VIEW_W);
+      const pair = () => {
+        const [a, b] = [...pointers.values()];
+        return {
+          dist: Math.hypot(a.x - b.x, a.y - b.y) || 1,
+          mid: toFrame((a.x + b.x) / 2, (a.y + b.y) / 2),
+        };
+      };
+      stage.addEventListener('pointerdown', (e) => {
+        if (e.button > 0) return;
+        cancelAnimationFrame(glide);
+        pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+        try { stage.setPointerCapture(e.pointerId); } catch { /* a synthetic event has nothing to capture */ }
+        stage.classList.add('moving');
+        if (pointers.size === 2) { const p = pair(); pinch = { ...p, zoom }; }
+        e.preventDefault();
+      });
+      stage.addEventListener('pointermove', (e) => {
+        const was = pointers.get(e.pointerId);
+        if (!was) return;
+        const now = { x: e.clientX, y: e.clientY };
+        pointers.set(e.pointerId, now);
+        if (pointers.size >= 2 && pinch) {
+          const p = pair();
+          // Zoom about where the fingers are now, then follow them as they
+          // slide, so a pinch can move and resize in one gesture.
+          zoomAt(pinch.zoom * (p.dist / pinch.dist), p.mid.x, p.mid.y);
+          offX += p.mid.x - pinch.mid.x;
+          offY += p.mid.y - pinch.mid.y;
+          pinch.mid = p.mid;
+          draw();
+        } else if (pointers.size === 1) {
+          const k = unitsPerPx();
+          offX += (now.x - was.x) * k;
+          offY += (now.y - was.y) * k;
+          draw();
+        }
+      });
+      const lift = (e) => {
+        pointers.delete(e.pointerId);
+        // Lifting one finger of a pinch carries on as a drag with the other,
+        // from where it is now, rather than jumping.
+        pinch = null;
+        if (pointers.size === 2) { const p = pair(); pinch = { ...p, zoom }; }
+        if (!pointers.size) stage.classList.remove('moving');
+      };
+      stage.addEventListener('pointerup', lift);
+      stage.addEventListener('pointercancel', lift);
+      stage.addEventListener('lostpointercapture', lift);
+
+      // Mouse wheel, and a trackpad pinch (which a browser reports as a wheel
+      // with Ctrl held), zoom about the pointer. Not passive, because the page
+      // behind must not scroll at the same time.
+      stage.addEventListener('wheel', (e) => {
+        e.preventDefault();
+        cancelAnimationFrame(glide);
+        const f = toFrame(e.clientX, e.clientY);
+        zoomAt(zoom * cropWheelFactor(e.deltaY, e.deltaMode, e.ctrlKey), f.x, f.y);
+      }, { passive: false });
+
+      zoomEl.addEventListener('input', (e) => { cancelAnimationFrame(glide); zoomAt(parseFloat(e.target.value)); });
+      $('crop-zoom-in').onclick = () => zoomSmooth(zoom * 1.25);
+      $('crop-zoom-out').onclick = () => zoomSmooth(zoom / 1.25);
+      // The two ends of the slider, as buttons: "the whole bottle" is a thing
+      // a manager wants by name, not a place on a scale to find by dragging.
+      $('crop-fit').onclick = () => zoomSmooth(geo.minZoom);
+      $('crop-fill').onclick = () => zoomSmooth(1);
+      $('crop-rot-l').onclick = () => rotate(-1);
+      $('crop-rot-r').onclick = () => rotate(1);
+      $('crop-reset').onclick = reset;
+
+      // ---- Keyboard ---------------------------------------------------------
+      const onKey = (e) => {
+        if (e.key === 'Escape') { e.preventDefault(); e.stopImmediatePropagation(); done(null); return; }
+        if (e.key === 'Tab') {
+          // Keep Tab inside the editor; the form behind it is not reachable
+          // until the editor closes.
+          const stops = [...modal.querySelectorAll('button:not([disabled]), input, [tabindex="0"]')];
+          const i = stops.indexOf(document.activeElement);
+          if (e.shiftKey && i <= 0) { e.preventDefault(); stops[stops.length - 1].focus(); }
+          else if (!e.shiftKey && i === stops.length - 1) { e.preventDefault(); stops[0].focus(); }
+          return;
+        }
+        if (e.ctrlKey || e.metaKey || e.altKey) return;
+        // The slider keeps its own arrow keys.
+        if (e.target === zoomEl && e.key.startsWith('Arrow')) return;
+        if (e.key === 'Enter' && e.target === stage) { e.preventDefault(); save(); return; }
+        const act = cropKeyAction(e.key, e.shiftKey);
+        if (!act) return;
+        e.preventDefault();
+        if (act.pan) { offX += act.pan[0]; offY += act.pan[1]; draw(); }
+        else if (act.zoom) zoomSmooth(zoom * act.zoom);
+        else if (act.rotate) rotate(act.rotate);
+        else if (act.reset) reset();
+      };
+      document.addEventListener('keydown', onKey, true);
+
+      // A phone turned on its side, or a window resized, changes how big the
+      // frame is drawn; the framing itself, in frame units, does not change.
+      const onResize = () => { fitCanvas(); paint(); };
+      window.addEventListener('resize', onResize);
+
+      const done = (blob) => {
+        cancelAnimationFrame(glide);
+        document.removeEventListener('keydown', onKey, true);
+        window.removeEventListener('resize', onResize);
+        URL.revokeObjectURL(url);
+        root.innerHTML = '';
+        if (opener && opener.isConnected && typeof opener.focus === 'function') opener.focus();
+        blob ? resolve(blob) : reject(new Error('cancelled'));
+      };
       $('crop-cancel').onclick = () => done(null);
-      $('crop-save').onclick = () => {
-        // Redraw the framed region at output resolution.
+      // A tap on the dimmed page closes a phone sheet (v2.js); on a desktop a
+      // stray click outside would throw the framing away, so it does nothing.
+      back.addEventListener('click', (e) => {
+        if (e.target === back && window.matchMedia && matchMedia('(max-width: 760px)').matches) done(null);
+      });
+
+      function save() {
+        // Redraw the framed region at output resolution, turn and all, so the
+        // stored file is upright and the till never has to know it was turned.
         const out = document.createElement('canvas');
         out.width = OUT_W; out.height = OUT_H;
         const octx = out.getContext('2d');
-        // Transparent, not white. A zoomed-out picture now has space around it,
+        // Transparent, not white. A zoomed-out picture has space around it,
         // and on the till that space should let the tile's own colour through —
         // a white box on a coloured button reads as a broken image. PNG carries
         // the alpha; the upload is already PNG.
         octx.clearRect(0, 0, OUT_W, OUT_H);
-        const r = OUT_W / VIEW_W;
-        octx.drawImage(
-          img,
-          offX * r, offY * r,
-          img.width * scale() * r, img.height * scale() * r
-        );
+        drawCropped(octx, img, turns, scale(), offX, offY, OUT_W / VIEW_W);
+        const btn = $('crop-save');
+        btn.disabled = true;
+        btn.textContent = 'Saving…';
         out.toBlob((b) => done(b), 'image/png');
-      };
+      }
+      $('crop-save').onclick = save;
+
+      // Focus the picture, so the keys work at once and a screen reader
+      // announces the editor.
+      stage.focus({ preventScroll: true });
     }
   });
 }
@@ -5798,22 +6119,23 @@ function mountChildProducts(root, parent = {}) {
         <div class="cp-row cp-head"><span>Product</span><span>Price £</span><span>Uses of this</span><span>Cost</span><span></span></div>
         ${state.rows.map((r, i) => `<div class="cp-row" data-cp-row="${i}">
           ${r.kind === 'new'
-            ? `<input type="text" data-cp-name="${i}" value="${esc(r.name)}" placeholder="e.g. Carling Half" aria-label="New child product name">`
-            : `<span class="cp-name"><strong>${esc(r.label)}</strong><small>PLU ${esc(r.pluid)}${r.kind === 'link' ? ' · links on save' : ''}</small></span>`}
-          ${r.kind === 'new'
+            ? `<input type="text" class="cp-cell cp-cell-name" data-cp-name="${i}" value="${esc(r.name)}" placeholder="e.g. Carling Half" aria-label="New child product name">`
+            : `<span class="cp-name cp-cell cp-cell-name"><strong>${esc(r.label)}</strong><small>PLU ${esc(r.pluid)}${r.kind === 'link' ? ' · links on save' : ''}</small></span>`}
+          <span class="cp-cell" data-label="Price">${r.kind === 'new'
             ? `<input type="number" step="0.01" min="0" data-cp-price="${i}" value="${esc(r.price)}" placeholder="0.00" aria-label="Price">`
-            : `<span class="muted">${r.price === null || r.price === undefined || r.price === '' ? '—' : money(r.price)}</span>`}
-          <input type="number" step="any" min="0" data-cp-ratio="${i}" value="${esc(r.ratio)}" placeholder="0.5" aria-label="How much of this product one uses">
-          <span class="muted" data-cp-cost="${i}">${costText(r, cost)}</span>
-          <button type="button" class="cp-del" data-cp-del="${i}" aria-label="Remove">✕</button>
+            : `<span class="muted">${r.price === null || r.price === undefined || r.price === '' ? '—' : money(r.price)}</span>`}</span>
+          <span class="cp-cell" data-label="Uses of this"><input type="number" step="any" min="0" inputmode="decimal" data-cp-ratio="${i}" value="${esc(r.ratio)}" placeholder="0.5" aria-label="How much of this product one uses"></span>
+          <span class="cp-cell muted" data-label="Cost" data-cp-cost="${i}">${costText(r, cost)}</span>
+          <button type="button" class="cp-del" data-cp-del="${i}" aria-label="Remove ${esc(r.label || r.name || 'this child product')}" title="Remove"><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
         </div>`).join('')}
       </div>` : `<p class="muted small cp-empty">${state.loaded ? 'None yet. A pint might have a half; a bottle of wine, its glasses.' : 'Loading…'}</p>`}
       <div class="cp-actions">
-        <button type="button" class="btn small" data-cp-new>+ New child product</button>
-        <select data-cp-link aria-label="Link an existing product"><option value="">+ Link an existing product…</option>${candidates()
+        <button type="button" class="btn small" data-cp-new>+ New child</button>
+        <select data-cp-link aria-label="Link an existing product"><option value="">Link existing</option>${candidates()
           .map((x) => `<option value="${x.id}">${esc(x.product_name)} — PLU ${x.pluid}</option>`).join('')}</select>
+        <button type="button" class="cp-info" data-cp-info aria-label="About child products" title="About child products"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M12 16v-4 M12 8h.01 M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18z"/></svg></button>
       </div>
-      <p class="field-hint">“Uses of this” is in this product’s units: 0.5 for a half of a pint; 0.25 for a 175ml glass when the unit is a 70cl bottle. A new child copies this product’s department, VAT and printers.</p>`;
+      <p class="field-hint cp-hint">“Uses of this” is in this product’s units: 0.5 for a half of a pint; 0.25 for a 175ml glass when the unit is a 70cl bottle. A new child copies this product’s department, VAT and printers.</p>`;
     write();
   };
 
@@ -5832,6 +6154,12 @@ function mountChildProducts(root, parent = {}) {
     write();
   });
   host.addEventListener('click', (e) => {
+    // On a phone the explanation sits behind ⓘ (owner, 2026-12-11), in the tip card.
+    if (e.target.closest('[data-cp-info]')) {
+      const hint = host.querySelector('.cp-hint');
+      if (hint && typeof window.v2ShowTip === 'function') window.v2ShowTip('Child products', hint);
+      return;
+    }
     if (e.target.closest('[data-cp-new]')) {
       state.rows.push({ kind: 'new', name: '', price: '', ratio: '' });
       draw();

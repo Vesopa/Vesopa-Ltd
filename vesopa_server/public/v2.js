@@ -1319,9 +1319,16 @@
       p.style.transform = `translate(-50%, ${LINE - 40}px) rotate(${LINE * 3}deg)`;
       p.classList.add('spin');
       if (navigator.vibrate) try { navigator.vibrate(10); } catch { /* not supported */ }
-      const t0 = Date.now();
-      try { if (typeof render === 'function') await render(); } catch { /* the page says what went wrong */ }
-      setTimeout(() => { hide(); busy = false; }, Math.max(0, 700 - (Date.now() - t0)));
+      // Let go past the line: the arrow goes, and the page shows what is
+      // happening the usual way, the lime bar across the top and the page's
+      // skeleton, both gone the moment the figures are in (owner, 2026-12-11).
+      hide();
+      try {
+        if (typeof paintSkeleton === 'function') paintSkeleton(current);
+        if (typeof loadbar === 'object' && loadbar.start) loadbar.start();
+        if (typeof render === 'function') await render();
+      } catch { /* the page says what went wrong */ }
+      busy = false;
     };
     document.addEventListener('touchend', end, { passive: true });
     document.addEventListener('touchcancel', () => { y0 = null; pulled = 0; hide(); }, { passive: true });
@@ -2514,6 +2521,8 @@
       if (head) head.append(btn); else p.before(btn);
     });
   }
+  // Also for forms that draw their own ⓘ (the product editor's Child products).
+  window.v2ShowTip = (title, p) => showTip(title, p);
   function showTip(title, p) {
     const back = el('div', { class: 'modal-back v2-howto-back v2-tip-back' });
     const ok = el('button', { type: 'button', class: 'btn primary', text: 'Got it' });
