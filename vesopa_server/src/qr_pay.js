@@ -559,7 +559,7 @@ function qrPayRoutes({ pool, broadcast, secret, fetchImpl, regions: sharedRegion
     res.type('html').send(page({
       venue, logo, title: 'Pay', footer: BD_FOOTER,
       body: `<h1>Pay ${esc(venue)}</h1>
-        <form method="post" action="/m/${code}" style="margin-top:18px">
+        <form method="post" action="/m/${esc(encodeURIComponent(code))}" style="margin-top:18px">
           <label for="amount" class="muted">Amount in taka</label>
           <div style="display:flex;align-items:center;justify-content:center;gap:6px;margin:6px 0 4px">
             <span class="amount" style="margin:0">৳</span>
