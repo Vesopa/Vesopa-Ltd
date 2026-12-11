@@ -296,13 +296,16 @@
       // full view (owner, 2026-12-11: "Phone should be left and the iPad
       // should be on the right"). Flat means square to the screen: a plane
       // parallel to it keeps its straight edges wherever it sits.
-      var ix = lerp(0.55, 1.55, z), iz = lerp(-0.6, -0.9, z);
-      var px = lerp(-1.05, -1.25, z), pz = lerp(0.8, 1.45, z);
-      ipad.position.set(ix, 0.15 + Math.sin(t * 0.9 + 1) * 0.05 * (1 - flat) - z * 0.1, iz);
+      // Same height once settled (owner: "Phone and ipad height should be
+      // the same"): side by side at one depth, the iPhone scaled to the
+      // iPad's 2.47 height, the pair centred.
+      var ix = lerp(0.55, 0.75, z), iz = lerp(-0.6, 0, z);
+      var px = lerp(-1.05, -1.83, z), pz = lerp(0.8, 0, z);
+      ipad.position.set(ix, lerp(0.15, 0.1, z) + Math.sin(t * 0.9 + 1) * 0.05 * (1 - flat), iz);
       ipad.rotation.set(lerp(-0.12 - z * 0.04, 0, flat), lerp(lerp(-0.42, -0.3, z), 0, flat), lerp(0.04, 0, flat));
-      phone.position.set(px, lerp(-0.35, 0.0, z) + Math.sin(t * 1.1) * 0.07 * (1 - flat), pz);
+      phone.position.set(px, lerp(-0.35, 0.1, z) + Math.sin(t * 1.1) * 0.07 * (1 - flat), pz);
       phone.rotation.set(lerp(0.05, 0, flat), lerp(lerp(0.32, 0.12, z), 0, flat), lerp(-0.05, 0, flat));
-      phone.scale.setScalar(1 + z * 0.3);
+      phone.scale.setScalar(1 + z * (2.47 / 2.34 - 1));
       card.material.opacity = 1 - smooth(z / .25);
       card.visible = card.material.opacity > 0.01;
 
