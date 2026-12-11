@@ -11,6 +11,8 @@ const { requireAuth } = require('../src/auth');
 
 const S = 'test-secret';
 const app = express();
+// As till-guard.test.js: a rate limit on the test app, as every real route has one.
+app.use(require('express-rate-limit').rateLimit({ windowMs: 60 * 1000, limit: 10000 }));
 app.use(c.cookieSession({ secret: S }));
 app.use(express.json());
 app.post('/api/login', (req, res) => res.json({ token: jwt.sign({ sub: 1, email: 'm@x' }, S, { expiresIn: req.body.remember ? '30d' : '12h' }), user: { id: 1 } }));
