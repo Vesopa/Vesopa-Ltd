@@ -6464,7 +6464,15 @@ function setupWizard(root, opts = {}) {
     actions.querySelector('[data-wiz-next]').hidden = last;
     actions.querySelector('.wiz-save').classList.toggle('primary', last);
     if (steps[at].dataset.step === 'review') drawReview();
-    stepper.querySelector('.on')?.scrollIntoView({ block: 'nearest', inline: 'center', behavior: 'smooth' });
+    // The step row alone slides to centre the current step. scrollIntoView
+    // scrolled every scrolling box around it too, and shifted the whole form
+    // sideways on a phone (owner, 2026-12-11: "maintain the spacing").
+    const onStep = stepper.querySelector('.on');
+    const row = onStep && onStep.closest('.wiz-steps');
+    if (onStep && row) {
+      const left = onStep.offsetLeft - row.offsetLeft - (row.clientWidth - onStep.offsetWidth) / 2;
+      row.scrollTo({ left: Math.max(0, left), behavior: 'smooth' });
+    }
     body.scrollTop = 0;
     // The first box on the step, ready to type into — not on a phone, where
     // it would throw the keyboard up over the step it is meant to show.

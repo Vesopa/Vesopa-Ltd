@@ -999,19 +999,36 @@
   // used to hide it for good, and the old "no" no longer counts.
   const SNOOZE_MS = 7 * 24 * 60 * 60 * 1000;
   const dismissedKind = (k) => { try { const v = Number(localStorage.getItem(`vesopa.v2.appCard.${k}`)); return v > 0 && Date.now() - v < SNOOZE_MS; } catch { return false; } };
+  // Whether the app is installed on this device although this page is open in
+  // a browser tab: Chrome answers from the manifest's related_applications.
+  async function appInstalledElsewhere() {
+    try {
+      if (typeof nav.getInstalledRelatedApps !== 'function') return false;
+      return (await nav.getInstalledRelatedApps()).some((a) => a.platform === 'webapp');
+    } catch { return false; }
+  }
   async function pendingHints() {
     const out = [];
-    if (!installed()) {
-      const m = installEvent ? 'install' : onIphone() ? 'ios' : onAndroid() ? 'android' : null;
-      if (m && !dismissedKind('install')) out.push(m);
-    }
-    if (pushSupported() && !dismissedKind('notify')) {
-      if (Notification.permission === 'default') out.push('notify');
-      else if (Notification.permission === 'granted') {
+    // Notifications first: whether this device already gets them decides the
+    // install card too (owner, 2026-12-11: "Notifications enabled but why
+    // showed this card").
+    let notifyOn = false;
+    if (pushSupported()) {
+      if (Notification.permission === 'granted') {
         let sub = null;
         try { sub = await currentSub(); } catch { /* no worker yet */ }
-        if (!sub) out.push('notify');
+        notifyOn = !!sub;
       }
+      if (!notifyOn && Notification.permission !== 'denied' && !dismissedKind('notify')) out.push('notify');
+    }
+    if (!installed() && !dismissedKind('install')) {
+      // Chrome's own Install offer, when it makes one, always shows. The
+      // "Show me how" card for Android is only for a device that still needs
+      // the app for notifications: on Android, Chrome sends them from the tab
+      // too, so once they are on the card has nothing left to give. On iPhone
+      // notifications need the Home Screen app, so its card stays.
+      const m = installEvent ? 'install' : onIphone() ? 'ios' : (onAndroid() && !notifyOn) ? 'android' : null;
+      if (m && !(await appInstalledElsewhere())) out.unshift(m);
     }
     return out;
   }
