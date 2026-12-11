@@ -1251,13 +1251,18 @@ function terminalLicenceRoutes({ pool, secret, auth, requireAdmin }) {
  *
  * Never throws: every till and phone asks this on its way to taking a card, and
  * a failed read must leave it doing what the venue does.
+ *
+ * The two tables differ in collation on the live database (bo_till_seats
+ * utf8mb4_uca1400_ai_ci, bo_terminals utf8mb4_general_ci), so the join names
+ * one: without it every read failed and no per-till provider ever applied
+ * (found 2026-12-11, 1,495 failures in the log).
  */
 async function deviceProvider(pool, office, seatId) {
   if (!seatId) return '';
   try {
     const [[row]] = await pool.query(
       `SELECT s.value FROM bo_till_seats q
-         JOIN bo_terminals t ON t.office = q.office AND t.device_id = q.device_id AND t.revoked_at IS NULL
+         JOIN bo_terminals t ON t.office = q.office COLLATE utf8mb4_general_ci AND t.device_id = q.device_id COLLATE utf8mb4_general_ci AND t.revoked_at IS NULL
          JOIN bo_terminal_settings s ON s.terminal_id = t.id
         WHERE q.id = ? AND q.office = ? AND s.category = 'Payment' AND s.name = 'card_provider'
         LIMIT 1`,
@@ -1280,7 +1285,7 @@ async function setDeviceProvider(pool, office, seatId, provider, by) {
   if (!seatId || !CARD_PROVIDERS.includes(provider)) return false;
   const [[row]] = await pool.query(
     `SELECT t.id FROM bo_till_seats q
-       JOIN bo_terminals t ON t.office = q.office AND t.device_id = q.device_id AND t.revoked_at IS NULL
+       JOIN bo_terminals t ON t.office = q.office COLLATE utf8mb4_general_ci AND t.device_id = q.device_id COLLATE utf8mb4_general_ci AND t.revoked_at IS NULL
       WHERE q.id = ? AND q.office = ? LIMIT 1`,
     [seatId, office]
   );
