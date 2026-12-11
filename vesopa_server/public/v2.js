@@ -708,8 +708,18 @@
         const t = $('v2-ai-hint-text');
         if (!t || current !== 'dashboard') return;
         i = (i + 1) % SUGGEST.length;
-        t.classList.add('v2-fade');
-        setTimeout(() => { t.textContent = SUGGEST[i]; t.classList.remove('v2-fade'); }, 220);
+        // A light runs round the bar from the button, clockwise, and fades
+        // before it gets back; the suggestion above changes as it goes
+        // (owner, 2026-12-11).
+        const field = document.querySelector('#v2-ai .v2-ai-field');
+        if (field) { field.classList.remove('v2-ai-run'); void field.offsetWidth; field.classList.add('v2-ai-run'); }
+        t.classList.add('v2-swap-out');
+        setTimeout(() => {
+          t.textContent = SUGGEST[i];
+          t.classList.remove('v2-swap-out');
+          t.classList.add('v2-swap-in');
+          setTimeout(() => t.classList.remove('v2-swap-in'), 420);
+        }, 260);
       }, 6000);
     }
   }
@@ -905,7 +915,11 @@
    * "Notifications are on". Chrome offers Install again only once the app has
    * been removed, so a removed app brings its card back by itself.
    */
-  const dismissedKind = (k) => { try { return localStorage.getItem('vesopa.v2.appCard') === 'no' || localStorage.getItem(`vesopa.v2.appCard.${k}`) === 'no'; } catch { return false; } };
+  // "Not now" rests a card for a week, then it comes back (owner, 2026-12-11:
+  // "why in my home screen I'm not watching the home screen adding card"); it
+  // used to hide it for good, and the old "no" no longer counts.
+  const SNOOZE_MS = 7 * 24 * 60 * 60 * 1000;
+  const dismissedKind = (k) => { try { const v = Number(localStorage.getItem(`vesopa.v2.appCard.${k}`)); return v > 0 && Date.now() - v < SNOOZE_MS; } catch { return false; } };
   async function pendingHints() {
     const out = [];
     if (!installed()) {
@@ -966,7 +980,12 @@
     const modes = await pendingHints();
     let stack = $('v2-push-hint');
     if (!modes.length) { if (stack) stack.remove(); return; }
-    if (!stack) { stack = el('div', { id: 'v2-push-hint', class: 'v2-app-stack', role: 'region', 'aria-label': 'Set up this device' }); slot.before(stack); }
+    if (!stack) {
+      stack = el('div', { id: 'v2-push-hint', class: 'v2-app-stack', role: 'region', 'aria-label': 'Set up this device' });
+      // At the top of Home, under the greeting.
+      const greet = document.querySelector('#v2-home .v2-greet-wrap');
+      if (greet) greet.after(stack); else slot.before(stack);
+    }
     // Keep cards that still apply (in their order), add new ones at the back.
     const have = new Map([...stack.children].map((c) => [c.dataset.mode, c]));
     have.forEach((c, m) => { if (!modes.includes(m) && !c.classList.contains('ok')) c.remove(); });
@@ -983,7 +1002,7 @@
         no);
       stack.append(card);
       no.onclick = () => {
-        try { localStorage.setItem(`vesopa.v2.appCard.${mode === 'notify' ? 'notify' : 'install'}`, 'no'); } catch { /* private mode */ }
+        try { localStorage.setItem(`vesopa.v2.appCard.${mode === 'notify' ? 'notify' : 'install'}`, String(Date.now())); } catch { /* private mode */ }
         card.style.height = `${card.offsetHeight}px`;
         card.classList.add('out');
         setTimeout(() => { card.remove(); restack(); }, 520);
@@ -2106,8 +2125,17 @@
     const box = el('aside', { id: 'v2-fb', class: 'v2-fb', 'aria-label': 'Feedback' },
       el('div', { class: 'v2-fb-head' }, el('b', { text: trigger === 'button' ? 'Feedback on the new back office' : `How was ${pageName(view)} in the new back office?` }), close),
       stars, comment, el('div', { class: 'v2-fb-foot' }, status, send));
+    // A backdrop behind it; the panel rises, and a tap outside lets it go
+    // (owner, 2026-12-11: "feedback pressed should show the feedback bar with
+    // animation and backdrop ... touch outside vanished").
+    const back = el('div', { class: 'v2-fb-back', 'aria-hidden': 'true' });
+    let gone = false;
     const done = () => {
-      box.remove();
+      if (gone) return;
+      gone = true;
+      box.classList.add('out');
+      back.classList.add('out');
+      setTimeout(() => { box.remove(); back.remove(); }, 260);
       try {
         localStorage.setItem(`vesopa.v2.fb.${view}`, String(Date.now()));
         sessionStorage.setItem('vesopa.v2.fb.asked', '1');
@@ -2126,7 +2154,9 @@
         send.disabled = false;
       }
     });
-    document.body.append(box);
+    back.addEventListener('click', done);
+    document.body.append(back, box);
+    requestAnimationFrame(() => { back.classList.add('in'); box.classList.add('in'); });
     stars.querySelector('button').focus();
   }
 
@@ -2367,17 +2397,22 @@
       p.dataset.v2Tip = '1';
       const box = p.closest('.page-head, .card, .panel') || p.parentElement;
       const head = box.querySelector('h2, h3, h4, legend') || null;
-      const btn = el('button', { type: 'button', class: 'v2-tip', 'aria-label': 'More about this' }, svg('M12 16v-4 M12 8h.01 M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18z', 18));
-      btn.addEventListener('click', (e) => { e.preventDefault(); e.stopPropagation(); showTip(head ? head.textContent.trim() : 'About this', p); });
-      if (head) head.append(btn); else p.before(btn);
       p.classList.add('v2-tipped');
+      // One ⓘ per heading: a second long note in the same card joins the
+      // first one's sheet (owner, 2026-12-11: "remove double same info icon").
+      const holder = head || box;
+      if (holder.__v2Tips) { holder.__v2Tips.push(p); return; }
+      holder.__v2Tips = [p];
+      const btn = el('button', { type: 'button', class: 'v2-tip', 'aria-label': 'More about this' }, svg('M12 16v-4 M12 8h.01 M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18z', 18));
+      btn.addEventListener('click', (e) => { e.preventDefault(); e.stopPropagation(); showTip(head ? head.textContent.trim() : 'About this', holder.__v2Tips); });
+      if (head) head.append(btn); else p.before(btn);
     });
   }
   function showTip(title, p) {
     const back = el('div', { class: 'modal-back v2-howto-back v2-tip-back' });
     const ok = el('button', { type: 'button', class: 'btn primary', text: 'Got it' });
     const body = el('div', { class: 'v2-tip-body' });
-    body.innerHTML = p.innerHTML;
+    body.innerHTML = [].concat(p).map((x) => `<p>${x.innerHTML}</p>`).join('');
     back.append(el('div', { class: 'modal v2-tip-card', role: 'dialog', 'aria-modal': 'true' },
       el('span', { class: 'v2-tip-art', 'aria-hidden': 'true' }, svg('M9 18h6 M10 21h4 M12 3a6 6 0 0 0-4 10.5c.7.7 1 1.5 1 2.5h6c0-1 .3-1.8 1-2.5A6 6 0 0 0 12 3z', 30)),
       el('h3', { text: title }), body, el('div', { class: 'modal-actions' }, ok)));
@@ -2925,6 +2960,184 @@
     document.addEventListener('change', (e) => { if (e.target.matches && e.target.matches('#customers input[data-cust-pick], #cust-pick-all, #cust-bulk-clear')) setTimeout(custMark, 0); });
     const custBody = $('customers');
     if (custBody && typeof MutationObserver === 'function') new MutationObserver(() => setTimeout(custMark, 0)).observe(custBody, { childList: true });
+  }
+
+  /**
+   * Press and hold a button that is only an icon and its name shows in the
+   * snackbar (owner, 2026-12-11: "long press should always show the item name
+   * ... wherever there is icon button only").
+   */
+  if (document.addEventListener) {
+    let iconHold = null;
+    const iconName = (b) => {
+      if (!b || (b.textContent || '').replace(/\s+/g, '').length > 1) return '';
+      const vis = [...b.querySelectorAll('span, b')].some((x) => x.offsetParent && x.textContent.trim().length > 1);
+      return vis ? '' : (b.getAttribute('aria-label') || b.getAttribute('title') || '').trim();
+    };
+    document.addEventListener('pointerdown', (e) => {
+      if (e.pointerType === 'mouse' || !e.target.closest) return;
+      const b = e.target.closest('button, a[role=button], .btn');
+      const name = iconName(b);
+      if (!name) return;
+      const x0 = e.clientX, y0 = e.clientY;
+      const stop = () => { clearTimeout(iconHold); document.removeEventListener('pointerup', stop); document.removeEventListener('pointercancel', stop); document.removeEventListener('pointermove', far); };
+      const far = (ev) => { if (Math.abs(ev.clientX - x0) > 10 || Math.abs(ev.clientY - y0) > 10) stop(); };
+      iconHold = setTimeout(() => {
+        stop();
+        const bar = $('v2-snack') || (() => { const n = el('div', { id: 'v2-snack', class: 'v2-snack', role: 'status', 'aria-live': 'polite' }); document.body.append(n); return n; })();
+        clearTimeout(bar._t);
+        bar.className = 'v2-snack show name';
+        bar.replaceChildren(el('b', { text: name }));
+        bar._t = setTimeout(() => bar.classList.remove('show'), 1600);
+        if (navigator.vibrate) try { navigator.vibrate(8); } catch { /* not supported */ }
+        // The press that showed the name does not also press the button.
+        const eat = (ev) => { ev.preventDefault(); ev.stopPropagation(); document.removeEventListener('click', eat, true); };
+        document.addEventListener('click', eat, true);
+        setTimeout(() => document.removeEventListener('click', eat, true), 800);
+      }, 500);
+      document.addEventListener('pointerup', stop);
+      document.addEventListener('pointercancel', stop);
+      document.addEventListener('pointermove', far);
+    }, { passive: true });
+    document.addEventListener('contextmenu', (e) => { if (e.target.closest && iconName(e.target.closest('button, .btn'))) e.preventDefault(); });
+  }
+
+  /**
+   * Loading, said with the Vesopa V (owner, 2026-12-11: "wherever there's a
+   * loading show the Vesopa loading icon"): any "Loading…" placeholder gets
+   * the three pieces of the V breathing in turn beside its words.
+   */
+  const VLOAD = '<svg class="v2-vload" viewBox="0 0 46.35 33.09" aria-hidden="true"><polygon class="p1" points="9.95 0 0 0 18.01 33.09 27.96 33.09 9.95 0"/><polygon class="p2" points="27.4 16.54 37.35 16.54 46.35 0 36.4 0 27.4 16.54"/><polygon class="p3" points="27.4 16.54 18.39 33.09 28.34 33.09 37.35 16.54 27.4 16.54"/></svg>';
+  function vLoaders(root) {
+    (root || document).querySelectorAll('p, div, span, td, li, em').forEach((n) => {
+      if (n.dataset.v2vl || n.children.length) return;
+      const t = (n.textContent || '').trim();
+      if (!/^(Loading|Reading|Thinking)[^.]{0,40}(…|\.\.\.)$/.test(t)) return;
+      n.dataset.v2vl = '1';
+      n.classList.add('v2-vloading');
+      n.insertAdjacentHTML('afterbegin', VLOAD);
+    });
+  }
+  if (typeof MutationObserver === 'function' && document.body) {
+    let vlT = null;
+    new MutationObserver(() => { clearTimeout(vlT); vlT = setTimeout(() => vLoaders(document.body), 30); })
+      .observe(document.body, { childList: true, subtree: true });
+  }
+
+  /**
+   * The table card editor on a phone (owner, 2026-12-11): the tools sorted
+   * (Add opens a sheet of what can go on the card; Undo, Forward, Back,
+   * Delete as icons; Full screen), and a full-screen mode: the card fills the
+   * screen, a zoom slider at the top (100% = fitted), the settings panel as a
+   * sheet that peeks from the bottom with an arrow and rises to about a
+   * quarter of the screen when tapped, the card shrinking to fit above it.
+   * dinein_card.js redraws the whole editor often, so this is applied again
+   * after every redraw.
+   */
+  const DCI = {
+    'dc-undo': ['Undo', 'M9 14L4 9l5-5 M4 9h11a5 5 0 0 1 0 10h-3'],
+    'dc-forward': ['Bring forward', 'M12 19V5 M5 12l7-7 7 7'],
+    'dc-back': ['Send back', 'M12 5v14 M19 12l-7 7-7-7'],
+    'dc-delete': ['Delete', 'M4 7h16 M10 11v6 M14 11v6 M6 7l1 13h10l1-13 M9 7V4h6v3'],
+  };
+  let dcZoom = 100;
+  function dcFit(host) {
+    const page = host.querySelector('#dc-page');
+    const stage = host.querySelector('.dc-stage');
+    if (!page || !stage) return;
+    page.style.transform = '';
+    if (!host.classList.contains('v2-dc-fs')) { page.style.transformOrigin = ''; return; }
+    const sheet = host.querySelector('.dc-panel');
+    const top = 64;
+    const bottom = sheet ? (host.classList.contains('v2-dc-sheet') ? sheet.getBoundingClientRect().height : 56) : 56;
+    const availW = window.innerWidth - 32;
+    const availH = window.innerHeight - top - bottom - 32;
+    const w = page.offsetWidth, h = page.offsetHeight;
+    const fit = Math.min(availW / w, availH / h);
+    page.style.transformOrigin = 'center center';
+    page.style.transform = `scale(${(fit * dcZoom / 100).toFixed(3)})`;
+    stage.style.height = `${Math.max(120, availH + 16)}px`;
+  }
+  function decorateCardEditor() {
+    const host = $('di-card-editor');
+    if (!host || !touchList()) return;
+    const tools = host.querySelector('.dc-tools');
+    if (!tools || tools.dataset.v2dc) { dcFit(host); return; }
+    tools.dataset.v2dc = '1';
+    const [addGroup, editGroup] = tools.querySelectorAll('.dc-toolgroup');
+    if (addGroup) addGroup.classList.add('v2-dc-adds');
+    const add = el('button', { type: 'button', class: 'btn primary v2-dc-add' }, svg('M12 5v14 M5 12h14', 18), el('span', { text: 'Add' }));
+    add.addEventListener('click', () => {
+      const back = el('div', { class: 'modal-back v2-howto-back' });
+      const list = el('div', { class: 'v2-dc-addlist' });
+      addGroup.querySelectorAll('[data-add-kind]').forEach((b) => {
+        const go = el('button', { type: 'button', class: 'v2-dc-addrow' }, el('span', { class: 'v2-dc-plus', text: '+' }), el('span', { text: b.textContent.replace(/^\+\s*/, '') }));
+        go.addEventListener('click', () => { back.remove(); b.click(); });
+        list.append(go);
+      });
+      back.append(el('div', { class: 'modal', role: 'dialog', 'aria-modal': 'true' }, el('h3', { text: 'Add to the card' }), list));
+      back.addEventListener('click', (e) => { if (e.target === back) back.remove(); });
+      document.body.append(back);
+    });
+    if (editGroup) {
+      editGroup.classList.add('v2-dc-icons');
+      Object.entries(DCI).forEach(([id, [name, d]]) => {
+        const b = editGroup.querySelector(`#${id}`);
+        if (!b) return;
+        b.setAttribute('aria-label', name);
+        b.title = name;
+        b.replaceChildren(svg(d, 18));
+      });
+      const fs = el('button', { type: 'button', class: 'btn v2-dc-fsbtn', 'aria-label': host.classList.contains('v2-dc-fs') ? 'Leave full screen' : 'Full screen', title: 'Full screen' },
+        svg(host.classList.contains('v2-dc-fs') ? 'M9 4v5H4 M15 4v5h5 M9 20v-5H4 M15 20v-5h5' : 'M4 9V4h5 M20 9V4h-5 M4 15v5h5 M20 15v5h-5', 18));
+      fs.addEventListener('click', () => dcFull(!host.classList.contains('v2-dc-fs')));
+      editGroup.append(fs);
+    }
+    tools.prepend(add);
+    // Full screen: the top bar and the sheet's handle.
+    if (host.classList.contains('v2-dc-fs')) {
+      const bar = el('div', { class: 'v2-dc-top' });
+      const close = el('button', { type: 'button', class: 'v2-dc-x', 'aria-label': 'Leave full screen' }, svg('M6 6l12 12M18 6L6 18', 20));
+      close.addEventListener('click', () => dcFull(false));
+      const pct = el('b', { class: 'v2-dc-pct', text: `${dcZoom}%` });
+      const range = el('input', { type: 'range', min: '50', max: '250', step: '5', value: String(dcZoom), 'aria-label': 'Zoom' });
+      range.addEventListener('input', () => { dcZoom = Number(range.value); pct.textContent = `${dcZoom}%`; dcFit(host); });
+      pct.addEventListener('click', () => { dcZoom = 100; range.value = '100'; pct.textContent = '100%'; dcFit(host); });
+      const save = el('button', { type: 'button', class: 'btn primary v2-dc-save', text: 'Save' });
+      save.addEventListener('click', () => $('di-design-save')?.click());
+      bar.append(close, el('div', { class: 'v2-dc-zoom' }, range, pct), save);
+      host.querySelector('.dc-wrap')?.prepend(bar);
+      const panel = host.querySelector('.dc-panel');
+      if (panel) {
+        const grab = el('button', { type: 'button', class: 'v2-dc-grab', 'aria-label': 'Show the settings', 'aria-expanded': String(host.classList.contains('v2-dc-sheet')) },
+          svg('M6 15l6-6 6 6', 22));
+        grab.addEventListener('click', () => {
+          const open = !host.classList.contains('v2-dc-sheet');
+          host.classList.toggle('v2-dc-sheet', open);
+          grab.setAttribute('aria-expanded', String(open));
+          setTimeout(() => dcFit(host), 320);
+        });
+        panel.prepend(grab, tools);
+      }
+    }
+    dcFit(host);
+  }
+  function dcFull(on) {
+    const host = $('di-card-editor');
+    if (!host) return;
+    host.classList.toggle('v2-dc-fs', on);
+    if (!on) host.classList.remove('v2-dc-sheet');
+    document.documentElement.classList.toggle('v2-dc-locked', on);
+    // Drawn again so the tools land in the right place for the mode.
+    if (typeof dcRender === 'function') dcRender(); else decorateCardEditor();
+  }
+  if (typeof MutationObserver === 'function' && document.body) {
+    let dcT = null;
+    new MutationObserver((list) => {
+      if (!list.some((m) => m.target.id === 'di-card-editor' || (m.target.closest && m.target.closest('#di-card-editor')))) return;
+      clearTimeout(dcT); dcT = setTimeout(decorateCardEditor, 0);
+    }).observe(document.body, { childList: true, subtree: true });
+    window.addEventListener('resize', () => { const h = $('di-card-editor'); if (h) dcFit(h); });
   }
 
   /**
