@@ -1485,20 +1485,32 @@
         </section>
 
         <section id="view-tables" class="view" hidden>
-          <div class="page-head">
+          <div class="page-head fd-head">
             <div>
               <h2>Table Designer</h2>
               <p class="muted small">Drag tables to lay out the room. <span id="dirty"></span></p>
             </div>
-            <div class="fd-tools">
-              <button class="btn ghost" id="add-room">New room</button>
-              <button class="btn ghost" id="rename-room">Rename room</button>
-              <button class="btn ghost danger" id="delete-room">Delete room</button>
-              <button class="btn ghost" id="draw-room">Draw the room</button>
-              <button class="btn ghost" id="room-shape">Size &amp; colours</button>
-              <button class="btn ghost" id="add-table">Add table</button>
-              <button class="btn primary" id="save-floor">Save layout</button>
+            <div class="fd-history">
+              <button type="button" class="fd-icon" id="floor-undo" aria-label="Undo" title="Undo" disabled><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" style="fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round"><path d="M9 14L4 9l5-5 M4 9h11a5 5 0 0 1 0 10h-3"/></svg></button>
+              <button type="button" class="fd-icon" id="floor-redo" aria-label="Redo" title="Redo" disabled><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" style="fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round"><path d="M15 14l5-5-5-5 M20 9H9a5 5 0 0 0 0 10h3"/></svg></button>
             </div>
+          </div>
+
+          <div class="room-tabs" id="room-tabs"></div>
+
+          <!-- The room's tools, one row; Save and Discard side by side at the
+               foot (owner, 2026-12-11: "make the buttons sorted"). -->
+          <div class="fd-tools">
+            <button class="btn ghost" id="add-table"><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" style="fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round"><path d="M12 5v14 M5 12h14"/></svg><span>Add table</span></button>
+            <button class="btn ghost" id="draw-room"><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" style="fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round"><path d="M3 21l3-1 11-11-2-2L4 18z M14 6l2-2 4 4-2 2"/></svg><span>Draw the room</span></button>
+            <button class="btn ghost" id="room-shape"><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" style="fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round"><path d="M4 7h10 M18 7h2 M4 17h4 M12 17h8 M14 4v6 M8 14v6"/></svg><span>Size &amp; colours</span></button>
+            <button class="btn ghost" id="add-room"><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" style="fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round"><path d="M3 5h18v14H3z M12 9v6 M9 12h6"/></svg><span>New room</span></button>
+            <button class="btn ghost" id="rename-room"><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" style="fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round"><path d="M4 20h4l10-10-4-4L4 16v4z"/></svg><span>Rename room</span></button>
+            <button class="btn ghost danger" id="delete-room"><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" style="fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round"><path d="M4 7h16 M10 11v6 M14 11v6 M6 7l1 13h10l1-13 M9 7V4h6v3"/></svg><span>Delete room</span></button>
+          </div>
+          <div class="fd-save">
+            <button type="button" class="btn ghost" id="floor-discard" disabled>Discard</button>
+            <button class="btn primary" id="save-floor">Save layout</button>
           </div>
 
           <div class="room-tabs" id="room-tabs"></div>
@@ -1744,21 +1756,21 @@
                   “Fryer” here is “Fryer” everywhere. Leave one blank to use its
                   standard name. Which printer is physically plugged in where is set on
                   each till, under Settings › Printing.
-                </p>
-                <div class="rd-fields">
-                  <label>KP 1 <input data-idle="printer_name_kp1" maxlength="40" placeholder="KP 1"></label>
-                  <label>KP 2 <input data-idle="printer_name_kp2" maxlength="40" placeholder="KP 2"></label>
-                  <label>KP 3 <input data-idle="printer_name_kp3" maxlength="40" placeholder="KP 3"></label>
-                  <label>KP 4 <input data-idle="printer_name_kp4" maxlength="40" placeholder="KP 4"></label>
-                  <label>KP 5 <input data-idle="printer_name_kp5" maxlength="40" placeholder="KP 5"></label>
-                  <label>KP 6 <input data-idle="printer_name_kp6" maxlength="40" placeholder="KP 6"></label>
-                  <label>Receipt printer <input data-idle="printer_name_receipt" maxlength="40" placeholder="Receipt printer"></label>
-                </div>
-                <p class="muted small" style="margin:8px 0 0">
                   The receipt printer is a routing destination too: tick it on a product
                   and the counter gets its own ticket for that item, as well as the
                   kitchen getting theirs.
                 </p>
+                <p class="pn-sum" id="pn-sum" aria-live="polite"></p>
+                <div class="rd-fields pn-list">
+                  <label>KP 1 <input data-idle="printer_name_kp1" maxlength="40" placeholder="Not named"></label>
+                  <label>KP 2 <input data-idle="printer_name_kp2" maxlength="40" placeholder="Not named"></label>
+                  <label>KP 3 <input data-idle="printer_name_kp3" maxlength="40" placeholder="Not named"></label>
+                  <label>KP 4 <input data-idle="printer_name_kp4" maxlength="40" placeholder="Not named"></label>
+                  <label>KP 5 <input data-idle="printer_name_kp5" maxlength="40" placeholder="Not named"></label>
+                  <label>KP 6 <input data-idle="printer_name_kp6" maxlength="40" placeholder="Not named"></label>
+                  <label>Receipt printer <input data-idle="printer_name_receipt" maxlength="40" placeholder="Not named"></label>
+                </div>
+
               </div>
 
               <!-- The screen facing the customer, which is the one surface
@@ -2720,8 +2732,8 @@
               <p class="muted small">A standing discount here is applied automatically when the customer is attached to a sale on the till.</p>
             </div>
             <span style="display:flex;gap:8px">
-              <button class="btn ghost" id="import-customers">Import customers</button>
-              <button class="btn primary" id="add-customer">Add customer</button>
+              <button class="btn ghost" id="import-customers" aria-label="Import customers" title="Import customers"><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" style="fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;pointer-events:none"><path d="M12 4v11 M7 10l5 5 5-5 M5 20h14"/></svg><span class="hd-word">Import customers</span></button>
+              <button class="btn primary" id="add-customer" aria-label="Add customer" title="Add customer"><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" style="fill:none;stroke:currentColor;stroke-width:2.2;stroke-linecap:round;pointer-events:none"><path d="M12 5v14 M5 12h14"/></svg><span class="hd-word">Add customer</span></button>
             </span>
           </div>
 

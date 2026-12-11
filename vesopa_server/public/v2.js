@@ -528,7 +528,7 @@
     };
     tabs.forEach(([name], i) => {
       const b = el('button', { type: 'button', role: 'tab', class: 'v2-tab', text: name });
-      b.addEventListener('click', () => pick(i));
+      b.addEventListener('click', () => { pick(i); if (b.scrollIntoView) b.scrollIntoView({ inline: 'center', block: 'nearest', behavior: 'smooth' }); });
       bar.append(b);
     });
     const head = section.querySelector(':scope > .page-head');
@@ -2176,6 +2176,8 @@
     if (FIND_PAGES[view]) filterFind(view);
     headIcons(view);
     if (view === 'price_levels') decoratePriceLevels();
+    if (view === 'customers') { [0, 300, 1200].forEach((t) => setTimeout(customersHead, t)); }
+    if (view === 'idle') { [300, 900, 2000].forEach((t) => setTimeout(printerNamesSum, t)); }
     if (view === 'products') { decorateProducts(); } else { const sb = $('v2-selbar'); if (sb) sb.classList.remove('show'); document.body.classList.remove('v2-selecting'); }
     phoneCards(view);
     compactCards(view);
@@ -2831,6 +2833,98 @@
       const t = e.target;
       if (t && t.id === 'vai-tabs') t.classList.toggle('at-end', t.scrollLeft + t.clientWidth >= t.scrollWidth - 4);
     }, true);
+  }
+
+  /** Printer names: what is set, said in one line above the list (owner, 2026-12-11). */
+  function printerNamesSum() {
+    const out = $('pn-sum');
+    const list = document.querySelector('.pn-list');
+    if (!out || !list) return;
+    const rows = [...list.querySelectorAll('label')].map((l) => {
+      const input = l.querySelector('input');
+      return { slot: (l.firstChild && l.firstChild.textContent || '').trim(), name: (input && input.value || '').trim(), on: !!(input && input.value.trim()) };
+    });
+    const named = rows.filter((r) => r.on);
+    const plain = rows.length - named.length;
+    out.replaceChildren(...(named.length
+      ? named.flatMap((r, i) => [i ? document.createTextNode(' ') : null, el('span', { class: 'pn-chip' }, el('b', { text: r.name }), el('small', { text: r.slot }))]).filter(Boolean)
+      : [el('span', { class: 'muted', text: 'No printer named yet.' })]));
+    if (named.length && plain) out.append(el('span', { class: 'pn-rest', text: `${plain} use${plain === 1 ? 's' : ''} the standard name` }));
+    list.querySelectorAll('label').forEach((l) => l.classList.toggle('pn-on', !!(l.querySelector('input') && l.querySelector('input').value.trim())));
+  }
+  if (document.addEventListener) {
+    document.addEventListener('input', (e) => { if (e.target.closest && e.target.closest('.pn-list')) printerNamesSum(); });
+  }
+
+  /**
+   * Customers on a phone (owner, 2026-12-11): Import, Add and Search as round
+   * icons at the top right; the face chooses the row (tap it, or slide down
+   * across faces), no tick box; the chosen ones lit, "N selected" in the bar.
+   */
+  function customersHead() {
+    const find = $('v2-find-customers');
+    const imp = $('import-customers');
+    const add = $('add-customer');
+    if (!find || !imp || !add || imp.parentElement === find.parentElement) return;
+    const row = find.parentElement;
+    const was = imp.parentElement;
+    row.classList.add('v2-icon-row');
+    row.prepend(imp, add);
+    if (was && !was.children.length) was.remove();
+  }
+  function custPick(tr, want) {
+    const box = tr && tr.querySelector('input[data-cust-pick]');
+    if (!box) return;
+    const on = want === undefined ? !box.checked : want;
+    if (box.checked === on) return;
+    box.checked = on;
+    box.dispatchEvent(new Event('change', { bubbles: true }));
+    tr.classList.toggle('v2-sel', on);
+    if (navigator.vibrate) try { navigator.vibrate(8); } catch { /* not supported */ }
+  }
+  function custMark() {
+    document.querySelectorAll('#customers > tr[data-customer]').forEach((tr) => {
+      // The face goes where the tick box was.
+      const pick = tr.querySelector('td.pick-col');
+      const face = tr.querySelector('td.cust-face-cell .cust-face');
+      if (pick && face && !pick.querySelector('.cust-face')) pick.append(face.cloneNode(true));
+      tr.classList.toggle('v2-sel', !!tr.querySelector('input[data-cust-pick]:checked'));
+    });
+  }
+  if (document.addEventListener) {
+    let custDrag = null;
+    document.addEventListener('pointerdown', (e) => {
+      if (!touchList() || !e.target.closest) return;
+      const face = e.target.closest('#customers td.pick-col');
+      if (!face) return;
+      const tr = face.closest('tr');
+      const want = !tr.querySelector('input[data-cust-pick]:checked');
+      custPick(tr, want);
+      custDrag = want;
+      suppressTap = true;
+      const move = (ev) => {
+        const under = document.elementFromPoint(ev.clientX, ev.clientY);
+        const r = under && under.closest && under.closest('#customers > tr[data-customer]');
+        if (r) custPick(r, custDrag);
+      };
+      const up = () => {
+        document.removeEventListener('pointermove', move);
+        document.removeEventListener('pointerup', up);
+        document.removeEventListener('pointercancel', up);
+        custDrag = null;
+        setTimeout(() => { suppressTap = false; }, 350);
+      };
+      document.addEventListener('pointermove', move);
+      document.addEventListener('pointerup', up);
+      document.addEventListener('pointercancel', up);
+    });
+    document.addEventListener('click', (e) => {
+      if (!touchList() || !e.target.closest || !e.target.closest('#customers td.pick-col')) return;
+      e.preventDefault(); e.stopPropagation();
+    }, true);
+    document.addEventListener('change', (e) => { if (e.target.matches && e.target.matches('#customers input[data-cust-pick], #cust-pick-all, #cust-bulk-clear')) setTimeout(custMark, 0); });
+    const custBody = $('customers');
+    if (custBody && typeof MutationObserver === 'function') new MutationObserver(() => setTimeout(custMark, 0)).observe(custBody, { childList: true });
   }
 
   /**

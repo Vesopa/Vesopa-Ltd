@@ -1906,6 +1906,9 @@ function backofficeRoutes({ pool, broadcast, secret }) {
       const where = `
          FROM epos_customers
          WHERE email_key = ?
+         -- A member erased at their own request is kept only as an anonymous
+         -- row for the tax records; it is never listed (owner, 2026-12-11).
+         AND NOT (name = 'Deleted member' AND email IS NULL AND phone IS NULL)
          ${q ? `AND (name LIKE ? OR phone LIKE ? OR email LIKE ? OR card_number LIKE ?${tail ? ' OR card_number LIKE ?' : ''})` : ''}
          ORDER BY name
          LIMIT ${limit}`;
@@ -1940,9 +1943,73 @@ function backofficeRoutes({ pool, broadcast, secret }) {
           if (e.code !== 'ER_BAD_FIELD_ERROR' || select === columns) throw e;
         }
       }
+      // Who has asked for their account to be deleted, and when it happens.
+      try {
+        const [asks] = await pool.query(
+          `SELECT customer_id, status, mode, due_at, created_at FROM epos_privacy_requests
+            WHERE office = ? AND status IN ('scheduled','awaiting_review','needs_attention','processing')`,
+          [email]
+        );
+        const byId = new Map(asks.map((a) => [String(a.customer_id), a]));
+        for (const r of rows) {
+          const a = byId.get(String(r.id));
+          if (a) r.deletion = { status: a.status, mode: a.mode, due_at: a.due_at, requested_at: a.created_at };
+        }
+      } catch (e) {
+        if (e.code !== 'ER_NO_SUCH_TABLE') console.warn('[customers] deletion requests:', e.code || e.message);
+      }
       // The membership number people read, and the scheme's name and colour.
       res.json(await loyaltySchemes.decorateCustomers(pool, email, rows));
     } catch (e) {
+      next(e);
+    }
+  });
+
+  /**
+   * One customer at a glance (owner, 2026-12-11: "frequency of buying,
+   * average order value ..."): from the bills the till linked to them.
+   */
+  router.get('/customers/:id/insights', auth, async (req, res, next) => {
+    try {
+      const office = scope(req, await tenantEmail(req));
+      const id = String(req.params.id);
+      const [[t]] = await pool.query(
+        `SELECT COUNT(*) AS bills, COALESCE(SUM(total_minor), 0) AS spend_minor,
+                MIN(closed_at) AS first_at, MAX(closed_at) AS last_at,
+                SUM(closed_at >= NOW() - INTERVAL 30 DAY) AS bills_30d
+           FROM epos_orders
+          WHERE email = ? AND customer_id = ? AND closed_at IS NOT NULL`,
+        [office, id]
+      );
+      const bills = Number(t.bills) || 0;
+      const spend = Number(t.spend_minor) || 0;
+      const first = t.first_at ? new Date(t.first_at) : null;
+      const last = t.last_at ? new Date(t.last_at) : null;
+      const every = bills > 1 && first && last ? Math.max(1, Math.round((last - first) / 86400000 / (bills - 1))) : null;
+      let favourites = [];
+      try {
+        const [fav] = await pool.query(
+          `SELECT l.name, SUM(l.quantity) AS qty
+             FROM epos_order_lines l JOIN epos_orders o ON o.id = l.order_id
+            WHERE o.email = ? AND o.customer_id = ? AND o.closed_at IS NOT NULL
+            GROUP BY l.name ORDER BY qty DESC LIMIT 3`,
+          [office, id]
+        );
+        favourites = fav.map((f) => ({ name: f.name, qty: Number(f.qty) || 0 }));
+      } catch { favourites = []; }
+      res.json({
+        bills,
+        spend_minor: spend,
+        average_minor: bills ? Math.round(spend / bills) : 0,
+        every_days: every,
+        bills_30d: Number(t.bills_30d) || 0,
+        first_at: first,
+        last_at: last,
+        days_since: last ? Math.floor((Date.now() - last) / 86400000) : null,
+        favourites,
+      });
+    } catch (e) {
+      if (e.code === 'ER_BAD_FIELD_ERROR') return res.json({ bills: 0, spend_minor: 0, average_minor: 0, every_days: null, bills_30d: 0, favourites: [] });
       next(e);
     }
   });
