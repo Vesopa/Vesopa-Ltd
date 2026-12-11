@@ -791,10 +791,10 @@
         if (field) { field.classList.remove('v2-ai-run'); void field.offsetWidth; field.classList.add('v2-ai-run'); }
         const old = ph.querySelector('.v2-ai-ph-t:last-child');
         const next = el('span', { class: 'v2-ai-ph-t in', text: SUGGEST[i] });
-        if (old) { old.classList.add('out'); setTimeout(() => old.remove(), 450); }
+        if (old) { old.classList.add('out'); setTimeout(() => old.remove(), 650); }
         ph.append(next);
         requestAnimationFrame(() => requestAnimationFrame(() => { next.classList.remove('in'); next.classList.add('thin'); }));
-      }, 6000);
+      }, 10000);
     }
   }
 
@@ -3007,6 +3007,23 @@
       const pick = tr.querySelector('td.pick-col');
       const face = tr.querySelector('td.cust-face-cell .cust-face');
       if (pick && face && !pick.querySelector('.cust-face')) pick.append(face.cloneNode(true));
+      // The phone number on the card's line dials (owner, 2026-12-11).
+      const tel = tr.querySelector('a.tel-link');
+      const sub = tr.querySelector('.v2-sum-sub');
+      if (tel && sub && !sub.querySelector('a.tel-link')) {
+        const num = tel.textContent;
+        const walker = document.createTreeWalker(sub, NodeFilter.SHOW_TEXT);
+        for (let n = walker.nextNode(); n; n = walker.nextNode()) {
+          const at = n.nodeValue.indexOf(num);
+          if (at < 0) continue;
+          const after = n.splitText(at);
+          after.nodeValue = after.nodeValue.slice(num.length);
+          const a = tel.cloneNode(true);
+          a.addEventListener('click', (e) => e.stopPropagation());
+          after.before(a);
+          break;
+        }
+      }
       tr.classList.toggle('v2-sel', !!tr.querySelector('input[data-cust-pick]:checked'));
     });
   }
@@ -3043,7 +3060,7 @@
     }, true);
     document.addEventListener('change', (e) => { if (e.target.matches && e.target.matches('#customers input[data-cust-pick], #cust-pick-all, #cust-bulk-clear')) setTimeout(custMark, 0); });
     const custBody = $('customers');
-    if (custBody && typeof MutationObserver === 'function') new MutationObserver(() => setTimeout(custMark, 0)).observe(custBody, { childList: true });
+    if (custBody && typeof MutationObserver === 'function') { let cmT = null; new MutationObserver(() => { clearTimeout(cmT); cmT = setTimeout(custMark, 30); }).observe(custBody, { childList: true, subtree: true }); }
   }
 
   /**

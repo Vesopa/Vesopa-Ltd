@@ -2824,7 +2824,7 @@ td.v2-vloading > .v2-vload { vertical-align: middle; margin-right: 8px; }
   -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0); -webkit-mask-composite: xor;
   mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0);
 }
-:root[data-shell="v2"] .v2-ai-field.v2-ai-run::before { animation: v2-ai-run 2.6s cubic-bezier(.45, 0, .25, 1) forwards; }
+:root[data-shell="v2"] .v2-ai-field.v2-ai-run::before { animation: v2-ai-run 10s linear forwards; }
 @keyframes v2-ai-run {
   0% { --v2-run: 40deg; opacity: 0; }
   8% { opacity: 1; }
@@ -3046,11 +3046,11 @@ td.v2-vloading > .v2-vload { vertical-align: middle; margin-right: 8px; }
 :root[data-shell="v2"] .v2-ai-ph-t {
   position: absolute; left: 0; right: 0; top: 50%; transform: translateY(-50%); white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
   font-weight: 400; font-variation-settings: 'wght' 400;
-  transition: transform .45s cubic-bezier(.32, .72, 0, 1), opacity .35s ease, font-weight 5s linear, font-variation-settings 5s linear;
+  transition: transform .6s cubic-bezier(.32, .72, 0, 1), opacity .5s ease, font-weight 9s linear, font-variation-settings 9s linear;
 }
 :root[data-shell="v2"] .v2-ai-ph-t.thin { font-weight: 100; font-variation-settings: 'wght' 100; }
 :root[data-shell="v2"] .v2-ai-ph-t.in { transform: translateY(70%); opacity: 0; transition: none; }
-:root[data-shell="v2"] .v2-ai-ph-t.out { transform: translateY(-170%); opacity: 0; transition: transform .45s cubic-bezier(.32, .72, 0, 1), opacity .3s ease; }
+:root[data-shell="v2"] .v2-ai-ph-t.out { transform: translateY(-170%); opacity: 0; transition: transform .6s cubic-bezier(.32, .72, 0, 1), opacity .5s ease; }
 /* Table Codes: one short row a table; a tap opens its link and icons (2026-12-11, second pass). */
 @media (max-width: 760px) {
   :root[data-shell="v2"] .di-qr-table tr.di-qr-row {
@@ -3140,3 +3140,8 @@ td.v2-vloading > .v2-vload { vertical-align: middle; margin-right: 8px; }
 .cust-last li { display: flex; justify-content: space-between; font-size: 14px; }
 .cust-last li small { color: var(--muted); }
 @media (max-width: 420px) { .cust-member { grid-template-columns: 1fr 1fr; } }
+
+/* A phone number dials: blue, underlined on press (owner, 2026-12-11). */
+a.tel-link { color: #1A73E8; text-decoration: none; font-weight: 600; }
+a.tel-link:active { text-decoration: underline; }
+:root[data-theme="dark"] a.tel-link { color: #8AB4F8; }

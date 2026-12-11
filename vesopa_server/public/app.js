@@ -3406,7 +3406,7 @@ async function openCustomerProfile(id) {
         </div>
         <dl class="cust-profile-facts">
           <dt>Card</dt><dd>${c.card_number ? `<code>${esc(c.card_number)}</code>` : 'No card yet'}</dd>
-          <dt>Phone</dt><dd>${esc(c.phone || '—')}</dd>
+          <dt>Phone</dt><dd>${c.phone ? `<a class="tel-link" href="tel:${esc(String(c.phone).replace(/[^\d+]/g, ''))}">${esc(c.phone)}</a>` : '—'}</dd>
           <dt>Email</dt><dd>${esc(c.email || '—')}${c.marketing_opt_in ? ' <span class="muted small">(happy to get offers)</span>' : ''}</dd>
           <dt>Address</dt><dd>${esc([c.address_line1, c.address_line2, c.town, c.postcode].filter(Boolean).join(', ') || '—')}</dd>
           <dt>Membership</dt><dd>${c.membership_expiry ? `Runs to ${date(String(c.membership_expiry).slice(0, 10))}` : 'None'}</dd>
@@ -3510,7 +3510,7 @@ function renderCustomers() {
               ? `<code class="cust-card">${esc(c.card_number)}</code>` : '<span class="cust-card muted">no card yet</span>'}`
           : '<span class="muted">—</span>'}</td>
         <td>${schemePill(c)}</td>
-        <td class="muted small">${esc(c.phone || '—')}</td>
+        <td class="muted small">${c.phone ? `<a class="tel-link" href="tel:${esc(String(c.phone).replace(/[^\d+]/g, ''))}">${esc(c.phone)}</a>` : '—'}</td>
         <td class="muted small">${esc(c.email || '—')}</td>
         <td>${discountLabel(c)}</td>
         <td class="right">${Number(c.points_balance || 0).toLocaleString('en-GB', { maximumFractionDigits: 2 })}</td>
