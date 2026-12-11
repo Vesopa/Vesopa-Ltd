@@ -767,7 +767,9 @@
     // next question rolls in (owner, 2026-12-11). Sending it empty asks it.
     const input = el('input', { type: 'text', id: 'v2-ai-input', maxlength: '500', autocomplete: 'off',
       placeholder: '', 'aria-label': 'Ask Vesopa AI' });
-    const ph = el('span', { class: 'v2-ai-ph', id: 'v2-ai-ph', 'aria-hidden': 'true' }, el('span', { class: 'v2-ai-ph-t thin', text: SUGGEST[0] }));
+    // The first question stays at full weight while the light goes round once;
+    // the ones after thin and roll (owner, 2026-12-11).
+    const ph = el('span', { class: 'v2-ai-ph', id: 'v2-ai-ph', 'aria-hidden': 'true' }, el('span', { class: 'v2-ai-ph-t', text: SUGGEST[0] }));
     const form = el('form', { id: 'v2-ai', class: 'v2-ai', role: 'search' },
       el('div', { class: 'v2-ai-field' },
         el('span', { class: 'v2-ai-plus', 'aria-hidden': 'true', text: '+' }),
@@ -778,6 +780,9 @@
     input.addEventListener('input', sync);
     form.addEventListener('submit', (e) => { e.preventDefault(); ask(input.value || shown()); });
     slot.replaceChildren(form);
+    if (!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches)) {
+      requestAnimationFrame(() => form.querySelector('.v2-ai-field')?.classList.add('v2-ai-run'));
+    }
     let i = 0;
     clearInterval(suggestTimer);
     const still = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
