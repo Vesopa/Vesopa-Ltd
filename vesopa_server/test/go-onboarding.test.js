@@ -438,6 +438,46 @@ function signed(event) {
     ok(r.status === 200 && r.body.token && !r.body.signup_token, 'returning email: onboarding token');
     s3.close();
 
+    // The live table's source was ENUM('auth','override'): the trial's
+    // 'trial' row was refused and Passport answered "internal error"
+    // (2026-12-11). The value is added once, and a refused write never
+    // fails the status.
+    {
+      const pool4 = fakePool();
+      pool4.tables.go_onboarding.set(OFFICE, { office: OFFICE, licence_status: 'trialing', trial_seats: 0 });
+      const issued4 = [];
+      let enumType = "enum('auth','override')";
+      const base = pool4.query;
+      pool4.query = pool4.execute = async (sql, params) => {
+        const one = sql.replace(/\s+/g, ' ').trim();
+        issued4.push(one);
+        if (/^SHOW COLUMNS FROM bo_licence_limits/.test(one)) return [[{ Field: 'source', Type: enumType }], []];
+        if (/^ALTER TABLE bo_licence_limits MODIFY COLUMN source/.test(one)) { enumType = one.match(/source (enum\([^)]*\))/)[1]; return [{}, []]; }
+        if (/^INSERT INTO bo_licence_limits/.test(one) && !/'trial'/.test(enumType)) {
+          throw Object.assign(new Error("Data truncated for column 'source' at row 1"), { code: 'WARN_DATA_TRUNCATED', errno: 1265 });
+        }
+        return base(sql, params);
+      };
+      const stripe4 = stripeRoutes({ pool: pool4, secret: SECRET, client: {} });
+      const go4 = goOnboardingRoutes({ pool: pool4, secret: SECRET, sweepEveryHours: 0, stripeSettings: stripe4.settings, sendWelcome: async () => {} });
+      const v4 = await go4.status(OFFICE);
+      ok(v4 && v4.next, 'status answers for a trial venue');
+      ok(issued4.some((q) => /MODIFY COLUMN source enum\('auth','override','trial'\) NOT NULL DEFAULT 'override'/.test(q)), "'trial' added to the source enum");
+      ok(pool4.tables.bo_licence_limits.get(OFFICE) && Number(pool4.tables.go_onboarding.get(OFFICE).trial_seats) === 1, 'trial seats written');
+
+      const pool5 = fakePool();
+      pool5.tables.go_onboarding.set(OFFICE, { office: OFFICE, licence_status: 'trialing', trial_seats: 0 });
+      const base5 = pool5.query;
+      pool5.query = pool5.execute = async (sql, params) => {
+        if (/^\s*INSERT INTO bo_licence_limits/.test(sql)) throw Object.assign(new Error('refused'), { code: 'WARN_DATA_TRUNCATED', errno: 1265 });
+        return base5(sql, params);
+      };
+      const go5 = goOnboardingRoutes({ pool: pool5, secret: SECRET, sweepEveryHours: 0, stripeSettings: stripeRoutes({ pool: pool5, secret: SECRET, client: {} }).settings, sendWelcome: async () => {} });
+      const v5 = await go5.status(OFFICE).catch(() => null);
+      ok(v5 && v5.next !== undefined, 'a refused trial-seat write never fails the status');
+      ok(Number(pool5.tables.go_onboarding.get(OFFICE).trial_seats) === 0, 'and is tried again next time');
+    }
+
     console.log(`go-onboarding.test.js: ${passed} checks passed`);
   } finally {
     server.close();
