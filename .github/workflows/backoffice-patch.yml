@@ -160,7 +160,10 @@ jobs:
             # addresses and long numbers are masked. Read only.
             [ "$TARGET" = live ] || { echo "::error::recent-errors is for the live back office"; exit 1; }
             R() { ssh -n "$SERVER" "$@"; }
-            LOG=$(R "ls -t /home/$APP_USER/.pm2/logs/*backoffice*rror*.log 2>/dev/null | head -1")
+            # Where pm2 itself writes this app's errors (its own name for the file).
+            LOG=$(R "su - $APP_USER -c 'PM2_HOME=/home/$APP_USER/.pm2 pm2 describe $PM2_APP'" 2>/dev/null \
+              | sed -nE 's/.*error log path[^/]*(\/[^ │|[:cntrl:]]*).*/\1/p' | head -1)
+            [ -n "$LOG" ] || LOG=$(R "ls -t /home/$APP_USER/.pm2/logs/*rror*.log 2>/dev/null | grep -i backoffice | head -1")
             [ -n "$LOG" ] || { echo "::error::no back office error log found"; exit 1; }
             R "tail -n 4000 '$LOG'" \
               | grep -E "^[[:alnum:]_]*(Error|Exception)\b|^[[:space:]]+at .*/nodeapp/src/|^[[:space:]]+(code|errno|sqlState):" \
