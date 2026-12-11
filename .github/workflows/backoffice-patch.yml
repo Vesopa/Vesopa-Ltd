@@ -60,7 +60,7 @@ on:
       run:
         description: After the deploy, run one of the server's set-up tools (back office targets only)
         type: choice
-        options: [none, kitchen-display-adverts, pontardawe-force-update, pontardawe-till-soft-update, pontardawe-soft-update, go-stripe-live, reader-code, grant-venue-apps, venue-login, grant-developer-all, venue-key-colours, venue-key-colours-check, venue-key-colours-undo, recent-errors]
+        options: [none, kitchen-display-adverts, pontardawe-force-update, pontardawe-till-soft-update, pontardawe-soft-update, go-stripe-live, reader-code, grant-venue-apps, venue-login, grant-developer-all, venue-key-colours, venue-key-colours-check, venue-key-colours-undo, venue-card-check, recent-errors]
         default: none
       email:
         description: For runs grant-venue-apps, venue-login and grant-developer-all — the Vesopa account (as shown on the "not been given access" page) to let into the back office, till, kitchen, display and kiosk
@@ -147,7 +147,7 @@ jobs:
       # creates an account, only adds memberships, sends no email. Nothing
       # else on the server is copied or restarted.
       - name: Account tools (venue access, sign-in check, developer access)
-        if: ${{ contains(fromJSON('["grant-venue-apps","venue-login","grant-developer-all","venue-key-colours","venue-key-colours-check","venue-key-colours-undo","recent-errors"]'), inputs.run) }}
+        if: ${{ contains(fromJSON('["grant-venue-apps","venue-login","grant-developer-all","venue-key-colours","venue-key-colours-check","venue-key-colours-undo","venue-card-check","recent-errors"]'), inputs.run) }}
         env:
           VESOPA_SSH_PASSWORD: ${{ secrets.VESOPA_SSH_PASSWORD }}
         run: |
@@ -208,6 +208,13 @@ jobs:
               BO=/home/$APP_USER/web/backoffice.vesopaepos.com/private/nodeapp
               ssh "$SERVER" "mkdir -p '$BO/tool' && cat > '$BO/tool/venue-key-colours.js' && chown $APP_USER:$APP_USER '$BO/tool/venue-key-colours.js'" < vesopa_server/tool/venue-key-colours.js
               R "su - $APP_USER -c \"cd '$BO' && node tool/venue-key-colours.js '$email' --apply\"" 2>&1 | tee -a "$RUNNER_TEMP/out" ;;
+            venue-card-check)
+              # Read only: the venue's saved card settings, whether Dojo still
+              # accepts the key, and its card log (Nicky, 2026-12-11: card
+              # integration stopped at Alltwen). Prints no keys or card numbers.
+              BO=/home/$APP_USER/web/backoffice.vesopaepos.com/private/nodeapp
+              ssh "$SERVER" "mkdir -p '$BO/tool' && cat > '$BO/tool/venue-card-check.js' && chown $APP_USER:$APP_USER '$BO/tool/venue-card-check.js'" < vesopa_server/tool/venue-card-check.js
+              R "su - $APP_USER -c \"cd '$BO' && node tool/venue-card-check.js '$email'\"" 2>&1 | tee -a "$RUNNER_TEMP/out" ;;
             venue-key-colours-check|venue-key-colours-undo)
               # Read only (check), or put the venue's own colours back from the
               # oldest backup, on keys still in the tool's colour only (undo;
@@ -220,7 +227,7 @@ jobs:
           { echo "### $RUN_TOOL"; echo '```'; cat "$RUNNER_TEMP/out"; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
 
       - name: The server's files match git (nothing is changed if not)
-        if: ${{ !contains(fromJSON('["grant-venue-apps","venue-login","grant-developer-all","venue-key-colours","venue-key-colours-check","venue-key-colours-undo","recent-errors"]'), inputs.run) }}
+        if: ${{ !contains(fromJSON('["grant-venue-apps","venue-login","grant-developer-all","venue-key-colours","venue-key-colours-check","venue-key-colours-undo","venue-card-check","recent-errors"]'), inputs.run) }}
         env:
           VESOPA_SSH_PASSWORD: ${{ secrets.VESOPA_SSH_PASSWORD }}
         run: |
@@ -270,7 +277,7 @@ jobs:
           done
 
       - name: Back up, copy, settings, restart, check (restores on failure)
-        if: ${{ !contains(fromJSON('["grant-venue-apps","venue-login","grant-developer-all","venue-key-colours","venue-key-colours-check","venue-key-colours-undo","recent-errors"]'), inputs.run) }}
+        if: ${{ !contains(fromJSON('["grant-venue-apps","venue-login","grant-developer-all","venue-key-colours","venue-key-colours-check","venue-key-colours-undo","venue-card-check","recent-errors"]'), inputs.run) }}
         env:
           VESOPA_SSH_PASSWORD: ${{ secrets.VESOPA_SSH_PASSWORD }}
           ISSUER: ${{ secrets.GOOGLE_WALLET_ISSUER_ID }}
