@@ -1600,6 +1600,7 @@
           [...tr.cells].forEach((c) => {
             if (c.hasAttribute('data-label') && !c.querySelector('input, select, img, button') && /^[—–-]?$/.test(c.textContent.trim())) c.classList.add('v2-empty');
           });
+          shortWords(tr);
           compactRow(tr);
         });
       };
@@ -1639,7 +1640,7 @@
         ...t.tags.flatMap((g) => [el('span', { class: 'v2-sum-sep', text: ' · ' }), el('span', { class: 'v2-sum-tag', text: g })]));
     };
     const lab = (c) => c.getAttribute('data-label') || '';
-    const cells = [...tr.cells].filter((c) => !c.matches('.row-actions-cell, .pick-col, .drag-cell, [colspan]'));
+    const cells = [...tr.cells].filter((c) => !c.matches('.row-actions-cell, .pick-col, .drag-cell, [colspan], .v2-no-sum'));
     const filled = cells.filter((c) => val(c) && !/^[—–-]$/.test(val(c)));
     if (!cells.some((c) => lab(c))) return;
     // A few short facts: one line under the name, nothing to open (owner,

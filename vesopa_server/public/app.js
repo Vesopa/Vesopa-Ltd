@@ -3493,7 +3493,7 @@ function renderCustomers() {
         <td class="muted small">${esc(c.phone || '—')}</td>
         <td class="muted small">${esc(c.email || '—')}</td>
         <td>${discountLabel(c)}</td>
-        <td class="right">${c.points_balance || 0}</td>
+        <td class="right">${Number(c.points_balance || 0).toLocaleString('en-GB', { maximumFractionDigits: 2 })}</td>
         <td>${expiry
           ? `<span class="badge ${lapsed ? 'overdue' : 'active'}">${date(expiry)}</span>`
           : '<span class="muted">—</span>'}</td>
