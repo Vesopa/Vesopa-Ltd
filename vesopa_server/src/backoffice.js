@@ -1952,7 +1952,7 @@ function backofficeRoutes({ pool, broadcast, secret }) {
          WHERE email_key = ?
          -- A member erased at their own request is kept only as an anonymous
          -- row for the tax records; it is never listed (owner, 2026-12-11).
-         AND NOT (name = 'Deleted member' AND email IS NULL AND phone IS NULL)
+         AND name <> 'Deleted member'
          ${q ? `AND (name LIKE ? OR phone LIKE ? OR email LIKE ? OR card_number LIKE ?${tail ? ' OR card_number LIKE ?' : ''})` : ''}
          ORDER BY name
          LIMIT ${limit}`;
@@ -1986,6 +1986,21 @@ function backofficeRoutes({ pool, broadcast, secret }) {
         } catch (e) {
           if (e.code !== 'ER_BAD_FIELD_ERROR' || select === columns) throw e;
         }
+      }
+      // Anyone whose deletion has been carried out is gone from the list, even
+      // a row the erase did not rename (owner, 2026-12-11: "Deleted customers
+      // shouldn't be shown ... auto clean").
+      try {
+        const [gone] = await pool.query(
+          "SELECT customer_id FROM epos_privacy_requests WHERE office = ? AND status = 'completed'",
+          [email]
+        );
+        if (gone.length) {
+          const out = new Set(gone.map((g) => String(g.customer_id)));
+          rows = rows.filter((r) => !out.has(String(r.id)));
+        }
+      } catch (e) {
+        if (e.code !== 'ER_NO_SUCH_TABLE') console.warn('[customers] completed deletions:', e.code || e.message);
       }
       // Who has asked for their account to be deleted, and when it happens.
       try {
