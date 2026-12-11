@@ -242,7 +242,7 @@ const INSERT_ENTRY = `INSERT IGNORE INTO bo_bd_ledger
  * 'sandbox', and never paid out; Vesopa's own test payments are kind 'test'
  * and never paid out either.
  */
-async function recordPayment(pool, row, { tranId, source, raw = {} } = {}) {
+async function recordPayment(pool, row, { tranId, source, raw = {}, gateway = 'BosheBoshe' } = {}) {
   await ensure(pool);
   const gross = Number(row.amount_minor);
   const store = raw.store_amount !== undefined ? Math.round(Number(raw.store_amount) * 100) : null;
@@ -255,7 +255,7 @@ async function recordPayment(pool, row, { tranId, source, raw = {} } = {}) {
   const [r] = await pool.execute(INSERT_ENTRY, [
     row.office, row.id, tranId || row.intent_id || null, environment, gross, gatewayFee, fee, net,
     row.method || null, source || null, rate, c.international ? 1 : 0, c.issuer, kind, v.verification, v.note,
-    null, null, null, 'BosheBoshe']);
+    null, null, null, gateway]);
   if (r && r.affectedRows && v.verification === 'held') {
     await alert(pool, { office: row.office, qrId: row.id, kind: 'held', detail: v.note });
   }
