@@ -6,6 +6,7 @@
   "start_url": "/v2/",
   "scope": "/v2/",
   "display": "standalone",
+  "related_applications": [{ "platform": "webapp", "url": "https://backoffice.vesopaepos.com/manifest-v2.webmanifest" }],
   "orientation": "any",
   "background_color": "#F2EFE6",
   "theme_color": "#0B0E0A",
