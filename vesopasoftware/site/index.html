@@ -68,15 +68,16 @@
   /* The V forming while the page boots (owner, 2026-12-11: "Forming of V as
      loading in the site"), the same three pieces and timing as the back
      office's opening; it breathes until js/loader.js takes the lockup over. */
-  .ld-v{display:block;width:132px;height:auto;margin:auto;overflow:visible}
-  .ld-v polygon{fill:#A5C715;opacity:0;transform-box:fill-box;transform-origin:center}
-  .ld-v .p1{transform:translate(-26px,-34px) rotate(-8deg);animation:ldv-in .55s cubic-bezier(.32,1.3,.5,1) .1s forwards,ldv-a 1.5s ease-in-out 1.25s infinite}
-  .ld-v .p2{transform:translate(26px,-34px) rotate(8deg);animation:ldv-in .55s cubic-bezier(.32,1.3,.5,1) .38s forwards,ldv-b 1.5s ease-in-out 1.37s infinite}
-  .ld-v .p3{transform:translate(0,36px) scale(.6);animation:ldv-in .55s cubic-bezier(.32,1.3,.5,1) .66s forwards,ldv-c 1.5s ease-in-out 1.49s infinite}
-  @keyframes ldv-in{to{opacity:1;transform:none}}
-  @keyframes ldv-a{0%,100%{opacity:1;transform:none}50%{opacity:.35;transform:translate(-5px,-6px) rotate(-4deg)}}
-  @keyframes ldv-b{0%,100%{opacity:1;transform:none}50%{opacity:.35;transform:translate(5px,-6px) rotate(4deg)}}
-  @keyframes ldv-c{0%,100%{opacity:1;transform:none}50%{opacity:.35;transform:translate(0,6px) scale(.85)}}
+  .ld-v{display:block;width:132px;height:auto;margin:auto;overflow:visible;shape-rendering:geometricPrecision}
+  .ld-v .p3{fill:#FFFFFF}
+  .ld-v polygon{fill:#A5C715;opacity:0}
+  .ld-v .p1{transform:translate(-9px,-16px);animation:ldv-in .6s cubic-bezier(.2,.8,.2,1) .05s forwards,ldv-a 1.6s cubic-bezier(.45,0,.55,1) 1.4s infinite}
+  .ld-v .p2{transform:translate(9px,-16px);animation:ldv-in .6s cubic-bezier(.2,.8,.2,1) .25s forwards,ldv-b 1.6s cubic-bezier(.45,0,.55,1) 1.4s infinite}
+  .ld-v .p3{transform:translate(4px,14px);animation:ldv-in .6s cubic-bezier(.2,.8,.2,1) .45s forwards,ldv-c 1.6s cubic-bezier(.45,0,.55,1) 1.4s infinite}
+  @keyframes ldv-in{30%{opacity:1}to{opacity:1;transform:none}}
+  @keyframes ldv-a{0%,100%{opacity:1;transform:none}50%{opacity:1;transform:translate(-1.6px,-3px)}}
+  @keyframes ldv-b{0%,100%{opacity:1;transform:none}50%{opacity:1;transform:translate(1.6px,-3px)}}
+  @keyframes ldv-c{0%,100%{opacity:1;transform:none}50%{opacity:1;transform:translate(1.6px,3px)}}
   @media (prefers-reduced-motion: reduce){.ld-v polygon{animation:none;opacity:1;transform:none}}
 </style>
 <!-- No script, no loader: never trap the page behind a cover nothing can lift.

@@ -1,0 +1,267 @@
+/* ==========================================================================
+   Picture fields and the picture editor (owner, 2026-12-11: "picture image
+   and button layout can be improved properly and preview before showing
+   zoom, pinch, rotate, crop or other options possible for the image").
+
+   A file of its own so the picker and the editor can be read and changed in
+   one place. It loads straight after style.css; in the new back office
+   v2.css loads after it, so the v2 rules here are written specifically
+   enough to win without !important wherever that is possible.
+   ========================================================================== */
+
+/* ---- The picture field: one unit, the preview and its actions ------------ */
+
+.img-field {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 12px 16px;
+  margin-top: 6px;
+}
+.img-field .img-tile {
+  border-radius: 12px;
+  transition: border-color .15s ease, box-shadow .15s ease, transform .12s ease;
+}
+/* The empty tile is a clear invitation, not a grey hole: a lime dashed edge
+   on hover or keyboard focus says "tap here" the same as the button does. */
+.img-field .img-tile:not(.has) { background: var(--surface-2, #f7f8fa); }
+.img-field .img-tile:hover,
+.img-field .img-tile:focus-within { border-color: #A5C715; }
+.img-field .img-ph { gap: 6px; padding: 6px; }
+
+/* Actions in one row, every button the same height and shape. They used to
+   be a column whose first button grew to fill the space beside the tile,
+   which is the "big lone button" in the owner's screenshot. */
+.img-field .img-acts {
+  display: flex;
+  flex-direction: row;
+  flex-wrap: wrap;
+  align-items: stretch;
+  gap: 8px;
+  min-width: 0;
+}
+.img-field .img-acts .btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 40px;
+  margin: 0;
+  padding: 0 14px;
+  border-radius: 10px;
+  font-size: 13.5px;
+  line-height: 1;
+  white-space: nowrap;
+  width: auto;
+}
+.img-field .img-acts .filepick-btn {
+  background: var(--brand, #A5C715);
+  color: var(--on-brand, #0B0E0A);
+}
+/* Once there is a picture, Replace is no longer the main thing to do, so it
+   quietens to match Edit beside it. */
+.img-field.has-img .img-acts .filepick-btn {
+  background: transparent;
+  color: var(--text);
+  border: 1px solid var(--line);
+}
+.img-field .img-acts .img-remove {
+  color: #D92D20;
+  border-color: color-mix(in srgb, #D92D20 28%, transparent);
+}
+.img-field .img-acts .img-remove:hover { background: color-mix(in srgb, #D92D20 7%, transparent); }
+.img-field .img-acts .btn:disabled { opacity: .55; cursor: progress; }
+.img-field .img-acts .filepick-btn:focus-within {
+  outline: 2px solid #A5C715;
+  outline-offset: 2px;
+}
+.img-field .img-acts [hidden] { display: none !important; }
+.img-ico {
+  flex: none;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.9;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+/* ---- Phones: the preview on top, one row of equal buttons beneath ------- */
+
+@media (max-width: 760px) {
+  .img-field {
+    display: grid;
+    grid-template-columns: 1fr;
+    justify-items: start;
+    gap: 12px;
+    padding: 12px;
+    border: 1px solid var(--line);
+    border-radius: 14px;
+    background: var(--card, #fff);
+  }
+  .img-field .img-tile { width: 120px; height: 120px; }
+  /* A wide picture is previewed at the width of the field, the shape it will
+     have on the till, rather than as a 160px postage stamp. */
+  .img-field .img-tile.wide { width: 100%; height: auto; aspect-ratio: 16 / 9; max-height: 220px; }
+  .img-field .img-acts { width: 100%; flex-wrap: nowrap; }
+  .img-field .img-acts .btn { flex: 1 1 0; min-width: 0; min-height: 44px; padding: 0 10px; }
+}
+
+/* The new back office's sheets had their own picture rules (v2.css); these
+   restate the unit above at a specificity that outranks them. */
+@media (max-width: 760px) {
+  :root[data-shell="v2"] .modal .img-field {
+    display: grid;
+    grid-template-columns: 1fr;
+    align-items: start;
+    gap: 12px;
+  }
+  :root[data-shell="v2"] .modal .img-field .img-tile { width: 120px; height: 120px; }
+  :root[data-shell="v2"] .modal .img-field .img-tile.wide { width: 100%; height: auto; aspect-ratio: 16 / 9; max-height: 220px; }
+  :root[data-shell="v2"] .modal .img-field .img-acts { flex: none; width: 100%; flex-wrap: nowrap; justify-content: stretch; }
+  :root[data-shell="v2"] .modal .img-field .img-acts .btn {
+    flex: 1 1 0;
+    width: auto;
+    min-width: 0;
+    min-height: 44px;
+    border-radius: 12px;
+  }
+}
+:root[data-shell="v2"] .img-field .img-acts .btn { border-radius: 12px; }
+
+/* v2 draws square pictures that are not people with small rounded corners
+   once chosen, but left the empty tile a circle, so the shape changed the
+   moment a picture went in. The empty tile now has the shape it will keep. */
+:root[data-shell="v2"] .img-field:not([data-img-for*="photo"]) > .img-tile:not(.wide):not(.has) { border-radius: 12px !important; }
+
+/* ---- The picture editor -------------------------------------------------- */
+
+.modal.cropper {
+  width: min(480px, calc(100vw - 24px));
+  text-align: center;
+}
+.modal.cropper h3 { margin-bottom: 12px; }
+
+/* The frame is drawn as large as the sheet allows, in the frame's own shape;
+   the editor works in frame units whatever size it is shown at. */
+.cropper .crop-stage {
+  width: min(100%, 420px);
+  aspect-ratio: var(--crop-w) / var(--crop-h);
+  height: auto;
+  margin: 0 auto;
+  border-radius: 12px;
+  cursor: grab;
+  touch-action: none;
+  -webkit-user-select: none;
+  user-select: none;
+  outline: none;
+}
+.cropper .crop-stage.moving { cursor: grabbing; }
+.cropper .crop-stage:focus-visible { box-shadow: 0 0 0 3px #A5C715; }
+.cropper #crop-canvas { width: 100%; height: 100%; display: block; cursor: inherit; }
+
+/* Thirds, shown only while the picture is being moved, to line a subject up
+   by; at rest they would only be clutter over the preview. */
+.cropper .crop-frame { border-radius: inherit; }
+.cropper .crop-frame i {
+  position: absolute;
+  background: rgba(255, 255, 255, .55);
+  opacity: 0;
+  transition: opacity .15s ease;
+}
+.cropper .crop-frame i:nth-child(1) { left: 33.333%; top: 0; bottom: 0; width: 1px; }
+.cropper .crop-frame i:nth-child(2) { left: 66.666%; top: 0; bottom: 0; width: 1px; }
+.cropper .crop-frame i:nth-child(3) { top: 33.333%; left: 0; right: 0; height: 1px; }
+.cropper .crop-frame i:nth-child(4) { top: 66.666%; left: 0; right: 0; height: 1px; }
+.cropper .crop-stage.moving .crop-frame i { opacity: 1; }
+
+/* People are seen in a circle, so the editor shows the circle; only on a
+   square frame, because a wide frame cut to a circle would be a lie about
+   what is saved (and the wallet art never asked for it). */
+body.crop-round .cropper .crop-stage[data-shape="square"] .crop-frame {
+  border-radius: 50%;
+  box-shadow: 0 0 0 2px rgba(255, 255, 255, .85) inset, 0 0 0 999px rgba(11, 14, 10, .45);
+}
+body.crop-round .modal.cropper .crop-stage:not([data-shape="square"]) .crop-frame {
+  border-radius: inherit;
+  box-shadow: 0 0 0 1px rgba(255, 255, 255, .5) inset;
+}
+
+.cropper .crop-help { margin: 10px 0 4px; }
+
+/* Zoom: out, the slider, in. */
+.modal.cropper .crop-zoom {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  max-width: 420px;
+  margin: 6px auto 0;
+}
+.modal.cropper .crop-zoom input[type="range"] { flex: 1; min-width: 0; height: 32px; accent-color: #A5C715; }
+.cropper .crop-icon {
+  display: inline-grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  min-height: 44px;
+  padding: 0;
+  flex: none;
+  border-radius: 12px;
+}
+
+/* Rotate left, rotate right, Fit, Fill, Reset: five equal buttons, icon
+   over word, so the row fits a phone without any of them shrinking below a
+   finger's width. */
+.modal.cropper .crop-tools {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 6px;
+  max-width: 420px;
+  margin: 10px auto 0;
+}
+.modal.cropper .crop-tool {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  min-height: 52px;
+  margin: 0;
+  padding: 6px 2px;
+  border-radius: 12px;
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1.1;
+}
+.modal.cropper .crop-tool:hover,
+.cropper .crop-icon:hover { border-color: #A5C715; }
+.modal.cropper .crop-tool:active,
+.cropper .crop-icon:active { transform: scale(.96); }
+
+.modal.cropper .crop-actions {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+  max-width: 420px;
+  margin: 16px auto 0;
+}
+.modal.cropper .crop-actions .btn { min-height: 44px; margin: 0; border-radius: 12px; }
+
+@media (max-width: 760px) {
+  :root[data-shell="v2"] .modal.cropper .crop-stage { width: 100%; margin: 4px auto 0; border-radius: 14px; }
+  :root[data-shell="v2"] .modal.cropper .crop-tools { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); }
+  :root[data-shell="v2"] .modal.cropper .crop-actions .btn { border-radius: 12px; }
+}
+
+/* Less motion, when asked for: no glide, no press-shrink, no fades. The
+   editor's own zoom glide checks the same setting in app.js. */
+@media (prefers-reduced-motion: reduce) {
+  .img-field .img-tile,
+  .img-field .img-tile:active,
+  .cropper .crop-frame i,
+  .modal.cropper .crop-tool:active,
+  .cropper .crop-icon:active {
+    transition: none;
+    transform: none;
+  }
+  .img-field .img-tile.busy .img-busy::after { animation-duration: 2.4s; }
+}
