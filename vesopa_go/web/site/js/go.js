@@ -286,16 +286,22 @@
       eased.y += (pointer.y - eased.y) * 0.06;
 
       var base = rig.userData.base;
-      var calm = 1 - z * .8; // the pointer moves it less once it faces you
-      rig.position.set(lerp(base.x, 0, z), base.y + Math.sin(t * 0.8) * 0.06 + scroll * 1.6, base.z - scroll * 2.5);
+      // Once they sit in place both face you flat: no tilt, no pointer sway
+      // (owner, 2026-12-11: "should become the flat screen from skew ones").
+      var flat = smooth((z - .45) / .5);
+      var calm = (1 - z * .8) * (1 - flat);
+      rig.position.set(lerp(base.x, 0, z), base.y + Math.sin(t * 0.8) * 0.06 * (1 - flat) + scroll * 1.6, base.z - scroll * 2.5);
       rig.rotation.set((eased.y * 0.25) * calm + scroll * 0.5, (eased.x * 0.45 + Math.sin(t * 0.3) * 0.05) * calm, 0);
       // Scrolled in: the iPhone on the left, the iPad on the right, both in
       // full view (owner, 2026-12-11: "Phone should be left and the iPad
-      // should be on the right").
-      ipad.position.set(lerp(0.55, 1.55, z), 0.15 + Math.sin(t * 0.9 + 1) * 0.05 - z * 0.1, lerp(-0.6, -0.9, z));
-      ipad.rotation.set(-0.12 - z * 0.04, lerp(-0.42, -0.3, z), 0.04);
-      phone.position.set(lerp(-1.05, -1.25, z), lerp(-0.35, 0.0, z) + Math.sin(t * 1.1) * 0.07 * (1 - z * .6), lerp(0.8, 1.45, z));
-      phone.rotation.set(lerp(0.05, 0, z), lerp(0.32, 0.12, z), lerp(-0.05, 0, z));
+      // should be on the right"). Flat means square to the screen: a plane
+      // parallel to it keeps its straight edges wherever it sits.
+      var ix = lerp(0.55, 1.55, z), iz = lerp(-0.6, -0.9, z);
+      var px = lerp(-1.05, -1.25, z), pz = lerp(0.8, 1.45, z);
+      ipad.position.set(ix, 0.15 + Math.sin(t * 0.9 + 1) * 0.05 * (1 - flat) - z * 0.1, iz);
+      ipad.rotation.set(lerp(-0.12 - z * 0.04, 0, flat), lerp(lerp(-0.42, -0.3, z), 0, flat), lerp(0.04, 0, flat));
+      phone.position.set(px, lerp(-0.35, 0.0, z) + Math.sin(t * 1.1) * 0.07 * (1 - flat), pz);
+      phone.rotation.set(lerp(0.05, 0, flat), lerp(lerp(0.32, 0.12, z), 0, flat), lerp(-0.05, 0, flat));
       phone.scale.setScalar(1 + z * 0.3);
       card.material.opacity = 1 - smooth(z / .25);
       card.visible = card.material.opacity > 0.01;
