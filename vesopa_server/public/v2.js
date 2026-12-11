@@ -2521,6 +2521,8 @@
       if (head) head.append(btn); else p.before(btn);
     });
   }
+  // Also for forms that draw their own ⓘ (the product editor's Child products).
+  window.v2ShowTip = (title, p) => showTip(title, p);
   function showTip(title, p) {
     const back = el('div', { class: 'modal-back v2-howto-back v2-tip-back' });
     const ok = el('button', { type: 'button', class: 'btn primary', text: 'Got it' });

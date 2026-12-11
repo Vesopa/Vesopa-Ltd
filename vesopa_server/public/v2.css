@@ -3231,7 +3231,7 @@ a.tel-link:active { text-decoration: underline; }
   :root[data-shell="v2"] .child-products .cp-del { position: absolute; top: 12px; right: 12px; }
   :root[data-shell="v2"] .child-products .cp-actions { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 8px; margin-top: 12px; }
   :root[data-shell="v2"] .child-products .cp-actions > * { height: 48px; min-height: 48px; margin: 0; border-radius: 999px; font-size: 15px; white-space: nowrap; padding: 0 14px; }
-  :root[data-shell="v2"] .child-products .cp-actions select { padding: 0 34px 0 14px; text-overflow: ellipsis; }
+  :root[data-shell="v2"] .child-products .cp-actions select { padding: 0 40px 0 16px; text-overflow: ellipsis; background-position: right 14px center; }
   :root[data-shell="v2"] .child-products .field-hint { margin-top: 10px; }
 }
 :root[data-shell="v2"] .mod-field .mod-name { color: var(--text); }
@@ -3241,4 +3241,15 @@ a.tel-link:active { text-decoration: underline; }
 /* Child products on a phone: no panel around the cards, so each card has the sheet's full width (owner, 2026-12-11). */
 @media (max-width: 760px) {
   :root[data-shell="v2"] .child-products { border: 0; border-radius: 0; padding: 0; background: none; }
+}
+/* Child products on a phone: the buttons further down with room above them, the explanation behind ⓘ (owner, 2026-12-11). */
+.cp-info { display: none; }
+@media (max-width: 760px) {
+  :root[data-shell="v2"] .child-products .cp-actions { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) 48px; margin-top: 24px; }
+  :root[data-shell="v2"] .child-products .cp-info {
+    display: grid; place-items: center; width: 48px; height: 48px; padding: 0; border: 1px solid var(--line); border-radius: 50%;
+    background: var(--card); color: var(--text); cursor: pointer;
+  }
+  :root[data-shell="v2"] .child-products .cp-info svg { fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; pointer-events: none; }
+  :root[data-shell="v2"] .child-products .cp-hint { display: none; }
 }

@@ -85,48 +85,56 @@
   stroke-linejoin: round;
 }
 
-/* ---- Phones: the preview on top, one row of equal buttons beneath ------- */
+/* ---- Phones ---------------------------------------------------------------
+   A wide picture is previewed at the width of the field, the shape it will
+   have on the till, with one row of equal buttons beneath it. A square one
+   keeps a modest tile with its buttons stacked beside it, the same height as
+   one another, so neither shape ends up with one oversized lone button. */
 
 @media (max-width: 760px) {
-  .img-field {
-    display: grid;
-    grid-template-columns: 1fr;
-    justify-items: start;
-    gap: 12px;
-    padding: 12px;
-    border: 1px solid var(--line);
-    border-radius: 14px;
-    background: var(--card, #fff);
-  }
-  .img-field .img-tile { width: 120px; height: 120px; }
-  /* A wide picture is previewed at the width of the field, the shape it will
-     have on the till, rather than as a 160px postage stamp. */
-  .img-field .img-tile.wide { width: 100%; height: auto; aspect-ratio: 16 / 9; max-height: 220px; }
-  .img-field .img-acts { width: 100%; flex-wrap: nowrap; }
-  .img-field .img-acts .btn { flex: 1 1 0; min-width: 0; min-height: 44px; padding: 0 10px; }
-}
-
-/* The new back office's sheets had their own picture rules (v2.css); these
-   restate the unit above at a specificity that outranks them. */
-@media (max-width: 760px) {
+  .img-field,
   :root[data-shell="v2"] .modal .img-field {
     display: grid;
-    grid-template-columns: 1fr;
-    align-items: start;
-    gap: 12px;
+    grid-template-columns: 112px minmax(0, 1fr);
+    align-items: center;
+    gap: 12px 14px;
   }
-  :root[data-shell="v2"] .modal .img-field .img-tile { width: 120px; height: 120px; }
-  :root[data-shell="v2"] .modal .img-field .img-tile.wide { width: 100%; height: auto; aspect-ratio: 16 / 9; max-height: 220px; }
-  :root[data-shell="v2"] .modal .img-field .img-acts { flex: none; width: 100%; flex-wrap: nowrap; justify-content: stretch; }
+  .img-field .img-tile,
+  :root[data-shell="v2"] .modal .img-field .img-tile { width: 112px; height: 112px; }
+  .img-field .img-acts,
+  :root[data-shell="v2"] .modal .img-field .img-acts {
+    flex: none;
+    flex-direction: column;
+    flex-wrap: nowrap;
+    justify-content: center;
+    width: 100%;
+  }
+  .img-field .img-acts .btn,
   :root[data-shell="v2"] .modal .img-field .img-acts .btn {
-    flex: 1 1 0;
-    width: auto;
+    width: 100%;
     min-width: 0;
     min-height: 44px;
+    padding: 0 12px;
     border-radius: 12px;
   }
+
+  .img-field[data-crop-shape="landscape"],
+  :root[data-shell="v2"] .modal .img-field[data-crop-shape="landscape"] { grid-template-columns: minmax(0, 1fr); }
+  .img-field .img-tile.wide,
+  :root[data-shell="v2"] .modal .img-field .img-tile.wide {
+    width: 100%;
+    max-width: 420px;
+    height: auto;
+    aspect-ratio: 16 / 9;
+  }
+  .img-field[data-crop-shape="landscape"] .img-acts,
+  :root[data-shell="v2"] .modal .img-field[data-crop-shape="landscape"] .img-acts { flex-direction: row; }
+  .img-field[data-crop-shape="landscape"] .img-acts .btn,
+  :root[data-shell="v2"] .modal .img-field[data-crop-shape="landscape"] .img-acts .btn { flex: 1 1 0; width: auto; }
 }
 :root[data-shell="v2"] .img-field .img-acts .btn { border-radius: 12px; }
+/* v2 rounds a wide picture's tile right off; it is a picture, not a pill. */
+:root[data-shell="v2"] .img-field .img-tile.wide { border-radius: 12px; }
 
 /* v2 draws square pictures that are not people with small rounded corners
    once chosen, but left the empty tile a circle, so the shape changed the

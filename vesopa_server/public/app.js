@@ -6131,10 +6131,11 @@ function mountChildProducts(root, parent = {}) {
       </div>` : `<p class="muted small cp-empty">${state.loaded ? 'None yet. A pint might have a half; a bottle of wine, its glasses.' : 'Loading…'}</p>`}
       <div class="cp-actions">
         <button type="button" class="btn small" data-cp-new>+ New child</button>
-        <select data-cp-link aria-label="Link an existing product"><option value="">+ Link existing…</option>${candidates()
+        <select data-cp-link aria-label="Link an existing product"><option value="">Link existing</option>${candidates()
           .map((x) => `<option value="${x.id}">${esc(x.product_name)} — PLU ${x.pluid}</option>`).join('')}</select>
+        <button type="button" class="cp-info" data-cp-info aria-label="About child products" title="About child products"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M12 16v-4 M12 8h.01 M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18z"/></svg></button>
       </div>
-      <p class="field-hint">“Uses of this” is in this product’s units: 0.5 for a half of a pint; 0.25 for a 175ml glass when the unit is a 70cl bottle. A new child copies this product’s department, VAT and printers.</p>`;
+      <p class="field-hint cp-hint">“Uses of this” is in this product’s units: 0.5 for a half of a pint; 0.25 for a 175ml glass when the unit is a 70cl bottle. A new child copies this product’s department, VAT and printers.</p>`;
     write();
   };
 
@@ -6153,6 +6154,12 @@ function mountChildProducts(root, parent = {}) {
     write();
   });
   host.addEventListener('click', (e) => {
+    // On a phone the explanation sits behind ⓘ (owner, 2026-12-11), in the tip card.
+    if (e.target.closest('[data-cp-info]')) {
+      const hint = host.querySelector('.cp-hint');
+      if (hint && typeof window.v2ShowTip === 'function') window.v2ShowTip('Child products', hint);
+      return;
+    }
     if (e.target.closest('[data-cp-new]')) {
       state.rows.push({ kind: 'new', name: '', price: '', ratio: '' });
       draw();
