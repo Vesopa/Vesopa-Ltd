@@ -168,6 +168,14 @@ function qrPayRoutes({ pool, broadcast, secret, fetchImpl, regions: sharedRegion
         await pool.query("ALTER TABLE epos_qr_payments ADD COLUMN IF NOT EXISTS currency CHAR(3) NOT NULL DEFAULT 'GBP'");
         await pool.query('ALTER TABLE epos_qr_payments ADD COLUMN IF NOT EXISTS gateway_url VARCHAR(700) NULL');
         await pool.query('ALTER TABLE epos_qr_payments ADD COLUMN IF NOT EXISTS method VARCHAR(120) NULL');
+        // 2026-12-11: a Bangladesh venue's permanent pay link, printed on its sticker.
+        await pool.query(`CREATE TABLE IF NOT EXISTS bo_bd_pay_links (
+          code CHAR(8) NOT NULL PRIMARY KEY,
+          office VARCHAR(190) CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci NOT NULL,
+          created_by VARCHAR(190) NULL,
+          created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+          UNIQUE KEY uq_bd_pay_link_office (office)
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci`);
       })().catch((e) => {
         ready = null;
         throw e;
@@ -505,6 +513,107 @@ function qrPayRoutes({ pool, broadcast, secret, fetchImpl, regions: sharedRegion
     return { ...view(row, await baseFor(office)), requested_by: by || null };
   };
 
+  // ---- A Bangladesh venue's permanent pay link (its printed sticker) --------
+
+  /**
+   * One code a venue, made once and never changed: it is printed (owner,
+   * 2026-12-11: "Each merchant QR is different and permanent"). On Vesopa's
+   * own host, not the venue's domain, so a sticker never outlives its address.
+   */
+  const LINK = /^[A-HJ-NP-Z2-9]{8}$/;
+  const LINK_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+  const linkBase = () => String(process.env.PUBLIC_BASE_URL || 'https://menu.vesopa.com').replace(/\/+$/, '');
+  router.payLinkUrl = (code) => `${linkBase()}/m/${code}`;
+  router.payLinkFor = async (office, by) => {
+    await ensureTables();
+    const [[had]] = await pool.query('SELECT code FROM bo_bd_pay_links WHERE office = ?', [office]);
+    if (had) return had.code;
+    for (let i = 0; i < 8; i++) {
+      const bytes = crypto.randomBytes(8);
+      const code = Array.from(bytes, (b) => LINK_ALPHABET[b % LINK_ALPHABET.length]).join('');
+      try {
+        await pool.query('INSERT INTO bo_bd_pay_links (code, office, created_by) VALUES (?, ?, ?)', [code, office, by || null]);
+        return code;
+      } catch (e) {
+        if (e.code !== 'ER_DUP_ENTRY') throw e;
+        const [[now]] = await pool.query('SELECT code FROM bo_bd_pay_links WHERE office = ?', [office]);
+        if (now) return now.code;
+      }
+    }
+    throw new QrError(500, 'Could not make a pay link.');
+  };
+  async function officeForLink(code) {
+    if (!LINK.test(code)) return null;
+    await ensureTables();
+    const [[row]] = await pool.query('SELECT office FROM bo_bd_pay_links WHERE code = ?', [code]);
+    return row ? row.office : null;
+  }
+
+  const linkLimit = require('express-rate-limit').rateLimit({
+    windowMs: 10 * 60 * 1000, limit: 30, standardHeaders: true, legacyHeaders: false,
+    message: 'Too many payments started from here. Wait a few minutes and try again.',
+  });
+  const BD_FOOTER = 'Payments by BosheBoshe · Vesopa';
+
+  function linkPage(res, { venue, logo, code, error, amount }) {
+    res.type('html').send(page({
+      venue, logo, title: 'Pay', footer: BD_FOOTER,
+      body: `<h1>Pay ${esc(venue)}</h1>
+        <form method="post" action="/m/${code}" style="margin-top:18px">
+          <label for="amount" class="muted">Amount in taka</label>
+          <div style="display:flex;align-items:center;justify-content:center;gap:6px;margin:6px 0 4px">
+            <span class="amount" style="margin:0">৳</span>
+            <input id="amount" name="amount" inputmode="decimal" autocomplete="off" required value="${esc(amount || '')}"
+              style="width:9ch;font:800 40px/1.1 inherit;text-align:left;border:0;border-bottom:2px solid var(--line);background:transparent;color:var(--ink);padding:4px 2px;font-variant-numeric:tabular-nums">
+          </div>
+          ${error ? `<p style="color:#c0392b;font-weight:700">${esc(error)}</p>` : '<p class="muted">The amount on your bill.</p>'}
+          <button class="pay" style="width:100%;border:0;cursor:pointer;font:inherit;font-weight:800;font-size:18px">Pay</button>
+        </form>${BD_BADGES}`,
+    }));
+  }
+
+  router.get('/m/:code', async (req, res, next) => {
+    try {
+      res.set('Cache-Control', 'no-store');
+      const code = String(req.params.code || '').toUpperCase();
+      const office = await officeForLink(code);
+      if (!office) return res.status(404).type('html').send(page({ venue: 'Vesopa', title: 'Not found', footer: BD_FOOTER, body: '<h1>This pay code is not known</h1><p class="muted">Ask a member of staff how to pay.</p>' }));
+      const venue = await venueName(office);
+      const logo = (await brandingFor(office)).logo || null;
+      if (!(await bdApproved(office))) {
+        return res.type('html').send(page({ venue, logo, title: 'Not open yet', footer: BD_FOOTER, body: '<h1>Not taking payments here yet</h1><p class="muted">Pay at the counter, or ask a member of staff.</p>' }));
+      }
+      linkPage(res, { venue, logo, code });
+    } catch (e) { next(e); }
+  });
+
+  router.post('/m/:code', linkLimit, express.urlencoded({ extended: false, limit: '2kb' }), async (req, res, next) => {
+    try {
+      res.set('Cache-Control', 'no-store');
+      const code = String(req.params.code || '').toUpperCase();
+      const office = await officeForLink(code);
+      if (!office) return res.redirect(303, `/m/${encodeURIComponent(code)}`);
+      const venue = await venueName(office);
+      const logo = (await brandingFor(office)).logo || null;
+      if (!(await bdApproved(office))) return res.redirect(303, `/m/${code}`);
+      const region = await regions.regionFor(office);
+      if (region.qr_provider !== 'bosheboshe') return res.redirect(303, `/m/${code}`);
+      const rules = rulesFor(region.country);
+      const typed = String((req.body || {}).amount || '').replace(/[,\s৳]/g, '');
+      const amount = /^\d{1,7}(\.\d{1,2})?$/.test(typed) ? Math.round(Number(typed) * 100) : NaN;
+      if (!Number.isInteger(amount) || amount < rules.min_minor || amount > rules.max_minor) {
+        return linkPage(res.status(400), { venue, logo, code, amount: typed.slice(0, 12),
+          error: `Enter an amount from ${pounds(rules.min_minor, region.currency)} to ${pounds(rules.max_minor, region.currency)}.` });
+      }
+      const id = `vs-${crypto.randomBytes(10).toString('hex')}`;
+      const row = await createBosheBoshe(office, id, amount, { bill_name: 'Pay sticker', bill_ref: `sticker-${code}` }, `sticker:${code}`, region);
+      res.redirect(303, row.gateway_url || `/pay/${row.code}`);
+    } catch (e) {
+      if (e instanceof QrError) return res.status(e.status >= 500 ? 502 : e.status).type('html').send(page({ venue: 'Vesopa', title: 'Not started', footer: BD_FOOTER, body: `<h1>The payment did not start</h1><p class="muted">${esc(e.message)} Try again in a moment.</p>` }));
+      next(e);
+    }
+  });
+
   router.post('/api/tap/qr', terminal, express.json(), async (req, res, next) => {
     try {
       const row = await createPayment(req.office, { ...(req.body || {}), test: false },
@@ -609,7 +718,7 @@ function qrPayRoutes({ pool, broadcast, secret, fetchImpl, regions: sharedRegion
       ${receiptActions(row.code)}`;
   }
 
-  function page({ venue, title, body, refresh, share, logo }) {
+  function page({ venue, title, body, refresh, share, logo, footer = 'Payments by Dojo · Vesopa' }) {
     // What a message app shows for the link (owner, 2026-11-02: "no meta
     // image and no bill amount"): the amount in the title, and a picture of
     // the bill drawn for this payment, which says PAID once it is.
@@ -647,7 +756,7 @@ h1{font-size:22px;margin:0 0 4px}.amount{font-size:46px;font-weight:800;margin:1
 @media print{body{background:#fff;color:#000}.card{border:0}.pay,.print,.actions,.badges{display:none}}
 .cross{background:#c0392b}.test{display:inline-block;margin-top:10px;padding:3px 10px;border-radius:99px;background:#fff3cd;color:#7a5b00;font-size:12px;font-weight:700}
 </style></head><body><main><div class="card">${logo ? `<img class="logo" src="${esc(logo)}" alt="">` : ''}<p class="venue">${esc(venue)}</p>${body}</div>
-<p class="muted" style="text-align:center;margin-top:16px">Payments by Dojo · Vesopa</p></main></body></html>`;
+<p class="muted" style="text-align:center;margin-top:16px">${esc(footer)}</p></main></body></html>`;
   }
 
   router.get('/pay/:code', async (req, res, next) => {

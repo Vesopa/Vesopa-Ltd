@@ -612,6 +612,34 @@ function bdMerchantRoutes({ pool, secret, onboarding, regions, qrPay }) {
     } catch (e) { fail(res, e, next); }
   });
 
+  /**
+   * The venue's pay sticker (owner, 2026-12-11, design A1): its permanent
+   * pay link as a QR, for Vesopa to download and print. `format` svg (with
+   * the link), png (300 dpi) or pdf (A5, vector); png and pdf come back as
+   * base64, for admin.vesopa.com to hand over as a file.
+   */
+  router.get('/admin/bd/merchants/:office/sticker', admin, async (req, res, next) => {
+    try {
+      const office = officeParam(req);
+      const row = await onboarding.rowFor(office);
+      if (!row || row.country !== 'BD') return res.status(404).json({ error: 'No Bangladesh sign-up for that venue.' });
+      if (!qrPay || typeof qrPay.payLinkFor !== 'function') return res.status(503).json({ error: 'QR Pay is not available.' });
+      const [[had]] = await pool.query('SELECT code FROM bo_bd_pay_links WHERE office = ?', [office]).catch(() => [[null]]);
+      const code = await qrPay.payLinkFor(office, by(req));
+      if (!had) await audit(pool, { office, actor: by(req), action: 'pay_link', note: code });
+      const url = qrPay.payLinkUrl(code);
+      const [[venueRow]] = await pool.query('SELECT name FROM offices WHERE contact_email = ?', [office]);
+      const venue = (venueRow && venueRow.name) || row.legal_name || office;
+      const sticker = require('./bd_sticker');
+      const drawing = sticker.scene({ venue, url });
+      const format = String(req.query.format || 'svg');
+      const base = { code, url, venue, approved: row.approval_status === 'approved' };
+      if (format === 'png') return res.json({ ...base, png: (await sticker.toPng(drawing)).toString('base64') });
+      if (format === 'pdf') return res.json({ ...base, pdf: (await sticker.toPdf(drawing, { title: `${venue} pay sticker` })).toString('base64') });
+      res.json({ ...base, svg: sticker.toSvg(drawing, { title: `${venue} pay sticker` }) });
+    } catch (e) { fail(res, e, next); }
+  });
+
   for (const action of ['approve', 'reject']) {
     router.post(`/admin/bd/merchants/:office/${action}`, admin, express.json(), async (req, res, next) => {
       try {
