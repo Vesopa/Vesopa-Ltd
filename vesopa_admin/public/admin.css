@@ -205,3 +205,6 @@ details.dev > summary::-webkit-details-marker { display: none; }
 .server-columns { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 12px; margin-bottom: 12px; }
 .server-columns label { display: block; margin-bottom: 8px; }
 .server-columns input[type=number] { width: 80px; margin-left: 6px; }
+
+/* Bangladesh pay sticker preview (bd_merchant.ejs) */
+.sticker-preview{border:1px solid #ddd;border-radius:8px;background:#fff;max-width:100%;height:auto}

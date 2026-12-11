@@ -39,10 +39,18 @@ function fakePool() {
   const alerts = [];
   const runs = new Map();
   const events = [];
+  const links = [];
   const offices = new Map([[OFFICE, { id: 7, name: 'Dhaka Cafe', contact_email: OFFICE }]]);
   const q = async (sql, p = []) => {
     const s = sql.replace(/\s+/g, ' ').trim();
     if (/^(CREATE|ALTER)/.test(s)) return [{}, []];
+    if (/^SELECT code FROM bo_bd_pay_links WHERE office = \?/.test(s)) return [[links.find((l) => l.office === p[0])].filter(Boolean), []];
+    if (/^SELECT office FROM bo_bd_pay_links WHERE code = \?/.test(s)) return [[links.find((l) => l.code === p[0])].filter(Boolean), []];
+    if (/^INSERT INTO bo_bd_pay_links/.test(s)) {
+      if (links.some((l) => l.code === p[0] || l.office === p[1])) throw Object.assign(new Error('dup'), { code: 'ER_DUP_ENTRY' });
+      links.push({ code: p[0], office: p[1], created_by: p[2] });
+      return [{ affectedRows: 1 }, []];
+    }
     if (/^SELECT \* FROM go_onboarding WHERE office = \?/.test(s)) return [[onboarding.get(p[0])].filter(Boolean), []];
     if (/^SELECT approval_status FROM go_onboarding/.test(s)) return [[onboarding.get(p[0])].filter(Boolean), []];
     let m = s.match(/^INSERT INTO go_onboarding \(office, ([^)]+)\)/);
@@ -288,6 +296,25 @@ async function call(server, method, path, { body, token, form } = {}) {
     ok(r.status === 200 && r.body.mode === 'live' && r.body.approval.status === 'approved', 'approved, live');
     ok(mail.some((m) => /is approved on Vesopa Go/.test(m.subject)), 'approval email');
     ok(pool.audit.some((a) => a.action === 'test_payment') && pool.audit.some((a) => a.action === 'approve'), 'test payment and approval in the audit trail');
+
+    // ---- The pay sticker: a permanent link, its page, and a payment from it ----
+    r = await call(server, 'GET', `/api/admin/bd/merchants/${enc}/sticker`, { token: adminTok });
+    ok(r.status === 200 && /^[A-HJ-NP-Z2-9]{8}$/.test(r.body.code) && r.body.url.endsWith(`/m/${r.body.code}`) && /^<svg/.test(r.body.svg), 'sticker: a code, its link and the SVG');
+    const stickerCode = r.body.code;
+    r = await call(server, 'GET', `/api/admin/bd/merchants/${enc}/sticker?format=pdf`, { token: adminTok });
+    ok(r.status === 200 && r.body.code === stickerCode && Buffer.from(r.body.pdf, 'base64').slice(0, 5).toString() === '%PDF-', 'the same code again, and a PDF');
+    ok(pool.audit.filter((a) => a.action === 'pay_link').length === 1, 'the link made once, in the audit trail');
+    ok((await call(server, 'GET', `/api/admin/bd/merchants/${enc}/sticker`)).status === 401, 'sticker needs Vesopa admin');
+    r = await call(server, 'GET', `/m/${stickerCode}`);
+    ok(r.status === 200 && /Pay Dhaka Cafe/.test(r.body.text) && /Amount in taka/.test(r.body.text), 'the pay page names the venue and asks the amount');
+    ok((await call(server, 'GET', '/m/ZZZZZZZZ')).status === 404, 'an unknown code is not found');
+    r = await call(server, 'POST', `/m/${stickerCode}`, { form: { amount: '5' } });
+    ok(r.status === 400 && /from/.test(r.body.text), 'under ৳10 refused');
+    bbFetch = bbAnswers('SSLSTICK', () => {});
+    r = await call(server, 'POST', `/m/${stickerCode}`, { form: { amount: '450.50' } });
+    const fromSticker = [...pool.qr.values()].find((q) => q.terminal === `sticker:${stickerCode}`);
+    ok(r.status === 303 && r.location === 'https://bosheboshe.com/pay/SSLSTICK' && fromSticker && fromSticker.amount_minor === 45050 && fromSticker.environment === 'live',
+      'a payment from the sticker: live, to BosheBoshe, the amount typed');
 
     // ---- A real QR payment, settled by the IPN: 2% all-in ----
     bbFetch = async () => { throw new Error('no network in tests'); };

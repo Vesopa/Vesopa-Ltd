@@ -25,6 +25,22 @@
 </section>
 
 <section class="card">
+  <h3>Pay sticker</h3>
+  <% if (sticker) { %>
+  <p class="muted small">A5 (148 × 210 mm), half an A4 sheet. The QR opens this venue's own pay link, <a href="<%= sticker.url %>" target="_blank" rel="noopener"><%= sticker.url %></a>: it never changes, so a printed sticker keeps working.</p>
+  <p><img src="<%= sticker.img %>" alt="Pay sticker for <%= m.venue || m.office %>" width="280" height="398" class="sticker-preview"></p>
+  <p>
+    <a class="btn primary" href="/bd/merchant/sticker.pdf?office=<%= encodeURIComponent(office) %>">Download PDF</a>
+    <a class="btn" href="/bd/merchant/sticker.png?office=<%= encodeURIComponent(office) %>">Download PNG</a>
+  </p>
+  <% } else if (stickerError) { %>
+  <div class="flash bad">The sticker could not be made: <%= stickerError %></div>
+  <% } else { %>
+  <p class="muted small">Ready once the venue is approved: its own permanent pay link, as an A5 sticker to print (PDF or PNG).</p>
+  <% } %>
+</section>
+
+<section class="card">
   <h3>1. Vesopa's test payment</h3>
   <p class="muted small">Before approving, Vesopa pays a small amount on this venue's account with its own bKash or card, so the whole path is checked. It is never paid out to the venue.</p>
   <% if (pay) { %><div class="flash ok">Pay it now: <a href="<%= pay %>" target="_blank" rel="noopener"><%= pay %></a>. This page shows it verified once BosheBoshe confirms it.</div><% } %>

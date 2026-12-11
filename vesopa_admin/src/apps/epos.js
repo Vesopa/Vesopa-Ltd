@@ -80,6 +80,8 @@ module.exports = {
     paid: (id, reference, as) => post(`/bd/payouts/${Number(id)}/paid`, { reference }, as),
     runs: (as) => get('/bd/payout-runs', as),
     featureRequests: (q, as) => get(`/bd/feature-requests?${new URLSearchParams(Object.entries(q || {}).filter(([k, v]) => ['office', 'status'].includes(k) && v)).toString()}`, as),
+    // The venue's pay sticker (its permanent pay link): svg, or png / pdf as base64.
+    sticker: (office, format, as) => call('epos', 'GET', `/api/admin/bd/merchants/${encodeURIComponent(office)}/sticker?format=${encodeURIComponent(format)}`, { as, timeout: 30000 }),
     decideFeature: (id, approve, note, as) => post(`/bd/feature-requests/${Number(id)}/${approve ? 'approve' : 'decline'}`, { note }, as),
   },
   // What people say about the new back office at /v2/ (src/feedback.js there, 2026-12-09).
