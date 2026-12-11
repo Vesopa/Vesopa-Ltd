@@ -8786,3 +8786,5 @@ label.btn, .btn.small:has(> svg) { display: inline-flex; align-items: center; ju
 }
 #import-customers > span, #add-customer > span { pointer-events: none; }
 #import-customers, #add-customer { display: inline-flex; align-items: center; gap: 6px; }
+.qr-room-m { display: none; }
+.di-qr-table .qr-more { display: none; }

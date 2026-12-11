@@ -1599,24 +1599,25 @@ async function loadDineInQr() {
         ordering from it without taking the card away.
       </p>
       ${withCodes.length
-        ? `<table class="grid">
+        ? `<table class="grid di-qr-table" data-no-cards>
              <thead><tr>
                <th>Table</th><th>Room</th><th>Link</th>
                <th style="width:90px">Ordering</th><th style="width:110px"></th>
              </tr></thead>
              <tbody>${withCodes.map((t) => `
-               <tr>
-                 <td><b>${esc(t.display_name)}</b></td>
-                 <td>${esc(t.room_name || '')}</td>
-                 <td><a href="${esc(t.url)}" target="_blank" rel="noopener"
+               <tr class="di-qr-row">
+                 <td class="qr-name"><b>${esc(t.display_name)}</b><span class="qr-room-m">${esc(t.room_name || '')}</span></td>
+                 <td class="qr-room">${esc(t.room_name || '')}</td>
+                 <td class="qr-link"><a href="${esc(t.url)}" target="_blank" rel="noopener"
                         class="muted small" style="word-break:break-all">${esc(t.url)}</a></td>
-                 <td style="text-align:center">
-                   <input type="checkbox" data-qr-on="${t.id}"
-                          ${t.qr_enabled ? 'checked' : ''}>
+                 <td class="qr-on" style="text-align:center">
+                   <label class="qr-switch" title="Phones can order from this table"><input type="checkbox" data-qr-on="${t.id}"
+                          ${t.qr_enabled ? 'checked' : ''} aria-label="Ordering from ${esc(t.display_name)}"></label>
                  </td>
-                 <td style="text-align:right">
-                   ${iconBtn('print', 'Print this card', `data-qr-print="${t.id}"`)}
-                   ${iconBtn('link', 'Open this menu', `data-qr-open="${t.id}"`)}
+                 <td class="qr-act" style="text-align:right">
+                   <button type="button" class="icon-btn qr-more" aria-label="Show the link" title="Show the link" aria-expanded="false"><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" style="fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;pointer-events:none"><path d="M6 9l6 6 6-6"/></svg></button>
+                   ${iconBtn('print', 'Preview and print this card', `data-qr-print="${t.id}"`)}
+                   ${iconBtn('link', 'Visit this table\u2019s menu', `data-qr-open="${t.id}"`)}
                  </td>
                </tr>`).join('')}
              </tbody>
@@ -1650,6 +1651,15 @@ async function loadDineInQr() {
   `;
 
   $('di-design-save').onclick = diSaveDesign;
+  // A table card opens to show its link (owner, 2026-12-11).
+  document.querySelectorAll('.di-qr-row .qr-more').forEach((b) => {
+    b.onclick = () => {
+      const tr = b.closest('tr');
+      const open = !tr.classList.contains('open');
+      tr.classList.toggle('open', open);
+      b.setAttribute('aria-expanded', String(open));
+    };
+  });
 
   document.querySelectorAll('[data-qr-on]').forEach((c) => {
     c.onchange = async () => {
