@@ -62,7 +62,7 @@ const SK_DOC = {
   },
 };
 
-const skMoney = (minor) => `£${(Math.round(Number(minor) || 0) / 100).toFixed(2)}`;
+const skMoney = (minor) => `${typeof curSym === 'function' ? curSym() : '£'}${(Math.round(Number(minor) || 0) / 100).toFixed(2)}`;
 const skQty = (n) => {
   const v = Number(n) || 0;
   return Number.isInteger(v) ? String(v) : v.toFixed(2);

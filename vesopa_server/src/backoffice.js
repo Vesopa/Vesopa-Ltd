@@ -916,6 +916,50 @@ function backofficeRoutes({ pool, broadcast, secret }) {
     return Math.min(300, Math.max(5, Math.round(n)));
   }
 
+  /**
+   * The currency the back office shows money in: Pound, Euro or Dollar
+   * (owner, 2026-12-11: "Only add three currencies for now"). Its own small
+   * table, apart from the venue's country (bo_venue_region), which also sets
+   * VAT and how cards are paid: this changes only how amounts are written.
+   */
+  const CURRENCIES = { GBP: '£', EUR: '€', USD: '$' };
+  let currencyTable = false;
+  async function currencyReady() {
+    if (currencyTable) return;
+    await pool.query(`CREATE TABLE IF NOT EXISTS bo_venue_currency (
+      office VARCHAR(255) NOT NULL PRIMARY KEY,
+      currency CHAR(3) NOT NULL DEFAULT 'GBP',
+      updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4`);
+    currencyTable = true;
+  }
+  router.get('/venue-currency', auth, async (req, res, next) => {
+    try {
+      await currencyReady();
+      const office = await tenantEmail(req);
+      const [[row]] = await pool.query('SELECT currency FROM bo_venue_currency WHERE office = ?', [office]);
+      const currency = row && CURRENCIES[row.currency] ? row.currency : 'GBP';
+      res.json({ currency, symbol: CURRENCIES[currency], choices: Object.entries(CURRENCIES).map(([code, symbol]) => ({ code, symbol })) });
+    } catch (e) {
+      next(e);
+    }
+  });
+  router.put('/venue-currency', auth, async (req, res, next) => {
+    try {
+      const currency = String((req.body && req.body.currency) || '').toUpperCase();
+      if (!CURRENCIES[currency]) return res.status(400).json({ error: 'Choose Pound (GBP), Euro (EUR) or Dollar (USD).' });
+      await currencyReady();
+      const office = await tenantEmail(req);
+      await pool.query(
+        'INSERT INTO bo_venue_currency (office, currency) VALUES (?, ?) ON DUPLICATE KEY UPDATE currency = VALUES(currency)',
+        [office, currency]
+      );
+      res.json({ currency, symbol: CURRENCIES[currency] });
+    } catch (e) {
+      next(e);
+    }
+  });
+
   router.get('/till-settings', auth, async (req, res, next) => {
     try {
       const email = await tenantEmail(req);
@@ -1997,7 +2041,31 @@ function backofficeRoutes({ pool, broadcast, secret }) {
         );
         favourites = fav.map((f) => ({ name: f.name, qty: Number(f.qty) || 0 }));
       } catch { favourites = []; }
+      // Their last bill and what was on it, and when they joined.
+      let lastOrder = null;
+      try {
+        const [[o]] = await pool.query(
+          `SELECT id, closed_at, total_minor FROM epos_orders
+            WHERE email = ? AND customer_id = ? AND closed_at IS NOT NULL
+            ORDER BY closed_at DESC LIMIT 1`,
+          [office, id]
+        );
+        if (o) {
+          const [lines] = await pool.query(
+            'SELECT name, SUM(quantity) AS qty FROM epos_order_lines WHERE order_id = ? GROUP BY name ORDER BY MIN(id) LIMIT 12',
+            [o.id]
+          );
+          lastOrder = { id: o.id, at: o.closed_at, total_minor: Number(o.total_minor) || 0, items: lines.map((l) => ({ name: l.name, qty: Number(l.qty) || 0 })) };
+        }
+      } catch { lastOrder = null; }
+      let joined = null;
+      try {
+        const [[c]] = await pool.query('SELECT created_at FROM epos_customers WHERE id = ? AND email_key = ?', [id, office]);
+        joined = c ? c.created_at : null;
+      } catch { joined = null; }
       res.json({
+        last_order: lastOrder,
+        joined_at: joined,
         bills,
         spend_minor: spend,
         average_minor: bills ? Math.round(spend / bills) : 0,

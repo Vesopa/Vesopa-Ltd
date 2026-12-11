@@ -86,6 +86,8 @@ const RULES = [
   { path: /^\/price-levels(\/|$)/, write: ['programming.edit'], reads: ['POST:/price-levels/preview'] },
   { path: /^\/screens(\/|$)/, write: ['programming.edit'], reads: ['POST:/screens/:id/suggest'] },
   { path: /^\/(till-settings|branding)(\/|$)/, write: ['programming.edit'] },
+  // The currency the back office shows money in (owner, 2026-12-11).
+  { path: /^\/venue-currency$/, write: ['programming.edit'] },
   { path: /^\/kitchen\/(users|screens|branding)(\/|$)/, write: ['programming.edit'] },
   // Not orders: staff move an order along by hand (express_kiosk.js), as before.
   { path: /^\/express\/(settings|kiosks|meals)(\/|$)/, write: ['programming.edit'] },

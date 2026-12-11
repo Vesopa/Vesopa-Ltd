@@ -3088,17 +3088,17 @@ td.v2-vloading > .v2-vload { vertical-align: middle; margin-right: 8px; }
 
 /* ---- One word under each card button, every list; customers one face; Toggle all on one line (2026-12-11) ---- */
 @media (max-width: 760px) {
-  :root[data-shell="v2"] main .table-cards tr:not(.v2-compact) > td:is(.row-actions-cell, :has(> .ibtn, > .icon-btn)) > [data-short][title]::after {
+  :root[data-shell="v2"] main .table-cards tbody:not(#products) > tr:not(.v2-compact) > td:is(.row-actions-cell, :has(> .ibtn, > .icon-btn)) > [data-short][title]::after {
     content: attr(data-short) !important;
   }
-  :root[data-shell="v2"] main .table-cards tr:not(.v2-compact) > td:is(.row-actions-cell, :has(> .ibtn, > .icon-btn)) {
+  :root[data-shell="v2"] main .table-cards tbody:not(#products) > tr:not(.v2-compact) > td:is(.row-actions-cell, :has(> .ibtn, > .icon-btn)) {
     display: grid !important; grid-template-columns: repeat(auto-fit, minmax(0, 1fr)) !important; gap: 8px !important;
   }
-  :root[data-shell="v2"] main .table-cards tr:not(.v2-compact) > td:is(.row-actions-cell, :has(> .ibtn, > .icon-btn)) > button {
+  :root[data-shell="v2"] main .table-cards tbody:not(#products) > tr:not(.v2-compact) > td:is(.row-actions-cell, :has(> .ibtn, > .icon-btn)) > button {
     min-height: 56px !important; height: auto !important; padding: 6px 4px !important; display: inline-flex !important; flex-direction: column; align-items: center; justify-content: center; gap: 3px;
     border-radius: 14px !important; font-size: 12.5px !important; white-space: nowrap; overflow: hidden;
   }
-  :root[data-shell="v2"] main .table-cards tr:not(.v2-compact) > td:is(.row-actions-cell, :has(> .ibtn, > .icon-btn)) > button::after {
+  :root[data-shell="v2"] main .table-cards tbody:not(#products) > tr:not(.v2-compact) > td:is(.row-actions-cell, :has(> .ibtn, > .icon-btn)) > button::after {
     position: static !important; transform: none !important; opacity: 1 !important; background: none !important; color: inherit !important; padding: 0 !important; box-shadow: none !important; font-size: 12.5px !important; line-height: 1.2;
   }
   /* Customers: the face only once, where the tick box is. */
@@ -3111,3 +3111,32 @@ td.v2-vloading > .v2-vload { vertical-align: middle; margin-right: 8px; }
 :root[data-shell="v2"] .perm-category-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
 :root[data-shell="v2"] .perm-category-head > strong { flex: 1; min-width: 0; }
 :root[data-shell="v2"] .perm-category-head > label.check { flex: none; white-space: nowrap; display: inline-flex !important; align-items: center; gap: 10px; min-height: 44px; font-size: 14px; color: var(--muted); }
+/* The chosen layer's settings: a sheet over the layers (2026-12-11). */
+@media (max-width: 760px), (pointer: coarse) and (max-width: 1194px) {
+  :root[data-shell="v2"] #di-card-editor .v2-dc-props { display: none; }
+  :root[data-shell="v2"] #di-card-editor.v2-dc-fs .v2-dc-props {
+    display: block; position: fixed; left: 0; right: 0; bottom: 0; z-index: 4; max-height: 58vh; overflow-y: auto; overscroll-behavior: contain;
+    padding: 0 16px calc(16px + env(safe-area-inset-bottom, 0px)); border-radius: 22px 22px 0 0; background: var(--card); box-shadow: 0 -12px 36px rgba(0, 0, 0, .22);
+    transform: translateY(105%); transition: transform .34s cubic-bezier(.32, .72, 0, 1); box-sizing: border-box;
+  }
+  :root[data-shell="v2"] #di-card-editor.v2-dc-fs.v2-dc-edit .v2-dc-props { transform: none; }
+  :root[data-shell="v2"] .v2-dc-props-head { position: sticky; top: 0; z-index: 2; display: flex; align-items: center; justify-content: space-between; gap: 8px; height: 60px; margin: 0 -16px 8px; padding: 0 12px; background: var(--card); border-bottom: 1px solid var(--line); }
+  :root[data-shell="v2"] .v2-dc-back { display: inline-flex; align-items: center; gap: 2px; min-height: 40px; padding: 0 10px 0 4px; border: 0; border-radius: 999px; background: transparent; color: var(--text); font: inherit; font-weight: 600; }
+  :root[data-shell="v2"] .v2-dc-back > * { pointer-events: none; }
+  :root[data-shell="v2"] .v2-dc-back svg { fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
+  :root[data-shell="v2"] .v2-dc-done { min-height: 40px; padding: 0 16px; }
+}
+.cust-member { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin-top: 10px; }
+.cust-member > div { display: grid; gap: 2px; padding: 10px 12px; border-radius: 12px; border: 1px solid var(--line); background: var(--card); min-width: 0; }
+.cust-member span { font-size: 11.5px; font-weight: 600; color: var(--muted); }
+.cust-member b { font-size: 14px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cust-member b.lapsed { color: #D92D20; }
+.cust-last { margin-top: 12px; padding: 12px 14px; border-radius: 14px; border: 1px solid var(--line); background: var(--card); }
+.cust-last-head { display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap; }
+.cust-last-head span { font-size: 12px; font-weight: 600; color: var(--muted); }
+.cust-last-head b { font-size: 16px; }
+.cust-last-head small { color: var(--muted); margin-left: auto; }
+.cust-last ul { list-style: none; margin: 8px 0; padding: 0; display: grid; gap: 4px; }
+.cust-last li { display: flex; justify-content: space-between; font-size: 14px; }
+.cust-last li small { color: var(--muted); }
+@media (max-width: 420px) { .cust-member { grid-template-columns: 1fr 1fr; } }
