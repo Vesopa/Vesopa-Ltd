@@ -389,7 +389,7 @@ function ownerAiRoutes({ pool, secret, ai = undefined, now = () => new Date() })
           GROUP BY app, version`) : [],
       needs.includes('signups') ? rows(
         `SELECT g.office, g.legal_name, g.identity_status, g.licence_status, g.trial_end, o.name
-           FROM go_onboarding g LEFT JOIN offices o ON o.contact_email = g.office`) : [],
+           FROM go_onboarding g LEFT JOIN offices o ON o.contact_email = g.office COLLATE utf8mb4_general_ci`) : [],
       needs.includes('payments') ? payMethods(period.from, period.to) : [],
       needs.includes('payments') ? payMethods(period.compare.from, period.compare.to) : [],
     ]);

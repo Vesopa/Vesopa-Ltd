@@ -418,7 +418,7 @@ async function tickPayouts({ pool, now = new Date(), send, canSend } = {}) {
   }
   if (!(await claimRun(pool, date, now))) return { ran: false, date };
   const [venues] = await pool.query(
-    "SELECT g.office, o.name AS venue FROM go_onboarding g LEFT JOIN offices o ON o.contact_email = g.office WHERE g.country = 'BD' AND g.approval_status = 'approved'");
+    "SELECT g.office, o.name AS venue FROM go_onboarding g LEFT JOIN offices o ON o.contact_email = g.office COLLATE utf8mb4_general_ci WHERE g.country = 'BD' AND g.approval_status = 'approved'");
   const made = [];
   for (const v of venues) {
     try {
@@ -710,7 +710,7 @@ function bdMerchantRoutes({ pool, secret, onboarding, regions, qrPay }) {
         `SELECT l.office, o.name AS venue, COUNT(*) AS payments, SUM(l.gross_minor) AS gross_minor,
                 SUM(l.gateway_fee_minor) AS gateway_fee_minor, SUM(l.vesopa_fee_minor) AS vesopa_fee_minor, SUM(l.net_minor) AS owed_minor,
                 SUM(CASE WHEN l.verification = 'held' THEN 1 ELSE 0 END) AS held
-           FROM bo_bd_ledger l LEFT JOIN offices o ON o.contact_email = l.office
+           FROM bo_bd_ledger l LEFT JOIN offices o ON o.contact_email = l.office COLLATE utf8mb4_general_ci
           WHERE l.payout_id IS NULL AND l.environment = 'live' AND l.kind IN ('sale', 'adjustment') GROUP BY l.office, o.name ORDER BY owed_minor DESC`);
       res.json({
         currency: 'BDT',
@@ -779,7 +779,7 @@ function bdMerchantRoutes({ pool, secret, onboarding, regions, qrPay }) {
       if (req.query.office) { where += ' AND p.office = ?'; args.push(String(req.query.office).toLowerCase()); }
       if (req.query.status) { where += ' AND p.status = ?'; args.push(String(req.query.status)); }
       const [rows] = await pool.query(
-        `SELECT p.*, o.name AS venue FROM bo_bd_payouts p LEFT JOIN offices o ON o.contact_email = p.office WHERE ${where} ORDER BY p.created_at DESC LIMIT 500`, args);
+        `SELECT p.*, o.name AS venue FROM bo_bd_payouts p LEFT JOIN offices o ON o.contact_email = p.office COLLATE utf8mb4_general_ci WHERE ${where} ORDER BY p.created_at DESC LIMIT 500`, args);
       res.json({ currency: 'BDT', payouts: rows });
     } catch (e) { fail(res, e, next); }
   });

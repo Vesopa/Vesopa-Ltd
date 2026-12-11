@@ -289,7 +289,7 @@ function terminalVesopaRoutes({ pool, secret, issueToken, issueTerminalToken }) 
     try {
       [rows] = await pool.query(
         `SELECT o.id, o.name, o.contact_email, COALESCE(o.status, 'active') AS status
-           FROM bo_licence_limits l JOIN offices o ON o.contact_email = l.office
+           FROM bo_licence_limits l JOIN offices o ON o.contact_email = l.office COLLATE utf8mb4_general_ci
           WHERE l.kind = 'go' AND l.seats > 0
           ORDER BY o.name`);
     } catch (e) {

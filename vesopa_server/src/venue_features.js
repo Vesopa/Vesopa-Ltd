@@ -234,7 +234,7 @@ function venueFeatureRoutes({ pool, secret, regions }) {
       if (req.query.status) { where += ' AND r.status = ?'; args.push(String(req.query.status)); }
       if (req.query.office) { where += ' AND r.office = ?'; args.push(String(req.query.office).toLowerCase()); }
       const [rows] = await pool.query(
-        `SELECT r.*, o.name AS venue FROM bo_venue_feature_requests r LEFT JOIN offices o ON o.contact_email = r.office WHERE ${where} ORDER BY r.created_at DESC LIMIT 500`, args);
+        `SELECT r.*, o.name AS venue FROM bo_venue_feature_requests r LEFT JOIN offices o ON o.contact_email = r.office COLLATE utf8mb4_general_ci WHERE ${where} ORDER BY r.created_at DESC LIMIT 500`, args);
       res.json({ requests: rows.map((r) => ({ ...r, label: (BY_KEY.get(r.feature) || {}).label || r.feature })) });
     } catch (e) { next(e); }
   });
