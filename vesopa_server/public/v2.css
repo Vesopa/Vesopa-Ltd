@@ -3238,3 +3238,7 @@ a.tel-link:active { text-decoration: underline; }
 /* Buttons and choices in a sheet keep to one line: a long label ends in "…" rather than wrapping or spilling (owner, 2026-12-11). */
 :root[data-shell="v2"] #modal-root :is(.btn, select):not(.wiz-steps button) { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
 :root[data-shell="v2"] #modal-root .btn:not(.wiz-steps button) > span { overflow: hidden; text-overflow: ellipsis; }
+/* Child products on a phone: no panel around the cards, so each card has the sheet's full width (owner, 2026-12-11). */
+@media (max-width: 760px) {
+  :root[data-shell="v2"] .child-products { border: 0; border-radius: 0; padding: 0; background: none; }
+}
