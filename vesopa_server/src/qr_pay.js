@@ -409,10 +409,14 @@ function qrPayRoutes({ pool, broadcast, secret, fetchImpl, regions: sharedRegion
 
   const WALLETS = { apple_pay: 'Apple Pay', google_pay: 'Google Pay', link: 'Link', samsung_pay: 'Samsung Pay' };
   const stripeOpts = (env) => ({ key: stripeApi.keyFor(env), fetchImpl: fetchImpl || fetch });
-  /** Which of Vesopa's Stripe keys a payment uses: live once set up and the venue approved. */
+  /**
+   * Vesopa's live Stripe key, for an approved venue; otherwise no card button
+   * at all. Never the test key: a customer at a real venue must never be sent
+   * to a checkout that takes no money.
+   */
   async function stripeEnv(office) {
     if (stripeApi.configuredFor('live') && stripeApi.environmentOf('live') === 'live' && (await bdApproved(office))) return 'live';
-    return stripeApi.configuredFor('sandbox') ? 'sandbox' : null;
+    return null;
   }
 
   /** Stripe's own answer for a waiting payment: paid (into the ledger), closed, or still open. */
