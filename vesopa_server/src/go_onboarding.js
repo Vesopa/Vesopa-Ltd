@@ -1142,7 +1142,7 @@ function goOnboardingRoutes({
     if (want) { where += ' AND COALESCE(g.approval_status, \'not_started\') = ?'; args.push(String(want)); }
     const [rows] = await pool.query(
       `SELECT g.*, o.name AS venue_name, o.id AS office_id FROM go_onboarding g
-         LEFT JOIN offices o ON o.contact_email = g.office WHERE ${where} ORDER BY g.created_at DESC LIMIT 500`, args);
+         LEFT JOIN offices o ON o.contact_email = g.office COLLATE utf8mb4_general_ci WHERE ${where} ORDER BY g.created_at DESC LIMIT 500`, args);
     return rows.map((r) => ({
       office: r.office,
       office_id: r.office_id || null,

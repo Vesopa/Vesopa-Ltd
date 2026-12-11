@@ -459,7 +459,7 @@ function aiRoutes({ pool, secret, mailer, fetchImpl, publicUrl }) {
       await tables();
       const [[m]] = await pool.query(
         `SELECT m.email, m.name, m.status, m.expires_at, m.invited_by, o.name AS venue
-           FROM ai_members m LEFT JOIN offices o ON o.contact_email = m.office
+           FROM ai_members m LEFT JOIN offices o ON o.contact_email = m.office COLLATE utf8mb4_general_ci
           WHERE m.token_hash = ?`, [hash(req.params.token)]);
       if (!m || m.status !== 'invited') throw new AiError(404, 'This invitation has been used or taken away.');
       if (m.expires_at && M.wallMs(m.expires_at) < Date.now()) throw new AiError(410, 'This invitation has expired. Ask for a new one.');
