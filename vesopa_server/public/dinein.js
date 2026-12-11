@@ -1652,12 +1652,14 @@ async function loadDineInQr() {
 
   $('di-design-save').onclick = diSaveDesign;
   // A table card opens to show its link (owner, 2026-12-11).
-  document.querySelectorAll('.di-qr-row .qr-more').forEach((b) => {
-    b.onclick = () => {
-      const tr = b.closest('tr');
+  // A tap on the row (not its switch or icons) opens it (owner, 2026-12-11:
+  // "more short, toggle like").
+  document.querySelectorAll('.di-qr-row').forEach((tr) => {
+    tr.onclick = (e) => {
+      if (e.target.closest('input, label, a, [data-qr-print], [data-qr-open]')) return;
       const open = !tr.classList.contains('open');
       tr.classList.toggle('open', open);
-      b.setAttribute('aria-expanded', String(open));
+      tr.querySelector('.qr-more')?.setAttribute('aria-expanded', String(open));
     };
   });
 
