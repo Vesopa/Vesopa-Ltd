@@ -68,13 +68,35 @@ async function main() {
     console.log(`\ncard log, last 7 days (${days.length ? '' : 'nothing'}):`);
     for (const r of days) console.log(`  ${String(r.d instanceof Date ? r.d.toISOString().slice(0, 10) : r.d)}  ${r.kind}  ${r.outcome}  x${r.n}`);
 
+    // Cashback (Nicky, 2026-12-11: "check cashback as well"): the venue's
+    // setting, and card payments that carried cashback, last 7 days.
+    try {
+      const [[t]] = await pool.query('SELECT allow_cashback FROM epos_tender_settings WHERE office = ?', [office]);
+      console.log(`\ncashback key on the till: ${t ? (Number(t.allow_cashback) ? 'ON' : 'off') : 'off (no tender settings saved)'}`);
+    } catch (e) { console.log(`\ncashback setting: ${e.code || e.message}`); }
+    try {
+      const [cb] = await pool.query(
+        `SELECT o.closed_at AS at, pay.method, pay.amount_minor, pay.cashback_minor
+           FROM epos_payments pay JOIN epos_orders o ON o.id = pay.order_id
+          WHERE o.email = ? AND o.closed_at >= UTC_TIMESTAMP() - INTERVAL 7 DAY AND pay.cashback_minor > 0
+          ORDER BY o.closed_at DESC LIMIT 25`, [office]);
+      console.log(`card payments with cashback, last 7 days: ${cb.length}`);
+      for (const r of cb) {
+        console.log(`  ${when(r.at)}  ${r.method}  paid ${(Number(r.amount_minor || 0) / 100).toFixed(2)}  cashback ${(Number(r.cashback_minor) / 100).toFixed(2)}`);
+      }
+    } catch (e) { console.log(`cashback payments: ${e.code || e.message}`); }
+
     const [last] = await pool.query(
-      `SELECT at, terminal, kind, outcome, amount_minor, dojo_status, message, terminal_id
+      `SELECT at, terminal, kind, outcome, amount_minor, dojo_status, message, terminal_id, receipt_lines
          FROM epos_card_transactions WHERE office = ? ORDER BY at DESC LIMIT 25`, [office]);
     console.log('\nnewest 25:');
     for (const r of last) {
       console.log(`  ${when(r.at)}  till ${mask(r.terminal)}  ${r.kind}/${r.outcome}  ${(Number(r.amount_minor || 0) / 100).toFixed(2)}`
         + `  machine ${short(r.terminal_id)}  ${r.dojo_status || ''}  ${mask(r.message)}`);
+      let lines = [];
+      try { lines = typeof r.receipt_lines === 'string' ? JSON.parse(r.receipt_lines) : (r.receipt_lines || []); } catch { lines = []; }
+      const cash = lines.filter((l) => /cash\s*back|cashback|total/i.test(String(l)));
+      if (cash.length) console.log(`      machine receipt: ${cash.map((l) => mask(String(l).trim())).join(' | ')}`);
     }
   } finally {
     await pool.end();
