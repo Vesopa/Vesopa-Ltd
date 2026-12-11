@@ -161,6 +161,14 @@ function backofficeAuthRoutes({ pool, secret, issueToken }) {
        * then shows an empty shell. The password form writes both; so does this.
        */
       const token = issueToken(user, secret);
+      // Into the HttpOnly cookie (src/bo_cookie.js); the page keeps only the
+      // word "cookie", never the token itself (owner, 2026-12-11).
+      const boCookie = require('./bo_cookie');
+      const session = boCookie.sessionClaims(token, secret);
+      if (session) {
+        boCookie.setCookie(res, token, session, { persist: true });
+        return res.send(handOver(boCookie.PLACEHOLDER, user, claims.email));
+      }
       return res.send(handOver(token, user, claims.email));
     } catch (error) {
       console.error('[backoffice_auth] callback failed:', error);
