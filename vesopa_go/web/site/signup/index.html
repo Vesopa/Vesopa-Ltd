@@ -39,6 +39,9 @@
   form.f input,form.f select{font:inherit;padding:12px 14px;border-radius:10px;border:1px solid var(--line);background:var(--raised);color:var(--text);width:100%;box-sizing:border-box}
   form.f .types{display:grid;gap:8px}
   form.f .types label{display:flex;gap:10px;align-items:center;font-weight:500;border:1px solid var(--line);border-radius:10px;padding:10px 12px;cursor:pointer}
+  /* A choice's dot keeps its own size: the form's inputs are full width, which stretched the radio across its box and pushed its label outside (iPad, owner 2026-12-11). */
+  form.f .types input[type=radio],form.f input[type=radio],form.f input[type=checkbox]{flex:none;width:22px;height:22px;min-width:22px;margin:0;padding:0;accent-color:var(--lime,#A5C715)}
+  form.f .types label{min-height:52px;box-sizing:border-box;line-height:1.3}
   form.f .hint{font-weight:400;color:var(--muted);font-size:.9em}
   .pane{margin-top:14px}
   #connect-onboarding{min-height:200px}
