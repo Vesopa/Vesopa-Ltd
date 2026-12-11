@@ -3085,3 +3085,29 @@ td.v2-vloading > .v2-vload { vertical-align: middle; margin-right: 8px; }
 .v2-dev-select { height: 40px !important; min-height: 40px !important; border-radius: 999px !important; padding: 0 34px 0 14px !important; font-size: 14.5px !important; margin: 0 !important; width: auto !important; }
 .v2-dev .v2-pill { min-height: 40px; }
 @media (max-width: 760px) { :root[data-shell="v2"] .di-qr-table tr.di-qr-row > td.qr-act > .qr-more { display: none !important; } }
+
+/* ---- One word under each card button, every list; customers one face; Toggle all on one line (2026-12-11) ---- */
+@media (max-width: 760px) {
+  :root[data-shell="v2"] main .table-cards tr:not(.v2-compact) > td:is(.row-actions-cell, :has(> .ibtn, > .icon-btn)) > [data-short][title]::after {
+    content: attr(data-short) !important;
+  }
+  :root[data-shell="v2"] main .table-cards tr:not(.v2-compact) > td:is(.row-actions-cell, :has(> .ibtn, > .icon-btn)) {
+    display: grid !important; grid-template-columns: repeat(auto-fit, minmax(0, 1fr)) !important; gap: 8px !important;
+  }
+  :root[data-shell="v2"] main .table-cards tr:not(.v2-compact) > td:is(.row-actions-cell, :has(> .ibtn, > .icon-btn)) > button {
+    min-height: 56px !important; height: auto !important; padding: 6px 4px !important; display: inline-flex !important; flex-direction: column; align-items: center; justify-content: center; gap: 3px;
+    border-radius: 14px !important; font-size: 12.5px !important; white-space: nowrap; overflow: hidden;
+  }
+  :root[data-shell="v2"] main .table-cards tr:not(.v2-compact) > td:is(.row-actions-cell, :has(> .ibtn, > .icon-btn)) > button::after {
+    position: static !important; transform: none !important; opacity: 1 !important; background: none !important; color: inherit !important; padding: 0 !important; box-shadow: none !important; font-size: 12.5px !important; line-height: 1.2;
+  }
+  /* Customers: the face only once, where the tick box is. */
+  :root[data-shell="v2"] #customers td.cust-face-cell { display: none !important; }
+  :root[data-shell="v2"] main .table-cards #customers > tr.v2-open > td.pick-col { position: absolute; top: 14px; left: 14px; margin: 0 !important; }
+  :root[data-shell="v2"] main .table-cards #customers > tr.v2-open { position: relative; }
+  :root[data-shell="v2"] main .table-cards #customers > tr.v2-open > td.v2-sum { padding-left: 56px !important; }
+}
+/* Staff permissions: "Toggle all" on one line, a switch at the right. */
+:root[data-shell="v2"] .perm-category-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+:root[data-shell="v2"] .perm-category-head > strong { flex: 1; min-width: 0; }
+:root[data-shell="v2"] .perm-category-head > label.check { flex: none; white-space: nowrap; display: inline-flex !important; align-items: center; gap: 10px; min-height: 44px; font-size: 14px; color: var(--muted); }
