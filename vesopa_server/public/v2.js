@@ -377,7 +377,71 @@
       // (owner, 2026-12-11: "the two lines word wrapping looking also bad").
       el('button', { type: 'button', class: `v2-tile${groupOf(current) === g ? ' active' : ''}`, 'data-more-area': g.key, 'aria-label': g.name, title: g.name },
         el('span', { class: 'v2-tile-icon' }, svg(ICONS[g.icon], 22)), el('span', { class: 'v2-tile-name', text: g.short || g.name })));
-    box.replaceChildren(el('div', { class: 'v2-tiles' }, ...tiles));
+    box.replaceChildren(el('div', { class: 'v2-tiles' }, ...tiles), deviceSettings());
+  }
+
+  /**
+   * This device, at the foot of More (owner, 2026-12-11: "day night mode can
+   * be done the more easy way ... device persisted. Language should be shown
+   * and currency should be shown in the more settings"): Appearance (kept on
+   * this device), Full screen, Language and the venue's currency.
+   */
+  let venueRegion = null;
+  function deviceSettings() {
+    let theme = 'system';
+    try { theme = localStorage.getItem('vesopa.theme') || 'system'; } catch { /* private mode */ }
+    const seg = el('div', { class: 'v2-segsel v2-dev-theme', role: 'radiogroup', 'aria-label': 'Appearance' });
+    [['light', 'Day'], ['dark', 'Night'], ['system', 'Auto']].forEach(([v, name]) => {
+      const b = el('button', { type: 'button', role: 'radio', 'aria-checked': String(theme === v), text: name });
+      b.addEventListener('click', () => {
+        if (typeof setTheme === 'function') setTheme(v);
+        seg.querySelectorAll('button').forEach((x) => x.setAttribute('aria-checked', String(x === b)));
+      });
+      seg.append(b);
+    });
+    const row = (label, value, extra) => el('div', { class: 'v2-dev-row' }, el('span', { text: label }), value, extra || null);
+    const currency = el('b', { text: venueRegion ? `${venueRegion.symbol || ''} ${venueRegion.currency || ''}`.trim() : '£ GBP' });
+    if (!venueRegion && typeof api === 'function') {
+      api('/venue/region').then((r) => { venueRegion = r && (r.region || r); if (venueRegion && venueRegion.currency) currency.textContent = `${venueRegion.symbol || ''} ${venueRegion.currency}`.trim(); }).catch(() => {});
+    }
+    const lang = el('select', { class: 'v2-dev-select', 'aria-label': 'Language' }, el('option', { value: 'en-GB', text: 'English (UK)' }));
+    const fs = el('button', { type: 'button', class: 'v2-pill soft', text: fullOn() ? 'Leave' : 'Go full screen' });
+    fs.addEventListener('click', () => { toggleFull(); setTimeout(() => { fs.textContent = fullOn() ? 'Leave' : 'Go full screen'; }, 300); });
+    return el('section', { class: 'v2-dev', 'aria-label': 'This device' },
+      el('h4', { text: 'This device' }),
+      row('Appearance', seg),
+      installed() ? null : row('Full screen', fs),
+      row('Language', lang),
+      row('Currency', currency, el('small', { class: 'v2-dev-note', text: 'Set by the venue’s country' })));
+  }
+  const fullOn = () => !!(document.fullscreenElement || document.webkitFullscreenElement);
+  function toggleFull() {
+    const d = document.documentElement;
+    if (fullOn()) { (document.exitFullscreen || document.webkitExitFullscreen || (() => {})).call(document); return; }
+    const go = d.requestFullscreen || d.webkitRequestFullscreen;
+    // iPhone has no full screen for a page: Add to Home Screen is how.
+    if (!go || onIphone()) { howToInstall(onIphone() ? 'ios' : 'android'); return; }
+    try { const p = go.call(d, { navigationUI: 'hide' }); if (p && p.catch) p.catch(() => howToInstall('android')); } catch { howToInstall('android'); }
+  }
+
+  /** The top bar: Full screen where the theme button was (owner, 2026-12-11). */
+  function fullScreenButton() {
+    const corner = $('theme-corner');
+    if (!corner || $('v2-fs')) return;
+    const b = el('button', { type: 'button', id: 'v2-fs', class: 'theme-btn v2-fs', 'aria-label': 'Full screen', title: 'Full screen' },
+      svg('M4 9V4h5 M20 9V4h-5 M4 15v5h5 M20 15v5h-5', 20));
+    b.addEventListener('click', toggleFull);
+    corner.append(b);
+    const paint = () => {
+      const on = fullOn();
+      document.documentElement.classList.toggle('v2-is-full', on || installed());
+      b.setAttribute('aria-label', on ? 'Leave full screen' : 'Full screen');
+      b.title = b.getAttribute('aria-label');
+      b.replaceChildren(svg(on ? 'M9 4v5H4 M15 4v5h5 M9 20v-5H4 M15 20v-5h5' : 'M4 9V4h5 M20 9V4h-5 M4 15v5h5 M20 15v5h-5', 20));
+    };
+    document.addEventListener('fullscreenchange', paint);
+    document.addEventListener('webkitfullscreenchange', paint);
+    paint();
   }
 
   function drawPanel() {
@@ -687,39 +751,38 @@
       window.VAI_HANDOFF = q;
       if (typeof show === 'function') show('vesopa_ai', { userInitiated: true });
     };
-    const hint = el('button', { type: 'button', class: 'v2-ai-hint', id: 'v2-ai-hint' },
-      el('span', { class: 'v2-spark', 'aria-hidden': 'true', text: '✦' }), el('span', { id: 'v2-ai-hint-text', text: SUGGEST[0] }));
+    // No line above the bar; the bar's own placeholder is the suggestion: it
+    // thins from weight 400 to 100 while it is shown, then rolls up and the
+    // next question rolls in (owner, 2026-12-11). Sending it empty asks it.
     const input = el('input', { type: 'text', id: 'v2-ai-input', maxlength: '500', autocomplete: 'off',
-      placeholder: 'Ask Vesopa AI anything', 'aria-label': 'Ask Vesopa AI' });
+      placeholder: '', 'aria-label': 'Ask Vesopa AI' });
+    const ph = el('span', { class: 'v2-ai-ph', id: 'v2-ai-ph', 'aria-hidden': 'true' }, el('span', { class: 'v2-ai-ph-t thin', text: SUGGEST[0] }));
     const form = el('form', { id: 'v2-ai', class: 'v2-ai', role: 'search' },
-      hint,
       el('div', { class: 'v2-ai-field' },
         el('span', { class: 'v2-ai-plus', 'aria-hidden': 'true', text: '+' }),
-        input,
+        el('span', { class: 'v2-ai-inwrap' }, input, ph),
         el('button', { type: 'submit', class: 'v2-ai-go', 'aria-label': 'Ask' }, svg('M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8z', 20))));
-    hint.addEventListener('click', () => ask($('v2-ai-hint-text').textContent));
-    form.addEventListener('submit', (e) => { e.preventDefault(); ask(input.value); });
+    const shown = () => ph.querySelector('.v2-ai-ph-t:last-child')?.textContent || '';
+    const sync = () => form.classList.toggle('typing', !!input.value);
+    input.addEventListener('input', sync);
+    form.addEventListener('submit', (e) => { e.preventDefault(); ask(input.value || shown()); });
     slot.replaceChildren(form);
     let i = 0;
     clearInterval(suggestTimer);
     const still = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
     if (!still) {
       suggestTimer = setInterval(() => {
-        const t = $('v2-ai-hint-text');
-        if (!t || current !== 'dashboard') return;
+        if (!$('v2-ai-ph') || current !== 'dashboard') return;
         i = (i + 1) % SUGGEST.length;
-        // A light runs round the bar from the button, clockwise, and fades
-        // before it gets back; the suggestion above changes as it goes
-        // (owner, 2026-12-11).
+        // A light runs round the bar from the button, clockwise, as the next
+        // question rolls in.
         const field = document.querySelector('#v2-ai .v2-ai-field');
         if (field) { field.classList.remove('v2-ai-run'); void field.offsetWidth; field.classList.add('v2-ai-run'); }
-        t.classList.add('v2-swap-out');
-        setTimeout(() => {
-          t.textContent = SUGGEST[i];
-          t.classList.remove('v2-swap-out');
-          t.classList.add('v2-swap-in');
-          setTimeout(() => t.classList.remove('v2-swap-in'), 420);
-        }, 260);
+        const old = ph.querySelector('.v2-ai-ph-t:last-child');
+        const next = el('span', { class: 'v2-ai-ph-t in', text: SUGGEST[i] });
+        if (old) { old.classList.add('out'); setTimeout(() => old.remove(), 450); }
+        ph.append(next);
+        requestAnimationFrame(() => requestAnimationFrame(() => { next.classList.remove('in'); next.classList.add('thin'); }));
       }, 6000);
     }
   }
@@ -2187,6 +2250,7 @@
 
   let timer = null;
   function onShown(view) {
+    try { fullScreenButton(); } catch { /* the corner is not there */ }
     if (view !== current) countVisit(view);
     current = view;
     if (document.body.classList.contains('v2-rows-selecting')) clearCards();
@@ -3015,7 +3079,8 @@
       if (!/^(Loading|Reading|Thinking)[^.]{0,40}(…|\.\.\.)$/.test(t)) return;
       n.dataset.v2vl = '1';
       n.classList.add('v2-vloading');
-      n.insertAdjacentHTML('afterbegin', VLOAD);
+      // Only the V shows; the words stay for a screen reader (owner, 2026-12-11).
+      n.innerHTML = `${VLOAD}<span class="v2-sr">${n.innerHTML}</span>`;
     });
   }
   if (typeof MutationObserver === 'function' && document.body) {
@@ -3094,22 +3159,44 @@
       editGroup.append(fs);
     }
     tools.prepend(add);
-    // Full screen: the top bar and the sheet's handle.
+    // Full screen (owner, 2026-12-11): every tool an icon in one top bar,
+    // grouped; "100%" opens the zoom slider just under it, which hides itself;
+    // the sheet below is the card's layers, front first, Add at the top, like
+    // a video editor or Canva; the chosen layer's settings follow.
     if (host.classList.contains('v2-dc-fs')) {
-      const bar = el('div', { class: 'v2-dc-top' });
-      const close = el('button', { type: 'button', class: 'v2-dc-x', 'aria-label': 'Leave full screen' }, svg('M6 6l12 12M18 6L6 18', 20));
+      const proxy = (id, name, d, cls = '') => {
+        const orig = $(id);
+        const b = el('button', { type: 'button', class: `v2-dc-tb ${cls}`, 'aria-label': name, title: name }, svg(d, 20));
+        if (orig && orig.disabled) b.disabled = true;
+        b.addEventListener('click', () => $(id)?.click());
+        return b;
+      };
+      const close = el('button', { type: 'button', class: 'v2-dc-tb', 'aria-label': 'Leave full screen', title: 'Leave full screen' }, svg('M6 6l12 12M18 6L6 18', 20));
       close.addEventListener('click', () => dcFull(false));
-      const pct = el('b', { class: 'v2-dc-pct', text: `${dcZoom}%` });
+      const pct = el('button', { type: 'button', class: 'v2-dc-pct', 'aria-label': 'Zoom', title: 'Zoom', text: `${dcZoom}%` });
       const range = el('input', { type: 'range', min: '50', max: '250', step: '5', value: String(dcZoom), 'aria-label': 'Zoom' });
-      range.addEventListener('input', () => { dcZoom = Number(range.value); pct.textContent = `${dcZoom}%`; dcFit(host); });
-      pct.addEventListener('click', () => { dcZoom = 100; range.value = '100'; pct.textContent = '100%'; dcFit(host); });
+      const pop = el('div', { class: 'v2-dc-zoompop', hidden: '' }, range,
+        el('button', { type: 'button', class: 'v2-dc-fit', text: 'Fit' }));
+      let popT = null;
+      const later = () => { clearTimeout(popT); popT = setTimeout(() => { pop.hidden = true; }, 2600); };
+      pct.addEventListener('click', () => { pop.hidden = !pop.hidden; if (!pop.hidden) later(); });
+      range.addEventListener('input', () => { dcZoom = Number(range.value); pct.textContent = `${dcZoom}%`; dcFit(host); later(); });
+      pop.querySelector('.v2-dc-fit').addEventListener('click', () => { dcZoom = 100; range.value = '100'; pct.textContent = '100%'; dcFit(host); later(); });
       const save = el('button', { type: 'button', class: 'btn primary v2-dc-save', text: 'Save' });
       save.addEventListener('click', () => $('di-design-save')?.click());
-      bar.append(close, el('div', { class: 'v2-dc-zoom' }, range, pct), save);
+      const bar = el('div', { class: 'v2-dc-top' },
+        close,
+        el('div', { class: 'v2-dc-group' },
+          proxy('dc-undo', 'Undo', DCI['dc-undo'][1]),
+          proxy('dc-forward', 'Bring forward', DCI['dc-forward'][1]),
+          proxy('dc-back', 'Send back', DCI['dc-back'][1]),
+          proxy('dc-delete', 'Delete', DCI['dc-delete'][1], 'danger')),
+        pct, save, pop);
       host.querySelector('.dc-wrap')?.prepend(bar);
+      tools.classList.add('v2-dc-tools-hidden');
       const panel = host.querySelector('.dc-panel');
       if (panel) {
-        const grab = el('button', { type: 'button', class: 'v2-dc-grab', 'aria-label': 'Show the settings', 'aria-expanded': String(host.classList.contains('v2-dc-sheet')) },
+        const grab = el('button', { type: 'button', class: 'v2-dc-grab', 'aria-label': 'Show the layers', 'aria-expanded': String(host.classList.contains('v2-dc-sheet')) },
           svg('M6 15l6-6 6 6', 22));
         grab.addEventListener('click', () => {
           const open = !host.classList.contains('v2-dc-sheet');
@@ -3117,7 +3204,27 @@
           grab.setAttribute('aria-expanded', String(open));
           setTimeout(() => dcFit(host), 320);
         });
-        panel.prepend(grab, tools);
+        // The layers, front first.
+        const layers = el('div', { class: 'v2-dc-layers' });
+        const addTop = el('button', { type: 'button', class: 'v2-dc-layeradd' }, el('span', { class: 'v2-dc-plus', text: '+' }), el('span', { text: 'Add a layer' }));
+        addTop.addEventListener('click', () => add.click());
+        layers.append(el('div', { class: 'v2-dc-layers-head' }, el('b', { text: 'Layers' }), addTop));
+        const els = (typeof diDesign !== 'undefined' && diDesign && diDesign.elements) || [];
+        for (let i = els.length - 1; i >= 0; i -= 1) {
+          const e = els[i];
+          const kind = (typeof DC_KINDS !== 'undefined' && DC_KINDS[e.kind]) || { label: e.kind, icon: '•' };
+          const words = String(e.text || '').trim();
+          const row = el('button', { type: 'button', class: `v2-dc-layer${typeof dcSelected !== 'undefined' && dcSelected === i ? ' on' : ''}` },
+            el('span', { class: 'v2-dc-licon', text: kind.icon || '•' }),
+            el('span', { class: 'v2-dc-lname' }, el('b', { text: kind.label }), words ? el('small', { text: words.slice(0, 40) }) : null));
+          row.addEventListener('click', () => {
+            try { dcSelected = i; } catch { /* not this page */ }
+            if (typeof dcRender === 'function') dcRender();
+          });
+          layers.append(row);
+        }
+        if (!els.length) layers.append(el('p', { class: 'muted small', text: 'Nothing on the card yet. Add a layer.' }));
+        panel.prepend(grab, layers);
       }
     }
     dcFit(host);

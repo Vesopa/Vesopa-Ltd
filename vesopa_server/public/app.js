@@ -1571,7 +1571,10 @@ function paintSkeleton(view) {
   // Two shapes: pages that lead with figures, and pages that lead with a list.
   const figures = ['dashboard', 'report', 'financial', 'till_report', 'bill_report'];
   const v2 = document.documentElement.dataset.shell === 'v2';
-  sk.innerHTML = figures.includes(view) ? SKELETONS.stats : v2 ? SKELETONS.table : SKELETONS.list;
+  // The new back office shows only the Vesopa V breathing (owner, 2026-12-11).
+  sk.innerHTML = v2
+    ? '<div class="v2-vload-page"><svg class="v2-vload" viewBox="0 0 46.35 33.09" aria-hidden="true"><polygon class="p1" points="9.95 0 0 0 18.01 33.09 27.96 33.09 9.95 0"/><polygon class="p2" points="27.4 16.54 37.35 16.54 46.35 0 36.4 0 27.4 16.54"/><polygon class="p3" points="27.4 16.54 18.39 33.09 28.34 33.09 37.35 16.54 27.4 16.54"/></svg></div>'
+    : figures.includes(view) ? SKELETONS.stats : SKELETONS.list;
 
   const head = section.querySelector(':scope > .page-head');
   if (head && head.nextSibling) section.insertBefore(sk, head.nextSibling);
