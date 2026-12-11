@@ -3356,6 +3356,17 @@ function schemePill(c) {
  * One customer, at a glance: their scheme, points and what they are worth,
  * and the history that explains the balance. Opened by clicking the name.
  */
+/** A current member: in a scheme, or with a membership that has not run out. */
+function custIsMember(c) {
+  const expiry = c.membership_expiry ? String(c.membership_expiry).slice(0, 10) : null;
+  return Boolean(c.scheme_id || c.scheme_name) || Boolean(expiry && expiry >= todayText());
+}
+/** "Deleting on 18 Dec." / "Waiting for our team." */
+function custDeletionWords(d) {
+  if (d.due_at) return `Their data is deleted on ${date(String(d.due_at).slice(0, 10))}.`;
+  return d.mode === 'review' ? 'Our team deletes it, normally within two working days.' : 'It is being deleted.';
+}
+
 async function openCustomerProfile(id) {
   const c = customerRows.find((r) => String(r.id) === String(id));
   if (!c) return;
@@ -3371,15 +3382,16 @@ async function openCustomerProfile(id) {
           ${customerAvatar(c)}
           <div>
             <h3>${esc(c.name)}</h3>
-            <div>${schemePill(c)} ${c.member_number ? `<span class="muted small">Member ${esc(c.member_number)}</span>` : ''}</div>
+            <div>${c.scheme_name ? schemePill(c) : ''} ${custIsMember(c) ? '<span class="cust-club" title="A current club member"><svg viewBox="0 0 24 24" width="14" height="14" aria-hidden="true"><path d="M12 3l2.6 5.3 5.9.9-4.3 4.1 1 5.8L12 16.4 6.8 19.1l1-5.8L3.5 9.2l5.9-.9z" fill="currentColor"/></svg>Club member</span>' : ''} ${c.member_number ? `<span class="muted small">Member ${esc(c.member_number)}</span>` : ''}</div>
           </div>
           <button type="button" class="btn ghost" data-profile-close aria-label="Close">Close</button>
         </div>
+        ${c.deletion ? `<div class="cust-del-warn" role="alert"><b>Asked to delete their account</b><span>${esc(custDeletionWords(c.deletion))} Their name, contact details and card go then; their sales and points stay, anonymous, for the records. Do not contact them for marketing.</span></div>` : ''}
+        <div class="cust-glance" id="cust-glance"><p class="muted small">Reading their visits…</p></div>
         <div class="cust-profile-kv">
           <div><span>Points</span><b>${Number(c.points_balance) || 0}</b></div>
           <div><span>Worth</span><b>${money(value)}</b></div>
-          <div><span>Lifetime spend</span><b>${c.lifetime_spend_minor != null ? money(c.lifetime_spend_minor) : '—'}</b></div>
-          <div><span>Visits</span><b>${c.visits != null ? Number(c.visits) : '—'}</b></div>
+
         </div>
         <dl class="cust-profile-facts">
           <dt>Card</dt><dd>${c.card_number ? `<code>${esc(c.card_number)}</code>` : 'No card yet'}</dd>
@@ -3402,6 +3414,21 @@ async function openCustomerProfile(id) {
     if (e.target === el) root.innerHTML = '';
   }));
   root.querySelector('button[data-profile-close]').addEventListener('click', () => { root.innerHTML = ''; });
+  // At a glance: how often, how much, when last, what they have (owner, 2026-12-11).
+  api(`/customers/${encodeURIComponent(c.id)}/insights`).then((g) => {
+    const box = $('cust-glance');
+    if (!box) return;
+    if (!g || !g.bills) { box.innerHTML = '<p class="muted small">No bills linked to them yet. Attach them to a sale on the till and their visits show here.</p>'; return; }
+    const ago = g.days_since === 0 ? 'Today' : g.days_since === 1 ? 'Yesterday' : `${g.days_since} days ago`;
+    const tiles = [
+      ['Visits', String(g.bills), g.bills_30d ? `${g.bills_30d} in the last 30 days` : 'None in the last 30 days'],
+      ['Average order', money(g.average_minor), `${money(g.spend_minor)} in all`],
+      ['Comes in', g.every_days ? (g.every_days <= 1 ? 'Every day' : `Every ${g.every_days} days`) : 'Once so far', g.first_at ? `Since ${date(String(g.first_at).slice(0, 10))}` : ''],
+      ['Last visit', ago, g.last_at ? date(String(g.last_at).slice(0, 10)) : ''],
+    ];
+    box.innerHTML = `<div class="cust-glance-tiles">${tiles.map(([k, v, h]) => `<div><span>${esc(k)}</span><b>${esc(v)}</b><small>${esc(h)}</small></div>`).join('')}</div>
+      ${(g.favourites || []).length ? `<div class="cust-favs"><span>Usually has</span>${g.favourites.map((f) => `<em>${esc(f.name)} <small>×${esc(String(Math.round(f.qty)))}</small></em>`).join('')}</div>` : ''}`;
+  }).catch(() => { const box = $('cust-glance'); if (box) box.innerHTML = ''; });
   // Cards and tags for the Vesopa Reader (public/readers.js).
   if (typeof memberCards === 'function') memberCards(String(c.id));
   const KIND = { earn: 'Earned on a sale', redeem: 'Spent', adjust: 'Adjusted', expire: 'Expired' };
@@ -3449,8 +3476,8 @@ function renderCustomers() {
         <td class="pick-col"><input type="checkbox" data-cust-pick="${esc(String(c.id))}"${
           customerPicks.has(String(c.id)) ? ' checked' : ''
         }></td>
-        <td class="cust-face-cell">${customerAvatar(c)}</td>
-        <td><button type="button" class="cust-name" data-cust-profile="${esc(String(c.id))}">${esc(c.name)}</button></td>
+        <td class="cust-face-cell v2-no-sum">${customerAvatar(c)}</td>
+        <td><button type="button" class="cust-name" data-cust-profile="${esc(String(c.id))}">${esc(c.name)}</button>${c.deletion ? ' <span class="cust-del-flag" title="This member asked to delete their account">Deleting</span>' : ''}</td>
         <td>${c.member_number || c.card_number
           // The membership number, big, and the card it came from under it.
           // "If the card number is 999800001, the customer's membership number
@@ -4396,9 +4423,46 @@ function wireCanvasDrop() {
   });
 }
 
+// Undo and redo for the layout (owner, 2026-12-11): every change is a
+// snapshot of the rooms; undo steps back through them, redo forward again.
+let floorHist = [];
+let floorAt = -1;
+const floorSnap = () => JSON.stringify(floor);
+function floorHistReset() {
+  floorHist = [floorSnap()];
+  floorAt = 0;
+  floorHistButtons();
+}
+function floorHistButtons() {
+  if ($('floor-undo')) $('floor-undo').disabled = floorAt <= 0;
+  if ($('floor-redo')) $('floor-redo').disabled = floorAt >= floorHist.length - 1;
+  if ($('floor-discard')) $('floor-discard').disabled = !dirty;
+}
+function floorHistGo(step) {
+  const to = floorAt + step;
+  if (to < 0 || to >= floorHist.length) return;
+  floorAt = to;
+  floor = JSON.parse(floorHist[floorAt]);
+  selected = null;
+  drawRoom();
+  dirty = floorAt > 0;
+  $('dirty').innerHTML = dirty ? '<span class="unsaved">Unsaved changes</span>' : '';
+  floorHistButtons();
+}
+
 function markDirty(on) {
   dirty = on;
   $('dirty').innerHTML = on ? '<span class="unsaved">Unsaved changes</span>' : '';
+  if (on) {
+    const now = floorSnap();
+    if (now !== floorHist[floorAt]) {
+      floorHist = floorHist.slice(0, floorAt + 1);
+      floorHist.push(now);
+      if (floorHist.length > 80) floorHist.shift();
+      floorAt = floorHist.length - 1;
+    }
+  }
+  floorHistButtons();
 }
 
 async function loadFloor() {
@@ -4412,6 +4476,7 @@ async function loadFloor() {
   }
 
   if (!floor.some((r) => r.id === activeRoom)) activeRoom = floor[0].id;
+  floorHistReset();
 
   $('room-tabs').innerHTML = floor
     .map(
@@ -5008,6 +5073,15 @@ function fieldHtml(f) {
       <template data-mod-template>${f.options.map((o) => rowFor(o.id)).join('')}</template>
     </div>`;
   }
+  if (f.type === 'days') {
+    // The seven days as one row of chips, on or off; the value is "1111100".
+    const mask = /^[01]{7}$/.test(f.value || '') ? f.value : '1111111';
+    const names = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
+    return `<div class="day-chips" data-days>
+      <input type="hidden" name="${esc(f.name)}" value="${mask}" />
+      ${names.map((n, i) => `<button type="button" data-day="${i}" aria-pressed="${mask[i] === '1'}">${n}</button>`).join('')}
+    </div>`;
+  }
   if (f.type === 'products') {
     // Pick products by searching for them.
     //
@@ -5162,7 +5236,7 @@ function fieldHtml(f) {
   // The phone's own keypad for the kind of value (2026-12-10: decimal pad for
   // money, number pad for counts), and money shown in pence, "5.20" not "5.2".
   const step = f.type === 'money' ? ' step="0.01" min="0" inputmode="decimal"'
-    : htmlType === 'number' ? ' inputmode="decimal"'
+    : htmlType === 'number' ? ` inputmode="decimal"${f.step ? ` step="${esc(f.step)}"` : ''}${f.min != null ? ` min="${esc(f.min)}"` : ''}${f.max != null ? ` max="${esc(f.max)}"` : ''}`
     : htmlType === 'email' ? ' inputmode="email" autocapitalize="off"'
     : htmlType === 'tel' ? ' inputmode="tel"' : '';
   if (f.type === 'money' && f.value !== '' && f.value !== null && f.value !== undefined && Number.isFinite(Number(f.value))) {
@@ -5902,6 +5976,78 @@ function syncCheckFields(form) {
   });
 }
 
+/**
+ * The fields of a form, in order. A field can say:
+ *   pair: true      it and the next sit side by side (owner, 2026-12-11);
+ *   showIf: {name: [values]}  shown only while that choice is made;
+ *   hint            a sentence under it -- on a phone, behind an ⓘ after its label.
+ */
+function formBlocks(fields, sectionHtml) {
+  const attrs = (f) => {
+    const cls = [f.cls || ''];
+    let data = '';
+    if (f.showIf) {
+      const [[name, values]] = Object.entries(f.showIf);
+      data += ` data-show-name="${esc(name)}" data-show-values="${esc(values.join(' '))}"`;
+    }
+    return ` class="${cls.join(' ').trim()}"${data}`;
+  };
+  const info = (f) => (f.hint ? `<button type="button" class="field-info" aria-label="About ${esc(f.label)}" aria-expanded="false" tabindex="0"><svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M12 11v6 M12 7.5v.5" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></button>` : '');
+  const one = (f) =>
+    f.type === 'section' ? sectionHtml(f)
+    // A field that is a panel of its own controls (child products) is not
+    // wrapped in a <label>: a label hands every click inside it to its first input.
+    : f.type === 'children' ? `<div class="form-bare"${attrs(f).replace(' class="', ' class="form-bare ').replace('class="form-bare form-bare', 'class="form-bare')}><span class="form-bare-label">${esc(f.label)}${info(f)}</span>${fieldHtml(f)}${f.hint ? `<span class="field-hint">${esc(f.hint)}</span>` : ''}</div>`
+    : f.type === 'days' ? `<div${attrs(f).replace('class="', 'class="form-bare ')}><span class="form-bare-label">${esc(f.label)}${info(f)}</span>${fieldHtml(f)}${f.hint ? `<span class="field-hint">${esc(f.hint)}</span>` : ''}</div>`
+    // A line under the control, for the fields whose label cannot carry the
+    // whole answer on its own.
+    : `<label${attrs(f)}><span class="field-label">${esc(f.label)}${info(f)}</span>${fieldHtml(f)}` +
+      (f.hint ? `<span class="field-hint">${esc(f.hint)}</span>` : '') +
+      `</label>`;
+  const out = [];
+  for (let i = 0; i < fields.length; i += 1) {
+    const f = fields[i];
+    if (f.pair && fields[i + 1]) {
+      out.push(`<div class="form-pair">${one(f)}${one(fields[i + 1])}</div>`);
+      i += 1;
+    } else out.push(one(f));
+  }
+  return out.join('');
+}
+
+/** Show and hide the fields that depend on a choice (data-show-name). */
+function formShowIf(form) {
+  if (!form) return;
+  const apply = () => form.querySelectorAll('[data-show-name]').forEach((el) => {
+    const ctl = form.querySelector(`[name="${CSS.escape(el.dataset.showName)}"]`);
+    const on = ctl ? el.dataset.showValues.split(' ').includes(ctl.value) : true;
+    el.hidden = !on;
+    el.querySelectorAll('input, select, textarea').forEach((x) => { x.disabled = !on; });
+  });
+  apply();
+  form.addEventListener('change', apply);
+}
+
+// The ⓘ after a label opens its sentence; the days row toggles.
+document.addEventListener('click', (e) => {
+  const b = e.target.closest && e.target.closest('.field-info');
+  if (b) {
+    e.preventDefault();
+    const box = b.closest('label, .form-bare');
+    const open = !box.classList.contains('hint-open');
+    box.classList.toggle('hint-open', open);
+    b.setAttribute('aria-expanded', String(open));
+    return;
+  }
+  const d = e.target.closest && e.target.closest('[data-days] [data-day]');
+  if (d) {
+    e.preventDefault();
+    const wrap = d.closest('[data-days]');
+    d.setAttribute('aria-pressed', String(d.getAttribute('aria-pressed') !== 'true'));
+    wrap.querySelector('input[type=hidden]').value = [...wrap.querySelectorAll('[data-day]')].map((x) => (x.getAttribute('aria-pressed') === 'true' ? '1' : '0')).join('');
+  }
+});
+
 function modal(title, fields, onSubmit, opts = {}) {
   const root = $('modal-root');
   /*
@@ -5924,24 +6070,7 @@ function modal(title, fields, onSubmit, opts = {}) {
         ${sections.length ? `<nav class="form-section-nav" aria-label="Sections">${sections
           .map((f, i) => `<button type="button" class="${i === 0 ? 'on' : ''}" data-form-jump="${esc(f.key)}">${esc(f.label)}</button>`)
           .join('')}</nav>` : ''}
-        ${fields
-          .map(
-            (f) =>
-              f.type === 'section' ? sectionHtml(f)
-              // A field that is a panel of its own controls (child products)
-              // is not wrapped in a <label>: a label hands every click inside
-              // it to its first input.
-              : f.type === 'children' ? `<div class="form-bare"><span class="form-bare-label">${esc(f.label)}</span>${fieldHtml(f)}${f.hint ? `<span class="field-hint">${esc(f.hint)}</span>` : ''}</div>`
-              : `<label>${esc(f.label)}${fieldHtml(f)}` +
-              // A line under the control, for the fields whose label cannot
-              // carry the whole answer on its own. Added for "can only be sold
-              // attached to another item", which sits directly beneath a
-              // *different* feature also called modifiers — two things by one
-              // name on one form need the sentence.
-              (f.hint ? `<span class="field-hint">${esc(f.hint)}</span>` : '') +
-              `</label>`
-          )
-          .join('')}
+        ${formBlocks(fields, sectionHtml)}
         <div class="modal-actions">
           <button type="button" class="btn ghost" id="modal-cancel">Cancel</button>
           <button type="submit" class="btn primary">Save</button>
@@ -6370,7 +6499,7 @@ function setupWizard(root, opts = {}) {
 
   /** What each field on a step currently says, in words. */
   const describe = (el) => {
-    const title = (el.querySelector('.form-bare-label')?.textContent
+    const title = (el.querySelector(':scope > .form-bare-label, :scope > .field-label')?.textContent
       || [...el.childNodes].filter((n) => n.nodeType === 3).map((n) => n.textContent).join(' ')
     ).replace(/\s+/g, ' ').trim().replace(/\s+—.*$/, '').replace(/\s*\(£\).*$/, '');
     if (!title) return null;
@@ -7091,6 +7220,13 @@ document.addEventListener('click', async (e) => {
     return loadFloor();
   }
   if (t.id === 'save-floor') return saveFloor();
+  if (t.closest && t.closest('#floor-undo')) return floorHistGo(-1);
+  if (t.closest && t.closest('#floor-redo')) return floorHistGo(1);
+  if (t.closest && t.closest('#floor-discard')) {
+    if (!(await confirmDialog('Every change since the last save goes.', { title: 'Discard changes?', confirmLabel: 'Discard', danger: true }))) return;
+    markDirty(false);
+    return loadFloor();
+  }
   if (t.id === 'add-room') {
     return modal(
       'New room',
@@ -9797,49 +9933,79 @@ function promoDays(mask) {
   return PROMO_DAY_NAMES.filter((_, i) => m[i] === '1').join(' ') || 'No days';
 }
 
+/**
+ * The promotion form in plain words (owner, 2026-12-11: "I'm not understanding
+ * the fields ... info icons ... two fields side by side ... user friendly").
+ * Amounts are typed in pounds and percentages as percentages; promoPayload
+ * turns them into what the till reads (pence, and percent x 10). Fields show
+ * only for the kind of offer they belong to.
+ */
+const PROMO_MONEY = ['amount', 'fixed_price'];
 function promoFields(row = {}) {
+  const pounds = (m) => (m ? (Number(m) / 100).toFixed(2) : '');
+  const kind = row.kind || 'percent';
+  const valueShown = kind === 'percent' ? (row.value ? String(Number(row.value) / 10) : '')
+    : PROMO_MONEY.includes(kind) ? pounds(row.value) : '';
   return [
-    { name: 'name', label: 'Name', value: row.name || '' },
-    { name: 'kind', label: 'Type', type: 'select', value: row.kind || 'percent',
-      options: Object.entries(PROMO_KINDS).map(([v, l]) => ({ value: v, label: l })) },
-    { name: 'value', label: 'Value (percent ×10, or pence)', type: 'number',
-      value: row.value ?? 0 },
-    { name: 'buy_qty', label: 'Multi-buy: buy quantity', type: 'number', value: row.buy_qty ?? 0 },
-    { name: 'free_qty', label: 'Multi-buy: free quantity', type: 'number', value: row.free_qty ?? 0 },
-    { name: 'deal_price_minor', label: 'Multi-buy: deal price (pence)', type: 'number',
-      value: row.deal_price_minor ?? 0 },
+    { type: 'section', key: 'offer', label: 'The offer' },
+    { name: 'name', label: 'Name', value: row.name || '', required: true, placeholder: 'Happy hour, Two for £10 …',
+      hint: 'What staff and customers see on the till and on the receipt.' },
+    { name: 'kind', label: 'Type of offer', type: 'select', value: kind,
+      options: Object.entries(PROMO_KINDS).map(([v, l]) => ({ value: v, label: l })),
+      hint: 'Percentage off: 10% off. Amount off: £1 off each. Fixed price: each one sells at £3. Multi-buy: 3 for £10. Buy one get one: buy 2, get 1 free.' },
+    { name: 'value', label: 'Percentage off (%)', type: 'number', value: kind === 'percent' ? valueShown : '', step: '0.1', min: '0', max: '100',
+      placeholder: '10', showIf: { kind: ['percent'] }, hint: 'Taken off the price of each item it applies to. 12.5 works.' },
+    { name: 'value_money', label: kind === 'fixed_price' ? 'Price each (£)' : 'Amount off each (£)', type: 'money', value: PROMO_MONEY.includes(kind) ? valueShown : '',
+      placeholder: '1.00', showIf: { kind: PROMO_MONEY }, hint: 'Amount off: taken off each item. Fixed price: what each item sells for while the offer runs.' },
+    { name: 'buy_qty', label: 'Buy', type: 'number', value: row.buy_qty || '', min: '0', placeholder: '3', pair: true,
+      showIf: { kind: ['multibuy', 'bogof'] }, hint: 'How many go in one deal. "3 for £10" is 3; "Buy 2 get 1 free" is 2.' },
+    { name: 'free_qty', label: 'Get free', type: 'number', value: row.free_qty || '', min: '0', placeholder: '1',
+      showIf: { kind: ['bogof'] }, hint: 'How many of the cheapest in each group are free.' },
+    { name: 'deal_price', label: 'For (£)', type: 'money', value: pounds(row.deal_price_minor), placeholder: '10.00',
+      showIf: { kind: ['multibuy'] }, hint: 'What the whole group costs, e.g. £10 for 3.' },
+
+    { type: 'section', key: 'where', label: 'What it applies to' },
     { name: 'scope', label: 'Applies to', type: 'select', value: row.scope || 'product',
       options: [
-        { value: 'product', label: 'Named products' },
+        { value: 'product', label: 'Chosen products' },
         { value: 'department', label: 'A department' },
         { value: 'group', label: 'A group' },
         { value: 'order', label: 'The whole sale' },
-      ] },
-    { name: 'scope_value', label: 'Department / group name', value: row.scope_value || '' },
-    { name: 'products', label: 'Product PLUs (comma separated)',
-      value: (row.products || []).join(',') },
-    { name: 'min_spend_minor', label: 'Minimum spend (pence)', type: 'number',
-      value: row.min_spend_minor ?? 0 },
-    { name: 'starts_on', label: 'Starts', type: 'date', value: dateVal(row.starts_on) },
-    { name: 'ends_on', label: 'Ends', type: 'date', value: dateVal(row.ends_on) },
-    // The till has always honoured these; the editor never offered them, so a
-    // "Weekday lunch" offer ran every day at every hour.
-    ...PROMO_DAY_NAMES.map((d, i) => ({
-      name: `day_${i}`, label: `Runs on ${d}`, type: 'checkbox',
-      value: (/^[01]{7}$/.test(row.days_of_week || '') ? row.days_of_week : '1111111')[i] === '1',
-    })),
-    { name: 'start_time', label: 'From (time of day, empty = all day)', type: 'time',
-      value: row.start_time ? String(row.start_time).slice(0, 5) : '' },
-    { name: 'end_time', label: 'Until (stops at this time; earlier than From = runs past midnight)',
-      type: 'time', value: row.end_time ? String(row.end_time).slice(0, 5) : '' },
-    { name: 'badge_text', label: 'Badge on the till button', value: row.badge_text || '' },
-    { name: 'badge_colour', label: 'Badge colour', type: 'color',
-      value: row.badge_colour || '#d81b60' },
-    { name: 'priority', label: 'Priority (higher wins)', type: 'number', value: row.priority ?? 0 },
-    { name: 'stackable', label: 'Can combine with other offers', type: 'checkbox',
-      value: !!row.stackable },
+      ], hint: 'The whole sale takes the offer off the bill total.' },
+    { name: 'scope_value', label: 'Department or group', value: row.scope_value || '', showIf: { scope: ['department', 'group'] },
+      placeholder: 'Beers', hint: 'Its name exactly as it is in Departments or Groups.' },
+    { name: 'products', label: 'Products', type: 'products', options: promoProductChoices, value: (row.products || []).map(String),
+      showIf: { scope: ['product'] } },
+    { name: 'min_spend', label: 'Minimum spend (£)', type: 'money', value: pounds(row.min_spend_minor), placeholder: 'None',
+      hint: 'The bill must reach this before the offer applies. Leave empty for none.' },
+
+    { type: 'section', key: 'when', label: 'When it runs' },
+    { name: 'starts_on', label: 'Starts', type: 'date', value: dateVal(row.starts_on), pair: true, hint: 'Empty: from now.' },
+    { name: 'ends_on', label: 'Ends', type: 'date', value: dateVal(row.ends_on), hint: 'Empty: until you turn it off.' },
+    { name: 'days_of_week', label: 'Days', type: 'days', value: /^[01]{7}$/.test(row.days_of_week || '') ? row.days_of_week : '1111111',
+      hint: 'Tap a day to turn it off or on.' },
+    { name: 'start_time', label: 'From', type: 'time', value: row.start_time ? String(row.start_time).slice(0, 5) : '', pair: true,
+      hint: 'Empty: all day. Needs Until as well.' },
+    { name: 'end_time', label: 'Until', type: 'time', value: row.end_time ? String(row.end_time).slice(0, 5) : '',
+      hint: 'Stops at this time. Earlier than From runs past midnight.' },
+
+    { type: 'section', key: 'till', label: 'On the till' },
+    { name: 'badge_text', label: 'Badge', value: row.badge_text || '', placeholder: 'OFFER', pair: true,
+      hint: 'A word shown on the product’s button while the offer runs.' },
+    { name: 'badge_colour', label: 'Badge colour', type: 'color', value: row.badge_colour || '#d81b60' },
+    { name: 'priority', label: 'Priority', type: 'number', value: row.priority ?? 0, min: '0',
+      hint: 'When two offers fit the same item, the higher number wins.' },
+    { name: 'stackable', label: 'Can combine with other offers', type: 'checkbox', value: !!row.stackable },
     { name: 'active', label: 'Active', type: 'checkbox', value: row.active !== 0 },
   ];
+}
+
+/** The catalogue for the promotion's product picker, filled before the form opens. */
+let promoProductChoices = [];
+async function promoOpen(title, row, save) {
+  try { promoProductChoices = (await api('/products')).filter((p) => !Number(p.is_modifier)); } catch { promoProductChoices = []; }
+  modal(title, promoFields(row), save, { wizard: true });
+  formShowIf($('modal-form'));
 }
 
 function dateVal(v) {
@@ -9849,35 +10015,38 @@ function dateVal(v) {
 }
 
 function promoPayload(data) {
-  const days = PROMO_DAY_NAMES.map((_, i) => (ticked(data[`day_${i}`]) ? '1' : '0')).join('');
-  const rest = { ...data };
-  PROMO_DAY_NAMES.forEach((_, i) => delete rest[`day_${i}`]);
+  const pence = (v) => Math.round((parseFloat(String(v ?? '').replace(/[£,\s]/g, '')) || 0) * 100);
+  const kind = data.kind || 'percent';
   // A window needs both ends; one on its own is dropped rather than half-kept.
   const timed = data.start_time && data.end_time;
+  const rest = { ...data };
+  delete rest.value_money; delete rest.deal_price; delete rest.min_spend;
   return {
     ...rest,
-    days_of_week: days,
+    kind,
+    days_of_week: /^[01]{7}$/.test(data.days_of_week || '') ? data.days_of_week : '1111111',
     start_time: timed ? data.start_time : '',
     end_time: timed ? data.end_time : '',
-    value: Number(data.value) || 0,
+    // What the till reads: percent x 10, and pence.
+    value: kind === 'percent' ? Math.round((parseFloat(data.value) || 0) * 10)
+      : PROMO_MONEY.includes(kind) ? pence(data.value_money) : 0,
     buy_qty: Number(data.buy_qty) || 0,
-    free_qty: Number(data.free_qty) || 0,
-    deal_price_minor: Number(data.deal_price_minor) || 0,
-    min_spend_minor: Number(data.min_spend_minor) || 0,
+    free_qty: kind === 'bogof' ? Number(data.free_qty) || 0 : 0,
+    deal_price_minor: kind === 'multibuy' ? pence(data.deal_price) : 0,
+    min_spend_minor: pence(data.min_spend),
     priority: Number(data.priority) || 0,
     stackable: ticked(data.stackable),
     active: ticked(data.active),
-    // The PLU list is typed as text; anything non-numeric, and an empty box
-    // (which used to come through as PLU 0), is dropped rather than sent.
-    products: String(data.products || '')
-      .split(',').map((s) => s.trim()).filter((s) => s !== '')
-      .map(Number).filter((n) => Number.isFinite(n) && n > 0),
+    scope_value: ['department', 'group'].includes(data.scope) ? (data.scope_value || '') : '',
+    products: data.scope === 'product'
+      ? [].concat(data.products ?? []).map(Number).filter((n) => Number.isFinite(n) && n > 0)
+      : [],
   };
 }
 
 document.addEventListener('click', async (e) => {
   if (e.target.id === 'promo-add') {
-    modal('New promotion', promoFields(), async (data) => {
+    promoOpen('New promotion', {}, async (data) => {
       await api('/promotions', { method: 'POST', body: JSON.stringify(promoPayload(data)) });
       loadPromotions();
     });
@@ -9887,7 +10056,7 @@ document.addEventListener('click', async (e) => {
     const rows = await api('/promotions');
     const row = rows.find((r) => String(r.id) === edit);
     if (row) {
-      modal('Edit promotion', promoFields(row), async (data) => {
+      promoOpen('Edit promotion', row, async (data) => {
         await api(`/promotions/${edit}`, { method: 'PUT', body: JSON.stringify(promoPayload(data)) });
         loadPromotions();
       });

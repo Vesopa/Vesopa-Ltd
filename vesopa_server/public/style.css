@@ -8764,3 +8764,25 @@ label.btn, .btn.small:has(> svg) { display: inline-flex; align-items: center; ju
 }
 .vai-ask-plus { display: none; }
 .vai-ask-go { display: inline-flex; align-items: center; gap: 6px; }
+
+/* ---- Table Designer: history top right, tools in one row, Save beside Discard (2026-12-11) ---- */
+.fd-tools .btn > *, .fd-icon > * { pointer-events: none; }
+.fd-head { align-items: flex-start; }
+.fd-history { display: flex; gap: 8px; flex: none; }
+.fd-icon { width: 40px; height: 40px; border-radius: 50%; border: 1px solid var(--line); background: var(--card); color: var(--text); display: inline-grid; place-items: center; cursor: pointer; padding: 0; }
+.fd-icon:disabled { opacity: .35; cursor: default; }
+.fd-tools { display: flex; flex-wrap: wrap; gap: 8px; margin: 10px 0; }
+.fd-tools .btn { display: inline-flex; align-items: center; gap: 6px; }
+.fd-save { display: flex; gap: 10px; justify-content: flex-end; margin: 0 0 12px; }
+@media (max-width: 760px) {
+  .fd-tools { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; margin: 8px -16px 10px; padding: 0 16px; touch-action: pan-x; }
+  .fd-tools::-webkit-scrollbar { display: none; }
+  .fd-tools .btn { flex: none; min-height: 40px !important; height: 40px; padding: 0 14px !important; font-size: 14px; }
+  .fd-save {
+    position: sticky; bottom: calc(var(--v2-tabbar, 64px) + env(safe-area-inset-bottom, 0px) + 8px); z-index: 6; display: grid; grid-template-columns: 1fr 1fr;
+    padding: 8px; margin: 10px 0; border-radius: 999px; background: color-mix(in srgb, var(--bg) 88%, transparent); -webkit-backdrop-filter: blur(12px); backdrop-filter: blur(12px);
+  }
+  .fd-save .btn { min-height: 46px; border-radius: 999px; }
+}
+#import-customers > span, #add-customer > span { pointer-events: none; }
+#import-customers, #add-customer { display: inline-flex; align-items: center; gap: 6px; }
