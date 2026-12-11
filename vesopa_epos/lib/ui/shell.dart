@@ -32,6 +32,8 @@ import '../data/sync_service.dart';
 import '../data/terminal_identity.dart';
 import '../data/terminal_number.dart';
 import 'terminal_picker.dart';
+import 'teya_pair_prompt.dart';
+import '../payments/teya_provider.dart' show teyaConfigProvider;
 import '../data/terminal_service.dart';
 import '../data/till_seat.dart';
 import '../data/training_mode.dart';
@@ -1037,6 +1039,12 @@ class _PosShellState extends ConsumerState<PosShell> {
     // when it is not this one: fetched quietly, then offered as Update now or
     // On next start. Only between sales, never over a bill being rung up --
     // the next licence check asks again. See data/app_update.dart.
+    // A till the back office set to Teya, with no card machine paired yet:
+    // asked once (ui/teya_pair_prompt.dart).
+    ref.listen(teyaConfigProvider, (_, next) {
+      unawaited(maybeAskToPairTeya(context, ref, next.value));
+    });
+
     ref.listen(licenceProvider, (_, next) {
       final update = next.value?.update;
       if (update == null) return;

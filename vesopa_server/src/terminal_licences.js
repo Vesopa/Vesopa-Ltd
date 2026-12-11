@@ -1271,7 +1271,28 @@ async function deviceProvider(pool, office, seatId) {
   }
 }
 
+/**
+ * A till choosing its own card provider (its Dojo | Teya tabs): written to the
+ * same Payment / card_provider setting the back office edits in Devices,
+ * Terminals. Returns false when the till has no terminal row yet.
+ */
+async function setDeviceProvider(pool, office, seatId, provider, by) {
+  if (!seatId || !CARD_PROVIDERS.includes(provider)) return false;
+  const [[row]] = await pool.query(
+    `SELECT t.id FROM bo_till_seats q
+       JOIN bo_terminals t ON t.office = q.office AND t.device_id = q.device_id AND t.revoked_at IS NULL
+      WHERE q.id = ? AND q.office = ? LIMIT 1`,
+    [seatId, office]
+  );
+  if (!row) return false;
+  await terminalStore(pool).writeSettings(row.id, [{
+    category: 'Payment', name: 'card_provider', value: JSON.stringify(provider),
+  }], by || 'till');
+  return true;
+}
+
 module.exports = {
+  setDeviceProvider,
   terminalLicenceRoutes,
   requireDevice,
   deviceProvider,

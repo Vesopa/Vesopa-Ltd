@@ -28,6 +28,8 @@ import '../payments/dojo_config.dart';
 import '../payments/dojo_desktop.dart';
 import '../payments/payment_provider.dart';
 import '../payments/teya_provider.dart';
+import '../payments/teya_receipt.dart';
+import '../payments/teya_sdk.dart';
 import '../data/kitchen_printing.dart';
 import '../printing/print_service.dart';
 import '../printing/print_targets.dart';
@@ -184,6 +186,7 @@ class _PaymentPageState extends ConsumerState<PaymentPage> {
 
     final printers = await ref.read(printerSettingsProvider.future);
     final printer = printers.receiptPrinter;
+    if (printer == null && await _printOnTeyaMachine()) return;
     if (printer == null) {
       // Asked for automatic receipts on a till with no receipt printer. Worth
       // saying once, at the counter, rather than silently doing nothing: the
@@ -349,6 +352,56 @@ class _PaymentPageState extends ConsumerState<PaymentPage> {
   /// print a receipt whose items do not add up to its total, which is a
   /// receipt no venue can hand over and no accountant can accept — so a
   /// priced item stays on, whatever the flag says.
+  /// A till with no receipt printer, paid on a paired Teya card machine:
+  /// the receipt prints on the card machine instead, branded for the venue
+  /// and Vesopa (payments/teya_receipt.dart). True when it printed.
+  Future<bool> _printOnTeyaMachine() async {
+    final sdk = TeyaSdk.instance;
+    if (!sdk.running || sdk.terminal == null) return false;
+    try {
+      final repo = ref.read(orderRepositoryProvider);
+      final payments = await repo.paymentsFor(widget.orderId);
+      final teya = payments.where((p) => (p.reference ?? '').startsWith(teyaRefPrefix)).toList();
+      if (teya.isEmpty) return false;
+      final order = await repo.watchOrder(widget.orderId).first;
+      final lines = await _receiptLines(repo);
+      final b = ref.read(brandingProvider);
+      final rows = teyaReceiptRows(
+        venue: TeyaReceiptVenue(
+          name: b.venueName.isNotEmpty ? b.venueName : ref.read(sessionProvider).venueName,
+          addressLines: [b.addressLine1, b.addressLine2, [b.city, b.postcode].where((x) => x.trim().isNotEmpty).join(' ')],
+          phone: b.phone,
+          vatNumber: b.vatNumber,
+          companyNumber: b.companyNumber,
+          footer: b.footerMessage,
+          logoPath: b.showLogo ? await teyaLogoFile(b.logoBytes) : null,
+        ),
+        heading: 'CUSTOMER RECEIPT',
+        at: order.createdAt,
+        lines: [
+          for (final l in lines) TeyaReceiptLine(l.name, l.quantity, (l.unitPriceMinor * l.quantity).round()),
+        ],
+        subtotalMinor: order.subtotalMinor,
+        vatMinor: order.taxMinor,
+        totalMinor: order.totalMinor,
+        tipMinor: teya.fold<int>(0, (t, p) => t + p.gratuityMinor),
+        card: TeyaReceiptInfo.of(teya.first.reference),
+        reference: teya.first.reference!.substring(teyaRefPrefix.length),
+        outcome: 'APPROVED',
+        clerk: ref.read(staffSessionProvider).name,
+        tillName: ref.read(terminalNameProvider),
+      );
+      final r = await sdk.printCustomTemplate(rows);
+      if (r['status'] != 'PRINTED' && mounted) {
+        PosMessenger.error(context, 'The card machine could not print the receipt (${r['printFailure'] ?? 'unknown'}).');
+      }
+      return true;
+    } catch (e) {
+      if (mounted) PosMessenger.error(context, 'Could not print on the card machine: $e');
+      return true;
+    }
+  }
+
   Future<List<OrderLine>> _receiptLines(OrderRepository repo) async {
     final lines = await repo.watchLines(widget.orderId).first;
     if (lines.isEmpty) return lines;

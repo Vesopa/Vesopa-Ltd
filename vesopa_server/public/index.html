@@ -5024,7 +5024,7 @@
                       <div class="teya-label">Tills' card machines</div>
                       <div class="teya-seg" role="radiogroup" aria-label="Card machines">
                         <label><input type="radio" name="teya-card" value="dojo"> <span>Dojo<small>as now</small></span></label>
-                        <label><input type="radio" name="teya-card" value="teya"> <span>Teya<small>each till picks its machine</small></span></label>
+                        <label><input type="radio" name="teya-card" value="teya"> <span>Teya<small>each till pairs its own machine</small></span></label>
                       </div>
                     </div>
                     <div>
@@ -5042,8 +5042,23 @@
                 </div>
               </div>
 
+              <!-- Pairing (2026-12-11): each Windows till runs Teya's SDK app,
+                   shows a code, and the merchant types it on the card machine.
+                   The QR sign-in, store and app credential cards below are
+                   kept but hidden in /v2/ (v2.css .teya-legacy). -->
+              <div class="card rd-card" id="teya-pair-card">
+                <div class="page-head" style="margin:0 0 6px"><h3 style="margin:0">Card machines (pairing)</h3><button class="btn small" type="button" id="teya-pair-refresh">Refresh</button></div>
+                <p class="small muted" style="margin-top:0">Each till pairs with its own Teya card machine, once, with a code. Press <b>Pair on till</b>: the till shows a pairing code. Then, on the Teya card machine: <b>Menu → POS integrations → turn on Integrated mode → Enter pairing code</b>. The card machine says "Successfully authorised" and the till shows here as paired. Staff can also pair from the till: Settings › Card payments › Teya.</p>
+                <p class="small" id="teya-pair-note"></p>
+                <div class="table-scroll"><table class="teya-pair-table">
+                  <thead><tr><th>Till</th><th>Card machine</th><th>Status</th><th></th></tr></thead>
+                  <tbody id="teya-pair-tills"><tr><td colspan="4" class="muted small">Loading…</td></tr></tbody>
+                </table></div>
+                <p class="small" id="teya-pair-msg" role="status"></p>
+              </div>
+
               <div class="teya-cols">
-                <div class="card rd-card">
+                <div class="card rd-card teya-legacy">
                   <h3>Card machines</h3>
                   <p class="small muted">Windows tills use Teya's own app, as Teya require: the first card payment (or Settings › Teya on the till) opens Teya's window to sign in and pick the store and card machine. Connecting here as well lists the store's machines, so you can choose each till's machine below and send a test payment.</p>
                   <p class="small" id="teya-card-state"></p>
@@ -5101,7 +5116,7 @@
                 </div>
               </div>
 
-              <div class="teya-cols">
+              <div class="teya-cols teya-legacy">
                 <div class="card rd-card" id="teya-tills-card">
                   <h3>Tills and their card machines</h3>
                   <p class="small muted">Choose which Teya card machine each till sends payments to. A till left on "Venue default" uses the default machine.</p>

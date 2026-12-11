@@ -7,6 +7,7 @@ import 'package:intl/intl.dart';
 
 import '../data/local/database.dart';
 import '../data/modifier_layout.dart';
+import '../payments/teya_receipt.dart' show TeyaReceiptInfo, vesopaReceiptBrand;
 import '../data/session_repository.dart';
 import '../data/cash_tally.dart';
 import '../data/receipt_repository.dart';
@@ -561,6 +562,7 @@ class ReceiptBuilder {
       if (tally.isNotEmpty) {
         bytes.addAll(_text('   ${tally.describe()}'));
       }
+      bytes.addAll(_teyaCardLines(p.reference));
     }
 
     // Change is only meaningful for cash, and only when they overpaid.
@@ -594,8 +596,40 @@ class ReceiptBuilder {
 
     if (order.training) bytes.addAll(_trainingLine());
 
+    // Teya card receipts carry Vesopa's name (the owner, 2026-12-11).
+    if (payments.any((p) => (p.reference ?? '').startsWith(_teyaRef))) {
+      bytes.addAll(_text(vesopaReceiptBrand, styles: const PosStyles(align: PosAlign.center)));
+    }
+
     bytes.addAll(_finish());
     return bytes;
+  }
+
+  /// Teya references start like this (payments/teya_provider.dart).
+  static const _teyaRef = 'teya:';
+
+  /// A Teya card payment's details under its line: card, auth code, Teya's
+  /// reference and Teya's own receipt wording, printed as Teya gave it.
+  List<int> _teyaCardLines(String? reference) {
+    if (reference == null || !reference.startsWith(_teyaRef)) return const [];
+    final out = <int>[];
+    final info = TeyaReceiptInfo.of(reference);
+    out.addAll(_text('   Card payment with Teya'));
+    if (info != null) {
+      final brand = (info.cardType ?? '').toUpperCase();
+      if ((info.cardLast4 ?? '').isNotEmpty) {
+        out.addAll(_text('   ${brand.isEmpty ? 'Card' : brand} **** ${info.cardLast4}'));
+      }
+      if ((info.authCode ?? '').isNotEmpty) out.addAll(_text('   Auth code ${info.authCode}'));
+    }
+    out.addAll(_text('   Ref ${reference.substring(_teyaRef.length)}'));
+    if (info != null && info.lines.isNotEmpty) {
+      out.addAll(_hr());
+      for (final l in info.lines.take(40)) {
+        out.addAll(_text(l));
+      }
+    }
+    return out;
   }
 
   /// The same receipt, built from a settled receipt read back from the server.

@@ -17061,6 +17061,8 @@ function teyaPicked(name) {
 /** Show the settings and the connection for the environment in view. */
 function teyaRender(s) {
   teyaState = s;
+  // The pairing table follows the settings in view (sandbox or live).
+  setTimeout(teyaLoadPairing, 0);
   const env = teyaPicked('teya-env') || s.environment;
   const conn = s.connections[env] || { card: {}, online: {} };
   $('teya-enabled').checked = s.enabled;
@@ -17142,6 +17144,79 @@ async function teyaLoadTills(env, terms) {
   }
 }
 
+let teyaPairTimer = null;
+
+/**
+ * Tills and the Teya card machine each paired with (2026-12-11). Pairing runs
+ * on the till (Teya's SDK app shows the code); "Pair on till" and "Unpair"
+ * ask that till to do it, and it reports back here.
+ */
+async function teyaLoadPairing() {
+  const box = $('teya-pair-tills');
+  if (!box) return;
+  clearTimeout(teyaPairTimer); teyaPairTimer = null;
+  const s = teyaState || {};
+  const env = teyaPicked('teya-env') || s.environment || 'sandbox';
+  const avail = (s.pairing_available || {})[env];
+  const note = $('teya-pair-note');
+  if (note) {
+    note.textContent = !s.enabled ? 'Teya is off at this venue. Turn on "Use Teya at this venue" and choose Teya for the tills\' card machines, then save.'
+      : s.card_provider !== 'teya' ? 'The tills use Dojo. A till can still be switched to Teya on its own: Devices › Terminals, or the Dojo | Teya tabs in the till\'s Settings.'
+      : !avail ? (env === 'live' ? 'Live pairing needs Vesopa\'s live Teya pairing app. It is added once Teya certifies Vesopa.' : 'Pairing is not set up on this server yet.')
+      : '';
+  }
+  let tills;
+  try {
+    tills = await api('/teya/tills?environment=' + encodeURIComponent(env));
+  } catch (e) {
+    box.innerHTML = '<tr><td colspan="4" class="small" style="color:#b42318">' + esc(e.message) + '</td></tr>';
+    return;
+  }
+  if (!tills.length) {
+    box.innerHTML = '<tr><td colspan="4" class="small muted">No tills are signed in at this venue yet.</td></tr>';
+    return;
+  }
+  const when = (t) => (t ? new Date(t).toLocaleString('en-GB', { dateStyle: 'medium', timeStyle: 'short' }) : '');
+  const state = (p) => {
+    if (!p) return '<span class="teya-pair-state none">Not paired</span>';
+    if (p.state === 'paired' && p.terminal_id) return '<span class="teya-pair-state ok">Paired</span>' + (p.paired_at ? '<br><small class="muted">' + esc(when(p.paired_at)) + '</small>' : '');
+    if (p.state === 'pairing') return '<span class="teya-pair-state wait">Code showing on the till</span>';
+    if (p.state === 'error') return '<span class="teya-pair-state bad">Problem</span>' + (p.note ? '<br><small>' + esc(p.note) + '</small>' : '');
+    return '<span class="teya-pair-state none">Not paired</span>';
+  };
+  box.innerHTML = tills.map((t) => {
+    const p = t.paired;
+    const machine = p && p.terminal_id
+      ? '<b>' + esc(p.terminal_name || p.terminal_id) + '</b>' + (p.serial_number ? ' <small class="muted">' + esc(p.serial_number) + '</small>' : '') + (p.store_name ? '<br><small class="muted">' + esc(p.store_name) + '</small>' : '')
+      : '<span class="muted">-</span>';
+    const paired = p && p.state === 'paired' && p.terminal_id;
+    return '<tr><td><b>' + esc(t.name) + '</b>' + (t.last_seen_at ? '<br><small class="muted">seen ' + esc(when(t.last_seen_at)) + '</small>' : '') + '</td>'
+      + '<td>' + machine + '</td><td>' + state(p) + '</td>'
+      + '<td class="teya-pair-actions"><button class="btn small' + (paired ? '' : ' primary') + '" type="button" data-teya-pair="' + esc(t.device_id) + '">' + (paired ? 'Pair again' : 'Pair on till') + '</button>'
+      + (paired ? ' <button class="btn small" type="button" data-teya-unpair="' + esc(t.device_id) + '">Unpair</button>' : '') + '</td></tr>';
+  }).join('');
+  const send = async (deviceId, action, ask) => {
+    if (ask && !confirm(ask)) return;
+    try {
+      const r = await api('/teya/tills/' + encodeURIComponent(deviceId) + '/' + action, { method: 'POST', body: '{}' });
+      teyaSay('teya-pair-msg', r.message, true);
+      // The till reports back: look again for a few minutes.
+      let n = 0;
+      const again = () => { if (++n <= 36 && $('teya-pair-tills') && !$('dojo-tab-teya').hidden) { teyaLoadPairing(); teyaPairTimer = setTimeout(again, 5000); } };
+      teyaPairTimer = setTimeout(again, 3000);
+    } catch (e) { teyaSay('teya-pair-msg', e.message, false); }
+  };
+  box.querySelectorAll('[data-teya-pair]').forEach((b) => {
+    b.onclick = () => send(b.dataset.teyaPair, 'pair', b.textContent === 'Pair again' ? 'Pair this till again? It forgets its card machine first, then shows a new code.' : null);
+  });
+  box.querySelectorAll('[data-teya-unpair]').forEach((b) => {
+    b.onclick = () => send(b.dataset.teyaUnpair, 'unpair', 'Unpair this till? It stops taking Teya card payments until it is paired again.');
+  });
+  if (tills.some((t) => t.paired && t.paired.state === 'pairing') && !teyaPairTimer) {
+    teyaPairTimer = setTimeout(teyaLoadPairing, 5000);
+  }
+}
+
 async function teyaLoadTerminals(env) {
   const list = $('teya-terminals');
   list.innerHTML = '<li class="muted small">Asking Teya for the card machines…</li>';
@@ -17188,6 +17263,7 @@ async function loadTeya() {
   document.querySelectorAll('input[name="teya-env"]').forEach((r) => { r.checked = r.value === s.environment; });
   teyaRender(s);
   teyaLoadLog();
+  if ($('teya-pair-refresh')) $('teya-pair-refresh').onclick = teyaLoadPairing;
   teyaSay('teya-msg', '');
   $('teya-connect-box').hidden = true;
   $('teya-store-box').hidden = true;

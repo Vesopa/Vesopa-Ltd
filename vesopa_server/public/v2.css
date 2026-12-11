@@ -3253,3 +3253,16 @@ a.tel-link:active { text-decoration: underline; }
   :root[data-shell="v2"] .child-products .cp-info svg { fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; pointer-events: none; }
   :root[data-shell="v2"] .child-products .cp-hint { display: none; }
 }
+
+/* Teya (2026-12-11): tills pair their own card machine with a code. The QR
+   sign-in, store picker, per-till machine choice and app credentials are kept
+   in index.html but hidden here, by the owner's choice. */
+:root[data-shell="v2"] .teya-legacy { display: none !important; }
+:root[data-shell="v2"] #dojo-tab-teya .teya-cols:has(> .teya-legacy:only-child) { display: none; }
+.teya-pair-table td { vertical-align: middle; }
+.teya-pair-table .teya-pair-actions { white-space: nowrap; text-align: right; }
+.teya-pair-state { display: inline-block; padding: 2px 8px; border-radius: 999px; font-size: 12px; font-weight: 700; }
+.teya-pair-state.ok { background: rgba(46, 158, 91, .14); color: #1f7a45; }
+.teya-pair-state.wait { background: rgba(247, 127, 0, .14); color: #a35200; }
+.teya-pair-state.bad { background: rgba(180, 35, 24, .12); color: #b42318; }
+.teya-pair-state.none { background: rgba(120, 120, 120, .14); color: inherit; }

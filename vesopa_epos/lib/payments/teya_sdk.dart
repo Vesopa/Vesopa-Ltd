@@ -25,6 +25,7 @@ class TeyaSdkInfo {
     required this.version,
     required this.url,
     required this.thumbprint,
+    this.mode = 'login',
   });
 
   final String clientId;
@@ -35,6 +36,12 @@ class TeyaSdkInfo {
 
   /// SHA-1 thumbprint of Teya's signing certificate (signing_cert.cer).
   final String thumbprint;
+
+  /// 'pairing' (Vesopa's Teya pairing app, 2026-12-11: setup shows a code the
+  /// merchant types on the card machine) or 'login' (Teya sign-in, older).
+  final String mode;
+
+  bool get pairing => mode == 'pairing';
 
   static TeyaSdkInfo? fromJson(Object? j) {
     if (j is! Map) return null;
@@ -51,6 +58,7 @@ class TeyaSdkInfo {
       version: '${win['version'] ?? ''}',
       url: url,
       thumbprint: '${win['thumbprint'] ?? ''}'.toUpperCase(),
+      mode: j['mode'] == 'pairing' ? 'pairing' : 'login',
     );
   }
 }
@@ -79,8 +87,23 @@ class TeyaSdk {
   /// Messages without an id: payment state changes.
   Stream<Map<String, dynamic>> get notifications => _notifications.stream;
 
-  /// What the till's Settings shows about the SDK.
-  String status = 'Not started';
+  /// What the till's Settings shows about the SDK. Every change is also sent
+  /// on [statusChanges], so a screen shows Teya stopping on its own.
+  String _status = 'Not started';
+  String get status => _status;
+  set status(String v) {
+    _status = v;
+    _statusChanges.add(v);
+  }
+
+  final _statusChanges = StreamController<String>.broadcast();
+  Stream<String> get statusChanges => _statusChanges.stream;
+
+  /// Teya's SDK app version from the initialize answer.
+  String? appVersion;
+
+  /// The last lines Teya's app wrote to its error output, for diagnostics.
+  final List<String> errorTail = [];
 
   /// Store and card machine from the last successful setup.
   Map<String, dynamic>? store;
@@ -294,7 +317,14 @@ class TeyaSdk {
         .transform(utf8.decoder)
         .transform(const LineSplitter())
         .listen(_onLine, onDone: _onExit);
-    p.stderr.drain<void>();
+    p.stderr
+        .transform(utf8.decoder)
+        .transform(const LineSplitter())
+        .listen((l) {
+      if (l.trim().isEmpty) return;
+      errorTail.add(l.length > 300 ? l.substring(0, 300) : l);
+      if (errorTail.length > 40) errorTail.removeAt(0);
+    }, onError: (_) {});
     unawaited(p.exitCode.then((_) => _onExit()));
     final r = await call('initialize', {
       'requesterId': 'vesopa-epos',
@@ -307,6 +337,7 @@ class TeyaSdk {
     }, const Duration(seconds: 60));
     if (r['type'] != 'initialize->ack')
       throw TeyaSdkException('Teya did not start properly.');
+    appVersion = '${r['integrationsAppVersion'] ?? r['integrations_app_version'] ?? ''}';
     _initializedFor = key;
     status = 'Teya started';
     onStatus?.call(status);
@@ -393,7 +424,11 @@ class TeyaSdk {
     );
   }
 
-  /// Sign in, store and card machine: shows Teya's screens the first time.
+  /// Link this till to a card machine. With pairing credentials Teya's app
+  /// shows a pairing code (the merchant enters it on the card machine: Menu,
+  /// POS integrations, Integrated mode, Enter pairing code); with sign-in
+  /// credentials it shows Teya's sign-in, store and card machine screens.
+  /// Once linked it answers SUCCESS at once, without any screen.
   Future<Map<String, dynamic>> setup() async {
     final r = await _call('setup', null, const Duration(minutes: 30));
     if (r['response'] == 'SUCCESS') {
@@ -402,6 +437,54 @@ class TeyaSdk {
       status = 'Ready';
     }
     return r;
+  }
+
+  /// Forget the store and card machine but keep the sign-in. With pairing,
+  /// the merchant has to pair again: the next setup shows a new code.
+  Future<void> clearDeviceLink() async {
+    await _call('clearDeviceLink', null, const Duration(seconds: 30));
+    store = null;
+    terminal = null;
+    status = 'Not paired';
+  }
+
+  /// Forget everything Teya's app holds on this till.
+  Future<void> clearUserAuth() async {
+    await _call('clearUserAuth', null, const Duration(seconds: 30));
+    store = null;
+    terminal = null;
+    status = 'Not paired';
+  }
+
+  /// The card machines of the linked store (forceRefresh asks Teya again).
+  Future<List<Map<String, dynamic>>> getTerminals({bool forceRefresh = true}) async {
+    final r = await _call('getTerminals', {'forceRefresh': forceRefresh}, const Duration(seconds: 30));
+    if (r['failureReason'] != null) {
+      throw TeyaSdkException('${r['debugErrorMessage'] ?? r['failureReason']}');
+    }
+    final list = r['terminals'];
+    return list is List ? list.whereType<Map<String, dynamic>>().toList() : const [];
+  }
+
+  /// Print on the card machine's own printer (Teya's custom template).
+  /// [rows] follow Teya's row types: item, items, spacer, divider, table.
+  /// Answers the final printing state: PRINTED or FAILED.
+  Future<Map<String, dynamic>> printCustomTemplate(List<Map<String, dynamic>> rows) async {
+    final first = await _call('printCustomTemplate', {'rows': rows}, const Duration(seconds: 60));
+    return _untilPrinted(first);
+  }
+
+  Future<Map<String, dynamic>> _untilPrinted(Map<String, dynamic> first) async {
+    const finals = {'PRINTED', 'FAILED'};
+    if (finals.contains(first['status'])) return first;
+    final receiptId = first['receiptId'];
+    final done = await notifications
+        .where((n) => '${n['type']}'.contains('onPrintingStateChanged') &&
+            (receiptId == null || n['receiptId'] == receiptId) &&
+            finals.contains(n['status']))
+        .first
+        .timeout(const Duration(minutes: 2), onTimeout: () => {'status': 'FAILED', 'printFailure': 'OTHER', 'errorMessage': 'The card machine did not finish printing in time.'});
+    return done;
   }
 
   Future<void> stop() async {

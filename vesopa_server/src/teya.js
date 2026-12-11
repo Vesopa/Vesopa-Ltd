@@ -34,8 +34,9 @@ const PROVIDERS = new Set(['dojo', 'teya']);
  * valid to 2029-04-08). A new version means a new zip: both change together.
  */
 const SDK_WINDOWS = {
-  version: process.env.TEYA_SDK_WINDOWS_VERSION || '1.9.0',
-  url: process.env.TEYA_SDK_WINDOWS_URL || 'https://cdn.teya.com/static/2bbd9f0b/teya-integrations-app-1.9.0.zip',
+  // 1.10.0 checked 2026-12-11: same signing_cert.cer, same thumbprint.
+  version: process.env.TEYA_SDK_WINDOWS_VERSION || '1.10.0',
+  url: process.env.TEYA_SDK_WINDOWS_URL || 'https://cdn.teya.com/static/2bbd9f0b/teya-integrations-app-1.10.0.zip',
   thumbprint: process.env.TEYA_SDK_WINDOWS_THUMBPRINT || 'E6AB81F92407D2747FE621FD58A5DAF0F904330B',
 };
 const missing = (e) => e && (e.code === 'ER_NO_SUCH_TABLE' || e.code === 'ER_BAD_FIELD_ERROR');
@@ -367,6 +368,34 @@ function teyaRoutes({ pool, broadcast, secret, onOnlinePayment }) {
     broadcast({ type: 'dojo-settings' }, { office });
   }
 
+  /** The signed-in till's permanent device id, or null. */
+  async function seatDevice(req) {
+    const jti = req.terminal && req.terminal.jti;
+    if (!jti) return null;
+    const [[seat]] = await pool.query('SELECT device_id FROM bo_till_seats WHERE id = ? AND office = ? LIMIT 1', [jti, req.office])
+      .catch((e) => (missing(e) ? [[]] : Promise.reject(e)));
+    return (seat && seat.device_id) || null;
+  }
+
+  async function sdkLink(office, env, deviceId) {
+    const [[row]] = await pool.query('SELECT * FROM epos_teya_sdk_links WHERE office = ? AND environment = ? AND device_id = ?', [office, env, deviceId])
+      .catch((e) => (missing(e) ? [[]] : Promise.reject(e)));
+    return row || null;
+  }
+
+  const linkView = (r) => (r ? {
+    state: r.state,
+    store_id: r.store_id || null,
+    store_name: r.store_name || null,
+    terminal_id: r.terminal_id || null,
+    terminal_name: r.terminal_name || null,
+    serial_number: r.serial_number || null,
+    sdk_version: r.sdk_version || null,
+    note: r.note || null,
+    paired_at: r.paired_at || null,
+    updated_at: r.updated_at || null,
+  } : null);
+
   async function view(office) {
     const s = await settingsFor(pool, office);
     const env = teya.cleanEnv(s.environment);
@@ -384,6 +413,11 @@ function teyaRoutes({ pool, broadcast, secret, onOnlinePayment }) {
       card_provider: PROVIDERS.has(s.card_provider) ? s.card_provider : 'dojo',
       online_provider: PROVIDERS.has(s.online_provider) ? s.online_provider : 'dojo',
       sandbox_available: teya.available('sandbox', ownS),
+      // Pairing on the till (Teya SDK + code on the card machine), per environment.
+      pairing_available: {
+        sandbox: !!teya.partner('sandbox').pairingId,
+        live: !!teya.partner('live').pairingId,
+      },
       live_available: teya.available('live', ownL),
       live_note: teya.available('live', ownL) ? null
         : 'Live needs Teya\'s live app credentials. Add them under App credentials below when Teya gives them to you.',
@@ -681,9 +715,44 @@ function teyaRoutes({ pool, broadcast, secret, onOnlinePayment }) {
           GROUP BY s.device_id ORDER BY device_name`,
         [env, office]
       ).catch((e) => (missing(e) ? [[]] : Promise.reject(e)));
-      res.json(rows.map((r) => ({ device_id: r.device_id, name: r.device_name || 'Till', last_seen_at: r.last_seen_at, terminal_id: r.terminal_id || null })));
+      const [links] = await pool.query('SELECT * FROM epos_teya_sdk_links WHERE office = ? AND environment = ?', [office, env])
+        .catch((e) => (missing(e) ? [[]] : Promise.reject(e)));
+      const byDevice = new Map(links.map((l) => [l.device_id, l]));
+      res.json(rows.map((r) => ({
+        device_id: r.device_id,
+        name: r.device_name || 'Till',
+        last_seen_at: r.last_seen_at,
+        terminal_id: r.terminal_id || null,
+        // The machine this till paired itself with (Teya SDK, pairing code).
+        paired: linkView(byDevice.get(r.device_id)),
+      })));
     } catch (e) { sendError(res, e, next); }
   });
+
+  /**
+   * Ask one till to pair (it opens Teya's pairing-code window) or to forget its
+   * card machine. The till does the work: Teya's SDK app runs only there.
+   */
+  for (const action of ['pair', 'unpair']) {
+    router.post(`/teya/tills/:deviceId/${action}`, guard('commerce.edit'), async (req, res, next) => {
+      try {
+        const office = await tenantEmail(req);
+        const deviceId = String(req.params.deviceId).slice(0, 64);
+        const [[seat]] = await pool.query(
+          'SELECT MAX(last_seen_at) AS seen FROM bo_till_seats WHERE office = ? AND device_id = ? AND released_at IS NULL',
+          [office, deviceId]
+        ).catch((e) => (missing(e) ? [[]] : Promise.reject(e)));
+        if (!seat || !seat.seen) return res.status(404).json({ error: 'That till is not signed in to this venue.' });
+        broadcast({ type: `teya-${action}`, device_id: deviceId, by: req.user.email || null }, { office });
+        res.json({
+          ok: true,
+          message: action === 'pair'
+            ? 'Sent to the till. It shows a pairing code: on the card machine go to Menu, POS integrations, turn on Integrated mode, Enter pairing code.'
+            : 'Sent to the till. It forgets its card machine; pair again to take cards with Teya.',
+        });
+      } catch (e) { sendError(res, e, next); }
+    });
+  }
 
   router.put('/teya/tills/:deviceId', guard('commerce.edit'), async (req, res, next) => {
     try {
@@ -739,6 +808,7 @@ function teyaRoutes({ pool, broadcast, secret, onOnlinePayment }) {
       const env = teya.cleanEnv(s.environment);
       if (env !== 'sandbox') return res.status(409).json({ error: 'Test payments are for the sandbox. On live, take a real payment from a till.' });
       const conn = await connectionFor(pool, office, env);
+      if (!conn || !conn.m2m_client_id) return res.status(409).json({ error: 'No Teya store is connected in the back office. Paired tills test from the till (Settings, Card machine, Teya).' });
       const terminalId = String((req.body && req.body.terminal_id) || conn.default_terminal_id || '').trim();
       if (!terminalId) return res.status(400).json({ error: 'Choose a card machine.' });
       const amount = Math.max(1, Math.min(100000, Math.round(Number(req.body && req.body.amount_minor) || 100)));
@@ -940,6 +1010,9 @@ function teyaRoutes({ pool, broadcast, secret, onOnlinePayment }) {
       const assigned = on ? await assignedTerminal(pool, req.office, env, req.terminal) : null;
       const out = {
         enabled: on,
+        // Teya is switched on for the venue (Card Payments, Teya): the till
+        // then offers Dojo | Teya tabs. Off, the till shows Dojo only, as before.
+        venue_teya: !!Number(s.enabled),
         environment: env,
         store_id: on ? conn.store_id : null,
         store_name: on ? conn.store_name : null,
@@ -955,16 +1028,21 @@ function teyaRoutes({ pool, broadcast, secret, onOnlinePayment }) {
       // Only when the back office has no Teya store connected: with one, the
       // till takes payments through it and the machine chosen there, and
       // nobody signs in to Teya on the till (the owner, 2026-10-20).
-      if (!on && Number(s.enabled) && s.card_provider === 'teya') {
-        const p = teya.partner(env, await ownApp(pool, req.office, env));
-        if (p.deviceId && p.deviceSecret) {
-          out.sdk = {
-            client_id: p.deviceId,
-            client_secret: p.deviceSecret,
-            production: env === 'live',
-            windows: { version: SDK_WINDOWS.version, url: SDK_WINDOWS.url, thumbprint: SDK_WINDOWS.thumbprint },
-          };
-        }
+      //
+      // Pairing (2026-12-11, the owner chose Teya's recommended path): with
+      // Vesopa's pairing app the SDK shows a code on the till and the merchant
+      // types it on the card machine. It wins over a connected store, so a
+      // Windows till set to Teya always pairs its own machine; Android and
+      // older tills ignore `mode` and keep the server route.
+      const p = teya.partner(env, await ownApp(pool, req.office, env));
+      const windows = { version: SDK_WINDOWS.version, url: SDK_WINDOWS.url, thumbprint: SDK_WINDOWS.thumbprint };
+      if (wanted && p.pairingId && p.pairingSecret) {
+        out.sdk = { mode: 'pairing', client_id: p.pairingId, client_secret: p.pairingSecret, production: env === 'live', windows };
+        const deviceId = await seatDevice(req);
+        out.device_id = deviceId;
+        out.sdk_link = deviceId ? linkView(await sdkLink(req.office, env, deviceId)) : null;
+      } else if (!on && wanted && p.deviceId && p.deviceSecret) {
+        out.sdk = { mode: 'login', client_id: p.deviceId, client_secret: p.deviceSecret, production: env === 'live', windows };
       }
       if (on) {
         try {
@@ -974,6 +1052,54 @@ function teyaRoutes({ pool, broadcast, secret, onOnlinePayment }) {
         }
       }
       res.json(out);
+    } catch (e) { sendError(res, e, next); }
+  });
+
+  /**
+   * A till telling us which card machine Teya's SDK app paired it with (after
+   * setup), or that it has none any more. Only names and ids: no Teya secret
+   * ever leaves the till.
+   */
+  router.put('/till/teya/sdk-link', requireTerminal(secret), async (req, res, next) => {
+    try {
+      const s = await settingsFor(pool, req.office);
+      const env = teya.cleanEnv(s.environment);
+      const deviceId = await seatDevice(req);
+      if (!deviceId) return res.status(409).json({ error: 'This till is not signed in to the back office as a till.' });
+      const b = req.body || {};
+      const cut = (v, n) => (v == null || v === '' ? null : String(v).slice(0, n));
+      const store = b.store || {};
+      const term = b.terminal || {};
+      const states = new Set(['paired', 'unpaired', 'pairing', 'error']);
+      const state = states.has(b.state) ? b.state : (term.id ? 'paired' : 'unpaired');
+      await pool.execute(
+        `INSERT INTO epos_teya_sdk_links (office, environment, device_id, till_name, store_id, store_name, terminal_id, terminal_name, serial_number, sdk_version, state, note, paired_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+         ON DUPLICATE KEY UPDATE till_name = VALUES(till_name), store_id = VALUES(store_id), store_name = VALUES(store_name),
+           terminal_id = VALUES(terminal_id), terminal_name = VALUES(terminal_name), serial_number = VALUES(serial_number),
+           sdk_version = VALUES(sdk_version), state = VALUES(state), note = VALUES(note),
+           paired_at = IF(VALUES(state) = 'paired' AND (terminal_id <=> VALUES(terminal_id)) AND paired_at IS NOT NULL, paired_at, VALUES(paired_at))`,
+        [req.office, env, deviceId, cut(tillName(req), 128), cut(store.id, 64), cut(store.name, 255), cut(term.id, 64),
+          cut(term.name, 255), cut(term.serialNumber || term.serial_number, 64), cut(b.sdk_version, 32), state, cut(b.note, 255),
+          state === 'paired' ? new Date() : null]
+      );
+      broadcast({ type: 'teya-link', device_id: deviceId }, { office: req.office });
+      res.json({ ok: true, link: linkView(await sdkLink(req.office, env, deviceId)) });
+    } catch (e) { sendError(res, e, next); }
+  });
+
+  /**
+   * The till's Dojo | Teya tabs: picking one saves this till's provider in the
+   * back office (Devices, Terminals), so both screens always agree.
+   */
+  router.put('/till/card-provider', requireTerminal(secret), async (req, res, next) => {
+    try {
+      const provider = String((req.body && req.body.provider) || '');
+      if (!['dojo', 'teya', ''].includes(provider)) return res.status(400).json({ error: 'Choose Dojo or Teya.' });
+      const done = await require('./terminal_licences').setDeviceProvider(pool, req.office, req.seatId, provider, `till:${tillName(req) || 'till'}`.slice(0, 128));
+      if (!done) return res.status(409).json({ error: 'This till is not registered in the back office (Devices, Terminals) yet, so choose its card provider there.' });
+      tellTills(req.office);
+      res.json({ ok: true, provider });
     } catch (e) { sendError(res, e, next); }
   });
 

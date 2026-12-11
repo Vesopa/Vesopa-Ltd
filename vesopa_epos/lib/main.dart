@@ -1324,6 +1324,7 @@ class _VesopaEposAppState extends ConsumerState<VesopaEposApp> {
     // The venue's card settings from the back office, kept in step.
     ref.watch(dojoOfficeSyncProvider);
     ref.watch(teyaSdkWarmupProvider);
+    ref.watch(teyaRemoteCommandsProvider);
 
     // The activity log sends with the terminal's own token, read at send time.
     final activityToken = current?.terminalToken;
