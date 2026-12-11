@@ -51,7 +51,7 @@ on:
       settings:
         description: Also set in the server's .env
         type: choice
-        options: [none, google-wallet, apns-pontardawe, both, stripe-reader-test, bosheboshe, fcm]
+        options: [none, google-wallet, apns-pontardawe, both, stripe-reader-test, bosheboshe, fcm, stripe-live]
         default: none
       reader_test_key:
         description: For settings stripe-reader-test when the STRIPE_READER_TEST_KEY secret is not set — a Stripe sk_test_ key only (owner, 2026-12-08)
@@ -379,6 +379,37 @@ jobs:
                   false ;;
               esac
             fi
+            ;;
+          esac
+          case "$SETTINGS" in stripe-live)
+            # Vesopa's live Stripe keys from vesopaepos.com's own settings
+            # (owner, 2026-12-11: "Stripe live key is in vesopaepos.com get it
+            # from there"), for the Bangladesh pay link's Apple Pay, Google
+            # Pay and cards. Copied on the server itself, so the values never
+            # reach this runner or its log; vesopaepos.com's file is only read.
+            # A live key the back office already has is left as it is.
+            got=$(ssh "$SERVER" "bash -s -- '$app'" <<'COPY'
+          set -u
+          site=/home/vesopasoftware/web/vesopaepos.com/private/nodeapp/.env
+          cd "$1" || exit 1
+          get() { sed -n "s/^$2=//p" "$1" | tail -1 | tr -d '\r' | sed -e 's/^["'"'"']//' -e 's/["'"'"']$//'; }
+          have=$(get .env STRIPE_LIVE_SECRET_KEY)
+          if printf '%s' "$have" | grep -qE '^(sk|rk)_live_[A-Za-z0-9]+$' && printf '%s' "$(get .env STRIPE_LIVE_PUBLISHABLE_KEY)" | grep -qE '^pk_live_[A-Za-z0-9]+$'; then echo already; exit 0; fi
+          [ -r "$site" ] || { echo none; exit 0; }
+          sk=$(get "$site" STRIPE_SECRET_KEY); pk=$(get "$site" STRIPE_PUBLISHABLE_KEY)
+          printf '%s' "$sk" | grep -qE '^(sk|rk)_live_[A-Za-z0-9]+$' || { echo none; exit 0; }
+          printf '%s' "$pk" | grep -qE '^pk_live_[A-Za-z0-9]+$' || { echo none; exit 0; }
+          put() { if grep -q "^$1=" .env; then sed -i "s|^$1=.*|$1=$2|" .env; else printf '%s\n' "$1=$2" >> .env; fi; }
+          put STRIPE_LIVE_SECRET_KEY "$sk"
+          put STRIPE_LIVE_PUBLISHABLE_KEY "$pk"
+          echo copied
+          COPY
+            )
+            case "$got" in
+              copied) echo ".env: Stripe live keys copied from vesopaepos.com (STRIPE_LIVE_SECRET_KEY, STRIPE_LIVE_PUBLISHABLE_KEY)" ;;
+              already) echo ".env: the back office already has live Stripe keys; left as they are" ;;
+              *) echo "::error::vesopaepos.com has no live Stripe keys (STRIPE_SECRET_KEY sk_live_ / STRIPE_PUBLISHABLE_KEY pk_live_); nothing changed."; false ;;
+            esac
             ;;
           esac
           case "$SETTINGS" in fcm)
