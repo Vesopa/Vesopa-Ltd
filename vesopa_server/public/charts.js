@@ -20,15 +20,16 @@ const Charts = (() => {
       '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;',
     })[c]);
 
+  const sym = () => (typeof curSym === 'function' ? curSym() : '£');
   const money = (minor) =>
-    `£${((Number(minor) || 0) / 100).toLocaleString('en-GB', {
+    `${sym()}${((Number(minor) || 0) / 100).toLocaleString('en-GB', {
       minimumFractionDigits: 2, maximumFractionDigits: 2,
     })}`;
 
   const compact = (minor) => {
     const v = (Number(minor) || 0) / 100;
-    if (Math.abs(v) >= 1000) return `£${(v / 1000).toFixed(1)}k`;
-    return `£${v.toFixed(0)}`;
+    if (Math.abs(v) >= 1000) return `${sym()}${(v / 1000).toFixed(1)}k`;
+    return `${sym()}${v.toFixed(0)}`;
   };
 
   /**

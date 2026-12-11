@@ -387,6 +387,7 @@
    * this device), Full screen, Language and the venue's currency.
    */
   let venueRegion = null;
+  var currencySynced = false; // var: onShown can run before this line
   function deviceSettings() {
     let theme = 'system';
     try { theme = localStorage.getItem('vesopa.theme') || 'system'; } catch { /* private mode */ }
@@ -400,10 +401,20 @@
       seg.append(b);
     });
     const row = (label, value, extra) => el('div', { class: 'v2-dev-row' }, el('span', { text: label }), value, extra || null);
-    const currency = el('b', { text: venueRegion ? `${venueRegion.symbol || ''} ${venueRegion.currency || ''}`.trim() : '£ GBP' });
-    if (!venueRegion && typeof api === 'function') {
-      api('/venue/region').then((r) => { venueRegion = r && (r.region || r); if (venueRegion && venueRegion.currency) currency.textContent = `${venueRegion.symbol || ''} ${venueRegion.currency}`.trim(); }).catch(() => {});
-    }
+    // Pound, Euro or Dollar for the venue (owner, 2026-12-11).
+    const cur = el('select', { class: 'v2-dev-select', 'aria-label': 'Currency' },
+      ...[['GBP', '£ Pound'], ['EUR', '€ Euro'], ['USD', '$ Dollar']].map(([v, t]) => el('option', { value: v, text: t })));
+    try { cur.value = localStorage.getItem('vesopa.currency') || 'GBP'; } catch { cur.value = 'GBP'; }
+    cur.addEventListener('change', async () => {
+      const was = (() => { try { return localStorage.getItem('vesopa.currency') || 'GBP'; } catch { return 'GBP'; } })();
+      try {
+        await api('/venue-currency', { method: 'PUT', body: JSON.stringify({ currency: cur.value }) });
+        try { localStorage.setItem('vesopa.currency', cur.value); } catch { /* private mode */ }
+        if (typeof render === 'function') render();
+      } catch (e) {
+        cur.value = was;
+      }
+    });
     const lang = el('select', { class: 'v2-dev-select', 'aria-label': 'Language' }, el('option', { value: 'en-GB', text: 'English (UK)' }));
     const fs = el('button', { type: 'button', class: 'v2-pill soft', text: fullOn() ? 'Leave' : 'Go full screen' });
     fs.addEventListener('click', () => { toggleFull(); setTimeout(() => { fs.textContent = fullOn() ? 'Leave' : 'Go full screen'; }, 300); });
@@ -412,7 +423,7 @@
       row('Appearance', seg),
       installed() ? null : row('Full screen', fs),
       row('Language', lang),
-      row('Currency', currency, el('small', { class: 'v2-dev-note', text: 'Set by the venue’s country' })));
+      row('Currency', cur, el('small', { class: 'v2-dev-note', text: 'How money is written across the back office, for the whole venue' })));
   }
   const fullOn = () => !!(document.fullscreenElement || document.webkitFullscreenElement);
   function toggleFull() {
@@ -2252,6 +2263,14 @@
   let timer = null;
   function onShown(view) {
     try { fullScreenButton(); } catch { /* the corner is not there */ }
+    if (!currencySynced && signedIn() && typeof api === 'function') {
+      currencySynced = true;
+      api('/venue-currency').then((r) => {
+        let had = 'GBP';
+        try { had = localStorage.getItem('vesopa.currency') || 'GBP'; localStorage.setItem('vesopa.currency', r.currency); } catch { /* private mode */ }
+        if (r.currency !== had && typeof render === 'function') render();
+      }).catch(() => {});
+    }
     if (view !== current) countVisit(view);
     current = view;
     if (document.body.classList.contains('v2-rows-selecting')) clearCards();
@@ -3220,12 +3239,31 @@
             el('span', { class: 'v2-dc-lname' }, el('b', { text: kind.label }), words ? el('small', { text: words.slice(0, 40) }) : null));
           row.addEventListener('click', () => {
             try { dcSelected = i; } catch { /* not this page */ }
+            host.classList.add('v2-dc-edit');
             if (typeof dcRender === 'function') dcRender();
           });
           layers.append(row);
         }
         if (!els.length) layers.append(el('p', { class: 'muted small', text: 'Nothing on the card yet. Add a layer.' }));
-        panel.prepend(grab, layers);
+        // The chosen layer's settings: a second sheet above the layers (owner,
+        // 2026-12-11: "tap to each layout item ... should open each layout
+        // options and edits in another sheet above the last one"). A tap on an
+        // item on the card opens it too.
+        const sel = typeof dcSelected !== 'undefined' ? dcSelected : -1;
+        if (sel !== host.__v2Sel) { if (sel >= 0 && host.__v2Sel !== undefined) host.classList.add('v2-dc-edit'); host.__v2Sel = sel; }
+        if (sel < 0) host.classList.remove('v2-dc-edit');
+        const kids = [...panel.children];
+        const chosen = sel >= 0 ? els[sel] : null;
+        const kindOf = chosen && ((typeof DC_KINDS !== 'undefined' && DC_KINDS[chosen.kind]) || { label: chosen.kind });
+        const back = el('button', { type: 'button', class: 'v2-dc-back' }, svg('M15 6l-6 6 6 6', 20), el('span', { text: 'Layers' }));
+        back.addEventListener('click', () => { host.classList.remove('v2-dc-edit'); });
+        const done = el('button', { type: 'button', class: 'v2-pill v2-dc-done', text: 'Done' });
+        done.addEventListener('click', () => { host.classList.remove('v2-dc-edit'); });
+        const props = el('div', { class: 'v2-dc-props', role: 'dialog', 'aria-label': kindOf ? kindOf.label : 'The card' },
+          el('div', { class: 'v2-dc-props-head' }, back, el('b', { text: kindOf ? kindOf.label : 'The card' }), done));
+        kids.forEach((k) => props.append(k));
+        panel.append(grab, layers);
+        host.querySelector('.dc-wrap')?.append(props);
       }
     }
     dcFit(host);

@@ -1,6 +1,14 @@
 const $ = (id) => document.getElementById(id);
+// The venue's currency for writing money: Pound, Euro or Dollar (owner,
+// 2026-12-11). Kept on the device so the first paint is right; v2.js reads the
+// venue's choice from the server and redraws if it changed.
+const CUR_SYMBOL = { GBP: '£', EUR: '€', USD: '$' };
+function curCode() {
+  try { const c = localStorage.getItem('vesopa.currency'); return CUR_SYMBOL[c] ? c : 'GBP'; } catch { return 'GBP'; }
+}
+function curSym() { return CUR_SYMBOL[curCode()]; }
 const money = (minor) =>
-  new Intl.NumberFormat('en-GB', { style: 'currency', currency: 'GBP' })
+  new Intl.NumberFormat('en-GB', { style: 'currency', currency: curCode() })
     .format((Number(minor) || 0) / 100);
 const time = (iso) =>
   iso ? new Date(iso).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' }) : '—';
@@ -3421,7 +3429,15 @@ async function openCustomerProfile(id) {
   api(`/customers/${encodeURIComponent(c.id)}/insights`).then((g) => {
     const box = $('cust-glance');
     if (!box) return;
-    if (!g || !g.bills) { box.innerHTML = '<p class="muted small">No bills linked to them yet. Attach them to a sale on the till and their visits show here.</p>'; return; }
+    // Membership at a glance: when they joined, their scheme, when it runs to.
+    const expiry = c.membership_expiry ? String(c.membership_expiry).slice(0, 10) : null;
+    const lapsed = expiry && expiry < todayText();
+    const memberHtml = `<div class="cust-member">
+        <div><span>Member since</span><b>${g && g.joined_at ? esc(date(String(g.joined_at).slice(0, 10))) : '—'}</b></div>
+        <div><span>Scheme</span><b>${esc(c.scheme_name || 'None')}</b></div>
+        <div><span>Membership</span><b class="${lapsed ? 'lapsed' : ''}">${expiry ? `${lapsed ? 'Ended' : 'Runs to'} ${esc(date(expiry))}` : 'None'}</b></div>
+      </div>`;
+    if (!g || !g.bills) { box.innerHTML = `${memberHtml}<p class="muted small">No bills linked to them yet. Attach them to a sale on the till and their visits, last order and favourites show here.</p>`; return; }
     const ago = g.days_since === 0 ? 'Today' : g.days_since === 1 ? 'Yesterday' : `${g.days_since} days ago`;
     const tiles = [
       ['Visits', String(g.bills), g.bills_30d ? `${g.bills_30d} in the last 30 days` : 'None in the last 30 days'],
@@ -3430,7 +3446,11 @@ async function openCustomerProfile(id) {
       ['Last visit', ago, g.last_at ? date(String(g.last_at).slice(0, 10)) : ''],
     ];
     box.innerHTML = `<div class="cust-glance-tiles">${tiles.map(([k, v, h]) => `<div><span>${esc(k)}</span><b>${esc(v)}</b><small>${esc(h)}</small></div>`).join('')}</div>
-      ${(g.favourites || []).length ? `<div class="cust-favs"><span>Usually has</span>${g.favourites.map((f) => `<em>${esc(f.name)} <small>×${esc(String(Math.round(f.qty)))}</small></em>`).join('')}</div>` : ''}`;
+      ${(g.favourites || []).length ? `<div class="cust-favs"><span>Most ordered</span>${g.favourites.map((f) => `<em>${esc(f.name)} <small>×${esc(String(Math.round(f.qty)))}</small></em>`).join('')}</div>` : ''}
+      ${g.last_order ? `<div class="cust-last"><div class="cust-last-head"><span>Last order</span><b>${esc(money(g.last_order.total_minor))}</b><small>${esc(new Date(g.last_order.at).toLocaleString('en-GB', { dateStyle: 'medium', timeStyle: 'short' }))}</small></div>
+        <ul>${g.last_order.items.map((it) => `<li><span>${esc(it.name)}</span><small>×${esc(String(Math.round(it.qty * 100) / 100))}</small></li>`).join('')}</ul>
+        <button type="button" class="btn ghost small" data-receipt="${esc(g.last_order.id)}">View receipt</button></div>` : ''}
+      ${memberHtml}`;
   }).catch(() => { const box = $('cust-glance'); if (box) box.innerHTML = ''; });
   // Cards and tags for the Vesopa Reader (public/readers.js).
   if (typeof memberCards === 'function') memberCards(String(c.id));
