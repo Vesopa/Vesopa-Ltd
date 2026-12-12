@@ -121,6 +121,9 @@ router.post('/api/app/invitations', async (req, res, next) => {
     if (!normaliseEmail(email)) {
       return problem(res, 400, 'invalid_request', 'A valid email address is required.');
     }
+    if ((await require('../mail_domain').canReceiveMail(normaliseEmail(email))) === false) {
+      return problem(res, 400, 'invalid_request', require('../mail_domain').noMailMessage(email));
+    }
 
     /*
      * A role, if one was named — BY KEY, and only one of this application's
