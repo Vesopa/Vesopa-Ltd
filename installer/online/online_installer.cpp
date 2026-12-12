@@ -113,6 +113,9 @@ struct State {
 };
 State g;
 std::atomic<bool> g_cancel{false};
+// Windows has to restart before the VC++ runtime can go on (owner,
+// 2026-12-11: "if restart showing then add restart and later button").
+std::atomic<bool> g_restart{false};
 HWND g_hwnd = nullptr;
 HANDLE g_worker = nullptr;
 std::wstring g_log;
@@ -151,6 +154,11 @@ std::wstring TempDir() {
   std::wstring d = std::wstring(buf) + L"VesopaOnline\\";
   CreateDirectoryW(d.c_str(), nullptr);
   return d;
+}
+
+std::wstring PathName(const std::wstring& path) {
+  size_t i = path.find_last_of(L"\\/");
+  return i == std::wstring::npos ? path : path.substr(i + 1);
 }
 
 std::wstring Mb(double bytes) {
@@ -672,6 +680,7 @@ DWORD WINAPI Work(void*) {
   g.note.clear();
   g.summary.clear();
   LeaveCriticalSection(&g.lock);
+  g_restart = false;
   g_session.clear();
   g_started = GetTickCount64();
   ULONGLONG t = g_started;
@@ -863,7 +872,11 @@ DWORD WINAPI Work(void*) {
            r < 0 ? L"administrator declined" : r == 10 ? L"Windows restart needed" : L"",
            "\"extras\":\"" + ex + "\",\"result\":" + std::to_string(r) + ",\"vc_runtime\":" + (vcNow ? "true" : "false"));
     EnterCriticalSection(&g.lock);
-    if (r == 10) g.note = L"Windows needs a restart to finish the Visual C++ runtime. Restart, then run this installer again. " + std::wstring(kAppName) + L" works meanwhile.";
+    if (r == 10) {
+      g_restart = true;
+      g.note = L"Windows needs a restart to finish the Visual C++ runtime. This installer finishes it by itself after the restart; " +
+               std::wstring(kAppName) + L" works meanwhile.";
+    }
     else if (r < 0) g.note = kIsTill ? L"Administrator not given: the till offers the network settings again in Settings." : L"Administrator not given: the Visual C++ runtime was not installed (the app carries its own copy).";
     else if (r > 0) g.note = L"Some extras did not finish. The app works; the till offers them again in Settings.";
     LeaveCriticalSection(&g.lock);
@@ -887,7 +900,8 @@ DWORD WINAPI Work(void*) {
   EnterCriticalSection(&g.lock);
   g.step = kDone;
   g.outcome = kSucceeded;
-  g.headline = pc.installed.empty() || same ? std::wstring(kAppName) + L" is installed" : std::wstring(kAppName) + L" is up to date";
+  g.headline = g_restart ? std::wstring(L"Restart to finish")
+              : pc.installed.empty() || same ? std::wstring(kAppName) + L" is installed" : std::wstring(kAppName) + L" is up to date";
   g.detail = L"Version " + version + (pc.installed.empty() || same ? L"" : L" (was " + pc.installed + L")");
   g.progress = 1;
   g.installDir = dir;
@@ -922,7 +936,7 @@ struct Button {
 Button g_buttons[3];
 int g_hot = -1;
 RECT g_closeBox{};
-enum { kBtnCancel = 1, kBtnOpen, kBtnClose, kBtnRetry };
+enum { kBtnCancel = 1, kBtnOpen, kBtnClose, kBtnRetry, kBtnRestart, kBtnLater };
 
 Gdiplus::Bitmap* PngResource(int id) {
   HRSRC r = FindResourceW(nullptr, MAKEINTRESOURCEW(id), RT_RCDATA);
@@ -1000,7 +1014,44 @@ void SetButtons(Outcome o) {
   };
   if (o == kWorking) set(0, kBtnCancel, L"Cancel", false);
   else if (o == kFailed) { set(0, kBtnRetry, L"Try again", true); set(1, kBtnClose, L"Close", false); }
+  else if (g_restart) { set(0, kBtnRestart, L"Restart now", true); set(1, kBtnLater, L"Later", false); }
   else { set(0, kBtnOpen, L"Open", true); set(1, kBtnClose, L"Close", false); }
+}
+
+// Runs this installer once more after the next restart, to finish what
+// needed it (Windows' RunOnce, for this user). From a copy, so a download
+// folder being cleaned does not lose it.
+void FinishAfterRestart() {
+  wchar_t self[MAX_PATH], local[MAX_PATH];
+  GetModuleFileNameW(nullptr, self, MAX_PATH);
+  SHGetFolderPathW(nullptr, CSIDL_LOCAL_APPDATA, nullptr, 0, local);
+  std::wstring dir = std::wstring(local) + L"\\Vesopa\\Online";
+  SHCreateDirectoryExW(nullptr, dir.c_str(), nullptr);
+  std::wstring copy = dir + L"\\" + PathName(self);
+  if (_wcsicmp(copy.c_str(), self) != 0) CopyFileW(self, copy.c_str(), FALSE);
+  std::wstring cmd = L"\"" + copy + L"\"";
+  HKEY h;
+  if (RegCreateKeyExW(HKEY_CURRENT_USER, L"Software\\Microsoft\\Windows\\CurrentVersion\\RunOnce", 0, nullptr, 0,
+                      KEY_SET_VALUE, nullptr, &h, nullptr) == ERROR_SUCCESS) {
+    std::wstring name = std::wstring(L"Vesopa ") + kAppKey + L" setup";
+    RegSetValueExW(h, name.c_str(), 0, REG_SZ, reinterpret_cast<const BYTE*>(cmd.c_str()),
+                   static_cast<DWORD>((cmd.size() + 1) * sizeof(wchar_t)));
+    RegCloseKey(h);
+  }
+  Log(L"will finish after the restart: " + copy);
+}
+
+bool RestartWindows() {
+  HANDLE token;
+  if (OpenProcessToken(GetCurrentProcess(), TOKEN_ADJUST_PRIVILEGES | TOKEN_QUERY, &token)) {
+    TOKEN_PRIVILEGES tp{};
+    LookupPrivilegeValueW(nullptr, SE_SHUTDOWN_NAME, &tp.Privileges[0].Luid);
+    tp.PrivilegeCount = 1;
+    tp.Privileges[0].Attributes = SE_PRIVILEGE_ENABLED;
+    AdjustTokenPrivileges(token, FALSE, &tp, 0, nullptr, nullptr);
+    CloseHandle(token);
+  }
+  return ExitWindowsEx(EWX_REBOOT, SHTDN_REASON_MAJOR_APPLICATION | SHTDN_REASON_MINOR_INSTALLATION | SHTDN_REASON_FLAG_PLANNED) != 0;
 }
 
 // Draws the whole window into `back` (w x h).
@@ -1091,7 +1142,7 @@ void Draw(Gdiplus::Bitmap& back, int w, int h) {
   }
   gr.ResetClip();
   if (!summary.empty()) Text(gr, summary, 11.5f, false, kMuted, Gdiplus::RectF(S(40), barY + S(14), w - S(80), S(22)));
-  if (!note.empty()) Text(gr, note, 12, false, kWarn, Gdiplus::RectF(S(40), barY + S(36), w - S(80), S(22)));
+  if (!note.empty()) Text(gr, note, 12, false, kWarn, Gdiplus::RectF(S(40), barY + S(40), w - S(80), S(40)));
 
   // Buttons.
   for (int i = 0; i < 3; ++i) {
@@ -1147,6 +1198,7 @@ int RenderStages(const std::wstring& folder) {
       {L"3-downloading.png", kDownloading, kWorking, L"Downloading the update to 1.16.67", L"14.2 MB of 32.9 MB  ·  6.8 MB/s", 0.43, L"Checked 412 ms  ·  Connected 186 ms", L""},
       {L"4-installing.png", kInstalling, kWorking, L"Updating Vesopa EPOS", L"This takes a minute. Vesopa EPOS closes first if it is open.", -1, L"Checked 412 ms  ·  Connected 186 ms  ·  Downloaded 4.9 s  ·  Verified by Vesopa in 143 ms", L""},
       {L"5-done.png", kDone, kSucceeded, L"Vesopa EPOS is up to date", L"Version 1.16.67 (was 1.16.64)", 1, L"Checked 412 ms  ·  Connected 186 ms  ·  Downloaded 4.9 s  ·  Verified by Vesopa in 143 ms  ·  Installed 21.7 s  ·  Confirmed by Vesopa", L""},
+      {L"7-restart.png", kDone, kSucceeded, L"Restart to finish", L"Version 1.16.67", 1, L"Checked 641 ms  ·  Connected 1.0 s  ·  Restart needed for the VC++ runtime", L"Windows needs a restart to finish the Visual C++ runtime. This installer finishes it by itself after the restart; Vesopa EPOS works meanwhile."},
       {L"6-failed.png", kConnecting, kFailed, L"Something stopped the install", L"No internet connection. Check this PC is online, then press Try again.", 0, L"Checked 412 ms", L""},
   };
   for (auto& st : stages) {
@@ -1155,6 +1207,7 @@ int RenderStages(const std::wstring& folder) {
     g.summary = st.summary; g.note = st.note;
     LeaveCriticalSection(&g.lock);
     g_tick = 20;
+    g_restart = wcscmp(st.file, L"7-restart.png") == 0;
     SetButtons(st.o);
     Gdiplus::Bitmap back(w, h, PixelFormat32bppPARGB);
     Draw(back, w, h);
@@ -1230,6 +1283,13 @@ LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
         if (b.id == kBtnRetry) Start();
         if (b.id == kBtnOpen) {
           OpenApp();
+          PostMessageW(hwnd, WM_CLOSE, 0, 0);
+        }
+        if (b.id == kBtnRestart || b.id == kBtnLater) {
+          FinishAfterRestart();
+          if (b.id == kBtnRestart && !RestartWindows()) {
+            MessageBoxW(hwnd, L"Windows did not restart. Restart it from the Start menu; this finishes by itself afterwards.", kAppName, MB_ICONINFORMATION);
+          }
           PostMessageW(hwnd, WM_CLOSE, 0, 0);
         }
       }
