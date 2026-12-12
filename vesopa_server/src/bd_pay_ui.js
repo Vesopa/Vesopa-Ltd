@@ -21,7 +21,7 @@
 
 const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const LOGO = (name) => `/m-assets/logos/${name}.png`;
-const LOGO_NAMES = new Set(['visa', 'mastercard', 'amex', 'unionpay', 'applepay', 'googlepay', 'bkash', 'nagad', 'rocket', 'upay']);
+const LOGO_NAMES = new Set(['visa', 'mastercard', 'amex', 'unionpay', 'applepay', 'googlepay', 'bkash', 'nagad', 'rocket', 'upay', 'dbbl', 'citybank', 'brac', 'islami']);
 
 /** ৳1,25,000.00 in the Bangladeshi grouping (lakh, crore). */
 function taka(minor) {
@@ -163,6 +163,34 @@ a.pay{text-decoration:none}
 .bar{width:100%;height:10px;border-radius:6px;background:var(--line);overflow:hidden}.bar div{height:100%;width:0;background:var(--lime);border-radius:6px;transition:width .4s cubic-bezier(.2,.8,.2,1)}
 .sheet-go{display:flex;gap:8px;width:100%}.sheet-go .btn2,.sheet-go .pay{flex:1;margin:0;min-height:52px}
 @keyframes up{from{transform:translateY(100%)}to{transform:none}}@keyframes fd{from{opacity:0}to{opacity:1}}
+/* the three ways to pay, the fading logos, EMI ring, Stripe on the page */
+.acts{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-top:12px}
+.act{position:relative;height:96px;border-radius:16px;border:1px solid var(--fieldline);background:var(--field);color:var(--ink);cursor:pointer;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;padding:8px;font:inherit;transition:transform .12s,border-color .18s,box-shadow .18s,background .18s;-webkit-tap-highlight-color:transparent}
+.act:hover{border-color:var(--lime)}.act:active{transform:scale(.96)}.act:focus-visible{outline:0;box-shadow:0 0 0 4px var(--focus)}
+.act.busy{pointer-events:none;border-color:var(--lime);box-shadow:0 0 0 3px var(--focus)}.act.busy:after{content:"";position:absolute;inset:0;border-radius:16px;background:linear-gradient(100deg,transparent 30%,rgba(165,199,21,.25) 50%,transparent 70%);animation:shine 1.1s linear infinite}
+.fader{position:relative;width:78px;height:34px}
+.fader .mk{position:absolute;inset:0;height:34px;min-width:0;opacity:0;transform:scale(.92);transition:opacity .55s ease,transform .55s cubic-bezier(.2,.8,.2,1)}
+.fader .mk.on{opacity:1;transform:none}.fader .mk img{max-height:22px;max-width:64px}
+.act .wl{display:flex;gap:4px;align-items:center;opacity:.85}.act .wl img{height:12px;width:auto;filter:grayscale(1)}[data-theme=night] .act .wl img{filter:grayscale(1) invert(1)}
+.dots{display:flex;gap:3px}.dots i{width:4px;height:4px;border-radius:50%;background:var(--fieldline);transition:background .3s,transform .3s}.dots i.on{background:var(--lime);transform:scale(1.4)}
+.ringbox{position:relative;width:64px;height:64px;display:grid;place-items:center}
+.ring{position:absolute;inset:0;transform:rotate(-90deg)}.ring circle{fill:none;stroke:var(--line);stroke-width:5}.ring .fill{stroke:var(--lime);stroke-linecap:round;transition:stroke-dasharray .5s cubic-bezier(.2,.8,.2,1)}
+.emi-ico{display:grid;place-items:center;color:var(--ink)}.emi-act .emi-ico svg{width:34px;height:34px}
+.emi-act .lock{position:absolute;right:-4px;bottom:-2px;width:22px;height:22px;border-radius:50%;background:var(--card);border:1px solid var(--line);display:grid;place-items:center;color:var(--muted);transition:opacity .25s,transform .25s}
+.emi-tag{position:absolute;left:50%;bottom:-7px;transform:translateX(-50%);height:16px;padding:0 6px;border-radius:5px;background:var(--ink);color:var(--card);font-size:10px;font-weight:800;letter-spacing:.08em;display:grid;place-items:center}.big-tag{height:22px;font-size:13px;padding:0 9px;bottom:-4px}.emi-act.open .emi-tag{background:var(--lime);color:#0B0E0A}
+.emi-act.locked .emi-ico{opacity:.45}.emi-act.open .lock{opacity:0;transform:scale(.5)}
+.emi-act.open{border-color:var(--lime);box-shadow:0 8px 22px -14px rgba(120,150,0,.9)}.emi-act.open .ringbox{animation:pop .45s cubic-bezier(.3,1.6,.5,1)}
+@keyframes pop{0%{transform:scale(1)}50%{transform:scale(1.12)}100%{transform:scale(1)}}
+.shake{animation:shk .35s}@keyframes shk{20%,60%{transform:translateX(-6px)}40%,80%{transform:translateX(6px)}}
+.cardview{animation:rise .35s cubic-bezier(.2,.8,.2,1) both}
+.cv-head{display:flex;align-items:center;gap:10px;margin:6px 0 14px}.cv-head .sec{margin-left:auto;color:var(--muted);display:flex}
+.back{width:44px;height:44px;border-radius:12px;border:1px solid var(--fieldline);background:var(--field);color:var(--ink);display:grid;place-items:center;cursor:pointer}
+.cv-amt{font-weight:800;font-size:26px;font-variant-numeric:tabular-nums}
+#ece{margin-bottom:4px}.cardview .or{margin:14px 0}.cardview .or span{display:none}
+.pe{min-height:56px;border:1px solid var(--fieldline);border-radius:12px;background:var(--field);padding:17px 14px;transition:border-color .15s,box-shadow .15s}.pe.StripeElement--focus{border-color:var(--lime);box-shadow:0 0 0 4px var(--focus)}.pe.StripeElement--invalid{border-color:var(--danger)}.pe-wait{display:grid;place-items:center;height:22px;color:var(--lime)}.pe-wait .spin{display:block;width:20px;height:20px}
+.sheet-ring{position:relative;width:120px;height:120px;display:grid;place-items:center}.big-ring circle{stroke-width:4}.sheet-ring .emi-ico svg{width:52px;height:52px}
+.steps{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:6px;width:100%}.steps i{height:10px;border-radius:5px;background:var(--line);transition:background .35s}.steps i.on{background:var(--lime)}
+.sheet-nums{display:flex;align-items:baseline;gap:6px;font-weight:800;font-size:24px;font-variant-numeric:tabular-nums}.sheet-nums .slash{color:var(--soft);font-weight:600}.sheet-nums span:last-child{color:var(--muted);font-size:18px}
 @media(prefers-reduced-motion:reduce){*,*:before,*:after{animation:none!important;transition:none!important}.cycle .mk:first-child{opacity:1;transform:none}.badge circle,.badge path{stroke-dashoffset:0}}
 @media print{body{background:#fff}.card{box-shadow:none;border:0}.pay,.btn2,.actions,.foot{display:none}}
 `;
@@ -191,101 +219,131 @@ function foot() {
 const mk = (n, alt) => `<span class="mk"><img src="${LOGO(n)}" alt="${esc(alt)}" decoding="async"></span>`;
 
 /**
- * The pay page, option C of the owner's three (2026-12-12: "Option 3 must"):
- * symbols only ("no text info needed only the symbols are enough"), the
- * amount on its own keypad (a physical keyboard types too), the ways to pay
- * as logo chips, Apple Pay and Google Pay as Stripe's own buttons, then Pay.
- * EMI is locked under ৳5,000 and unlocks by itself from ৳5,000; tapped while
- * locked it opens a sheet (how far to go, and ৳5,000 in one tap). Words stay
- * only for screen readers (aria-label) and for errors.
+ * The pay page (option C, owner 2026-12-12), symbols only. Under the keypad,
+ * three big buttons start a payment:
+ *   Card   Stripe on this page (owner: "Card pressed to enter details and pay
+ *          hiding the rest"): everything else hides; Apple Pay and Google Pay
+ *          (Express Checkout, where this host is set up for them) and the
+ *          card form (Payment Element), then Pay. No script: Stripe Checkout.
+ *   Mobile bKash, Nagad, Rocket, upay and the banks, one button whose logo
+ *          fades from one to the next (BosheBoshe / SSLCommerz).
+ *   EMI    a ring fills as the amount nears ৳5,000; locked until then, and
+ *          tapped while locked it opens a sheet with the steps to go.
+ * Words only for screen readers and errors.
  */
-function payPage({ venue, logo, code, amount = '', error = '', method = 'card', cards, wallet, emiMin, minMinor, maxMinor, cardMin, rates }) {
+const EMI_ICON = '<svg viewBox="0 0 48 48" width="40" height="40" aria-hidden="true"><rect x="6" y="11" width="36" height="26" rx="5" fill="none" stroke="currentColor" stroke-width="3"/><path d="M6 18h36" stroke="currentColor" stroke-width="3"/><rect x="11" y="25" width="7" height="6" rx="1.5" fill="#A5C715"/><rect x="20.5" y="25" width="7" height="6" rx="1.5" fill="currentColor" opacity=".55"/><rect x="30" y="25" width="7" height="6" rx="1.5" fill="currentColor" opacity=".25"/></svg>';
+const BACK = '<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg>';
+
+function payPage({ venue, logo, code, amount = '', error = '', cards, wallet, stripePk, emiMin, minMinor, maxMinor, cardMin, rates }) {
   const action = `/m/${encodeURIComponent(code)}`;
-  const first = cards ? method : (method === 'card' ? 'mobile' : method);
-  const chip = (value, pick, label, inner, { emi = false } = {}) => `<label class="chip${emi ? ' emi-chip' : ''}" aria-label="${esc(label)}">
-      <input type="radio" name="via" value="${value}" data-pick="${pick}"${first === value && (pick === value || pick === 'bkash') ? ' checked' : ''}>${inner}${emi ? `<span class="lock">${LOCK}</span>` : ''}</label>`;
   const keys = ['1', '2', '3', '4', '5', '6', '7', '8', '9', '.', '0', 'del']
     .map((k) => `<button type="button" class="key" data-k="${k}" aria-label="${k === 'del' ? 'Delete' : k}">${k === 'del' ? '<svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 5H9l-6 7 6 7h12z"/><path d="M17 9l-6 6M11 9l6 6"/></svg>' : k}</button>`).join('');
+  const fade = (names) => `<span class="fader">${names.map(([n, alt], i) => `<span class="mk${i ? '' : ' on'}"><img src="${LOGO(n)}" alt="${esc(alt)}"></span>`).join('')}</span>`;
+  const mobile = [['bkash', 'bKash'], ['nagad', 'Nagad'], ['rocket', 'Rocket'], ['upay', 'upay'], ['dbbl', 'Dutch-Bangla Bank'], ['citybank', 'City Bank'], ['brac', 'BRAC Bank'], ['islami', 'Islami Bank']];
+  const ring = '<svg class="ring" viewBox="0 0 64 64" aria-hidden="true"><circle cx="32" cy="32" r="28"/><circle class="fill" id="emiRing" cx="32" cy="32" r="28" pathLength="100" stroke-dasharray="0 100"/></svg>';
   const body = `<div class="card kp">
     <div class="head">${mono(venue, logo)}<div class="who"><h1 class="name">${esc(venue)}</h1></div><span class="sec" title="Secure payment" aria-label="Secure payment">${LOCK}</span></div>
     <form method="post" action="${esc(action)}" id="f" novalidate>
       <input type="hidden" name="amount" id="amount" value="${esc(amount)}">
-      <div class="big" aria-live="polite" aria-label="Amount in taka"><span class="cur">৳</span><span id="shown">0</span></div>
-      <div class="fx" id="fx"></div>
-      ${error ? `<p class="err" role="alert">${esc(error)}</p>` : '<p class="err" id="err" role="alert" hidden></p>'}
-      <div class="chips" role="radiogroup" aria-label="Payment method" id="methods">
-        ${cards ? chip('card', 'card', 'Card: Visa, Mastercard, American Express', mk('visa', 'Visa') + mk('mastercard', 'Mastercard')) : ''}
-        ${chip('mobile', 'bkash', 'bKash', mk('bkash', 'bKash'))}
-        ${chip('mobile', 'nagad', 'Nagad', mk('nagad', 'Nagad'))}
-        ${chip('mobile', 'rocket', 'Rocket, upay', mk('rocket', 'Rocket') + mk('upay', 'upay'))}
-        ${chip('emi', 'emi', `Card EMI, from ${taka(emiMin)}`, '<span class="emi">EMI</span>', { emi: true })}
+      <div id="main">
+        <div class="big" aria-live="polite" aria-label="Amount in taka"><span class="cur">৳</span><span id="shown">0</span></div>
+        <div class="fx" id="fx"></div>
+        ${error ? `<p class="err" role="alert">${esc(error)}</p>` : '<p class="err" id="err" role="alert" hidden></p>'}
+        <div class="pad" id="pad">${keys}</div>
+        <div class="acts" id="methods" aria-label="Payment method">
+          ${cards ? `<button type="submit" name="via" value="card" class="act" id="actCard" aria-label="Card, Apple Pay, Google Pay">
+            ${fade([['visa', 'Visa'], ['mastercard', 'Mastercard'], ['amex', 'American Express']])}
+            <span class="wl"><img src="${LOGO('applepay')}" alt="Apple Pay"><img src="${LOGO('googlepay')}" alt="Google Pay"></span></button>` : ''}
+          <button type="submit" name="via" value="mobile" class="act" id="actMobile" aria-label="bKash, Nagad, Rocket, upay or bank">${fade(mobile)}<span class="dots" aria-hidden="true">${mobile.map(() => '<i></i>').join('')}</span></button>
+          <button type="submit" name="via" value="emi" class="act emi-act locked" id="actEmi" aria-label="Card EMI, from ${esc(taka(emiMin))}">
+            <span class="ringbox">${ring}<span class="emi-ico">${EMI_ICON}</span><span class="lock">${LOCK}</span><span class="emi-tag">EMI</span></span></button>
+        </div>
       </div>
-      <div class="pad" id="pad">${keys}</div>
-      ${wallet ? '<div class="express" id="express" hidden><div id="ece"></div><p class="err" id="eceErr" hidden></p></div>' : ''}
-      <button class="pay" id="go" type="submit"><span class="spin"></span><span id="goTxt">Pay</span></button>
+      ${cards ? `<div id="cardView" class="cardview" hidden>
+        <div class="cv-head"><button type="button" class="back" id="back" aria-label="Back">${BACK}</button><span class="cv-amt" id="cvAmt"></span></div>
+        ${wallet ? '<div id="ece"></div><div class="or" id="cvOr" hidden><span></span></div>' : ''}
+        <div id="pe" class="pe" aria-label="Card"><div class="pe-wait"><span class="spin"></span></div></div>
+        <p class="err" id="cvErr" role="alert" hidden></p>
+        <button class="pay" id="cardPay" type="button"><span class="spin"></span><span id="cardPayTxt">Pay</span></button>
+      </div>` : ''}
     </form>
     ${foot()}
   </div>
   <div class="scrim" id="scrim" hidden></div>
   <div class="sheet" id="sheet" role="dialog" aria-modal="true" aria-label="EMI from ${esc(taka(emiMin))}" hidden>
     <span class="grab"></span>
-    <div class="sheet-top"><span class="emi big-emi">EMI</span><span class="sheet-min">${taka(emiMin).replace(/\.00$/, '')}+</span></div>
-    <div class="bar"><div id="barFill"></div></div>
+    <div class="sheet-ring"><svg class="ring big-ring" viewBox="0 0 64 64" aria-hidden="true"><circle cx="32" cy="32" r="28"/><circle class="fill" id="sheetRing" cx="32" cy="32" r="28" pathLength="100" stroke-dasharray="0 100"/></svg><span class="emi-ico">${EMI_ICON}</span><span class="emi-tag big-tag">EMI</span></div>
+    <div class="steps" id="steps">${[1, 2, 3, 4, 5].map(() => '<i></i>').join('')}</div>
+    <div class="sheet-nums"><span id="sheetHave"></span><span class="slash">/</span><span>${taka(emiMin).replace(/\.00$/, '')}</span></div>
     <div class="sheet-go"><button type="button" class="btn2" id="sheetOk">OK</button><button type="button" class="pay" id="sheetMin">${taka(emiMin).replace(/\.00$/, '')}</button></div>
   </div>`;
-  const cfg = { code, minMinor, maxMinor, cardMin, emiMin, rates: rates || null, wallet: wallet || null, amount: String(amount || '') };
+  const cfg = { code, minMinor, maxMinor, cardMin, emiMin, rates: rates || null, pk: stripePk || null, wallet: Boolean(wallet), amount: String(amount || '') };
   const script = `<script>window.BDPAY=${JSON.stringify(cfg).replace(/</g, '\\u003c')};</script>
-<script>${PAGE_JS}</script>${wallet ? '<script src="https://js.stripe.com/v3/" async onload="window.BDPAY_ece&&BDPAY_ece()"></script>' : ''}`;
+<script>${PAGE_JS}</script>${stripePk ? '<script src="https://js.stripe.com/v3/" async></script>' : ''}`;
   return shell({ title: `Pay ${venue}`, body: body + script });
 }
 
-// Keypad, chips, EMI lock and sheet, the conversions, the Pay button, and
-// Stripe's Express Checkout (Apple Pay, Google Pay) where this host has it.
 const PAGE_JS = `(function(){
-var C=window.BDPAY,f=document.getElementById('f'),hid=document.getElementById('amount'),shown=document.getElementById('shown'),fx=document.getElementById('fx'),go=document.getElementById('go'),gt=document.getElementById('goTxt'),er=document.getElementById('err'),
- sheet=document.getElementById('sheet'),scrim=document.getElementById('scrim'),bar=document.getElementById('barFill'),emiIn=f.querySelector('input[value=emi]');
+var C=window.BDPAY,$=function(i){return document.getElementById(i)},f=$('f'),hid=$('amount'),shown=$('shown'),fx=$('fx'),er=$('err'),main=$('main'),cv=$('cardView'),
+ sheet=$('sheet'),scrim=$('scrim'),emiAct=$('actEmi'),emiRing=$('emiRing'),sheetRing=$('sheetRing');
 var s=(C.amount||'').replace(/[^0-9.]/g,'');
-function num(){return Number(s)||0}
 function minor(){if(!/^\\d{1,7}(\\.\\d{1,2})?$/.test(s))return NaN;return Math.round(Number(s)*100)}
 function tk(m){var n=(m/100).toFixed(2).split('.'),i=n[0],l=i.slice(-3),r=i.slice(0,-3).replace(/\\B(?=(\\d{2})+(?!\\d))/g,',');return '৳'+(r?r+','+l:l)+'.'+n[1]}
 function grp(t){var p=t.split('.'),i=p[0]||'0',l=i.slice(-3),r=i.slice(0,-3).replace(/\\B(?=(\\d{2})+(?!\\d))/g,',');return (r?r+','+l:l)+(p.length>1?'.'+p[1]:'')}
-function via(){var c=f.querySelector('input[name=via]:checked');return c?c.value:'mobile'}
 function money(v,c){try{return new Intl.NumberFormat(undefined,{style:'currency',currency:c}).format(v)}catch(e){return c+' '+v.toFixed(2)}}
-function lim(){var v=via();return v==='card'?Math.max(C.minMinor,C.cardMin):v==='emi'?Math.max(C.minMinor,C.emiMin):C.minMinor}
-function upd(){var m=minor(),ok=isFinite(m)&&m>=lim()&&m<=C.maxMinor,emiOk=isFinite(m)&&m>=C.emiMin;
- hid.value=s;shown.textContent=s?grp(s):'0';shown.parentNode.classList.toggle('empty',!s);
- gt.textContent=isFinite(m)&&m>0?'Pay '+tk(m):'Pay';go.disabled=!ok;
- fx.textContent=(isFinite(m)&&m>0&&C.rates)?'≈ '+['USD','GBP','EUR'].filter(function(c){return C.rates[c]}).map(function(c){return money(m/100*C.rates[c],c)}).join(' · '):'';
- var ec=emiIn.closest('.chip');ec.classList.toggle('locked',!emiOk);emiIn.disabled=!emiOk;if(!emiOk&&emiIn.checked){emiIn.checked=false;var d=f.querySelector('input[name=via]');if(d)d.checked=true}
- bar.style.width=Math.min(100,Math.round((isFinite(m)?m:0)/C.emiMin*100))+'%';
- f.querySelectorAll('.chip').forEach(function(l){l.classList.toggle('on',l.querySelector('input').checked)});
- if(er){if(isFinite(m)&&m>0&&!ok){er.hidden=false;er.textContent=m>C.maxMinor?'≤ '+tk(C.maxMinor):'≥ '+tk(lim())}else er.hidden=true}
- if(window.BDPAY_els&&isFinite(m)&&m>=C.cardMin&&m<=C.maxMinor){try{window.BDPAY_els.update({amount:m})}catch(e){}}
- var ex=document.getElementById('express');if(ex&&ex.dataset.ready){var w=isFinite(m)&&m>=C.cardMin&&m<=C.maxMinor;ex.style.opacity=w?1:.4;ex.style.pointerEvents=w?'':'none'}}
+function say(el,t){if(!el)return;el.hidden=!t;el.textContent=t||''}
+function shake(el){if(!el)return;el.classList.remove('shake');void el.offsetWidth;el.classList.add('shake')}
+function upd(){var m=minor(),ok=isFinite(m)&&m>0;hid.value=s;shown.textContent=s?grp(s):'0';shown.parentNode.classList.toggle('empty',!s);
+ fx.textContent=(ok&&C.rates)?'≈ '+['USD','GBP','EUR'].filter(function(c){return C.rates[c]}).map(function(c){return money(m/100*C.rates[c],c)}).join(' · '):'';
+ var p=Math.min(100,Math.round((ok?m:0)/C.emiMin*100)),open=p>=100;
+ emiRing.setAttribute('stroke-dasharray',p+' 100');sheetRing.setAttribute('stroke-dasharray',p+' 100');
+ emiAct.classList.toggle('locked',!open);emiAct.classList.toggle('open',open);
+ var st=$('steps').children;for(var i=0;i<st.length;i++)st[i].className=(ok?m:0)>=(i+1)*C.emiMin/5?'on':'';
+ $('sheetHave').textContent=tk(ok?m:0).replace(/\\.00$/,'');say(er,'')}
 function key(k){if(k==='del')s=s.slice(0,-1);else if(k==='.'){if(s.indexOf('.')<0)s=(s||'0')+'.'}else if(s.length<10&&!/\\.\\d\\d$/.test(s))s=(s==='0'?k:s+k);upd()}
-document.getElementById('pad').addEventListener('click',function(e){var b=e.target.closest('.key');if(!b)return;key(b.dataset.k);if(navigator.vibrate)navigator.vibrate(8)});
-document.addEventListener('keydown',function(e){if(!sheet.hidden){if(e.key==='Escape')closeSheet();return}if(e.metaKey||e.ctrlKey||e.altKey)return;if(/^[0-9.]$/.test(e.key)){key(e.key);e.preventDefault()}else if(e.key==='Backspace'){key('del');e.preventDefault()}});
-function openSheet(){scrim.hidden=false;sheet.hidden=false;document.getElementById('sheetOk').focus()}
+$('pad').addEventListener('click',function(e){var b=e.target.closest('.key');if(!b)return;key(b.dataset.k);if(navigator.vibrate&&navigator.userActivation&&navigator.userActivation.isActive)navigator.vibrate(8)});
+document.addEventListener('keydown',function(e){if(!sheet.hidden){if(e.key==='Escape')closeSheet();return}if(cv&&!cv.hidden){if(e.key==='Escape')closeCard();return}if(e.metaKey||e.ctrlKey||e.altKey)return;if(/^[0-9.]$/.test(e.key)){key(e.key);e.preventDefault()}else if(e.key==='Backspace'){key('del');e.preventDefault()}});
+function need(min,btn){var m=minor();if(isFinite(m)&&m>=min&&m<=C.maxMinor)return true;say(er,m>C.maxMinor?'≤ '+tk(C.maxMinor):'≥ '+tk(min));shake(btn);shake(shown.parentNode);return false}
+function openSheet(){scrim.hidden=false;sheet.hidden=false;$('sheetOk').focus()}
 function closeSheet(){scrim.hidden=true;sheet.hidden=true}
-emiIn.closest('.chip').addEventListener('click',function(e){if(emiIn.disabled){e.preventDefault();openSheet()}});
-scrim.addEventListener('click',closeSheet);document.getElementById('sheetOk').addEventListener('click',closeSheet);
-document.getElementById('sheetMin').addEventListener('click',function(){s=String(C.emiMin/100);upd();emiIn.disabled=false;emiIn.checked=true;closeSheet();upd()});
-f.addEventListener('change',upd);
-f.addEventListener('submit',function(e){if(go.disabled){e.preventDefault();return}go.classList.add('busy');gt.textContent='…'});
-window.addEventListener('pageshow',function(e){if(e.persisted){go.classList.remove('busy');upd()}});
+scrim.addEventListener('click',closeSheet);$('sheetOk').addEventListener('click',closeSheet);
+$('sheetMin').addEventListener('click',function(){s=String(C.emiMin/100);upd();closeSheet()});
+f.addEventListener('click',function(e){var b=e.target.closest('.act');if(!b)return;
+ if(b===emiAct&&emiAct.classList.contains('locked')){e.preventDefault();openSheet();return}
+ var min=b.value==='card'?C.cardMin:b.value==='emi'?C.emiMin:C.minMinor;if(!need(min,b)){e.preventDefault();return}
+ if(b.value==='card'&&C.pk&&window.Stripe){e.preventDefault();openCard();return}
+ b.classList.add('busy')});
+window.addEventListener('pageshow',function(e){if(e.persisted){document.querySelectorAll('.act').forEach(function(b){b.classList.remove('busy')});upd()}});
+// ---- Stripe on the page: Apple Pay, Google Pay, card --------------------------
+var st,elsW,card,ece,payBtn=$('cardPay'),cvErr=$('cvErr');
+function dark(){return document.documentElement.getAttribute('data-theme')==='night'}
+function intent(m){return fetch('/m/'+encodeURIComponent(C.code)+'/intent',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({amount:(m/100).toFixed(2)})})
+ .then(function(r){return r.json().then(function(j){if(!r.ok)throw new Error(j.error||'The payment did not start.');return j})})}
+function openCard(){var m=minor();main.hidden=true;cv.hidden=false;$('cvAmt').textContent=tk(m);$('cardPayTxt').textContent='Pay '+tk(m);say(cvErr,'');
+ if(!st){st=Stripe(C.pk);var d=dark();
+  card=st.elements({appearance:{theme:d?'night':'stripe'}}).create('card',{hidePostalCode:true,disableLink:true,iconStyle:'solid',style:{base:{fontSize:'17px',fontFamily:'Inter, system-ui, sans-serif',color:d?'#F2EFE6':'#0B0E0A','::placeholder':{color:d?'#7d8279':'#8a8f87'},iconColor:d?'#A5C715':'#4A600B'},invalid:{color:'#c0392b',iconColor:'#c0392b'}}});
+  $('pe').innerHTML='';card.mount('#pe');card.on('change',function(e){say(cvErr,e.error?e.error.message:'')});card.on('ready',function(){card.focus()});
+  if(C.wallet){elsW=st.elements({mode:'payment',amount:m,currency:'bdt',paymentMethodTypes:['card']});
+   ece=elsW.create('expressCheckout',{buttonHeight:52,buttonType:{applePay:'plain',googlePay:'plain'},buttonTheme:{applePay:d?'white':'black',googlePay:d?'white':'black'},paymentMethods:{link:'never',amazonPay:'never',paypal:'never'},layout:{maxColumns:2,maxRows:1}});
+   ece.on('ready',function(ev){var a=ev.availablePaymentMethods;$('cvOr').hidden=!(a&&(a.applePay||a.googlePay))});
+   ece.on('click',function(ev){ev.resolve({business:{name:document.querySelector('.who .name').textContent}})});
+   ece.on('confirm',function(){var mm=minor();elsW.submit().then(function(r){if(r&&r.error)throw r.error;return intent(mm)})
+    .then(function(j){return st.confirmPayment({elements:elsW,clientSecret:j.client_secret,confirmParams:{return_url:j.return_url},redirect:'if_required'}).then(function(res){if(res.error)throw res.error;location.href=j.return_url})})
+    .catch(function(e){say(cvErr,(e&&e.message)||'The payment did not go through.')})});
+   ece.mount('#ece')}}
+ else if(elsW)elsW.update({amount:m});setTimeout(function(){window.scrollTo({top:0,behavior:'smooth'})},0)}
+function closeCard(){cv.hidden=true;main.hidden=false}
+if($('back'))$('back').addEventListener('click',closeCard);
+// The card: an intent in taka, then Stripe's own confirmation (it shows 3-D Secure itself).
+function pay(){var m=minor();payBtn.classList.add('busy');say(cvErr,'');
+ intent(m).then(function(j){return st.confirmCardPayment(j.client_secret,{payment_method:{card:card}}).then(function(res){if(res.error)throw res.error;location.href=j.return_url})})
+ .catch(function(e){payBtn.classList.remove('busy');say(cvErr,(e&&e.message)||'The payment did not go through.')})}
+if(payBtn)payBtn.addEventListener('click',pay);
+// The logos take turns, fading (owner: "mobile wallets button changes with fade animations").
+if(!matchMedia('(prefers-reduced-motion: reduce)').matches)document.querySelectorAll('.fader').forEach(function(fd,j){var k=fd.children,i=0,dots=fd.parentNode.querySelector('.dots');
+ function show(){for(var x=0;x<k.length;x++)k[x].classList.toggle('on',x===i);if(dots)for(var y=0;y<dots.children.length;y++)dots.children[y].className=y===i?'on':''}
+ show();setTimeout(function(){setInterval(function(){i=(i+1)%k.length;show()},1700)},j*450)});
 upd();
-window.BDPAY_ece=function(){if(!C.wallet||!window.Stripe)return;var st=Stripe(C.wallet.pk),dark=document.documentElement.getAttribute('data-theme')==='night';
- var els=st.elements({mode:'payment',amount:Math.max(C.cardMin,minor()||C.cardMin),currency:'bdt',paymentMethodTypes:['card'],appearance:{theme:dark?'night':'stripe',variables:{borderRadius:'12px'}}});window.BDPAY_els=els;
- var ece=els.create('expressCheckout',{buttonHeight:50,buttonType:{applePay:'plain',googlePay:'plain'},buttonTheme:{applePay:dark?'white':'black',googlePay:dark?'white':'black'},paymentMethods:{link:'never',amazonPay:'never',paypal:'never'},layout:{maxColumns:2,maxRows:1}});
- var ex=document.getElementById('express'),ee=document.getElementById('eceErr');
- ece.on('ready',function(ev){var m=ev.availablePaymentMethods;if(m&&(m.applePay||m.googlePay)){ex.hidden=false;ex.dataset.ready=1;upd()}});
- ece.on('click',function(ev){var m=minor();if(!(isFinite(m)&&m>=C.cardMin&&m<=C.maxMinor)){ee.hidden=false;ee.textContent='≥ '+tk(C.cardMin);return}ee.hidden=true;ev.resolve({business:{name:document.querySelector('.who .name').textContent}})});
- ece.on('confirm',function(){var m=minor();fetch('/m/'+encodeURIComponent(C.code)+'/intent',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({amount:(m/100).toFixed(2)})})
-  .then(function(r){return r.json().then(function(j){if(!r.ok)throw new Error(j.error||'The payment did not start.');return j})})
-  .then(function(j){return st.confirmPayment({elements:els,clientSecret:j.client_secret,confirmParams:{return_url:j.return_url},redirect:'if_required'}).then(function(res){if(res.error)throw new Error(res.error.message);location.href=j.return_url})})
-  .catch(function(e){ee.hidden=false;ee.textContent=e.message||'The payment did not go through.'})});
- ece.mount('#ece')};
-if(window.Stripe)window.BDPAY_ece();
 })();`;
 
 /** Success, failed, cancelled and "confirming" pages for a Bangladesh payment. */

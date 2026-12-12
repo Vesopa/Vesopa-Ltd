@@ -316,9 +316,10 @@ async function call(server, method, path, { body, token, form } = {}) {
     ok(pool.audit.filter((a) => a.action === 'pay_link').length === 1, 'the link made once, in the audit trail');
     ok((await call(server, 'GET', `/api/admin/bd/merchants/${enc}/sticker`)).status === 401, 'sticker needs Vesopa admin');
     r = await call(server, 'GET', `/m/${stickerCode}`);
-    ok(r.status === 200 && /Pay Dhaka Cafe/.test(r.body.text) && /aria-label="Amount in taka"/.test(r.body.text) && /class="pad"/.test(r.body.text) && /emi-chip/.test(r.body.text), 'the pay page names the venue and asks the amount');
+    ok(r.status === 200 && /Pay Dhaka Cafe/.test(r.body.text) && /aria-label="Amount in taka"/.test(r.body.text) && /class="pad"/.test(r.body.text) && /id="actEmi"/.test(r.body.text), 'the pay page names the venue and asks the amount');
     ok(/name="via" value="card"/.test(r.body.text) && /name="via" value="mobile"/.test(r.body.text) && /name="via" value="emi"/.test(r.body.text), 'card, mobile banking and EMI offered');
-    ok(!/id="ece"/.test(r.body.text) && !/js\.stripe\.com/.test(r.body.text), 'no on-page wallets on a host not set up for them');
+    ok(!/id="ece"/.test(r.body.text) && /js\.stripe\.com\/v3/.test(r.body.text) && /id="cardView"/.test(r.body.text), 'card form on the page; no Apple Pay or Google Pay on a host not set up for them');
+    ok(/id="actMobile"/.test(r.body.text) && /class="fader"/.test(r.body.text) && /dbbl\.png/.test(r.body.text) && /id="actEmi"/.test(r.body.text), 'one mobile and bank button with fading logos, and EMI');
     ok((await call(server, 'GET', '/m/ZZZZZZZZ')).status === 404, 'an unknown code is not found');
     r = await call(server, 'POST', `/m/${stickerCode}`, { form: { amount: '5' } });
     ok(r.status === 400 && /from/.test(r.body.text), 'under ৳10 refused');
