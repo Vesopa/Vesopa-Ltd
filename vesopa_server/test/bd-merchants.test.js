@@ -124,11 +124,15 @@ function fakePool() {
       owed(p[1], p[2]).forEach((l) => { l.payout_id = p[0]; });
       return [{ affectedRows: 1 }, []];
     }
-    if (/^UPDATE bo_bd_ledger SET verification = 'verified', verify_note = 'IPN arrived/.test(s)) {
-      const l = ledger.find((x) => x.qr_id === p[0] && x.verification === 'held' && x.source === 'return');
+    if (/^UPDATE bo_bd_ledger SET verification = 'verified', verified_by = \?, verify_note = \?/.test(s)) {
+      const l = ledger.find((x) => x.qr_id === p[2] && x.verification === 'held' && x.source === 'return');
       if (!l) return [{ affectedRows: 0 }, []];
-      Object.assign(l, { verification: 'verified', verified_by: 'BosheBoshe IPN' });
+      Object.assign(l, { verification: 'verified', verified_by: p[0], verify_note: p[1] });
       return [{ affectedRows: 1 }, []];
+    }
+    if (/FROM epos_qr_payments q JOIN bo_bd_ledger l ON l.qr_id = q.id AND l.verification = 'held' AND l.source = 'return'/.test(s)) {
+      return [[...qr.values()].filter((r) => r.provider === 'bosheboshe' && r.environment === 'live' && r.status === 'paid' && r.intent_id
+        && ledger.some((l) => l.qr_id === r.id && l.verification === 'held' && l.source === 'return')), []];
     }
     if (/^UPDATE bo_bd_ledger SET verification = 'verified', verify_note = \?/.test(s)) {
       const l = ledger.find((x) => x.id === p[2] && x.verification === 'held');
@@ -501,6 +505,25 @@ async function call(server, method, path, { body, token, form } = {}) {
     ok(pool.qr.get('qr_live_0099').status === 'paid' && /Paid, thank you/.test(r.body.text), 'paid without any IPN: the page shows it');
     ok(e99 && e99.gross_minor === 88800 && e99.verification === 'verified' && e99.source === 'validator' && e99.gateway_fee_minor === 1776,
       'in the ledger, verified by SSLCommerz, BosheBoshe\'s own fee from store_amount');
+
+    // ---- Paid by the return page, held, no IPN ever: the sweep asks SSLCommerz again (owner, 2026-12-12) ----
+    bbFetch = bbAnswers('SSLHELD1');
+    await call(server, 'POST', '/api/tap/qr', { token: phone, body: { id: 'qr_live_0100', amount_minor: 5000 } });
+    const q100 = pool.qr.get('qr_live_0100');
+    sslAnswer = { element: [{ tran_id: 'SSLHELD1', status: 'PENDING', amount: '50.00' }] };
+    bbFetch = async () => ({ ok: true, status: 200, text: async () => JSON.stringify(sslAnswer) });
+    await call(server, 'POST', `/pay/${q100.code}/back?r=ok`, { form: bb.sign({ tran_id: 'SSLHELD1', status: 'VALID', amount: '50.00', card_type: 'PATHAOPAY-Pathao Pay' }) });
+    const e100 = () => pool.ledger.find((l) => l.qr_id === 'qr_live_0100');
+    ok(pool.qr.get('qr_live_0100').status === 'paid' && e100() && e100().verification === 'held', 'return page only, SSLCommerz not sure yet: paid, held');
+    ok((await qrPay.recheckHeld({ force: true })) === 0 && e100().verification === 'held', 'still held while SSLCommerz does not say VALID');
+    sslAnswer = { element: [{ tran_id: 'SSLHELD1', value_a: 'SOMEONE-ELSE', status: 'VALID', amount: '50.00' }] };
+    ok((await qrPay.recheckHeld({ force: true })) === 0 && e100().verification === 'held', 'a VALID answer with another order reference is ignored');
+    sslAnswer = { element: [{ tran_id: 'SSLHELD1', value_a: 'SSLHELD1', status: 'VALID', amount: '50.00' }] };
+    ok((await qrPay.recheckHeld()) === 0, 'not asked again within five minutes');
+    ok((await qrPay.recheckHeld({ force: true })) === 1, 'asked again: SSLCommerz says VALID');
+    ok(e100().verification === 'verified' && e100().verified_by === 'SSLCommerz validator' && /SSLCommerz confirmed/.test(e100().verify_note),
+      'the held payment is verified, and says SSLCommerz confirmed it');
+    ok((await qrPay.recheckHeld({ force: true })) === 0, 'nothing left held to ask about');
     delete process.env.SSLCOMMERZ_STORE_ID;
     delete process.env.SSLCOMMERZ_STORE_PASSWD;
   } finally {

@@ -266,13 +266,16 @@ async function recordPayment(pool, row, { tranId, source, raw = {}, gateway = 'B
  * BosheBoshe's signed IPN arrived after the signed return page had settled
  * the payment: the entry the return page left held is now verified.
  */
-async function confirmByIpn(pool, row, raw = {}) {
+async function confirmByIpn(pool, row, raw = {}, by = 'ipn') {
   await ensure(pool);
   const v = verdict({ source: 'ipn', environment: row.environment || 'live', raw, kind: isTestRow(row) ? 'test' : 'sale' });
   if (v.verification !== 'verified') return false;
+  // The IPN, or SSLCommerz's validation API asked by the server (2026-12-12).
+  const viaValidator = by === 'validator';
   const [r] = await pool.execute(
-    "UPDATE bo_bd_ledger SET verification = 'verified', verify_note = 'IPN arrived after the return page', verified_by = 'BosheBoshe IPN', verified_at = NOW() WHERE qr_id = ? AND verification = 'held' AND source = 'return'",
-    [row.id]);
+    "UPDATE bo_bd_ledger SET verification = 'verified', verified_by = ?, verify_note = ?, verified_at = NOW() WHERE qr_id = ? AND verification = 'held' AND source = 'return'",
+    [viaValidator ? 'SSLCommerz validator' : 'BosheBoshe IPN',
+      viaValidator ? 'SSLCommerz confirmed it after the return page' : 'IPN arrived after the return page', row.id]);
   if (!(r && r.affectedRows)) return false;
   // The return page cannot say where the card was issued; the IPN can. A
   // card that turns out to be international pays 3%, not 2%: the difference

@@ -337,11 +337,44 @@ function qrPayRoutes({ pool, broadcast, secret, fetchImpl, regions: sharedRegion
         const [r] = await pool.execute("UPDATE epos_qr_payments SET status = 'expired' WHERE id = ? AND status = 'waiting'", [row.id]);
         if (r.affectedRows) tell(await rowById(row.office, row.id));
       }
+      await recheckHeld();
     } catch (e) {
       console.warn('[qr-pay] sweep:', e.message);
     }
   }
   if (!fetchImpl) setInterval(sweep, 20000).unref();
+
+  /**
+   * Live BosheBoshe payments the signed return page settled, whose ledger line
+   * is still held for want of an IPN: asked at SSLCommerz again, every few
+   * minutes for 30 days (owner, 2026-12-12: a paid test payment stayed held).
+   */
+  let heldCheckedAt = 0;
+  async function recheckHeld({ force = false } = {}) {
+    if (!bosheboshe.canQuery()) return 0;
+    if (!force && Date.now() - heldCheckedAt < 5 * 60 * 1000) return 0;
+    heldCheckedAt = Date.now();
+    let rows = [];
+    try {
+      [rows] = await pool.query(
+        `SELECT q.* FROM epos_qr_payments q
+           JOIN bo_bd_ledger l ON l.qr_id = q.id AND l.verification = 'held' AND l.source = 'return'
+          WHERE q.provider = 'bosheboshe' AND q.environment = 'live' AND q.status = 'paid' AND q.intent_id IS NOT NULL
+            AND q.created_at > NOW() - INTERVAL 30 DAY
+          ORDER BY q.created_at DESC LIMIT 20`);
+    } catch (e) {
+      if (e && e.code === 'ER_NO_SUCH_TABLE') return 0;
+      throw e;
+    }
+    let confirmed = 0;
+    for (const row of rows) {
+      const answer = await bosheboshe.queryTransaction(row.intent_id, { fetchImpl: fetchImpl || fetch }).catch(() => null);
+      if (!answer || !answer.paid || String(answer.fields.tran_id) !== String(row.intent_id)) continue;
+      await settleBosheBoshe(answer.fields, { source: 'validator' }).catch(() => null);
+      confirmed += 1;
+    }
+    return confirmed;
+  }
 
   // ---- Vesopa Go --------------------------------------------------------------
 
@@ -572,7 +605,7 @@ function qrPayRoutes({ pool, broadcast, secret, fetchImpl, regions: sharedRegion
         // verified), or by this IPN before, whose ledger write failed (it is
         // written now; INSERT IGNORE makes a second one a no-op).
         await ledgerWrite(() => bdLedger().recordPayment(pool, row, { tranId, source, raw: q }), row);
-        await ledgerWrite(() => bdLedger().confirmByIpn(pool, row, q), row);
+        await ledgerWrite(() => bdLedger().confirmByIpn(pool, row, q, source), row);
       } else if (row.status !== 'paid' && paid && trusted && amountOk) {
         // Paid after the QR was cancelled, expired or failed: the money is in
         // Vesopa's account, so it is counted, and Vesopa is told to check it
@@ -1267,6 +1300,7 @@ h1{font-size:22px;margin:0 0 4px}.amount{font-size:46px;font-weight:800;margin:1
     }
   };
 
+  router.recheckHeld = recheckHeld;
   return router;
 }
 

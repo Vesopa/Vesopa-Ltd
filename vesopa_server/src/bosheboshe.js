@@ -161,9 +161,13 @@ async function queryTransaction(tranId, { fetchImpl = fetch } = {}) {
     const json = JSON.parse(await res.text());
     const list = Array.isArray(json && json.element) ? json.element : [];
     // One transaction can have several attempts: the paid one counts.
-    const hit = list.find((e) => ['VALID', 'VALIDATED'].includes(String(e && e.status).toUpperCase()));
+    // Ours only: the same transaction id, and BosheBoshe's order reference
+    // (value_a, which BosheBoshe sets to that id) when SSLCommerz sends it
+    // (owner, 2026-12-12: "also check with order id").
+    const ours = (e) => String(e && e.tran_id) === String(tranId) && (!e.value_a || String(e.value_a) === String(tranId));
+    const hit = list.find((e) => ours(e) && ['VALID', 'VALIDATED'].includes(String(e && e.status).toUpperCase()));
     if (!hit) return { paid: false, fields: list[0] || {} };
-    return { paid: true, fields: { ...hit, tran_id: hit.tran_id || String(tranId), status: 'VALID' } };
+    return { paid: true, fields: { ...hit, tran_id: String(tranId), status: 'VALID' } };
   } catch {
     return null;
   }
