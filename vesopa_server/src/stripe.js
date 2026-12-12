@@ -200,6 +200,30 @@ function stripeRoutes({ pool, broadcast = () => {}, secret, client = stripe, cap
   const terminal = requireTerminal(secret);
 
   /** Live only when the venue chose Stripe for Tap to Pay and Stripe says it may take cards. */
+  /**
+   * A venue outside the UK on Vesopa's own Stripe account (owner, 2026-12-13:
+   * "make Jony Rony shop as well"): Stripe Terminal there charges in GBP only,
+   * so the venue's amount (taka for Bangladesh) is turned into pence at the
+   * day's rate (fx_rates.js). The venue's own amount, currency and the rate
+   * ride on the payment. A UK venue is charged exactly what Go sends.
+   */
+  async function inPounds(office, amount) {
+    let currency = 'GBP';
+    try { currency = String((await require('./region').regionStore(pool).regionFor(office)).currency || 'GBP').toUpperCase(); } catch (_) { /* UK */ }
+    if (currency === 'GBP') return { amount, currency, rate: 1, converted: false };
+    if (currency !== 'BDT') throw Object.assign(new Error(`Tap to Pay cannot convert ${currency} yet.`), { status: 409 });
+    const rates = await require('./fx_rates').bdtRates();
+    if (!rates || !(rates.GBP > 0)) throw Object.assign(new Error('No exchange rate for taka just now; try again in a minute.'), { status: 503 });
+    return { amount: Math.max(30, Math.round(amount * rates.GBP)), currency, rate: rates.GBP, converted: true, original: amount };
+  }
+
+  async function venueNameFor(office) {
+    try {
+      const [[o]] = await pool.query('SELECT name FROM offices WHERE contact_email = ? LIMIT 1', [office]);
+      return (o && o.name) || office;
+    } catch (_) { return office; }
+  }
+
   async function tapReady(req, res) {
     const row = await settingsFor(req.office);
     const v = view(row);
@@ -245,16 +269,24 @@ function stripeRoutes({ pool, broadcast = () => {}, secret, client = stripe, cap
     try {
       const row = await tapReady(req, res);
       if (!row) return;
-      const amount = Math.round(Number(req.body && req.body.amount_minor));
-      if (!Number.isInteger(amount) || amount < 30) return res.status(400).json({ error: 'At least 30p.' });
+      const asked = Math.round(Number(req.body && req.body.amount_minor));
+      if (!Number.isInteger(asked) || asked < 30) return res.status(400).json({ error: 'At least 30p.' });
+      let fx;
+      try { fx = await inPounds(req.office, asked); } catch (e) { return res.status(e.status || 409).json({ error: e.message }); }
+      const amount = fx.amount;
       if (!(await withinCap(req, res, row, amount))) return;
+      const venue = fx.converted ? await venueNameFor(req.office) : null;
       const pi = await client.createTerminalPayment(row.account_id, {
         amountMinor: amount,
         reference: req.body.reference ? String(req.body.reference).slice(0, 80) : undefined,
-        description: req.body.description ? String(req.body.description).slice(0, 200) : undefined,
+        description: fx.converted
+          ? `${venue} · ${(fx.original / 100).toFixed(2)} ${fx.currency} at ${fx.rate}`.slice(0, 200)
+          : (req.body.description ? String(req.body.description).slice(0, 200) : undefined),
         attempt: req.body.attempt ? String(req.body.attempt).replace(/[^\w-]/g, '').slice(0, 40) || undefined : undefined,
+        ...(fx.converted ? { metadata: { vesopa_venue: String(venue).slice(0, 200), vesopa_amount_minor: String(fx.original), vesopa_currency: fx.currency, vesopa_fx_rate: String(fx.rate) } } : {}),
       }, client.optsFor(row));
-      res.status(201).json({ id: pi.id, client_secret: pi.client_secret, status: pi.status, account: row.account_id });
+      res.status(201).json({ id: pi.id, client_secret: pi.client_secret, status: pi.status, account: row.account_id,
+        charged: { amount_minor: amount, currency: 'GBP' }, ...(fx.converted ? { converted_from: { amount_minor: fx.original, currency: fx.currency, rate: fx.rate } } : {}) });
     } catch (e) { fail(res, e, next); }
   });
 

@@ -150,6 +150,10 @@ class TapConfig {
   final String currency;
   bool get bangladesh => country == 'BD';
 
+  /// Bangladesh with Tap to Pay switched on for the venue (Stripe on Vesopa's
+  /// account, charged in GBP; owner, 2026-12-13). Otherwise Bangladesh is QR only.
+  bool get bdQrOnly => bangladesh && tapProvider != 'stripe';
+
   /// QR Pay (back office, Card Payments > Online checkout): the customer pays
   /// the bill on their own phone.
   final QrPaySettings qrPay;
@@ -446,7 +450,7 @@ final paymentsProvider = Provider<PaymentService>((ref) {
   final demo = ref.watch(tapProvider.select((s) => s.demo));
   if (demo) return DemoPayments();
   // Bangladesh: QR Pay through BosheBoshe only, no Stripe, Dojo or Teya.
-  if (ref.watch(tapProvider.select((s) => s.config.bangladesh))) return QrOnlyPayments();
+  if (ref.watch(tapProvider.select((s) => s.config.bdQrOnly))) return QrOnlyPayments();
   // Stripe where the venue or this device chose it (Who takes the cards, Terminals).
   if (ref.watch(tapProvider.select((s) => s.config.tapProvider)) == 'stripe') {
     return StripeTapToPay(ref.watch(apiProvider));

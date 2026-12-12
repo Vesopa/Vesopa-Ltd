@@ -204,7 +204,7 @@ class _MorePageState extends ConsumerState<MorePage> {
         ),
       // Vesopa AI (2026-11-16): managers only, first thing on More.
       if (s.config.featureOn('ai')) const VesopaAiTile(),
-      if (!s.config.bangladesh) _TapToPayCard(status: _tapStatus),
+      if (!s.config.bdQrOnly) _TapToPayCard(status: _tapStatus),
       if (!ref.watch(tapProvider.select((s) => s.demo))) const AddPrintersTile(),
       const SizedBox(height: 12),
       Card(
