@@ -8,6 +8,7 @@ after build.py has made index.html.
     python3 allsportcatering_website/deploy.py fix-dns # only: drop a www A record that sits beside a www CNAME
     python3 allsportcatering_website/deploy.py resend-passwords  # re-email both first passwords to RESEND_TO
     python3 allsportcatering_website/deploy.py test-mail # only: the app's test email to info@, and what the relay did
+    python3 allsportcatering_website/deploy.py stats   # read-only: visits per day from the web server's logs (totals only)
 
 Owner, 2026-12-08: the site moves to scrumvcafe.site; allsportcatering.co.uk
 (and www.) forwards visitors there (301, done by the app itself) and keeps its
@@ -405,6 +406,9 @@ def main(mode):
         for name in (DOMAIN, OLD):
             print(f"  pm2 {name}: {'running' if pm2_has(account, name) else 'no'}")
         print(f"  health on {PORT}: {health() or 'no answer'}")
+    if mode == "stats":
+        stats()
+        return
     if mode == "fix-dns":
         if not account or not old["dns"] or set(old["dns"]) != {account}:
             raise SystemExit(f"! {OLD}'s DNS is not under {ACCOUNT}'s panel user")
@@ -513,8 +517,74 @@ def main(mode):
     print(f"  {DOMAIN} is live; {OLD} forwards to it")
 
 
+# Visits from the web server's own logs (owner, 2026-12-12: "show me website clicks and views").
+# Runs on the box, read-only, and prints TOTALS ONLY: the Actions log is public, so no IP
+# address, user agent or full referrer ever leaves the server. Bots and the site's own
+# checks are left out. Clicks inside the page are not in these logs: the app counts those
+# itself (admin, Stats) from 2026-12-12.
+STATS_PY = r"""
+import glob, gzip, re, collections, datetime, hashlib
+from urllib.parse import urlsplit
+LINE = re.compile(r'^(\S+) \S+ \S+ \[(\d+)/(\w+)/(\d+):[^\]]*\] "(\S+) (\S+)[^"]*" (\d{3}) \S+ "([^"]*)" "([^"]*)"')
+BOT = re.compile(r'bot|crawl|spider|slurp|preview|headless|lighthouse|facebookexternalhit|whatsapp|curl|wget|python|go-http|monitor|uptime|scan|httpclient|java/|okhttp|node-fetch|axios|go-site', re.I)
+MON = {m: i for i, m in enumerate('Jan Feb Mar Apr May Jun Jul Aug Sep Oct Nov Dec'.split(), 1)}
+files = sorted(set(glob.glob('/var/log/nginx/domains/scrumvcafe.site*') + glob.glob('/var/log/apache2/domains/scrumvcafe.site*')))
+files = [f for f in files if 'error' not in f]
+day = collections.defaultdict(lambda: {'views': 0, 'vis': set(), 'mob': 0, 'orders': 0, 'bookings': 0, 'messages': 0, 'admin': 0})
+refs = collections.Counter(); seen = set()
+for f in files:
+    op = gzip.open if f.endswith('.gz') else open
+    try:
+        fh = op(f, 'rt', errors='replace')
+    except OSError:
+        continue
+    with fh:
+        for ln in fh:
+            m = LINE.match(ln)
+            if not m: continue
+            ip, d, mo, y, meth, path, st, ref, ua = m.groups()
+            key = (ln[:200])
+            if key in seen: continue
+            seen.add(key)
+            if BOT.search(ua) or not ua or ua == '-': continue
+            k = '%s-%02d-%s' % (y, MON.get(mo, 0), d)
+            p = path.split('?')[0]; ok = st in ('200', '304')
+            if meth == 'GET' and p in ('/', '/index.html') and ok:
+                r = day[k]; r['views'] += 1
+                r['vis'].add(hashlib.sha256((ip + ua).encode()).hexdigest()[:12])
+                if re.search(r'Mobile|Android|iPhone', ua): r['mob'] += 1
+                h = urlsplit(ref).hostname or ''
+                if h and 'scrumvcafe.site' not in h and 'allsportcatering' not in h:
+                    refs[re.sub(r'^(www|m|l|lm)\.', '', h)] += 1
+            elif meth == 'POST' and st == '200' and p in ('/api/orders', '/api/bookings', '/api/messages'):
+                day[k][p.split('/')[-1]] += 1
+            elif meth == 'GET' and p in ('/admin', '/admin/') and ok:
+                day[k]['admin'] += 1
+print('  log files read: %d' % len(files))
+if not day:
+    print('  no visits found in the logs'); raise SystemExit
+tot = collections.Counter(); allvis = set()
+print('  %-10s %6s %9s %7s %7s %9s %9s' % ('day', 'views', 'visitors', 'phone%', 'orders', 'bookings', 'messages'))
+for k in sorted(day):
+    r = day[k]; allvis |= r['vis']
+    print('  %-10s %6d %9d %6d%% %7d %9d %9d' % (k, r['views'], len(r['vis']), 100 * r['mob'] // max(1, r['views']), r['orders'], r['bookings'], r['messages']))
+    for f in ('views', 'mob', 'orders', 'bookings', 'messages'): tot[f] += r[f]
+print('  %-10s %6d %9s %6d%% %7d %9d %9d' % ('TOTAL', tot['views'], '', 100 * tot['mob'] // max(1, tot['views']), tot['orders'], tot['bookings'], tot['messages']))
+print('  first day in the logs: %s; days: %d; different visitors over the whole time (approx.): %d' % (min(day), len(day), len(allvis)))
+if refs:
+    print('  where visitors came from (sites that linked here):')
+    for h, n in refs.most_common(10):
+        print('    %-30s %d' % (h[:30], n))
+"""
+
+
+def stats():
+    print("== visits from the web server logs (totals only; bots left out)")
+    print(sh("command -v python3 >/dev/null && python3 - || echo '  python3 is not on the box'", data=STATS_PY.encode()))
+
+
 if __name__ == "__main__":
     m = sys.argv[1] if len(sys.argv) > 1 else ""
-    if m not in ("check", "live", "fix-dns", "resend-passwords", "test-mail"):
+    if m not in ("check", "live", "fix-dns", "resend-passwords", "test-mail", "stats"):
         raise SystemExit(__doc__)
     main(m)

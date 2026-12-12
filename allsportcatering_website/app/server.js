@@ -192,6 +192,51 @@ setInterval(() => {
   for (const o of load('orders', []).slice(0, 200)) if (o.payment === 'pending') settle(o.id);
 }, 60e3).unref();
 
+// ---------------------------------------------------------------- visit counter
+// Owner, 2026-12-12: "show me website clicks and views". Counts page views and a fixed
+// list of taps per day (Europe/London). No cookies, nothing stored on the visitor's
+// device, no IP address or user agent kept: visitors are counted per day by a hash
+// with a random daily salt that only lives in memory. Bots are left out.
+const PAGES = ['home', 'menu', 'order', 'book', 'about', 'contact'];
+const TAPS = ['call', 'email', 'directions', 'reorder', 'game', 'a11y', 'cup', 'basket', 'pay-online', 'pay-collect', 'track'];
+const BOTS = /bot|crawl|spider|slurp|preview|headless|lighthouse|facebookexternalhit|whatsapp|curl|wget|python|monitor|go-site/i;
+const londonDay = (d = new Date()) => d.toLocaleDateString('en-CA', { timeZone: 'Europe/London' });
+let stats = null, statsDirty = false, salt = { day: '', key: null, seen: new Set() };
+function statsDay(k) {
+  if (!stats) stats = load('stats', { days: {} });
+  return (stats.days[k] = stats.days[k] || { v: {}, c: {}, u: 0 });
+}
+async function postHit(req, res) {
+  res.writeHead(204, { 'Cache-Control': 'no-store', ...SECURITY }); res.end();
+  const ua = String(req.headers['user-agent'] || '');
+  if (!ua || BOTS.test(ua) || limited('hit:' + ip(req), 300, 10 * 60e3)) return;
+  let b; try { b = await readBody(req, 1024); } catch (e) { return; }
+  const k = str(b.k, 60), today = londonDay(), d = statsDay(today);
+  let ok = false;
+  if (b.t === 'v' && PAGES.includes(k)) {
+    d.v[k] = (d.v[k] || 0) + 1; ok = true;
+    if (salt.day !== today) salt = { day: today, key: crypto.randomBytes(16), seen: new Set() };
+    const h = crypto.createHmac('sha256', salt.key).update(ip(req) + '|' + ua).digest('base64').slice(0, 16);
+    if (!salt.seen.has(h)) { salt.seen.add(h); d.u += 1; }
+  } else if (b.t === 'c') {
+    const add = /^add:([a-z0-9-]{1,40})$/.exec(k);
+    if (TAPS.includes(k) || (add && site().menu.some((c) => c.items.some((i) => i.id === add[1])))) { d.c[k] = (d.c[k] || 0) + 1; ok = true; }
+  }
+  if (ok) statsDirty = true;
+}
+function recentStats() {
+  statsDay(londonDay()); const k = Object.keys(stats.days).sort().slice(-90);
+  return Object.fromEntries(k.map((d) => [d, stats.days[d]]));
+}
+function saveStats() {
+  if (!statsDirty || !stats) return;
+  const keep = Object.keys(stats.days).sort().slice(-400);
+  stats.days = Object.fromEntries(keep.map((k) => [k, stats.days[k]]));
+  save('stats', stats); statsDirty = false;
+}
+setInterval(saveStats, 30e3).unref();
+for (const sig of ['SIGINT', 'SIGTERM']) process.on(sig, () => { try { saveStats(); } finally { process.exit(0); } });
+
 // ---------------------------------------------------------------- admin auth
 // One-time sign-in codes: 6 digits, 10 minutes, 5 tries, kept as a hash in memory.
 const codes = new Map(); // email -> { hash, until, tries }
@@ -275,6 +320,7 @@ function publicSite() {
   const s = site();
   return {
     notice: s.notice || '', menuConfirmed: !!s.menuConfirmed, hours: s.hours, live: true, payOnline: payOnline(),
+      stats: (() => { if (!stats) stats = load('stats', { days: {} }); const k = Object.keys(stats.days).sort().slice(-90); return Object.fromEntries(k.map((d) => [d, stats.days[d]])); })(), today: londonDay(),
     menu: s.menu.map((c) => ({ cat: c.cat, note: c.note || '', items: c.items.filter((i) => i.available).map(withPhoto) })).filter((c) => c.items.length),
   };
 }
@@ -381,7 +427,7 @@ async function admin(req, res, sub) {
   if (sub === 'logout') { sessions.delete(cookies(req).scrumv_admin); return send(res, 200, { ok: true }, { 'Set-Cookie': COOKIE('', 0) }); }
   if (sub === 'state' && req.method === 'GET') {
     return send(res, 200, { email: ADMIN_EMAILS.join(', '), site: site(), allergens: ALLERGENS,
-      orders: load('orders', []).filter((r) => r.payment !== 'pending' && r.payment !== 'lapsed').slice(0, 300), payOnline: payOnline(), bookings: load('bookings', []).slice(0, 300), messages: load('messages', []).slice(0, 300) });
+      orders: load('orders', []).filter((r) => r.payment !== 'pending' && r.payment !== 'lapsed').slice(0, 300), payOnline: payOnline(), stats: recentStats(), today: londonDay(), bookings: load('bookings', []).slice(0, 300), messages: load('messages', []).slice(0, 300) });
   }
   const m = /^(orders|bookings|messages)\/([a-z0-9]+)$/.exec(sub);
   if (m && req.method === 'POST') {
@@ -428,6 +474,7 @@ const server = http.createServer(async (req, res) => {
   try {
     if (p === '/health') return send(res, 200, 'ok');
     if (p === '/api/site' && req.method === 'GET') return send(res, 200, publicSite());
+    if (p === '/api/hit' && req.method === 'POST') return await postHit(req, res);
     if (req.method === 'POST' && ['/api/orders', '/api/bookings', '/api/messages'].includes(p)) {
       if (limited('post:' + ip(req), 12, 10 * 60e3)) return send(res, 429, { error: 'Too many requests. Please call us instead.' });
       if (p === '/api/orders') return await postOrder(req, res);

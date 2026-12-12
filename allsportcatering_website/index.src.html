@@ -1010,6 +1010,7 @@ html.a11y-contrast-2 img{filter:invert(1) hue-rotate(180deg)}
       <span>© <span id="year"></span> All Sport Catering, trading as Scrum V Café &amp; Bistro</span>
       <button type="button" class="linkish" data-a11y-open style="color:#fff">Accessibility</button>
       <span data-legal-mode>Ordering and booking forms on this preview are demos and send nothing.</span>
+      <span>We count visits and taps anonymously: no cookies, nothing about you is kept.</span>
     </div>
   </div>
 </footer>
@@ -1205,6 +1206,7 @@ html.a11y-contrast-2 img{filter:invert(1) hue-rotate(180deg)}
     if (id === 'main') return;
     if (pages.indexOf(id) < 0) id = 'home';
     document.querySelectorAll('.page').forEach(function(p){ p.classList.toggle('show', p.id === id); });
+    hit('v', id);
     document.querySelectorAll('#site-nav a').forEach(function(a){
       var on = a.dataset.link === id;
       a.classList.toggle('active', on);
@@ -1217,6 +1219,34 @@ html.a11y-contrast-2 img{filter:invert(1) hue-rotate(180deg)}
     first = false;
   }
   window.addEventListener('hashchange', route);
+  // Visit counter (owner, 2026-12-12): page views and a few taps, counted by the café's own server.
+  // No cookies and nothing saved on this device; only on the live site; off when the browser asks not to be tracked.
+  function hit(t, k){
+    try {
+      if (!/(^|\.)scrumvcafe\.site$/.test(location.hostname) || navigator.globalPrivacyControl || navigator.doNotTrack === '1') return;
+      var body = JSON.stringify({t:t, k:k});
+      if (navigator.sendBeacon) navigator.sendBeacon('/api/hit', new Blob([body], {type:'application/json'}));
+      else fetch('/api/hit', {method:'POST', headers:{'Content-Type':'application/json'}, body:body, keepalive:true});
+    } catch (e) {}
+  }
+  var hitOnce = {};
+  document.addEventListener('click', function(e){
+    var a = e.target.closest && e.target.closest('a, button, canvas'); if (!a) return;
+    var href = a.getAttribute('href') || '', k = '';
+    if (href.indexOf('tel:') === 0) k = 'call';
+    else if (href.indexOf('mailto:') === 0) k = 'email';
+    else if (/google\.[a-z.]+\/maps/.test(href)) k = 'directions';
+    else if (a.dataset.add) k = 'add:' + a.dataset.add;
+    else if (a.dataset.reorder) k = 'reorder';
+    else if (a.id === 'g-kick' || a.id === 'game') k = 'game';
+    else if (a.id === 'a11y-btn' || a.hasAttribute('data-a11y-open')) k = 'a11y';
+    else if (a.id === 'basket-btn' || a.id === 'fab') k = 'basket';
+    else if (a.id === 'trk-bar') k = 'track';
+    if (!k) return;
+    if (k === 'game' || k === 'a11y') { if (hitOnce[k]) return; hitOnce[k] = 1; }
+    hit('c', k);
+  }, true);
+  document.addEventListener('pointerdown', function(e){ if (!hitOnce.cup && e.target.closest && e.target.closest('#cupstage')) { hitOnce.cup = 1; hit('c', 'cup'); } }, true);
   window.addEventListener('load', function(){ if (scrollY < 200) window.scrollTo(0, 0); });
   menuBtn.addEventListener('click', function(){
     var open = nav.classList.toggle('open');
@@ -1335,6 +1365,7 @@ html.a11y-contrast-2 img{filter:invert(1) hue-rotate(180deg)}
       demoOrder(online); var sb = form.querySelector('[type=submit]').getBoundingClientRect(); burst(sb.left + sb.width / 2, sb.top); return;
     }
     busy(form, true);
+    hit('c', online ? 'pay-online' : 'pay-collect');
     post('/api/orders', {name:val('o-name'), phone:val('o-phone'), time:val('o-time'), notes:val('o-notes'), website:val('o-web'), pay:online ? 'online' : 'collect',
       items:Object.keys(cart).map(function(k){ return {id:k, qty:cart[k]}; })})
       .then(function(j){
