@@ -51,6 +51,21 @@ table{width:100%;border-collapse:collapse}td,th{text-align:left;padding:6px 8px 
 .toast{position:fixed;left:50%;bottom:16px;transform:translateX(-50%);background:var(--neon);color:#000;padding:10px 16px;border-radius:10px;font-weight:700;display:none;z-index:9}
 .toast.show{display:block}
 .hidden{display:none!important}
+.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:10px;margin:12px 0}
+.kpi{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:12px 14px}
+.kpi b{display:block;font:700 1.9rem/1.1 var(--sans);font-variant-numeric:tabular-nums}
+.kpi span{color:var(--muted);font-size:.85rem}
+.chart-card{position:relative}
+#stat-range{margin:8px 0}
+.chart{position:relative;display:flex;align-items:flex-end;justify-content:space-around;gap:2px;height:180px;border-bottom:1px solid var(--line);padding-top:8px}
+.chart .b{flex:1;min-width:3px;max-width:36px;display:flex;align-items:flex-end;height:100%;cursor:default}
+.chart .b i{display:block;width:100%;background:var(--neon);border-radius:4px 4px 0 0;min-height:1px}
+.chart .b.zero i{background:var(--line)}
+.chart .b:hover i,.chart .b:focus i{background:#C6F25A}
+.axis{display:flex;justify-content:space-between;color:var(--muted);font:.75rem var(--mono);margin-top:4px}
+.tip{position:absolute;pointer-events:none;background:var(--deep);border:1px solid var(--line);border-radius:8px;padding:6px 10px;font-size:.85rem;white-space:nowrap;transform:translate(-50%,-100%);display:none;z-index:2}
+.stat-cols{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:12px}
+.stat-cols td:last-child,.stat-cols th:last-child{text-align:right;font-variant-numeric:tabular-nums}
 pre{white-space:pre-wrap;font:inherit}
 </style>
 </head>
@@ -63,6 +78,7 @@ pre{white-space:pre-wrap;font:inherit}
     <button data-tab="messages">Messages<span class="badge hidden" id="n-messages"></span></button>
     <button data-tab="menu">Menu</button>
     <button data-tab="hours">Hours</button>
+    <button data-tab="stats">Stats</button>
     <button data-tab="settings">Settings</button>
     <button id="logout">Sign out</button>
   </nav>
@@ -104,6 +120,14 @@ pre{white-space:pre-wrap;font:inherit}
       <button class="btn" id="save-hours" type="button" style="margin-top:14px">Save hours</button></div>
   </section>
 
+  <section id="stats" class="tab hidden">
+    <h1>Stats</h1>
+    <p class="muted small">Counted by the website itself from 12 December 2026: no cookies, nothing about visitors is kept. Bots are left out. Visits before that are in the server logs (ask Claude for them).</p>
+    <div class="filters" id="stat-range"><button type="button" data-days="7" aria-pressed="true">7 days</button><button type="button" data-days="30" aria-pressed="false">30 days</button><button type="button" data-days="90" aria-pressed="false">90 days</button></div>
+    <div class="kpis" id="stat-kpis"></div>
+    <div class="card chart-card"><h2 style="font-size:1rem;margin-bottom:6px">Visitors per day</h2><div class="chart" id="stat-chart" role="img"></div><div class="axis" id="stat-axis"></div><div class="tip" id="stat-tip"></div></div>
+    <div class="stat-cols" id="stat-tables"></div>
+  </section>
   <section id="settings" class="tab hidden">
     <h1>Settings</h1>
     <div class="card">
@@ -196,7 +220,7 @@ pre{white-space:pre-wrap;font:inherit}
     if (!state) return;
     counts();
     ['orders','bookings','messages'].forEach(renderList);
-    renderMenu(); renderHours();
+    renderMenu(); renderHours(); renderStats();
     $('s-notice').value = state.site.notice || ''; $('s-notify').value = state.site.notifyEmail || '';
   }
 
@@ -290,6 +314,57 @@ pre{white-space:pre-wrap;font:inherit}
   });
 
   // ---------- hours
+  // ---------- stats (owner, 2026-12-12: "show me website clicks and views")
+  var statDays = 7;
+  var PAGE_NAMES = {home:'Home', menu:'Menu', order:'Order ahead', book:'Book a table', about:'Our story', contact:'Contact'};
+  var TAP_NAMES = {call:'Tapped the phone number', email:'Tapped the email address', directions:'Opened Google Maps', basket:'Opened the basket', reorder:'Order again', track:'Opened their order tracker',
+    'pay-online':'Sent an order, paying online', 'pay-collect':'Sent an order, paying on collection', game:'Played Kick the conversion', a11y:'Opened the accessibility menu', cup:'Turned the 3D cup'};
+  document.querySelectorAll('#stat-range [data-days]').forEach(function(b){ b.addEventListener('click', function(){
+    statDays = +b.dataset.days; document.querySelectorAll('#stat-range [data-days]').forEach(function(x){ x.setAttribute('aria-pressed', x === b ? 'true' : 'false'); }); renderStats(); }); });
+  function dayList(n){
+    var out = [], d = new Date(state.today + 'T12:00:00Z');
+    for (var i = n - 1; i >= 0; i--) { var x = new Date(d.getTime() - i * 864e5); out.push(x.toISOString().slice(0, 10)); }
+    return out;
+  }
+  function sum(o){ return Object.keys(o || {}).reduce(function(t, k){ return t + o[k]; }, 0); }
+  function niceDay(k){ return new Date(k + 'T12:00:00Z').toLocaleDateString('en-GB', {weekday:'short', day:'numeric', month:'short'}); }
+  function renderStats(){
+    if (!state || !state.stats) return;
+    var days = dayList(statDays), S = state.stats, V = {}, C = {}, vis = 0, views = 0;
+    days.forEach(function(k){ var d = S[k]; if (!d) return; vis += d.u || 0; views += sum(d.v);
+      Object.keys(d.v || {}).forEach(function(p){ V[p] = (V[p] || 0) + d.v[p]; }); Object.keys(d.c || {}).forEach(function(p){ C[p] = (C[p] || 0) + d.c[p]; }); });
+    var from = days[0], orders = state.orders.filter(function(o){ return o.at.slice(0, 10) >= from; });
+    var adds = Object.keys(C).filter(function(k){ return k.indexOf('add:') === 0; }).reduce(function(t, k){ return t + C[k]; }, 0);
+    var kp = [[vis, 'visitors'], [views, 'page views'], [adds, 'added to basket'], [orders.length, 'orders'], [C.call || 0, 'phone taps'], [C.directions || 0, 'map opens']];
+    var K = $('stat-kpis'); K.textContent = '';
+    kp.forEach(function(x){ K.appendChild(el('div', {class:'kpi'}, [el('b', {text:String(x[0])}), el('span', {text:x[1] + ', last ' + statDays + ' days'})])); });
+    // visitors per day
+    var max = Math.max.apply(null, days.map(function(k){ return (S[k] || {}).u || 0; }).concat([1]));
+    var ch = $('stat-chart'), tip = $('stat-tip'); ch.textContent = '';
+    ch.setAttribute('aria-label', 'Visitors per day for the last ' + statDays + ' days; the numbers are in the tables below.');
+    days.forEach(function(k){
+      var d = S[k] || {}, u = d.u || 0, v = sum(d.v);
+      var bar = el('div', {class:'b' + (u ? '' : ' zero'), tabindex:'0'}, [el('i', {style:'height:' + Math.max(1, Math.round(u / max * 100)) + '%'})]);
+      var showTip = function(){ tip.textContent = niceDay(k) + ': ' + u + ' visitor' + (u === 1 ? '' : 's') + ', ' + v + ' page view' + (v === 1 ? '' : 's');
+        var r = bar.getBoundingClientRect(), c = ch.parentNode.getBoundingClientRect(); tip.style.left = (r.left - c.left + r.width / 2) + 'px'; tip.style.top = (r.top - c.top + bar.firstChild.offsetTop - 6) + 'px'; tip.style.display = 'block'; };
+      bar.addEventListener('mouseenter', showTip); bar.addEventListener('focus', showTip);
+      bar.addEventListener('mouseleave', function(){ tip.style.display = 'none'; }); bar.addEventListener('blur', function(){ tip.style.display = 'none'; });
+      ch.appendChild(bar);
+    });
+    $('stat-axis').innerHTML = ''; [days[0], days[days.length - 1]].forEach(function(k){ $('stat-axis').appendChild(el('span', {text:niceDay(k)})); });
+    // tables
+    var dish = {}; state.site.menu.forEach(function(c){ c.items.forEach(function(i){ dish[i.id] = i.name; }); });
+    function table(title, rows, empty){
+      rows.sort(function(a, b){ return b[1] - a[1]; });
+      return el('div', {class:'card'}, [el('h2', {style:'font-size:1rem;margin-bottom:6px', text:title}),
+        rows.length ? el('table', {}, [el('tbody', {}, rows.map(function(r){ return el('tr', {}, [el('td', {text:r[0]}), el('td', {text:String(r[1])})]); }))]) : el('p', {class:'muted small', text:empty})]);
+    }
+    var T = $('stat-tables'); T.textContent = '';
+    T.appendChild(table('Pages viewed', Object.keys(V).map(function(k){ return [PAGE_NAMES[k] || k, V[k]]; }), 'No visits counted yet.'));
+    T.appendChild(table('Taps and clicks', Object.keys(C).filter(function(k){ return k.indexOf('add:') !== 0; }).map(function(k){ return [TAP_NAMES[k] || k, C[k]]; }), 'No taps counted yet.'));
+    T.appendChild(table('Dishes added to basket', Object.keys(C).filter(function(k){ return k.indexOf('add:') === 0; }).map(function(k){ return [dish[k.slice(4)] || k.slice(4), C[k]]; }).sort(function(a, b){ return b[1] - a[1]; }).slice(0, 15), 'Nothing added yet.'));
+  }
+
   function renderHours(){
     var tb = $('hours-edit'); tb.textContent = '';
     state.site.hours.forEach(function(h){

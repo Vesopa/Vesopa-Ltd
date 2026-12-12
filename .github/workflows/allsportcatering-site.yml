@@ -30,7 +30,7 @@ on:
     inputs:
       mode:
         type: choice
-        options: [check, live, fix-dns, resend-passwords, test-mail]
+        options: [check, live, stats, fix-dns, resend-passwords, test-mail]
         default: check
 
 permissions:
