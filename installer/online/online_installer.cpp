@@ -81,7 +81,11 @@ const wchar_t* kAppExe = WIDEN(APP_EXE);
 const bool kIsTill = wcscmp(WIDEN(APP_KEY), L"till") == 0;
 
 const wchar_t* kHost = L"admin.vesopa.com";
-const wchar_t* kVcUrl = L"https://aka.ms/vs/17/release/vc_redist.x64.exe";
+// Microsoft's latest supported v14 runtime (2015-2026). The older
+// aka.ms/vs/17 one (14.44) is refused on a PC that ever had a newer one
+// (found 2026-12-11: "Cannot install a product when a newer version is
+// installed").
+const wchar_t* kVcUrl = L"https://aka.ms/vc14/vc_redist.x64.exe";
 
 // Brand (vesopasoftware.com palette).
 const Gdiplus::Color kInk(255, 0x0B, 0x0E, 0x0A);
@@ -219,6 +223,32 @@ bool VcRuntime() {
   bool ok = RegQueryValueExW(h, L"Installed", nullptr, nullptr, reinterpret_cast<BYTE*>(&v), &size) == ERROR_SUCCESS && v == 1;
   RegCloseKey(h);
   return ok;
+}
+
+// The runtime installer Windows keeps for the x64 runtime it lists, if any
+// (Package Cache). Used to repair it when its entry says "installed" but the
+// runtime itself is gone.
+std::wstring RegisteredVcBundle() {
+  const wchar_t* root = L"Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall";
+  for (REGSAM view : {KEY_WOW64_32KEY, KEY_WOW64_64KEY}) {
+    HKEY h;
+    if (RegOpenKeyExW(HKEY_LOCAL_MACHINE, root, 0, KEY_READ | view, &h) != ERROR_SUCCESS) continue;
+    wchar_t name[256];
+    for (DWORD i = 0;; ++i) {
+      DWORD len = 256;
+      if (RegEnumKeyExW(h, i, name, &len, nullptr, nullptr, nullptr, nullptr) != ERROR_SUCCESS) break;
+      std::wstring key = std::wstring(root) + L"\\" + name, display, cache;
+      if (!ReadString(HKEY_LOCAL_MACHINE, key, L"DisplayName", view, display)) continue;
+      if (display.find(L"Visual C++") == std::wstring::npos || display.find(L"Redistributable (x64)") == std::wstring::npos) continue;
+      if (ReadString(HKEY_LOCAL_MACHINE, key, L"BundleCachePath", view, cache) &&
+          GetFileAttributesW(cache.c_str()) != INVALID_FILE_ATTRIBUTES) {
+        RegCloseKey(h);
+        return cache;
+      }
+    }
+    RegCloseKey(h);
+  }
+  return L"";
 }
 
 // Runs a program hidden and gives its exit code (or -1).
@@ -555,9 +585,24 @@ int AdminExtras(int argc, wchar_t** argv) {
   std::wstring flags = argv[2], dir = argv[3], vc = argv[4];
   int failed = 0;
   std::wstring netsh = SystemExe(L"netsh.exe");
+  bool restart = false;
   if (flags.find(L'v') != std::wstring::npos && !vc.empty()) {
+    // Checked, never assumed (2026-12-11): Microsoft's installer can answer
+    // "done" and change nothing.
     int c = RunHidden(vc, L"/install /quiet /norestart", 600000);
-    if (c != 0 && c != 3010 && c != 1638) failed++;
+    restart |= c == 3010 || c == 1641;
+    if (!VcRuntime()) {
+      // A newer runtime is still listed but gone: repair that one, from
+      // the copy Windows keeps, else the downloaded one.
+      std::wstring cached = RegisteredVcBundle();
+      c = RunHidden(cached.empty() ? vc : cached, L"/repair /quiet /norestart", 600000);
+      restart |= c == 3010 || c == 1641;
+    }
+    if (!VcRuntime()) {
+      // Windows Installer will not work until Windows restarts (0x8007015E).
+      if (restart) return 10;
+      failed++;
+    }
   }
   if (flags.find(L'l') != std::wstring::npos) {
     RunHidden(netsh, L"advfirewall firewall delete rule name=\"Vesopa local link\"");
@@ -593,7 +638,7 @@ int RunAdminExtras(const std::wstring& flags, const std::wstring& dir, const std
   DWORD code = 1;
   GetExitCodeProcess(ei.hProcess, &code);
   CloseHandle(ei.hProcess);
-  return code == 0 ? 0 : 1;
+  return code == 0 ? 0 : code == 10 ? 10 : 1;  // 10: Windows restart needed
 }
 
 // ---- The work ---------------------------------------------------------------------
@@ -808,12 +853,18 @@ DWORD WINAPI Work(void*) {
     g_stepName = "extras";
     t = GetTickCount64();
     int r = RunAdminExtras(extras, dir, vc);
-    Log(L"admin extras " + extras + L": " + std::to_wstring(r));
+    bool vcNow = VcRuntime();
+    if (extras.find(L'v') != std::wstring::npos && !vcNow && r == 0) r = 1;
+    if (r == 10) AddSummary(L"Restart needed for the VC++ runtime");
+    Log(L"admin extras " + extras + L": " + std::to_wstring(r) + L", vc runtime now " + (vcNow ? L"yes" : L"no"));
+    if (extras.find(L'v') != std::wstring::npos && vcNow) AddSummary(L"VC++ runtime installed");
     std::string ex = JsonEscape(extras);
-    Report("extras", r == 0 ? "ok" : "fail", GetTickCount64() - t, r < 0 ? L"administrator declined" : L"",
-           "\"extras\":\"" + ex + "\",\"result\":" + std::to_string(r));
+    Report("extras", r == 0 ? "ok" : "fail", GetTickCount64() - t,
+           r < 0 ? L"administrator declined" : r == 10 ? L"Windows restart needed" : L"",
+           "\"extras\":\"" + ex + "\",\"result\":" + std::to_string(r) + ",\"vc_runtime\":" + (vcNow ? "true" : "false"));
     EnterCriticalSection(&g.lock);
-    if (r < 0) g.note = kIsTill ? L"Administrator not given: the till offers the network settings again in Settings." : L"Administrator not given: the Visual C++ runtime was not installed (the app carries its own copy).";
+    if (r == 10) g.note = L"Windows needs a restart to finish the Visual C++ runtime. Restart, then run this installer again. " + std::wstring(kAppName) + L" works meanwhile.";
+    else if (r < 0) g.note = kIsTill ? L"Administrator not given: the till offers the network settings again in Settings." : L"Administrator not given: the Visual C++ runtime was not installed (the app carries its own copy).";
     else if (r > 0) g.note = L"Some extras did not finish. The app works; the till offers them again in Settings.";
     LeaveCriticalSection(&g.lock);
   }
