@@ -349,9 +349,23 @@ def deploy_app(user):
     else:
         print("  online payment: " + ("Stripe key already on the server" if yes(f"[ -s {data}/stripe.json ]") else "off (no SCRUMV_STRIPE_SECRET_KEY): pay on collection only"))
 
-    # Sign-in is by a code emailed to hello@ (owner, 2026-12-08): no password to make.
+    # The app's settings (sign-in is by the admin password, set below).
     env = f"PORT={PORT} DATA_DIR={data} SITE_URL=https://{DOMAIN} NOTIFY_EMAIL={MAILBOX}@{DOMAIN} ADMIN_EMAILS={MAILBOX}@{DOMAIN}"
     test_mail(user, app, env)
+
+    # Admin password (owner, 2026-12-12: "I want set a password", no emailed codes): from the
+    # Actions secret SCRUMV_ADMIN_PASSWORD, handed to the app over stdin, kept only as a scrypt
+    # hash in {data}/admin-password.json (mode 600). Applied only when the secret has changed,
+    # so a password changed in the admin's Settings stays until the secret is changed again.
+    apw = os.environ.get("SCRUMV_ADMIN_PASSWORD", "")
+    if apw.strip():
+        out = sh(f"su - {user} -c 'cd {app} && {env} node server.js --set-password'", data=apw.strip().encode(), check=False)
+        print("  " + (out.strip().splitlines() or ["admin password: no answer"])[-1])
+        if "NOT set" in out:
+            raise SystemExit("! SCRUMV_ADMIN_PASSWORD is too short (at least 10 characters)")
+    else:
+        print("  admin password: " + ("one is set on the server" if yes(f"[ -s {data}/admin-password.json ]")
+                                       else "NONE SET: add the GitHub secret SCRUMV_ADMIN_PASSWORD and deploy again"))
 
     if old:
         sh(pm2(user, f"delete {OLD}") + " >/dev/null")

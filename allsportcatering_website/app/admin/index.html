@@ -85,16 +85,16 @@ pre{white-space:pre-wrap;font:inherit}
 </div></header>
 
 <main class="wrap">
-  <!-- sign in: a code by email, no password -->
+  <!-- sign in: the admin password (owner, 2026-12-12) -->
   <section id="login" class="login hidden">
     <div class="card">
       <h1>Sign in</h1>
       <form id="login-form">
-        <label for="l-email">Email</label><input id="l-email" type="email" autocomplete="username" value="hello@scrumvcafe.site" required>
-        <div id="code-row" class="hidden">
-          <label for="l-code">6-digit code from your email</label><input id="l-code" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9 ]{6,7}" maxlength="7">
-        </div>
-        <div class="row" style="margin-top:14px"><button class="btn" type="submit" id="login-btn">Email me a code</button><button class="btn ghost hidden" type="button" id="resend">Send a new code</button></div>
+        <input type="text" autocomplete="username" value="Scrum V admin" hidden aria-hidden="true">
+        <label for="l-pw">Password</label>
+        <div class="row" style="flex-wrap:nowrap"><input id="l-pw" type="password" autocomplete="current-password" required><button class="btn ghost" type="button" id="l-show" aria-pressed="false">Show</button></div>
+        <div class="row" style="margin-top:14px"><button class="btn" type="submit" id="login-btn">Sign in</button></div>
+        <p class="muted small" style="margin-top:10px">Forgotten it? Ask Vesopa to set a new one.</p>
       </form>
       <div class="msg" id="login-msg" role="status"></div>
     </div>
@@ -139,7 +139,15 @@ pre{white-space:pre-wrap;font:inherit}
     </div>
     <div class="card">
       <h2 style="margin-top:0">Sign-in</h2>
-      <p class="muted small">No password: each sign-in uses a 6-digit code emailed to <span id="me"></span>.</p>
+      <p class="muted small">You sign in with a password. <span id="pw-when"></span> Changing it signs out every other device.</p>
+      <form id="pw-form">
+        <input type="text" autocomplete="username" value="Scrum V admin" hidden aria-hidden="true">
+        <label for="p-cur">Current password</label><input id="p-cur" type="password" autocomplete="current-password" required>
+        <label for="p-new">New password (at least 10 characters)</label><input id="p-new" type="password" autocomplete="new-password" minlength="10" required>
+        <label for="p-new2">New password again</label><input id="p-new2" type="password" autocomplete="new-password" minlength="10" required>
+        <button class="btn" type="submit" style="margin-top:14px">Change password</button>
+      </form>
+      <div class="msg" id="pw-msg" role="status"></div>
     </div>
   </section>
 </main>
@@ -180,31 +188,32 @@ pre{white-space:pre-wrap;font:inherit}
   }
 
   // ---------- sign in
-  var codeSent = false;
-  function askCode(){
-    return api('code', {email:$('l-email').value}).then(function(){
-      codeSent = true; $('code-row').classList.remove('hidden'); $('resend').classList.remove('hidden');
-      $('login-btn').textContent = 'Sign in'; $('l-code').value = ''; $('l-code').focus();
-      msg('login-msg', 'If that address can sign in, a code is on its way. Check the inbox (and spam). It works once, for 10 minutes.');
-    }).catch(function(err){ msg('login-msg', err.message, true); });
-  }
   $('login-form').addEventListener('submit', function(e){
     e.preventDefault();
-    if (!codeSent) return askCode();
-    api('login', {email:$('l-email').value, code:$('l-code').value}).then(function(){
-      codeSent = false; $('l-code').value = ''; $('code-row').classList.add('hidden'); $('resend').classList.add('hidden'); $('login-btn').textContent = 'Email me a code'; $('login-msg').className = 'msg';
-      load('orders');
-    }).catch(function(err){ msg('login-msg', err.message, true); });
+    var b = $('login-btn'); b.disabled = true;
+    api('login', {password:$('l-pw').value}).then(function(){
+      $('l-pw').value = ''; $('login-msg').className = 'msg'; load('orders');
+    }).catch(function(err){ msg('login-msg', err.message, true); $('l-pw').select(); }).then(function(){ b.disabled = false; });
   });
-  $('resend').addEventListener('click', askCode);
-  $('l-email').addEventListener('input', function(){ if (codeSent) { codeSent = false; $('code-row').classList.add('hidden'); $('resend').classList.add('hidden'); $('login-btn').textContent = 'Email me a code'; } });
+  $('l-show').addEventListener('click', function(){
+    var on = $('l-pw').type === 'password'; $('l-pw').type = on ? 'text' : 'password';
+    this.textContent = on ? 'Hide' : 'Show'; this.setAttribute('aria-pressed', on ? 'true' : 'false');
+  });
+  $('pw-form').addEventListener('submit', function(e){
+    e.preventDefault();
+    if ($('p-new').value !== $('p-new2').value) return msg('pw-msg', 'The two new passwords are not the same.', true);
+    if ($('p-new').value.length < 10) return msg('pw-msg', 'The new password needs at least 10 characters.', true);
+    api('password', {current:$('p-cur').value, next:$('p-new').value}).then(function(){
+      this.reset(); msg('pw-msg', 'Password changed. Use the new one next time you sign in.');
+    }.bind(this)).catch(function(err){ msg('pw-msg', err.message, true); });
+  });
   $('logout').addEventListener('click', function(){ api('logout', {}).finally(function(){ show('login'); }); });
   document.querySelectorAll('#tabs [data-tab]').forEach(function(b){ b.addEventListener('click', function(){ show(b.dataset.tab); render(); }); });
 
   // ---------- data
   function load(tab){
     return api('state').then(function(s){
-      state = s; $('me').textContent = s.email;
+      state = s; $('pw-when').textContent = s.pwSetAt ? 'Last set ' + when(s.pwSetAt) + '.' : '';
       render(); if (tab) show(tab);
     });
   }

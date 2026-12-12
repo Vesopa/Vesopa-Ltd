@@ -12,8 +12,9 @@
  *          POST /api/orders    order request (prices worked out here, not trusted from the page)
  *          POST /api/bookings  table booking request
  *          POST /api/messages  contact form
- * Admin:   /admin              sign in with a 6-digit code emailed to an ADMIN_EMAILS address
- *                               (no password; owner, 2026-12-08)
+ * Admin:   /admin              sign in with the admin password (owner, 2026-12-12: "I want set a
+ *                               password", no emailed codes). Set from the GitHub secret
+ *                               SCRUMV_ADMIN_PASSWORD by deploy.py, or changed in Settings.
  *          /api/admin/*        orders, bookings, messages, menu, hours, settings
  *
  * Data lives in DATA_DIR (outside the app folder, so a redeploy keeps it):
@@ -238,22 +239,19 @@ setInterval(saveStats, 30e3).unref();
 for (const sig of ['SIGINT', 'SIGTERM']) process.on(sig, () => { try { saveStats(); } finally { process.exit(0); } });
 
 // ---------------------------------------------------------------- admin auth
-// One-time sign-in codes: 6 digits, 10 minutes, 5 tries, kept as a hash in memory.
-const codes = new Map(); // email -> { hash, until, tries }
-const sha = (v) => crypto.createHash('sha256').update(String(v)).digest();
-function newCode(email) {
-  const code = String(crypto.randomInt(0, 1e6)).padStart(6, '0');
-  codes.set(email, { hash: sha(email + ':' + code), until: Date.now() + 10 * 60e3, tries: 0 });
-  return code;
+// Admin password (owner, 2026-12-12). Kept only as a scrypt hash in DATA_DIR/admin-password.json
+// (mode 600). `secret` is the hash of the last GitHub-secret password applied, so a deploy
+// only resets the password when that secret has been changed, never an admin's own change.
+const PWFILE = () => path.join(DATA, 'admin-password.json');
+const scrypt = (pw, salt) => crypto.scryptSync(String(pw), salt, 64, { N: 16384, r: 8, p: 1 });
+const mkHash = (pw) => { const salt = crypto.randomBytes(16); return { salt: salt.toString('base64'), hash: scrypt(pw, salt).toString('base64') }; };
+const checkHash = (h, pw) => !!h && crypto.timingSafeEqual(scrypt(pw, Buffer.from(h.salt, 'base64')), Buffer.from(h.hash, 'base64'));
+function readPw() { try { return JSON.parse(fs.readFileSync(PWFILE(), 'utf8')); } catch (e) { return null; } }
+function writePw(rec) {
+  const tmp = PWFILE() + '.tmp';
+  fs.writeFileSync(tmp, JSON.stringify(rec), { mode: 0o600 }); fs.renameSync(tmp, PWFILE());
 }
-function useCode(email, code) {
-  const c = codes.get(email);
-  if (!c || c.until < Date.now()) { codes.delete(email); return false; }
-  c.tries += 1;
-  const ok = /^\d{6}$/.test(code) && crypto.timingSafeEqual(sha(email + ':' + code), c.hash);
-  if (ok || c.tries >= 5) codes.delete(email);
-  return ok;
-}
+const PW_MIN = 10;
 const sessions = new Map(); // token -> expiry
 const SESSION_MS = 12 * 3600e3;
 function cookies(req) {
@@ -400,23 +398,11 @@ async function postMessage(req, res) {
 const STATUSES = { orders: ['new', 'accepted', 'ready', 'collected', 'cancelled'], bookings: ['new', 'confirmed', 'declined', 'cancelled'], messages: ['new', 'read', 'replied'] };
 
 async function admin(req, res, sub) {
-  if (sub === 'code' && req.method === 'POST') {
-    if (limited('code:' + ip(req), 6, 15 * 60e3)) return send(res, 429, { error: 'Too many codes asked for. Wait 15 minutes.' });
-    const b = await readBody(req); const email = str(b.email, 200).toLowerCase();
-    // Same answer whether or not the address may sign in.
-    if (ADMIN_EMAILS.includes(email) && !limited('code:' + email, 5, 15 * 60e3)) {
-      const code = newCode(email);
-      mail(email, `Scrum V admin sign-in code: ${code}`,
-        `Your sign-in code for the Scrum V admin is:\n\n    ${code}\n\nIt works once, for 10 minutes, at ${SITE_URL}/admin\n\nIf you didn't ask for it, ignore this email.`);
-    }
-    return send(res, 200, { ok: true });
-  }
   if (sub === 'login' && req.method === 'POST') {
-    if (limited('login:' + ip(req), 10, 15 * 60e3)) return send(res, 429, { error: 'Too many tries. Wait 15 minutes.' });
-    const b = await readBody(req); const email = str(b.email, 200).toLowerCase();
-    if (!ADMIN_EMAILS.includes(email) || !useCode(email, str(b.code, 12).replace(/\s/g, ''))) {
-      return send(res, 401, { error: 'That code is wrong or has expired. Ask for a new one.' });
-    }
+    if (limited('login:' + ip(req), 8, 15 * 60e3) || limited('login:all', 40, 15 * 60e3)) return send(res, 429, { error: 'Too many tries. Wait 15 minutes.' });
+    const b = await readBody(req); const rec = readPw();
+    if (!rec) return send(res, 503, { error: 'No admin password has been set yet. Ask Vesopa to set one.' });
+    if (!checkHash(rec, str(b.password, 200))) return send(res, 401, { error: 'That password is wrong.' });
     const t = crypto.randomBytes(32).toString('hex'); sessions.set(t, Date.now() + SESSION_MS);
     return send(res, 200, { ok: true }, { 'Set-Cookie': COOKIE(t, SESSION_MS / 1000) });
   }
@@ -424,9 +410,19 @@ async function admin(req, res, sub) {
   if (!authed(req)) return send(res, 401, { error: 'Please sign in.' });
   if (req.method !== 'GET' && req.headers['x-scrumv'] !== '1') return send(res, 403, { error: 'Bad request.' });
 
+  if (sub === 'password' && req.method === 'POST') {
+    if (limited('pwchange:' + ip(req), 8, 15 * 60e3)) return send(res, 429, { error: 'Too many tries. Wait 15 minutes.' });
+    const b = await readBody(req); const rec = readPw(); const next = str(b.next, 200);
+    if (!rec || !checkHash(rec, str(b.current, 200))) return send(res, 400, { error: 'Your current password is wrong.' });
+    if (next.length < PW_MIN) return send(res, 400, { error: `The new password needs at least ${PW_MIN} characters.` });
+    writePw({ ...rec, ...mkHash(next), setAt: nowIso(), from: 'admin' });
+    // Signed out everywhere else; this browser stays signed in.
+    const mine = cookies(req).scrumv_admin; for (const k of [...sessions.keys()]) if (k !== mine) sessions.delete(k);
+    return send(res, 200, { ok: true });
+  }
   if (sub === 'logout') { sessions.delete(cookies(req).scrumv_admin); return send(res, 200, { ok: true }, { 'Set-Cookie': COOKIE('', 0) }); }
   if (sub === 'state' && req.method === 'GET') {
-    return send(res, 200, { email: ADMIN_EMAILS.join(', '), site: site(), allergens: ALLERGENS,
+    return send(res, 200, { email: 'Admin', pwSetAt: (readPw() || {}).setAt || '', site: site(), allergens: ALLERGENS,
       orders: load('orders', []).filter((r) => r.payment !== 'pending' && r.payment !== 'lapsed').slice(0, 300), payOnline: payOnline(), stats: recentStats(), today: londonDay(), bookings: load('bookings', []).slice(0, 300), messages: load('messages', []).slice(0, 300) });
   }
   const m = /^(orders|bookings|messages)\/([a-z0-9]+)$/.exec(sub);
@@ -503,10 +499,19 @@ const server = http.createServer(async (req, res) => {
   }
 });
 
-if (process.argv.includes('--test-mail')) {
+if (process.argv.includes('--set-password')) {
+  // deploy.py: the GitHub secret's password arrives on stdin (never on a command line).
+  const pw = fs.readFileSync(0, 'utf8').replace(/\r?\n$/, '');
+  if (pw.length < PW_MIN) { console.log(`admin password: NOT set (the secret needs at least ${PW_MIN} characters)`); process.exit(1); }
+  fs.mkdirSync(DATA, { recursive: true });
+  const rec = readPw();
+  if (rec && rec.secret && checkHash(rec.secret, pw)) console.log('admin password: unchanged (the secret is the one already applied)');
+  else { const h = mkHash(pw); writePw({ ...h, secret: h, setAt: nowIso(), from: 'github' }); console.log('admin password: set from the GitHub secret'); }
+  process.exit(0);
+} else if (process.argv.includes('--test-mail')) {
   // A harmless test to the admin address (no code, no secret).
   const sent = mail(ADMIN_EMAIL, 'Scrum V: test email from the website',
-    `This is a test from ${SITE_URL}. If it reached you, sign-in codes for ${SITE_URL}/admin will too.`);
+    `This is a test from ${SITE_URL}. If it reached you, order, booking and message notices will too.`);
   console.log('test email: ' + (sent ? 'handed to the mail server for ' + ADMIN_EMAIL : 'NOT sent (no sendmail here)'));
   setTimeout(() => process.exit(0), 1500);
 } else {
