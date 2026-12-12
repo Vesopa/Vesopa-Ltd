@@ -141,3 +141,21 @@ test('only the extra Google refuses is dropped; the others stay on the class', a
   assert.equal(last.enableSmartTap, true);
   assert.ok(last.callbackOptions.url);
 });
+
+test("Pontardawe RFC's card always has a programme logo, its art, Smart Tap and the club's links (2026-12-12)", () => {
+  // Google refused the class: "LoyaltyClass cannot be created without a program logo".
+  const pont = lookFor('pontardawe-rfc');
+  assert.ok(pont.google && pont.google.logo && pont.google.hero, 'the look carries a logo and a hero');
+  // As wallet.js applyLook fills an empty Wallet screen from the look.
+  const b = { issuer_name: 'Pontardawe RFC', program_name: 'Pontardawe RFC Members', homepage_url: pont.website, support_phone: pont.phone,
+    hex_background: pont.club, logo_url: pont.google.logo, hero_url: pont.google.hero, google: pont.google };
+  const { klass, object, classId } = G.buildPass({ kind: 'loyalty', config, office: 'info@vesopa.com', brand: b, subject: { id: 'm2', card_number: '00002', name: 'Alex', points: 105 } });
+  assert.equal(classId, '3388000000023197382.com.pontardawerfc.loyalty');
+  assert.match(klass.programLogo.sourceUri.uri, /^https:\/\/backoffice\.vesopaepos\.com\/assets\/venues\/pontardawe-rfc\/wallet-logo\.png/);
+  assert.match(klass.heroImage.sourceUri.uri, /wallet-hero\.png/);
+  assert.equal(klass.enableSmartTap, true);
+  assert.deepEqual(klass.redemptionIssuers, ['3388000000023197382']);
+  assert.equal(object.smartTapRedemptionValue, '00002');
+  const uris = JSON.stringify(klass.linksModuleData || object.linksModuleData || {});
+  for (const u of ['https://pontardawerfc.com', 'https://member.pontardawerfc.com/', 'mailto:info@pontardawerfc.com', 'tel:01792 864811']) assert.ok(uris.includes(u), u);
+});
