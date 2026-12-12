@@ -337,23 +337,22 @@ function qrPayRoutes({ pool, broadcast, secret, fetchImpl, regions: sharedRegion
         const [r] = await pool.execute("UPDATE epos_qr_payments SET status = 'expired' WHERE id = ? AND status = 'waiting'", [row.id]);
         if (r.affectedRows) tell(await rowById(row.office, row.id));
       }
-      await recheckHeld();
     } catch (e) {
       console.warn('[qr-pay] sweep:', e.message);
     }
   }
   if (!fetchImpl) setInterval(sweep, 20000).unref();
+  if (!fetchImpl) setTimeout(() => { recheckHeld().catch((e) => console.warn('[qr-pay] held check:', e.message)); }, 5000).unref();
 
   /**
-   * Live BosheBoshe payments the signed return page settled, whose ledger line
-   * is still held for want of an IPN: asked at SSLCommerz again, every few
-   * minutes for 30 days (owner, 2026-12-12: a paid test payment stayed held).
+   * Live BosheBoshe payments the signed return page settled before the
+   * return page asked SSLCommerz itself, still held for want of an IPN:
+   * asked at SSLCommerz's API once, when the server starts. No periodic job
+   * (owner, 2026-12-12: "No need periodic check ... check the API of
+   * SSLCommerz"): the return page asks it directly for every new payment.
    */
-  let heldCheckedAt = 0;
-  async function recheckHeld({ force = false } = {}) {
+  async function recheckHeld() {
     if (!bosheboshe.canQuery()) return 0;
-    if (!force && Date.now() - heldCheckedAt < 5 * 60 * 1000) return 0;
-    heldCheckedAt = Date.now();
     let rows = [];
     try {
       [rows] = await pool.query(
