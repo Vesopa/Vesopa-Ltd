@@ -1917,14 +1917,19 @@ function dineinRoutes({ pool, broadcast, secret }) {
    * table, the shape a Vesopa Express "pay at the counter" order already has
    * (express_kiosk.js, sendToCounter), which every till accepts.
    */
-  async function writeOrder(conn, { officeId, email, tableId, label, name, phone, note, dinerId, total, lines, status = 'placed' }) {
+  async function writeOrder(conn, { officeId, email, tableId, label, name, phone, note, dinerId, total, lines, status = 'placed', extra = null }) {
     const publicId = newPublicId();
+    // More columns for an order of another kind (a delivery: delivery.js),
+    // written in the same INSERT so no till can read the order half-written.
+    // Only the columns named here, never a caller's free choice.
+    const more = Object.entries(extra || {}).filter(([k]) => EXTRA_COLUMNS.has(k));
     await conn.beginTransaction();
     const [order] = await conn.execute(
       'INSERT INTO dinein_orders' +
         ' (public_id, office_id, table_id, table_label, customer_name,' +
-        '  customer_phone, note, status, diner_id, total_minor)' +
-        ' VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
+        '  customer_phone, note, status, diner_id, total_minor' +
+        more.map(([k]) => ', ' + k).join('') + ')' +
+        ' VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?' + more.map(() => ', ?').join('') + ')',
       [
         publicId,
         officeId,
@@ -1936,6 +1941,7 @@ function dineinRoutes({ pool, broadcast, secret }) {
         status,
         dinerId,
         total,
+        ...more.map(([, v]) => (v === undefined ? null : v)),
       ]
     );
     // Parents first, then their add-ons, so a child always has a real id to
@@ -1975,6 +1981,13 @@ function dineinRoutes({ pool, broadcast, secret }) {
     }
     return { orderId: order.insertId, publicId };
   }
+
+  /** The columns writeOrder's `extra` may set (schema_menu_dinein_delivery.sql). */
+  const EXTRA_COLUMNS = new Set([
+    'fulfilment', 'delivery_address', 'delivery_postcode', 'delivery_lat', 'delivery_lng',
+    'delivery_distance_m', 'delivery_fee_minor', 'delivery_state', 'delivery_instructions',
+    'cash_due_minor',
+  ]);
 
   function tellTill(email, { orderId, publicId, label, total, lineCount }) {
     // The venue's people, when they asked to hear about orders (src/bo_push.js; once per order).
@@ -2677,6 +2690,33 @@ function dineinRoutes({ pool, broadcast, secret }) {
           ' ORDER BY id',
         [req.params.publicId]
       );
+      // A delivery's own progress (schema_menu_dinein_delivery.sql), on its
+      // own query so a server whose schema predates delivery still answers.
+      let delivery = null;
+      try {
+        const [[d]] = await pool.query(
+          'SELECT fulfilment, delivery_state, delivery_postcode, delivery_fee_minor,' +
+            '       driver_name, assigned_at, out_at, delivered_at, cash_due_minor, delivery_note' +
+            '  FROM dinein_orders WHERE id = ?',
+          [order.id]
+        );
+        if (d && d.fulfilment === 'delivery') {
+          delivery = {
+            state: d.delivery_state,
+            postcode: d.delivery_postcode,
+            fee_minor: d.delivery_fee_minor,
+            // The first name only: who is at the door, not who they are.
+            driver: d.driver_name ? String(d.driver_name).trim().split(/\s+/)[0] : null,
+            assigned_at: d.assigned_at,
+            out_at: d.out_at,
+            delivered_at: d.delivered_at,
+            cash_due_minor: d.cash_due_minor,
+            note: d.delivery_note,
+          };
+        }
+      } catch (e) {
+        if (!e || e.code !== 'ER_BAD_FIELD_ERROR') throw e;
+      }
       // A number somebody can say across a bar. The public_id is 32 random
       // characters because it has to be unguessable; that is the opposite of
       // what you want when a customer is trying to tell a member of staff which
@@ -2699,6 +2739,7 @@ function dineinRoutes({ pool, broadcast, secret }) {
         // page checks before it offers a link, rather than sending somebody to
         // an address that answers 404.
         venue: slug ? { slug, name: (name || '').trim() || null } : null,
+        delivery,
       });
     } catch (e) {
       next(e);
@@ -3114,56 +3155,51 @@ function dineinRoutes({ pool, broadcast, secret }) {
    * kitchen screens drop it. Registered before the general action route
    * below, which would otherwise read "refund" as an unknown action.
    */
-  router.post(
-    ['/till/dinein/orders/:id/refund', '/api/kitchen/dinein/orders/:id/refund'],
-    appAuth,
-    async (req, res, next) => {
-      try {
-        const officeId = await terminalOffice(req);
-        if (officeId == null) return res.status(400).json({ error: 'Unknown office.' });
+  async function refundOrder(officeId, id, reasonRaw) {
+    const reply = (status, json) => ({ status, json });
         const [[o]] = await pool.query(
           'SELECT id, office_id, status, pay_status, paid_minor, dojo_intent_id, refunded_at, order_id, pay_provider, pay_env, pay_txn' +
             '  FROM dinein_orders WHERE id = ? AND office_id = ?',
-          [req.params.id, officeId]
+          [id, officeId]
         );
-        if (!o) return res.status(404).json({ error: 'No such order.' });
+        if (!o) return reply(404, { error: 'No such order.' });
         if (o.refunded_at || o.pay_status === 'refunded') {
-          return res.status(409).json({ error: 'This order has already been refunded.' });
+          return reply(409, { error: 'This order has already been refunded.' });
         }
         if (o.pay_status !== 'paid' || !o.dojo_intent_id || !(Number(o.paid_minor) > 0)) {
-          return res.status(409).json({ error: 'This order was not paid online, so there is nothing to refund.' });
+          return reply(409, { error: 'This order was not paid online, so there is nothing to refund.' });
         }
         const email = await emailOf(officeId);
-        const reason = String((req.body && req.body.reason) || '').trim().slice(0, 200) || 'Refunded by the venue';
+        const reason = String(reasonRaw || '').trim().slice(0, 200) || 'Refunded by the venue';
         const amount = Number(o.paid_minor);
         let refund;
         if (o.pay_provider === 'barclays') {
           // Paid on Barclaycard: refunded through Barclaycard, on the keys of
           // the environment the order was paid in.
           const creds = await bcVenue.credsFor(pool, email, o.pay_env || 'sandbox');
-          if (!creds || !o.pay_txn) return res.status(409).json({ error: 'Barclaycard is no longer set up for this venue, so the refund cannot be made from here.' });
+          if (!creds || !o.pay_txn) return reply(409, { error: 'Barclaycard is no longer set up for this venue, so the refund cannot be made from here.' });
           try {
             const r = await bcClient.refund(creds, o.pay_txn, { reference: `menu-${o.id}-refund`, amountMinor: amount });
             refund = { id: r.id };
           } catch (e) {
             console.error('[dinein] Barclaycard refund failed for order', o.id, e.message);
-            return res.status(502).json({ error: String(e.message || 'Barclaycard did not answer').slice(0, 160) + ' Nothing has been changed; try again.' });
+            return reply(502, { error: String(e.message || 'Barclaycard did not answer').slice(0, 160) + ' Nothing has been changed; try again.' });
           }
         } else if (o.pay_provider === 'teya') {
           // Paid on Teya's checkout: refunded through Teya, on the
           // connection the order was paid on.
           const t = await teyaFor(o);
-          if (!t || !o.pay_txn) return res.status(409).json({ error: 'Teya online payments are no longer connected for this venue, so the refund cannot be made from here.' });
+          if (!t || !o.pay_txn) return reply(409, { error: 'Teya online payments are no longer connected for this venue, so the refund cannot be made from here.' });
           try {
             const r = await teyaClient.refundOnline(t.env, await t.token(), { transactionId: o.pay_txn, amountMinor: amount, reference: `menu-${o.id}-refund` }, `menu-refund-${o.id}`);
             refund = { id: r.transaction_id || r.refund_id || r.id };
           } catch (e) {
             console.error('[dinein] Teya refund failed for order', o.id, e.message);
-            return res.status(502).json({ error: String(e.message || 'Teya did not answer').slice(0, 160) + ' Nothing has been changed; try again.' });
+            return reply(502, { error: String(e.message || 'Teya did not answer').slice(0, 160) + ' Nothing has been changed; try again.' });
           }
         } else {
           const key = await cardKeyFor(email);
-          if (!key) return res.status(409).json({ error: 'Card payments are not set up for this venue, so the refund cannot be made from here.' });
+          if (!key) return reply(409, { error: 'Card payments are not set up for this venue, so the refund cannot be made from here.' });
           try {
             refund = await dojo.refundIntent(key, o.dojo_intent_id, {
               amountMinor: amount,
@@ -3172,7 +3208,7 @@ function dineinRoutes({ pool, broadcast, secret }) {
             });
           } catch (e) {
             console.error('[dinein] refund failed for order', o.id, e.message);
-            return res.status(502).json({ error: 'Dojo did not take the refund: ' + String(e.message || 'no answer').slice(0, 160) + '. Nothing has been changed; try again.' });
+            return reply(502, { error: 'Dojo did not take the refund: ' + String(e.message || 'no answer').slice(0, 160) + '. Nothing has been changed; try again.' });
           }
         }
         const pounds = (amount / 100).toFixed(2);
@@ -3186,25 +3222,29 @@ function dineinRoutes({ pool, broadcast, secret }) {
           { type: 'dinein.changed', order_id: o.id, status: 'rejected' },
           { office: email }
         );
-        res.json({ ok: true, refunded_minor: amount, sale_id: o.order_id || null, status: 'rejected' });
-      } catch (e) {
+        return reply(200, { ok: true, refunded_minor: amount, sale_id: o.order_id || null, status: 'rejected' });
+    }
+
+  router.post(
+    ['/till/dinein/orders/:id/refund', '/api/kitchen/dinein/orders/:id/refund'],
+    appAuth,
+    async (req, res, next) => {
+      try {
+        const officeId = await terminalOffice(req);
+        if (officeId == null) return res.status(400).json({ error: 'Unknown office.' });
+        const out = await refundOrder(officeId, req.params.id, req.body && req.body.reason);
+        res.status(out.status).json(out.json);
+    } catch (e) {
         next(e);
       }
     }
   );
 
-  router.post(
-    ['/till/dinein/orders/:id/:action', '/api/kitchen/dinein/orders/:id/:action'],
-    appAuth,
-    async (req, res, next) => {
-    try {
-      const officeId = await terminalOffice(req);
-      if (officeId == null) {
-        return res.status(400).json({ error: 'Unknown office.' });
-      }
-      const action = String(req.params.action);
+  async function moveOrder(officeId, id, actionRaw, body) {
+    const reply = (status, json) => ({ status, json });
+      const action = String(actionRaw);
       const from = ALLOWED[action];
-      if (!from) return res.status(400).json({ error: 'Unknown action.' });
+      if (!from) return reply(400, { error: 'Unknown action.' });
 
       // A paid order is refunded, never just refused: refusing it would keep
       // the customer's money for food that is not coming.
@@ -3212,10 +3252,10 @@ function dineinRoutes({ pool, broadcast, secret }) {
         try {
           const [[p]] = await pool.query(
             'SELECT pay_status FROM dinein_orders WHERE id = ? AND office_id = ?',
-            [req.params.id, officeId]
+            [id, officeId]
           );
           if (p && p.pay_status === 'paid') {
-            return res.status(409).json({ error: 'This order was paid online. Use Cancel and refund, so the customer gets their money back.' });
+            return reply(409, { error: 'This order was paid online. Use Cancel and refund, so the customer gets their money back.' });
           }
         } catch (e) {
           if (e && e.code !== 'ER_BAD_FIELD_ERROR') throw e;
@@ -3242,7 +3282,7 @@ function dineinRoutes({ pool, broadcast, secret }) {
        * survive the setting being turned off afterwards.
        */
       const acceptedBy = action === 'accepted'
-        ? (String(req.body && req.body.by) === 'auto' ? 'auto' : 'clerk')
+        ? (String(body && body.by) === 'auto' ? 'auto' : 'clerk')
         : null;
 
       // Accepting is the moment a customer is promised a time, so the venue's
@@ -3264,16 +3304,16 @@ function dineinRoutes({ pool, broadcast, secret }) {
           (stamp ? ', ' + stamp + ' = NOW()' : '') +
           (eta != null ? ', eta_minutes = ?' : '') +
           (acceptedBy ? ', accepted_by = ?' : '') +
-          (req.body && req.body.order_id ? ', order_id = ?' : '') +
+          (body && body.order_id ? ', order_id = ?' : '') +
           ' WHERE id = ? AND office_id = ? AND status IN (' +
           from.map(() => '?').join(',') + ')',
         [
           action,
-          (req.body && req.body.note ? String(req.body.note).slice(0, 300) : null),
+          (body && body.note ? String(body.note).slice(0, 300) : null),
           ...(eta != null ? [eta] : []),
           ...(acceptedBy ? [acceptedBy] : []),
-          ...(req.body && req.body.order_id ? [String(req.body.order_id)] : []),
-          req.params.id,
+          ...(body && body.order_id ? [String(body.order_id)] : []),
+          id,
           officeId,
           ...from,
         ]
@@ -3285,11 +3325,11 @@ function dineinRoutes({ pool, broadcast, secret }) {
         // up an order another has taken (2026-10-20).
         const [[now]] = await pool.query(
           'SELECT status FROM dinein_orders WHERE id = ? AND office_id = ?',
-          [req.params.id, officeId]
+          [id, officeId]
         );
-        if (!now) return res.status(404).json({ error: 'That order is no longer there.' });
+        if (!now) return reply(404, { error: 'That order is no longer there.' });
         if (now.status === action && action !== 'accepted') {
-          return res.json({ ok: true, status: action, already: true });
+          return reply(200, { ok: true, status: action, already: true });
         }
         const words = {
           placed: 'still waiting to be accepted',
@@ -3299,16 +3339,27 @@ function dineinRoutes({ pool, broadcast, secret }) {
           rejected: 'cancelled',
           cancelled: 'cancelled',
         }[now.status] || now.status;
-        return res.status(409).json({
+        return reply(409, {
           error: `That order is ${words}, so it was not changed.`,
           status: now.status,
         });
       }
       broadcast(
-        { type: 'dinein.changed', order_id: Number(req.params.id), status: action },
+        { type: 'dinein.changed', order_id: Number(id), status: action },
         { office: await emailOf(officeId) }
       );
-      res.json({ ok: true, status: action });
+      return reply(200, { ok: true, status: action });
+  }
+
+  router.post(
+    ['/till/dinein/orders/:id/:action', '/api/kitchen/dinein/orders/:id/:action'],
+    appAuth,
+    async (req, res, next) => {
+    try {
+      const officeId = await terminalOffice(req);
+        if (officeId == null) return res.status(400).json({ error: 'Unknown office.' });
+        const out = await moveOrder(officeId, req.params.id, req.params.action, req.body || {});
+        res.status(out.status).json(out.json);
     } catch (e) {
       next(e);
     }
@@ -3326,6 +3377,13 @@ function dineinRoutes({ pool, broadcast, secret }) {
       [String(intentId)]
     );
     if (o) await settleCardPayment(o.id);
+  };
+
+  // What src/delivery.js builds on, so a delivery is priced, written, paid
+  // for and moved along by the very code every other order is.
+  router.internals = {
+    writeOrder, payMethodFor, startCardPayment, isTestPay, moveOrder, refundOrder,
+    readOrders, emailOf, cleanSlug, dinerOf, publicBase, settleCardPayment,
   };
 
   return router;

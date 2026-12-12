@@ -706,6 +706,21 @@ app.use(dineinRouter);
 // dine-in, and beside it rather than inside it because it is a self-contained
 // piece with its own outside dependency.
 app.use(dineinOtpRoutes({ pool, secret: JWT_SECRET }));
+// Delivery, and Restaurant mode of the Scrum V Express app (src/delivery.js):
+// built on dine-in's own order, payment and status code.
+{
+  const tv = require('./terminal_vesopa');
+  app.use(require('./delivery').deliveryRoutes({
+    pool,
+    broadcast,
+    secret: JWT_SECRET,
+    dinein: dineinRouter.internals,
+    verifyIdToken: (t) => tv.verifyTillToken(t, 'delivery'),
+    vesopa: { enabled: tv.ENABLED && !!tv.CLIENT_IDS.delivery, issuer: tv.ISSUER, clientId: tv.CLIENT_IDS.delivery },
+    issueToken,
+    sendFcm: require('./loyalty_push').sendFcm,
+  }));
+}
 
 /*
  * Signing in to a menu with a Vesopa account — the first product migration.
