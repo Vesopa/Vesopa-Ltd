@@ -341,7 +341,7 @@ router.post('/api/app/entitlements', async (req, res, next) => {
 });
 
 // ---------------------------------------------------------------------------
-// Venue access, from admin.vesopa.com only (src/venue_access.js)
+// Venue access, from admin.vesopa.com (and grant only, from the back office; src/venue_access.js)
 // ---------------------------------------------------------------------------
 
 /**
@@ -390,6 +390,9 @@ router.post('/api/app/venue-access', venueAccessByAddress, async (req, res, next
       // eslint-disable-next-line no-await-in-loop -- a venue has a few people
       for (const e of emails) people.push(await venueAccess.status(e));
       return res.json({ people });
+    }
+    if (action === 'remove' && venueAccess.GRANT_ONLY.has(application.slug)) {
+      return problem(res, 403, 'forbidden', 'This application may grant venue access, not take it away.');
     }
     if (action === 'grant' || action === 'remove') {
       const opts = { actor: req.body.actor || '', applicationId: application.id, ip: req.clientIp };

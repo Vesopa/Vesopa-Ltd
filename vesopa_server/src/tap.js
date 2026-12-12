@@ -1666,6 +1666,9 @@ function tapRoutes({ pool, secret, fetchImpl, verifyIdToken, signInDevice }) {
         country: b.country, district: b.district, area: b.area,
       });
       registered.set(ip, [...recent, Date.now()]);
+      // Its Vesopa apps at auth.vesopa.com, so the owner can open the back
+      // office straight away (owner, 2026-12-12; src/venue_provision.js).
+      require('./venue_provision').grantVenueApps(made.email, { actor: 'Vesopa Go registration' }).catch(() => {});
 
       const owner = { officeEmail: made.email, officeId: made.officeId, email: made.email, officeName: made.name };
       const seatId = signInDevice

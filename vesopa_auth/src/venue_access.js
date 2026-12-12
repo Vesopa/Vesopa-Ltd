@@ -34,7 +34,15 @@ const { VENUE_APPLICATIONS } = require('./venues');
 const events = require('./events');
 
 /** Applications allowed to call this, by slug: first-party and confidential. */
-const ACCESS_MANAGERS = new Set(['vesopa-admin-console']);
+const ACCESS_MANAGERS = new Set(['vesopa-admin-console', 'vesopa-backoffice']);
+/**
+ * Of those, the ones that may only GRANT (and read status): the back office,
+ * when a venue registers itself through Vesopa Go or vesopaepos.com (owner,
+ * 2026-12-12: "any item activated from Go registration and EPOS website
+ * registration should by default enable their specific applications").
+ * Taking access away stays with admin.vesopa.com.
+ */
+const GRANT_ONLY = new Set(['vesopa-backoffice']);
 const MANAGER_ROLES = ['backoffice.admin', 'till.manager'];
 const SLUGS = [...VENUE_APPLICATIONS];
 
@@ -161,4 +169,5 @@ async function remove(email, { actor = '', applicationId = null, ip = '' } = {})
   return status(norm);
 }
 
-module.exports = { ACCESS_MANAGERS, MANAGER_ROLES, status, grant, remove };
+module.exports = {
+  GRANT_ONLY, ACCESS_MANAGERS, MANAGER_ROLES, status, grant, remove };
