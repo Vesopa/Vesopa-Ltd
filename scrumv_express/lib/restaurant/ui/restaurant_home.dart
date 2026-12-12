@@ -49,8 +49,8 @@ class _RestaurantHomeState extends ConsumerState<RestaurantHome> {
     final me = ref.watch(staffProvider).value!.me!;
     final tabs = <_Tab>[
       if (me.manage) const _Tab('Orders', Icons.receipt_long_rounded, OrdersPage()),
-      if (me.drive) const _Tab('My deliveries', Icons.delivery_dining_rounded, JobsPage()),
-      if (me.manage) const _Tab('Menu & stock', Icons.inventory_2_outlined, MenuStockPage()),
+      if (me.drive) const _Tab('Deliveries', Icons.delivery_dining_rounded, JobsPage()),
+      if (me.manage) const _Tab('Menu', Icons.inventory_2_outlined, MenuStockPage()),
       if (me.manage) const _Tab('Sales', Icons.bar_chart_rounded, SalesPage()),
       if (me.manage) const _Tab('Settings', Icons.tune_rounded, SettingsPage()),
     ];

@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
 /// The café's look (owner, 2026-12-12: "Café black + cup style"): the black
@@ -23,6 +24,9 @@ ThemeData buildTheme() {
     surface: Brand.paper,
     error: Brand.danger,
   );
+  // The platform's own type (Roboto on Android, San Francisco on iPhone),
+  // which button labels also take their font from.
+  final type = Typography.material2021(platform: defaultTargetPlatform).black;
   return ThemeData(
     useMaterial3: true,
     colorScheme: scheme,
@@ -38,7 +42,7 @@ ThemeData buildTheme() {
         backgroundColor: Brand.black,
         foregroundColor: Brand.cream,
         minimumSize: const Size(48, 52),
-        textStyle: const TextStyle(fontSize: 16, fontWeight: FontWeight.w600),
+        textStyle: type.labelLarge?.copyWith(fontSize: 16, fontWeight: FontWeight.w600),
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
       ),
     ),

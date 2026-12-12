@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:url_launcher/url_launcher.dart';
 
+import '../../app/theme.dart';
 import '../../core/api.dart';
 import '../../core/widgets.dart';
 import '../state/staff_state.dart';
@@ -109,3 +110,13 @@ Future<String?> askReason(BuildContext context, {required String title, required
   );
   return text?.trim();
 }
+
+/// A segmented switch on the black app bar: cream on black, so the side not
+/// chosen can still be read.
+final onDarkSegments = SegmentedButton.styleFrom(
+  foregroundColor: Brand.cream,
+  selectedForegroundColor: Brand.black,
+  selectedBackgroundColor: Brand.cream,
+  side: const BorderSide(color: Brand.latte),
+  visualDensity: VisualDensity.compact,
+);

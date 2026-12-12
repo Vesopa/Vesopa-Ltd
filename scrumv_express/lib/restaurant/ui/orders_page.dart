@@ -69,6 +69,7 @@ class _OrdersPageState extends ConsumerState<OrdersPage> with WidgetsBindingObse
         actions: [
           SegmentedButton<bool>(
             showSelectedIcon: false,
+            style: onDarkSegments,
             segments: const [ButtonSegment(value: false, label: Text('Live')), ButtonSegment(value: true, label: Text('Today'))],
             selected: {history},
             onSelectionChanged: (s) {

@@ -25,6 +25,7 @@ class _MenuStockPageState extends ConsumerState<MenuStockPage> {
           actions: [
             SegmentedButton<bool>(
               showSelectedIcon: false,
+              style: onDarkSegments,
               segments: const [ButtonSegment(value: false, label: Text('Menu')), ButtonSegment(value: true, label: Text('Stock'))],
               selected: {stockView},
               onSelectionChanged: (s) => setState(() => stockView = s.first),

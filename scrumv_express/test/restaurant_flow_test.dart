@@ -84,7 +84,7 @@ void main() {
     expect(server.sent('GET $s/orders').first.headers['Authorization'], 'Bearer staff-jwt');
 
     // Manager tabs.
-    for (final t in ['Orders', 'My deliveries', 'Menu & stock', 'Sales', 'Settings']) {
+    for (final t in ['Orders', 'Deliveries', 'Menu', 'Sales', 'Settings']) {
       expect(find.text(t), findsWidgets);
     }
     expect(find.text('NEW'), findsOneWidget);
