@@ -30,7 +30,10 @@ import '../../data/models.dart';
 import '../../data/session.dart';
 import '../../ui/theme.dart';
 import '../data/journal.dart';
+import '../data/lite_state.dart' show currentSaleProvider;
+import 'pay_page.dart';
 import 'quick_sale_page.dart';
+import 'sale_panel.dart';
 import 'receipt_view.dart' show hhmm;
 import 'reports_page.dart' show RollingText;
 
@@ -197,6 +200,33 @@ class _NoMenuHomeState extends ConsumerState<NoMenuHome> with SingleTickerProvid
         ),
       ));
 
+  /// The sale "Add to sale" built up: seen, edited and paid from here (owner,
+  /// 2026-12-12: "after add to sale ... how do I do the edit?"). The same
+  /// panel as the Sell screen's: swipe a line to remove it, - and + for the
+  /// quantity, long-press to pick lines, a discount, then Pay.
+  void _viewSale() => showModalBottomSheet<void>(
+        context: context,
+        isScrollControlled: true,
+        showDragHandle: true,
+        useSafeArea: true,
+        builder: (c) => SizedBox(
+          height: MediaQuery.of(c).size.height * 0.75,
+          child: SalePanel(
+            inSheet: true,
+            onPay: () {
+              Navigator.pop(c);
+              _paySale();
+            },
+          ),
+        ),
+      );
+
+  void _paySale() {
+    final id = ref.read(currentSaleProvider);
+    if (id == null) return;
+    Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => PayPage(billId: id)));
+  }
+
   Future<void> _addProducts() async {
     final ok = await launchUrl(Uri.parse('$apiBase/products'), mode: LaunchMode.externalApplication).catchError((Object _) => false);
     if (!ok && mounted) {
@@ -217,6 +247,9 @@ class _NoMenuHomeState extends ConsumerState<NoMenuHome> with SingleTickerProvid
     final shown = venue ?? own;
     final recent = venue?.recent ?? own.recent ?? const [];
     final qr = canShowPayQr(s.config);
+    final saleId = ref.watch(currentSaleProvider);
+    final sale = saleId == null ? null : s.bills[saleId];
+    final open = sale != null && sale.lines.isNotEmpty;
     return LayoutBuilder(builder: (context, box) {
       final pad = box.maxWidth >= 600 ? 24.0 : 16.0;
       return Align(
@@ -229,6 +262,16 @@ class _NoMenuHomeState extends ConsumerState<NoMenuHome> with SingleTickerProvid
             children: [
               _rise(0, _TakingsCard(takings: shown, at: venue == null ? null : _at, qr: qr)),
               const SizedBox(height: 14),
+              if (open) ...[
+                _CurrentSaleCard(
+                  key: const ValueKey('home-current-sale'),
+                  items: sale.lines.fold<num>(0, (n, l) => n + l.quantity),
+                  total: money(sale.totalMinor),
+                  onView: _viewSale,
+                  onPay: _paySale,
+                ),
+                const SizedBox(height: 14),
+              ],
               _rise(1, Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
                 Expanded(
                   child: _ActionTile(
@@ -563,6 +606,55 @@ class _AddProductsCardState extends State<_AddProductsCard> {
           ),
         ),
       ),
+    );
+  }
+}
+
+/// The sale being built with "Add to sale": its total, View & edit, Charge.
+class _CurrentSaleCard extends StatelessWidget {
+  const _CurrentSaleCard({super.key, required this.items, required this.total, required this.onView, required this.onPay});
+
+  final num items;
+  final String total;
+  final VoidCallback onView;
+  final VoidCallback onPay;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = Theme.of(context).textTheme;
+    final n = items == items.roundToDouble() ? items.round().toString() : items.toString();
+    return Container(
+      padding: const EdgeInsets.fromLTRB(18, 16, 18, 16),
+      decoration: _cardDecoration(context),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Row(children: [
+          Icon(Icons.receipt_long_rounded, color: context.goLimeInk, size: 20),
+          const SizedBox(width: 8),
+          Expanded(child: Text('Current sale', style: t.titleMedium?.copyWith(fontWeight: FontWeight.w800))),
+          Text('$n ${n == '1' ? 'item' : 'items'}', style: t.bodySmall),
+        ]),
+        const SizedBox(height: 6),
+        FittedBox(fit: BoxFit.scaleDown, alignment: Alignment.centerLeft, child: Text(total, style: t.headlineMedium?.copyWith(fontWeight: FontWeight.w900))),
+        const SizedBox(height: 12),
+        Row(children: [
+          Expanded(
+            child: OutlinedButton.icon(
+              key: const ValueKey('home-sale-edit'),
+              onPressed: onView,
+              icon: const Icon(Icons.edit_rounded, size: 18),
+              label: const FittedBox(fit: BoxFit.scaleDown, child: Text('View & edit', maxLines: 1)),
+            ),
+          ),
+          const SizedBox(width: 10),
+          Expanded(
+            child: FilledButton(
+              key: const ValueKey('home-sale-pay'),
+              onPressed: onPay,
+              child: FittedBox(fit: BoxFit.scaleDown, child: Text('Charge $total', maxLines: 1)),
+            ),
+          ),
+        ]),
+      ]),
     );
   }
 }
