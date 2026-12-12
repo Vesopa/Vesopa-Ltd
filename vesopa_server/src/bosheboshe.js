@@ -135,4 +135,38 @@ function describeMethod(q) {
   return [...new Set(bits)].join(' · ').slice(0, 120) || null;
 }
 
-module.exports = { mode, isConfigured, verifySignature, sign, isPaidStatus, initiate, describeMethod, phpHttpBuildQuery };
+/**
+ * SSLCommerz's own answer for a transaction, without waiting for an IPN
+ * (owner, 2026-12-12: "Last time without IPN didn't work"). BosheBoshe's
+ * store checks its payments the same way (its successpayment.php asks the
+ * validation API). Needs the store's login, server side only:
+ *   SSLCOMMERZ_STORE_ID, SSLCOMMERZ_STORE_PASSWD
+ *   SSLCOMMERZ_VALIDATOR   default https://securepay.sslcommerz.com
+ * @returns {Promise<null | {paid:boolean, fields:object}>} null when it cannot ask.
+ */
+const store = () => ({
+  id: String(process.env.SSLCOMMERZ_STORE_ID || '').trim(),
+  passwd: String(process.env.SSLCOMMERZ_STORE_PASSWD || '').trim(),
+  base: String(process.env.SSLCOMMERZ_VALIDATOR || 'https://securepay.sslcommerz.com').replace(/\/+$/, ''),
+});
+const canQuery = () => { const s = store(); return Boolean(s.id && s.passwd); };
+
+async function queryTransaction(tranId, { fetchImpl = fetch } = {}) {
+  const s = store();
+  if (!s.id || !s.passwd || !tranId) return null;
+  const qs = new URLSearchParams({ tran_id: String(tranId), store_id: s.id, store_passwd: s.passwd, format: 'json' });
+  try {
+    const res = await fetchImpl(`${s.base}/validator/api/merchantTransIDvalidationAPI.php?${qs}`, { signal: AbortSignal.timeout(env().timeout) });
+    if (!res.ok) return null;
+    const json = JSON.parse(await res.text());
+    const list = Array.isArray(json && json.element) ? json.element : [];
+    // One transaction can have several attempts: the paid one counts.
+    const hit = list.find((e) => ['VALID', 'VALIDATED'].includes(String(e && e.status).toUpperCase()));
+    if (!hit) return { paid: false, fields: list[0] || {} };
+    return { paid: true, fields: { ...hit, tran_id: hit.tran_id || String(tranId), status: 'VALID' } };
+  } catch {
+    return null;
+  }
+}
+
+module.exports = { mode, isConfigured, verifySignature, sign, isPaidStatus, initiate, describeMethod, phpHttpBuildQuery, canQuery, queryTransaction };

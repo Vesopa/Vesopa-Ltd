@@ -414,6 +414,7 @@ async function call(server, method, path, { body, token, form } = {}) {
     ok((await call(server, 'POST', `/api/admin/bd/ledger/${unknown.id}/verify`, { token: adminTok, body: {} })).status === 400, 'verify needs a note');
     r = await call(server, 'POST', `/api/admin/bd/ledger/${unknown.id}/verify`, { token: adminTok, body: { note: 'Checked in BosheBoshe: City Bank, Bangladesh' } });
     ok(r.status === 200 && r.body.entry.verification === 'verified', 'Vesopa verifies a held entry');
+
     ok((await call(server, 'POST', `/api/admin/bd/ledger/${unknown.id}/verify`, { token: adminTok, body: { note: 'again' } })).status === 409, 'only a held entry is verified');
 
     // ---- Only Vesopa refunds, and nothing is deleted ----
@@ -474,8 +475,37 @@ async function call(server, method, path, { body, token, form } = {}) {
     pool.execute = realExecute;
     ok((await call(server, 'POST', '/pay/bosheboshe/ipn', { form: again })).status === 200 && pool.ledger.some((l) => l.qr_id === 'qr_live_0010'), 'the retried IPN records it');
     ok(dayBefore('2030-03-31') === '2030-03-30' && dayBefore('2030-03-01') === '2030-02-28', 'the day before is a calendar day');
+
+    // ---- No IPN at all: SSLCommerz's own answer settles it (owner, 2026-12-12) ----
+    process.env.SSLCOMMERZ_STORE_ID = 'store_fake';
+    process.env.SSLCOMMERZ_STORE_PASSWD = 'passwd_fake';
+    bbFetch = bbAnswers('SSLQUERY1', () => {});
+    r = await call(server, 'POST', '/api/tap/qr', { token: phone, body: { id: 'qr_live_0099', amount_minor: 88800 } });
+    ok(r.status === 200 && r.body.environment === 'live', 'a live QR');
+    const asked = [];
+    let sslAnswer = { element: [{ tran_id: 'SSLQUERY1', status: 'FAILED', amount: '888.00' }] };
+    bbFetch = async (url) => {
+      asked.push(url);
+      return { ok: true, status: 200, text: async () => JSON.stringify(sslAnswer) };
+    };
+    const q99 = pool.qr.get('qr_live_0099');
+    await call(server, 'GET', `/pay/${q99.code}`);
+    ok(pool.qr.get('qr_live_0099').status === 'waiting', 'not paid at SSLCommerz: still waiting');
+    ok(asked.some((u) => /merchantTransIDvalidationAPI\.php\?tran_id=SSLQUERY1&store_id=store_fake/.test(u)), 'asked SSLCommerz about its own transaction');
+    sslAnswer = { element: [{ tran_id: 'SSLOTHER', status: 'VALID', amount: '888.00' }] };
+    await call(server, 'GET', `/pay/${q99.code}`);
+    ok(pool.qr.get('qr_live_0099').status === 'waiting', 'an answer for another transaction is ignored');
+    sslAnswer = { element: [{ tran_id: 'SSLQUERY1', status: 'VALIDATED', amount: '888.00', store_amount: '870.24', card_type: 'BKASH-BKash', card_issuer: 'bKash', card_issuer_country_code: 'BD' }] };
+    r = await call(server, 'GET', `/pay/${q99.code}`);
+    const e99 = pool.ledger.find((l) => l.qr_id === 'qr_live_0099');
+    ok(pool.qr.get('qr_live_0099').status === 'paid' && /Paid, thank you/.test(r.body.text), 'paid without any IPN: the page shows it');
+    ok(e99 && e99.gross_minor === 88800 && e99.verification === 'verified' && e99.source === 'validator' && e99.gateway_fee_minor === 1776,
+      'in the ledger, verified by SSLCommerz, BosheBoshe\'s own fee from store_amount');
+    delete process.env.SSLCOMMERZ_STORE_ID;
+    delete process.env.SSLCOMMERZ_STORE_PASSWD;
   } finally {
     server.close();
   }
+
   console.log(`bd-merchants.test.js: ${passed} checks passed`);
 })().catch((e) => { console.error(e); process.exit(1); });

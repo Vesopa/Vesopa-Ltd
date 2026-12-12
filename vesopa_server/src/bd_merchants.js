@@ -197,7 +197,7 @@ function feeFor(gross, international) {
 /** What Vesopa's checks say about a settled payment. */
 function verdict({ source, environment, raw = {}, kind }) {
   if (environment !== 'live') return { verification: 'verified', note: 'practice' };
-  if (source !== 'ipn') return { verification: 'held', note: 'Settled by the signed return page only: waiting for BosheBoshe\'s IPN' };
+  if (source !== 'ipn' && source !== 'validator') return { verification: 'held', note: 'Settled by the signed return page only: waiting for BosheBoshe\'s IPN or SSLCommerz\'s answer' };
   const c = classify(raw);
   if (c.cardUnknownIssuer && kind !== 'test') return { verification: 'held', note: 'Card issuer country not given: check the fee in BosheBoshe' };
   return { verification: 'verified', note: null };
