@@ -20,6 +20,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:url_launcher/url_launcher.dart';
 import 'link_screen_page.dart' show linkedModeKey;
 
 import '../../data/models.dart';
@@ -302,7 +303,7 @@ class _AnimatedModeChooserState extends State<AnimatedModeChooser> with TickerPr
     }
 
     const green = Color(0xFF30D158); // Apple's system green
-    final cards = [
+    final cards = <Widget>[
       for (final m in DeviceMode.available)
         _ModeCard(
           key: ValueKey('mode-${m.name}'),
@@ -339,6 +340,11 @@ class _AnimatedModeChooserState extends State<AnimatedModeChooser> with TickerPr
           },
         ),
     ];
+    // A TV at a venue registered through Vesopa Go: both of its modes are
+    // locked, so say why and where to upgrade (owner, 2026-12-12).
+    if (DeviceMode.available.isNotEmpty && DeviceMode.available.every(widget.locked.contains)) {
+      cards.add(const _NeedsTillPlan(key: ValueKey('needs-till-plan')));
+    }
 
     return Theme(
       data: Tp.theme(Brightness.dark, font: Theme.of(context).textTheme.bodyMedium?.fontFamily),
@@ -728,4 +734,49 @@ class _ScenePainter extends CustomPainter {
 
   @override
   bool shouldRepaint(_ScenePainter old) => old.t != t || old.scene != scene;
+}
+
+/// Every mode this device offers is locked (a TV at a Go-registered venue):
+/// why, and the plans page (on a TV with no browser, the address to type).
+class _NeedsTillPlan extends StatelessWidget {
+  const _NeedsTillPlan({super.key});
+
+  static const plans = 'https://vesopaepos.com/pricing';
+
+  @override
+  Widget build(BuildContext context) {
+    final t = Theme.of(context).textTheme;
+    return Container(
+      margin: const EdgeInsets.only(top: 8),
+      padding: const EdgeInsets.all(18),
+      decoration: BoxDecoration(
+        color: const Color(0xFF161B14),
+        borderRadius: BorderRadius.circular(18),
+        border: Border.all(color: Tp.lime.withValues(alpha: 0.45)),
+      ),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Row(children: [
+          Icon(Icons.lock_outline_rounded, color: Tp.lime, size: 20),
+          const SizedBox(width: 8),
+          Expanded(child: Text('Kitchen and customer display need a till plan', style: t.titleMedium?.copyWith(fontWeight: FontWeight.w700))),
+        ]),
+        const SizedBox(height: 8),
+        Text(
+          'This venue was registered with Vesopa Go, which runs on phones and tablets. '
+          'A TV can show the kitchen or the customer display once the venue has a till plan.',
+          style: t.bodyMedium?.copyWith(color: Colors.white70, height: 1.4),
+        ),
+        const SizedBox(height: 12),
+        Wrap(spacing: 12, runSpacing: 8, crossAxisAlignment: WrapCrossAlignment.center, children: [
+          FilledButton.icon(
+            key: const ValueKey('see-plans'),
+            onPressed: () => launchUrl(Uri.parse(plans), mode: LaunchMode.externalApplication).catchError((Object _) => false),
+            icon: const Icon(Icons.open_in_new_rounded, size: 18),
+            label: const Text('See plans'),
+          ),
+          Text('vesopaepos.com/pricing', style: t.bodyMedium?.copyWith(color: Tp.lime)),
+        ]),
+      ]),
+    );
+  }
 }

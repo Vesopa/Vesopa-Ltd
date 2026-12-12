@@ -12,7 +12,7 @@ import '../ui/device_prefs.dart';
 final nfcStateProvider = FutureProvider.autoDispose<NfcState>((ref) => nfcState());
 
 /// Whether the Card terminal may be chosen with [nfc]: not on a device with
-/// no NFC, nor with NFC switched off (switch it on first). While it is being
-/// checked ([nfc] null), or when the check itself failed, it may: the
-/// terminal page says so again if a card cannot be tapped.
-bool terminalAllowed(NfcState? nfc) => nfc == null || nfc == NfcState.on || nfc == NfcState.unknown;
+/// no NFC. NFC switched off only warns (with Android's NFC settings to hand):
+/// the owner, 2026-12-12, "only block when no NFC". While it is being checked
+/// ([nfc] null), or when the check itself failed, it may.
+bool terminalAllowed(NfcState? nfc) => nfc != NfcState.none;

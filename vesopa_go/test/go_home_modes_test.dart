@@ -295,7 +295,7 @@ void main() {
     test('NFC: no NFC or switched off, no Card terminal', () {
       expect(terminalAllowed(NfcState.on), isTrue);
       expect(terminalAllowed(NfcState.none), isFalse);
-      expect(terminalAllowed(NfcState.off), isFalse);
+      expect(terminalAllowed(NfcState.off), isTrue, reason: 'NFC off only warns (owner, 2026-12-12)');
       expect(terminalAllowed(null), isTrue, reason: 'while it is being checked');
       expect(NfcState.none.problem, contains('no NFC'));
       expect(NfcState.off.problem, contains('switched off'));
@@ -303,7 +303,7 @@ void main() {
     });
 
     for (final nfc in [NfcState.none, NfcState.off]) {
-      testWidgets('Go-registered venue, NFC ${nfc.name}: two locked, the terminal disabled', (tester) async {
+      testWidgets('Go-registered venue, NFC ${nfc.name}: two locked, the terminal ${nfc == NfcState.none ? 'disabled' : 'allowed with a warning'}', (tester) async {
         _phone(tester);
         tester.view.physicalSize = const Size(390 * 2, 1100 * 2);
         final chosen = <DeviceMode>[];
@@ -332,7 +332,9 @@ void main() {
         await tester.pump(const Duration(milliseconds: 300));
         await tester.tap(find.byKey(const ValueKey('mode-terminal')), warnIfMissed: false);
         await tester.pump(const Duration(milliseconds: 300));
-        expect(chosen, isEmpty);
+        // No NFC: not chosen. NFC off: chosen, with the warning (owner, 2026-12-12).
+        expect(chosen, nfc == NfcState.none ? isEmpty : [DeviceMode.terminal]);
+        chosen.clear();
         expect(find.text(nfc.problem!), findsOneWidget);
         // NFC there but off: Android's settings are offered (Android only).
         if (nfc == NfcState.off) {
