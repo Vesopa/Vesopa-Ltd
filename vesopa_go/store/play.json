@@ -8,7 +8,7 @@
   "contact_website": "https://go.vesopa.com/",
   "video": "https://www.youtube.com/watch?v=RDr_LfkNrxw",
   "track": "internal",
-  "release_notes": "Vesopa Go 1.2.89: a Home for shops without products (today's takings, Quick sale, your pay QR, recent payments); a new screen saver with the venue logo's corners set in Settings; Card terminal warns when NFC is off; Kitchen and Customer display need a till plan.",
+  "release_notes": "Vesopa Go 1.2.90: on the Home for shops without products, the sale built with Add to sale shows as Current sale with its total, View & edit (change quantities, remove lines) and Charge; the Charge and Add to sale buttons fit on one line.",
   "images": {
     "icon": [
       "play-icon-512.png"

@@ -94,7 +94,7 @@ class _QuickSalePageState extends ConsumerState<QuickSalePage> {
                             _add();
                             widget.onAdded?.call();
                           },
-                    child: const Text('Add to sale'),
+                    child: const FittedBox(fit: BoxFit.scaleDown, child: Text('Add to sale', maxLines: 1, softWrap: false)),
                   ),
                 ),
                 const SizedBox(width: 10),
@@ -108,9 +108,18 @@ class _QuickSalePageState extends ConsumerState<QuickSalePage> {
                             final id = _add();
                             Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => PayPage(billId: id, startQr: widget.qr)));
                           },
-                    child: Text(widget.qr
-                        ? (_minor == 0 ? 'Type the amount' : 'Show pay QR ${money(_minor)}')
-                        : (_minor == 0 ? 'Charge' : 'Charge ${money(_minor)}')),
+                    // One line, shrinking to fit (owner, 2026-12-12: "Charge"
+                    // and the amount broke onto two lines).
+                    child: FittedBox(
+                      fit: BoxFit.scaleDown,
+                      child: Text(
+                        widget.qr
+                            ? (_minor == 0 ? 'Type the amount' : 'Show pay QR ${money(_minor)}')
+                            : (_minor == 0 ? 'Charge' : 'Charge ${money(_minor)}'),
+                        maxLines: 1,
+                        softWrap: false,
+                      ),
+                    ),
                   ),
                 ),
               ]),
