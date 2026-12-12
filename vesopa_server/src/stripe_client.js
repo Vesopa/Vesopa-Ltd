@@ -223,7 +223,7 @@ function connectionToken(account, location, opts = {}) {
  * A card-present payment on the venue's account (a direct charge). No
  * application_fee_amount: the Platform Pricing Tool sets Vesopa's margin.
  */
-function createTerminalPayment(account, { amountMinor, currency = 'gbp', reference, description, attempt }, opts = {}) {
+function createTerminalPayment(account, { amountMinor, currency = 'gbp', reference, description, attempt, metadata }, opts = {}) {
   return call('POST', '/v1/payment_intents', {
     ...opts,
     account,
@@ -236,7 +236,7 @@ function createTerminalPayment(account, { amountMinor, currency = 'gbp', referen
       payment_method_types: ['card_present'],
       capture_method: 'automatic',
       description: description || undefined,
-      metadata: reference ? { vesopa_ref: reference } : undefined,
+      metadata: reference || metadata ? { ...(metadata || {}), ...(reference ? { vesopa_ref: reference } : {}) } : undefined,
     },
   });
 }

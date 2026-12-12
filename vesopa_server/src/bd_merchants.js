@@ -537,11 +537,20 @@ function bdMerchantRoutes({ pool, secret, onboarding, regions, qrPay }) {
       if (bd) {
         try { features = await require('./venue_features').featureSet(pool, office); } catch (_) { features = null; }
       }
+      // Tap to Pay where the venue's Stripe setting has it on (owner, 2026-12-13:
+      // "make Jony Rony shop as well"), charged in GBP on Vesopa's account.
+      let tap = false;
+      if (bd) {
+        try {
+          const [[s]] = await pool.query('SELECT enabled, use_tap FROM epos_stripe_settings WHERE office = ?', [office]);
+          tap = Boolean(s && Number(s.enabled) && Number(s.use_tap));
+        } catch (_) { tap = false; }
+      }
       res.json({
         office,
         ...region,
         payments: bd
-          ? { qr: 'bosheboshe', cards: false, tap_to_pay: false, card_machine: false, approval: (row && row.approval_status) || 'not_started',
+          ? { qr: 'bosheboshe', cards: false, tap_to_pay: tap, card_machine: false, approval: (row && row.approval_status) || 'not_started',
             fees: { domestic_bps: feeBps(), international_bps: intlFeeBps() }, payout_at: `${String(process.env.BD_PAYOUT_AT || '23:00')} UK time, every day` }
           : { qr: 'dojo', cards: true, tap_to_pay: true, card_machine: true },
         features,
