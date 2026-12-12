@@ -28,6 +28,7 @@ import '../data/session.dart';
 import '../payments/teya_machine.dart';
 import 'device_prefs.dart';
 import 'fit_text.dart';
+import 'idle_sketch.dart';
 import 'pages/card_machine_page.dart' show deviceMachine;
 import 'pages/connection_page.dart';
 import 'sounds.dart';
@@ -442,6 +443,12 @@ class _IdleScreenState extends ConsumerState<IdleScreen> with SingleTickerProvid
     final now = TimeOfDay.now();
     final time = '${now.hour.toString().padLeft(2, '0')}:${now.minute.toString().padLeft(2, '0')}';
     final narrow = MediaQuery.sizeOf(context).shortestSide < 600;
+    // No picture of the venue's own: Go's line art and the Vesopa wordmark,
+    // in Day or Night as the device is (owner, 2026-12-12), and the words in
+    // the colour that reads on it.
+    final sketch = image == null ? SketchPalette.of(context) : null;
+    final ink = sketch?.text ?? Colors.white;
+    final glassDark = sketch != null && sketch == SketchPalette.day;
     // A Material under it: text outside one is drawn with Flutter's warning
     // underlines (the two yellow lines under the words, iPad 2026-10-28).
     return Material(
@@ -453,10 +460,10 @@ class _IdleScreenState extends ConsumerState<IdleScreen> with SingleTickerProvid
         const ColoredBox(color: Tp.inkDeep),
         // The whole picture in the middle, the rest of the screen in its own
         // background colour (Android, 2026-10-30: it was cropped off-centre).
-        if (image != null) IdleWallpaper(url: image, fill: DevicePrefs.idleFill),
+        if (image != null) IdleWallpaper(url: image, fill: DevicePrefs.idleFill) else const IdleSketch(),
         // Keeps the words readable on any picture; off in this device's
         // settings for a picture that is the whole idle screen.
-        if (DevicePrefs.idleShade && (DevicePrefs.idleTop || DevicePrefs.idleMessage))
+        if (image != null && DevicePrefs.idleShade && (DevicePrefs.idleTop || DevicePrefs.idleMessage))
           const DecoratedBox(
             decoration: BoxDecoration(gradient: LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter, colors: [Color(0x66000000), Color(0x00000000), Color(0xB3000000)])),
           ),
@@ -470,7 +477,7 @@ class _IdleScreenState extends ConsumerState<IdleScreen> with SingleTickerProvid
               if (DevicePrefs.idleTop && narrow)
                 Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
                   Center(
-                    child: Text(time, style: const TextStyle(fontSize: 72, height: 1.05, fontWeight: FontWeight.w800, color: Colors.white, fontFeatures: Tp.tabular)),
+                    child: Text(time, style: TextStyle(fontSize: 72, height: 1.05, fontWeight: FontWeight.w800, color: ink, fontFeatures: Tp.tabular)),
                   ),
                   const SizedBox(height: 12),
                   Row(mainAxisAlignment: MainAxisAlignment.center, children: [
@@ -483,7 +490,7 @@ class _IdleScreenState extends ConsumerState<IdleScreen> with SingleTickerProvid
                         fit: BoxFit.scaleDown,
                         child: Text(s.venue?.name ?? appName,
                             maxLines: 1,
-                            style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w700, color: Colors.white)),
+                            style: TextStyle(fontSize: 22, fontWeight: FontWeight.w700, color: ink)),
                       ),
                     ),
                   ]),
@@ -501,12 +508,12 @@ class _IdleScreenState extends ConsumerState<IdleScreen> with SingleTickerProvid
                         alignment: Alignment.centerLeft,
                         child: FitText(s.venue?.name ?? appName,
                             maxLines: 2, minSize: 11,
-                            style: const TextStyle(fontSize: 20, height: 1.15, fontWeight: FontWeight.w700, color: Colors.white)),
+                            style: TextStyle(fontSize: 20, height: 1.15, fontWeight: FontWeight.w700, color: ink)),
                       ),
                     ),
                   ),
                   const SizedBox(width: 12),
-                  Text(time, style: const TextStyle(fontSize: 40, fontWeight: FontWeight.w800, color: Colors.white, fontFeatures: Tp.tabular)),
+                  Text(time, style: TextStyle(fontSize: 40, fontWeight: FontWeight.w800, color: ink, fontFeatures: Tp.tabular)),
                 ]),
               const Spacer(),
               if (DevicePrefs.idleMessage) Center(
@@ -521,9 +528,9 @@ class _IdleScreenState extends ConsumerState<IdleScreen> with SingleTickerProvid
                     child: Container(
                     padding: const EdgeInsets.symmetric(horizontal: 32, vertical: 16),
                     decoration: BoxDecoration(
-                      color: Colors.white.withValues(alpha: 0.16),
+                      color: glassDark ? const Color(0xFF0B0E0A).withValues(alpha: 0.06) : Colors.white.withValues(alpha: 0.16),
                       borderRadius: BorderRadius.circular(999),
-                      border: Border.all(color: Colors.white.withValues(alpha: 0.35), width: 0.8),
+                      border: Border.all(color: (glassDark ? const Color(0xFF0B0E0A) : Colors.white).withValues(alpha: glassDark ? 0.22 : 0.35), width: 0.8),
                     ),
                     // A venue's message can be a sentence: it wraps between
                     // words and shrinks until it fits, never running off the
@@ -537,7 +544,7 @@ class _IdleScreenState extends ConsumerState<IdleScreen> with SingleTickerProvid
                           textAlign: TextAlign.center,
                           maxLines: 4,
                           minSize: 14,
-                          style: const TextStyle(fontSize: 26, height: 1.2, fontWeight: FontWeight.w700, color: Colors.white, letterSpacing: 0.2)),
+                          style: TextStyle(fontSize: 26, height: 1.2, fontWeight: FontWeight.w700, color: ink, letterSpacing: 0.2)),
                     ),
                   ),
                   ),
@@ -548,7 +555,7 @@ class _IdleScreenState extends ConsumerState<IdleScreen> with SingleTickerProvid
             ]),
           ),
         ),
-        const Positioned(left: 20, bottom: 20, child: SafeArea(child: _Brightness())),
+        Positioned(left: 20, bottom: 20, child: SafeArea(child: _Brightness(ink: ink))),
       ]),
       ),
     );
@@ -559,7 +566,10 @@ class _IdleScreenState extends ConsumerState<IdleScreen> with SingleTickerProvid
 /// 2026-10-30, after iOS and Android's own): a tap opens a slider beside it,
 /// a tap on the button again puts it away. Taps here do not wake the screen.
 class _Brightness extends StatefulWidget {
-  const _Brightness();
+  const _Brightness({this.ink = Colors.white});
+
+  /// White over a picture or Night's sketch, ink over Day's.
+  final Color ink;
   @override
   State<_Brightness> createState() => _BrightnessState();
 }
@@ -595,20 +605,20 @@ class _BrightnessState extends State<_Brightness> {
             width: _open ? 300 : 52,
             height: 52,
             decoration: BoxDecoration(
-              color: Colors.white.withValues(alpha: 0.12),
+              color: widget.ink.withValues(alpha: 0.12),
               borderRadius: BorderRadius.circular(999),
-              border: Border.all(color: Colors.white.withValues(alpha: 0.25), width: 0.8),
+              border: Border.all(color: widget.ink.withValues(alpha: 0.25), width: 0.8),
             ),
             child: Row(children: [
-              IconButton(color: Colors.white, onPressed: _toggle, icon: Icon(_open ? Icons.close_rounded : Icons.brightness_6_rounded)),
+              IconButton(color: widget.ink, onPressed: _toggle, icon: Icon(_open ? Icons.close_rounded : Icons.brightness_6_rounded)),
               if (_open)
                 Expanded(
                   child: SliderTheme(
                     data: SliderTheme.of(context).copyWith(
-                      activeTrackColor: Colors.white,
-                      inactiveTrackColor: Colors.white.withValues(alpha: 0.25),
-                      thumbColor: Colors.white,
-                      overlayColor: Colors.white.withValues(alpha: 0.12),
+                      activeTrackColor: widget.ink,
+                      inactiveTrackColor: widget.ink.withValues(alpha: 0.25),
+                      thumbColor: widget.ink,
+                      overlayColor: widget.ink.withValues(alpha: 0.12),
                     ),
                     child: Slider(value: _level.clamp(0.05, 1.0), min: 0.05, onChanged: _set),
                   ),
@@ -684,23 +694,35 @@ class IdleWallpaperState extends State<IdleWallpaper> {
 /// The venue's own logo, exactly as the venue made it: no tile, frame or
 /// background behind it (owner, 2026-10-31). Go's mark when the venue has
 /// none anywhere, or it will not load.
+///
+/// Its corners are rounded by the venue's own radius, 4 to 9 points, 6 unless
+/// set (owner, 2026-12-12; back office Vesopa Go options > Look, or a manager
+/// in Go's Settings > Appearance): Go's mark and the venue's logo alike.
 class VenueMark extends ConsumerWidget {
-  const VenueMark({super.key, this.height = 40, this.maxWidth = 180});
+  const VenueMark({super.key, this.height = 40, this.maxWidth = 180, this.radius});
   final double height;
   final double maxWidth;
+
+  /// A radius to draw with instead of the venue's (Settings' preview).
+  final double? radius;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final url = ref.watch(tapProvider.select((s) => s.config.markUrl));
-    if (url == null) return GoMark(size: height * 0.9);
+    final double r = radius ?? ref.watch(tapProvider.select<double>((s) => s.config.go.markRadius));
+    if (url == null) return GoMark(key: const ValueKey('venue-mark-go'), size: height * 0.9, radius: r);
     return ConstrainedBox(
       constraints: BoxConstraints(maxHeight: height, maxWidth: maxWidth),
-      child: CachedNetworkImage(
-        imageUrl: url.startsWith('http') ? url : '$apiBase${url.startsWith('/') ? '' : '/'}$url',
-        fit: BoxFit.contain,
-        alignment: Alignment.centerLeft,
-        placeholder: (_, _) => SizedBox(height: height, width: height),
-        errorWidget: (_, _, _) => GoMark(size: height * 0.9),
+      child: ClipRRect(
+        key: const ValueKey('venue-mark-logo'),
+        borderRadius: BorderRadius.circular(r),
+        child: CachedNetworkImage(
+          imageUrl: url.startsWith('http') ? url : '$apiBase${url.startsWith('/') ? '' : '/'}$url',
+          fit: BoxFit.contain,
+          alignment: Alignment.centerLeft,
+          placeholder: (_, _) => SizedBox(height: height, width: height),
+          errorWidget: (_, _, _) => GoMark(size: height * 0.9, radius: r),
+        ),
       ),
     );
   }

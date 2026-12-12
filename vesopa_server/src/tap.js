@@ -46,6 +46,7 @@ const { attachAccess, requirePermission } = require('./permissions');
 const { unseal } = require('./express_kiosk');
 const dojoClient = require('./dojo_client');
 const { goOptionsFor, saveGoOptions, goLayoutsFor, saveGoLayout, FORMS } = require('./go_options');
+const goPlan = require('./go_plan');
 const { partnerIds } = dojoClient;
 const connectClient = require('./connect_client');
 const { checkApproval, ApprovalError } = require('./go_approval');
@@ -537,6 +538,40 @@ function tapRoutes({ pool, secret, fetchImpl, verifyIdToken, signInDevice }) {
     } catch (e) { send(res, e, next); }
   });
 
+  /**
+   * The member of staff `body.clerk_id` with PIN `body.pin`, when they are a
+   * manager of `office` (or in no group, which is every key, as on the till);
+   * else null. A manager's say-so, checked here and not only on the device.
+   */
+  async function managerOf(office, body) {
+    const [[clerk]] = await pool.query(
+      `SELECT c.clark_name AS name, c.pin_code AS pin, c.permission_group_id AS grp, g.is_manager
+         FROM bo_clarks c
+         LEFT JOIN epos_permission_groups g ON g.id = c.permission_group_id AND g.email = c.email
+        WHERE c.id = ? AND c.email = ? AND COALESCE(c.active, 1) = 1`,
+      [Number(body.clerk_id) || 0, office]);
+    if (!clerk || String(clerk.pin) !== String(body.pin || '') || (clerk.grp != null && !Number(clerk.is_manager))) return null;
+    return clerk;
+  }
+
+  /**
+   * The venue's look, changed from Go by a manager (owner, 2026-12-12: the
+   * logo's corner radius on the idle and PIN screens, 4 to 9). The same Go
+   * option the back office sets (Vesopa Go options > Look), so every device
+   * of the venue follows it.
+   */
+  router.put('/api/tap/go-options/look', terminal, express.json(), async (req, res, next) => {
+    try {
+      const b = req.body || {};
+      const clerk = await managerOf(req.office, b);
+      if (!clerk) return res.status(403).json({ error: 'Only a manager can change how the venue looks.' });
+      const radius = Number(b.mark_radius);
+      if (!Number.isFinite(radius)) return res.status(400).json({ error: 'A corner radius from 4 to 9.' });
+      const go = await saveGoOptions(pool, req.office, { mark_radius: radius }, `${clerk.name} on Vesopa Go`);
+      res.json({ mark_radius: go.mark_radius });
+    } catch (e) { send(res, e, next); }
+  });
+
   /** Go's own layouts for one kind of device: { screenId: buttons }. */
   router.get('/api/tap/layouts', terminal, async (req, res, next) => {
     try {
@@ -557,15 +592,8 @@ function tapRoutes({ pool, secret, fetchImpl, verifyIdToken, signInDevice }) {
       const screenId = Number(req.params.screenId);
       if (!FORMS.includes(form) || !Number.isInteger(screenId)) return res.status(400).json({ error: 'Which screen, for which kind of device?' });
       const b = req.body || {};
-      const [[clerk]] = await pool.query(
-        `SELECT c.clark_name AS name, c.pin_code AS pin, c.permission_group_id AS grp, g.is_manager
-           FROM bo_clarks c
-           LEFT JOIN epos_permission_groups g ON g.id = c.permission_group_id AND g.email = c.email
-          WHERE c.id = ? AND c.email = ? AND COALESCE(c.active, 1) = 1`,
-        [Number(b.clerk_id) || 0, req.office]);
-      if (!clerk || String(clerk.pin) !== String(b.pin || '') || (clerk.grp != null && !Number(clerk.is_manager))) {
-        return res.status(403).json({ error: 'Only a manager can change the layout.' });
-      }
+      const clerk = await managerOf(req.office, b);
+      if (!clerk) return res.status(403).json({ error: 'Only a manager can change the layout.' });
       const [[screen]] = await pool.query(
         'SELECT id, surface, grid_rows, grid_cols FROM epos_screens WHERE id = ? AND office = ?', [screenId, req.office]);
       if (!screen) return res.status(404).json({ error: 'No such screen at this venue.' });
@@ -767,6 +795,12 @@ function tapRoutes({ pool, secret, fetchImpl, verifyIdToken, signInDevice }) {
         FROM epos_order_lines l JOIN epos_orders o ON o.id = l.order_id
         LEFT JOIN bo_products p ON p.pluid = l.plu_id AND p.email = o.email
         WHERE ${w} GROUP BY name ORDER BY total_minor DESC LIMIT 12`);
+      // The last five payments, newest first (owner, 2026-12-12): the Home of
+      // a venue with no products shows them under the day's takings.
+      const recent = await q(`SELECT pay.method AS method, COALESCE(pay.applied_minor, pay.amount_minor) AS amount_minor,
+          COALESCE(pay.taken_at, o.closed_at) AS at, NULLIF(o.clerk_name, '') AS clerk
+        FROM epos_payments pay JOIN epos_orders o ON o.id = pay.order_id
+        WHERE ${w} ORDER BY at DESC LIMIT 5`);
       const products = await q(`SELECT l.name AS name, COALESCE(SUM(l.quantity), 0) AS quantity,
           COALESCE(SUM(l.quantity * l.unit_price_minor), 0) AS total_minor
         FROM epos_order_lines l JOIN epos_orders o ON o.id = l.order_id
@@ -787,6 +821,12 @@ function tapRoutes({ pool, secret, fetchImpl, verifyIdToken, signInDevice }) {
         hours: hours.map((r) => ({ hour: num(r.hour), total_minor: num(r.total_minor) })),
         departments: departments.map((r) => ({ name: r.name, total_minor: Math.round(num(r.total_minor)) })),
         products: products.map((r) => ({ name: r.name, quantity: num(r.quantity), total_minor: Math.round(num(r.total_minor)) })),
+        recent: recent.map((r) => ({
+          method: r.method,
+          amount_minor: num(r.amount_minor),
+          at: r.at instanceof Date ? r.at.toISOString() : (r.at || null),
+          clerk: r.clerk || null,
+        })),
       });
     } catch (e) { send(res, e, next); }
   });
@@ -849,6 +889,7 @@ function tapRoutes({ pool, secret, fetchImpl, verifyIdToken, signInDevice }) {
       if (region.country === 'BD') {
         try { features = await require('./venue_features').featureSet(pool, req.office); } catch (_) { features = null; }
       }
+      const plan = await goPlan.planOf(pool, req.office);
       res.json({
         environment,
         region: features ? { ...region, features } : region,
@@ -863,6 +904,10 @@ function tapRoutes({ pool, secret, fetchImpl, verifyIdToken, signInDevice }) {
         // Go at all: it is licensed per venue, none unless offered (licences.js).
         go: await goOptionsFor(pool, req.office),
         go_licensed: await goLicensed(req.office),
+        // The venue's plan: 'tap' for one registered through Vesopa Go, whose
+        // devices cannot be a Vesopa Kitchen or a customer display (go_plan.js).
+        plan,
+        locked_modes: goPlan.lockedModes(plan),
         // QR Pay (qr_pay.js): whether this venue can take it, and how.
         qr_pay: typeof router.qrSettings === 'function' ? await router.qrSettings(req.office) : { available: false },
         // A venue that takes no real money (its card machine on Dojo's

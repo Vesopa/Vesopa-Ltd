@@ -13,6 +13,7 @@
 /// ticker and holds a still frame when Reduce Motion is on.
 library;
 
+import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
@@ -24,6 +25,8 @@ import 'link_screen_page.dart' show linkedModeKey;
 import '../../data/models.dart';
 import '../../data/session.dart';
 import '../../modes/device_mode.dart';
+import '../../nfc/nfc_state.dart';
+import '../device_prefs.dart';
 import '../theme.dart';
 import '../tv.dart';
 
@@ -31,6 +34,14 @@ const _orange = Color(0xFFFF9F0A); // Apple's system orange
 const _blue = Color(0xFF0A84FF); // Apple's system blue
 const _grey = Color(0xFF8E8E93);
 const _ease = Cubic(0.2, 0, 0, 1);
+
+/// A colour matrix that turns a picture grey (luminance weights).
+const _greyscale = <double>[
+  0.2126, 0.7152, 0.0722, 0, 0,
+  0.2126, 0.7152, 0.0722, 0, 0,
+  0.2126, 0.7152, 0.0722, 0, 0,
+  0, 0, 0, 1, 0,
+];
 
 enum _Scene { epos, kitchen, display, own }
 
@@ -51,6 +62,9 @@ class _SetupPageState extends ConsumerState<SetupPage> with TickerProviderStateM
     // Let in by its code (Connect with a code): whoever let it in already
     // said what it is for, and a TV's remote should not have to choose again.
     WidgetsBinding.instance.addPostFrameCallback((_) async {
+      // A venue registered through Vesopa Go: Kitchen and Customer display
+      // are shown locked (owner, 2026-12-12).
+      unawaited(ref.read(deviceModeProvider.notifier).loadLocks());
       final prefs = await SharedPreferences.getInstance();
       final linked = DeviceMode.parse(prefs.getString(linkedModeKey));
       if (linked == null || !mounted) return;
@@ -78,7 +92,7 @@ class _SetupPageState extends ConsumerState<SetupPage> with TickerProviderStateM
   }
 
   Future<void> _pick(VenueMode mode, DeviceMode? device) async {
-    if (_busy) return;
+    if (_busy || (device != null && ref.read(lockedModesProvider).contains(device))) return;
     _busy = true;
     HapticFeedback.selectionClick();
     try {
@@ -96,6 +110,7 @@ class _SetupPageState extends ConsumerState<SetupPage> with TickerProviderStateM
     final size = MediaQuery.sizeOf(context);
     final kind = size.shortestSide >= 600 ? 'iPad' : 'phone';
     final wide = size.width >= 820;
+    final locked = ref.watch(lockedModesProvider);
 
     Widget rise(int i, Widget child) {
       final a = CurvedAnimation(parent: _enter, curve: Interval((0.12 * i).clamp(0, 0.6), (0.12 * i + 0.45).clamp(0, 1), curve: _ease));
@@ -123,6 +138,7 @@ class _SetupPageState extends ConsumerState<SetupPage> with TickerProviderStateM
       tall: wide,
       title: 'Vesopa Kitchen',
       body: 'The kitchen\'s tickets from every till, to cook and mark done.',
+      lockNote: locked.contains(DeviceMode.kitchen) ? DeviceMode.lockNote : null,
       onTap: () => _pick(VenueMode.connected, DeviceMode.kitchen),
     );
     final display = _ModeCard(
@@ -133,6 +149,7 @@ class _SetupPageState extends ConsumerState<SetupPage> with TickerProviderStateM
       tall: wide,
       title: 'Customer display',
       body: 'Faces the customer: their bill as it is rung up, how to pay, and your adverts.',
+      lockNote: locked.contains(DeviceMode.display) ? DeviceMode.lockNote : null,
       onTap: () => _pick(VenueMode.connected, DeviceMode.display),
     );
     final own = _ModeCard(
@@ -228,9 +245,21 @@ class _SetupPageState extends ConsumerState<SetupPage> with TickerProviderStateM
 /// must be animated like the animated screen"). One card per [DeviceMode],
 /// each with its motion picture, over the drifting glows.
 class AnimatedModeChooser extends StatefulWidget {
-  const AnimatedModeChooser({super.key, required this.venue, required this.onChoose});
+  const AnimatedModeChooser({super.key, required this.venue, required this.onChoose, this.locked = const {}, this.nfc, this.onOpenNfc});
   final String venue;
   final ValueChanged<DeviceMode> onChoose;
+
+  /// Shown but locked, with [DeviceMode.lockNote]: a venue registered through
+  /// Vesopa Go has no Kitchen or Customer display (owner, 2026-12-12).
+  final Set<DeviceMode> locked;
+
+  /// This device's NFC, for the Card terminal (the device is the reader):
+  /// none or switched off, that card is disabled with the reason. Null while
+  /// it is being checked.
+  final NfcState? nfc;
+
+  /// Opens Android's NFC settings, when NFC is there but off.
+  final VoidCallback? onOpenNfc;
 
   @override
   State<AnimatedModeChooser> createState() => _AnimatedModeChooserState();
@@ -293,6 +322,17 @@ class _AnimatedModeChooserState extends State<AnimatedModeChooser> with TickerPr
           tall: wide,
           title: m.label,
           body: m.detail,
+          lockNote: widget.locked.contains(m) ? DeviceMode.lockNote : null,
+          warning: m.needsNfc ? widget.nfc?.problem : null,
+          disabled: m.needsNfc && !terminalAllowed(widget.nfc),
+          warningAction: m.needsNfc && (widget.nfc?.canOpenSettings ?? false) && widget.onOpenNfc != null
+              ? TextButton.icon(
+                  key: const ValueKey('open-nfc-settings'),
+                  onPressed: widget.onOpenNfc,
+                  icon: const Icon(Icons.nfc_rounded, size: 18),
+                  label: const Text('Open NFC settings'),
+                )
+              : null,
           onTap: () {
             HapticFeedback.selectionClick();
             widget.onChoose(m);
@@ -360,6 +400,10 @@ class _ModeCard extends StatefulWidget {
     required this.body,
     required this.onTap,
     this.tall = false,
+    this.lockNote,
+    this.warning,
+    this.warningAction,
+    this.disabled = false,
   });
   final _Scene scene;
   final Color tint;
@@ -369,12 +413,31 @@ class _ModeCard extends StatefulWidget {
   final VoidCallback onTap;
   final bool tall;
 
+  /// Shown but not selectable, with a lock and this note ("Needs a till plan").
+  final String? lockNote;
+
+  /// Why this card cannot be used on this device (no NFC), in amber under
+  /// its words; with [disabled] it cannot be chosen.
+  final String? warning;
+  final Widget? warningAction;
+  final bool disabled;
+
+  bool get _off => lockNote != null || disabled;
+
   @override
   State<_ModeCard> createState() => _ModeCardState();
 }
 
 class _ModeCardState extends State<_ModeCard> {
   bool _down = false;
+
+  /// A lock for a mode the plan does not allow, a bar for one this device
+  /// cannot run (no NFC), else the arrow.
+  IconData _endIcon(IconData go) => widget.lockNote != null
+      ? Icons.lock_rounded
+      : widget.disabled
+          ? Icons.do_not_disturb_on_outlined
+          : go;
 
   @override
   Widget build(BuildContext context) {
@@ -396,15 +459,55 @@ class _ModeCardState extends State<_ModeCard> {
         builder: (_, _) => CustomPaint(painter: _ScenePainter(widget.scene, widget.loop.value, tint)),
       ),
     );
+    final off = widget._off;
+    // A locked or unusable mode keeps its picture, greyed and still.
+    final dimmed = off
+        ? Opacity(opacity: 0.4, child: ColorFiltered(colorFilter: const ColorFilter.matrix(_greyscale), child: art))
+        : art;
     final words = Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
-      Text(widget.title, style: t.titleLarge?.copyWith(fontWeight: FontWeight.w800, color: Colors.white)),
+      Text(widget.title, style: t.titleLarge?.copyWith(fontWeight: FontWeight.w800, color: off ? Colors.white60 : Colors.white)),
       const SizedBox(height: 4),
-      Text(widget.body, style: t.bodyMedium?.copyWith(color: Colors.white70)),
+      Text(widget.body, style: t.bodyMedium?.copyWith(color: off ? Colors.white38 : Colors.white70)),
+      if (widget.lockNote != null) ...[
+        const SizedBox(height: 8),
+        // The lock's reason, as a quiet pill: visible, never alarming.
+        Container(
+          key: ValueKey('lock-note-${widget.title}'),
+          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+          decoration: BoxDecoration(
+            color: Colors.white.withValues(alpha: 0.08),
+            borderRadius: BorderRadius.circular(999),
+            border: Border.all(color: Colors.white24, width: 0.8),
+          ),
+          child: Row(mainAxisSize: MainAxisSize.min, children: [
+            const Icon(Icons.lock_outline_rounded, size: 14, color: Colors.white70),
+            const SizedBox(width: 6),
+            Flexible(
+              child: Text(widget.lockNote!,
+                  maxLines: 1, overflow: TextOverflow.ellipsis, style: t.labelMedium?.copyWith(color: Colors.white70, fontWeight: FontWeight.w700)),
+            ),
+          ]),
+        ),
+      ],
+      if (widget.warning != null) ...[
+        const SizedBox(height: 8),
+        Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          const Icon(Icons.warning_amber_rounded, size: 18, color: Tp.amber),
+          const SizedBox(width: 6),
+          Expanded(child: Text(widget.warning!, style: t.bodySmall?.copyWith(color: Tp.amber, fontWeight: FontWeight.w600))),
+        ]),
+        if (widget.warningAction != null)
+          Theme(
+            data: Theme.of(context).copyWith(textButtonTheme: TextButtonThemeData(style: TextButton.styleFrom(foregroundColor: Tp.amber, padding: EdgeInsets.zero))),
+            child: widget.warningAction!,
+          ),
+      ],
     ]);
-    return Semantics(
+    final card = Semantics(
       button: true,
-      label: '${widget.title}. ${widget.body}',
-      excludeSemantics: true,
+      enabled: !off,
+      label: '${widget.title}. ${widget.body}${widget.lockNote == null ? '' : '. Locked: ${widget.lockNote}'}${widget.warning == null ? '' : '. ${widget.warning}'}',
+      excludeSemantics: widget.warningAction == null,
       child: AnimatedScale(
         scale: _down ? 0.97 : 1,
         duration: const Duration(milliseconds: 140),
@@ -413,32 +516,32 @@ class _ModeCardState extends State<_ModeCard> {
           decoration: BoxDecoration(
             color: const Color(0xFF151A13),
             borderRadius: BorderRadius.circular(22),
-            border: Border.all(color: _down ? tint : tint.withValues(alpha: 0.35), width: _down ? 2 : 1),
-            boxShadow: [BoxShadow(color: tint.withValues(alpha: _down ? 0.3 : 0.08), blurRadius: _down ? 28 : 24, spreadRadius: -6, offset: const Offset(0, 6))],
+            border: Border.all(color: off ? Colors.white12 : (_down ? tint : tint.withValues(alpha: 0.35)), width: _down ? 2 : 1),
+            boxShadow: off ? const [] : [BoxShadow(color: tint.withValues(alpha: _down ? 0.3 : 0.08), blurRadius: _down ? 28 : 24, spreadRadius: -6, offset: const Offset(0, 6))],
           ),
           child: Material(
             type: MaterialType.transparency,
             child: InkWell(
               borderRadius: BorderRadius.circular(22),
               splashColor: tint.withValues(alpha: 0.18),
-              onTap: widget.onTap,
-              onHighlightChanged: (v) => setState(() => _down = v),
+              onTap: off ? null : widget.onTap,
+              onHighlightChanged: off ? null : (v) => setState(() => _down = v),
               child: Padding(
                 padding: const EdgeInsets.all(16),
                 child: widget.tall
                     ? Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                        art,
+                        dimmed,
                         const SizedBox(height: 16),
                         words,
                         const Spacer(),
                         const SizedBox(height: 12),
-                        Align(alignment: Alignment.bottomRight, child: Icon(Icons.arrow_forward_rounded, color: tint)),
+                        Align(alignment: Alignment.bottomRight, child: Icon(_endIcon(Icons.arrow_forward_rounded), color: off ? Colors.white38 : tint)),
                       ])
                     : Row(children: [
-                        art,
+                        dimmed,
                         const SizedBox(width: 16),
                         Expanded(child: words),
-                        Icon(Icons.chevron_right_rounded, color: tint),
+                        Icon(_endIcon(Icons.chevron_right_rounded), color: off ? Colors.white38 : tint),
                       ]),
               ),
             ),
@@ -446,6 +549,7 @@ class _ModeCardState extends State<_ModeCard> {
         ),
       ),
     );
+    return card;
   }
 }
 

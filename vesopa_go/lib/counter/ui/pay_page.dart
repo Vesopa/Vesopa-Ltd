@@ -51,8 +51,11 @@ import 'till_pay_board.dart';
 import '../../ui/gateway_mark.dart';
 
 class PayPage extends ConsumerStatefulWidget {
-  const PayPage({super.key, required this.billId});
+  const PayPage({super.key, required this.billId, this.startQr = false});
   final String billId;
+
+  /// Open straight on QR Pay for what is due (Show pay QR, no_menu_home.dart).
+  final bool startQr;
 
   @visibleForTesting
   static void debugShowGooglePayFor(bool on) => _debugShowGooglePay = on;
@@ -177,6 +180,8 @@ class _PayPageState extends ConsumerState<PayPage> {
     super.initState();
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) _takeQrBill(ref.read(qrBillPaymentsProvider)[widget.billId]);
+      final due = _bill?.dueMinor ?? 0;
+      if (mounted && widget.startQr && due > 0) _qr(due);
       _loadGooglePay();
       // A Stripe venue: is there a reader Go can drive? If not, no Card machine key (phase 6).
       if (ref.read(tapProvider).config.tapProvider == 'stripe' && !ref.read(tapProvider).demo) {

@@ -122,7 +122,18 @@ class TapConfig {
     this.currency = 'GBP',
     this.lockedPages,
     this.features = const [],
+    this.plan,
+    this.lockedModes = const {},
   });
+
+  /// The venue's plan (offices.plan): 'tap' for a venue registered through
+  /// Vesopa Go, null when the server does not say.
+  final String? plan;
+
+  /// Device modes this venue's plan does not allow (server go_plan.js): a
+  /// Go-registered venue's `kitchen` and `display`, shown but locked.
+  final Set<String> lockedModes;
+  bool get goRegistered => plan == 'tap';
 
   /// A Bangladesh venue's QR starter set (server venue_features.js,
   /// 2026-12-10): the Go pages it has not asked for yet, or null when every
@@ -276,6 +287,8 @@ class TapConfig {
       fontSlug: '${till['font_family'] ?? ''}'.trim(),
       qrPay: QrPaySettings.fromJson(j['qr_pay']),
       testVenue: j['test_venue'] == true,
+      plan: j['plan'] is String ? j['plan'] as String : null,
+      lockedModes: j['locked_modes'] is List ? {for (final m in j['locked_modes'] as List) '$m'} : const {},
       country: '${region['country'] ?? 'GB'}',
       currency: currency,
       lockedPages: region['features'] is Map && (region['features'] as Map)['locked_go'] is List
