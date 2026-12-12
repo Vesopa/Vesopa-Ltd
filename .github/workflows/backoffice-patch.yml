@@ -51,7 +51,7 @@ on:
       settings:
         description: Also set in the server's .env
         type: choice
-        options: [none, google-wallet, apns-pontardawe, both, stripe-reader-test, bosheboshe, fcm, stripe-live]
+        options: [none, google-wallet, apns-pontardawe, both, stripe-reader-test, bosheboshe, fcm, stripe-live, bosheboshe-validator]
         default: none
       reader_test_key:
         description: For settings stripe-reader-test when the STRIPE_READER_TEST_KEY secret is not set — a Stripe sk_test_ key only (owner, 2026-12-08)
@@ -286,6 +286,8 @@ jobs:
           READER_TEST_KEY: ${{ secrets.STRIPE_READER_TEST_KEY }}
           BB_KEY: ${{ secrets.BOSHEBOSHE_API_KEY }}
           BB_SECRET: ${{ secrets.BOSHEBOSHE_API_SECRET }}
+          BB_STORE_ID: ${{ secrets.BB_SSLCZ_STORE_ID }}
+          BB_STORE_PASSWD: ${{ secrets.BB_SSLCZ_STORE_PASSWD }}
         run: |
           set -u
           ts=$(date -u +%Y%m%d%H%M%S)
@@ -425,6 +427,44 @@ jobs:
               already) echo ".env: the back office already has live Stripe keys; left as they are" ;;
               *) echo "::error::vesopaepos.com has no live Stripe keys (STRIPE_SECRET_KEY sk_live_ / STRIPE_PUBLISHABLE_KEY pk_live_); nothing changed."; false ;;
             esac
+            ;;
+          esac
+          case "$SETTINGS" in bosheboshe-validator)
+            # BosheBoshe's SSLCommerz store login, so the back office asks
+            # SSLCommerz about each payment instead of waiting for an IPN
+            # (owner, 2026-12-12: "Last time without IPN didn't work").
+            # From the BB_SSLCZ_STORE_ID / BB_SSLCZ_STORE_PASSWD secrets, or
+            # else read on the server from BosheBoshe's own successpayment.php
+            # when bosheboshe.com is on this box; never through this log.
+            if [ -n "$BB_STORE_ID" ] && [ -n "$BB_STORE_PASSWD" ]; then
+              echo "::add-mask::$BB_STORE_ID"; echo "::add-mask::$BB_STORE_PASSWD"
+              for v in "$BB_STORE_ID" "$BB_STORE_PASSWD"; do
+                printf '%s' "$v" | grep -qE '^[A-Za-z0-9_.@-]+$' || { echo "::error::a store secret has unexpected characters"; false; }
+              done
+              setenv SSLCOMMERZ_STORE_ID "$BB_STORE_ID"
+              setenv SSLCOMMERZ_STORE_PASSWD "$BB_STORE_PASSWD"
+            else
+              got=$(ssh "$SERVER" "bash -s -- '$app'" <<'COPY'
+          set -u
+          cd "$1" || exit 1
+          f=$(ls -d /home/*/web/*bosheboshe*/public_html/successpayment.php /home/*/web/*bosheboshe*/public_html/*/successpayment.php 2>/dev/null | head -1)
+          [ -n "$f" ] && [ -r "$f" ] || { echo none; exit 0; }
+          id=$(sed -n 's/.*\$store_id *= *urlencode("\([^"]*\)").*/\1/p' "$f" | head -1)
+          pw=$(sed -n 's/.*\$store_passwd *= *urlencode("\([^"]*\)").*/\1/p' "$f" | head -1)
+          [ -n "$id" ] && [ -n "$pw" ] || { echo none; exit 0; }
+          for v in "$id" "$pw"; do printf '%s' "$v" | grep -qE '^[A-Za-z0-9_.@-]+$' || { echo unusable; exit 0; }; done
+          put() { if grep -q "^$1=" .env; then sed -i "s|^$1=.*|$1=$2|" .env; else printf '%s\n' "$1=$2" >> .env; fi; }
+          put SSLCOMMERZ_STORE_ID "$id"
+          put SSLCOMMERZ_STORE_PASSWD "$pw"
+          echo copied
+          COPY
+              )
+              case "$got" in
+                copied) echo ".env: SSLCommerz store login copied from bosheboshe.com's successpayment.php (SSLCOMMERZ_STORE_ID, SSLCOMMERZ_STORE_PASSWD)" ;;
+                unusable) echo "::error::the store login has characters this cannot copy safely; nothing changed."; false ;;
+                *) echo "::error::bosheboshe.com is not on this server and the BB_SSLCZ_STORE_ID / BB_SSLCZ_STORE_PASSWD secrets are not set. Add both as repository secrets (Settings, Secrets and variables, Actions) and run this again."; false ;;
+              esac
+            fi
             ;;
           esac
           case "$SETTINGS" in fcm)

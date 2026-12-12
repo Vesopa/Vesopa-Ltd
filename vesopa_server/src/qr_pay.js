@@ -286,8 +286,9 @@ function qrPayRoutes({ pool, broadcast, secret, fetchImpl, regions: sharedRegion
    */
   async function settle(row) {
     if (!row || row.status !== 'waiting' || !row.intent_id) return row;
-    // BosheBoshe has no status lookup: its IPN (or signed return) is the answer.
-    if (isBB(row)) return row;
+    // BosheBoshe: SSLCommerz's own answer when the store's login is set
+    // (bosheboshe.queryTransaction); else its IPN or signed return.
+    if (isBB(row)) return settleByQuery(row);
     if (isStripe(row)) return settleStripe(row);
     const key = await keyFor(row.office);
     if (!key) return row;
@@ -545,8 +546,18 @@ function qrPayRoutes({ pool, broadcast, secret, fetchImpl, regions: sharedRegion
     }
   }
 
+  /** Ask SSLCommerz about one BosheBoshe payment; settles it when VALID. */
+  async function settleByQuery(row) {
+    if (!row || row.environment !== 'live' || !row.intent_id || !bosheboshe.canQuery()) return row;
+    const answer = await bosheboshe.queryTransaction(row.intent_id, { fetchImpl: fetchImpl || fetch });
+    if (!answer || !answer.paid || String(answer.fields.tran_id) !== String(row.intent_id)) return row;
+    return (await settleBosheBoshe(answer.fields, { source: 'validator' })) || row;
+  }
+
   async function settleBosheBoshe(q, { source }) {
     await ensureTables();
+    // The IPN and SSLCommerz's validation API are server to server: both count.
+    const trusted = source === 'ipn' || source === 'validator';
     const tranId = String(q.tran_id || '');
     const ref = String(q.order_ref || q.value_a || '');
     const [[row]] = await pool.query(
@@ -556,13 +567,13 @@ function qrPayRoutes({ pool, broadcast, secret, fetchImpl, regions: sharedRegion
     const paid = bosheboshe.isPaidStatus(q.status);
     const amountOk = q.amount === undefined || Math.round(Number(q.amount) * 100) === Number(row.amount_minor);
     if (row.status !== 'waiting') {
-      if (row.status === 'paid' && paid && source === 'ipn' && amountOk) {
+      if (row.status === 'paid' && paid && trusted && amountOk) {
         // Already settled: by the signed return page (its held entry is now
         // verified), or by this IPN before, whose ledger write failed (it is
         // written now; INSERT IGNORE makes a second one a no-op).
         await ledgerWrite(() => bdLedger().recordPayment(pool, row, { tranId, source, raw: q }), row);
         await ledgerWrite(() => bdLedger().confirmByIpn(pool, row, q), row);
-      } else if (row.status !== 'paid' && paid && source === 'ipn' && amountOk) {
+      } else if (row.status !== 'paid' && paid && trusted && amountOk) {
         // Paid after the QR was cancelled, expired or failed: the money is in
         // Vesopa's account, so it is counted, and Vesopa is told to check it
         // against the bill.
@@ -596,7 +607,7 @@ function qrPayRoutes({ pool, broadcast, secret, fetchImpl, regions: sharedRegion
       if (paid) {
         // An IPN whose ledger write fails answers 500, so BosheBoshe sends it
         // again; the return page shows the customer their receipt regardless.
-        await ledgerWrite(() => bdLedger().recordPayment(pool, fresh, { tranId, source, raw: q }), row, source === 'ipn');
+        await ledgerWrite(() => bdLedger().recordPayment(pool, fresh, { tranId, source, raw: q }), row, trusted);
       }
     }
     return fresh;
@@ -1100,6 +1111,13 @@ h1{font-size:22px;margin:0 0 4px}.amount{font-size:46px;font-weight:800;margin:1
       const { r: _ours, ...fields } = q;
       const signed = q.tran_id && (bosheboshe.verifySignature(fields) || bosheboshe.verifySignature(q));
       if (signed) await settleBosheBoshe(fields, { source: 'return' }).catch(() => null);
+      // And SSLCommerz itself, about this payment's own transaction: settles it
+      // without the IPN, and confirms one the return page left held.
+      const mine = await rowByCode(code).catch(() => null);
+      if (mine && isBB(mine) && mine.environment === 'live' && bosheboshe.canQuery()) {
+        const answer = await bosheboshe.queryTransaction(mine.intent_id, { fetchImpl: fetchImpl || fetch }).catch(() => null);
+        if (answer && answer.paid && String(answer.fields.tran_id) === String(mine.intent_id)) await settleBosheBoshe(answer.fields, { source: 'validator' }).catch(() => null);
+      }
       res.redirect(303, `/pay/${code}${q.r && q.r !== 'ok' ? '?status=' + encodeURIComponent(String(q.r)) : ''}`);
     } catch (e) { next(e); }
   });
