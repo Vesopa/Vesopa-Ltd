@@ -140,6 +140,29 @@ a.pay{text-decoration:none}
 .head .cards3d{display:none}}
 @media(max-width:819px){.side{display:none}}
 @media(max-width:360px){.card{padding:18px}.amt input{font-size:26px}}
+/* option C: keypad, chips, EMI sheet */
+.card.kp{max-width:420px;margin:0 auto}.kp .head{margin-bottom:6px}.kp .head .name{margin:0;font-size:16px;font-weight:700}.kp .sec{margin-left:auto;color:var(--muted);display:flex}
+.kp .big{display:flex;align-items:baseline;justify-content:center;gap:4px;font-weight:800;font-size:52px;line-height:1.05;letter-spacing:-.02em;font-variant-numeric:tabular-nums;padding:10px 0 0;transition:color .15s}
+.kp .big .cur{font-size:36px;font-weight:600;color:var(--muted)}.kp .big.empty #shown{color:var(--soft)}
+.kp .fx{text-align:center;min-height:18px;margin:4px 0 0}.kp .err{text-align:center}
+.chips{display:flex;flex-wrap:wrap;justify-content:center;gap:8px;padding:14px 0 4px}
+.chip{flex:none;position:relative;display:flex;align-items:center;gap:6px;height:46px;padding:0 10px;border-radius:12px;border:1px solid var(--fieldline);background:var(--field);cursor:pointer;transition:transform .12s,border-color .18s,background .18s,opacity .18s}
+.chip:active{transform:scale(.96)}.chip input{position:absolute;opacity:0;pointer-events:none}
+.chip.on{border:2px solid var(--lime);background:var(--sel);padding:0 9px}.chip:has(input:focus-visible){box-shadow:0 0 0 4px var(--focus)}
+.chip .mk{height:28px;min-width:0}.chip .mk img{max-height:18px;max-width:50px}
+.chip .lock{display:none;color:var(--muted)}.chip.locked{opacity:.45}.chip.locked .lock{display:flex}
+.emi{height:28px;padding:0 9px;border-radius:6px;background:var(--ink);color:var(--card);display:flex;align-items:center;font-weight:800;font-size:12px;letter-spacing:.06em}
+.pad{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-top:10px}
+.key{height:56px;border:0;border-radius:14px;background:var(--field);border:1px solid var(--line);color:var(--ink);font-family:inherit;font-size:24px;font-weight:600;cursor:pointer;display:flex;align-items:center;justify-content:center;transition:background .12s,transform .08s;-webkit-tap-highlight-color:transparent}
+.key:active{transform:scale(.94);background:var(--sel)}.key:focus-visible{outline:0;box-shadow:0 0 0 4px var(--focus)}
+.kp .express{margin-top:12px}.kp .pay{margin-top:12px}
+.scrim{position:fixed;inset:0;background:rgba(11,14,10,.45);animation:fd .2s ease;z-index:10}
+.sheet{position:fixed;left:0;right:0;bottom:0;margin:0 auto;max-width:480px;background:var(--card);border-radius:20px 20px 0 0;padding:14px 22px max(26px,env(safe-area-inset-bottom));display:flex;flex-direction:column;align-items:center;gap:16px;z-index:11;animation:up .3s cubic-bezier(.2,.8,.2,1);box-shadow:0 -10px 40px -10px rgba(0,0,0,.35)}
+.grab{width:40px;height:5px;border-radius:3px;background:var(--line)}
+.sheet-top{display:flex;align-items:center;gap:12px}.big-emi{height:38px;padding:0 14px;font-size:16px;border-radius:9px}.sheet-min{font-size:30px;font-weight:800;font-variant-numeric:tabular-nums}
+.bar{width:100%;height:10px;border-radius:6px;background:var(--line);overflow:hidden}.bar div{height:100%;width:0;background:var(--lime);border-radius:6px;transition:width .4s cubic-bezier(.2,.8,.2,1)}
+.sheet-go{display:flex;gap:8px;width:100%}.sheet-go .btn2,.sheet-go .pay{flex:1;margin:0;min-height:52px}
+@keyframes up{from{transform:translateY(100%)}to{transform:none}}@keyframes fd{from{opacity:0}to{opacity:1}}
 @media(prefers-reduced-motion:reduce){*,*:before,*:after{animation:none!important;transition:none!important}.cycle .mk:first-child{opacity:1;transform:none}.badge circle,.badge path{stroke-dashoffset:0}}
 @media print{body{background:#fff}.card{box-shadow:none;border:0}.pay,.btn2,.actions,.foot{display:none}}
 `;
@@ -162,83 +185,104 @@ function cardScene(cls = '') {
 }
 
 function foot() {
-  return `<div class="foot"><span class="pow">Powered by ${V_MARK}<b>Vesopa</b></span><span>Stripe · BosheBoshe</span></div>`;
+  return `<div class="foot" style="justify-content:center"><span class="pow" title="Powered by Vesopa">${V_MARK}<b>Vesopa</b></span></div>`;
 }
 
 const mk = (n, alt) => `<span class="mk"><img src="${LOGO(n)}" alt="${esc(alt)}" decoding="async"></span>`;
 
 /**
- * The pay page. `wallet` = { pk, minor } when Stripe's Express Checkout may
- * run on this host (its Apple Pay domain is Stripe's); `cards` = card payments
- * through Stripe Checkout; `emiMin` = the smallest amount EMI is offered for.
+ * The pay page, option C of the owner's three (2026-12-12: "Option 3 must"):
+ * symbols only ("no text info needed only the symbols are enough"), the
+ * amount on its own keypad (a physical keyboard types too), the ways to pay
+ * as logo chips, Apple Pay and Google Pay as Stripe's own buttons, then Pay.
+ * EMI is locked under ৳5,000 and unlocks by itself from ৳5,000; tapped while
+ * locked it opens a sheet (how far to go, and ৳5,000 in one tap). Words stay
+ * only for screen readers (aria-label) and for errors.
  */
 function payPage({ venue, logo, code, amount = '', error = '', method = 'card', cards, wallet, emiMin, minMinor, maxMinor, cardMin, rates }) {
   const action = `/m/${encodeURIComponent(code)}`;
   const first = cards ? method : (method === 'card' ? 'mobile' : method);
-  const opt = (value, title, sub, marks, { off = false } = {}) => `<label class="opt${off ? ' off' : ''}" data-v="${value}">
-      <input type="radio" name="via" value="${value}"${first === value ? ' checked' : ''}${off ? ' disabled' : ''}><span class="dot"></span>
-      <span class="t"><b>${title}</b><small>${sub}</small></span>${marks}</label>`;
-  const cardMarks = `<span class="marks"><span class="cycle">${mk('visa', 'Visa')}${mk('mastercard', 'Mastercard')}${mk('amex', 'American Express')}</span></span>`;
-  const mobileMarks = '';
-  const wallets = `<span class="lg">${mk('bkash', 'bKash')}${mk('nagad', 'Nagad')}${mk('rocket', 'Rocket')}${mk('upay', 'upay')}</span>`;
-  const body = `<div class="split">
-  <aside class="side">${mono(venue, logo)}<div class="vn">Pay ${esc(venue)}</div><div class="big" data-sum>${taka(0)}</div>
-    <div style="color:var(--soft);font-size:14px">Charged in Bangladeshi taka (BDT)</div>${cardScene('scene')}</aside>
-  <div class="card">
-    <div class="head">${mono(venue, logo)}<div class="who"><div class="name">${esc(venue)}</div><div class="sec">${LOCK} Secure payment</div></div>${cardScene('cards3d')}</div>
+  const chip = (value, pick, label, inner, { emi = false } = {}) => `<label class="chip${emi ? ' emi-chip' : ''}" aria-label="${esc(label)}">
+      <input type="radio" name="via" value="${value}" data-pick="${pick}"${first === value && (pick === value || pick === 'bkash') ? ' checked' : ''}>${inner}${emi ? `<span class="lock">${LOCK}</span>` : ''}</label>`;
+  const keys = ['1', '2', '3', '4', '5', '6', '7', '8', '9', '.', '0', 'del']
+    .map((k) => `<button type="button" class="key" data-k="${k}" aria-label="${k === 'del' ? 'Delete' : k}">${k === 'del' ? '<svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 5H9l-6 7 6 7h12z"/><path d="M17 9l-6 6M11 9l6 6"/></svg>' : k}</button>`).join('');
+  const body = `<div class="card kp">
+    <div class="head">${mono(venue, logo)}<div class="who"><h1 class="name">${esc(venue)}</h1></div><span class="sec" title="Secure payment" aria-label="Secure payment">${LOCK}</span></div>
     <form method="post" action="${esc(action)}" id="f" novalidate>
-      <label class="lab" for="amount">Amount</label>
-      <div class="amt"><span class="cur">৳</span><input id="amount" name="amount" inputmode="decimal" autocomplete="off" enterkeyhint="done" placeholder="0" required value="${esc(amount)}" aria-describedby="fx"></div>
-      <div class="fx" id="fx" aria-live="polite">The amount on your bill, in taka.</div>
+      <input type="hidden" name="amount" id="amount" value="${esc(amount)}">
+      <div class="big" aria-live="polite" aria-label="Amount in taka"><span class="cur">৳</span><span id="shown">0</span></div>
+      <div class="fx" id="fx"></div>
       ${error ? `<p class="err" role="alert">${esc(error)}</p>` : '<p class="err" id="err" role="alert" hidden></p>'}
-      ${wallet ? `<div class="express" id="express" hidden><span class="lab">Express checkout</span><div id="ece"></div><p class="err" id="eceErr" hidden></p></div>
-      <div class="or" id="or" hidden>or pay another way</div>` : ''}
-      <fieldset id="methods"><legend class="lab">Payment method</legend>
-        ${cards ? opt('card', 'Card', wallet ? 'Visa, Mastercard, American Express' : 'Visa, Mastercard, Amex · Apple Pay and Google Pay on the next page', cardMarks) : ''}
-        ${opt('mobile', 'Mobile banking', `bKash, Nagad, Rocket, upay and local cards${wallets}`, mobileMarks)}
-        ${opt('emi', 'Card EMI', `Monthly instalments on a Bangladeshi bank card · from ${taka(emiMin)}`, `<span class="marks">${mk('visa', 'Visa')}</span>`)}
-      </fieldset>
+      <div class="chips" role="radiogroup" aria-label="Payment method" id="methods">
+        ${cards ? chip('card', 'card', 'Card: Visa, Mastercard, American Express', mk('visa', 'Visa') + mk('mastercard', 'Mastercard')) : ''}
+        ${chip('mobile', 'bkash', 'bKash', mk('bkash', 'bKash'))}
+        ${chip('mobile', 'nagad', 'Nagad', mk('nagad', 'Nagad'))}
+        ${chip('mobile', 'rocket', 'Rocket, upay', mk('rocket', 'Rocket') + mk('upay', 'upay'))}
+        ${chip('emi', 'emi', `Card EMI, from ${taka(emiMin)}`, '<span class="emi">EMI</span>', { emi: true })}
+      </div>
+      <div class="pad" id="pad">${keys}</div>
+      ${wallet ? '<div class="express" id="express" hidden><div id="ece"></div><p class="err" id="eceErr" hidden></p></div>' : ''}
       <button class="pay" id="go" type="submit"><span class="spin"></span><span id="goTxt">Pay</span></button>
-      <div class="trust">${LOCK} Encrypted. Vesopa never sees your card number or wallet PIN.</div>
     </form>
     ${foot()}
-  </div></div>`;
-  const cfg = { code, minMinor, maxMinor, cardMin, emiMin, rates: rates || null, wallet: wallet || null };
+  </div>
+  <div class="scrim" id="scrim" hidden></div>
+  <div class="sheet" id="sheet" role="dialog" aria-modal="true" aria-label="EMI from ${esc(taka(emiMin))}" hidden>
+    <span class="grab"></span>
+    <div class="sheet-top"><span class="emi big-emi">EMI</span><span class="sheet-min">${taka(emiMin).replace(/\.00$/, '')}+</span></div>
+    <div class="bar"><div id="barFill"></div></div>
+    <div class="sheet-go"><button type="button" class="btn2" id="sheetOk">OK</button><button type="button" class="pay" id="sheetMin">${taka(emiMin).replace(/\.00$/, '')}</button></div>
+  </div>`;
+  const cfg = { code, minMinor, maxMinor, cardMin, emiMin, rates: rates || null, wallet: wallet || null, amount: String(amount || '') };
   const script = `<script>window.BDPAY=${JSON.stringify(cfg).replace(/</g, '\\u003c')};</script>
 <script>${PAGE_JS}</script>${wallet ? '<script src="https://js.stripe.com/v3/" async onload="window.BDPAY_ece&&BDPAY_ece()"></script>' : ''}`;
   return shell({ title: `Pay ${venue}`, body: body + script });
 }
 
-// The page's behaviour: the amount, the conversions, the button, the method
-// rules (card from Stripe's minimum, EMI from SSLCommerz's), and Stripe's
-// Express Checkout (Apple Pay, Google Pay) when this host is set up for it.
+// Keypad, chips, EMI lock and sheet, the conversions, the Pay button, and
+// Stripe's Express Checkout (Apple Pay, Google Pay) where this host has it.
 const PAGE_JS = `(function(){
-var C=window.BDPAY,f=document.getElementById('f'),a=document.getElementById('amount'),fx=document.getElementById('fx'),go=document.getElementById('go'),gt=document.getElementById('goTxt'),er=document.getElementById('err'),sums=document.querySelectorAll('[data-sum]');
-function minor(){var t=(a.value||'').replace(/[,\\s৳]/g,'');if(!/^\\d{1,7}(\\.\\d{1,2})?$/.test(t))return NaN;return Math.round(Number(t)*100)}
+var C=window.BDPAY,f=document.getElementById('f'),hid=document.getElementById('amount'),shown=document.getElementById('shown'),fx=document.getElementById('fx'),go=document.getElementById('go'),gt=document.getElementById('goTxt'),er=document.getElementById('err'),
+ sheet=document.getElementById('sheet'),scrim=document.getElementById('scrim'),bar=document.getElementById('barFill'),emiIn=f.querySelector('input[value=emi]');
+var s=(C.amount||'').replace(/[^0-9.]/g,'');
+function num(){return Number(s)||0}
+function minor(){if(!/^\\d{1,7}(\\.\\d{1,2})?$/.test(s))return NaN;return Math.round(Number(s)*100)}
 function tk(m){var n=(m/100).toFixed(2).split('.'),i=n[0],l=i.slice(-3),r=i.slice(0,-3).replace(/\\B(?=(\\d{2})+(?!\\d))/g,',');return '৳'+(r?r+','+l:l)+'.'+n[1]}
+function grp(t){var p=t.split('.'),i=p[0]||'0',l=i.slice(-3),r=i.slice(0,-3).replace(/\\B(?=(\\d{2})+(?!\\d))/g,',');return (r?r+','+l:l)+(p.length>1?'.'+p[1]:'')}
 function via(){var c=f.querySelector('input[name=via]:checked');return c?c.value:'mobile'}
 function money(v,c){try{return new Intl.NumberFormat(undefined,{style:'currency',currency:c}).format(v)}catch(e){return c+' '+v.toFixed(2)}}
 function lim(){var v=via();return v==='card'?Math.max(C.minMinor,C.cardMin):v==='emi'?Math.max(C.minMinor,C.emiMin):C.minMinor}
-function upd(){var m=minor(),ok=isFinite(m)&&m>=lim()&&m<=C.maxMinor;
- sums.forEach(function(s){s.textContent=tk(isFinite(m)?m:0)});
+function upd(){var m=minor(),ok=isFinite(m)&&m>=lim()&&m<=C.maxMinor,emiOk=isFinite(m)&&m>=C.emiMin;
+ hid.value=s;shown.textContent=s?grp(s):'0';shown.parentNode.classList.toggle('empty',!s);
  gt.textContent=isFinite(m)&&m>0?'Pay '+tk(m):'Pay';go.disabled=!ok;
- if(isFinite(m)&&m>0&&C.rates){var b=m/100;fx.textContent='≈ '+['USD','GBP','EUR'].filter(function(c){return C.rates[c]}).map(function(c){return money(b*C.rates[c],c)}).join(' · ')+' · you pay in taka'}
- else fx.textContent='The amount on your bill, in taka.';
- if(er){if(isFinite(m)&&m>0&&!ok){er.hidden=false;er.textContent=m>C.maxMinor?'The most is '+tk(C.maxMinor)+'.':'From '+tk(lim())+(via()==='card'?' for cards.':via()==='emi'?' for EMI.':'.')}else er.hidden=true}
+ fx.textContent=(isFinite(m)&&m>0&&C.rates)?'≈ '+['USD','GBP','EUR'].filter(function(c){return C.rates[c]}).map(function(c){return money(m/100*C.rates[c],c)}).join(' · '):'';
+ var ec=emiIn.closest('.chip');ec.classList.toggle('locked',!emiOk);emiIn.disabled=!emiOk;if(!emiOk&&emiIn.checked){emiIn.checked=false;var d=f.querySelector('input[name=via]');if(d)d.checked=true}
+ bar.style.width=Math.min(100,Math.round((isFinite(m)?m:0)/C.emiMin*100))+'%';
+ f.querySelectorAll('.chip').forEach(function(l){l.classList.toggle('on',l.querySelector('input').checked)});
+ if(er){if(isFinite(m)&&m>0&&!ok){er.hidden=false;er.textContent=m>C.maxMinor?'≤ '+tk(C.maxMinor):'≥ '+tk(lim())}else er.hidden=true}
  if(window.BDPAY_els&&isFinite(m)&&m>=C.cardMin&&m<=C.maxMinor){try{window.BDPAY_els.update({amount:m})}catch(e){}}
- var ex=document.getElementById('express');if(ex&&ex.dataset.ready){var w=isFinite(m)&&m>=C.cardMin&&m<=C.maxMinor;ex.style.opacity=w?1:.45;ex.style.pointerEvents=w?'':'none'}}
-a.addEventListener('input',upd);f.addEventListener('change',upd);upd();if(!a.value)a.focus({preventScroll:true});
-f.addEventListener('submit',function(e){if(go.disabled){e.preventDefault();return}go.classList.add('busy');gt.textContent='Opening '+(via()==='card'?'card payment':'secure payment')+'…'});
+ var ex=document.getElementById('express');if(ex&&ex.dataset.ready){var w=isFinite(m)&&m>=C.cardMin&&m<=C.maxMinor;ex.style.opacity=w?1:.4;ex.style.pointerEvents=w?'':'none'}}
+function key(k){if(k==='del')s=s.slice(0,-1);else if(k==='.'){if(s.indexOf('.')<0)s=(s||'0')+'.'}else if(s.length<10&&!/\\.\\d\\d$/.test(s))s=(s==='0'?k:s+k);upd()}
+document.getElementById('pad').addEventListener('click',function(e){var b=e.target.closest('.key');if(!b)return;key(b.dataset.k);if(navigator.vibrate)navigator.vibrate(8)});
+document.addEventListener('keydown',function(e){if(!sheet.hidden){if(e.key==='Escape')closeSheet();return}if(e.metaKey||e.ctrlKey||e.altKey)return;if(/^[0-9.]$/.test(e.key)){key(e.key);e.preventDefault()}else if(e.key==='Backspace'){key('del');e.preventDefault()}});
+function openSheet(){scrim.hidden=false;sheet.hidden=false;document.getElementById('sheetOk').focus()}
+function closeSheet(){scrim.hidden=true;sheet.hidden=true}
+emiIn.closest('.chip').addEventListener('click',function(e){if(emiIn.disabled){e.preventDefault();openSheet()}});
+scrim.addEventListener('click',closeSheet);document.getElementById('sheetOk').addEventListener('click',closeSheet);
+document.getElementById('sheetMin').addEventListener('click',function(){s=String(C.emiMin/100);upd();emiIn.disabled=false;emiIn.checked=true;closeSheet();upd()});
+f.addEventListener('change',upd);
+f.addEventListener('submit',function(e){if(go.disabled){e.preventDefault();return}go.classList.add('busy');gt.textContent='…'});
 window.addEventListener('pageshow',function(e){if(e.persisted){go.classList.remove('busy');upd()}});
-window.BDPAY_ece=function(){if(!C.wallet||!window.Stripe)return;var s=Stripe(C.wallet.pk),dark=document.documentElement.getAttribute('data-theme')==='night';
- var els=s.elements({mode:'payment',amount:Math.max(C.cardMin,minor()||C.cardMin),currency:'bdt',paymentMethodTypes:['card'],appearance:{theme:dark?'night':'stripe',variables:{borderRadius:'10px'}}});window.BDPAY_els=els;
- var ece=els.create('expressCheckout',{buttonHeight:52,buttonType:{applePay:'plain',googlePay:'plain'},buttonTheme:{applePay:dark?'white':'black',googlePay:dark?'white':'black'},paymentMethods:{link:'never',amazonPay:'never',paypal:'never'},layout:{maxColumns:2,maxRows:1}});
- var ex=document.getElementById('express'),or=document.getElementById('or'),ee=document.getElementById('eceErr');
- ece.on('ready',function(ev){var m=ev.availablePaymentMethods;if(m&&(m.applePay||m.googlePay)){ex.hidden=false;or.hidden=false;ex.dataset.ready=1;upd()}});
- ece.on('click',function(ev){var m=minor();if(!(isFinite(m)&&m>=C.cardMin&&m<=C.maxMinor)){ee.hidden=false;ee.textContent='Enter an amount from '+tk(C.cardMin)+' first.';a.focus();return}ee.hidden=true;ev.resolve({business:{name:document.querySelector('.who .name').textContent}})});
+upd();
+window.BDPAY_ece=function(){if(!C.wallet||!window.Stripe)return;var st=Stripe(C.wallet.pk),dark=document.documentElement.getAttribute('data-theme')==='night';
+ var els=st.elements({mode:'payment',amount:Math.max(C.cardMin,minor()||C.cardMin),currency:'bdt',paymentMethodTypes:['card'],appearance:{theme:dark?'night':'stripe',variables:{borderRadius:'12px'}}});window.BDPAY_els=els;
+ var ece=els.create('expressCheckout',{buttonHeight:50,buttonType:{applePay:'plain',googlePay:'plain'},buttonTheme:{applePay:dark?'white':'black',googlePay:dark?'white':'black'},paymentMethods:{link:'never',amazonPay:'never',paypal:'never'},layout:{maxColumns:2,maxRows:1}});
+ var ex=document.getElementById('express'),ee=document.getElementById('eceErr');
+ ece.on('ready',function(ev){var m=ev.availablePaymentMethods;if(m&&(m.applePay||m.googlePay)){ex.hidden=false;ex.dataset.ready=1;upd()}});
+ ece.on('click',function(ev){var m=minor();if(!(isFinite(m)&&m>=C.cardMin&&m<=C.maxMinor)){ee.hidden=false;ee.textContent='≥ '+tk(C.cardMin);return}ee.hidden=true;ev.resolve({business:{name:document.querySelector('.who .name').textContent}})});
  ece.on('confirm',function(){var m=minor();fetch('/m/'+encodeURIComponent(C.code)+'/intent',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({amount:(m/100).toFixed(2)})})
   .then(function(r){return r.json().then(function(j){if(!r.ok)throw new Error(j.error||'The payment did not start.');return j})})
-  .then(function(j){return s.confirmPayment({elements:els,clientSecret:j.client_secret,confirmParams:{return_url:j.return_url},redirect:'if_required'}).then(function(res){if(res.error)throw new Error(res.error.message);location.href=j.return_url})})
+  .then(function(j){return st.confirmPayment({elements:els,clientSecret:j.client_secret,confirmParams:{return_url:j.return_url},redirect:'if_required'}).then(function(res){if(res.error)throw new Error(res.error.message);location.href=j.return_url})})
   .catch(function(e){ee.hidden=false;ee.textContent=e.message||'The payment did not go through.'})});
  ece.mount('#ece')};
 if(window.Stripe)window.BDPAY_ece();
