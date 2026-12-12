@@ -758,7 +758,10 @@ DWORD WINAPI Work(void*) {
   // Same or newer (a till given a newer build by hand): never moved back.
   bool same = !pc.installed.empty() && CompareVersions(pc.installed, version) >= 0;
   std::wstring extras;
-  if (!pc.vcRuntime) extras += L'v';
+  // No Visual C++ runtime step (owner, 2026-12-11: "I don't want restart"):
+  // Microsoft's runtime installer can need a Windows restart, and the apps
+  // carry their own runtime DLLs (helper and launcher have it built in).
+  // Whether the PC has one is still reported, for information.
   if (kIsTill && !pc.lanRule) extras += L'l';
   if (kIsTill && !pc.printRule) extras += L'p';
   if (kIsTill && !pc.helper) extras += L'h';
@@ -775,7 +778,7 @@ DWORD WINAPI Work(void*) {
     LeaveCriticalSection(&g.lock);
     return 0;
   }
-  ULONGLONG need = (size ? size * 4 : 600ULL * 1024 * 1024) + (pc.vcRuntime ? 0 : 60ULL * 1024 * 1024);
+  ULONGLONG need = size ? size * 4 : 600ULL * 1024 * 1024;
   if (pc.freeBytes && pc.freeBytes < need) {
     Fail(L"Not enough free space: " + Mb(static_cast<double>(need)) + L" needed, " + Mb(static_cast<double>(pc.freeBytes)) +
          L" free. Free some space, then press Try again.");
