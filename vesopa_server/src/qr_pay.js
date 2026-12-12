@@ -84,6 +84,8 @@ const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&':
 const { formatMoney, regionStore, rulesFor } = require('./region');
 const bosheboshe = require('./bosheboshe');
 const stripeApi = require('./stripe_client');
+const bdUi = require('./bd_pay_ui');
+const fxRates = require('./fx_rates');
 const pounds = (minor, currency = 'GBP') => formatMoney(minor, currency);
 const isBB = (row) => row && row.provider === 'bosheboshe';
 // Apple Pay, Google Pay and cards on a Bangladesh pay link, through Stripe
@@ -327,9 +329,7 @@ function qrPayRoutes({ pool, broadcast, secret, fetchImpl, regions: sharedRegion
         if (Number(age.m) < minutes) continue;
         if (isStripe(row)) {
           // Closed at Stripe first, so it cannot be paid after it is called off.
-          const closed = await stripeApi.call('POST', `/v1/checkout/sessions/${encodeURIComponent(row.intent_id)}/expire`, { key: stripeApi.keyFor(row.environment), fetchImpl: fetchImpl || fetch })
-            .then(() => true).catch((e) => /not open|expired|complete/i.test(String(e && e.message)));
-          if (!closed) continue;
+          if (!(await closeAtStripe(row))) continue;
           if ((await settle(row).catch(() => row)).status !== 'waiting') continue;
         }
         const key = isBB(row) || isStripe(row) ? null : await keyFor(row.office);
@@ -452,8 +452,52 @@ function qrPayRoutes({ pool, broadcast, secret, fetchImpl, regions: sharedRegion
     return null;
   }
 
+  /** A pay-page wallet payment: Stripe's PaymentIntent, confirmed on our page. */
+  async function settleStripeIntent(row) {
+    const pi = await stripeApi.call('GET', `/v1/payment_intents/${encodeURIComponent(row.intent_id)}?expand[]=latest_charge`, stripeOpts(row.environment));
+    let next = null;
+    let method = null;
+    let raw = {};
+    const amountOk = Number(pi.amount_received || pi.amount) === Number(row.amount_minor)
+      && String(pi.currency).toUpperCase() === String(row.currency).toUpperCase();
+    if (pi.status === 'succeeded' && amountOk) {
+      next = 'paid';
+      const card = pi.latest_charge && typeof pi.latest_charge === 'object' && pi.latest_charge.payment_method_details && pi.latest_charge.payment_method_details.card;
+      if (card) {
+        const brand = String(card.brand || 'card').replace(/^./, (c) => c.toUpperCase());
+        method = `${card.wallet && WALLETS[card.wallet.type] ? WALLETS[card.wallet.type] + ' · ' : ''}${brand}`.slice(0, 120);
+        raw = { card_issuer_country_code: card.country || '', card_type: method };
+      }
+    } else if (pi.status === 'succeeded') {
+      await bdLedger().alert(pool, { office: row.office, qrId: row.id, kind: 'amount_mismatch',
+        detail: `Stripe said ${pi.amount_received} ${pi.currency}, the payment was ${row.amount_minor} ${row.currency}; not settled` }).catch(() => {});
+      return row;
+    } else if (pi.status === 'canceled') {
+      next = 'failed';
+    }
+    if (!next) return row;
+    const [r] = await pool.execute(
+      `UPDATE epos_qr_payments SET status = ?, paid_at = IF(? = 'paid', NOW(), paid_at), method = ? WHERE id = ? AND status = 'waiting'`,
+      [next, next, method, row.id]);
+    const fresh = await rowById(row.office, row.id);
+    if (r.affectedRows) {
+      tell(fresh);
+      if (next === 'paid') await ledgerWrite(() => bdLedger().recordPayment(pool, fresh, { tranId: pi.id, source: 'ipn', raw, gateway: 'Stripe' }), fresh, false);
+    }
+    return fresh;
+  }
+
+  /** Closes a waiting Stripe payment at Stripe, so it cannot be paid afterwards. */
+  async function closeAtStripe(row) {
+    const pi = String(row.intent_id || '').startsWith('pi_');
+    const p = pi ? `/v1/payment_intents/${encodeURIComponent(row.intent_id)}/cancel` : `/v1/checkout/sessions/${encodeURIComponent(row.intent_id)}/expire`;
+    return stripeApi.call('POST', p, { key: stripeApi.keyFor(row.environment), fetchImpl: fetchImpl || fetch })
+      .then(() => true).catch((e) => /not open|expired|complete|cancel/i.test(String(e && e.message)));
+  }
+
   /** Stripe's own answer for a waiting payment: paid (into the ledger), closed, or still open. */
   async function settleStripe(row) {
+    if (String(row.intent_id || '').startsWith('pi_')) return settleStripeIntent(row);
     const s = await stripeApi.call('GET', `/v1/checkout/sessions/${encodeURIComponent(row.intent_id)}?expand[]=payment_intent.latest_charge`, stripeOpts(row.environment));
     let next = null;
     let method = null;
@@ -514,7 +558,7 @@ function qrPayRoutes({ pool, broadcast, secret, fetchImpl, regions: sharedRegion
         line_items: [{ quantity: 1, price_data: { currency: 'bdt', unit_amount: amount, product_data: { name: String(venue).slice(0, 120) } } }],
         payment_method_types: ['card'],
         success_url: `${base}/pay/${code}?status=ok`,
-        cancel_url: `${base}/m/${linkCode}`,
+        cancel_url: `${base}/pay/${code}/cancel`,
         expires_at: Math.floor(Date.now() / 1000) + 31 * 60,
         metadata: { vesopa_kind: 'bd_pay_link', vesopa_qr: id, vesopa_link: linkCode },
         payment_intent_data: {
@@ -531,8 +575,40 @@ function qrPayRoutes({ pool, broadcast, secret, fetchImpl, regions: sharedRegion
     return rowById(office, id);
   }
 
+  /**
+   * Apple Pay or Google Pay on the pay page itself (owner, 2026-12-12: "Apple
+   * Pay cuts money directly"): a PaymentIntent on Vesopa's account, confirmed
+   * in the phone's own sheet by Stripe's Express Checkout Element. Settled by
+   * asking Stripe (settleStripeIntent), as Checkout is.
+   */
+  async function createStripeIntent(office, linkCode, amount, region) {
+    const environment = await stripeEnv(office);
+    if (!environment) throw new QrError(503, 'Card payments are not set up yet.');
+    const venue = await venueName(office);
+    const id = `vw-${crypto.randomBytes(10).toString('hex')}`;
+    const code = crypto.randomBytes(12).toString('hex');
+    const suffix = String(venue).normalize('NFKD').replace(/[^A-Za-z0-9 .-]/g, '').replace(/\s+/g, ' ').trim().slice(0, 12).trim();
+    const pi = await stripeApi.call('POST', '/v1/payment_intents', {
+      ...stripeOpts(environment),
+      idempotencyKey: `vesopa-bdwallet-${id}`,
+      body: {
+        amount,
+        currency: 'bdt',
+        payment_method_types: ['card'],
+        description: `${String(venue).slice(0, 80)} · Vesopa pay link`,
+        metadata: { vesopa_kind: 'bd_pay_link', vesopa_qr: id, vesopa_link: linkCode, vesopa_via: 'wallet' },
+        ...(/[A-Za-z]/.test(suffix) ? { statement_descriptor_suffix: suffix } : {}),
+      },
+    });
+    await pool.execute(
+      `INSERT INTO epos_qr_payments (id, office, code, bill_ref, bill_name, customer_name, amount_minor, intent_id, environment, terminal, items, provider, currency, gateway_url)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'stripe', ?, ?)`,
+      [id, office, code, `sticker-${linkCode}`, 'Pay sticker', null, amount, pi.id, environment, `sticker:${linkCode}`, null, region.currency, null]);
+    return { code, secret: pi.client_secret };
+  }
+
   /** A QR payment on BosheBoshe, into Vesopa's account (Bangladesh, 2026-12-09). */
-  async function createBosheBoshe(office, id, amount, b, by, region, { vesopaTest = false } = {}) {
+  async function createBosheBoshe(office, id, amount, b, by, region, { vesopaTest = false, emi = false } = {}) {
     const base = await baseFor(office);
     const code = crypto.randomBytes(12).toString('hex');
     const billName = String(b.bill_name || '').trim().slice(0, 120) || null;
@@ -550,6 +626,7 @@ function qrPayRoutes({ pool, broadcast, secret, fetchImpl, regions: sharedRegion
       ipnUrl: `${base}/pay/bosheboshe/ipn`,
       practiceUrl: `${base}/pay/${code}/practice`,
       forceMock: environment !== 'live',
+      emi,
     }, { fetchImpl: fetchImpl || fetch });
     if (!started.ok) throw new QrError(502, started.error);
     await pool.execute(
@@ -703,32 +780,38 @@ function qrPayRoutes({ pool, broadcast, secret, fetchImpl, regions: sharedRegion
   });
   const BD_FOOTER = 'Payments by BosheBoshe · Vesopa';
 
-  /** The phone's own wallet first (owner: "Apple scan ... Apple Pay, Android ... Google Wallet"). */
-  function walletOf(req) {
-    const ua = String(req.get('user-agent') || '');
-    if (/iPhone|iPad|iPod/.test(ua) || (/Macintosh/.test(ua) && /Safari/.test(ua) && !/Chrome|Chromium|Edg/.test(ua))) return 'apple';
-    if (/Android/.test(ua)) return 'google';
-    return 'card';
-  }
-  const WALLET_LABEL = { apple: 'Apple Pay or card', google: 'Google Pay or card', card: 'Card, Apple Pay or Google Pay' };
   // Stripe charges in taka from about ৳100 (its minimum in Vesopa's own currency).
   const STRIPE_MIN = Number(process.env.BD_STRIPE_MIN_MINOR) || 10000;
+  // SSLCommerz's card EMI starts at ৳5,000 for most banks.
+  const EMI_MIN = Number(process.env.BD_EMI_MIN_MINOR) || 500000;
+  /** The host the pay page runs on (its Apple Pay domain file is Stripe's); empty = wherever asked. */
+  const payHost = () => String(process.env.BD_PAY_HOST || '').trim().toLowerCase();
+  /** Hosts registered with Stripe for Apple Pay and Google Pay on the page itself. */
+  const walletHosts = () => new Set(String(process.env.BD_WALLET_HOSTS || '').toLowerCase().split(',').map((s) => s.trim()).filter(Boolean));
+  const hostOf = (req) => String(req.hostname || '').toLowerCase();
 
-  function linkPage(res, { venue, logo, code, error, amount, wallet = 'card', cards = true }) {
-    res.type('html').send(page({
-      venue, logo, title: 'Pay', footer: cards ? 'Payments by Stripe and BosheBoshe · Vesopa' : BD_FOOTER,
-      body: `<h1>Pay ${esc(venue)}</h1>
-        <form method="post" action="/m/${esc(encodeURIComponent(code))}" style="margin-top:18px">
-          <label for="amount" class="muted">Amount in taka</label>
-          <div style="display:flex;align-items:center;justify-content:center;gap:6px;margin:6px 0 4px">
-            <span class="amount" style="margin:0">৳</span>
-            <input id="amount" name="amount" inputmode="decimal" autocomplete="off" required value="${esc(amount || '')}"
-              style="width:9ch;font:800 40px/1.1 inherit;text-align:left;border:0;border-bottom:2px solid var(--line);background:transparent;color:var(--ink);padding:4px 2px;font-variant-numeric:tabular-nums">
-          </div>
-          ${error ? `<p style="color:#c0392b;font-weight:700">${esc(error)}</p>` : '<p class="muted">The amount on your bill.</p>'}
-          ${cards ? `<button class="pay" name="via" value="stripe" style="width:100%;border:0;cursor:pointer;font:inherit;font-weight:800;font-size:18px;background:#000;color:#fff;margin-bottom:10px">${esc(WALLET_LABEL[wallet])}</button>` : ''}
-          <button class="pay" name="via" value="bosheboshe" style="width:100%;border:0;cursor:pointer;font:inherit;font-weight:800;font-size:18px;margin-top:0">bKash · Nagad · Rocket · upay</button>
-        </form>${BD_BADGES}`,
+  router.get('/m-assets/logos/:file', (req, res) => {
+    const m = /^([a-z]+)\.png$/.exec(String(req.params.file || ''));
+    if (!m || !bdUi.LOGO_NAMES.has(m[1])) return res.status(404).end();
+    res.set('Cache-Control', 'public, max-age=604800, immutable');
+    res.sendFile(path.join(__dirname, '..', 'assets', 'sticker', 'logos', `${m[1]}.png`));
+  });
+
+  router.get('/m-assets/font/taka.ttf', (_req, res) => {
+    res.set('Cache-Control', 'public, max-age=2592000, immutable');
+    res.type('font/ttf').sendFile(path.join(__dirname, '..', 'assets', 'sticker', 'HindSiliguri-SemiBold.ttf'));
+  });
+
+  async function linkPage(req, res, { office, venue, logo, code, error, amount, method }) {
+    const region = await regions.regionFor(office);
+    const rules = rulesFor(region.country);
+    const cards = Boolean(await stripeEnv(office));
+    const pk = cards ? stripeApi.publishableFor('live') : null;
+    const wallet = pk && /^pk_live_/.test(pk) && walletHosts().has(hostOf(req)) ? { pk } : null;
+    const rates = await fxRates.bdtRates().catch(() => null);
+    res.type('html').send(bdUi.payPage({
+      venue, logo, code, amount, error, method: method || (cards ? 'card' : 'mobile'), cards, wallet,
+      emiMin: Math.max(EMI_MIN, rules.min_minor), minMinor: rules.min_minor, maxMinor: rules.max_minor, cardMin: Math.max(STRIPE_MIN, rules.min_minor), rates,
     }));
   }
 
@@ -736,6 +819,9 @@ function qrPayRoutes({ pool, broadcast, secret, fetchImpl, regions: sharedRegion
     try {
       res.set('Cache-Control', 'no-store');
       const code = String(req.params.code || '').toUpperCase();
+      if (!LINK.test(code)) return next();
+      // The sticker says menu.vesopa.com; the page runs where Apple Pay is Stripe's.
+      if (payHost() && hostOf(req) !== payHost()) return res.redirect(302, `https://${payHost()}/m/${code}`);
       const office = await officeForLink(code);
       if (!office) return res.status(404).type('html').send(page({ venue: 'Vesopa', title: 'Not found', footer: BD_FOOTER, body: '<h1>This pay code is not known</h1><p class="muted">Ask a member of staff how to pay.</p>' }));
       const venue = await venueName(office);
@@ -743,9 +829,15 @@ function qrPayRoutes({ pool, broadcast, secret, fetchImpl, regions: sharedRegion
       if (!(await bdApproved(office))) {
         return res.type('html').send(page({ venue, logo, title: 'Not open yet', footer: BD_FOOTER, body: '<h1>Not taking payments here yet</h1><p class="muted">Pay at the counter, or ask a member of staff.</p>' }));
       }
-      linkPage(res, { venue, logo, code, wallet: walletOf(req), cards: Boolean(await stripeEnv(office)) });
+      await linkPage(req, res, { office, venue, logo, code });
     } catch (e) { next(e); }
   });
+
+  /** The amount typed on the pay page, in poisha, or NaN. */
+  const typedAmount = (v) => {
+    const typed = String(v || '').replace(/[,\s৳]/g, '');
+    return { typed, amount: /^\d{1,7}(\.\d{1,2})?$/.test(typed) ? Math.round(Number(typed) * 100) : NaN };
+  };
 
   router.post('/m/:code', linkLimit, express.urlencoded({ extended: false, limit: '2kb' }), async (req, res, next) => {
     try {
@@ -759,22 +851,22 @@ function qrPayRoutes({ pool, broadcast, secret, fetchImpl, regions: sharedRegion
       const region = await regions.regionFor(office);
       if (region.qr_provider !== 'bosheboshe') return res.redirect(303, `/m/${code}`);
       const rules = rulesFor(region.country);
-      const typed = String((req.body || {}).amount || '').replace(/[,\s৳]/g, '');
-      const amount = /^\d{1,7}(\.\d{1,2})?$/.test(typed) ? Math.round(Number(typed) * 100) : NaN;
-      const via = (req.body || {}).via === 'stripe' ? 'stripe' : 'bosheboshe';
+      const { typed, amount } = typedAmount((req.body || {}).amount);
+      const v = String((req.body || {}).via || '');
+      const via = v === 'card' || v === 'stripe' ? 'card' : v === 'emi' ? 'emi' : 'mobile';
       const cards = Boolean(await stripeEnv(office));
-      const min = via === 'stripe' ? Math.max(rules.min_minor, STRIPE_MIN) : rules.min_minor;
+      if (via === 'card' && !cards) return res.redirect(303, `/m/${code}`);
+      const min = via === 'card' ? Math.max(rules.min_minor, STRIPE_MIN) : via === 'emi' ? Math.max(rules.min_minor, EMI_MIN) : rules.min_minor;
       if (!Number.isInteger(amount) || amount < min || amount > rules.max_minor) {
-        return linkPage(res.status(400), { venue, logo, code, amount: typed.slice(0, 12), wallet: walletOf(req), cards,
-          error: `Enter an amount from ${pounds(min, region.currency)} to ${pounds(rules.max_minor, region.currency)}${via === 'stripe' ? ' for Apple Pay, Google Pay or card' : ''}.` });
+        return linkPage(req, res.status(400), { office, venue, logo, code, amount: typed.slice(0, 12), method: via,
+          error: `Enter an amount from ${pounds(min, region.currency)} to ${pounds(rules.max_minor, region.currency)}${via === 'card' ? ' for cards' : via === 'emi' ? ' for EMI' : ''}.` });
       }
-      if (via === 'stripe') {
-        if (!cards) return res.redirect(303, `/m/${code}`);
+      if (via === 'card') {
         const made = await createStripeCheckout(office, code, amount, region);
         return res.redirect(303, made.gateway_url || `/pay/${made.code}`);
       }
       const id = `vs-${crypto.randomBytes(10).toString('hex')}`;
-      const row = await createBosheBoshe(office, id, amount, { bill_name: 'Pay sticker', bill_ref: `sticker-${code}` }, `sticker:${code}`, region);
+      const row = await createBosheBoshe(office, id, amount, { bill_name: via === 'emi' ? 'Pay sticker · EMI' : 'Pay sticker', bill_ref: `sticker-${code}` }, `sticker:${code}`, region, { emi: via === 'emi' });
       res.redirect(303, row.gateway_url || `/pay/${row.code}`);
     } catch (e) {
       if (e instanceof stripeApi.StripeError) { console.warn('[qr-pay] Stripe checkout:', e.code, e.message); e = new QrError(502, 'Card payments could not start.'); }
@@ -782,6 +874,68 @@ function qrPayRoutes({ pool, broadcast, secret, fetchImpl, regions: sharedRegion
       next(e);
     }
   });
+
+  /** Apple Pay / Google Pay on the page: the PaymentIntent the phone's sheet confirms. */
+  router.post('/m/:code/intent', linkLimit, express.json({ limit: '2kb' }), async (req, res) => {
+    res.set('Cache-Control', 'no-store');
+    try {
+      const code = String(req.params.code || '').toUpperCase();
+      const office = await officeForLink(code);
+      if (!office || !(await bdApproved(office))) return res.status(404).json({ error: 'This pay code is not open.' });
+      if (!walletHosts().has(hostOf(req))) return res.status(403).json({ error: 'Apple Pay and Google Pay are not set up here.' });
+      const region = await regions.regionFor(office);
+      if (region.qr_provider !== 'bosheboshe') return res.status(404).json({ error: 'This pay code is not open.' });
+      const rules = rulesFor(region.country);
+      const { amount } = typedAmount((req.body || {}).amount);
+      const min = Math.max(rules.min_minor, STRIPE_MIN);
+      if (!Number.isInteger(amount) || amount < min || amount > rules.max_minor) {
+        return res.status(400).json({ error: `Enter an amount from ${pounds(min, region.currency)} to ${pounds(rules.max_minor, region.currency)}.` });
+      }
+      const made = await createStripeIntent(office, code, amount, region);
+      res.json({ client_secret: made.secret, return_url: `https://${req.get('host')}/pay/${made.code}?status=ok` });
+    } catch (e) {
+      console.warn('[qr-pay] wallet intent:', e && e.message);
+      res.status(502).json({ error: 'The payment did not start. Try again in a moment.' });
+    }
+  });
+
+  /** Stripe Checkout's "back": closed at Stripe, then the cancelled page. */
+  router.get('/pay/:code/cancel', async (req, res, next) => {
+    try {
+      const row = await rowByCode(String(req.params.code));
+      if (!row) return res.redirect(303, `/pay/${encodeURIComponent(req.params.code)}`);
+      if (isStripe(row) && row.status === 'waiting') {
+        let s = await settle(row).catch(() => row);
+        if (s.status === 'waiting' && (await closeAtStripe(row))) {
+          s = await settle(row).catch(() => row);
+          if (s.status === 'waiting') {
+            const [r] = await pool.execute("UPDATE epos_qr_payments SET status = 'cancelled' WHERE id = ? AND status = 'waiting'", [row.id]);
+            if (r.affectedRows) tell(await rowById(row.office, row.id));
+          }
+        }
+      }
+      res.redirect(303, `/pay/${row.code}?status=cancel`);
+    } catch (e) { next(e); }
+  });
+
+  /** A Bangladesh payment's page: paid, failed, cancelled, confirming, or still to pay. */
+  function bdResult(row, req, { venue, logo }) {
+    const q = String(req.query.status || '');
+    const link = /^sticker-([A-HJ-NP-Z2-9]{8})$/.exec(String(row.bill_ref || ''));
+    const retryUrl = link ? `/m/${link[1]}` : null;
+    const test = row.environment === 'sandbox' ? '<div class="test">TEST PAYMENT · no real money</div>' : '';
+    const when = (d) => new Date(d).toLocaleString('en-GB', { timeZone: 'Asia/Dhaka', dateStyle: 'medium', timeStyle: 'short' });
+    const base = { venue, logo, amountMinor: row.amount_minor, ref: String(row.code).slice(0, 8).toUpperCase(), test, itemsHtml: itemsTable(row) };
+    if (row.status === 'paid') {
+      return bdUi.resultPage({ ...base, kind: 'paid', method: row.method || (isBB(row) ? 'bKash, Nagad, Rocket or card' : 'Card'), when: when(row.paid_at || Date.now()), receiptHtml: receiptActions(row.code) });
+    }
+    if (row.status === 'cancelled' || q === 'cancel') return bdUi.resultPage({ ...base, kind: 'cancelled', retryUrl });
+    if (row.status !== 'waiting' || q === 'fail') return bdUi.resultPage({ ...base, kind: 'failed', retryUrl });
+    const back = q === 'ok' || 'payment_intent' in req.query;
+    const young = Date.now() - new Date(row.created_at).getTime() < 15 * 60 * 1000;
+    if (back && young) return bdUi.resultPage({ ...base, kind: 'checking', refresh: 3 });
+    return bdUi.resultPage({ ...base, kind: 'waiting', payUrl: row.gateway_url ? `/pay/${row.code}/go` : null, retryUrl });
+  }
 
   router.post('/api/tap/qr', terminal, express.json(), async (req, res, next) => {
     try {
@@ -938,6 +1092,7 @@ h1{font-size:22px;margin:0 0 4px}.amount{font-size:46px;font-weight:800;margin:1
       const base = await baseFor(row.office);
       const brand = await brandingFor(row.office);
       const logo = brand.logo || null;
+      if (String(row.currency || '').toUpperCase() === 'BDT') return res.type('html').send(bdResult(row, req, { venue, logo }));
       const first = row.customer_name ? row.customer_name.split(' ')[0] : null;
       const share = {
         title: row.status === 'paid' ? `Paid ${pounds(row.amount_minor, row.currency)} · ${venue}` : `Pay ${pounds(row.amount_minor, row.currency)} · ${venue}`,
@@ -1120,7 +1275,7 @@ h1{font-size:22px;margin:0 0 4px}.amount{font-size:46px;font-weight:800;margin:1
    * BosheBoshe's server-to-server answer: the one that counts. 200 on anything
    * handled (a gateway retries errors); 401 only for a bad signature.
    */
-  router.post('/pay/bosheboshe/ipn', express.urlencoded({ extended: false }), express.json(), async (req, res) => {
+  router.post('/pay/bosheboshe/ipn', express.urlencoded({ extended: false }), express.json(), require('multer')().none(), async (req, res) => {
     const q = { ...(req.body || {}), ...(req.query || {}) };
     if (!q.tran_id || !bosheboshe.verifySignature(q)) return res.status(401).json({ ok: false, error: 'Invalid signature' });
     try {

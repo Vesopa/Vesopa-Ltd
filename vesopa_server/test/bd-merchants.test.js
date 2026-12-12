@@ -75,6 +75,12 @@ function fakePool() {
     if (/^SELECT \* FROM epos_qr_payments WHERE id = \? AND office = \?/.test(s)) return [[[...qr.values()].find((r) => r.id === p[0] && r.office === p[1])].filter(Boolean), []];
     if (/^SELECT \* FROM epos_qr_payments WHERE code = \?/.test(s)) return [[[...qr.values()].find((r) => r.code === p[0])].filter(Boolean), []];
     if (/^SELECT \* FROM epos_qr_payments WHERE provider = 'bosheboshe'/.test(s)) return [[[...qr.values()].find((r) => r.intent_id === p[0] || r.code === p[1])].filter(Boolean), []];
+    if (/^UPDATE epos_qr_payments SET status = 'cancelled' WHERE id = \? AND status = 'waiting'/.test(s)) {
+      const r = qr.get(p[0]);
+      if (!r || r.status !== 'waiting') return [{ affectedRows: 0 }, []];
+      r.status = 'cancelled';
+      return [{ affectedRows: 1 }, []];
+    }
     if (/^UPDATE epos_qr_payments SET status = 'paid', paid_at = NOW\(\), method = \? WHERE id = \? AND status = \?/.test(s)) {
       const r = qr.get(p[1]);
       if (!r || r.status !== p[2]) return [{ affectedRows: 0 }, []];
@@ -310,7 +316,9 @@ async function call(server, method, path, { body, token, form } = {}) {
     ok(pool.audit.filter((a) => a.action === 'pay_link').length === 1, 'the link made once, in the audit trail');
     ok((await call(server, 'GET', `/api/admin/bd/merchants/${enc}/sticker`)).status === 401, 'sticker needs Vesopa admin');
     r = await call(server, 'GET', `/m/${stickerCode}`);
-    ok(r.status === 200 && /Pay Dhaka Cafe/.test(r.body.text) && /Amount in taka/.test(r.body.text), 'the pay page names the venue and asks the amount');
+    ok(r.status === 200 && /Pay Dhaka Cafe/.test(r.body.text) && /<label class="lab" for="amount">Amount</.test(r.body.text) && /in taka/.test(r.body.text), 'the pay page names the venue and asks the amount');
+    ok(/name="via" value="card"/.test(r.body.text) && /name="via" value="mobile"/.test(r.body.text) && /name="via" value="emi"/.test(r.body.text), 'card, mobile banking and EMI offered');
+    ok(!/id="ece"/.test(r.body.text) && !/js\.stripe\.com/.test(r.body.text), 'no on-page wallets on a host not set up for them');
     ok((await call(server, 'GET', '/m/ZZZZZZZZ')).status === 404, 'an unknown code is not found');
     r = await call(server, 'POST', `/m/${stickerCode}`, { form: { amount: '5' } });
     ok(r.status === 400 && /from/.test(r.body.text), 'under ৳10 refused');
@@ -323,9 +331,16 @@ async function call(server, method, path, { body, token, form } = {}) {
     // ---- The same link by Apple Pay / Google Pay / card: Stripe Checkout ----
     const iphone = 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Mobile/15E148 Safari/604.1';
     let res = await fetch(`http://127.0.0.1:${server.address().port}/m/${stickerCode}`, { headers: { 'User-Agent': iphone } });
-    ok(/Apple Pay or card/.test(await res.text()), 'an iPhone is offered Apple Pay first');
-    res = await fetch(`http://127.0.0.1:${server.address().port}/m/${stickerCode}`, { headers: { 'User-Agent': 'Mozilla/5.0 (Linux; Android 15; Pixel 9)' } });
-    ok(/Google Pay or card/.test(await res.text()), 'an Android phone is offered Google Pay first');
+    ok(!/Apple Pay or card/.test(await res.text()), 'no home-made Apple Pay button (Apple: only its own button, and only where it opens Apple Pay)');
+    process.env.BD_WALLET_HOSTS = '127.0.0.1';
+    res = await fetch(`http://127.0.0.1:${server.address().port}/m/${stickerCode}`, { headers: { 'User-Agent': iphone } });
+    let html = await res.text();
+    ok(/id="ece"/.test(html) && /js\.stripe\.com\/v3/.test(html) && /"pk":"pk_live_fake"/.test(html), 'on a wallet host: Stripe Express Checkout (Apple Pay, Google Pay) with the live key');
+    res = await fetch(`http://127.0.0.1:${server.address().port}/.well-known/apple-developer-merchantid-domain-association`).catch(() => null);
+    process.env.BD_PAY_HOST = 'go.vesopa.test';
+    res = await fetch(`http://127.0.0.1:${server.address().port}/m/${stickerCode}`, { redirect: 'manual' });
+    ok(res.status === 302 && res.headers.get('location') === `https://go.vesopa.test/m/${stickerCode}`, 'the sticker address moves to the pay host');
+    delete process.env.BD_PAY_HOST;
     r = await call(server, 'POST', `/m/${stickerCode}`, { form: { amount: '50', via: 'stripe' } });
     ok(r.status === 400 && /৳100/.test(r.body.text), 'cards and wallets from ৳100');
     const stripeCalls = [];
@@ -350,6 +365,57 @@ async function call(server, method, path, { body, token, form } = {}) {
     ok(r.status === 200 && pool.qr.get(viaStripe.id).status === 'paid' && pool.qr.get(viaStripe.id).method === 'Apple Pay · Visa', 'paid, by Apple Pay on a Visa');
     ok(stripeEntry && stripeEntry.gross_minor === 120000 && stripeEntry.vesopa_fee_minor === 2400 && stripeEntry.verification === 'verified' && stripeEntry.created_by === 'Stripe',
       'in the ledger: 2% on a Bangladesh card, verified, from Stripe');
+    r = await call(server, 'GET', `/pay/${viaStripe.code}`);
+    ok(r.status === 200 && /Payment successful/.test(r.body.text) && /Apple Pay · Visa/.test(r.body.text), 'the success page names the method');
+    ok(/cancel_url=https%3A%2F%2Fmenu\.vesopa\.test%2Fpay%2F[0-9a-f]+%2Fcancel/.test(made[2]), "Stripe Checkout's back button leads to our cancelled page");
+
+    // ---- Apple Pay / Google Pay on the page itself: a PaymentIntent ----
+    bbFetch = async (url, init = {}) => {
+      stripeCalls.push([init.method, url, String(init.body || '')]);
+      if (/\/v1\/payment_intents$/.test(url)) return { ok: true, status: 200, text: async () => JSON.stringify({ id: 'pi_wallet_1', client_secret: 'pi_wallet_1_secret_x' }) };
+      if (/\/v1\/payment_intents\/pi_wallet_1\?/.test(url)) {
+        return { ok: true, status: 200, text: async () => JSON.stringify({ id: 'pi_wallet_1', status: 'succeeded', amount: 30000, amount_received: 30000, currency: 'bdt',
+          latest_charge: { payment_method_details: { card: { brand: 'mastercard', country: 'GB', wallet: { type: 'google_pay' } } } } }) };
+      }
+      return { ok: false, status: 404, text: async () => '{}' };
+    };
+    let rr = await fetch(`http://127.0.0.1:${server.address().port}/m/${stickerCode}/intent`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ amount: '50' }) });
+    ok(rr.status === 400, 'wallets from ৳100 too');
+    rr = await fetch(`http://127.0.0.1:${server.address().port}/m/${stickerCode}/intent`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ amount: '300' }) });
+    const intentAnswer = await rr.json();
+    const viaWallet = [...pool.qr.values()].find((q) => q.intent_id === 'pi_wallet_1');
+    ok(rr.status === 200 && intentAnswer.client_secret === 'pi_wallet_1_secret_x' && viaWallet && viaWallet.amount_minor === 30000 && viaWallet.provider === 'stripe'
+      && intentAnswer.return_url.endsWith(`/pay/${viaWallet.code}?status=ok`), 'a PaymentIntent in taka for the phone\'s own sheet');
+    const piMade = stripeCalls.find((c) => /payment_intents$/.test(c[1]));
+    ok(piMade && /currency=bdt/.test(piMade[2]) && /amount=30000/.test(piMade[2]), 'the intent is in taka');
+    r = await call(server, 'GET', `/pay/${viaWallet.code}?status=ok`);
+    ok(pool.qr.get(viaWallet.id).status === 'paid' && pool.qr.get(viaWallet.id).method === 'Google Pay · Mastercard', 'settled by asking Stripe: Google Pay on a Mastercard');
+    const walletEntry = pool.ledger.find((l) => l.qr_id === viaWallet.id);
+    ok(walletEntry && walletEntry.vesopa_fee_minor === 900 && walletEntry.created_by === 'Stripe', 'in the ledger: 3% on a foreign card');
+    delete process.env.BD_WALLET_HOSTS;
+
+    // ---- Cancelled at Stripe Checkout ----
+    bbFetch = async (url, init = {}) => {
+      if (/\/v1\/checkout\/sessions$/.test(url)) return { ok: true, status: 200, text: async () => JSON.stringify({ id: 'cs_test_2', url: 'https://checkout.stripe.com/c/pay/cs_test_2' }) };
+      if (/\/v1\/checkout\/sessions\/cs_test_2\/expire$/.test(url)) return { ok: true, status: 200, text: async () => JSON.stringify({ id: 'cs_test_2', status: 'expired' }) };
+      if (/\/v1\/checkout\/sessions\/cs_test_2\?/.test(url)) return { ok: true, status: 200, text: async () => JSON.stringify({ id: 'cs_test_2', status: 'open', payment_status: 'unpaid' }) };
+      return { ok: false, status: 404, text: async () => '{}' };
+    };
+    await call(server, 'POST', `/m/${stickerCode}`, { form: { amount: '700', via: 'card' } });
+    const toCancel = [...pool.qr.values()].find((q) => q.intent_id === 'cs_test_2');
+    r = await call(server, 'GET', `/pay/${toCancel.code}/cancel`);
+    ok(r.status === 303 && r.location === `/pay/${toCancel.code}?status=cancel` && pool.qr.get(toCancel.id).status === 'cancelled', 'cancelled at Stripe: closed there and here');
+    r = await call(server, 'GET', `/pay/${toCancel.code}?status=cancel`);
+    ok(/Payment cancelled/.test(r.body.text) && r.body.text.includes(`href="/m/${stickerCode}"`), 'the cancelled page, with a way back to pay');
+
+    // ---- Card EMI through BosheBoshe ----
+    r = await call(server, 'POST', `/m/${stickerCode}`, { form: { amount: '1000', via: 'emi' } });
+    ok(r.status === 400 && /EMI/.test(r.body.text), 'EMI from ৳5,000');
+    bbFetch = bbAnswers('SSLEMI', (url, init) => ok(init.body.includes('emi_option=1') && init.body.includes('amount=6000.00'), 'EMI asked of BosheBoshe'));
+    r = await call(server, 'POST', `/m/${stickerCode}`, { form: { amount: '6000', via: 'emi' } });
+    ok(r.status === 303 && r.location === 'https://bosheboshe.com/pay/SSLEMI', 'EMI goes to the gateway');
+    r = await call(server, 'GET', `/pay/${[...pool.qr.values()].find((q) => q.intent_id === 'SSLEMI').code}?status=fail`);
+    ok(/Payment failed/.test(r.body.text) && /Try again/.test(r.body.text), 'a failed payment says so, with Try again');
 
     // ---- A real QR payment, settled by the IPN: 2% all-in ----
     bbFetch = async () => { throw new Error('no network in tests'); };
@@ -367,7 +433,11 @@ async function call(server, method, path, { body, token, form } = {}) {
     ok(pool.alerts.some((a) => a.kind === 'amount_mismatch' && a.qr_id === 'qr_live_0001'), 'a wrong amount raises an alert');
     const before = answers.filter((a) => a.type === 'qrpay.updated').length;
     const ipn = bb.sign({ tran_id: 'SSL123', status: 'VALID', amount: '1250.00', store_amount: '1218.75', card_brand: 'bKash', card_type: 'bKash-bKash' });
-    ok((await call(server, 'POST', '/pay/bosheboshe/ipn', { form: ipn })).status === 200 && pool.qr.get('qr_live_0001').status === 'paid', 'signed IPN settles');
+    const multipart = new FormData();
+    for (const [k, v] of Object.entries(ipn)) multipart.append(k, v);
+    const mp = await fetch(`http://127.0.0.1:${server.address().port}/pay/bosheboshe/ipn`, { method: 'POST', body: multipart });
+    ok(mp.status === 200 && pool.qr.get('qr_live_0001').status === 'paid', 'signed IPN settles, sent as multipart/form-data as BosheBoshe\'s PHP sends it');
+    ok((await call(server, 'POST', '/pay/bosheboshe/ipn', { form: ipn })).status === 200, 'and the same IPN as a plain form is fine too');
     await call(server, 'POST', '/pay/bosheboshe/ipn', { form: ipn });
     ok(answers.filter((a) => a.type === 'qrpay.updated').length === before + 1, 'Go told once, though the IPN came twice');
     const entry = pool.ledger.find((l) => l.qr_id === 'qr_live_0001');
@@ -397,17 +467,17 @@ async function call(server, method, path, { body, token, form } = {}) {
     r = await call(server, 'GET', '/api/admin/bd/ledger?held=1', { token: adminTok });
     ok(r.status === 200 && r.body.entries.length === 2, 'admin lists the held payments');
 
-    // ---- The venue's own dashboard: QR Pay only (6 entries: 5 till QR payments and the pay link's Stripe one) ----
+    // ---- The venue's own dashboard: QR Pay only (7 entries: 5 till QR payments, the pay link's Stripe Checkout one and its Google Pay one) ----
     r = await call(server, 'GET', '/api/venue/region', { token: userTok });
     ok(r.status === 200 && r.body.country === 'BD' && r.body.currency === 'BDT' && r.body.payments.qr === 'bosheboshe'
       && r.body.payments.tap_to_pay === false && r.body.payments.cards === false && r.body.payments.approval === 'approved'
       && r.body.payments.fees.domestic_bps === 200 && r.body.payments.fees.international_bps === 300, 'back office told: QR Pay only, 2% / 3%');
     r = await call(server, 'GET', '/api/venue/payouts', { token: userTok });
-    ok(r.status === 200 && r.body.entries.length === 6 && !r.body.entries.some((e) => e.kind === 'test') && r.body.entries.every((e) => 'vesopa_fee_minor' in e), 'the venue sees its payments and fees, not Vesopa\'s test');
+    ok(r.status === 200 && r.body.entries.length === 7 && !r.body.entries.some((e) => e.kind === 'test') && r.body.entries.every((e) => 'vesopa_fee_minor' in e), 'the venue sees its payments and fees, not Vesopa\'s test');
 
     // ---- Paying the venue: verified money only ----
     r = await call(server, 'POST', '/api/admin/bd/payouts', { token: adminTok, body: { office: OFFICE } });
-    ok(r.status === 201 && r.body.payout.amount_minor === 122500 + 97000 + 117600 && r.body.payout.payments === 3, 'payout takes verified live sales only (not practice, test or held), the pay link\'s Stripe one included');
+    ok(r.status === 201 && r.body.payout.amount_minor === 122500 + 97000 + 117600 + 29100 && r.body.payout.payments === 4, 'payout takes verified live sales only (not practice, test or held), the pay link\'s Stripe Checkout and Google Pay ones included');
     ok((await call(server, 'POST', '/api/admin/bd/payouts', { token: adminTok, body: { office: OFFICE } })).status === 409, 'nothing owed twice');
     ok((await call(server, 'POST', `/api/admin/bd/payouts/${r.body.payout.id}/paid`, { token: userTok, body: { reference: 'BKASH-TRX-9XK2' } })).status === 403, 'only Vesopa marks a payout paid');
     ok((await call(server, 'POST', `/api/admin/bd/payouts/${r.body.payout.id}/paid`, { token: adminTok, body: { reference: 'BKASH-TRX-9XK2' } })).status === 200, 'payout marked paid');
@@ -502,7 +572,7 @@ async function call(server, method, path, { body, token, form } = {}) {
     sslAnswer = { element: [{ tran_id: 'SSLQUERY1', status: 'VALIDATED', amount: '888.00', store_amount: '870.24', card_type: 'BKASH-BKash', card_issuer: 'bKash', card_issuer_country_code: 'BD' }] };
     r = await call(server, 'GET', `/pay/${q99.code}`);
     const e99 = pool.ledger.find((l) => l.qr_id === 'qr_live_0099');
-    ok(pool.qr.get('qr_live_0099').status === 'paid' && /Paid, thank you/.test(r.body.text), 'paid without any IPN: the page shows it');
+    ok(pool.qr.get('qr_live_0099').status === 'paid' && /Payment successful/.test(r.body.text), 'paid without any IPN: the page shows it');
     ok(e99 && e99.gross_minor === 88800 && e99.verification === 'verified' && e99.source === 'validator' && e99.gateway_fee_minor === 1776,
       'in the ledger, verified by SSLCommerz, BosheBoshe\'s own fee from store_amount');
 

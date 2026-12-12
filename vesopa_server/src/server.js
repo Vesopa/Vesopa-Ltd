@@ -270,7 +270,24 @@ app.get('/health', (_req, res) => res.json({ ok: true }));
 // offers Apple Pay only on a verified domain, and this is Dojo's own file
 // (cdn.dojo.tech), fetched and kept for a day.
 let applePayFile = null;
-app.get('/.well-known/apple-developer-merchantid-domain-association', async (_req, res) => {
+// Except the Bangladesh pay page's host (BD_WALLET_HOSTS, e.g. go.vesopaepos.com):
+// there Apple Pay runs through Stripe's Express Checkout, so the file is Stripe's.
+let stripeApplePayFile = null;
+app.get('/.well-known/apple-developer-merchantid-domain-association', async (req, res, next) => {
+  const stripeHosts = String(process.env.BD_WALLET_HOSTS || '').toLowerCase().split(',').map((s) => s.trim()).filter(Boolean);
+  if (stripeHosts.includes(String(req.hostname || '').toLowerCase())) {
+    try {
+      if (!stripeApplePayFile || stripeApplePayFile.until < Date.now()) {
+        const r = await fetch('https://stripe.com/files/apple-pay/apple-developer-merchantid-domain-association', { signal: AbortSignal.timeout(15000) });
+        if (!r.ok) throw new Error(`Stripe answered ${r.status}`);
+        stripeApplePayFile = { body: Buffer.from(await r.arrayBuffer()), until: Date.now() + 24 * 3600 * 1000 };
+      }
+      return res.type('text/plain').set('Cache-Control', 'public, max-age=3600').send(stripeApplePayFile.body);
+    } catch (e) {
+      if (stripeApplePayFile) return res.type('text/plain').send(stripeApplePayFile.body);
+      return res.status(503).type('text/plain').send('Apple Pay verification file not available just now.');
+    }
+  }
   try {
     if (!applePayFile || applePayFile.until < Date.now()) {
       const r = await fetch('https://cdn.dojo.tech/payments/assets/ApplePay/apple-developer-merchantid-domain-association', { signal: AbortSignal.timeout(15000) });
