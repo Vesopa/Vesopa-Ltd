@@ -492,7 +492,12 @@ async function sweep() {
   for (const w of waiting) { try { await confirmCard(w.public_id); } catch (e) { console.error('[subscriptions] confirm', e.message); } }
   // 1. trial ending in 3 days: one reminder
   const [ending] = await pool.query(`SELECT s.* FROM web_subscriptions s WHERE s.status = 'trial' AND s.trial_ends_at <= UTC_TIMESTAMP() + INTERVAL 3 DAY
-     AND NOT EXISTS (SELECT 1 FROM web_sub_events e WHERE e.subscription_id = s.id AND e.kind = 'mail.trial_ending')`);
+     AND NOT EXISTS (SELECT 1 FROM web_sub_events e WHERE e.subscription_id = s.id
+       AND (e.kind IN ('mail.trial_ending', 'mail.trial_ending_saved')
+         OR (e.kind IN ('mail.trial_ending.failed', 'mail.trial_ending_saved.failed') AND e.at > NOW() - INTERVAL 6 HOUR)))`);
+  // (2026-12-12) A saved card's reminder is logged as mail.trial_ending_saved:
+  // looking only for mail.trial_ending sent it again every five minutes. A
+  // failed send is tried again after six hours, not every sweep.
   for (const s of ending) {
     const inv = await one("SELECT * FROM web_sub_invoices WHERE subscription_id = ? AND kind = 'first' ORDER BY id DESC LIMIT 1", [s.id]);
     if (dojo.isSavedCardId(s.setup_intent_id)) {
