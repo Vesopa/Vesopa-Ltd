@@ -807,10 +807,11 @@ function qrPayRoutes({ pool, broadcast, secret, fetchImpl, regions: sharedRegion
     const rules = rulesFor(region.country);
     const cards = Boolean(await stripeEnv(office));
     const pk = cards ? stripeApi.publishableFor('live') : null;
-    const wallet = pk && /^pk_live_/.test(pk) && walletHosts().has(hostOf(req)) ? { pk } : null;
+    const stripePk = pk && /^pk_live_/.test(pk) ? pk : null;
+    const wallet = stripePk && walletHosts().has(hostOf(req));
     const rates = await fxRates.bdtRates().catch(() => null);
     res.type('html').send(bdUi.payPage({
-      venue, logo, code, amount, error, method: method || (cards ? 'card' : 'mobile'), cards, wallet,
+      venue, logo, code, amount, error, cards, wallet, stripePk,
       emiMin: Math.max(EMI_MIN, rules.min_minor), minMinor: rules.min_minor, maxMinor: rules.max_minor, cardMin: Math.max(STRIPE_MIN, rules.min_minor), rates,
     }));
   }
@@ -882,7 +883,8 @@ function qrPayRoutes({ pool, broadcast, secret, fetchImpl, regions: sharedRegion
       const code = String(req.params.code || '').toUpperCase();
       const office = await officeForLink(code);
       if (!office || !(await bdApproved(office))) return res.status(404).json({ error: 'This pay code is not open.' });
-      if (!walletHosts().has(hostOf(req))) return res.status(403).json({ error: 'Apple Pay and Google Pay are not set up here.' });
+      // The card form works on any host; Apple Pay and Google Pay only where this host is registered.
+      if (!(await stripeEnv(office))) return res.status(403).json({ error: 'Card payments are not set up here.' });
       const region = await regions.regionFor(office);
       if (region.qr_provider !== 'bosheboshe') return res.status(404).json({ error: 'This pay code is not open.' });
       const rules = rulesFor(region.country);
