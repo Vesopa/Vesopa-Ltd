@@ -75,6 +75,7 @@ jobs:
           DISPLAY: ':0'
           SCRUMV_RESEND_TO: ${{ secrets.SCRUMV_RESEND_TO }}
           SCRUMV_STRIPE_SECRET_KEY: ${{ secrets.SCRUMV_STRIPE_SECRET_KEY }}
+          SCRUMV_ADMIN_PASSWORD: ${{ secrets.SCRUMV_ADMIN_PASSWORD }}
         run: python3 allsportcatering_website/deploy.py "${{ inputs.mode }}"
 
       - name: Close SSH
