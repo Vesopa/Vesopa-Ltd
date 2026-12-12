@@ -87,7 +87,7 @@ const isPaidStatus = (v) => String(v || '').toUpperCase() === 'VALID';
  */
 async function initiate({
   amountMinor, orderRef, cusName, cusEmail, cusPhone, cusCity,
-  successUrl, failUrl, cancelUrl, ipnUrl, practiceUrl, forceMock = false,
+  successUrl, failUrl, cancelUrl, ipnUrl, practiceUrl, forceMock = false, emi = false,
 }, { fetchImpl = fetch } = {}) {
   if (forceMock || mode() === 'mock') {
     const tranId = `MOCK-${Date.now().toString(36).toUpperCase()}-${crypto.randomInt(1000, 9999)}`;
@@ -110,6 +110,8 @@ async function initiate({
     response_type: 'json',
   });
   if (ipnUrl) form.set('ipn_url', ipnUrl);
+  // SSLCommerz's card EMI (instalments on a Bangladeshi bank card); BosheBoshe passes it on.
+  if (emi) form.set('emi_option', '1');
   try {
     const res = await fetchImpl(`${e.base}/payment_proceed`, {
       method: 'POST',
