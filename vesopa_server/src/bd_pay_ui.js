@@ -47,7 +47,7 @@ const CSS = `
 @media(prefers-color-scheme:dark){:root:not([data-theme=day]){--bg:#0b0e0a;--bg2:#141a0c;--card:#15181a;--ink:#f2efe6;--muted:#a9ada5;--soft:#7d8279;--line:#262a2c;--field:#101214;--fieldline:#2e3335;--sel:#1a2010;--shadow:0 1px 2px rgba(0,0,0,.4),0 18px 50px -14px rgba(0,0,0,.7)}}
 :root[data-theme=night]{--bg:#0b0e0a;--bg2:#141a0c;--card:#15181a;--ink:#f2efe6;--muted:#a9ada5;--soft:#7d8279;--line:#262a2c;--field:#101214;--fieldline:#2e3335;--sel:#1a2010;--shadow:0 1px 2px rgba(0,0,0,.4),0 18px 50px -14px rgba(0,0,0,.7);color-scheme:dark}
 :root[data-theme=day]{color-scheme:light}
-*{box-sizing:border-box}html,body{margin:0}
+*{box-sizing:border-box}html,body{margin:0}[hidden]{display:none!important}
 body{min-height:100vh;background:radial-gradient(1200px 600px at 50% -10%,var(--bg2),transparent 70%),var(--bg);color:var(--ink);
 font:16px/1.5 'Taka',-apple-system,BlinkMacSystemFont,"SF Pro Text","Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;-webkit-font-smoothing:antialiased;transition:background-color .4s,color .4s}
 main{max-width:480px;margin:0 auto;padding:max(20px,env(safe-area-inset-top)) 16px max(28px,env(safe-area-inset-bottom))}
@@ -165,7 +165,7 @@ function foot() {
   return `<div class="foot"><span class="pow">Powered by ${V_MARK}<b>Vesopa</b></span><span>Stripe · BosheBoshe</span></div>`;
 }
 
-const mk = (n, alt) => `<span class="mk"><img src="${LOGO(n)}" alt="${esc(alt)}" loading="lazy"></span>`;
+const mk = (n, alt) => `<span class="mk"><img src="${LOGO(n)}" alt="${esc(alt)}" decoding="async"></span>`;
 
 /**
  * The pay page. `wallet` = { pk, minor } when Stripe's Express Checkout may
