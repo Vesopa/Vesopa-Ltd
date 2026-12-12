@@ -523,13 +523,14 @@ def main(mode):
 # checks are left out. Clicks inside the page are not in these logs: the app counts those
 # itself (admin, Stats) from 2026-12-12.
 STATS_PY = r"""
-import glob, gzip, re, collections, datetime, hashlib
+import glob, gzip, re, collections, datetime, hashlib, os
 from urllib.parse import urlsplit
 LINE = re.compile(r'^(\S+) \S+ \S+ \[(\d+)/(\w+)/(\d+):[^\]]*\] "(\S+) (\S+)[^"]*" (\d{3}) \S+ "([^"]*)" "([^"]*)"')
 BOT = re.compile(r'bot|crawl|spider|slurp|preview|headless|lighthouse|facebookexternalhit|whatsapp|curl|wget|python|go-http|monitor|uptime|scan|httpclient|java/|okhttp|node-fetch|axios|go-site', re.I)
 MON = {m: i for i, m in enumerate('Jan Feb Mar Apr May Jun Jul Aug Sep Oct Nov Dec'.split(), 1)}
 files = sorted(set(glob.glob('/var/log/nginx/domains/scrumvcafe.site*') + glob.glob('/var/log/apache2/domains/scrumvcafe.site*')))
 files = [f for f in files if 'error' not in f]
+allhits = collections.Counter(); fileinfo = []
 day = collections.defaultdict(lambda: {'views': 0, 'vis': set(), 'mob': 0, 'orders': 0, 'bookings': 0, 'messages': 0, 'admin': 0})
 refs = collections.Counter(); seen = set()
 for f in files:
@@ -538,11 +539,14 @@ for f in files:
         fh = op(f, 'rt', errors='replace')
     except OSError:
         continue
+    first = last = ''
     with fh:
         for ln in fh:
             m = LINE.match(ln)
             if not m: continue
             ip, d, mo, y, meth, path, st, ref, ua = m.groups()
+            kk = '%s-%02d-%s' % (y, MON.get(mo, 0), d); allhits[kk] += 1
+            first = first or kk; last = kk
             key = (ln[:200])
             if key in seen: continue
             seen.add(key)
@@ -560,7 +564,9 @@ for f in files:
                 day[k][p.split('/')[-1]] += 1
             elif meth == 'GET' and p in ('/admin', '/admin/') and ok:
                 day[k]['admin'] += 1
-print('  log files read: %d' % len(files))
+    fileinfo.append('%s (%d KB, %s to %s)' % (f.rsplit('/', 1)[-1], os.path.getsize(f) // 1024, first or '-', last or '-'))
+print('  log files: ' + ('; '.join(fileinfo) or 'none'))
+print('  all requests per day, bots included (shows the log is being written): ' + ', '.join('%s %d' % kv for kv in sorted(allhits.items())[-10:]))
 if not day:
     print('  no visits found in the logs'); raise SystemExit
 tot = collections.Counter(); allvis = set()
