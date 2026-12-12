@@ -20,6 +20,12 @@
 # sends pubspec.yaml's version to App Review, and once Apple approves it waits
 # for the owner to press Release. A normal run stays in TestFlight.
 #
+# Notifications (lib/data/go_push.dart) need FIREBASE_SERVICE_ACCOUNT_JSON (or
+# PLAY_SERVICE_ACCOUNT_JSON) in the same environment, as ios-venue-app.yml, and
+# Push Notifications on the App ID (testflight.py prepare). Without either the
+# build goes on with no notifications. Apple delivers them only once an APNs
+# key is uploaded in the Firebase console (Project settings > Cloud Messaging).
+#
 # Not on every push: each upload is a new build for Apple to review.
 
 name: iOS - Vesopa Go
@@ -48,7 +54,7 @@ on:
         required: false
         default: ''
       register_udid:
-        description: With devices_only, that iPhone's UDID
+        description: With devices_only, that iPhone's UDID. With adhoc, the build is for this one iPhone only, and must carry Tap to Pay
         required: false
         default: ''
       store_check:
@@ -179,8 +185,19 @@ jobs:
           NFC: ${{ steps.asc.outputs.nfc }}
           LINKS: ${{ steps.asc.outputs.links }}
           APPLEPAY: ${{ steps.asc.outputs.applepay }}
+          PUSH: ${{ steps.asc.outputs.push }}
+          ADHOC: ${{ inputs.adhoc }}
         run: |
           [ "$LINKS" = "true" ] || /usr/libexec/PlistBuddy -c "Delete :com.apple.developer.associated-domains" Runner.entitlements
+          # Notifications (lib/data/go_push.dart): only once the App ID has Push
+          # Notifications, and "development" in a development-signed build, as
+          # its profile says; a mismatch fails signing.
+          if [ "$PUSH" != "true" ]; then
+            /usr/libexec/PlistBuddy -c "Delete :aps-environment" Runner.entitlements
+            echo "::warning::Push Notifications is not on the App ID com.vesopa.go yet, so this build has no notifications (testflight.py prepare tries to switch it on)."
+          elif [ "$ADHOC" = "true" ]; then
+            /usr/libexec/PlistBuddy -c "Set :aps-environment development" Runner.entitlements
+          fi
           [ "$APPLEPAY" = "true" ] || /usr/libexec/PlistBuddy -c "Delete :com.apple.developer.in-app-payments" Runner.entitlements
           # The card sheet offers Apple Pay only in a build that carries the entitlement.
           /usr/libexec/PlistBuddy -c "Delete :VesopaApplePay" Info.plist 2>/dev/null || true
@@ -190,6 +207,41 @@ jobs:
           echo "Signed with: $(/usr/libexec/PlistBuddy -c Print Runner.entitlements | grep -o 'com.apple[^ ]*' | tr '\n' ' ')"
           /usr/libexec/PlistBuddy -c "Add :ITSAppUsesNonExemptEncryption bool false" Info.plist 2>/dev/null \
             || /usr/libexec/PlistBuddy -c "Set :ITSAppUsesNonExemptEncryption false" Info.plist
+
+      # Notifications (lib/data/go_push.dart): the iPhone app's Firebase
+      # settings for com.vesopa.go in the "vesopa" Firebase project, registered
+      # there the first time, as ios-venue-app.yml does for the venue apps
+      # (vesopa_loyalty/tool/firebase_ios_app.py). They reach the app as
+      # GO_FIREBASE_* defines rather than a bundled GoogleService-Info.plist, so
+      # the Xcode project needs no file that may not be there. Without the
+      # Firebase key the build goes on, without notifications.
+      - name: Firebase settings for notifications
+        if: inputs.testflight_build == '' && !inputs.listing_only && !inputs.devices_only && !inputs.store_check && !inputs.submit_review
+        env:
+          FB: ${{ secrets.FIREBASE_SERVICE_ACCOUNT_JSON || secrets.PLAY_SERVICE_ACCOUNT_JSON }}
+        run: |
+          : > "$RUNNER_TEMP/firebase.defines"
+          if [ -z "$FB" ]; then
+            echo "::warning::No FIREBASE_SERVICE_ACCOUNT_JSON (or PLAY_SERVICE_ACCOUNT_JSON): this build has no notifications."
+            exit 0
+          fi
+          (umask 077; printf '%s' "$FB" > "$RUNNER_TEMP/keys/firebase.json")
+          if "$RUNNER_TEMP/asc/bin/python" vesopa_loyalty/tool/firebase_ios_app.py vesopa_go --key "$RUNNER_TEMP/keys/firebase.json"; then
+            python3 - vesopa_go/GoogleService-Info.plist "$RUNNER_TEMP/firebase.defines" <<'PY'
+          import plistlib, sys
+          p = plistlib.load(open(sys.argv[1], 'rb'))
+          names = {'GO_FIREBASE_IOS_API_KEY': 'API_KEY', 'GO_FIREBASE_IOS_APP_ID': 'GOOGLE_APP_ID',
+                   'GO_FIREBASE_SENDER_ID': 'GCM_SENDER_ID', 'GO_FIREBASE_PROJECT_ID': 'PROJECT_ID'}
+          if all(p.get(v) for v in names.values()):
+              open(sys.argv[2], 'w').writelines(f'{k}={p[v]}\n' for k, v in names.items())
+              print('Notifications: Firebase app', p['GOOGLE_APP_ID'])
+          else:
+              print('::warning::GoogleService-Info.plist lacks a Firebase setting: this build has no notifications.')
+          PY
+          else
+            echo "::warning::Could not fetch the iPhone app's Firebase settings: this build has no notifications."
+          fi
+          rm -f "$RUNNER_TEMP/keys/firebase.json"
 
       - name: Flutter build
         if: inputs.testflight_build == '' && !inputs.listing_only && !inputs.devices_only && !inputs.store_check && !inputs.submit_review
@@ -202,7 +254,11 @@ jobs:
         run: |
           flutter pub get
           echo "Tap to Pay on iPhone in this build: $TAP_TO_PAY"
-          flutter build ios --release --no-codesign --build-number="$BUILD_NUMBER" --dart-define=IOS_TAP_TO_PAY="$TAP_TO_PAY"
+          # Firebase for notifications, when the step before found it.
+          fb=()
+          while IFS= read -r line; do [ -n "$line" ] && fb+=("--dart-define=$line"); done < "$RUNNER_TEMP/firebase.defines"
+          echo "Notifications in this build: $([ ${#fb[@]} -gt 0 ] && echo yes || echo no)"
+          flutter build ios --release --no-codesign --build-number="$BUILD_NUMBER" --dart-define=IOS_TAP_TO_PAY="$TAP_TO_PAY" "${fb[@]}"
 
       # As ios-venue-app.yml: a distribution certificate and App Store profile
       # made for this run, in a keychain of the run's own.
@@ -215,6 +271,7 @@ jobs:
         run: |
           S="$RUNNER_TEMP/signing"
           [ "${{ inputs.adhoc }}" = "true" ] && export ADHOC=1
+          [ "${{ inputs.adhoc }}" = "true" ] && export ONLY_UDID="${{ inputs.register_udid }}"
           "$RUNNER_TEMP/asc/bin/python" vesopa_go/tool/testflight.py signing "$S"
           pass="$(uuidgen)"
           /usr/bin/openssl x509 -inform DER -in "$S/dist.cer" -out "$S/dist.pem"
@@ -253,6 +310,10 @@ jobs:
           if [ -n "$found" ]; then
             /usr/libexec/PlistBuddy -c "Add :$KEY bool true" Runner.entitlements 2>/dev/null || /usr/libexec/PlistBuddy -c "Set :$KEY true" Runner.entitlements
             echo "Tap to Pay on iPhone: in the App Store profile, signed in."
+          elif [ "${{ inputs.adhoc }}" = "true" ] && [ -n "${{ inputs.register_udid }}" ]; then
+            # A build for one iPhone to show Tap to Pay must carry it, or it is no use.
+            echo "::error::Tap to Pay on iPhone is NOT in the development profile. Apple must grant the Tap to Pay development entitlement to com.vesopa.go (Certificates, Identifiers & Profiles > Identifiers > com.vesopa.go > Additional Capabilities)."
+            exit 1
           else
             echo "::warning::Tap to Pay on iPhone is NOT in the App Store profile, so this build cannot take Tap to Pay (Dojo activation fails). Apple must grant the distribution entitlement and it must be ticked on the App ID com.vesopa.go (Certificates, Identifiers & Profiles > Identifiers > Additional Capabilities)."
           fi
@@ -288,6 +349,24 @@ jobs:
           name: vesopa-go-adhoc
           path: ${{ runner.temp }}/export/*.ipa
           retention-days: 14
+
+      # The same development IPA on go.vesopa.com/install, for the registered
+      # iPhones to install from Safari (owner, 2026-12-10: "upload only to
+      # go.vesopa.com/install ... do not submit anything to Play Store or App
+      # Store"). vesopa_go/tool/publish_install.py over SSH, as go-android.yml.
+      - name: go.vesopa.com/install (development IPA)
+        if: inputs.adhoc && inputs.testflight_build == '' && !inputs.listing_only
+        env:
+          VESOPA_SSH_PASSWORD: ${{ secrets.VESOPA_SSH_PASSWORD }}
+        run: |
+          [ -n "$VESOPA_SSH_PASSWORD" ] || { echo "::error::VESOPA_SSH_PASSWORD is not set"; exit 1; }
+          mkdir -p ~/.ssh "$RUNNER_TEMP/ssh"
+          printf 'Host *\n  StrictHostKeyChecking accept-new\n  ConnectTimeout 20\n  ServerAliveInterval 30\n  ControlMaster auto\n  ControlPath %s/cm-%%r@%%h\n  ControlPersist 30m\n' "$RUNNER_TEMP/ssh" > ~/.ssh/config
+          printf '#!/bin/sh\nprintf "%%s\n" "$VESOPA_SSH_PASSWORD"\n' > "$RUNNER_TEMP/ssh/askpass"; chmod 700 "$RUNNER_TEMP/ssh/askpass"
+          export SSH_ASKPASS="$RUNNER_TEMP/ssh/askpass" SSH_ASKPASS_REQUIRE=force DISPLAY=':0'
+          ipa=$(ls "$RUNNER_TEMP"/export/*.ipa | head -1)
+          python3 vesopa_go/tool/publish_install.py "$ipa"
+          rm -rf "$RUNNER_TEMP/ssh"
 
       # The review contact (phone +447848494341) is in testflight.py and
       # store/app_store.json, not ASC_REVIEW_PHONE (the venue apps'). No review

@@ -197,7 +197,7 @@ function feeFor(gross, international) {
 /** What Vesopa's checks say about a settled payment. */
 function verdict({ source, environment, raw = {}, kind }) {
   if (environment !== 'live') return { verification: 'verified', note: 'practice' };
-  if (source !== 'ipn') return { verification: 'held', note: 'Settled by the signed return page only: waiting for BosheBoshe\'s IPN' };
+  if (source !== 'ipn' && source !== 'validator') return { verification: 'held', note: 'Settled by the signed return page only: waiting for BosheBoshe\'s IPN or SSLCommerz\'s answer' };
   const c = classify(raw);
   if (c.cardUnknownIssuer && kind !== 'test') return { verification: 'held', note: 'Card issuer country not given: check the fee in BosheBoshe' };
   return { verification: 'verified', note: null };
@@ -242,7 +242,7 @@ const INSERT_ENTRY = `INSERT IGNORE INTO bo_bd_ledger
  * 'sandbox', and never paid out; Vesopa's own test payments are kind 'test'
  * and never paid out either.
  */
-async function recordPayment(pool, row, { tranId, source, raw = {} } = {}) {
+async function recordPayment(pool, row, { tranId, source, raw = {}, gateway = 'BosheBoshe' } = {}) {
   await ensure(pool);
   const gross = Number(row.amount_minor);
   const store = raw.store_amount !== undefined ? Math.round(Number(raw.store_amount) * 100) : null;
@@ -255,7 +255,7 @@ async function recordPayment(pool, row, { tranId, source, raw = {} } = {}) {
   const [r] = await pool.execute(INSERT_ENTRY, [
     row.office, row.id, tranId || row.intent_id || null, environment, gross, gatewayFee, fee, net,
     row.method || null, source || null, rate, c.international ? 1 : 0, c.issuer, kind, v.verification, v.note,
-    null, null, null, 'BosheBoshe']);
+    null, null, null, gateway]);
   if (r && r.affectedRows && v.verification === 'held') {
     await alert(pool, { office: row.office, qrId: row.id, kind: 'held', detail: v.note });
   }
@@ -266,13 +266,16 @@ async function recordPayment(pool, row, { tranId, source, raw = {} } = {}) {
  * BosheBoshe's signed IPN arrived after the signed return page had settled
  * the payment: the entry the return page left held is now verified.
  */
-async function confirmByIpn(pool, row, raw = {}) {
+async function confirmByIpn(pool, row, raw = {}, by = 'ipn') {
   await ensure(pool);
   const v = verdict({ source: 'ipn', environment: row.environment || 'live', raw, kind: isTestRow(row) ? 'test' : 'sale' });
   if (v.verification !== 'verified') return false;
+  // The IPN, or SSLCommerz's validation API asked by the server (2026-12-12).
+  const viaValidator = by === 'validator';
   const [r] = await pool.execute(
-    "UPDATE bo_bd_ledger SET verification = 'verified', verify_note = 'IPN arrived after the return page', verified_by = 'BosheBoshe IPN', verified_at = NOW() WHERE qr_id = ? AND verification = 'held' AND source = 'return'",
-    [row.id]);
+    "UPDATE bo_bd_ledger SET verification = 'verified', verified_by = ?, verify_note = ?, verified_at = NOW() WHERE qr_id = ? AND verification = 'held' AND source = 'return'",
+    [viaValidator ? 'SSLCommerz validator' : 'BosheBoshe IPN',
+      viaValidator ? 'SSLCommerz confirmed it after the return page' : 'IPN arrived after the return page', row.id]);
   if (!(r && r.affectedRows)) return false;
   // The return page cannot say where the card was issued; the IPN can. A
   // card that turns out to be international pays 3%, not 2%: the difference
@@ -418,7 +421,7 @@ async function tickPayouts({ pool, now = new Date(), send, canSend } = {}) {
   }
   if (!(await claimRun(pool, date, now))) return { ran: false, date };
   const [venues] = await pool.query(
-    "SELECT g.office, o.name AS venue FROM go_onboarding g LEFT JOIN offices o ON o.contact_email = g.office WHERE g.country = 'BD' AND g.approval_status = 'approved'");
+    "SELECT g.office, o.name AS venue FROM go_onboarding g LEFT JOIN offices o ON o.contact_email = g.office COLLATE utf8mb4_general_ci WHERE g.country = 'BD' AND g.approval_status = 'approved'");
   const made = [];
   for (const v of venues) {
     try {
@@ -612,6 +615,34 @@ function bdMerchantRoutes({ pool, secret, onboarding, regions, qrPay }) {
     } catch (e) { fail(res, e, next); }
   });
 
+  /**
+   * The venue's pay sticker (owner, 2026-12-11, design A1): its permanent
+   * pay link as a QR, for Vesopa to download and print. `format` svg (with
+   * the link), png (300 dpi) or pdf (A5, vector); png and pdf come back as
+   * base64, for admin.vesopa.com to hand over as a file.
+   */
+  router.get('/admin/bd/merchants/:office/sticker', admin, async (req, res, next) => {
+    try {
+      const office = officeParam(req);
+      const row = await onboarding.rowFor(office);
+      if (!row || row.country !== 'BD') return res.status(404).json({ error: 'No Bangladesh sign-up for that venue.' });
+      if (!qrPay || typeof qrPay.payLinkFor !== 'function') return res.status(503).json({ error: 'QR Pay is not available.' });
+      const [[had]] = await pool.query('SELECT code FROM bo_bd_pay_links WHERE office = ?', [office]).catch(() => [[null]]);
+      const code = await qrPay.payLinkFor(office, by(req));
+      if (!had) await audit(pool, { office, actor: by(req), action: 'pay_link', note: code });
+      const url = qrPay.payLinkUrl(code);
+      const [[venueRow]] = await pool.query('SELECT name FROM offices WHERE contact_email = ?', [office]);
+      const venue = (venueRow && venueRow.name) || row.legal_name || office;
+      const sticker = require('./bd_sticker');
+      const drawing = sticker.scene({ venue, url });
+      const format = String(req.query.format || 'svg');
+      const base = { code, url, venue, approved: row.approval_status === 'approved' };
+      if (format === 'png') return res.json({ ...base, png: (await sticker.toPng(drawing)).toString('base64') });
+      if (format === 'pdf') return res.json({ ...base, pdf: (await sticker.toPdf(drawing, { title: `${venue} pay sticker` })).toString('base64') });
+      res.json({ ...base, svg: sticker.toSvg(drawing, { title: `${venue} pay sticker` }) });
+    } catch (e) { fail(res, e, next); }
+  });
+
   for (const action of ['approve', 'reject']) {
     router.post(`/admin/bd/merchants/:office/${action}`, admin, express.json(), async (req, res, next) => {
       try {
@@ -710,7 +741,7 @@ function bdMerchantRoutes({ pool, secret, onboarding, regions, qrPay }) {
         `SELECT l.office, o.name AS venue, COUNT(*) AS payments, SUM(l.gross_minor) AS gross_minor,
                 SUM(l.gateway_fee_minor) AS gateway_fee_minor, SUM(l.vesopa_fee_minor) AS vesopa_fee_minor, SUM(l.net_minor) AS owed_minor,
                 SUM(CASE WHEN l.verification = 'held' THEN 1 ELSE 0 END) AS held
-           FROM bo_bd_ledger l LEFT JOIN offices o ON o.contact_email = l.office
+           FROM bo_bd_ledger l LEFT JOIN offices o ON o.contact_email = l.office COLLATE utf8mb4_general_ci
           WHERE l.payout_id IS NULL AND l.environment = 'live' AND l.kind IN ('sale', 'adjustment') GROUP BY l.office, o.name ORDER BY owed_minor DESC`);
       res.json({
         currency: 'BDT',
@@ -779,7 +810,7 @@ function bdMerchantRoutes({ pool, secret, onboarding, regions, qrPay }) {
       if (req.query.office) { where += ' AND p.office = ?'; args.push(String(req.query.office).toLowerCase()); }
       if (req.query.status) { where += ' AND p.status = ?'; args.push(String(req.query.status)); }
       const [rows] = await pool.query(
-        `SELECT p.*, o.name AS venue FROM bo_bd_payouts p LEFT JOIN offices o ON o.contact_email = p.office WHERE ${where} ORDER BY p.created_at DESC LIMIT 500`, args);
+        `SELECT p.*, o.name AS venue FROM bo_bd_payouts p LEFT JOIN offices o ON o.contact_email = p.office COLLATE utf8mb4_general_ci WHERE ${where} ORDER BY p.created_at DESC LIMIT 500`, args);
       res.json({ currency: 'BDT', payouts: rows });
     } catch (e) { fail(res, e, next); }
   });

@@ -904,6 +904,46 @@ class OrderRepository {
     });
   }
 
+  /// The service charge chosen at the Pay screen, in tenths of a percent as
+  /// TenderSettings has it (0 for none), stored on the bill so its total
+  /// includes it (1.16.66).
+  ///
+  /// Before this the charge lived on the Pay screen alone: the bill closed on
+  /// the payment that reached the total without it, and the payments after
+  /// that were lost (bug hunt 2026-12-10, id 13).
+  Future<void> setGratuity(String orderId, int bp) async {
+    await _db.transaction(() async {
+      await (_db.update(_db.orders)..where((o) => o.id.equals(orderId)))
+          .write(OrdersCompanion(gratuityBp: Value(bp < 0 ? 0 : bp)));
+      await recalculate(orderId);
+    });
+  }
+
+  /// What the Pay screen changed, stored on the bill before any tender is
+  /// written (bug hunt 2026-12-10, ids 12 and 13). [manualDiscountMinor] null
+  /// leaves the bill's discount as it is. Only writes when something differs,
+  /// so a bill with nothing changed is not recalculated under the payment.
+  Future<void> storePayScreen(
+    String orderId, {
+    int? manualDiscountMinor,
+    required int gratuityBp,
+  }) async {
+    await _db.transaction(() async {
+      final order = await orderOnce(orderId);
+      if (order == null || !const ['open', 'parked'].contains(order.status)) return;
+      final bp = gratuityBp < 0 ? 0 : gratuityBp;
+      final discount = manualDiscountMinor ?? order.manualDiscountMinor;
+      if (order.gratuityBp == bp && order.manualDiscountMinor == discount) return;
+      await (_db.update(_db.orders)..where((o) => o.id.equals(orderId))).write(
+        OrdersCompanion(
+          gratuityBp: Value(bp),
+          manualDiscountMinor: Value(discount),
+        ),
+      );
+      await recalculate(orderId);
+    });
+  }
+
   Future<void> setCovers(String orderId, int covers) =>
       (_db.update(_db.orders)..where((o) => o.id.equals(orderId)))
           .write(OrdersCompanion(covers: Value(covers)));
@@ -1250,8 +1290,12 @@ class OrderRepository {
       OrdersCompanion(
         subtotalMinor: Value(totals.grossMinor),
         // Everything taken off, which is what every reader of this column
-        // means by it: the gap between the shelf price and what is owed.
-        discountMinor: Value(totals.grossMinor - totals.totalMinor),
+        // means by it: the gap between the shelf price and what is owed for
+        // the goods. The service charge is in the total but is not a
+        // negative discount.
+        discountMinor: Value(
+          totals.grossMinor - (totals.totalMinor - totals.gratuityMinor),
+        ),
         taxMinor: Value(totals.taxMinor),
         totalMinor: Value(totals.totalMinor),
       ),
@@ -1281,6 +1325,9 @@ class OrderRepository {
             : {for (final e in places.entries) e.key: e.value.department},
         now: now,
       ),
+      // The Pay screen's service charge, stored on the bill (1.16.66).
+      gratuityBp: order.gratuityBp,
+      gratuityApplies: order.gratuityBp > 0,
     );
   }
 
@@ -1384,33 +1431,77 @@ class OrderRepository {
     int cashbackMinor = 0,
     Iterable<String> lineIds = const [],
   }) async {
-    await _db.transaction(() async {
-      await _db.into(_db.payments).insert(
-            PaymentsCompanion.insert(
-              id: _uuid.v4(),
-              orderId: orderId,
-              method: method,
-              amountMinor: amountMinor,
-              // Which notes were handed over, when the clerk counted them in
-              // on the cash keys. Null for everything else.
-              cashBreakdown: Value(cashBreakdown),
-              // The acquirer's id for this payment, and how the card was
-              // taken. Null for cash, which has neither.
-              reference: Value(reference),
-              gratuityMinor: Value(gratuityMinor),
-              entryMode: Value(entryMode),
-              cashbackMinor: Value(cashbackMinor),
-              // The items this share of a split paid for, so the split screen
-              // leaves them out when the bill is opened again.
-              lineIds: Value(encodeLineIds(lineIds)),
-            ),
-          );
+    await settleAll(
+      orderId,
+      [
+        TenderRecord(
+          method: method,
+          amountMinor: amountMinor,
+          cashBreakdown: cashBreakdown,
+          reference: reference,
+          gratuityMinor: gratuityMinor,
+          entryMode: entryMode,
+          cashbackMinor: cashbackMinor,
+          lineIds: lineIds,
+        ),
+      ],
+      sessionId: sessionId,
+      staffId: staffId,
+      staffName: staffName,
+    );
+  }
+
+  /// Record every tender of a payment together, then close and queue the sale
+  /// ONCE, when they cover it (1.16.66).
+  ///
+  /// The Pay screen used to call [settle] once per tender, and each call that
+  /// found the bill covered closed it and queued the sale again. With a service
+  /// charge that the stored total left out, the bill closed on the second of
+  /// three payments, the third queued a second copy, and the server refused
+  /// that copy as a duplicate: the third payment never reached the back office
+  /// (bug hunt 2026-12-10, id 13). Now the tenders go in first, in one
+  /// transaction, and a bill that is already closed is never closed or queued
+  /// again. True when this closed the bill.
+  Future<bool> settleAll(
+    String orderId,
+    List<TenderRecord> tenders, {
+    String? sessionId,
+    int? staffId,
+    String? staffName,
+  }) {
+    return _db.transaction(() async {
+      for (final t in tenders) {
+        await _db.into(_db.payments).insert(
+              PaymentsCompanion.insert(
+                id: _uuid.v4(),
+                orderId: orderId,
+                method: t.method,
+                amountMinor: t.amountMinor,
+                // Which notes were handed over, when the clerk counted them in
+                // on the cash keys. Null for everything else.
+                cashBreakdown: Value(t.cashBreakdown),
+                // The acquirer's id for this payment, and how the card was
+                // taken. Null for cash, which has neither.
+                reference: Value(t.reference),
+                gratuityMinor: Value(t.gratuityMinor),
+                entryMode: Value(t.entryMode),
+                cashbackMinor: Value(t.cashbackMinor),
+                // The items this share of a split paid for, so the split screen
+                // leaves them out when the bill is opened again.
+                lineIds: Value(encodeLineIds(t.lineIds)),
+              ),
+            );
+      }
 
       final order =
           await (_db.select(_db.orders)..where((o) => o.id.equals(orderId)))
               .getSingle();
+      // Already closed (or voided): the sale has been queued once and is not
+      // queued again. A second copy is refused by the server as a duplicate,
+      // and whatever it carried that the first did not is lost with it.
+      if (!const ['open', 'parked'].contains(order.status)) return false;
       final paid = await amountPaid(orderId);
-      if (paid < order.totalMinor) return;
+      if (paid < order.totalMinor) return false;
 
       await (_db.update(_db.orders)..where((o) => o.id.equals(orderId))).write(
         OrdersCompanion(
@@ -1435,9 +1526,10 @@ class OrderRepository {
       // out (see SessionRepository), and it is in no figure anywhere. The live
       // venue never sees it either way, because the server throws away a
       // practice sale that reaches it (src/training.js).
-      if (order.training && !_inDemo()) return;
+      if (order.training && !_inDemo()) return true;
 
       await _enqueue(orderId);
+      return true;
     });
   }
 
@@ -1457,8 +1549,9 @@ class OrderRepository {
     // What each line's offer took off, so the back office's Promotions chart,
     // its discount report and a reprinted receipt can say which offer fired.
     // The till never sent these, so the chart was always empty.
+    final priced = await _price(order, lines);
     final offers = {
-      for (final l in (await _price(order, lines)).lines) l.id: l,
+      for (final l in priced.lines) l.id: l,
     };
 
     final payload = jsonEncode({
@@ -1474,6 +1567,12 @@ class OrderRepository {
       'discount_minor': order.discountMinor,
       'tax_minor': order.taxMinor,
       'total_minor': order.totalMinor,
+      // The Pay screen's service charge, inside total_minor (1.16.66). Sent
+      // as service_minor, which the back office's Service Charges line reads;
+      // a card machine's tip stays on its payment as gratuity_minor, so the
+      // two are never counted twice (bug hunt 2026-12-10, id 13).
+      if (priced.gratuityMinor > 0) 'service_minor': priced.gratuityMinor,
+      if (priced.gratuityMinor > 0) 'gratuity_bp': order.gratuityBp,
       'covers': order.covers,
       'notes': order.notes,
       'customer_name': order.customerName,
@@ -1600,6 +1699,29 @@ class OrderRepository {
 /// the venue reported: a lapsed member served as though they were paid up,
 /// quietly, for months. Whoever sees this has added a new way onto a bill and
 /// needs to call `checkMembership` first — see `ui/membership_gate.dart`.
+/// One tender for [OrderRepository.settleAll]: what a payments row records.
+class TenderRecord {
+  const TenderRecord({
+    required this.method,
+    required this.amountMinor,
+    this.cashBreakdown,
+    this.reference,
+    this.gratuityMinor = 0,
+    this.entryMode,
+    this.cashbackMinor = 0,
+    this.lineIds = const [],
+  });
+
+  final String method;
+  final int amountMinor;
+  final String? cashBreakdown;
+  final String? reference;
+  final int gratuityMinor;
+  final String? entryMode;
+  final int cashbackMinor;
+  final Iterable<String> lineIds;
+}
+
 class MembershipExpired implements Exception {
   const MembershipExpired(this.name, this.expiry);
 

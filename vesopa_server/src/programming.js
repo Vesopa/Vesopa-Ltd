@@ -321,7 +321,30 @@ function programmingRoutes({ pool, broadcast, secret }) {
     tenantColumn: 'office_id',
     extraSelect: `(SELECT COUNT(*) FROM bo_mix_match_products mp
                     WHERE mp.mix_match_id = bo_mix_match.id) AS product_count`,
+    // A live deal sent with its product list and none in it is refused
+    // (1.16.66): it would list as active and never fire on the till.
+    clean: (body) => {
+      if (Object.prototype.hasOwnProperty.call(body || {}, 'plu_ids') && dealIsActive(body)
+          && !dealPlus(body.plu_ids).length) {
+        return { error: NO_DEAL_PRODUCTS };
+      }
+      return { body };
+    },
   });
+
+  const NO_DEAL_PRODUCTS = 'Choose at least one product for this deal, or untick Active. '
+    + 'A deal with no products never fires on the till.';
+
+  /** Whether a deal as sent is switched on (absent reads as on, the column's default). */
+  function dealIsActive(body) {
+    if (!body || body.active === undefined || body.active === null) return true;
+    return !(body.active === false || Number(body.active) === 0 || body.active === '0');
+  }
+
+  /** The real PLUs in a list as sent. */
+  function dealPlus(list) {
+    return [].concat(list ?? []).map(Number).filter((n) => Number.isFinite(n) && n > 0);
+  }
 
   // ---- Which products a Mix & Match deal applies to ------------------------
   //
@@ -407,9 +430,7 @@ function programmingRoutes({ pool, broadcast, secret }) {
         return res.status(400).json({ error: 'plu_ids must be a list.' });
       }
 
-      const wanted = [...new Set(
-        req.body.plu_ids.map((v) => Number(v)).filter(Number.isFinite)
-      )];
+      const wanted = [...new Set(dealPlus(req.body.plu_ids))];
 
       // Only PLUs this venue actually sells. An id that is not in the
       // catalogue is dropped and reported back rather than refused outright:
@@ -424,6 +445,19 @@ function programmingRoutes({ pool, broadcast, secret }) {
           [email, ...wanted]
         );
         allowed = rows.map((r) => Number(r.pluid));
+      }
+
+      // A live deal left with no products would list as active and never
+      // fire (1.16.66). A deal that is switched off may have none.
+      if (!allowed.length) {
+        const [[deal]] = await conn.query('SELECT active FROM bo_mix_match WHERE id = ?', [req.params.id]);
+        if (deal && Number(deal.active) !== 0) {
+          return res.status(400).json({
+            error: wanted.length
+              ? 'None of those products are in this venue\'s catalogue any more. ' + NO_DEAL_PRODUCTS
+              : NO_DEAL_PRODUCTS,
+          });
+        }
       }
 
       await conn.beginTransaction();
@@ -1098,11 +1132,36 @@ function programmingRoutes({ pool, broadcast, secret }) {
    * in LIMIT out of a prepared statement; both have been through Number() and
    * Math.max/min by then and cannot carry an injection.
    */
+  const regions = require('./region').regionStore(pool);
   router.get('/bill-report', auth, async (req, res, next) => {
     try {
       const office = await reportScope(req);
       const limit = Math.min(Math.max(Number(req.query.limit) || 100, 1), 200);
       const offset = Math.max(Number(req.query.offset) || 0, 0);
+
+      /*
+       * Filters (owner, 2026-12-11: "time and filter ... proper options with a
+       * bottom sheet"): a time range as two instants the page works out in the
+       * venue's own time zone, a table, and how it was paid.
+       */
+      const where = [];
+      const args = [office];
+      const instant = (v) => {
+        const d = v ? new Date(String(v)) : null;
+        return d && !Number.isNaN(d.getTime()) ? d : null;
+      };
+      const since = instant(req.query.since);
+      const until = instant(req.query.until);
+      if (since) { where.push('o.closed_at >= ?'); args.push(since); }
+      if (until) { where.push('o.closed_at < ?'); args.push(until); }
+      if (req.query.table !== undefined && String(req.query.table).trim() !== '') {
+        where.push('o.table_number = ?');
+        args.push(String(req.query.table).trim().slice(0, 20));
+      }
+      if (/^[a-z_]{2,20}$/.test(String(req.query.method || ''))) {
+        where.push('EXISTS (SELECT 1 FROM epos_payments m WHERE m.order_id = o.id AND m.method = ?)');
+        args.push(String(req.query.method));
+      }
 
       const [rows] = await pool.query(
         `SELECT o.id, o.closed_at, o.table_number, o.covers,
@@ -1110,7 +1169,7 @@ function programmingRoutes({ pool, broadcast, secret }) {
                 GROUP_CONCAT(DISTINCT p.method) AS methods
          FROM epos_orders o
          LEFT JOIN epos_payments p ON p.order_id = o.id
-         WHERE o.email = ? AND o.closed_at IS NOT NULL
+         WHERE o.email = ? AND o.closed_at IS NOT NULL${where.map((w) => ` AND ${w}`).join('')}
          GROUP BY o.id
          -- closed_at alone is not unique: a busy counter settles several bills
          -- in the same second, and LIMIT/OFFSET over an order that is only
@@ -1118,11 +1177,16 @@ function programmingRoutes({ pool, broadcast, secret }) {
          -- breaks the tie.
          ORDER BY o.closed_at DESC, o.id DESC
          LIMIT ${limit} OFFSET ${offset}`,
-        [office]
+        args
       );
       // Paid, part refunded or refunded, beside each bill.
       const status = await receiptStatus.statusFor(pool, office, rows);
-      res.json(rows.map((r) => ({ ...r, ...receiptStatus.brief(status.get(r.id)) })));
+      // The venue's time zone, so the page shows the time the receipt shows
+      // (a bill at 02:57 in London read 08:57 on a phone in Dhaka).
+      let tz = 'Europe/London';
+      try { tz = (await regions.regionFor(office)).timezone || tz; } catch { /* GB */ }
+      res.set('X-Venue-Timezone', tz);
+      res.json(rows.map((r) => ({ ...r, tz, ...receiptStatus.brief(status.get(r.id)) })));
     } catch (e) {
       next(e);
     }

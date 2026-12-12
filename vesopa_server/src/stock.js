@@ -541,11 +541,51 @@ function stockRoutes({ pool, broadcast, secret, toPdf, till = false, kitchen = f
           ORDER BY p.department_name, p.group_name, p.product_name`,
         params
       );
-      res.json(rows.map(decorate));
+      const list = rows.map(decorate);
+      await addSalesRate(office, list);
+      res.json(list);
     } catch (e) {
       next(e);
     }
   });
+
+  /*
+   * HOW FAST IT SELLS (owner, 2026-12-11: red for out of stock and a warning
+   * for items selling down fast). The last 7 days' sales, from the stock
+   * movements the till writes (refunds put back), so a linked product or a
+   * recipe counts against the shelf it really empties. Days left is stock over
+   * the daily rate; "selling fast" is three days or fewer left. Never lets the
+   * list fail: without the movements table the figures are simply absent.
+   */
+  const RATE_DAYS = 7;
+  const FAST_DAYS = 3;
+  async function addSalesRate(office, list) {
+    let sold = new Map();
+    try {
+      const [moves] = await pool.query(
+        `SELECT pluid, -SUM(quantity) AS sold
+           FROM epos_stock_movements
+          WHERE office = ? AND kind IN ('sale', 'refund')
+            AND moved_at >= DATE_SUB(NOW(), INTERVAL ${RATE_DAYS} DAY)
+          GROUP BY pluid`,
+        [office]
+      );
+      sold = new Map(moves.map((m) => [Number(m.pluid), Math.max(0, Number(m.sold) || 0)]));
+    } catch (e) {
+      console.warn('[stock] sales rate unavailable:', e.code || e.message);
+      return;
+    }
+    for (const p of list) {
+      const qty = num(p.stock_quantity);
+      const s7 = sold.get(Number(p.pluid)) || 0;
+      const perDay = s7 / RATE_DAYS;
+      const daysLeft = qty !== null && perDay > 0 ? Math.max(0, qty) / perDay : null;
+      p.sold_7d = Math.round(s7 * 100) / 100;
+      p.per_day = Math.round(perDay * 100) / 100;
+      p.days_left = daysLeft === null ? null : Math.round(daysLeft * 10) / 10;
+      p.selling_fast = qty !== null && qty > 0 && daysLeft !== null && daysLeft <= FAST_DAYS;
+    }
+  }
 
   /**
    * The stock fields of one product, and nothing else.

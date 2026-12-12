@@ -99,6 +99,13 @@ class SyncService {
   /// invented name is worse than no name in a column reports group by.
   String Function()? terminalName;
 
+  /// The till's terminal token, read at send time and sent with every queued
+  /// sale, void, event and wastage (1.16.66), so the back office knows they
+  /// come from this venue's own till rather than from anybody who knows its
+  /// address. Read lazily like [terminalName]: a till signed in after start
+  /// sends it from then on. Null, or empty, sends none, as before.
+  String? Function()? terminalToken;
+
   WebSocketChannel? _channel;
   StreamSubscription<void>? _connectivitySub;
   Timer? _retryTimer;
@@ -309,7 +316,12 @@ class SyncService {
           _ => '/till/orders',
         };
 
-        final res = await http
+        // Remembered BEFORE the post, not after: the server tells every
+        // till about a sale before it answers the one that sent it, so the
+        // echo can arrive while this request is still waiting.
+        _rememberSent(entry.entityId);
+        final token = terminalToken?.call();
+        Future<http.Response> post({required bool signed}) => http
             .post(
               Uri.parse('$apiBase$path'),
               headers: {
@@ -317,6 +329,7 @@ class SyncService {
                 // Lets the server discard a duplicate if our retry crossed with
                 // its response, so a flaky link cannot double-book a sale.
                 'Idempotency-Key': entry.entityId,
+                if (signed) 'Authorization': 'Bearer $token',
               },
               // Stamp the venue on the way out: the server keys everything by
               // it, and a paused office is refused on this field.
@@ -335,6 +348,17 @@ class SyncService {
               }),
             )
             .timeout(const Duration(seconds: 10));
+
+        final signed = token != null && token.isNotEmpty;
+        var res = await post(signed: signed);
+        // A token the server will not take (signed by a secret it no longer
+        // has) must not hold the sales back while the venue still accepts a
+        // till without one: sent again without it. When the venue requires
+        // the token the server says so, and the entry waits for the till to
+        // be signed in again.
+        if (signed && res.statusCode == 401 && !_needsToken(res)) {
+          res = await post(signed: false);
+        }
 
         // 2xx means accepted; 409 means the server already has it, which for an
         // idempotent push is success, not failure.
@@ -374,6 +398,15 @@ class SyncService {
       _online = true;
     }
     if (delivered || entries.isEmpty) _emit();
+  }
+
+  static bool _needsToken(http.Response res) {
+    try {
+      final body = jsonDecode(res.body);
+      return body is Map && body['needs_terminal_token'] == true;
+    } catch (_) {
+      return false;
+    }
   }
 
   Future<void> _recordFailure(OutboxEntry entry, String error) async {
@@ -445,7 +478,19 @@ class SyncService {
   void _subscribe(WebSocketChannel channel) {
     if (office.isEmpty) return;
     try {
-      channel.sink.add(jsonEncode({'type': 'subscribe', 'office': office}));
+      // The terminal token proves this socket is the venue's own till, and
+      // only then does the server put the money in its pushes (2026-12-11:
+      // the amount, table and payment method of every sale, and the amount of
+      // every refund, which a socket that merely names an office is no
+      // longer told). Without one the till still subscribes and still hears
+      // everything else, as before; the Windows notifications then say "New
+      // sale" without the figure (data/till_activity_toasts.dart).
+      final token = terminalToken?.call();
+      channel.sink.add(jsonEncode({
+        'type': 'subscribe',
+        'office': office,
+        if (token != null && token.isNotEmpty) 'token': token,
+      }));
     } catch (_) {
       // A socket that died between `ready` and here. The reconnect path will
       // subscribe the next one; there is nothing to report to a clerk.
@@ -520,7 +565,42 @@ class SyncService {
     // Re-broadcast the event so providers that aren't DB-backed (the floor
     // plan, chiefly) can refresh themselves when the back office changes.
     if (type != null && !_events.isClosed) emit(type);
+    // And the whole message, for the few listeners that need what is in it
+    // rather than only that something happened (the Windows notifications:
+    // "£4.05 in" needs the £4.05).
+    if (type != null && !_messages.isClosed) _messages.add(msg);
   }
+
+  /// Every server push, as the server sent it.
+  ///
+  /// [events] stays the type alone, on purpose: dozens of listeners compare
+  /// it and none of them should start depending on fields a server may not
+  /// send. This one is for the listener that has to read the fields, and
+  /// copes with any of them being missing (data/till_activity_toasts.dart).
+  final _messages = StreamController<Map<String, dynamic>>.broadcast();
+  Stream<Map<String, dynamic>> get messages => _messages.stream;
+
+  /// Ids of the sales and refunds this till has sent the server lately.
+  ///
+  /// So a push about one of them is known to be this till's own, even when
+  /// two tills share a name or the name was changed after the sale was rung:
+  /// the server's `order.created` and `till.refund` carry the same id the
+  /// till queued (the outbox entity id). Bounded: the last few hundred is far
+  /// more than can be in flight, and an echo arrives within seconds.
+  final _sentIds = <String>{};
+  static const _sentIdsKept = 500;
+
+  void _rememberSent(String id) {
+    if (id.isEmpty) return;
+    _sentIds.remove(id);
+    _sentIds.add(id);
+    while (_sentIds.length > _sentIdsKept) {
+      _sentIds.remove(_sentIds.first);
+    }
+  }
+
+  /// Whether [id] is something this till sent. See [_sentIds].
+  bool sentByThisTill(String? id) => id != null && _sentIds.contains(id);
 
   /// Server-push events, for UI that needs to refresh on a back-office change
   /// but isn't fed by a database stream. Broadcast so many listeners can
@@ -885,5 +965,6 @@ class SyncService {
     _channel = null;
     _status.close();
     _events.close();
+    _messages.close();
   }
 }

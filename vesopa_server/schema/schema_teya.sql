@@ -75,6 +75,28 @@ CREATE TABLE IF NOT EXISTS epos_teya_till_terminals (
   PRIMARY KEY (office, environment, device_id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
+-- The card machine a Windows till paired with through Teya's SDK app
+-- (pairing code typed on the card machine, 2026-12-11). One machine per till.
+-- The till reports it after setup; the back office shows it. No secrets here:
+-- the SDK app keeps Teya's tokens on the till itself.
+CREATE TABLE IF NOT EXISTS epos_teya_sdk_links (
+  office         VARCHAR(255) NOT NULL,
+  environment    VARCHAR(8)   NOT NULL,
+  device_id      VARCHAR(64)  NOT NULL,
+  till_name      VARCHAR(128) NULL,
+  store_id       VARCHAR(64)  NULL,
+  store_name     VARCHAR(255) NULL,
+  terminal_id    VARCHAR(64)  NULL,
+  terminal_name  VARCHAR(255) NULL,
+  serial_number  VARCHAR(64)  NULL,
+  sdk_version    VARCHAR(32)  NULL,
+  state          VARCHAR(16)  NOT NULL DEFAULT 'paired',  -- paired | unpaired | pairing | error
+  note           VARCHAR(255) NULL,
+  paired_at      TIMESTAMP    NULL,
+  updated_at     TIMESTAMP    NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  PRIMARY KEY (office, environment, device_id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
 -- Every payment request a till sent to a Teya card machine, and where it got
 -- to. The till's own record goes to epos_card_transactions as for Dojo; this
 -- is the server's, so a till that crashed mid-payment can ask again.

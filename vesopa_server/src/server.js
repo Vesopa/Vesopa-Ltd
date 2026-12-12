@@ -6,6 +6,7 @@ const express = require('express');
 const mysql = require('mysql2/promise');
 const cors = require('cors');
 const { WebSocketServer } = require('ws');
+const jwt = require('jsonwebtoken');
 
 const { dineinRoutes } = require('./dinein');
 const { dineinPageRoutes, isMenuAddress } = require('./dinein_pages');
@@ -49,7 +50,8 @@ const { dashboardLayoutRoutes } = require('./dashboard_layout');
 const { permissionGate } = require('./permission_gate');
 const { feedbackRoutes } = require('./feedback');
 const { homeSummaryRoutes } = require('./home_summary');
-const { toV2 } = require('./v2_shell');
+const boPush = require('./bo_push');
+const { toV2, SPLASH } = require('./v2_shell');
 const { fontsRoutes, tillFontRoutes } = require('./fonts');
 const { assetVersions, staticCache } = require('./assets');
 const { modifierRoutes, tillModifierRoutes } = require('./modifiers');
@@ -69,6 +71,8 @@ const { importRoutes } = require('./imports');
 const { customerImportRoutes } = require('./customer_import');
 const { reportRoutes, toPdf } = require('./reports');
 const receiptStatus = require('./receipt_status');
+// The open till routes: a terminal token is taken when sent (src/till_guard.js).
+const tillGuard = require('./till_guard');
 const { stockRoutes } = require('./stock');
 const {
   reportScheduleRoutes,
@@ -148,6 +152,11 @@ const app = express();
 // the whole platform after a handful of requests.
 app.set('trust proxy', 1);
 app.use(cors());
+// The back office's session lives in an HttpOnly cookie, not in the page
+// (src/bo_cookie.js, owner 2026-12-11). First, so every route and the
+// permission gate below see the usual Authorization header.
+const boCookie = require('./bo_cookie');
+app.use(boCookie.cookieSession({ secret: JWT_SECRET }));
 /*
  * loyalty.vesopa.com is served by this same process. The gate goes first so
  * that on that name only the loyalty app, its API and its callbacks answer,
@@ -223,11 +232,34 @@ const clients = new Set();
  */
 function broadcast(message, options = {}) {
   const payload = JSON.stringify(message);
+  // `secret`: fields only a socket that proved it belongs to this venue gets
+  // (2026-12-11: a sale's amount, table and payment). A bare subscribe is not
+  // a credential, so it keeps getting the nudge alone.
+  const full = options.secret ? JSON.stringify({ ...message, ...options.secret }) : payload;
   const office = options.office || null;
   for (const ws of clients) {
     if (ws.readyState !== ws.OPEN) continue;
     if (office && ws.office !== office) continue;
-    ws.send(payload);
+    ws.send(ws.trustedOffice && ws.trustedOffice === ws.office ? full : payload);
+  }
+}
+
+/**
+ * Which venue a socket's token belongs to, or null: a back-office session
+ * (its office, as the API scopes it) or a commissioned till (scope terminal).
+ */
+async function socketOffice(token) {
+  try {
+    const claims = jwt.verify(String(token || ''), JWT_SECRET);
+    if (claims.scope === 'terminal') return claims.office || null;
+    if (claims.scope) return null;
+    if (claims.officeId) {
+      const [[o]] = await pool.query('SELECT contact_email FROM offices WHERE id = ?', [claims.officeId]);
+      if (o) return o.contact_email;
+    }
+    return claims.email || null;
+  } catch {
+    return null;
   }
 }
 
@@ -238,7 +270,24 @@ app.get('/health', (_req, res) => res.json({ ok: true }));
 // offers Apple Pay only on a verified domain, and this is Dojo's own file
 // (cdn.dojo.tech), fetched and kept for a day.
 let applePayFile = null;
-app.get('/.well-known/apple-developer-merchantid-domain-association', async (_req, res) => {
+// Except the Bangladesh pay page's host (BD_WALLET_HOSTS, e.g. go.vesopaepos.com):
+// there Apple Pay runs through Stripe's Express Checkout, so the file is Stripe's.
+let stripeApplePayFile = null;
+app.get('/.well-known/apple-developer-merchantid-domain-association', async (req, res, next) => {
+  const stripeHosts = String(process.env.BD_WALLET_HOSTS || '').toLowerCase().split(',').map((s) => s.trim()).filter(Boolean);
+  if (stripeHosts.includes(String(req.hostname || '').toLowerCase())) {
+    try {
+      if (!stripeApplePayFile || stripeApplePayFile.until < Date.now()) {
+        const r = await fetch('https://stripe.com/files/apple-pay/apple-developer-merchantid-domain-association', { signal: AbortSignal.timeout(15000) });
+        if (!r.ok) throw new Error(`Stripe answered ${r.status}`);
+        stripeApplePayFile = { body: Buffer.from(await r.arrayBuffer()), until: Date.now() + 24 * 3600 * 1000 };
+      }
+      return res.type('text/plain').set('Cache-Control', 'public, max-age=3600').send(stripeApplePayFile.body);
+    } catch (e) {
+      if (stripeApplePayFile) return res.type('text/plain').send(stripeApplePayFile.body);
+      return res.status(503).type('text/plain').send('Apple Pay verification file not available just now.');
+    }
+  }
   try {
     if (!applePayFile || applePayFile.until < Date.now()) {
       const r = await fetch('https://cdn.dojo.tech/payments/assets/ApplePay/apple-developer-merchantid-domain-association', { signal: AbortSignal.timeout(15000) });
@@ -511,6 +560,14 @@ app.use('/api', dashboardLayoutRoutes({ pool, secret: JWT_SECRET }));
 app.use('/api', feedbackRoutes({ pool, secret: JWT_SECRET }));
 // The new back office's Home: set-up steps and what needs attention (public/v2.js).
 app.use('/api', homeSummaryRoutes({ pool, secret: JWT_SECRET }));
+// Notifications for the venue's people: refunds, offline tills, orders, the day's total (src/bo_push.js).
+app.use('/api', boPush.boPushRoutes({ pool, secret: JWT_SECRET }));
+// Moving a session into the cookie, and ending it (src/bo_cookie.js).
+app.use('/api', boCookie.cookieRoutes({ secret: JWT_SECRET, express }));
+// Find anything, with AI: pages for a search that was mistyped or worded differently (src/find_ai.js).
+app.use('/api', require('./find_ai').findAiRoutes({ secret: JWT_SECRET }));
+// The customer's own receipt, from the QR on it: /r/<signed id> (src/public_receipt.js).
+app.use(require('./public_receipt').publicReceiptRoutes({ pool, secret: JWT_SECRET }));
 app.use('/api', screensRoutes({ pool, broadcast, secret: JWT_SECRET }));
 app.use('/api', tillScreenRoutes({ pool }));
 // Beside the screens, and split the same way: the authed half for the back
@@ -707,17 +764,25 @@ app.use(stockRoutes({ pool, broadcast, secret: JWT_SECRET, toPdf, till: true }))
 app.use('/api', stockRoutes({ pool, broadcast, secret: JWT_SECRET, toPdf, kitchen: true }));
 
 /**
+ * The terminal token on the open till routes below: taken when sent, and then
+ * the venue is the token's; refused when it does not verify; and without one
+ * the route answers as before (src/till_guard.js).
+ */
+const tillToken = tillGuard.optionalTerminal(JWT_SECRET, { pool });
+
+/**
  * What the till does that is not a sale: a refund, a no-sale, an expense paid
  * out of the drawer, cashback given. The till has kept these for its own Z
  * report since 1.6 and never sent them; since 1.8.0.0 the outbox posts each
  * one here so the back office can report on them. Idempotent on the id, and
  * a trainee's are dropped, exactly like a void.
  */
-app.post('/till/events', async (req, res, next) => {
+app.post('/till/events', tillToken, async (req, res, next) => {
   const ev = req.body;
   if (!ev || !ev.id || !ev.kind) {
     return res.status(400).json({ error: 'id and kind are required' });
   }
+  if (req.terminal) ev.office = req.office;
   // A void is the till's own Z-report copy of one it has already sent to
   // /till/voids. Tills before 1.14 queued that copy here too, and refusing it
   // with a 400 left it in the outbox for ever: the till showed "Syncing" with a
@@ -733,6 +798,12 @@ app.post('/till/events', async (req, res, next) => {
   try {
     if (await training.isTrainingSale(pool, ev.office, ev)) {
       return res.status(200).json(training.IGNORED);
+    }
+    // A refund must be against a receipt of this venue and no more than is
+    // left on it, or anybody could mark a venue's bills refunded.
+    const refused = await tillGuard.refundEventProblem(pool, ev.office || 'default', ev);
+    if (refused) {
+      return res.status(refused.status).json({ error: refused.error, refused: true });
     }
     const row = [
       ev.id,
@@ -750,8 +821,9 @@ app.post('/till/events', async (req, res, next) => {
     // The receipt lines a refund gave back (EPOS 1.17), so the refund screen
     // greys them out next time and the bill shows as refunded.
     const lines = receiptStatus.lineNos(ev.line_nos);
+    let inserted = null;
     try {
-      await pool.execute(
+      [inserted] = await pool.execute(
         `INSERT IGNORE INTO epos_till_events
            (id, office, kind, amount_minor, note, reason, staff_name, terminal,
             session_id, order_id, at, line_nos)
@@ -761,13 +833,21 @@ app.post('/till/events', async (req, res, next) => {
     } catch (e) {
       // Before schema_refund_lines.sql has run: keep the refund, lose the lines.
       if (!e || e.code !== 'ER_BAD_FIELD_ERROR') throw e;
-      await pool.execute(
+      [inserted] = await pool.execute(
         `INSERT IGNORE INTO epos_till_events
            (id, office, kind, amount_minor, note, reason, staff_name, terminal,
             session_id, order_id, at)
          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
         row
       );
+    }
+    // A refund the venue's people asked to hear about; once, not on a till's retry.
+    if (ev.kind === 'refund' && inserted && inserted.affectedRows === 1) {
+      boPush.refundTaken(pool, { ...ev, office: ev.office || 'default' });
+      // An open dashboard's live till board marks the till red (2026-12-11).
+      // A nudge only, like order.created: the figures are re-read over its session.
+      broadcast({ type: 'till.refund', terminal: ev.terminal ? String(ev.terminal).slice(0, 128) : null },
+        { office: ev.office || 'default', secret: { id: ev.id || null, amount_minor: Math.abs(Number(ev.amount_minor) || 0) } });
     }
     res.status(201).json({ ok: true });
   } catch (e) {
@@ -776,9 +856,10 @@ app.post('/till/events', async (req, res, next) => {
 });
 
 /** Wastage rung on the till: a completed one-line wastage document. */
-app.post('/till/wastage', async (req, res, next) => {
+app.post('/till/wastage', tillToken, async (req, res, next) => {
   const w = req.body;
   if (!w || !w.id) return res.status(400).json({ error: 'id is required' });
+  if (req.terminal) w.office = req.office;
   try {
     if (await training.isTrainingSale(pool, w.office, w)) {
       return res.status(200).json(training.IGNORED);
@@ -847,8 +928,8 @@ app.use(
  * Returns the header rows only; the full receipt (lines + tenders) is fetched
  * one at a time when the clerk opens or reprints it, to keep the list light.
  */
-app.get('/till/receipts', async (req, res, next) => {
-  const office = req.query.office;
+app.get('/till/receipts', tillToken, async (req, res, next) => {
+  const office = tillGuard.tillOffice(req, req.query.office);
   if (!office) return res.status(400).json({ error: 'An office is required.' });
 
   const { from, to } = req.query;
@@ -877,15 +958,16 @@ app.get('/till/receipts', async (req, res, next) => {
 });
 
 /** One full receipt, for viewing / PDF / reprint. */
-app.get('/till/receipts/:id', async (req, res, next) => {
-  const office = req.query.office;
+app.get('/till/receipts/:id', tillToken, async (req, res, next) => {
+  const office = tillGuard.tillOffice(req, req.query.office);
   if (!office) return res.status(400).json({ error: 'An office is required.' });
 
   try {
     // Scoped by office as well as id, so one venue cannot pull another's
-    // receipt by guessing an id.
+    // receipt by guessing an id. The columns are named, not *: the row holds
+    // the PIN of the clerk who rang the sale (till_guard.js).
     const [[order]] = await pool.query(
-      'SELECT * FROM epos_orders WHERE id = ? AND email = ?',
+      `SELECT ${tillGuard.RECEIPT_ORDER_SELECT} FROM epos_orders WHERE id = ? AND email = ?`,
       [req.params.id, office]
     );
     if (!order) return res.status(404).json({ error: 'No such receipt' });
@@ -913,8 +995,8 @@ app.get('/till/receipts/:id', async (req, res, next) => {
 });
 
 /** Customer search from the till (attach to a sale). Scoped to the venue. */
-app.get('/till/customers', async (req, res, next) => {
-  const office = req.query.office;
+app.get('/till/customers', tillToken, async (req, res, next) => {
+  const office = tillGuard.tillOffice(req, req.query.office);
   if (!office) return res.status(400).json({ error: 'An office is required.' });
 
   const q = req.query.q ? `%${req.query.q}%` : null;
@@ -994,19 +1076,30 @@ app.get('/till/customers', async (req, res, next) => {
 });
 
 /** Add a customer from the till. Idempotent on the id the till mints. */
-app.post('/till/customers', async (req, res, next) => {
-  const c = req.body || {};
+app.post('/till/customers', tillToken, async (req, res, next) => {
+  const c = { ...(req.body || {}) };
+  if (req.terminal) c.office = req.office;
   if (!c.office || !c.name) {
     return res.status(400).json({ error: 'office and name are required' });
   }
+  // Without a terminal token the card number is not taken: no till sends one
+  // here, and a card chosen by the caller is how a forged discounted customer
+  // would be swiped at the counter. The discount stays, for a NEW customer
+  // only, because the till's Add customer form sets it (customer_picker.dart).
+  if (!req.terminal) c.card_number = null;
   try {
+    // An id that is another venue's customer is refused, never renamed.
+    const taken = await tillGuard.customerIdProblem(pool, c.office, c.id);
+    if (taken) return res.status(taken.status).json({ error: taken.error });
     const { randomUUID } = require('crypto');
     const id = c.id || randomUUID();
+    // An existing customer keeps its discount and card: only the name moves,
+    // and only for a row of this same office.
     await pool.execute(
       `INSERT INTO epos_customers
          (id, email_key, name, phone, email, card_number, discount_type, discount_value)
        VALUES (?, ?, ?, ?, ?, ?, ?, ?)
-       ON DUPLICATE KEY UPDATE name = VALUES(name)`,
+       ON DUPLICATE KEY UPDATE name = IF(email_key = VALUES(email_key), VALUES(name), name)`,
       [
         id,
         c.office,
@@ -1188,18 +1281,19 @@ app.get('/till/void-reasons', async (req, res, next) => {
  * Record a void. Idempotent on the void id, so a retry from the outbox cannot
  * log the same void twice.
  */
-app.post('/till/voids', async (req, res, next) => {
+app.post('/till/voids', tillToken, async (req, res, next) => {
   const v = req.body;
   if (!v || !v.id || !v.reason) {
     return res.status(400).json({ error: 'id and reason are required' });
   }
+  if (req.terminal) v.office = req.office;
   try {
     // A trainee's voids are practice, like their sales -- a manager reading the
     // void log for the till that loses money must not find the training desk.
     if (await training.isTrainingSale(pool, v.office, v)) {
       return res.status(200).json(training.IGNORED);
     }
-    await pool.execute(
+    const [voided] = await pool.execute(
       `INSERT IGNORE INTO epos_void_log
          (id, email, order_id, clerk_pin, reason, items, scope, amount_minor,
           voided_at, terminal)
@@ -1222,6 +1316,13 @@ app.post('/till/voids', async (req, res, next) => {
       ]
     );
     broadcast({ type: 'voids.updated' });
+    if (voided && voided.affectedRows === 1) {
+      boPush.voidTaken(pool, { ...v, office: v.office || 'default' });
+      // The venue's other tills (Windows notifications) and back offices; the
+      // amount and reason only to sockets that proved they are this venue's.
+      broadcast({ type: 'till.void', terminal: v.terminal ? String(v.terminal).slice(0, 128) : null },
+        { office: v.office || 'default', secret: { id: v.id || null, amount_minor: Math.abs(Number(v.amount_minor) || 0), reason: v.reason ? String(v.reason).slice(0, 120) : null } });
+    }
     res.status(201).json({ ok: true });
   } catch (e) {
     next(e);
@@ -2206,8 +2307,10 @@ const assets = assetVersions(PUBLIC_DIR);
 const ADMIN_CONSOLE_URL = /^https:\/\/[a-z0-9.-]+$/i.test(process.env.ADMIN_CONSOLE_URL || '')
   ? process.env.ADMIN_CONSOLE_URL
   : '';
+// The classic back office opens with the same V as the new one, day or night
+// (owner, 2026-12-11: "only in the new back office and if possible old ones too").
 const shell = assets.rewrite(
-  fs.readFileSync(path.join(PUBLIC_DIR, 'index.html'), 'utf8')
+  fs.readFileSync(path.join(PUBLIC_DIR, 'index.html'), 'utf8').replace('<meta charset="utf-8" />', `<meta charset="utf-8" />${SPLASH}`)
 ).replace('</head>', ADMIN_CONSOLE_URL
   ? `  <meta name="vesopa-admin-console" content="${ADMIN_CONSOLE_URL}">\n</head>`
   : '</head>');
@@ -2447,10 +2550,15 @@ app.get(['/till/products', '/products.json'], async (req, res, next) => {
  * the same UUID, and the INSERT IGNORE below collapses the duplicate rather
  * than booking the sale twice. That is what lets the client retry freely.
  */
-app.post(['/till/orders', '/orders'], async (req, res, next) => {
+app.post(['/till/orders', '/orders'], tillToken, async (req, res, next) => {
   const order = req.body;
   if (!order || !order.id) {
     return res.status(400).json({ error: 'order id is required' });
+  }
+  // A signed till's sale is its own venue's, whatever the body says.
+  if (req.terminal) {
+    order.email = req.office;
+    order.office = req.office;
   }
 
   // A paused office's tills are refused. Pausing that only locked the browser
@@ -2500,13 +2608,25 @@ app.post(['/till/orders', '/orders'], async (req, res, next) => {
     // Scoped to the sale's own venue (2026-10-19): it went to every
     // connected screen of every venue, total and lines included. A nudge
     // only: each dashboard re-reads its figures over its own session.
+    // The amount, table and how it was paid ride along (2026-12-11), for the
+    // back office's live "£4.05 in" and the till's Windows notifications;
+    // this venue's own screens only, never another venue's.
     broadcast({
       type: 'order.created',
       id: order.id,
       terminal: order.terminal ? String(order.terminal).slice(0, 128) : null,
-    }, { office: order.email });
+    }, {
+      office: order.email,
+      secret: {
+        total_minor: Number(order.total_minor) || 0,
+        table_number: order.table_number ?? null,
+        methods: [...new Set((order.payments || []).map((p) => String(p.method || '')).filter(Boolean))].slice(0, 6),
+      },
+    });
 
     res.status(201).json({ status: 'accepted', id: order.id });
+    // Money in, to the venue's people who asked for it (src/bo_push.js).
+    boPush.saleTaken(pool, order).catch(() => {});
   } catch (err) {
     await conn.rollback();
     next(err);
@@ -2523,8 +2643,8 @@ app.post(['/till/orders', '/orders'], async (req, res, next) => {
  * the day's takings of every venue on the platform added together — a figure
  * that was wrong for whoever asked and private to everybody else.
  */
-app.get('/reports/end-of-day', async (req, res, next) => {
-  const office = req.query.office;
+app.get('/reports/end-of-day', tillToken, async (req, res, next) => {
+  const office = tillGuard.tillOffice(req, req.query.office);
   if (!office) return res.status(400).json({ error: 'An office is required.' });
 
   const date = req.query.date || new Date().toISOString().slice(0, 10);
@@ -2626,6 +2746,11 @@ setInterval(() => {
   sendReminders(pool).catch((e) => console.error('membership reminders', e.message));
 }, 60 * 60 * 1000).unref();
 
+// Notifications (src/bo_push.js): a till gone quiet while in use, and the
+// day's takings late each evening (UK). Both minute ticks, unref'd.
+boPush.startOfflineSweep({ pool });
+boPush.startDailySummary({ pool });
+
 /*
  * Say at boot which Dojo webhook environments can actually verify a delivery.
  *
@@ -2671,7 +2796,10 @@ server.on('upgrade', (req, socket, head) => {
 });
 attachDisplayRelay(wss, { pool, secret: JWT_SECRET });
 
-wss.on('connection', (ws) => {
+wss.on('connection', (ws, req) => {
+  // A back office's session cookie, sent by the browser with the upgrade: the
+  // socket's proof of its venue when its subscribe says only "cookie".
+  ws.cookieToken = boCookie.sameSite(req) ? boCookie.readCookie(req) : null;
   clients.add(ws);
   // Liveness, refreshed by the client's pong below.
   ws.isAlive = true;
@@ -2698,6 +2826,14 @@ wss.on('connection', (ws) => {
       const msg = JSON.parse(raw.toString());
       if (msg && msg.type === 'subscribe' && typeof msg.office === 'string') {
         ws.office = msg.office.trim() || null;
+        ws.trustedOffice = null;
+        // With a token that belongs to the same venue, this socket is trusted
+        // with the details of what happened there (amounts, tables).
+        const proof = msg.token === boCookie.PLACEHOLDER ? ws.cookieToken : msg.token;
+        if (proof && ws.office) {
+          const want = ws.office;
+          socketOffice(proof).then((o) => { if (o && o === want && ws.office === want) ws.trustedOffice = o; });
+        }
       }
     } catch {
       // Not JSON. Nothing here reads anything else, so there is nothing to do.

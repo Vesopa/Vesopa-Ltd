@@ -89,6 +89,24 @@ void main() {
     sync.dispose();
   });
 
+  // The server only puts sale and refund amounts in the pushes of a socket
+  // that proves it is the venue's till (2026-12-11), with its terminal token.
+  test('it sends its terminal token with the subscription, when it has one', () async {
+    final sync = service()..terminalToken = () => 'jwt-for-this-till';
+    await sync.connectForTest();
+    final frame = jsonDecode(channel.sent.first) as Map<String, dynamic>;
+    expect(frame['token'], 'jwt-for-this-till');
+    sync.dispose();
+  });
+
+  test('and leaves it out, rather than sending an empty one, when it has none', () async {
+    final sync = service()..terminalToken = () => null;
+    await sync.connectForTest();
+    final frame = jsonDecode(channel.sent.first) as Map<String, dynamic>;
+    expect(frame.containsKey('token'), isFalse);
+    sync.dispose();
+  });
+
   // Every reconnection, not just the first: the server holds the subscription
   // per socket, so a dropped connection forgets which venue the till is. A
   // terminal that reconnects overnight would otherwise stop hearing about its

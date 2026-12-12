@@ -141,10 +141,19 @@ typedef NewCustomer = ({
 /// Customer lookup and creation from the till. Server-backed and scoped to the
 /// venue — customers belong to the business, not to one terminal.
 class CustomerRepository {
-  CustomerRepository({required this.apiBase, required this.office});
+  CustomerRepository({required this.apiBase, required this.office, this.terminalToken});
 
   final String apiBase;
   final String office;
+
+  /// The till's terminal token, sent so the back office knows the call is
+  /// this venue's own till (1.16.66). Null sends none, as before.
+  final String? terminalToken;
+
+  Map<String, String> _headers({bool json = false}) => {
+        if (json) 'Content-Type': 'application/json',
+        if ((terminalToken ?? '').isNotEmpty) 'Authorization': 'Bearer $terminalToken',
+      };
 
   Future<List<TillCustomer>> search(String query) async {
     final params = [
@@ -153,7 +162,7 @@ class CustomerRepository {
     ].join('&');
 
     final res = await http
-        .get(Uri.parse('$apiBase/till/customers?$params'))
+        .get(Uri.parse('$apiBase/till/customers?$params'), headers: _headers())
         .timeout(const Duration(seconds: 10));
     if (res.statusCode != 200) {
       throw Exception('Customer search failed (${res.statusCode}).');
@@ -177,7 +186,7 @@ class CustomerRepository {
     final res = await http
         .post(
           Uri.parse('$apiBase/till/customers'),
-          headers: {'Content-Type': 'application/json'},
+          headers: _headers(json: true),
           body: jsonEncode({
             'office': office,
             'name': name,

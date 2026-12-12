@@ -25,6 +25,7 @@ class TeyaSdkInfo {
     required this.version,
     required this.url,
     required this.thumbprint,
+    this.mode = 'login',
   });
 
   final String clientId;
@@ -35,6 +36,12 @@ class TeyaSdkInfo {
 
   /// SHA-1 thumbprint of Teya's signing certificate (signing_cert.cer).
   final String thumbprint;
+
+  /// 'pairing' (Vesopa's Teya pairing app, 2026-12-11: setup shows a code the
+  /// merchant types on the card machine) or 'login' (Teya sign-in, older).
+  final String mode;
+
+  bool get pairing => mode == 'pairing';
 
   static TeyaSdkInfo? fromJson(Object? j) {
     if (j is! Map) return null;
@@ -51,6 +58,7 @@ class TeyaSdkInfo {
       version: '${win['version'] ?? ''}',
       url: url,
       thumbprint: '${win['thumbprint'] ?? ''}'.toUpperCase(),
+      mode: j['mode'] == 'pairing' ? 'pairing' : 'login',
     );
   }
 }
@@ -79,8 +87,41 @@ class TeyaSdk {
   /// Messages without an id: payment state changes.
   Stream<Map<String, dynamic>> get notifications => _notifications.stream;
 
-  /// What the till's Settings shows about the SDK.
-  String status = 'Not started';
+  /// What the till's Settings shows about the SDK. Every change is also sent
+  /// on [statusChanges], so a screen shows Teya stopping on its own.
+  String _status = 'Not started';
+  String get status => _status;
+  set status(String v) {
+    _status = v;
+    _statusChanges.add(v);
+    log('status: $v');
+  }
+
+  /// A step log on this till, beside Teya's app (teya_sdk/till.log), so a
+  /// start that never finishes can be traced (2026-12-11).
+  static String? _logPath;
+  static Future<void> _logQueue = Future.value();
+  static void log(String line) {
+    // One write at a time: Windows refuses a second open of the file.
+    _logQueue = _logQueue.then((_) async {
+      try {
+        _logPath ??= '${(await getApplicationSupportDirectory()).path}${Platform.pathSeparator}teya_sdk${Platform.pathSeparator}till.log';
+        final f = File(_logPath!);
+        await f.parent.create(recursive: true);
+        if (await f.exists() && await f.length() > 512 * 1024) await f.writeAsString('');
+        await f.writeAsString('${DateTime.now().toIso8601String()} $line\n', mode: FileMode.append, flush: true);
+      } catch (_) {}
+    });
+  }
+
+  final _statusChanges = StreamController<String>.broadcast();
+  Stream<String> get statusChanges => _statusChanges.stream;
+
+  /// Teya's SDK app version from the initialize answer.
+  String? appVersion;
+
+  /// The last lines Teya's app wrote to its error output, for diagnostics.
+  final List<String> errorTail = [];
 
   /// Store and card machine from the last successful setup.
   Map<String, dynamic>? store;
@@ -107,12 +148,17 @@ class TeyaSdk {
   /// The thumbprint of the certificate that signed [path], read by Windows.
   static Future<String> signerThumbprint(String path) async {
     final escaped = path.replaceAll("'", "''");
+    log('signature check: $path');
     final r = await Process.run('powershell', [
       '-NoProfile',
       '-NonInteractive',
       '-Command',
       "(Get-AuthenticodeSignature -LiteralPath '$escaped').SignerCertificate.Thumbprint",
-    ]);
+    ]).timeout(const Duration(seconds: 90), onTimeout: () {
+      log('signature check timed out');
+      throw TeyaSdkException('Windows did not finish checking Teya\'s signature. Try again.');
+    });
+    log('signature: ${'${r.stdout}'.trim()} (exit ${r.exitCode})');
     return '${r.stdout}'.trim().toUpperCase();
   }
 
@@ -131,7 +177,13 @@ class TeyaSdk {
   }) {
     final running = _installing[info.version];
     if (running != null) return running;
-    final f = _install(info, onStatus: onStatus).whenComplete(() => _installing.remove(info.version));
+    // A block, not an arrow: remove() returns the stored future, which is
+    // this one, and whenComplete waits for a future its action returns, so
+    // the arrow made the install wait for itself forever (fixed 2026-12-11:
+    // a till stuck on "Teya installed").
+    final f = _install(info, onStatus: onStatus).whenComplete(() {
+      _installing.remove(info.version);
+    });
     _installing[info.version] = f;
     return f;
   }
@@ -254,15 +306,22 @@ class TeyaSdk {
     final running = _starting;
     if (running != null) {
       onStatus?.call(status);
+      log('start: waiting for the start already under way');
       try {
-        await running;
-      } catch (_) {}
+        await running.timeout(const Duration(minutes: 3));
+      } catch (e) {
+        log('start: the earlier start did not finish: $e');
+        if (identical(_starting, running)) _starting = null;
+      }
       if (_process != null && _initializedFor == key) return;
     }
     final f = _start(info, key: key, version: version, eposInstanceId: eposInstanceId, onStatus: onStatus);
     _starting = f;
     try {
       await f;
+    } catch (e) {
+      log('start failed: $e');
+      rethrow;
     } finally {
       if (identical(_starting, f)) _starting = null;
     }
@@ -279,9 +338,12 @@ class TeyaSdk {
     final exe = await install(info, onStatus: onStatus);
     // An SDK app left over from a till that did not close cleanly would
     // hold the link files: stop it before starting ours.
+    log('start: installed at $exe');
     try {
-      await Process.run('taskkill', ['/IM', exeName, '/F']);
-    } catch (_) {}
+      await Process.run('taskkill', ['/IM', exeName, '/F']).timeout(const Duration(seconds: 15));
+    } catch (e) {
+      log('taskkill: $e');
+    }
     status = 'Starting Teya…';
     onStatus?.call(status);
     final p = await Process.start(
@@ -289,12 +351,20 @@ class TeyaSdk {
       const [],
       workingDirectory: File(exe).parent.path,
     );
+    log('started Teya app, pid ${p.pid}');
     _process = p;
     p.stdout
         .transform(utf8.decoder)
         .transform(const LineSplitter())
         .listen(_onLine, onDone: _onExit);
-    p.stderr.drain<void>();
+    p.stderr
+        .transform(utf8.decoder)
+        .transform(const LineSplitter())
+        .listen((l) {
+      if (l.trim().isEmpty) return;
+      errorTail.add(l.length > 300 ? l.substring(0, 300) : l);
+      if (errorTail.length > 40) errorTail.removeAt(0);
+    }, onError: (_) {});
     unawaited(p.exitCode.then((_) => _onExit()));
     final r = await call('initialize', {
       'requesterId': 'vesopa-epos',
@@ -307,6 +377,8 @@ class TeyaSdk {
     }, const Duration(seconds: 60));
     if (r['type'] != 'initialize->ack')
       throw TeyaSdkException('Teya did not start properly.');
+    appVersion = '${r['integrationsAppVersion'] ?? r['integrations_app_version'] ?? ''}';
+    log('initialized, Teya app $appVersion, ${info.pairing ? 'pairing' : 'sign-in'}, ${info.production ? 'live' : 'sandbox'}');
     _initializedFor = key;
     status = 'Teya started';
     onStatus?.call(status);
@@ -393,7 +465,11 @@ class TeyaSdk {
     );
   }
 
-  /// Sign in, store and card machine: shows Teya's screens the first time.
+  /// Link this till to a card machine. With pairing credentials Teya's app
+  /// shows a pairing code (the merchant enters it on the card machine: Menu,
+  /// POS integrations, Integrated mode, Enter pairing code); with sign-in
+  /// credentials it shows Teya's sign-in, store and card machine screens.
+  /// Once linked it answers SUCCESS at once, without any screen.
   Future<Map<String, dynamic>> setup() async {
     final r = await _call('setup', null, const Duration(minutes: 30));
     if (r['response'] == 'SUCCESS') {
@@ -402,6 +478,54 @@ class TeyaSdk {
       status = 'Ready';
     }
     return r;
+  }
+
+  /// Forget the store and card machine but keep the sign-in. With pairing,
+  /// the merchant has to pair again: the next setup shows a new code.
+  Future<void> clearDeviceLink() async {
+    await _call('clearDeviceLink', null, const Duration(seconds: 30));
+    store = null;
+    terminal = null;
+    status = 'Not paired';
+  }
+
+  /// Forget everything Teya's app holds on this till.
+  Future<void> clearUserAuth() async {
+    await _call('clearUserAuth', null, const Duration(seconds: 30));
+    store = null;
+    terminal = null;
+    status = 'Not paired';
+  }
+
+  /// The card machines of the linked store (forceRefresh asks Teya again).
+  Future<List<Map<String, dynamic>>> getTerminals({bool forceRefresh = true}) async {
+    final r = await _call('getTerminals', {'forceRefresh': forceRefresh}, const Duration(seconds: 30));
+    if (r['failureReason'] != null) {
+      throw TeyaSdkException('${r['debugErrorMessage'] ?? r['failureReason']}');
+    }
+    final list = r['terminals'];
+    return list is List ? list.whereType<Map<String, dynamic>>().toList() : const [];
+  }
+
+  /// Print on the card machine's own printer (Teya's custom template).
+  /// [rows] follow Teya's row types: item, items, spacer, divider, table.
+  /// Answers the final printing state: PRINTED or FAILED.
+  Future<Map<String, dynamic>> printCustomTemplate(List<Map<String, dynamic>> rows) async {
+    final first = await _call('printCustomTemplate', {'rows': rows}, const Duration(seconds: 60));
+    return _untilPrinted(first);
+  }
+
+  Future<Map<String, dynamic>> _untilPrinted(Map<String, dynamic> first) async {
+    const finals = {'PRINTED', 'FAILED'};
+    if (finals.contains(first['status'])) return first;
+    final receiptId = first['receiptId'];
+    final done = await notifications
+        .where((n) => '${n['type']}'.contains('onPrintingStateChanged') &&
+            (receiptId == null || n['receiptId'] == receiptId) &&
+            finals.contains(n['status']))
+        .first
+        .timeout(const Duration(minutes: 2), onTimeout: () => {'status': 'FAILED', 'printFailure': 'OTHER', 'errorMessage': 'The card machine did not finish printing in time.'});
+    return done;
   }
 
   Future<void> stop() async {

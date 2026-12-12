@@ -28,6 +28,8 @@ import '../payments/dojo_config.dart';
 import '../payments/dojo_desktop.dart';
 import '../payments/payment_provider.dart';
 import '../payments/teya_provider.dart';
+import '../payments/teya_receipt.dart';
+import '../payments/teya_sdk.dart';
 import '../data/kitchen_printing.dart';
 import '../printing/print_service.dart';
 import '../printing/print_targets.dart';
@@ -184,6 +186,7 @@ class _PaymentPageState extends ConsumerState<PaymentPage> {
 
     final printers = await ref.read(printerSettingsProvider.future);
     final printer = printers.receiptPrinter;
+    if (printer == null && await _printOnTeyaMachine()) return;
     if (printer == null) {
       // Asked for automatic receipts on a till with no receipt printer. Worth
       // saying once, at the counter, rather than silently doing nothing: the
@@ -349,6 +352,56 @@ class _PaymentPageState extends ConsumerState<PaymentPage> {
   /// print a receipt whose items do not add up to its total, which is a
   /// receipt no venue can hand over and no accountant can accept — so a
   /// priced item stays on, whatever the flag says.
+  /// A till with no receipt printer, paid on a paired Teya card machine:
+  /// the receipt prints on the card machine instead, branded for the venue
+  /// and Vesopa (payments/teya_receipt.dart). True when it printed.
+  Future<bool> _printOnTeyaMachine() async {
+    final sdk = TeyaSdk.instance;
+    if (!sdk.running || sdk.terminal == null) return false;
+    try {
+      final repo = ref.read(orderRepositoryProvider);
+      final payments = await repo.paymentsFor(widget.orderId);
+      final teya = payments.where((p) => (p.reference ?? '').startsWith(teyaRefPrefix)).toList();
+      if (teya.isEmpty) return false;
+      final order = await repo.watchOrder(widget.orderId).first;
+      final lines = await _receiptLines(repo);
+      final b = ref.read(brandingProvider);
+      final rows = teyaReceiptRows(
+        venue: TeyaReceiptVenue(
+          name: b.venueName.isNotEmpty ? b.venueName : ref.read(sessionProvider).venueName,
+          addressLines: [b.addressLine1, b.addressLine2, [b.city, b.postcode].where((x) => x.trim().isNotEmpty).join(' ')],
+          phone: b.phone,
+          vatNumber: b.vatNumber,
+          companyNumber: b.companyNumber,
+          footer: b.footerMessage,
+          logoPath: b.showLogo ? await teyaLogoFile(b.logoBytes) : null,
+        ),
+        heading: 'CUSTOMER RECEIPT',
+        at: order.createdAt,
+        lines: [
+          for (final l in lines) TeyaReceiptLine(l.name, l.quantity, (l.unitPriceMinor * l.quantity).round()),
+        ],
+        subtotalMinor: order.subtotalMinor,
+        vatMinor: order.taxMinor,
+        totalMinor: order.totalMinor,
+        tipMinor: teya.fold<int>(0, (t, p) => t + p.gratuityMinor),
+        card: TeyaReceiptInfo.of(teya.first.reference),
+        reference: teya.first.reference!.substring(teyaRefPrefix.length),
+        outcome: 'APPROVED',
+        clerk: ref.read(staffSessionProvider).name,
+        tillName: ref.read(terminalNameProvider),
+      );
+      final r = await sdk.printCustomTemplate(rows);
+      if (r['status'] != 'PRINTED' && mounted) {
+        PosMessenger.error(context, 'The card machine could not print the receipt (${r['printFailure'] ?? 'unknown'}).');
+      }
+      return true;
+    } catch (e) {
+      if (mounted) PosMessenger.error(context, 'Could not print on the card machine: $e');
+      return true;
+    }
+  }
+
   Future<List<OrderLine>> _receiptLines(OrderRepository repo) async {
     final lines = await repo.watchLines(widget.orderId).first;
     if (lines.isEmpty) return lines;
@@ -978,8 +1031,11 @@ class _PaymentPageState extends ConsumerState<PaymentPage> {
   }
   // ---- Commerce state ----------------------------------------------------
 
-  /// Reductions the clerk has agreed, kept here rather than on the order so
-  /// they can be undone before the sale is committed.
+  /// The discount the clerk has agreed on this screen. Stored on the bill as
+  /// well, the moment it is chosen (1.16.66): the bill closes when its
+  /// payments reach its stored total, and a discount kept only here left a
+  /// paid bill open and unsent (bug hunt 2026-12-10, id 12). Undone by
+  /// choosing no discount, which stores that too.
   int _manualDiscountMinor = 0;
 
   /// Whether the clerk has set a discount *on this screen*. Until they do, the
@@ -1280,8 +1336,13 @@ class _PaymentPageState extends ConsumerState<PaymentPage> {
   BasketTotals _totals(List<OrderLine> lines, Order? order) {
     final settings = ref.read(tenderSettingsProvider);
 
-    // An automatic service charge applies unless the clerk has said otherwise.
-    if (!_gratuityTouched && settings.autoAppliesTo(order?.covers)) {
+    // A service charge already stored on the bill (chosen here earlier, and
+    // kept on the order since 1.16.66) stands; otherwise an automatic one
+    // applies unless the clerk has said otherwise.
+    if (!_gratuityTouched && (order?.gratuityBp ?? 0) > 0) {
+      _gratuityApplies = true;
+      _gratuityBp = order!.gratuityBp;
+    } else if (!_gratuityTouched && settings.autoAppliesTo(order?.covers)) {
       _gratuityApplies = true;
       _gratuityBp = settings.gratuityDefaultBp;
     }
@@ -1847,10 +1908,12 @@ class _PaymentPageState extends ConsumerState<PaymentPage> {
     final servedBy = ref.read(servedByProvider);
     final servedById = ref.read(servedByIdProvider);
     final tenders = _tender.tenders;
-    // The bill closes when what is recorded reaches its stored total. A tip
-    // added on this screen is not in that total, so a share could reach it
-    // with people still to pay -- then the share waits and is recorded with
-    // the rest when the bill is settled, exactly as before this existed.
+    // The discount and service charge from this screen, on the bill first, so
+    // the stored total the shares count towards is the one being paid.
+    await _storePayScreen();
+    // The bill closes when what is recorded reaches its stored total. A share
+    // that would reach it with people still to pay waits, and is recorded
+    // with the rest when the bill is settled, exactly as before this existed.
     final order = await repo.orderOnce(widget.orderId);
     final recorded = await repo.amountPaid(widget.orderId);
     final adding = [
@@ -2230,6 +2293,12 @@ class _PaymentPageState extends ConsumerState<PaymentPage> {
       ? p.toStringAsFixed(0)
       : p.toStringAsFixed(2);
 
+  /// The points actually spent when the bill took [offMinor] off for them:
+  /// all of them when nothing was clamped, otherwise the same share of them,
+  /// to five decimals (points are fractional; see data/commerce.dart).
+  double _pointsSpent(int offMinor) =>
+      redeemedPointsFor(_pointsRedeemed, valueMinor: _pointsMinor, offMinor: offMinor);
+
   /// The Redeem points key: what is on it, so the clerk can say "you've 105
   /// points, that's £1.05" without opening anything.
   String _redeemLabel() {
@@ -2332,6 +2401,25 @@ class _PaymentPageState extends ConsumerState<PaymentPage> {
       _discountTouched = true;
       _entry = '';
     });
+    // Stored on the bill at once (1.16.66). It used to stay on this screen
+    // only, so the bill's stored total kept the full price: the customer paid
+    // the discounted amount and the bill never closed or reached the back
+    // office (bug hunt 2026-12-10, id 12).
+    await ref
+        .read(orderRepositoryProvider)
+        .applyDiscount(widget.orderId, choice.amountMinor);
+  }
+
+  /// Store what this screen changed on the bill -- the clerk's discount and
+  /// the service charge -- so its total is what is being paid (1.16.66). Run
+  /// before any tender is written: a bill closes when its payments reach the
+  /// STORED total, so one that left these out closed early or never.
+  Future<void> _storePayScreen() async {
+    await ref.read(orderRepositoryProvider).storePayScreen(
+          widget.orderId,
+          manualDiscountMinor: _discountTouched ? _manualDiscountMinor : null,
+          gratuityBp: _gratuityApplies ? _gratuityBp : 0,
+        );
   }
 
   /// A small yes/no for undoing a reduction. Removing one changes what the
@@ -2372,6 +2460,8 @@ class _PaymentPageState extends ConsumerState<PaymentPage> {
       _gratuityBp = bp;
       _gratuityApplies = bp > 0;
     });
+    // On the bill, in its total, at once (1.16.66; bug hunt id 13).
+    await ref.read(orderRepositoryProvider).setGratuity(widget.orderId, bp);
   }
 
   /// Take one note, the moment it is tapped.
@@ -2674,52 +2764,54 @@ class _PaymentPageState extends ConsumerState<PaymentPage> {
     // tender closes the bill (or the points do, when they paid for all of
     // it). Without this a points sale never closed: Pontardawe RFC,
     // 2026-10-21, a Freddo with 35p of points left open.
+    //
+    // Every tender is written in one go and the sale is queued once, after
+    // all of them (1.16.66): one call per tender closed the bill on the tender
+    // that reached the total and queued it again on each one after, and the
+    // server refused those later copies -- with their payments -- as
+    // duplicates (bug hunt 2026-12-10, id 13). The discount and service
+    // charge from this screen go on the bill first, so its stored total is
+    // the one being paid (ids 12 and 13).
+    await _storePayScreen();
     final redeemedPoints = _tender.totals.pointsMinor;
-    if (redeemedPoints > 0) {
-      await repo.settle(
-        widget.orderId,
-        TenderKind.points.method,
-        redeemedPoints,
-        sessionId: session.id,
-        staffId: servedById,
-        staffName: servedBy,
-        reference: '${_fmtPoints(_pointsRedeemed)} points',
-      );
-    }
     final voucherOff = _tender.totals.voucherMinor;
-    if (voucherOff > 0) {
-      await repo.settle(
-        widget.orderId,
-        TenderKind.voucher.method,
-        voucherOff,
-        sessionId: session.id,
-        staffId: servedById,
-        staffName: servedBy,
-        reference: _voucherCode,
-      );
-    }
-
-    for (final entry in _tender.tenders) {
-      // A share of a split already written to the bill (_saveSettledShare).
-      if (entry.saved) continue;
-      await repo.settle(
-        widget.orderId,
-        entry.kind.method,
-        entry.amountMinor,
-        sessionId: session.id,
-        cashBreakdown: entry.cashBreakdown,
-        staffId: servedById,
-        staffName: servedBy,
-        // What the card machine said about this tender. These were on the
-        // entry and never reached the row, so the acquirer's reference, the
-        // tip and the cashback all stopped here -- the back office had no
-        // reference to match a Dojo webhook to, and no cashback to report.
-        reference: entry.reference,
-        gratuityMinor: entry.gratuityMinor,
-        entryMode: entry.entryMode,
-        cashbackMinor: entry.cashbackMinor,
-      );
-    }
+    await repo.settleAll(
+      widget.orderId,
+      [
+        if (redeemedPoints > 0)
+          TenderRecord(
+            method: TenderKind.points.method,
+            amountMinor: redeemedPoints,
+            reference: '${_fmtPoints(_pointsSpent(redeemedPoints))} points',
+          ),
+        if (voucherOff > 0)
+          TenderRecord(
+            method: TenderKind.voucher.method,
+            amountMinor: voucherOff,
+            reference: _voucherCode,
+          ),
+        for (final entry in _tender.tenders)
+          // A share of a split already written to the bill (_saveSettledShare).
+          if (!entry.saved)
+            TenderRecord(
+              method: entry.kind.method,
+              amountMinor: entry.amountMinor,
+              cashBreakdown: entry.cashBreakdown,
+              // What the card machine said about this tender. These were on
+              // the entry and never reached the row, so the acquirer's
+              // reference, the tip and the cashback all stopped here -- the
+              // back office had no reference to match a Dojo webhook to, and
+              // no cashback to report.
+              reference: entry.reference,
+              gratuityMinor: entry.gratuityMinor,
+              entryMode: entry.entryMode,
+              cashbackMinor: entry.cashbackMinor,
+            ),
+      ],
+      sessionId: session.id,
+      staffId: servedById,
+      staffName: servedBy,
+    );
 
     final commerce = ref.read(commerceRepositoryProvider);
 
@@ -2772,14 +2864,19 @@ class _PaymentPageState extends ConsumerState<PaymentPage> {
     );
     if (!practice && customerId != null) {
       try {
-        if (_pointsRedeemed > 0) {
+        // What the points actually took off, after the bill clamped them: a
+        // discount keyed after the points can leave less to pay than they
+        // were worth, and the customer gives up only the points for the money
+        // they got (bug hunt 2026-12-10, id 73).
+        final pointsOff = _tender.totals.pointsMinor;
+        if (_pointsRedeemed > 0 && pointsOff > 0) {
           await commerce.movePoints(
             customerId: customerId,
             kind: 'redeem',
-            points: _pointsRedeemed,
+            points: _pointsSpent(pointsOff),
             // The exact money taken off, so the ledger records what the
             // customer actually got rather than points x value.
-            valueMinor: _pointsMinor,
+            valueMinor: pointsOff,
             orderId: widget.orderId,
           );
         }

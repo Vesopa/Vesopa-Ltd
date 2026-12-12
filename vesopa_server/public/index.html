@@ -2,6 +2,10 @@
 <html lang="en">
   <head>
     <meta charset="utf-8" />
+    <!-- Somebody who uses the new back office goes straight there, before this
+         page paints anything (owner, 2026-12-11: "too many redirecting ...
+         screen flashing"). The same rule as app.js, only earlier. -->
+    <script>(function(){try{var d=document.documentElement,p=location.pathname;if(d.getAttribute('data-shell')==='v2'||localStorage.getItem('vesopa.shell')!=='v2')return;if(!/^\/[a-z0-9\/-]*$/.test(p)||/[?&]popup=1(&|$)/.test(location.search)||/^\/(reset|auth|vesopa-ai\/invite)(\/|$)/.test(p))return;var bg=(function(){try{var t=localStorage.getItem('vesopa.theme');if(t==='dark')return true;if(t==='light')return false;}catch(e){}return !!(window.matchMedia&&matchMedia('(prefers-color-scheme: dark)').matches);})()?'#0B0E0A':'#F2EFE6';d.style.background=bg;var st=document.createElement('style');st.textContent='body{visibility:hidden}';d.appendChild(st);var v=document.createElement('div');v.setAttribute('aria-hidden','true');v.style.cssText='position:fixed;inset:0;z-index:3000;display:grid;place-items:center;visibility:visible;background:'+bg;v.innerHTML='<svg style="width:132px;height:auto" fill="#A5C715" viewBox="0 0 46.35 33.09"><polygon class="p1" points="9.95 0 0 0 18.01 33.09 27.96 33.09 9.95 0"/><polygon class="p2" points="27.4 16.54 37.35 16.54 46.35 0 36.4 0 27.4 16.54"/><polygon class="p3" points="27.4 16.54 18.39 33.09 28.34 33.09 37.35 16.54 27.4 16.54"/></svg>';var p3=v.querySelector('.p3');if(p3)p3.setAttribute('fill',bg==='#0B0E0A'?'#FFFFFF':'#1D1D1B');d.appendChild(v);location.replace('/v2'+(p==='/'?'/':p)+location.search);}catch(e){}})();</script>
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <title>Vesopa EPOS — Back Office</title>
     <meta name="description" content="Vesopa EPOS back office: catalogue, programming, floor plans, dine-in menus and reports." />
@@ -25,6 +29,7 @@
     <meta name="apple-mobile-web-app-title" content="Vesopa" />
 
     <link rel="stylesheet" href="/style.css" />
+    <link rel="stylesheet" href="/cropper.css" />
   </head>
   <body>
     <!-- Sign in.
@@ -491,7 +496,7 @@
              every figure comes from src/ai_metrics.js. -->
         <section id="view-vesopa_ai" class="view" hidden>
           <div class="page-head vai-head">
-            <div><h2><span class="vai-title-mark" aria-hidden="true">AI</span>Vesopa AI</h2><p class="muted small" id="vai-sub">Your business, explained.</p></div>
+            <div><h2><span class="vai-title-mark" aria-hidden="true"><svg class="vai-v" viewBox="0 0 58 42" aria-hidden="true"><g transform="translate(0 8.5)" fill="currentColor"><polygon points="9.95 0 0 0 18.01 33.09 27.96 33.09 9.95 0"/><polygon points="27.4 16.54 37.35 16.54 46.35 0 36.4 0 27.4 16.54"/><polygon points="27.4 16.54 18.39 33.09 28.34 33.09 37.35 16.54 27.4 16.54"/></g><path class="vai-v-spark" d="M50.5 0.5c.7 3.6 2.6 5.5 6.2 6.2-3.6.7-5.5 2.6-6.2 6.2-.7-3.6-2.6-5.5-6.2-6.2 3.6-.7 5.5-2.6 6.2-6.2z"/></svg></span>Vesopa AI</h2><p class="muted small" id="vai-sub">Your business, explained.</p></div>
             <div class="vai-head-actions">
               <select id="vai-site" aria-label="Site" hidden></select>
               <button type="button" class="btn ghost small" id="vai-invite" hidden>Invite people</button>
@@ -620,9 +625,10 @@
             </div>
 
             <div class="dash-widget" data-widget="live" data-size="full" data-title="Live sales">
-              <h3 class="dash-live-title">Live Sales</h3>
+              <div class="dash-live-head"><h3 class="dash-live-title">Live Sales</h3>
+                <a href="#" class="dash-live-all" data-view-link="bill_report">See all sales<svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path d="M9 6l6 6-6 6" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg></a></div>
               <div class="card"><table>
-                <thead><tr><th>Time</th><th>Table</th><th>Order</th><th class="right">Total</th></tr></thead>
+                <thead><tr><th>When</th><th>Bill</th><th>Paid by</th><th class="right">Total</th></tr></thead>
                 <tbody id="recent"></tbody>
               </table></div>
             </div>
@@ -865,13 +871,48 @@
 
         <!-- Bill Report -->
         <section id="view-bill_report" class="view" hidden>
-          <div class="page-head"><div><h2>Bill Report</h2><p class="muted small">Click a bill to view or print its receipt.</p></div><button class="btn ghost" data-print-report>Export PDF</button></div>
+          <div class="page-head"><div><h2>Bill Report</h2><p class="muted small">Click a bill to view or print its receipt.</p></div><button class="btn ghost" id="br-export" data-print-report>Export PDF</button></div>
           <!-- Paid bills, and the card payments and refunds that failed: kept
                apart so a declined or unconfirmed card never reads as a sale,
                each failure with Dojo's reference and the reason. -->
           <div class="seg" id="br-tabs" style="margin-bottom:12px">
             <button class="seg-btn active" data-br="paid">Paid bills</button>
             <button class="seg-btn" data-br="failed">Failed card payments</button>
+          </div>
+          <!-- Which bills (owner, 2026-12-11): a period in the venue's own time,
+               a table, how it was paid. On a phone, behind a Filter button and
+               bottom sheet (v2.js FIND_PAGES). -->
+          <div class="tbl-bar" id="br-bar">
+            <label class="sp-pick">Period
+              <select id="br-period">
+                <option value="">Any time</option>
+                <option value="today">Today</option>
+                <option value="yesterday">Yesterday</option>
+                <option value="7">Last 7 days</option>
+                <option value="30">Last 30 days</option>
+                <option value="month">This month</option>
+                <option value="lastmonth">Last month</option>
+                <option value="custom">Choose dates…</option>
+              </select>
+            </label>
+            <label class="sp-pick br-date" hidden>From
+              <input type="date" id="br-from">
+            </label>
+            <label class="sp-pick br-date" hidden>To
+              <input type="date" id="br-to">
+            </label>
+            <label class="sp-pick">Table
+              <input type="number" id="br-table" inputmode="numeric" min="0" placeholder="Any table">
+            </label>
+            <label class="sp-pick">Paid by
+              <select id="br-method">
+                <option value="">Any way</option>
+                <option value="cash">Cash</option>
+                <option value="card">Card</option>
+                <option value="voucher">Voucher</option>
+                <option value="account">Account</option>
+              </select>
+            </label>
           </div>
           <div class="card" id="br-paid"><table>
             <thead><tr><th>When</th><th>Bill</th><th>Table</th><th>Covers</th><th>Tender</th><th class="right">Total</th><th class="right">Status</th></tr></thead>
@@ -984,9 +1025,21 @@
                 <select id="sk-level">
                   <option value="">Everything</option>
                   <option value="out">Out of stock</option>
+                  <option value="fast">Selling fast</option>
                   <option value="low">Low</option>
                   <option value="ok">In stock</option>
                   <option value="untracked">Not tracked</option>
+                </select>
+              </label>
+              <label>Sort
+                <select id="sk-sort">
+                  <option value="need">Needs attention first</option>
+                  <option value="name">Name, A to Z</option>
+                  <option value="days">Fewest days left</option>
+                  <option value="sold">Best sellers (7 days)</option>
+                  <option value="low">Lowest count</option>
+                  <option value="high">Highest count</option>
+                  <option value="value">Highest value</option>
                 </select>
               </label>
             </div>
@@ -994,7 +1047,7 @@
           <div class="card">
             <div class="rr-scroll">
               <table class="table" data-no-cards>
-                <thead><tr><th>PLU</th><th>Product</th><th>Supplier</th><th>Pack</th><th class="right">In stock</th><th class="right">Min / Max</th><th class="right">Unit cost</th><th class="right">Value</th><th>Status</th><th></th></tr></thead>
+                <thead><tr><th>PLU</th><th>Product</th><th>Supplier</th><th>Pack</th><th class="right">In stock</th><th class="right">Min / Max</th><th class="right">Unit cost</th><th class="right">Value</th><th class="right" title="Sold in the last 7 days, and the days left at that rate">This week</th><th>Status</th><th></th></tr></thead>
                 <tbody id="sk-levels"></tbody>
               </table>
             </div>
@@ -1146,9 +1199,10 @@
                 from it cannot be rejected for a heading you could not have guessed. It has a
                 sheet explaining each column and a few example rows showing the format.
               </p>
-              <button type="button" class="btn ghost" id="import-template">
-                Download the template
-              </button>
+              <div class="denom-actions import-pair">
+                <button type="button" class="btn ghost" id="import-view" title="See the template here"><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" style="fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg><span>View</span></button>
+                <button type="button" class="btn ghost" id="import-template" title="Download the template to fill in"><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" style="fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round"><path d="M12 4v12M7 11l5 5 5-5M5 20h14"/></svg><span>Download</span></button>
+              </div>
             </div>
 
             <div class="card rd-card">
@@ -1161,20 +1215,21 @@
                    hidden inside it. The platform's own file control is a grey
                    button in the platform's font that says "No file chosen" and
                    never says what was chosen afterwards. -->
-              <div class="filepick" id="import-pick">
+              <div class="import-row">
+<div class="filepick" id="import-pick">
                 <input type="file" id="import-file"
                        accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet">
                 <label for="import-file">
                   <svg viewBox="0 -960 960 960" aria-hidden="true">
                     <path d="M440-320h80v-168l64 64 56-56-160-160-160 160 56 56 64-64v168ZM240-80q-33 0-56.5-23.5T160-160v-640q0-33 23.5-56.5T240-880h320l240 240v480q0 33-23.5 56.5T720-80H240Zm280-520v-200H240v640h480v-440H520ZM240-800v200-200 640-640Z"/>
                   </svg>
-                  Choose a workbook
+                  <span>Choose</span>
                 </label>
                 <span class="picked" id="import-picked"></span>
               </div>
-              <div class="denom-actions" style="margin-top:12px">
-                <button type="button" class="btn ghost" id="import-check" disabled>
-                  Check the file
+              <div class="denom-actions">
+                <button type="button" class="btn ghost" id="import-check" title="Check the file" disabled>
+                  Check
                 </button>
                 <!-- Deliberately disabled until a check has run. An import is the
                      one action here that can rewrite a whole catalogue, and it
@@ -1182,6 +1237,7 @@
                 <button type="button" class="btn primary" id="import-apply" disabled>
                   Import
                 </button>
+              </div>
               </div>
             </div>
           </div>
@@ -1213,25 +1269,30 @@
                 Loyalty, and Points is the balance they have now. An export from your old till works
                 too, as .xlsx or .csv.
               </p>
-              <button type="button" class="btn ghost" id="cimport-template">Download the template</button>
+              <div class="denom-actions import-pair">
+                <button type="button" class="btn ghost" id="cimport-view" title="See the template here"><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" style="fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg><span>View</span></button>
+                <button type="button" class="btn ghost" id="cimport-template" title="Download the template to fill in"><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" style="fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round"><path d="M12 4v12M7 11l5 5 5-5M5 20h14"/></svg><span>Download</span></button>
+              </div>
             </div>
             <div class="card rd-card">
               <h3>2. Upload your file</h3>
               <p class="muted small" style="margin:0 0 12px">An .xlsx workbook or a .csv file.</p>
-              <div class="filepick" id="cimport-pick">
+              <div class="import-row">
+<div class="filepick" id="cimport-pick">
                 <input type="file" id="cimport-file"
                        accept=".xlsx,.csv,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet">
                 <label for="cimport-file">
                   <svg viewBox="0 -960 960 960" aria-hidden="true">
                     <path d="M440-320h80v-168l64 64 56-56-160-160-160 160 56 56 64-64v168ZM240-80q-33 0-56.5-23.5T160-160v-640q0-33 23.5-56.5T240-880h320l240 240v480q0 33-23.5 56.5T720-80H240Zm280-520v-200H240v640h480v-440H520ZM240-800v200-200 640-640Z"/>
                   </svg>
-                  Choose a file
+                  <span>Choose</span>
                 </label>
                 <span class="picked" id="cimport-picked"></span>
               </div>
-              <div class="denom-actions" style="margin-top:12px">
-                <button type="button" class="btn ghost" id="cimport-check" disabled>Check the file</button>
-                <button type="button" class="btn primary" id="cimport-apply" disabled>Import customers</button>
+              <div class="denom-actions">
+                <button type="button" class="btn ghost" id="cimport-check" title="Check the file" disabled>Check</button>
+                <button type="button" class="btn primary" id="cimport-apply" title="Import customers" disabled>Import</button>
+              </div>
               </div>
             </div>
           </div>
@@ -1425,20 +1486,32 @@
         </section>
 
         <section id="view-tables" class="view" hidden>
-          <div class="page-head">
+          <div class="page-head fd-head">
             <div>
               <h2>Table Designer</h2>
               <p class="muted small">Drag tables to lay out the room. <span id="dirty"></span></p>
             </div>
-            <div class="fd-tools">
-              <button class="btn ghost" id="add-room">New room</button>
-              <button class="btn ghost" id="rename-room">Rename room</button>
-              <button class="btn ghost danger" id="delete-room">Delete room</button>
-              <button class="btn ghost" id="draw-room">Draw the room</button>
-              <button class="btn ghost" id="room-shape">Size &amp; colours</button>
-              <button class="btn ghost" id="add-table">Add table</button>
-              <button class="btn primary" id="save-floor">Save layout</button>
+            <div class="fd-history">
+              <button type="button" class="fd-icon" id="floor-undo" aria-label="Undo" title="Undo" disabled><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" style="fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round"><path d="M9 14L4 9l5-5 M4 9h11a5 5 0 0 1 0 10h-3"/></svg></button>
+              <button type="button" class="fd-icon" id="floor-redo" aria-label="Redo" title="Redo" disabled><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" style="fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round"><path d="M15 14l5-5-5-5 M20 9H9a5 5 0 0 0 0 10h3"/></svg></button>
             </div>
+          </div>
+
+          <div class="room-tabs" id="room-tabs"></div>
+
+          <!-- The room's tools, one row; Save and Discard side by side at the
+               foot (owner, 2026-12-11: "make the buttons sorted"). -->
+          <div class="fd-tools">
+            <button class="btn ghost" id="add-table"><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" style="fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round"><path d="M12 5v14 M5 12h14"/></svg><span>Add table</span></button>
+            <button class="btn ghost" id="draw-room"><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" style="fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round"><path d="M3 21l3-1 11-11-2-2L4 18z M14 6l2-2 4 4-2 2"/></svg><span>Draw the room</span></button>
+            <button class="btn ghost" id="room-shape"><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" style="fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round"><path d="M4 7h10 M18 7h2 M4 17h4 M12 17h8 M14 4v6 M8 14v6"/></svg><span>Size &amp; colours</span></button>
+            <button class="btn ghost" id="add-room"><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" style="fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round"><path d="M3 5h18v14H3z M12 9v6 M9 12h6"/></svg><span>New room</span></button>
+            <button class="btn ghost" id="rename-room"><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" style="fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round"><path d="M4 20h4l10-10-4-4L4 16v4z"/></svg><span>Rename room</span></button>
+            <button class="btn ghost danger" id="delete-room"><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" style="fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round"><path d="M4 7h16 M10 11v6 M14 11v6 M6 7l1 13h10l1-13 M9 7V4h6v3"/></svg><span>Delete room</span></button>
+          </div>
+          <div class="fd-save">
+            <button type="button" class="btn ghost" id="floor-discard" disabled>Discard</button>
+            <button class="btn primary" id="save-floor">Save layout</button>
           </div>
 
           <div class="room-tabs" id="room-tabs"></div>
@@ -1612,9 +1685,9 @@
                 </p>
                 <div id="idle-preview" class="idle-preview"></div>
                 <div class="denom-actions" style="margin-top:10px">
-                  <label class="btn ghost small" for="idle-image">Choose an image…</label>
+                  <label class="btn ghost small" for="idle-image" title="Choose an image for the idle screen"><svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" style="fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round"><path d="M12 16V4M7 9l5-5 5 5M5 20h14"/></svg><span>Upload</span></label>
                   <input type="file" id="idle-image" accept="image/*" hidden>
-                  <button type="button" class="btn ghost small" id="idle-image-clear">Use the Vesopa screen</button>
+                  <button type="button" class="btn ghost small" id="idle-image-clear" title="Use the built-in Vesopa screen">Use default</button>
                 </div>
                 <label style="margin-top:12px">Message under the logo
                   <input data-idle="idle_message" maxlength="160" placeholder="Touch to begin">
@@ -1684,21 +1757,21 @@
                   “Fryer” here is “Fryer” everywhere. Leave one blank to use its
                   standard name. Which printer is physically plugged in where is set on
                   each till, under Settings › Printing.
-                </p>
-                <div class="rd-fields">
-                  <label>KP 1 <input data-idle="printer_name_kp1" maxlength="40" placeholder="KP 1"></label>
-                  <label>KP 2 <input data-idle="printer_name_kp2" maxlength="40" placeholder="KP 2"></label>
-                  <label>KP 3 <input data-idle="printer_name_kp3" maxlength="40" placeholder="KP 3"></label>
-                  <label>KP 4 <input data-idle="printer_name_kp4" maxlength="40" placeholder="KP 4"></label>
-                  <label>KP 5 <input data-idle="printer_name_kp5" maxlength="40" placeholder="KP 5"></label>
-                  <label>KP 6 <input data-idle="printer_name_kp6" maxlength="40" placeholder="KP 6"></label>
-                  <label>Receipt printer <input data-idle="printer_name_receipt" maxlength="40" placeholder="Receipt printer"></label>
-                </div>
-                <p class="muted small" style="margin:8px 0 0">
                   The receipt printer is a routing destination too: tick it on a product
                   and the counter gets its own ticket for that item, as well as the
                   kitchen getting theirs.
                 </p>
+                <p class="pn-sum" id="pn-sum" aria-live="polite"></p>
+                <div class="rd-fields pn-list">
+                  <label>KP 1 <input data-idle="printer_name_kp1" maxlength="40" placeholder="Not named"></label>
+                  <label>KP 2 <input data-idle="printer_name_kp2" maxlength="40" placeholder="Not named"></label>
+                  <label>KP 3 <input data-idle="printer_name_kp3" maxlength="40" placeholder="Not named"></label>
+                  <label>KP 4 <input data-idle="printer_name_kp4" maxlength="40" placeholder="Not named"></label>
+                  <label>KP 5 <input data-idle="printer_name_kp5" maxlength="40" placeholder="Not named"></label>
+                  <label>KP 6 <input data-idle="printer_name_kp6" maxlength="40" placeholder="Not named"></label>
+                  <label>Receipt printer <input data-idle="printer_name_receipt" maxlength="40" placeholder="Not named"></label>
+                </div>
+
               </div>
 
               <!-- The screen facing the customer, which is the one surface
@@ -2451,7 +2524,7 @@
                     <div class="sp-image-row">
                       <span class="sp-image-preview" id="sp-image-preview"></span>
                       <div class="sp-image-actions">
-                        <button type="button" class="btn ghost small" id="sp-image-upload">Upload a picture…</button>
+                        <button type="button" class="btn ghost small" id="sp-image-upload" title="Upload a picture"><svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" style="fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round"><path d="M12 16V4M7 9l5-5 5 5M5 20h14"/></svg><span>Upload</span></button>
                         <input type="file" id="sp-image-file" accept="image/*" hidden>
                       </div>
                     </div>
@@ -2593,7 +2666,7 @@
                 </label>
                 <div class="sp-font-list" id="sp-font-list"></div>
                 <div class="denom-actions" style="margin-top:10px">
-                  <button type="button" class="btn ghost small" id="sp-font-add">Upload a font…</button>
+                  <button type="button" class="btn ghost small" id="sp-font-add" title="Upload a font"><svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" style="fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round"><path d="M12 16V4M7 9l5-5 5 5M5 20h14"/></svg><span>Upload font</span></button>
                   <input type="file" id="sp-font-file" accept=".ttf,.otf,font/ttf,font/otf,application/font-sfnt" hidden>
                 </div>
                 <p class="muted small" style="margin:8px 0 0">
@@ -2660,8 +2733,8 @@
               <p class="muted small">A standing discount here is applied automatically when the customer is attached to a sale on the till.</p>
             </div>
             <span style="display:flex;gap:8px">
-              <button class="btn ghost" id="import-customers">Import customers</button>
-              <button class="btn primary" id="add-customer">Add customer</button>
+              <button class="btn ghost" id="import-customers" aria-label="Import customers" title="Import customers"><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" style="fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;pointer-events:none"><path d="M12 4v11 M7 10l5 5 5-5 M5 20h14"/></svg><span class="hd-word">Import customers</span></button>
+              <button class="btn primary" id="add-customer" aria-label="Add customer" title="Add customer"><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" style="fill:none;stroke:currentColor;stroke-width:2.2;stroke-linecap:round;pointer-events:none"><path d="M12 5v14 M5 12h14"/></svg><span class="hd-word">Add customer</span></button>
             </span>
           </div>
 
@@ -3959,7 +4032,7 @@
                       <input type="password" id="exp-dojo-key" autocomplete="off" placeholder="sk_live_...">
                     </label>
                   </div>
-                  <button class="btn small" id="exp-key-clear" hidden>Use the Vesopa key instead</button>
+                  <button class="btn small" id="exp-key-clear" title="Use the Vesopa key instead" hidden>Use default</button>
                   <p class="muted small">
                     The key stays on the server, sealed, and is never sent to a
                     kiosk. Only its last four characters are shown here again. Each
@@ -4951,7 +5024,7 @@
                       <div class="teya-label">Tills' card machines</div>
                       <div class="teya-seg" role="radiogroup" aria-label="Card machines">
                         <label><input type="radio" name="teya-card" value="dojo"> <span>Dojo<small>as now</small></span></label>
-                        <label><input type="radio" name="teya-card" value="teya"> <span>Teya<small>each till picks its machine</small></span></label>
+                        <label><input type="radio" name="teya-card" value="teya"> <span>Teya<small>each till pairs its own machine</small></span></label>
                       </div>
                     </div>
                     <div>
@@ -4969,8 +5042,23 @@
                 </div>
               </div>
 
+              <!-- Pairing (2026-12-11): each Windows till runs Teya's SDK app,
+                   shows a code, and the merchant types it on the card machine.
+                   The QR sign-in, store and app credential cards below are
+                   kept but hidden in /v2/ (v2.css .teya-legacy). -->
+              <div class="card rd-card" id="teya-pair-card">
+                <div class="page-head" style="margin:0 0 6px"><h3 style="margin:0">Card machines (pairing)</h3><button class="btn small" type="button" id="teya-pair-refresh">Refresh</button></div>
+                <p class="small muted" style="margin-top:0">Each till pairs with its own Teya card machine, once, with a code. Press <b>Pair on till</b>: the till shows a pairing code. Then, on the Teya card machine: <b>Menu → POS integrations → turn on Integrated mode → Enter pairing code</b>. The card machine says "Successfully authorised" and the till shows here as paired. Staff can also pair from the till: Settings › Card payments › Teya.</p>
+                <p class="small" id="teya-pair-note"></p>
+                <div class="table-scroll"><table class="teya-pair-table">
+                  <thead><tr><th>Till</th><th>Card machine</th><th>Status</th><th></th></tr></thead>
+                  <tbody id="teya-pair-tills"><tr><td colspan="4" class="muted small">Loading…</td></tr></tbody>
+                </table></div>
+                <p class="small" id="teya-pair-msg" role="status"></p>
+              </div>
+
               <div class="teya-cols">
-                <div class="card rd-card">
+                <div class="card rd-card teya-legacy">
                   <h3>Card machines</h3>
                   <p class="small muted">Windows tills use Teya's own app, as Teya require: the first card payment (or Settings › Teya on the till) opens Teya's window to sign in and pick the store and card machine. Connecting here as well lists the store's machines, so you can choose each till's machine below and send a test payment.</p>
                   <p class="small" id="teya-card-state"></p>
@@ -5028,7 +5116,7 @@
                 </div>
               </div>
 
-              <div class="teya-cols">
+              <div class="teya-cols teya-legacy">
                 <div class="card rd-card" id="teya-tills-card">
                   <h3>Tills and their card machines</h3>
                   <p class="small muted">Choose which Teya card machine each till sends payments to. A till left on "Venue default" uses the default machine.</p>
@@ -5462,21 +5550,21 @@
       <div class="sm-panel" role="dialog" aria-modal="true" aria-labelledby="sm-title">
         <div class="sm-head"><div><h2 id="sm-title">Sites &amp; tills</h2>
           <p class="muted small">Group the venue's tills into sites, such as Bar and Lounge, or each park. The dashboard then shows the whole venue, one site, or one till. Sales already taken count straight away.</p></div>
-          <button type="button" class="btn ghost small" id="sm-close" aria-label="Close">Close</button></div>
+          <button type="button" class="sm-x" id="sm-close" aria-label="Close"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
         <div class="sm-body">
           <h3>Sites</h3>
           <div id="sm-sites"></div>
           <form class="sm-add" id="sm-add">
-            <input id="sm-add-name" maxlength="80" placeholder="New site, e.g. Lounge" required>
-            <input id="sm-add-address" maxlength="160" placeholder="Where (optional)">
-            <button class="btn primary small" type="submit">Add site</button>
+            <label class="sm-field"><span>New site</span><input id="sm-add-name" maxlength="80" placeholder="e.g. Lounge" required></label>
+            <label class="sm-field"><span>Where</span><input id="sm-add-address" maxlength="160" placeholder="Optional"></label>
+            <button class="btn primary small" type="submit"><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg> Add site</button>
           </form>
           <h3>Tills</h3>
           <p class="muted small">Every till that has taken a sale, by the computer's name. Give each a name the team uses and put it in its site.
             Reports call a till by this name, or else by its terminal number (Terminal 1, Vesopa Go 2). Untick
             <strong>In reports</strong> for a device that only sends orders and takes no money.</p>
           <div class="table-scroll"><table>
-            <thead><tr><th>Computer</th><th>Name</th><th>Site</th><th>In reports</th><th>Last sale</th><th class="right">Sales, 30 days</th></tr></thead>
+            <thead><tr><th class="sm-tsum-h"></th><th>Computer</th><th>Name</th><th>Site</th><th>In reports</th><th>Last sale</th><th class="right">Sales, 30 days</th></tr></thead>
             <tbody id="sm-tills"></tbody>
           </table></div>
           <p class="small" id="sm-msg" role="status"></p>

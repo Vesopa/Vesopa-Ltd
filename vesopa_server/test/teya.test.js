@@ -110,5 +110,18 @@ async function check(name, fn) {
     }
   });
 
+  await check('pairing credentials come from TEYA_PAIRING_*, live from TEYA_LIVE_PAIRING_*, for every venue', () => {
+    process.env.TEYA_PAIRING_CLIENT_ID = 'pair-id';
+    process.env.TEYA_PAIRING_CLIENT_SECRET = 'pair-secret';
+    delete process.env.TEYA_LIVE_PAIRING_CLIENT_ID;
+    const p = teya.partner('sandbox');
+    assert.strictEqual(p.pairingId, 'pair-id');
+    assert.strictEqual(p.pairingSecret, 'pair-secret');
+    // A venue's own Device Code app does not replace Vesopa's pairing app.
+    const own = teya.partner('sandbox', { deviceId: 'venue-id', deviceSecret: 'venue-secret' });
+    assert.strictEqual(own.pairingId, 'pair-id');
+    assert.strictEqual(teya.partner('live').pairingId, '');
+  });
+
   console.log(`\nteya: ${passed} checks passed`);
 })();

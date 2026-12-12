@@ -406,6 +406,35 @@ check('bill-level discounts appear beside the line-level ones', async () => {
   assert.ok(names.includes('Points redeemed'));
 });
 
+check('a whole-bill offer comes off the department sales and their VAT', async () => {
+  // One bill: £100.00 of food at 20% with "10% off the bill" (bug hunt
+  // 2026-12-10, id 14). The customer paid £90.00, so the VAT is £15.00, not
+  // the £16.67 of the shelf price. A second bill's line offer is untouched.
+  const pool = fakePool([
+    ['AS sub_department', [
+      { department: 'Food', sub_department: 'Mains', quantity: 1, unit_price_minor: 6000, tax_percentage: 20, discount_minor: 0, order_id: 'a', order_discount_minor: 1000 },
+      { department: 'Drink', sub_department: 'Wine', quantity: 1, unit_price_minor: 4000, tax_percentage: 20, discount_minor: 0, order_id: 'a', order_discount_minor: 1000 },
+      { department: 'Drink', sub_department: 'Wine', quantity: 1, unit_price_minor: 1000, tax_percentage: 20, discount_minor: 200, order_id: 'b', order_discount_minor: 200 },
+    ]],
+    ['AS bills', [GENERAL]],
+  ]);
+  const report = await financialSummary({
+    pool,
+    office: 'x@y.z',
+    from: new Date('2026-08-27T00:00:00'),
+    to: new Date('2026-08-27T23:59:59'),
+  });
+  const rows = sectionNamed(report, 'Department Sales').rows;
+  const food = rows.find((r) => r.name === 'Food');
+  const drink = rows.find((r) => r.name === 'Drink');
+  assert.strictEqual(food.discount_minor, 600);
+  assert.strictEqual(food.gross_minor, 5400);
+  assert.strictEqual(food.tax_minor, 900);
+  assert.strictEqual(drink.discount_minor, 400 + 200);
+  assert.strictEqual(drink.gross_minor, 3600 + 800);
+  assert.strictEqual(food.tax_minor + drink.tax_minor, 1500 + 133);
+});
+
 check('a period with no trading is an empty report, not a crash', async () => {
   const pool = fakePool([
     ['AS bills', [{ bills: 0, covers: 0, total_minor: 0, gratuity_minor: 0, gratuity_count: 0, service_minor: 0, service_count: 0, voucher_minor: 0, voucher_count: 0, points_minor: 0, points_count: 0, promo_minor: 0, promo_count: 0 }]],

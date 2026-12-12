@@ -24,6 +24,7 @@ import '../payments/teya_provider.dart';
 import '../payments/barclaycard_provider.dart';
 import 'widgets/on_screen_keyboard.dart';
 import '../payments/teya_sdk.dart';
+import '../payments/teya_receipt.dart';
 import '../payments/teya_sdk_provider.dart';
 import '../payments/connect_pac.dart';
 import '../payments/dojo_config.dart';
@@ -43,6 +44,7 @@ import 'theme_controller.dart';
 import 'till_actions.dart';
 import 'widgets/pos_message.dart';
 import '../data/order_alerts.dart';
+import '../data/notifications.dart' show windowsNotifyPrefsProvider;
 import 'widgets/pos_text_field.dart';
 import '../data/update_prefs.dart';
 
@@ -233,9 +235,9 @@ class SettingsPage extends ConsumerWidget {
               'A Windows notification is also shown, so an order reaches '
               'somebody who has this window minimised. It follows the two '
               'settings below — a till set to be told Nothing shows none, '
-              'and turning the sound off makes it silent — and the back '
-              'office can switch them off for every terminal at once under '
-              'Settings.',
+              'and turning the sound off makes it silent — and New orders '
+              'under Windows notifications below. The back office can '
+              'switch them off for every terminal at once under Settings.',
         ),
         Card(
           margin: EdgeInsets.zero,
@@ -317,6 +319,27 @@ class SettingsPage extends ConsumerWidget {
           ),
         ),
 
+        // Windows toasts (2026-12-11). Only where there is a Windows to show
+        // them: on an Android till the switches would do nothing.
+        if (Platform.isWindows) ...[
+          const SizedBox(height: 28),
+          const _SectionTitle(
+            'Windows notifications',
+            info: 'Notifications from Windows itself, in the corner of the '
+                'screen and in the notification centre, so they reach '
+                'somebody who has another program in front of the till. '
+                'Clicking one brings the till to the front.\n\n'
+                'They are never about this till\'s own sales or refunds, only '
+                'other tills\'. Sales come at most one a minute, adding up '
+                'what came in meanwhile, and small voids are grouped as the '
+                'back office groups them.\n\n'
+                'Windows\' Do not disturb (Focus) holds them back by itself. '
+                'The back office can still switch notifications off for every '
+                'terminal at once under Settings.',
+          ),
+          const _WindowsNotificationsCard(),
+        ],
+
         const SizedBox(height: 28),
         const _SectionTitle('On-screen keyboard'),
         const _KeyboardSizeCard(),
@@ -325,8 +348,7 @@ class SettingsPage extends ConsumerWidget {
         const _SectionTitle('Card payments'),
         const _GoTerminalCard(),
         const _BarclaycardCard(),
-        const _TeyaCard(),
-        _DojoCard(),
+        const _CardProviderTabs(),
         const SizedBox(height: 8),
         Card(
           margin: EdgeInsets.zero,
@@ -1585,7 +1607,7 @@ class _TeyaCard extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final config = ref.watch(teyaConfigProvider).value;
-    if (config == null || !config.enabled) return const SizedBox.shrink();
+    if (config == null || (!config.enabled && !config.venueTeya)) return const SizedBox.shrink();
     // What the back office has for this till: the same setting both screens
     // show and change.
     final assigned = config.assignedTerminalId ?? '';
@@ -1620,8 +1642,11 @@ class _TeyaCard extends ConsumerWidget {
                       children: [
                         const Text('Teya card machine', style: TextStyle(fontWeight: FontWeight.w700, fontSize: 15)),
                         Text(
-                          'This venue takes cards with Teya${config.storeName == null ? '' : ' (${config.storeName})'}. '
-                          'Set in the back office, Card Payments.',
+                          config.useSdk && config.sdk!.pairing
+                              ? 'This till pairs with its own Teya card machine using a code. '
+                                  'The back office (Card Payments, Teya) shows the same machine.'
+                              : 'This venue takes cards with Teya${config.storeName == null ? '' : ' (${config.storeName})'}. '
+                                  'Set in the back office, Card Payments.',
                           style: const TextStyle(fontSize: 12.5),
                         ),
                       ],
@@ -1639,7 +1664,15 @@ class _TeyaCard extends ConsumerWidget {
                 ],
               ),
               const SizedBox(height: 12),
-              if (config.useSdk)
+              if (!config.enabled)
+                const Text(
+                  'This till takes cards with Dojo. Choose the Teya tab above to switch it to Teya; '
+                  'it then pairs with its own Teya card machine.',
+                  style: TextStyle(fontSize: 13),
+                )
+              else if (config.useSdk && config.sdk!.pairing)
+                const _TeyaPairingPanel()
+              else if (config.useSdk)
                 const _TeyaSdkPanel()
               else if (config.terminalsError != null && config.terminals.isEmpty)
                 ListTile(
@@ -1679,19 +1712,343 @@ class _TeyaCard extends ConsumerWidget {
                     }
                   },
                 ),
-              const SizedBox(height: 6),
-              Align(
-                alignment: Alignment.centerRight,
-                child: TextButton.icon(
-                  onPressed: () => ref.read(teyaConfigProvider.notifier).refresh(),
-                  icon: const Icon(Icons.refresh, size: 18),
-                  label: const Text('Refresh machines'),
+              if (config.enabled && !(config.useSdk && config.sdk!.pairing)) ...[
+                const SizedBox(height: 6),
+                Align(
+                  alignment: Alignment.centerRight,
+                  child: TextButton.icon(
+                    onPressed: () => ref.read(teyaConfigProvider.notifier).refresh(),
+                    icon: const Icon(Icons.refresh, size: 18),
+                    label: const Text('Refresh machines'),
+                  ),
                 ),
-              ),
+              ],
             ],
           ),
         ),
       ),
+    );
+  }
+}
+
+/// Card payments on this till: Dojo | Teya tabs (2026-12-11). The tab with
+/// the tick is the provider this till uses; choosing the other saves it in the
+/// back office (Devices, Terminals), the same setting both screens show.
+/// A venue without Teya switched on sees Dojo only, as before.
+class _CardProviderTabs extends ConsumerStatefulWidget {
+  const _CardProviderTabs();
+
+  @override
+  ConsumerState<_CardProviderTabs> createState() => _CardProviderTabsState();
+}
+
+class _CardProviderTabsState extends ConsumerState<_CardProviderTabs> {
+  String? _view;
+  bool _saving = false;
+
+  Future<void> _use(String provider) async {
+    final name = provider == 'teya' ? 'Teya' : 'Dojo';
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (c) => AlertDialog(
+        title: Text('Take cards with $name on this till?'),
+        content: Text(provider == 'teya'
+            ? 'Card payments on this till go to its Teya card machine. The back office shows the change too. '
+                'The till pairs with the card machine once, with a code.'
+            : 'Card payments on this till go to Dojo again. The back office shows the change too.'),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(c, false), child: const Text('Cancel')),
+          FilledButton(onPressed: () => Navigator.pop(c, true), child: Text('Use $name')),
+        ],
+      ),
+    );
+    if (ok != true || !mounted) return;
+    setState(() => _saving = true);
+    try {
+      await setTillCardProvider(ref.read, provider);
+      if (mounted) PosMessenger.success(context, 'This till takes cards with $name now.');
+    } catch (e) {
+      if (mounted) PosMessenger.error(context, '$e');
+    } finally {
+      if (mounted) setState(() => _saving = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final teya = ref.watch(teyaConfigProvider).value;
+    if (teya == null || (!teya.venueTeya && !teya.enabled)) {
+      return const _DojoOnly();
+    }
+    final active = teya.enabled ? 'teya' : 'dojo';
+    final view = _view ?? active;
+    Widget seg(String v, String label) => Row(mainAxisSize: MainAxisSize.min, children: [
+          if (active == v) const Icon(Icons.check_circle, size: 16, color: Pos.green),
+          if (active == v) const SizedBox(width: 6),
+          Text(label),
+        ]);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Row(
+          children: [
+            Expanded(
+              child: SegmentedButton<String>(
+                showSelectedIcon: false,
+                segments: [
+                  ButtonSegment(value: 'dojo', label: seg('dojo', 'Dojo')),
+                  ButtonSegment(value: 'teya', label: seg('teya', 'Teya')),
+                ],
+                selected: {view},
+                onSelectionChanged: (v) => setState(() => _view = v.first),
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: 8),
+        if (view != active)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 8),
+            child: Card(
+              margin: EdgeInsets.zero,
+              child: ListTile(
+                leading: const Icon(Icons.swap_horiz, color: Pos.brandDeep),
+                title: Text('This till uses ${active == 'teya' ? 'Teya' : 'Dojo'} now'),
+                subtitle: const Text('Saved in the back office too.', style: TextStyle(fontSize: 12.5)),
+                trailing: FilledButton(
+                  onPressed: _saving ? null : () => _use(view),
+                  child: Text(_saving ? 'Saving…' : 'Use ${view == 'teya' ? 'Teya' : 'Dojo'}'),
+                ),
+              ),
+            ),
+          ),
+        if (view == 'teya') const _TeyaCard() else _DojoCard(),
+      ],
+    );
+  }
+}
+
+class _DojoOnly extends StatelessWidget {
+  const _DojoOnly();
+  @override
+  Widget build(BuildContext context) => _DojoCard();
+}
+
+/// Teya pairing on this till (2026-12-11): Teya's SDK app shows a code and the
+/// merchant types it on the card machine. One card machine per till.
+class _TeyaPairingPanel extends ConsumerStatefulWidget {
+  const _TeyaPairingPanel();
+
+  @override
+  ConsumerState<_TeyaPairingPanel> createState() => _TeyaPairingPanelState();
+}
+
+class _TeyaPairingPanelState extends ConsumerState<_TeyaPairingPanel> {
+  String? _busy;
+  String? _note;
+  bool _bad = false;
+  StreamSubscription<String>? _status;
+
+  @override
+  void initState() {
+    super.initState();
+    _status = TeyaSdk.instance.statusChanges.listen((_) {
+      if (mounted) setState(() {});
+    });
+  }
+
+  @override
+  void dispose() {
+    _status?.cancel();
+    super.dispose();
+  }
+
+  TeyaSdkProvider? get _provider {
+    final p = ref.read(teyaProvider);
+    return p is TeyaSdkProvider ? p : null;
+  }
+
+  Future<void> _run(String label, Future<String> Function() job) async {
+    setState(() {
+      _busy = label;
+      _note = null;
+    });
+    try {
+      final done = await job();
+      if (mounted) setState(() { _note = done; _bad = false; });
+    } catch (e) {
+      if (mounted) setState(() { _note = '$e'; _bad = true; });
+    } finally {
+      if (mounted) setState(() => _busy = null);
+    }
+  }
+
+  Future<String> _pair({bool again = false}) async {
+    final p = _provider;
+    if (p == null) throw 'Teya is not switched on for this till.';
+    if (again) {
+      await TeyaSdk.instance.start(p.info, version: VesopaBrand.appVersion, eposInstanceId: p.eposInstanceId,
+          onStatus: (s) { if (mounted) setState(() => _busy = s); });
+      await TeyaSdk.instance.clearDeviceLink();
+      await reportTeyaLink(ref.read, state: 'unpaired').catchError((Object _) {});
+    }
+    await p.ready(onStatus: (s) { if (mounted) setState(() => _busy = s); });
+    final t = TeyaSdk.instance.terminal;
+    return 'Paired with ${t?['name'] ?? 'the card machine'}${(t?['serialNumber'] ?? '') == '' ? '' : ' (${t?['serialNumber']})'}. Ready for card payments.';
+  }
+
+  Future<TeyaReceiptVenue> _venue() async {
+    final b = ref.read(brandingProvider);
+    return TeyaReceiptVenue(
+      name: b.venueName.isNotEmpty ? b.venueName : ref.read(sessionProvider).venueName,
+      addressLines: [b.addressLine1, b.addressLine2, [b.city, b.postcode].where((x) => x.trim().isNotEmpty).join(' ')],
+      phone: b.phone,
+      vatNumber: b.vatNumber,
+      companyNumber: b.companyNumber,
+      footer: b.footerMessage,
+      logoPath: b.showLogo ? await teyaLogoFile(b.logoBytes) : null,
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final config = ref.watch(teyaConfigProvider).value;
+    final sdk = TeyaSdk.instance;
+    final live = sdk.terminal;
+    final saved = config?.sdkLink;
+    final paired = live != null || (saved?.paired ?? false);
+    final machine = live != null
+        ? '${live['name'] ?? live['id']}${(live['serialNumber'] ?? '') == '' ? '' : ' · ${live['serialNumber']}'}'
+        : '${saved?.terminalName ?? saved?.terminalId ?? ''}${(saved?.serialNumber ?? '').isEmpty ? '' : ' · ${saved!.serialNumber}'}';
+    final store = '${sdk.store?['name'] ?? saved?.storeName ?? ''}';
+    final sandbox = config?.sandbox ?? true;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        ListTile(
+          contentPadding: EdgeInsets.zero,
+          leading: Icon(paired ? Icons.check_circle : Icons.link_off, color: paired ? Pos.green : Pos.brandDeep),
+          title: Text(paired ? 'Paired: $machine' : 'Not paired with a card machine yet'),
+          subtitle: Text(
+            [
+              if (store.isNotEmpty) 'Store $store',
+              'Teya app ${sdk.appVersion ?? config?.sdk?.version ?? ''} · ${sdk.status}',
+            ].join(' · '),
+            style: const TextStyle(fontSize: 12.5),
+          ),
+        ),
+        if (!paired)
+          Container(
+            width: double.infinity,
+            padding: const EdgeInsets.all(12),
+            decoration: BoxDecoration(
+              color: Theme.of(context).colorScheme.surfaceContainerHighest.withValues(alpha: 0.5),
+              borderRadius: BorderRadius.circular(10),
+            ),
+            child: const Text(
+              '1. Press Pair card machine. Teya\'s window shows a pairing code.\n'
+              '2. On the Teya card machine: Menu → POS integrations → turn on Integrated mode → Enter pairing code.\n'
+              '3. Type the code. The card machine says "Successfully authorised" and this till is paired.',
+              style: TextStyle(fontSize: 13, height: 1.45),
+            ),
+          ),
+        const SizedBox(height: 10),
+        Wrap(
+          spacing: 8,
+          runSpacing: 8,
+          children: [
+            FilledButton.icon(
+              onPressed: _busy != null ? null : () => _run('Starting Teya…', () => _pair()),
+              icon: Icon(paired ? Icons.wifi_tethering : Icons.qr_code_2, size: 18),
+              label: Text(paired ? 'Check connection' : 'Pair card machine'),
+            ),
+            if (paired)
+              OutlinedButton.icon(
+                onPressed: _busy != null
+                    ? null
+                    : () async {
+                        final ok = await showDialog<bool>(
+                          context: context,
+                          builder: (c) => AlertDialog(
+                            title: const Text('Pair again?'),
+                            content: const Text('This till forgets its card machine and shows a new pairing code. '
+                                'Card payments wait until the code is entered on a card machine.'),
+                            actions: [
+                              TextButton(onPressed: () => Navigator.pop(c, false), child: const Text('Cancel')),
+                              FilledButton(onPressed: () => Navigator.pop(c, true), child: const Text('Pair again')),
+                            ],
+                          ),
+                        );
+                        if (ok == true) await _run('Forgetting the card machine…', () => _pair(again: true));
+                      },
+                icon: const Icon(Icons.sync_alt, size: 18),
+                label: const Text('Pair again'),
+              ),
+            if (paired && sandbox)
+              OutlinedButton.icon(
+                onPressed: _busy != null
+                    ? null
+                    : () => _run('Test payment of £0.01 on the card machine…', () async {
+                          final p = _provider;
+                          if (p == null) throw 'Teya is not switched on for this till.';
+                          p.onProgress = (_, m) { if (mounted) setState(() => _busy = m); };
+                          final r = await p.take(1, orderId: 'test');
+                          if (!r.approved) throw r.message ?? 'Not approved.';
+                          return 'Test payment approved. Ref ${r.reference}';
+                        }),
+                icon: const Icon(Icons.credit_score, size: 18),
+                label: const Text('Test £0.01'),
+              ),
+            if (paired)
+              OutlinedButton.icon(
+                onPressed: _busy != null
+                    ? null
+                    : () => _run('Printing a test receipt on the card machine…', () async {
+                          final rows = teyaReceiptRows(
+                            venue: await _venue(),
+                            heading: 'TEST RECEIPT',
+                            at: DateTime.now(),
+                            totalMinor: 0,
+                            tillName: ref.read(terminalNameProvider),
+                            outcome: 'No payment was taken',
+                          );
+                          final r = await sdk.printCustomTemplate(rows);
+                          if (r['status'] != 'PRINTED') {
+                            throw 'The card machine did not print (${r['printFailure'] ?? ''} ${r['errorMessage'] ?? ''}).';
+                          }
+                          return 'Printed on the card machine.';
+                        }),
+                icon: const Icon(Icons.receipt_long, size: 18),
+                label: const Text('Test receipt'),
+              ),
+            TextButton.icon(
+              onPressed: _busy != null || !sdk.running
+                  ? null
+                  : () => _run('Collecting Teya logs…', () async {
+                        final r = await sdk.call('zipLogs');
+                        final path = '${r['zipPath'] ?? ''}';
+                        if (path.isEmpty) throw 'Teya did not make a log file.';
+                        await Process.start('explorer.exe', ['/select,', path], mode: ProcessStartMode.detached);
+                        return 'Teya logs saved: $path';
+                      }),
+              icon: const Icon(Icons.description_outlined, size: 18),
+              label: const Text('Teya logs'),
+            ),
+          ],
+        ),
+        if (_busy != null) ...[
+          const SizedBox(height: 10),
+          Row(children: [
+            const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2)),
+            const SizedBox(width: 10),
+            Expanded(child: Text(_busy!, style: const TextStyle(fontSize: 12.5))),
+          ]),
+        ],
+        if (_note != null) ...[
+          const SizedBox(height: 8),
+          Text(_note!, style: TextStyle(fontSize: 12.5, color: _bad ? Pos.red : Pos.green)),
+        ],
+      ],
     );
   }
 }
@@ -3149,6 +3506,66 @@ class _TerminalNameRow extends ConsumerWidget {
       return;
     }
     await ref.read(terminalIdentityProvider.notifier).set(typed);
+  }
+}
+
+/// This till's Windows notification switches: all of them, then each kind.
+/// Stored on this machine (data/notifications.dart, WindowsNotifyPrefs).
+class _WindowsNotificationsCard extends ConsumerWidget {
+  const _WindowsNotificationsCard();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final prefs = ref.watch(windowsNotifyPrefsProvider);
+    final store = ref.read(windowsNotifyPrefsProvider.notifier);
+    const small = TextStyle(fontSize: 12.5);
+    return Card(
+      margin: EdgeInsets.zero,
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(16, 6, 16, 8),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            SwitchListTile(
+              contentPadding: EdgeInsets.zero,
+              secondary: Icon(prefs.enabled
+                  ? Icons.notifications_active_outlined
+                  : Icons.notifications_off_outlined),
+              title: const Text('Windows notifications'),
+              subtitle: const Text('Shown by Windows, even with the till behind another window', style: small),
+              value: prefs.enabled,
+              onChanged: (on) => unawaited(store.set(enabled: on)),
+            ),
+            if (prefs.enabled) ...[
+              SwitchListTile(
+                contentPadding: EdgeInsets.zero,
+                secondary: const Icon(Icons.room_service_outlined),
+                title: const Text('New orders'),
+                subtitle: const Text('From a table\'s QR code, Vesopa Go or a kiosk', style: small),
+                value: prefs.orders,
+                onChanged: (on) => unawaited(store.set(orders: on)),
+              ),
+              SwitchListTile(
+                contentPadding: EdgeInsets.zero,
+                secondary: const Icon(Icons.undo),
+                title: const Text('Refunds and voids'),
+                subtitle: const Text('Money out, rung on another till', style: small),
+                value: prefs.refunds,
+                onChanged: (on) => unawaited(store.set(refunds: on)),
+              ),
+              SwitchListTile(
+                contentPadding: EdgeInsets.zero,
+                secondary: const Icon(Icons.payments_outlined),
+                title: const Text('Sales'),
+                subtitle: const Text('Money in on another till, "£4.05 in". At most one a minute, silent', style: small),
+                value: prefs.sales,
+                onChanged: (on) => unawaited(store.set(sales: on)),
+              ),
+            ],
+          ],
+        ),
+      ),
+    );
   }
 }
 

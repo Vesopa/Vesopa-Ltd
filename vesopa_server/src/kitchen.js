@@ -39,6 +39,7 @@ function lineId(id) {
 
 const { requireAuth, requireTerminal, verifyPassword, AccessDeniedError } = require('./auth');
 const { queueGoTicket } = require('./kitchen_prints');
+const tillGuard = require('./till_guard');
 const training = require('./training');
 const licences = require('./licences');
 const { cleanAllergens, readAllergens } = require('./allergens');
@@ -1841,6 +1842,8 @@ function kitchenAppRoutes({ pool, broadcast, secret }) {
 function tillKitchenRoutes({ pool, broadcast, secret }) {
   const router = express.Router();
   const terminal = requireTerminal(secret);
+  // Tickets: a terminal token when one is sent, else as before (till_guard.js).
+  const tillToken = tillGuard.optionalTerminal(secret, { pool });
 
   // ---- Running the kitchen screen from the till (2026-10-17) ---------------
   //
@@ -2033,13 +2036,18 @@ function tillKitchenRoutes({ pool, broadcast, secret }) {
    * more here than it does for a sale, because a duplicated sale is a figure to
    * correct and a duplicated ticket is food that gets cooked.
    */
-  router.post('/till/kitchen/tickets', async (req, res, next) => {
+  router.post('/till/kitchen/tickets', tillToken, async (req, res, next) => {
     const ticket = req.body;
+    // A signed till's ticket is its own venue's, whatever the body says.
+    if (ticket && typeof ticket === 'object' && req.terminal) ticket.office = req.office;
     if (!ticket || !ticket.id || !ticket.office) {
       return res
         .status(400)
         .json({ error: 'A ticket id and an office are required' });
     }
+    // Only Vesopa Go, which always signs, may ask for a till to print it.
+    const unsigned = tillGuard.goTicketProblem(req, ticket);
+    if (unsigned) return res.status(unsigned.status).json({ error: unsigned.error });
 
     // Practice orders are not cooked. A trainee's ticket on the kitchen screen
     // is food somebody makes for nobody.

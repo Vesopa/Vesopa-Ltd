@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'dart:io' show Platform;
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_riverpod/misc.dart' show ProviderListenable;
 import 'package:http/http.dart' as http;
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -42,6 +43,39 @@ class TeyaTerminal {
   );
 }
 
+/// The card machine this till paired with through Teya's SDK app, as the
+/// back office last heard it (PUT /api/till/teya/sdk-link).
+class TeyaSdkLink {
+  const TeyaSdkLink({
+    this.state = 'unpaired',
+    this.storeName,
+    this.terminalId,
+    this.terminalName,
+    this.serialNumber,
+    this.pairedAt,
+  });
+  final String state;
+  final String? storeName;
+  final String? terminalId;
+  final String? terminalName;
+  final String? serialNumber;
+  final String? pairedAt;
+
+  bool get paired => state == 'paired' && (terminalId ?? '').isNotEmpty;
+
+  static TeyaSdkLink? fromJson(Object? j) {
+    if (j is! Map) return null;
+    return TeyaSdkLink(
+      state: '${j['state'] ?? 'unpaired'}',
+      storeName: j['store_name'] as String?,
+      terminalId: j['terminal_id'] as String?,
+      terminalName: j['terminal_name'] as String?,
+      serialNumber: j['serial_number'] as String?,
+      pairedAt: j['paired_at'] as String?,
+    );
+  }
+}
+
 /// What the back office says about Teya for this venue.
 class TeyaConfig {
   const TeyaConfig({
@@ -54,7 +88,20 @@ class TeyaConfig {
     this.terminals = const [],
     this.terminalsError,
     this.sdk,
+    this.deviceId,
+    this.sdkLink,
+    this.venueTeya = false,
   });
+
+  /// Teya is switched on for this venue in the back office, so the till
+  /// offers Dojo | Teya tabs.
+  final bool venueTeya;
+
+  /// This till's permanent id, as the back office knows it.
+  final String? deviceId;
+
+  /// The machine this till paired with, as the back office last heard.
+  final TeyaSdkLink? sdkLink;
 
   /// The tills use Teya card machines.
   final bool enabled;
@@ -65,7 +112,10 @@ class TeyaConfig {
   /// for a Windows till at a venue with no store connected.
   final bool connected;
 
-  bool get useSdk => !connected && sdk != null && Platform.isWindows;
+  /// Teya's SDK app runs on this till: always with Vesopa's pairing app
+  /// (2026-12-11), else only when no store is connected in the back office.
+  bool get useSdk =>
+      sdk != null && Platform.isWindows && (sdk!.pairing || !connected);
 
   /// The machine this till sends payments to: the back office's choice for
   /// it, or the venue default.
@@ -107,7 +157,75 @@ class TeyaConfig {
     ],
     terminalsError: j['terminals_error'] as String?,
     sdk: TeyaSdkInfo.fromJson(j['sdk']),
+    deviceId: j['device_id'] as String?,
+    venueTeya: j['venue_teya'] == true,
+    sdkLink: TeyaSdkLink.fromJson(j['sdk_link']),
   );
+}
+
+String _errorOf(http.Response res, String fallback) {
+  try {
+    final j = jsonDecode(res.body);
+    if (j is Map && j['error'] != null) return '${j['error']}';
+  } catch (_) {}
+  return fallback;
+}
+
+/// Tell the back office which card machine Teya's app paired this till with
+/// (or that it has none), so Card Payments shows the same machine.
+/// [read] is `ref.read` of a widget or a provider.
+typedef TeyaRead = T Function<T>(ProviderListenable<T> provider);
+
+Future<void> reportTeyaLink(
+  TeyaRead read, {
+  Map<String, dynamic>? store,
+  Map<String, dynamic>? terminal,
+  String? state,
+  String? note,
+}) async {
+  final token = read(sessionProvider).terminalToken;
+  if (token == null || token.isEmpty) return;
+  await http
+      .put(
+        Uri.parse('${read(apiBaseProvider)}/api/till/teya/sdk-link'),
+        headers: {'Authorization': 'Bearer $token', 'Content-Type': 'application/json'},
+        body: jsonEncode({
+          'store': ?store,
+          'terminal': ?terminal,
+          'state': ?state,
+          'note': ?note,
+          'sdk_version': TeyaSdk.instance.appVersion,
+          'till_name': read(terminalNameProvider),
+        }),
+      )
+      .timeout(const Duration(seconds: 15));
+  await read(teyaConfigProvider.notifier).refresh();
+}
+
+/// The till's Dojo | Teya tabs: saves this till's card provider in the back
+/// office (Devices, Terminals), the same setting the back office edits.
+/// Throws a [TeyaException] with a sentence for the clerk.
+Future<void> setTillCardProvider(TeyaRead read, String provider) async {
+  final token = read(sessionProvider).terminalToken;
+  if (token == null || token.isEmpty) {
+    throw TeyaException('This till is not signed in to the back office, so its card provider is chosen there.');
+  }
+  final http.Response res;
+  try {
+    res = await http
+        .put(
+          Uri.parse('${read(apiBaseProvider)}/api/till/card-provider'),
+          headers: {'Authorization': 'Bearer $token', 'Content-Type': 'application/json'},
+          body: jsonEncode({'provider': provider}),
+        )
+        .timeout(const Duration(seconds: 15));
+  } catch (_) {
+    throw TeyaException('Could not reach the Vesopa server, so nothing changed. Try again when the internet is back.');
+  }
+  if (res.statusCode != 200) {
+    throw TeyaException(_errorOf(res, 'The back office did not save it (HTTP ${res.statusCode}).'));
+  }
+  await read(teyaConfigProvider.notifier).refresh();
 }
 
 const _configCacheKey = 'teya_config_cache';
@@ -613,7 +731,8 @@ final teyaProvider = Provider<TeyaCard?>((ref) {
       appVersion: VesopaBrand.appVersion,
       eposInstanceId: ref.watch(terminalNameProvider),
       assignedTerminalId: assigned.isEmpty ? null : assigned,
-      terminalName: name,
+      terminalName: name ?? config.sdkLink?.terminalName,
+      onLinked: (store, terminal) => reportTeyaLink(ref.read, store: store, terminal: terminal, state: 'paired'),
     );
   }
   final session = ref.watch(sessionProvider);
@@ -652,4 +771,40 @@ final teyaSdkWarmupProvider = Provider<void>((ref) {
   unawaited(TeyaSdk.instance
       .start(sdk, version: VesopaBrand.appVersion, eposInstanceId: ref.read(terminalNameProvider))
       .catchError((Object _) {}));
+});
+
+/// The back office's "Pair on till" and "Unpair" for this till (Card
+/// Payments, Teya). Teya's SDK app runs only on the till, so the back office
+/// asks and the till does it, then reports the machine back.
+final teyaRemoteCommandsProvider = Provider<void>((ref) {
+  if (!Platform.isWindows) return;
+  final sync = ref.watch(syncServiceProvider);
+  final sub = sync.messages.listen((msg) async {
+    final type = msg['type'];
+    if (type == 'teya-link') {
+      unawaited(ref.read(teyaConfigProvider.notifier).refresh());
+      return;
+    }
+    if (type != 'teya-pair' && type != 'teya-unpair') return;
+    final config = ref.read(teyaConfigProvider).value;
+    if (config == null || config.deviceId == null || msg['device_id'] != config.deviceId) return;
+    final card = ref.read(teyaProvider);
+    if (card is! TeyaSdkProvider) {
+      unawaited(reportTeyaLink(ref.read, state: 'error', note: 'This till is not set to Teya, or it is not a Windows till.').catchError((Object _) {}));
+      return;
+    }
+    try {
+      if (type == 'teya-unpair') {
+        await TeyaSdk.instance.start(card.info, version: VesopaBrand.appVersion, eposInstanceId: card.eposInstanceId);
+        await TeyaSdk.instance.clearDeviceLink();
+        await reportTeyaLink(ref.read, state: 'unpaired');
+      } else {
+        await reportTeyaLink(ref.read, state: 'pairing').catchError((Object _) {});
+        await card.ready();
+      }
+    } catch (e) {
+      unawaited(reportTeyaLink(ref.read, state: 'error', note: '$e').catchError((Object _) {}));
+    }
+  });
+  ref.onDispose(sub.cancel);
 });

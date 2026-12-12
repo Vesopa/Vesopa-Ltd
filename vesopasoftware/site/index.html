@@ -65,6 +65,20 @@
      when the artwork arrives. */
   html.booting .ld-bar, html.booting .ld-ask{visibility:hidden}
   .ld-lockup{min-height:5.2rem}
+  /* The V forming while the page boots (owner, 2026-12-11: "Forming of V as
+     loading in the site"), the same three pieces and timing as the back
+     office's opening; it breathes until js/loader.js takes the lockup over. */
+  .ld-v{display:block;width:132px;height:auto;margin:auto;overflow:visible;shape-rendering:geometricPrecision}
+  .ld-v .p3{fill:#FFFFFF}
+  .ld-v polygon{fill:#A5C715;opacity:0}
+  .ld-v .p1{transform:translate(-9px,-16px);animation:ldv-in .6s cubic-bezier(.2,.8,.2,1) .05s forwards,ldv-a 1.6s cubic-bezier(.45,0,.55,1) 1.4s infinite}
+  .ld-v .p2{transform:translate(9px,-16px);animation:ldv-in .6s cubic-bezier(.2,.8,.2,1) .25s forwards,ldv-b 1.6s cubic-bezier(.45,0,.55,1) 1.4s infinite}
+  .ld-v .p3{transform:translate(4px,14px);animation:ldv-in .6s cubic-bezier(.2,.8,.2,1) .45s forwards,ldv-c 1.6s cubic-bezier(.45,0,.55,1) 1.4s infinite}
+  @keyframes ldv-in{30%{opacity:1}to{opacity:1;transform:none}}
+  @keyframes ldv-a{0%,100%{opacity:1;transform:none}50%{opacity:1;transform:translate(-1.6px,-3px)}}
+  @keyframes ldv-b{0%,100%{opacity:1;transform:none}50%{opacity:1;transform:translate(1.6px,-3px)}}
+  @keyframes ldv-c{0%,100%{opacity:1;transform:none}50%{opacity:1;transform:translate(1.6px,3px)}}
+  @media (prefers-reduced-motion: reduce){.ld-v polygon{animation:none;opacity:1;transform:none}}
 </style>
 <!-- No script, no loader: never trap the page behind a cover nothing can lift.
      A <noscript> block rather than a class toggle, because a class the script
@@ -89,7 +103,7 @@
      animation. See the note in the head. -->
 <div id="loader" role="dialog" aria-label="Vesopa Software">
   <div class="ld-inner">
-    <div class="ld-lockup"></div>
+    <div class="ld-lockup"><svg class="ld-v" viewBox="0 0 46.35 33.09" aria-hidden="true"><polygon class="p1" points="9.95 0 0 0 18.01 33.09 27.96 33.09 9.95 0"/><polygon class="p2" points="27.4 16.54 37.35 16.54 46.35 0 36.4 0 27.4 16.54"/><polygon class="p3" points="27.4 16.54 18.39 33.09 28.34 33.09 37.35 16.54 27.4 16.54"/></svg></div>
     <div class="ld-bar"><i></i></div>
     <div class="ld-ask" hidden>
       <p class="ld-ask-t"></p>

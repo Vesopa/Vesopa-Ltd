@@ -278,6 +278,8 @@ final kitchenScreenSenderProvider = Provider<KitchenScreenSender>(
     apiBase: ref.watch(apiBaseProvider),
     office: ref.watch(officeProvider),
     terminal: ref.watch(terminalNameProvider),
+    // So the back office knows the ticket is this venue's own till (1.16.66).
+    terminalToken: ref.watch(sessionProvider).terminalToken,
   ),
 );
 
@@ -680,6 +682,10 @@ final notificationsProvider = Provider<AppNotifications>((ref) {
   // switching notifications off in the back office reaches every terminal in
   // the building without anybody restarting anything.
   notifier.policy = ref.watch(tillSettingsProvider).notify;
+  // This terminal's own "Windows notifications" switches (Settings): which
+  // kinds it wants at all. Rebuilding here is cheap, the Windows side is set
+  // up once per process (data/notifications.dart).
+  notifier.windows = ref.watch(windowsNotifyPrefsProvider);
   return notifier;
 });
 
@@ -1072,6 +1078,10 @@ final syncServiceProvider = Provider<SyncService>((ref) {
   // manager, so it is asked for when a sale actually goes out.
   sync.terminalName = () => ref.read(terminalNameProvider);
 
+  // The till's terminal token on every queued sale, void, event and wastage
+  // (1.16.66), read at send time for the same reason.
+  sync.terminalToken = () => ref.read(sessionProvider).terminalToken;
+
   // Kitchen tickets that could not be posted when they fired ride on the same
   // catch-up. Read lazily for the same reason as above.
   // What waited for the internet: kitchen tickets and staff drink slips.
@@ -1314,6 +1324,7 @@ class _VesopaEposAppState extends ConsumerState<VesopaEposApp> {
     // The venue's card settings from the back office, kept in step.
     ref.watch(dojoOfficeSyncProvider);
     ref.watch(teyaSdkWarmupProvider);
+    ref.watch(teyaRemoteCommandsProvider);
 
     // The activity log sends with the terminal's own token, read at send time.
     final activityToken = current?.terminalToken;

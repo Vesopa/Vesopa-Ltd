@@ -1,6 +1,11 @@
 /* The page never scrolls sideways. iPad Safari ignores overflow-x on body alone,
    and clip, unlike hidden, leaves position: sticky working. */
 html, main { overflow-x: clip; }
+/* And the body clips too, never hides: with html clipped, a body set to
+   hidden (style.css) became a scroll box of its own, so the hero's stage
+   stuck to the body, which never scrolls, and the iPhone's slide to the
+   middle played off screen, leaving empty space (owner, 2026-12-11, iPad). */
+body { overflow-x: clip; }
 
 /* go.vesopa.com, the 2026-11 polish: calm and premium, on the brand's dark and
    lime (and, with body.theme-mix, the brand's cream #F2EFE6 for two sections).
@@ -238,3 +243,12 @@ nav.links a.active { color: var(--text); }
 .welcome .btn.ghost { background: transparent; border: 1px solid var(--line); color: var(--text); }
 .welcome .btn.ghost:hover { border-color: rgba(var(--lime-rgb),.5); }
 .snap .hero * { transition: none !important; }
+
+/* Register: big, lime, the first thing under the words (owner, 2026-12-11). */
+.register-cta { display: inline-flex; align-items: center; gap: 12px; margin: 4px 0 18px; padding: 18px 30px; border-radius: 999px;
+  font-size: clamp(18px, 2vw, 21px); font-weight: 800; letter-spacing: -.01em; box-shadow: 0 10px 30px rgba(165, 199, 21, .35); }
+.register-cta span { font-size: .72em; font-weight: 700; opacity: .75; }
+.register-cta:hover { transform: translateY(-2px); }
+header.top .get-app { background: transparent; color: inherit; box-shadow: inset 0 0 0 1px rgba(255,255,255,.22); }
+@media (max-width: 1279px) { header.top .get-app { display: none; } }
+@media (max-width: 560px) { .register-cta { width: 100%; justify-content: center; } }

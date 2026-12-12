@@ -33,12 +33,14 @@ import 'modes/device_mode.dart';
 import 'modes/mode_chooser_page.dart';
 import 'modes/terminal_mode_page.dart';
 import 'payments/go_terminal.dart';
+import 'data/go_push.dart';
 import 'data/session.dart';
 import 'ui/deep_links.dart';
 import 'ui/accent.dart';
 import 'ui/appearance.dart';
 import 'ui/device_prefs.dart';
 import 'ui/go_frame.dart';
+import 'ui/push_notices.dart';
 import 'ui/sounds.dart';
 import 'ui/splash.dart';
 import 'ui/venue_font.dart';
@@ -55,6 +57,11 @@ void main() {
   TapSession.product = appName;
   WidgetsFlutterBinding.ensureInitialized();
   GoSounds.load();
+  // Notifications for the venue's people (data/go_push.dart): Firebase, if
+  // this build has its settings. Never awaited and never fatal: without it Go
+  // starts exactly as before. Nothing is asked here; the question waits for a
+  // clerk to sign on.
+  unawaited(GoPush.start().catchError((Object _) => false));
   DevicePrefs.load();
   // Whether this is a television, before the first frame: a TV draws its
   // focus ring from the start and opens on a code, not a sign-in page.
@@ -125,9 +132,12 @@ class GoApp extends ConsumerWidget {
       builder: (context, child) => TvRemote(
         // A screen's QR, opened with the phone's camera (ui/deep_links.dart).
         child: GoLinks(
-          child: ResumeCover(
-            onResume: () => unawaited(ref.read(tapProvider.notifier).refresh().catchError((Object _) {})),
-            child: GoSplash(child: !signup && phase == Phase.ready && (!modes || device.mode == DeviceMode.epos) ? GoFrame(child: child!) : child!),
+          // A notification while Go is open, or the one that opened it.
+          child: GoNotices(
+            child: ResumeCover(
+              onResume: () => unawaited(ref.read(tapProvider.notifier).refresh().catchError((Object _) {})),
+              child: GoSplash(child: !signup && phase == Phase.ready && (!modes || device.mode == DeviceMode.epos) ? GoFrame(child: child!) : child!),
+            ),
           ),
         ),
       ),

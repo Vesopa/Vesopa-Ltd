@@ -1073,6 +1073,11 @@ class CommerceRepository {
         )
         .timeout(_timeout);
     final body = _json(res);
+    // Nothing left to put back: every penny the cards paid for this sale has
+    // gone back already (an earlier partial refund). Not an error -- the rest
+    // of this refund goes back the other ways the sale was paid (1.16.66; bug
+    // hunt 2026-12-10, id 39).
+    if (res.statusCode == 409) return (reversedMinor: 0, codes: const <String>[]);
     if (res.statusCode != 200 || body == null) {
       throw CommerceException(
           body?['error'] as String? ?? 'Could not put the money back on the card');
@@ -1381,15 +1386,53 @@ class CommerceRepository {
   // server's ("There is not that much on the card"). With no main till to ask
   // either, the original network error stands, exactly as before.
 
-  static bool _offlineError(Object e) =>
-      e is SocketException || e is TimeoutException || e is http.ClientException || e is HandshakeException;
+  //
+  // A write the back office cannot recognise a second time (a gift card or
+  // voucher redeemed, points spent, a membership renewed) goes to the main
+  // till ONLY when it plainly never reached the back office: the connection
+  // could not be made. A timeout is not that. The back office may have done
+  // it and been slow to say so, and the main till's copy is replayed to it
+  // later as a new request -- so the card was debited, or the points taken,
+  // twice for one sale (bug hunt 2026-12-10, id 41). Such a timeout now
+  // stands as the error it is, and the clerk is told.
 
-  Future<T> _orLocal<T>(Future<T> Function() online, Future<T> Function(OfflineMoney o) local) async {
+  /// Whether a failed call may be done on the main till's ledger instead.
+  ///
+  /// [idempotent] calls -- reads, and writes the back office keys on the sale
+  /// so a replay is recognised -- fall back on any network failure, as they
+  /// always have. Others only when the request cannot have been received.
+  static bool offlineFallbackAllowed(Object e, {bool idempotent = true}) {
+    if (idempotent) {
+      return e is SocketException || e is TimeoutException || e is http.ClientException || e is HandshakeException;
+    }
+    return _neverSent(e);
+  }
+
+  /// A failure that means the request did not reach the back office at all.
+  static bool _neverSent(Object e) {
+    if (e is HandshakeException) return true;
+    final message = switch (e) {
+      SocketException() => '${e.message} ${e.osError?.message ?? ''}',
+      http.ClientException() => e.message,
+      _ => null,
+    };
+    if (message == null) return false;
+    return RegExp(
+      r'host lookup|refused|unreachable|no route to host|no address associated|nodename nor servname',
+      caseSensitive: false,
+    ).hasMatch(message);
+  }
+
+  Future<T> _orLocal<T>(
+    Future<T> Function() online,
+    Future<T> Function(OfflineMoney o) local, {
+    bool idempotent = true,
+  }) async {
     try {
       return await online();
     } catch (e, st) {
       final o = OfflineMoney.instance;
-      if (!_offlineError(e) || !o.ready) rethrow;
+      if (!offlineFallbackAllowed(e, idempotent: idempotent) || !o.ready) rethrow;
       try {
         return await local(o);
       } on LedgerRefused catch (r) {
@@ -1424,6 +1467,7 @@ class CommerceRepository {
           });
           return GiftCard.fromJson(o.ledger.giftCard(code) ?? {'code': code});
         },
+        idempotent: false,
       );
 
   Future<GiftCard> loadGiftCard({
@@ -1522,6 +1566,7 @@ class CommerceRepository {
         (o) async {
           await o.apply('voucher', {'office': office, 'code': code});
         },
+        idempotent: false,
       );
 
   Future<List<LoyaltyCustomer>> searchLoyalty(String query) => _orLocal(
@@ -1571,6 +1616,7 @@ class CommerceRepository {
           await o.apply('renew', {'office': office, 'customer_id': customerId, 'offline_expiry': day});
           return LoyaltyCustomer.fromJson(o.ledger.memberById(customerId)!);
         },
+        idempotent: false,
       );
 
   Future<double> movePoints({
@@ -1605,6 +1651,8 @@ class CommerceRepository {
           });
           return (o.ledger.memberById(customerId)?['points_balance'] as num?)?.toDouble() ?? 0;
         },
+        // Earning is recognised by the sale it is for; spending is not.
+        idempotent: kind == 'earn',
       );
 }
 

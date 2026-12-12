@@ -17,7 +17,7 @@ const SECRET = 'promotions-tenancy-secret';
 const OURS = 'manager@vesopa.co.uk';
 
 /** Promotion 5 is ours; promotion 9 belongs to the venue next door. */
-function fakePool() {
+function fakePool({ productCount = 2 } = {}) {
   const asked = [];
   const answer = (sql, params = []) => {
     const flat = sql.replace(/\s+/g, ' ').trim();
@@ -31,6 +31,12 @@ function fakePool() {
     }
     if (flat.startsWith('SELECT * FROM epos_promotions')) {
       return [[{ id: Number(params[0]), office: OURS }], []];
+    }
+    if (flat.startsWith('SELECT scope FROM epos_promotions')) {
+      return [[{ scope: 'product' }], []];
+    }
+    if (flat.startsWith('SELECT COUNT(*) AS n FROM epos_promotion_products')) {
+      return [[{ n: productCount }], []];
     }
     return [{ affectedRows: 1 }, []];
   };
@@ -83,5 +89,30 @@ const touchesProducts = (pool) =>
   pool = fakePool();
   assert.strictEqual(await call(pool, 'DELETE', '/api/promotions/5'), 204);
 
-  console.log('promotions-tenancy: 4 passed');
+  // An offer on named products with none named never applies on the till, so
+  // it is refused with a message the editor shows (plan phase 2, item 8).
+  const writes = (p) => p.asked.some((q) => /^(INSERT|UPDATE|DELETE)/.test(q.sql));
+  pool = fakePool();
+  assert.strictEqual(await call(pool, 'POST', '/api/promotions', { name: 'x', scope: 'product', products: [] }), 400);
+  assert.ok(!writes(pool), 'nothing saved');
+  pool = fakePool();
+  assert.strictEqual(await call(pool, 'POST', '/api/promotions', { name: 'x', products: [0] }), 400,
+    'the editor sends 0 for an empty box; no scope reads as product');
+  pool = fakePool();
+  assert.strictEqual(await call(pool, 'POST', '/api/promotions', { name: 'x', scope: 'order', products: [] }), 201,
+    'a whole-bill offer needs no products');
+  pool = fakePool();
+  assert.strictEqual(await call(pool, 'POST', '/api/promotions', { name: 'x', scope: 'product', products: [12] }), 201);
+  pool = fakePool();
+  assert.strictEqual(await call(pool, 'PUT', '/api/promotions/5', { name: 'x', products: [] }), 400);
+  assert.ok(!writes(pool), 'nothing changed');
+  pool = fakePool({ productCount: 0 });
+  assert.strictEqual(await call(pool, 'PUT', '/api/promotions/5', { name: 'x' }), 400,
+    'renaming an offer that has no products asks for them');
+  pool = fakePool({ productCount: 3 });
+  assert.strictEqual(await call(pool, 'PUT', '/api/promotions/5', { name: 'x' }), 200);
+  pool = fakePool({ productCount: 0 });
+  assert.strictEqual(await call(pool, 'PUT', '/api/promotions/5', { scope: 'department', scope_value: 'Food' }), 200);
+
+  console.log('promotions-tenancy: 12 passed');
 })().catch((e) => { console.error(e); process.exit(1); });

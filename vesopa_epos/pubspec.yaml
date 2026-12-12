@@ -16,7 +16,7 @@ publish_to: 'none' # Remove this line if you wish to publish to pub.dev
 # https://developer.apple.com/library/archive/documentation/General/Reference/InfoPlistKeyReference/Articles/CoreFoundationKeys.html
 # In Windows, build-name is used as the major, minor, and patch parts
 # of the product and file versions while build-number is used as the build suffix.
-version: 1.16.65+119
+version: 1.16.67+121
 
 environment:
   sdk: ^3.11.3
@@ -75,7 +75,11 @@ dependencies:
   window_manager: ^0.5.2
   win32: ^6.4.0
   ffi: ^2.2.0
-  local_notifier: ^0.1.6
+  # Windows toasts (data/notifications.dart says why this one): the Windows
+  # half of flutter_local_notifications only, so the Android build is not
+  # asked for Gradle changes (desugaring) it has no use for. It replaced
+  # local_notifier on 2026-12-11.
+  flutter_local_notifications_windows: ^4.0.1
   # In-app card entry (TEMPORARILY DISABLED — see lib/ui/card_checkout_page.dart).
   # The hosted checkout is meant to render inside the till rather than being
   # handed to the system browser: a clerk who has to alt-tab to another window
@@ -165,7 +169,7 @@ msix_config:
   # Four parts, and the Store requires the last to be 0. A version can never be
   # reused, so bump this for every submission — including a resubmission after
   # a failed certification.
-  msix_version: 1.16.65.0
+  msix_version: 1.16.67.0
   # The full-resolution master, not the .ico. msix scales this one file up to
   # the Store's Wide310x150Logo and to Square150x150Logo at scale-400 (600px),
   # so feeding it the icon meant generating 600px tiles from a 48px frame.
@@ -194,6 +198,16 @@ msix_config:
   # every terminal already commissioned expects it.
   execution_alias: vesopa
   protocol_activation: vesopa, com.vesopa.epos
+  # Clicking a Windows notification (data/notifications.dart). The package
+  # declares this COM class, and the running till registers itself as it, so
+  # Windows hands the click to the open till, which comes to the front. The
+  # clsid MUST be AppNotifications.toastActivatorGuid character for character;
+  # change neither. If the till is closed, Windows starts it with the
+  # arguments below, which the till ignores.
+  toast_activator:
+    clsid: 9c09f954-98be-41f1-8392-2110e6a6af10
+    arguments: "-ToastActivated"
+    display_name: Vesopa EPOS
   # Both irrelevant to a Store package: Microsoft handles trust, and a till that
   # launches itself on boot invites certification questions we do not need on a
   # first submission. Revisit enable_at_startup once the app is through review.

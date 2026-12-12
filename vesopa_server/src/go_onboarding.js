@@ -702,6 +702,7 @@ function goOnboardingRoutes({
     const ended = ['canceled', 'unpaid', 'incomplete_expired'].includes(row.licence_status);
     if (on === Boolean(Number(row.trial_seats)) && !ended) return;
     try {
+      await trialSource();
       const [[had]] = await pool.query('SELECT * FROM bo_licence_limits WHERE office = ? AND kind = ?', [office, 'go']);
       if (on) {
         const status = row.licence_status === 'active' ? 'active' : 'trialing';
@@ -726,10 +727,27 @@ function goOnboardingRoutes({
         await save(office, { trial_seats: 0 });
       }
     } catch (e) {
-      // A licence table this server has not got must never stop a sign-up.
-      if (e.code !== 'ER_NO_SUCH_TABLE' && e.code !== 'ER_BAD_FIELD_ERROR') throw e;
-      console.warn('[go_onboarding] trial seats not written:', e.message);
+      // The trial's seats must never stop a sign-up (owner, 2026-12-11:
+      // Passport answered "internal error" because the live table refused
+      // the 'trial' source). Left unwritten, the next status call tries again.
+      console.warn('[go_onboarding] trial seats not written:', e.code || '', e.message);
     }
+  }
+
+  /**
+   * bo_licence_limits.source was made as ENUM('auth','override')
+   * (schema/schema_licence_link.sql), before the Go trial wrote 'trial'
+   * rows; the live table refused them ("Data truncated for column").
+   * Adds the value once; values already there are kept.
+   */
+  let trialSourceReady = null;
+  function trialSource() {
+    trialSourceReady ||= pool.query('SHOW COLUMNS FROM bo_licence_limits LIKE ?', ['source']).then(([[col]]) => {
+      const type = String((col && (col.Type || col.type)) || '');
+      if (!/^enum\(/i.test(type) || /'trial'/.test(type)) return;
+      return pool.query(`ALTER TABLE bo_licence_limits MODIFY COLUMN source ${type.replace(/\)$/, ",'trial')")} NOT NULL DEFAULT 'override'`);
+    }).catch((e) => { trialSourceReady = null; throw e; });
+    return trialSourceReady;
   }
 
   /** Before an app trial with no card ends: the card link, once. */
@@ -1124,7 +1142,7 @@ function goOnboardingRoutes({
     if (want) { where += ' AND COALESCE(g.approval_status, \'not_started\') = ?'; args.push(String(want)); }
     const [rows] = await pool.query(
       `SELECT g.*, o.name AS venue_name, o.id AS office_id FROM go_onboarding g
-         LEFT JOIN offices o ON o.contact_email = g.office WHERE ${where} ORDER BY g.created_at DESC LIMIT 500`, args);
+         LEFT JOIN offices o ON o.contact_email = g.office COLLATE utf8mb4_general_ci WHERE ${where} ORDER BY g.created_at DESC LIMIT 500`, args);
     return rows.map((r) => ({
       office: r.office,
       office_id: r.office_id || null,

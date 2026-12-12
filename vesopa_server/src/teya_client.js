@@ -61,6 +61,9 @@ function partner(env, own) {
       webId: '',
       webSecret: '',
       pluginType: own.pluginType || pick('PLUGIN_TYPE') || (live ? '' : 'TESTING'),
+      // Pairing is always Vesopa's own app: one for every venue.
+      pairingId: pick('PAIRING_CLIENT_ID'),
+      pairingSecret: pick('PAIRING_CLIENT_SECRET'),
       source: 'venue',
     };
   }
@@ -72,6 +75,10 @@ function partner(env, own) {
     webSecret: pick('WEB_CLIENT_SECRET'),
     // TESTING in development; Teya assigns Vesopa its own value for production.
     pluginType: pick('PLUGIN_TYPE') || (live ? '' : 'TESTING'),
+    // Teya's pairing application (2026-12-11): the till's Teya SDK shows a
+    // code and the merchant types it on the card machine. No Teya sign-in.
+    pairingId: pick('PAIRING_CLIENT_ID'),
+    pairingSecret: pick('PAIRING_CLIENT_SECRET'),
   };
 }
 

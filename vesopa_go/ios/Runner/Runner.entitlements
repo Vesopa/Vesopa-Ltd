@@ -7,6 +7,13 @@
 	     see docs/PLAN.md, phase 0. -->
 	<key>com.apple.developer.proximity-reader.payment.acceptance</key>
 	<true/>
+	<!-- Notifications for the venue's people (lib/data/go_push.dart), by
+	     Firebase Cloud Messaging through Apple's push service. Without it iOS
+	     never gives Go a push token. go-ios.yml keeps it only when the App ID
+	     has Push Notifications (testflight.py prepare switches it on), and
+	     makes it "development" for a development build. -->
+	<key>aps-environment</key>
+	<string>production</string>
 	<!-- Staff cards and fobs (ISO 14443 tags, read by id only). -->
 	<!-- Universal links (2026-11-18): a TV's QR opens Go at "Connect this
 	     screen". go.vesopa.com/.well-known/apple-app-site-association. -->

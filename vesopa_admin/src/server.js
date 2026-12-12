@@ -35,6 +35,8 @@ function build() {
   });
   require('./server_stats').start();
   app.use(express.static(path.join(__dirname, '..', 'public'), { maxAge: '1h' }));
+  // The online installers' public API (src/online_install.js): JSON, no cookies.
+  app.use(require('./online_install').router);
   app.use(express.urlencoded({ extended: true, limit: '100kb' }));
   app.use(cookieParser());
   app.use(router);

@@ -242,7 +242,9 @@ foreach ($key in $Apps) {
     "/DOutputBase=$($a.Base)-Setup-$version", "/DIconFile=$(Join-Path $dir 'windows\runner\resources\app_icon.ico')"
   )
   for ($i = 0; $i -lt $a.Schemes.Count; $i++) { $defines += "/DScheme$($i + 1)=$($a.Schemes[$i])" }
-  if ($vcRedist) { $defines += "/DVcRedist=$vcRedist" }
+  # No vc_redist in the installer any more (owner, 2026-12-11: "I don't want restart"):
+  # Microsoft's runtime installer can need a Windows restart. The program carries
+  # its own runtime DLLs ($crtNames) and the helper and launcher have it built in.
   Invoke-Native { & $iscc /Q @defines (Join-Path $root 'installer\vesopa-app.iss') } "Inno Setup ($key)"
 
   $setup = Join-Path $out "$($a.Base)-Setup-$version.exe"

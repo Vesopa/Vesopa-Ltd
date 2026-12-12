@@ -10,6 +10,10 @@
     <uses-permission android:name="android.permission.USE_BIOMETRIC" />
     <!-- The back office, Vesopa sign-in and the payment companies. -->
     <uses-permission android:name="android.permission.INTERNET" />
+    <!-- Notifications for the venue's people (lib/data/go_push.dart): a sale,
+         a refund, a till offline, a new order, the day's takings. Android 13
+         and later ask for it; Go asks only when a clerk signs on. -->
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <!-- Voice commands for the TV remote (lib/remote/voice.dart): asked only when the microphone is tapped. -->
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
     <!-- Setting up a Vesopa Reader over Bluetooth (lib/reader/reader_ble.dart):
@@ -110,6 +114,15 @@
         <meta-data
             android:name="flutterEmbedding"
             android:value="2" />
+        <!-- A notification's small icon and colour (Firebase Cloud Messaging):
+             a plain bell, as Android draws a small icon in one colour only and
+             the app icon would show as a white square, in Vesopa Lime. -->
+        <meta-data
+            android:name="com.google.firebase.messaging.default_notification_icon"
+            android:resource="@drawable/ic_stat_go" />
+        <meta-data
+            android:name="com.google.firebase.messaging.default_notification_color"
+            android:resource="@color/go_notification" />
         <!-- Google Pay on the licence card sheet (Stripe PaymentSheet). -->
         <meta-data
             android:name="com.google.android.gms.wallet.api.enabled"

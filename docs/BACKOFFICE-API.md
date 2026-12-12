@@ -33,9 +33,13 @@ A back office login may have a role (Back office user roles). The role's keys us
   - Staff and their PINs: `people.staff`
   - Back office logins and roles: `people.users`, `people.roles`
   - Customers: `people.customers` or a loyalty key
-  - Sales, receipts, reports and timesheets: a `reports.*` key or `dashboard.view`
+  - Sales, receipts, voids, open bills, reports and timesheets: a `reports.*` key. `dashboard.view` keeps the dashboard's own calls: `/api/live`, `/api/analytics/overview` (2026-12-10).
 - **Reads by POST** count as reads: running or exporting a report, previewing an import or a price change, and the AI layout suggestion.
-- **Not covered**: memberships, events, gym and dine-in orders have no keys and behave as before.
+- **Areas with no key of their own** (2026-12-10) borrow the nearest one for changes; reads stay open:
+  - Modules and the local link's settings: `programming.edit`
+  - Memberships, classes and gym visits: `people.edit` (gym settings: `programming.edit`)
+  - Events and tickets: `commerce.edit`
+  - Dine-in orders are not covered and behave as before.
 
 What the standard roles lose:
 
@@ -78,6 +82,7 @@ A custom role that could see a page but had no change key could save there befor
    - The admin.js one wins, being mounted first.
 4. **Legacy till routes trust `?office=`.**
    - Many `/till/*` routes take the venue's email as a parameter with no token: receipts, customers, products, `/till/orders`, `/till/kitchen/tickets` and end of day.
+   - Since 2026-12-10 (`src/till_guard.js`) `/till/customers`, `/till/receipts*`, `/till/orders` and `/orders`, `/till/events`, `/till/voids`, `/till/wastage`, `/till/kitchen/tickets` and `/reports/end-of-day` take a terminal token when one is sent: the venue is then the token's, and a token that does not verify is refused. Without one they answer as before, with limits: no card number on a new till customer, no renaming another venue's customer, a refund only against this venue's receipt and within what is left, and no `source: 'go'` ticket. A per-venue switch, "require till token" (`epos_till_security`, off), will refuse token-less calls once the venue's tills send their token.
    - The commerce till routes need a terminal token only when `COMMERCE_REQUIRE_TERMINAL=1`.
 5. **About 15 routes have no caller in the back office pages.** Examples:
    - `/api/voids`, `/api/screens/home`, `/api/analytics/clerks` and `/api/analytics/stock`
@@ -91,7 +96,7 @@ A custom role that could see a page but had no change key could save there befor
 
 ## Every route, by module
 
-1163 routes in 81 modules. 466 are called by back office pages.
+1175 routes in 85 modules. 474 are called by back office pages.
 
 Columns:
 
@@ -242,10 +247,10 @@ Columns:
 | PATCH | `/api/customers/bulk` | session | yes | people.edit |
 | PUT | `/api/customers/:id` | session | yes | people.edit |
 | DELETE | `/api/customers/:id` | session | yes | people.edit |
-| GET | `/api/voids` | session |  | reports.* or dashboard.view |
-| GET | `/api/receipts/:id` | session | yes | reports.* or dashboard.view |
-| GET | `/api/receipts/:id/pdf` | session | yes | reports.* or dashboard.view |
-| GET | `/api/sales` | session | yes | reports.* or dashboard.view |
+| GET | `/api/voids` | session |  | reports.* |
+| GET | `/api/receipts/:id` | session | yes | reports.* |
+| GET | `/api/receipts/:id/pdf` | session | yes | reports.* |
+| GET | `/api/sales` | session | yes | reports.* |
 
 ### backoffice_auth
 
@@ -306,6 +311,19 @@ Columns:
 | GET | `/admin/bd/payout-runs` | admin |  |  |
 | GET | `/admin/bd/payouts/:id` | admin |  |  |
 | POST | `/admin/bd/payouts/:id/paid` | admin |  |  |
+
+### bo_push
+
+`vesopa_server/src/bo_push.js`, mounted at `/api`.
+
+| Method | Path | Who | Page | Server checks |
+|---|---|---|---|---|
+| GET | `/api/push/config` | public | yes |  |
+| POST | `/api/push/subscribe` | session | yes |  |
+| PUT | `/api/push/prefs` | session | yes |  |
+| GET | `/api/push/prefs` | session | yes |  |
+| POST | `/api/push/unsubscribe` | session | yes |  |
+| POST | `/api/push/test` | session | yes |  |
 
 ### cards
 
@@ -595,22 +613,22 @@ Columns:
 
 | Method | Path | Who | Page | Server checks |
 |---|---|---|---|---|
-| GET | `/api/events/settings` | public | yes |  |
-| PUT | `/api/events/settings` | public | yes |  |
-| POST | `/api/events/import-wru` | public | yes |  |
-| POST | `/api/events/checkin` | public | yes |  |
-| POST | `/api/events/tickets/:code/undo` | public | yes |  |
-| POST | `/api/events/orders/:id/resend` | public | yes |  |
-| PUT | `/api/events/ticket-types/:id` | public | yes |  |
-| DELETE | `/api/events/ticket-types/:id` | public | yes |  |
-| GET | `/api/events` | public | yes |  |
-| POST | `/api/events` | public | yes |  |
-| GET | `/api/events/:id` | public | yes |  |
-| PUT | `/api/events/:id` | public | yes |  |
-| DELETE | `/api/events/:id` | public | yes |  |
-| POST | `/api/events/:id/ticket-types` | public | yes |  |
-| GET | `/api/events/:id/orders` | public | yes |  |
-| POST | `/api/events/:id/issue` | public | yes |  |
+| GET | `/api/events/settings` | public | yes | open |
+| PUT | `/api/events/settings` | public | yes | commerce.edit |
+| POST | `/api/events/import-wru` | public | yes | commerce.edit |
+| POST | `/api/events/checkin` | public | yes | commerce.edit |
+| POST | `/api/events/tickets/:code/undo` | public | yes | commerce.edit |
+| POST | `/api/events/orders/:id/resend` | public | yes | commerce.edit |
+| PUT | `/api/events/ticket-types/:id` | public | yes | commerce.edit |
+| DELETE | `/api/events/ticket-types/:id` | public | yes | commerce.edit |
+| GET | `/api/events` | public | yes | open |
+| POST | `/api/events` | public | yes | commerce.edit |
+| GET | `/api/events/:id` | public | yes | open |
+| PUT | `/api/events/:id` | public | yes | commerce.edit |
+| DELETE | `/api/events/:id` | public | yes | commerce.edit |
+| POST | `/api/events/:id/ticket-types` | public | yes | commerce.edit |
+| GET | `/api/events/:id/orders` | public | yes | open |
+| POST | `/api/events/:id/issue` | public | yes | commerce.edit |
 | GET | `/till/events` | device |  |  |
 | POST | `/till/events/:id/sell` | device |  |  |
 | POST | `/till/events/checkin` | device |  |  |
@@ -665,6 +683,15 @@ Columns:
 | POST | `/api/feedback` | session | yes |  |
 | GET | `/api/admin/feedback` | admin | yes |  |
 | GET | `/api/admin/feedback.csv` | admin |  |  |
+
+### find_ai
+
+`vesopa_server/src/find_ai.js`, mounted at its own paths.
+
+| Method | Path | Who | Page | Server checks |
+|---|---|---|---|---|
+| GET | `/find/config` | public |  |  |
+| POST | `/find/suggest` | public |  |  |
 
 ### fonts
 
@@ -764,16 +791,25 @@ Columns:
 
 | Method | Path | Who | Page | Server checks |
 |---|---|---|---|---|
-| GET | `/api/gym/settings` | session | yes |  |
-| PUT | `/api/gym/settings` | session | yes |  |
+| GET | `/api/gym/settings` | session | yes | open |
+| PUT | `/api/gym/settings` | session | yes | programming.edit |
 | GET | `/till/gym/settings` | device |  |  |
 | POST | `/till/gym/swipe` | device |  |  |
 | GET | `/till/gym/board` | device |  |  |
-| GET | `/api/gym/board` | session | yes |  |
+| GET | `/api/gym/board` | session | yes | open |
 | GET | `/till/gym/members` | device |  |  |
-| GET | `/api/gym/attendance` | session | yes |  |
-| GET | `/api/gym/expiries` | session | yes |  |
-| POST | `/api/gym/visits/:id/close` | session | yes |  |
+| GET | `/api/gym/attendance` | session | yes | open |
+| GET | `/api/gym/expiries` | session | yes | open |
+| POST | `/api/gym/visits/:id/close` | session | yes | people.edit |
+
+### home_summary
+
+`vesopa_server/src/home_summary.js`, mounted at `/api`.
+
+| Method | Path | Who | Page | Server checks |
+|---|---|---|---|---|
+| GET | `/api/home/summary` | session | yes |  |
+| PUT | `/api/home/setup-dismiss` | session | yes |  |
 
 ### imports
 
@@ -823,7 +859,7 @@ Columns:
 | POST | `/till/kitchen/tickets/:id/bump` | device |  |  |
 | POST | `/till/kitchen/tickets/:id/recall` | device |  |  |
 | POST | `/till/kitchen/tickets/:id/rush` | device |  |  |
-| POST | `/till/kitchen/tickets` | public |  |  |
+| POST | `/till/kitchen/tickets` | device if sent |  |  |
 | GET | `/till/kitchen/modes` | public |  |  |
 | PUT | `/till/kitchen/modes` | session |  |  |
 
@@ -846,7 +882,7 @@ Columns:
 | GET | `/api/lan/key` | device |  |  |
 | POST | `/api/lan/report` | device | yes |  |
 | GET | `/api/lan/reports` | session | yes |  |
-| PUT | `/api/lan/settings` | session | yes |  |
+| PUT | `/api/lan/settings` | session | yes | programming.edit |
 | GET | `/api/lan/support-users` | admin | yes |  |
 | PUT | `/api/lan/support-users` | admin | yes |  |
 | GET | `/api/lan/devices` | device |  |  |
@@ -998,32 +1034,32 @@ Columns:
 
 | Method | Path | Who | Page | Server checks |
 |---|---|---|---|---|
-| GET | `/api/memberships/summary` | public | yes |  |
-| GET | `/api/memberships/plans` | public | yes |  |
-| GET | `/api/memberships/members` | public | yes |  |
-| GET | `/api/memberships/members/:id` | public | yes |  |
-| POST | `/api/memberships/members` | public | yes |  |
-| POST | `/api/memberships/members/:id/renew` | public | yes |  |
-| POST | `/api/memberships/members/:id/freeze` | public | yes |  |
-| POST | `/api/memberships/members/:id/unfreeze` | public | yes |  |
-| POST | `/api/memberships/members/:id/cancel` | public | yes |  |
-| POST | `/api/memberships/members/:id/reinstate` | public | yes |  |
-| POST | `/api/memberships/members/:id/plan` | public | yes |  |
-| POST | `/api/memberships/members/:id/leave-family` | public | yes |  |
-| PUT | `/api/memberships/members/:id/reminders` | public | yes |  |
-| GET | `/api/memberships/payments` | public | yes |  |
-| GET | `/api/classes` | public | yes |  |
-| POST | `/api/classes` | public | yes |  |
-| PUT | `/api/classes/:id` | public | yes |  |
-| POST | `/api/classes/timetable` | public | yes |  |
-| PUT | `/api/classes/timetable/:id` | public | yes |  |
-| POST | `/api/classes/sessions` | public | yes |  |
-| POST | `/api/classes/sessions/:id/cancel` | public | yes |  |
-| GET | `/api/classes/sessions` | public | yes |  |
-| GET | `/api/classes/sessions/:id` | public | yes |  |
-| POST | `/api/classes/sessions/:id/book` | public | yes |  |
-| POST | `/api/classes/sessions/:id/unbook` | public | yes |  |
-| POST | `/api/classes/sessions/:id/checkin` | public | yes |  |
+| GET | `/api/memberships/summary` | public | yes | open |
+| GET | `/api/memberships/plans` | public | yes | open |
+| GET | `/api/memberships/members` | public | yes | open |
+| GET | `/api/memberships/members/:id` | public | yes | open |
+| POST | `/api/memberships/members` | public | yes | people.edit |
+| POST | `/api/memberships/members/:id/renew` | public | yes | people.edit |
+| POST | `/api/memberships/members/:id/freeze` | public | yes | people.edit |
+| POST | `/api/memberships/members/:id/unfreeze` | public | yes | people.edit |
+| POST | `/api/memberships/members/:id/cancel` | public | yes | people.edit |
+| POST | `/api/memberships/members/:id/reinstate` | public | yes | people.edit |
+| POST | `/api/memberships/members/:id/plan` | public | yes | people.edit |
+| POST | `/api/memberships/members/:id/leave-family` | public | yes | people.edit |
+| PUT | `/api/memberships/members/:id/reminders` | public | yes | people.edit |
+| GET | `/api/memberships/payments` | public | yes | open |
+| GET | `/api/classes` | public | yes | open |
+| POST | `/api/classes` | public | yes | people.edit |
+| PUT | `/api/classes/:id` | public | yes | people.edit |
+| POST | `/api/classes/timetable` | public | yes | people.edit |
+| PUT | `/api/classes/timetable/:id` | public | yes | people.edit |
+| POST | `/api/classes/sessions` | public | yes | people.edit |
+| POST | `/api/classes/sessions/:id/cancel` | public | yes | people.edit |
+| GET | `/api/classes/sessions` | public | yes | open |
+| GET | `/api/classes/sessions/:id` | public | yes | open |
+| POST | `/api/classes/sessions/:id/book` | public | yes | people.edit |
+| POST | `/api/classes/sessions/:id/unbook` | public | yes | people.edit |
+| POST | `/api/classes/sessions/:id/checkin` | public | yes | people.edit |
 | GET | `/till/memberships/plans` | device |  |  |
 | GET | `/till/memberships/members` | device |  |  |
 | GET | `/till/memberships/members/:id` | device |  |  |
@@ -1098,8 +1134,8 @@ Columns:
 | PUT | `/api/admin/module-promos/:id` | admin | yes |  |
 | GET | `/api/admin/offices/:id/modules` | admin | yes |  |
 | PUT | `/api/admin/offices/:id/modules` | admin | yes |  |
-| GET | `/api/modules` | session | yes |  |
-| PUT | `/api/modules/:key` | session | yes |  |
+| GET | `/api/modules` | session | yes | open |
+| PUT | `/api/modules/:key` | session | yes | programming.edit |
 | GET | `/till/modules` | device |  |  |
 
 ### owner_ai
@@ -1259,6 +1295,15 @@ Columns:
 | GET | `/api/till-report` | session | yes | reports.till_report |
 | GET | `/api/bill-report` | session | yes | reports.bill_report |
 
+### public_receipt
+
+`vesopa_server/src/public_receipt.js`, mounted at its own paths.
+
+| Method | Path | Who | Page | Server checks |
+|---|---|---|---|---|
+| GET | `/r/:token.pdf` | public |  |  |
+| GET | `/r/:token` | public |  |  |
+
 ### qr_pay
 
 `vesopa_server/src/qr_pay.js`, mounted at its own paths.
@@ -1349,15 +1394,15 @@ Columns:
 | GET | `/health` | public |  |  |
 | GET | `/.well-known/apple-developer-merchantid-domain-association` | public |  |  |
 | POST | `/api/login` | public | yes |  |
-| POST | `/till/events` | public |  |  |
-| POST | `/till/wastage` | public |  |  |
-| GET | `/till/receipts` | public |  |  |
-| GET | `/till/receipts/:id` | public |  |  |
-| GET | `/till/customers` | public |  |  |
-| POST | `/till/customers` | public |  |  |
+| POST | `/till/events` | device if sent |  |  |
+| POST | `/till/wastage` | device if sent |  |  |
+| GET | `/till/receipts` | device if sent |  |  |
+| GET | `/till/receipts/:id` | device if sent |  |  |
+| GET | `/till/customers` | device if sent |  |  |
+| POST | `/till/customers` | device if sent |  |  |
 | GET | `/till/error-reasons` | public |  |  |
 | GET | `/till/void-reasons` | public |  |  |
-| POST | `/till/voids` | public |  |  |
+| POST | `/till/voids` | device if sent |  |  |
 | GET | `/till/deals` | public |  |  |
 | GET | `/till/departments` | public |  |  |
 | GET | `/till/staff` | public |  |  |
@@ -1377,9 +1422,9 @@ Columns:
 | GET | `/^\/v2(?:\/[a-z0-9-]+)*\/?$/` | public |  |  |
 | GET | `/till/products` | public |  |  |
 | GET | `/products.json` | public |  |  |
-| POST | `/till/orders` | public |  |  |
-| POST | `/orders` | public |  |  |
-| GET | `/reports/end-of-day` | public |  |  |
+| POST | `/till/orders` | device if sent |  |  |
+| POST | `/orders` | device if sent |  |  |
+| GET | `/reports/end-of-day` | device if sent |  |  |
 | GET | `/^\/(?!(?:api\|till\|orders\|health\|assets)(?:\/\|$))(?!.*\.[a-z0-9]+$)[a-z0-9-]+(?:\/[a-z0-9-]+)*\/?$/` | public |  |  |
 
 ### sites

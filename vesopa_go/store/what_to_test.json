@@ -1,6 +1,6 @@
 {
   "_comment": "One place for what testers read on each build: TestFlight's What to Test (tool/testflight.py) and Play's release notes (tool/play_upload.py). Change it with the version in pubspec.yaml; a build whose version is not this one says so in its notes instead of repeating an old release's.",
-  "version": "1.2.82",
-  "what_to_test": "Vesopa Reader to Stripe test mode: 1. More > Vesopa Reader Connect > Take a test payment, e.g. £1.50. 2. Tap a card or Apple Pay / Google Pay on the reader. 3. Once approved (test), the sheet shows Stripe test mode: payment succeeded with its pi_ id; find it in the Stripe Dashboard with Test mode on. 4. Refund in Stripe test mode from the sheet. No real money moves.",
+  "version": "1.2.88",
+  "what_to_test": "Notifications: 1. Sign in to the venue and sign on as a clerk; allow notifications when asked. 2. Ring a sale on a till (or another Go): a notification '£4.05 in' with how it was paid, the till and the table. 3. Refund or void a sale: 'Refund £4.05'. 4. Tap a notification: Sales opens (Reports for the day's takings). 5. With Go open, the message shows as a banner with Open. On iPhone, notifications arrive once Vesopa's APNs key is in Firebase.",
   "release_notes": "Vesopa Reader: approved test payments now also run in Stripe test mode, with a refund button, so the whole payment path can be tried before go-live."
 }

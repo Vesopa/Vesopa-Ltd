@@ -384,18 +384,22 @@ class PricingEngine {
     // values: a discount reduces the VAT due with it, so working it out from
     // the gross would over-report tax.
     var tax = 0;
-    // What the reductions below are shared out across. `netMinor` already has
-    // the line offer and the keyed discount taken off it, so the deal is the
-    // only one of the three that still has to be spread.
-    final discountable = gross - promoTotal - keyed;
+    // Every reduction on the bill as a whole is shared out across the lines
+    // by what each line is worth after its own offer and keyed discount
+    // (`netMinor` has both off already): the deal, the whole-sale offers, the
+    // clerk's and the customer's discounts, a voucher and points.
+    //
+    // The whole-sale offers were left out (bug hunt 2026-12-10, id 14): "10%
+    // off the bill" on a £100.00 line at 20% charged £90.00 and declared
+    // £16.67 of VAT instead of £15.00, on every bill with such an offer.
+    final lineOffers = priced.fold<int>(0, (s, l) => s + l.discountMinor);
+    final wholeSale = (promoTotal - lineOffers).clamp(0, promoTotal);
+    final shared = deal + wholeSale + manual + customer + voucher + points;
+    final base = priced.fold<int>(0, (s, l) => s + l.netMinor);
     for (final line in priced) {
       if (line.taxPercentage <= 0) continue;
-      // This line's share of the reductions that came after promotions.
-      final share = discountable <= 0
-          ? 0
-          : ((deal + manual + customer + voucher + points) * line.netMinor /
-                  discountable)
-              .round();
+      // This line's share of the reductions on the bill as a whole.
+      final share = base <= 0 ? 0 : (shared * line.netMinor / base).round();
       final taxable = line.netMinor - share;
       if (taxable <= 0) continue;
       tax += (taxable - taxable / (1 + line.taxPercentage / 100)).round();
@@ -485,4 +489,21 @@ class PricingEngine {
       ..sort((a, b) => b.priority.compareTo(a.priority));
     return live.isEmpty ? null : live.first;
   }
+}
+
+/// The points actually spent on a redemption the bill clamped.
+///
+/// [points] were put on the bill worth [valueMinor]; [offMinor] is what the
+/// bill finally took off for them, which a discount keyed afterwards can make
+/// smaller. The customer gives up the same share of the points, to five
+/// decimals, never more than they chose (bug hunt 2026-12-10, id 73).
+double redeemedPointsFor(
+  double points, {
+  required int valueMinor,
+  required int offMinor,
+}) {
+  if (points <= 0 || offMinor <= 0) return 0;
+  if (valueMinor <= 0 || offMinor >= valueMinor) return points;
+  final scaled = points * offMinor / valueMinor;
+  return (scaled * 100000).round() / 100000;
 }

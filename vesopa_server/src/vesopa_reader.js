@@ -1043,6 +1043,25 @@ function vesopaReaderRoutes({ secret, pool = null, now = () => Date.now(), limit
     wake(reader);
   }
 
+  // A paired reader silent for five minutes: the venue's people are told once
+  // (src/bo_push.js), and again only after it has been back.
+  const OFFLINE_MS = 5 * 60 * 1000;
+  const quiet = setInterval(() => {
+    if (!pool) return;
+    const t = now();
+    for (const all of venues.values()) {
+      for (const reader of all.values()) {
+        if (!reader.seen) continue;
+        if (t - reader.seen <= ALIVE_MS) { reader.offlineTold = false; continue; }
+        if (reader.offlineTold || t - reader.seen < OFFLINE_MS) continue;
+        if (!store.get(reader.office, reader.id)) continue; // removed from the venue
+        reader.offlineTold = true;
+        require('./bo_push').readerOffline(pool, reader, Math.round((t - reader.seen) / 60000));
+      }
+    }
+  }, 60 * 1000);
+  quiet.unref?.();
+
   const heartbeat = setInterval(() => {
     for (const ws of sockets.clients) {
       if (ws.isAlive === false) { ws.terminate(); continue; }

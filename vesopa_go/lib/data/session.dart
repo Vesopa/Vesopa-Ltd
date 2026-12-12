@@ -49,6 +49,7 @@ export 'go_options.dart';
 export 'screen_set.dart';
 import 'api.dart';
 import 'demo_venue.dart';
+import 'go_push.dart';
 import 'models.dart';
 import 'outbox.dart';
 import 'payloads.dart';
@@ -809,6 +810,8 @@ class TapSession extends Notifier<TapState> {
     // Give the licence back first, while the token still works. Best effort:
     // offline, the seat frees itself after 30 days (till_seats.js).
     if (!state.demo && ref.read(apiProvider).token != null) {
+      // No more of this venue's notifications on this phone (go_push.dart).
+      await GoPush.signedOut(ref.read(apiProvider));
       try {
         await ref.read(apiProvider).releaseOwnSeat();
       } catch (_) {}

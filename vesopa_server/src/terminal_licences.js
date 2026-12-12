@@ -1125,10 +1125,15 @@ function terminalLicenceRoutes({ pool, secret, auth, requireAdmin }) {
         fingerprint: clamp(req.query.fingerprint, 64),
       });
       const rows = await store.settings(row.id);
+      // The venue's receipt-link key and this server's address, so the till can
+      // print a signed "Scan for your receipt" QR, offline too (src/public_receipt.js).
+      const host = req.get('host') || '';
+      const local = /^(localhost|127\.0\.0\.1)(:\d+)?$/.test(host);
       res.json({
         terminal: terminalView(row),
         rev: Number(row.settings_rev),
         settings: rows.map((r) => ({ category: r.category, name: r.name, value: parse(r.value) })),
+        receipt_link: { key: require('./public_receipt').officeKey(req.office, secret), base: `${local ? req.protocol : 'https'}://${host}` },
       });
     } catch (e) { next(e); }
   });
@@ -1246,13 +1251,18 @@ function terminalLicenceRoutes({ pool, secret, auth, requireAdmin }) {
  *
  * Never throws: every till and phone asks this on its way to taking a card, and
  * a failed read must leave it doing what the venue does.
+ *
+ * The two tables differ in collation on the live database (bo_till_seats
+ * utf8mb4_uca1400_ai_ci, bo_terminals utf8mb4_general_ci), so the join names
+ * one: without it every read failed and no per-till provider ever applied
+ * (found 2026-12-11, 1,495 failures in the log).
  */
 async function deviceProvider(pool, office, seatId) {
   if (!seatId) return '';
   try {
     const [[row]] = await pool.query(
       `SELECT s.value FROM bo_till_seats q
-         JOIN bo_terminals t ON t.office = q.office AND t.device_id = q.device_id AND t.revoked_at IS NULL
+         JOIN bo_terminals t ON t.office = q.office COLLATE utf8mb4_general_ci AND t.device_id = q.device_id COLLATE utf8mb4_general_ci AND t.revoked_at IS NULL
          JOIN bo_terminal_settings s ON s.terminal_id = t.id
         WHERE q.id = ? AND q.office = ? AND s.category = 'Payment' AND s.name = 'card_provider'
         LIMIT 1`,
@@ -1266,7 +1276,28 @@ async function deviceProvider(pool, office, seatId) {
   }
 }
 
+/**
+ * A till choosing its own card provider (its Dojo | Teya tabs): written to the
+ * same Payment / card_provider setting the back office edits in Devices,
+ * Terminals. Returns false when the till has no terminal row yet.
+ */
+async function setDeviceProvider(pool, office, seatId, provider, by) {
+  if (!seatId || !CARD_PROVIDERS.includes(provider)) return false;
+  const [[row]] = await pool.query(
+    `SELECT t.id FROM bo_till_seats q
+       JOIN bo_terminals t ON t.office = q.office COLLATE utf8mb4_general_ci AND t.device_id = q.device_id COLLATE utf8mb4_general_ci AND t.revoked_at IS NULL
+      WHERE q.id = ? AND q.office = ? LIMIT 1`,
+    [seatId, office]
+  );
+  if (!row) return false;
+  await terminalStore(pool).writeSettings(row.id, [{
+    category: 'Payment', name: 'card_provider', value: JSON.stringify(provider),
+  }], by || 'till');
+  return true;
+}
+
 module.exports = {
+  setDeviceProvider,
   terminalLicenceRoutes,
   requireDevice,
   deviceProvider,

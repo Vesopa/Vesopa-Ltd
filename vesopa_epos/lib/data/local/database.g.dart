@@ -1861,6 +1861,18 @@ class $OrdersTable extends Orders with TableInfo<$OrdersTable, Order> {
     requiredDuringInsert: false,
     defaultValue: const Constant(0),
   );
+  static const VerificationMeta _gratuityBpMeta = const VerificationMeta(
+    'gratuityBp',
+  );
+  @override
+  late final GeneratedColumn<int> gratuityBp = GeneratedColumn<int>(
+    'gratuity_bp',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+    defaultValue: const Constant(0),
+  );
   static const VerificationMeta _coversMeta = const VerificationMeta('covers');
   @override
   late final GeneratedColumn<int> covers = GeneratedColumn<int>(
@@ -2046,6 +2058,7 @@ class $OrdersTable extends Orders with TableInfo<$OrdersTable, Order> {
     discountMinor,
     taxMinor,
     totalMinor,
+    gratuityBp,
     covers,
     notes,
     customerName,
@@ -2182,6 +2195,12 @@ class $OrdersTable extends Orders with TableInfo<$OrdersTable, Order> {
       context.handle(
         _totalMinorMeta,
         totalMinor.isAcceptableOrUnknown(data['total_minor']!, _totalMinorMeta),
+      );
+    }
+    if (data.containsKey('gratuity_bp')) {
+      context.handle(
+        _gratuityBpMeta,
+        gratuityBp.isAcceptableOrUnknown(data['gratuity_bp']!, _gratuityBpMeta),
       );
     }
     if (data.containsKey('covers')) {
@@ -2374,6 +2393,10 @@ class $OrdersTable extends Orders with TableInfo<$OrdersTable, Order> {
         DriftSqlType.int,
         data['${effectivePrefix}total_minor'],
       )!,
+      gratuityBp: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}gratuity_bp'],
+      )!,
       covers: attachedDatabase.typeMapping.read(
         DriftSqlType.int,
         data['${effectivePrefix}covers'],
@@ -2518,6 +2541,17 @@ class Order extends DataClass implements Insertable<Order> {
   final int taxMinor;
   final int totalMinor;
 
+  /// The service charge put on the bill at the Pay screen, in tenths of a
+  /// percent as TenderSettings has it (125 = 12.5%), or 0 for none (1.16.66).
+  ///
+  /// It used to live only on the Pay screen, so the stored total left it out:
+  /// the bill closed on the payment that reached the total without it, every
+  /// later payment queued the sale again and was refused as a duplicate, and
+  /// the service charge never reached the back office (bug hunt 2026-12-10,
+  /// id 13). Now it is on the order, inside [totalMinor], and sent with the
+  /// sale as `service_minor`.
+  final int gratuityBp;
+
   /// Number of diners. Shown as "Covers" on the action bar.
   final int? covers;
   final String? notes;
@@ -2610,6 +2644,7 @@ class Order extends DataClass implements Insertable<Order> {
     required this.discountMinor,
     required this.taxMinor,
     required this.totalMinor,
+    required this.gratuityBp,
     this.covers,
     this.notes,
     this.customerName,
@@ -2663,6 +2698,7 @@ class Order extends DataClass implements Insertable<Order> {
     map['discount_minor'] = Variable<int>(discountMinor);
     map['tax_minor'] = Variable<int>(taxMinor);
     map['total_minor'] = Variable<int>(totalMinor);
+    map['gratuity_bp'] = Variable<int>(gratuityBp);
     if (!nullToAbsent || covers != null) {
       map['covers'] = Variable<int>(covers);
     }
@@ -2739,6 +2775,7 @@ class Order extends DataClass implements Insertable<Order> {
       discountMinor: Value(discountMinor),
       taxMinor: Value(taxMinor),
       totalMinor: Value(totalMinor),
+      gratuityBp: Value(gratuityBp),
       covers: covers == null && nullToAbsent
           ? const Value.absent()
           : Value(covers),
@@ -2803,6 +2840,7 @@ class Order extends DataClass implements Insertable<Order> {
       discountMinor: serializer.fromJson<int>(json['discountMinor']),
       taxMinor: serializer.fromJson<int>(json['taxMinor']),
       totalMinor: serializer.fromJson<int>(json['totalMinor']),
+      gratuityBp: serializer.fromJson<int>(json['gratuityBp']),
       covers: serializer.fromJson<int?>(json['covers']),
       notes: serializer.fromJson<String?>(json['notes']),
       customerName: serializer.fromJson<String?>(json['customerName']),
@@ -2846,6 +2884,7 @@ class Order extends DataClass implements Insertable<Order> {
       'discountMinor': serializer.toJson<int>(discountMinor),
       'taxMinor': serializer.toJson<int>(taxMinor),
       'totalMinor': serializer.toJson<int>(totalMinor),
+      'gratuityBp': serializer.toJson<int>(gratuityBp),
       'covers': serializer.toJson<int?>(covers),
       'notes': serializer.toJson<String?>(notes),
       'customerName': serializer.toJson<String?>(customerName),
@@ -2881,6 +2920,7 @@ class Order extends DataClass implements Insertable<Order> {
     int? discountMinor,
     int? taxMinor,
     int? totalMinor,
+    int? gratuityBp,
     Value<int?> covers = const Value.absent(),
     Value<String?> notes = const Value.absent(),
     Value<String?> customerName = const Value.absent(),
@@ -2915,6 +2955,7 @@ class Order extends DataClass implements Insertable<Order> {
     discountMinor: discountMinor ?? this.discountMinor,
     taxMinor: taxMinor ?? this.taxMinor,
     totalMinor: totalMinor ?? this.totalMinor,
+    gratuityBp: gratuityBp ?? this.gratuityBp,
     covers: covers.present ? covers.value : this.covers,
     notes: notes.present ? notes.value : this.notes,
     customerName: customerName.present ? customerName.value : this.customerName,
@@ -2975,6 +3016,9 @@ class Order extends DataClass implements Insertable<Order> {
       totalMinor: data.totalMinor.present
           ? data.totalMinor.value
           : this.totalMinor,
+      gratuityBp: data.gratuityBp.present
+          ? data.gratuityBp.value
+          : this.gratuityBp,
       covers: data.covers.present ? data.covers.value : this.covers,
       notes: data.notes.present ? data.notes.value : this.notes,
       customerName: data.customerName.present
@@ -3030,6 +3074,7 @@ class Order extends DataClass implements Insertable<Order> {
           ..write('discountMinor: $discountMinor, ')
           ..write('taxMinor: $taxMinor, ')
           ..write('totalMinor: $totalMinor, ')
+          ..write('gratuityBp: $gratuityBp, ')
           ..write('covers: $covers, ')
           ..write('notes: $notes, ')
           ..write('customerName: $customerName, ')
@@ -3067,6 +3112,7 @@ class Order extends DataClass implements Insertable<Order> {
     discountMinor,
     taxMinor,
     totalMinor,
+    gratuityBp,
     covers,
     notes,
     customerName,
@@ -3103,6 +3149,7 @@ class Order extends DataClass implements Insertable<Order> {
           other.discountMinor == this.discountMinor &&
           other.taxMinor == this.taxMinor &&
           other.totalMinor == this.totalMinor &&
+          other.gratuityBp == this.gratuityBp &&
           other.covers == this.covers &&
           other.notes == this.notes &&
           other.customerName == this.customerName &&
@@ -3137,6 +3184,7 @@ class OrdersCompanion extends UpdateCompanion<Order> {
   final Value<int> discountMinor;
   final Value<int> taxMinor;
   final Value<int> totalMinor;
+  final Value<int> gratuityBp;
   final Value<int?> covers;
   final Value<String?> notes;
   final Value<String?> customerName;
@@ -3170,6 +3218,7 @@ class OrdersCompanion extends UpdateCompanion<Order> {
     this.discountMinor = const Value.absent(),
     this.taxMinor = const Value.absent(),
     this.totalMinor = const Value.absent(),
+    this.gratuityBp = const Value.absent(),
     this.covers = const Value.absent(),
     this.notes = const Value.absent(),
     this.customerName = const Value.absent(),
@@ -3204,6 +3253,7 @@ class OrdersCompanion extends UpdateCompanion<Order> {
     this.discountMinor = const Value.absent(),
     this.taxMinor = const Value.absent(),
     this.totalMinor = const Value.absent(),
+    this.gratuityBp = const Value.absent(),
     this.covers = const Value.absent(),
     this.notes = const Value.absent(),
     this.customerName = const Value.absent(),
@@ -3238,6 +3288,7 @@ class OrdersCompanion extends UpdateCompanion<Order> {
     Expression<int>? discountMinor,
     Expression<int>? taxMinor,
     Expression<int>? totalMinor,
+    Expression<int>? gratuityBp,
     Expression<int>? covers,
     Expression<String>? notes,
     Expression<String>? customerName,
@@ -3273,6 +3324,7 @@ class OrdersCompanion extends UpdateCompanion<Order> {
       if (discountMinor != null) 'discount_minor': discountMinor,
       if (taxMinor != null) 'tax_minor': taxMinor,
       if (totalMinor != null) 'total_minor': totalMinor,
+      if (gratuityBp != null) 'gratuity_bp': gratuityBp,
       if (covers != null) 'covers': covers,
       if (notes != null) 'notes': notes,
       if (customerName != null) 'customer_name': customerName,
@@ -3312,6 +3364,7 @@ class OrdersCompanion extends UpdateCompanion<Order> {
     Value<int>? discountMinor,
     Value<int>? taxMinor,
     Value<int>? totalMinor,
+    Value<int>? gratuityBp,
     Value<int?>? covers,
     Value<String?>? notes,
     Value<String?>? customerName,
@@ -3346,6 +3399,7 @@ class OrdersCompanion extends UpdateCompanion<Order> {
       discountMinor: discountMinor ?? this.discountMinor,
       taxMinor: taxMinor ?? this.taxMinor,
       totalMinor: totalMinor ?? this.totalMinor,
+      gratuityBp: gratuityBp ?? this.gratuityBp,
       covers: covers ?? this.covers,
       notes: notes ?? this.notes,
       customerName: customerName ?? this.customerName,
@@ -3416,6 +3470,9 @@ class OrdersCompanion extends UpdateCompanion<Order> {
     }
     if (totalMinor.present) {
       map['total_minor'] = Variable<int>(totalMinor.value);
+    }
+    if (gratuityBp.present) {
+      map['gratuity_bp'] = Variable<int>(gratuityBp.value);
     }
     if (covers.present) {
       map['covers'] = Variable<int>(covers.value);
@@ -3491,6 +3548,7 @@ class OrdersCompanion extends UpdateCompanion<Order> {
           ..write('discountMinor: $discountMinor, ')
           ..write('taxMinor: $taxMinor, ')
           ..write('totalMinor: $totalMinor, ')
+          ..write('gratuityBp: $gratuityBp, ')
           ..write('covers: $covers, ')
           ..write('notes: $notes, ')
           ..write('customerName: $customerName, ')
@@ -10086,7 +10144,16 @@ class $$ProductsTableTableManager
                 extras: extras,
               ),
           withReferenceMapper: (p0) => p0
-              .map((e) => (e.readTable(table), BaseReferences(db, table, e)))
+              .map(
+                (e) => (
+                  e.readTable<$ProductsTable, Product>(table),
+                  BaseReferences<_$AppDatabase, $ProductsTable, Product>(
+                    db,
+                    table,
+                    e,
+                  ),
+                ),
+              )
               .toList(),
           prefetchHooksCallback: null,
         ),
@@ -10125,6 +10192,7 @@ typedef $$OrdersTableCreateCompanionBuilder =
       Value<int> discountMinor,
       Value<int> taxMinor,
       Value<int> totalMinor,
+      Value<int> gratuityBp,
       Value<int?> covers,
       Value<String?> notes,
       Value<String?> customerName,
@@ -10160,6 +10228,7 @@ typedef $$OrdersTableUpdateCompanionBuilder =
       Value<int> discountMinor,
       Value<int> taxMinor,
       Value<int> totalMinor,
+      Value<int> gratuityBp,
       Value<int?> covers,
       Value<String?> notes,
       Value<String?> customerName,
@@ -10306,6 +10375,11 @@ class $$OrdersTableFilterComposer
 
   ColumnFilters<int> get totalMinor => $composableBuilder(
     column: $table.totalMinor,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get gratuityBp => $composableBuilder(
+    column: $table.gratuityBp,
     builder: (column) => ColumnFilters(column),
   );
 
@@ -10524,6 +10598,11 @@ class $$OrdersTableOrderingComposer
     builder: (column) => ColumnOrderings(column),
   );
 
+  ColumnOrderings<int> get gratuityBp => $composableBuilder(
+    column: $table.gratuityBp,
+    builder: (column) => ColumnOrderings(column),
+  );
+
   ColumnOrderings<int> get covers => $composableBuilder(
     column: $table.covers,
     builder: (column) => ColumnOrderings(column),
@@ -10668,6 +10747,11 @@ class $$OrdersTableAnnotationComposer
 
   GeneratedColumn<int> get totalMinor => $composableBuilder(
     column: $table.totalMinor,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<int> get gratuityBp => $composableBuilder(
+    column: $table.gratuityBp,
     builder: (column) => column,
   );
 
@@ -10829,6 +10913,7 @@ class $$OrdersTableTableManager
                 Value<int> discountMinor = const Value.absent(),
                 Value<int> taxMinor = const Value.absent(),
                 Value<int> totalMinor = const Value.absent(),
+                Value<int> gratuityBp = const Value.absent(),
                 Value<int?> covers = const Value.absent(),
                 Value<String?> notes = const Value.absent(),
                 Value<String?> customerName = const Value.absent(),
@@ -10862,6 +10947,7 @@ class $$OrdersTableTableManager
                 discountMinor: discountMinor,
                 taxMinor: taxMinor,
                 totalMinor: totalMinor,
+                gratuityBp: gratuityBp,
                 covers: covers,
                 notes: notes,
                 customerName: customerName,
@@ -10897,6 +10983,7 @@ class $$OrdersTableTableManager
                 Value<int> discountMinor = const Value.absent(),
                 Value<int> taxMinor = const Value.absent(),
                 Value<int> totalMinor = const Value.absent(),
+                Value<int> gratuityBp = const Value.absent(),
                 Value<int?> covers = const Value.absent(),
                 Value<String?> notes = const Value.absent(),
                 Value<String?> customerName = const Value.absent(),
@@ -10930,6 +11017,7 @@ class $$OrdersTableTableManager
                 discountMinor: discountMinor,
                 taxMinor: taxMinor,
                 totalMinor: totalMinor,
+                gratuityBp: gratuityBp,
                 covers: covers,
                 notes: notes,
                 customerName: customerName,
@@ -10949,8 +11037,10 @@ class $$OrdersTableTableManager
               ),
           withReferenceMapper: (p0) => p0
               .map(
-                (e) =>
-                    (e.readTable(table), $$OrdersTableReferences(db, table, e)),
+                (e) => (
+                  e.readTable<$OrdersTable, Order>(table),
+                  $$OrdersTableReferences(db, table, e),
+                ),
               )
               .toList(),
           prefetchHooksCallback:
@@ -10965,10 +11055,11 @@ class $$OrdersTableTableManager
                   getPrefetchedDataCallback: (items) async {
                     return [
                       if (orderLinesRefs)
-                        await $_getPrefetchedData<
+                        await $_getPrefetchedDataByColumns<
                           Order,
                           $OrdersTable,
-                          OrderLine
+                          OrderLine,
+                          $OrderLinesTable
                         >(
                           currentTable: table,
                           referencedTable: $$OrdersTableReferences
@@ -10979,14 +11070,17 @@ class $$OrdersTableTableManager
                                 table,
                                 p0,
                               ).orderLinesRefs,
-                          referencedItemsForCurrentItem:
-                              (item, referencedItems) => referencedItems.where(
-                                (e) => e.orderId == item.id,
-                              ),
+                          currentColumn: 'id',
+                          referencedColumn: 'order_id',
                           typedResults: items,
                         ),
                       if (paymentsRefs)
-                        await $_getPrefetchedData<Order, $OrdersTable, Payment>(
+                        await $_getPrefetchedDataByColumns<
+                          Order,
+                          $OrdersTable,
+                          Payment,
+                          $PaymentsTable
+                        >(
                           currentTable: table,
                           referencedTable: $$OrdersTableReferences
                               ._paymentsRefsTable(db),
@@ -10996,10 +11090,8 @@ class $$OrdersTableTableManager
                                 table,
                                 p0,
                               ).paymentsRefs,
-                          referencedItemsForCurrentItem:
-                              (item, referencedItems) => referencedItems.where(
-                                (e) => e.orderId == item.id,
-                              ),
+                          currentColumn: 'id',
+                          referencedColumn: 'order_id',
                           typedResults: items,
                         ),
                     ];
@@ -11439,7 +11531,7 @@ class $$OrderLinesTableTableManager
           withReferenceMapper: (p0) => p0
               .map(
                 (e) => (
-                  e.readTable(table),
+                  e.readTable<$OrderLinesTable, OrderLine>(table),
                   $$OrderLinesTableReferences(db, table, e),
                 ),
               )
@@ -11878,7 +11970,7 @@ class $$PaymentsTableTableManager
           withReferenceMapper: (p0) => p0
               .map(
                 (e) => (
-                  e.readTable(table),
+                  e.readTable<$PaymentsTable, Payment>(table),
                   $$PaymentsTableReferences(db, table, e),
                 ),
               )
@@ -12156,7 +12248,16 @@ class $$OutboxEntriesTableTableManager
                 rowid: rowid,
               ),
           withReferenceMapper: (p0) => p0
-              .map((e) => (e.readTable(table), BaseReferences(db, table, e)))
+              .map(
+                (e) => (
+                  e.readTable<$OutboxEntriesTable, OutboxEntry>(table),
+                  BaseReferences<
+                    _$AppDatabase,
+                    $OutboxEntriesTable,
+                    OutboxEntry
+                  >(db, table, e),
+                ),
+              )
               .toList(),
           prefetchHooksCallback: null,
         ),
@@ -12358,7 +12459,16 @@ class $$TillSessionsTableTableManager
                 rowid: rowid,
               ),
           withReferenceMapper: (p0) => p0
-              .map((e) => (e.readTable(table), BaseReferences(db, table, e)))
+              .map(
+                (e) => (
+                  e.readTable<$TillSessionsTable, TillSession>(table),
+                  BaseReferences<
+                    _$AppDatabase,
+                    $TillSessionsTable,
+                    TillSession
+                  >(db, table, e),
+                ),
+              )
               .toList(),
           prefetchHooksCallback: null,
         ),
@@ -12674,7 +12784,16 @@ class $$TillEventsTableTableManager
                 rowid: rowid,
               ),
           withReferenceMapper: (p0) => p0
-              .map((e) => (e.readTable(table), BaseReferences(db, table, e)))
+              .map(
+                (e) => (
+                  e.readTable<$TillEventsTable, TillEvent>(table),
+                  BaseReferences<_$AppDatabase, $TillEventsTable, TillEvent>(
+                    db,
+                    table,
+                    e,
+                  ),
+                ),
+              )
               .toList(),
           prefetchHooksCallback: null,
         ),
@@ -12796,7 +12915,16 @@ class $$DiningTablesTableTableManager
                 Value<String?> label = const Value.absent(),
               }) => DiningTablesCompanion.insert(number: number, label: label),
           withReferenceMapper: (p0) => p0
-              .map((e) => (e.readTable(table), BaseReferences(db, table, e)))
+              .map(
+                (e) => (
+                  e.readTable<$DiningTablesTable, DiningTable>(table),
+                  BaseReferences<
+                    _$AppDatabase,
+                    $DiningTablesTable,
+                    DiningTable
+                  >(db, table, e),
+                ),
+              )
               .toList(),
           prefetchHooksCallback: null,
         ),
@@ -13131,7 +13259,7 @@ class $$CustomersTableTableManager
           withReferenceMapper: (p0) => p0
               .map(
                 (e) => (
-                  e.readTable(table),
+                  e.readTable<$CustomersTable, Customer>(table),
                   $$CustomersTableReferences(db, table, e),
                 ),
               )
@@ -13146,10 +13274,11 @@ class $$CustomersTableTableManager
               getPrefetchedDataCallback: (items) async {
                 return [
                   if (loyaltyEntriesRefs)
-                    await $_getPrefetchedData<
+                    await $_getPrefetchedDataByColumns<
                       Customer,
                       $CustomersTable,
-                      LoyaltyEntry
+                      LoyaltyEntry,
+                      $LoyaltyEntriesTable
                     >(
                       currentTable: table,
                       referencedTable: $$CustomersTableReferences
@@ -13160,8 +13289,8 @@ class $$CustomersTableTableManager
                             table,
                             p0,
                           ).loyaltyEntriesRefs,
-                      referencedItemsForCurrentItem: (item, referencedItems) =>
-                          referencedItems.where((e) => e.customerId == item.id),
+                      currentColumn: 'id',
+                      referencedColumn: 'customer_id',
                       typedResults: items,
                     ),
                 ];
@@ -13464,7 +13593,7 @@ class $$LoyaltyEntriesTableTableManager
           withReferenceMapper: (p0) => p0
               .map(
                 (e) => (
-                  e.readTable(table),
+                  e.readTable<$LoyaltyEntriesTable, LoyaltyEntry>(table),
                   $$LoyaltyEntriesTableReferences(db, table, e),
                 ),
               )
@@ -13703,7 +13832,16 @@ class $$MixMatchDealsTableTableManager
                 active: active,
               ),
           withReferenceMapper: (p0) => p0
-              .map((e) => (e.readTable(table), BaseReferences(db, table, e)))
+              .map(
+                (e) => (
+                  e.readTable<$MixMatchDealsTable, MixMatchDeal>(table),
+                  BaseReferences<
+                    _$AppDatabase,
+                    $MixMatchDealsTable,
+                    MixMatchDeal
+                  >(db, table, e),
+                ),
+              )
               .toList(),
           prefetchHooksCallback: null,
         ),
@@ -13852,7 +13990,16 @@ class $$MixMatchProductsTableTableManager
                 rowid: rowid,
               ),
           withReferenceMapper: (p0) => p0
-              .map((e) => (e.readTable(table), BaseReferences(db, table, e)))
+              .map(
+                (e) => (
+                  e.readTable<$MixMatchProductsTable, MixMatchProduct>(table),
+                  BaseReferences<
+                    _$AppDatabase,
+                    $MixMatchProductsTable,
+                    MixMatchProduct
+                  >(db, table, e),
+                ),
+              )
               .toList(),
           prefetchHooksCallback: null,
         ),
@@ -14054,7 +14201,16 @@ class $$DepartmentsTableTableManager
                 rowid: rowid,
               ),
           withReferenceMapper: (p0) => p0
-              .map((e) => (e.readTable(table), BaseReferences(db, table, e)))
+              .map(
+                (e) => (
+                  e.readTable<$DepartmentsTable, Department>(table),
+                  BaseReferences<_$AppDatabase, $DepartmentsTable, Department>(
+                    db,
+                    table,
+                    e,
+                  ),
+                ),
+              )
               .toList(),
           prefetchHooksCallback: null,
         ),
@@ -14240,7 +14396,16 @@ class $$CashDenominationsTableTableManager
                 sortOrder: sortOrder,
               ),
           withReferenceMapper: (p0) => p0
-              .map((e) => (e.readTable(table), BaseReferences(db, table, e)))
+              .map(
+                (e) => (
+                  e.readTable<$CashDenominationsTable, CashDenomination>(table),
+                  BaseReferences<
+                    _$AppDatabase,
+                    $CashDenominationsTable,
+                    CashDenomination
+                  >(db, table, e),
+                ),
+              )
               .toList(),
           prefetchHooksCallback: null,
         ),
@@ -14474,7 +14639,16 @@ class $$StaffTableTableManager
                 training: training,
               ),
           withReferenceMapper: (p0) => p0
-              .map((e) => (e.readTable(table), BaseReferences(db, table, e)))
+              .map(
+                (e) => (
+                  e.readTable<$StaffTable, StaffData>(table),
+                  BaseReferences<_$AppDatabase, $StaffTable, StaffData>(
+                    db,
+                    table,
+                    e,
+                  ),
+                ),
+              )
               .toList(),
           prefetchHooksCallback: null,
         ),

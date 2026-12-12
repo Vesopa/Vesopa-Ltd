@@ -731,6 +731,9 @@ router.get('/bd/merchant', signedIn, allow('licences.view', 'epos'), async (req,
       settle(epos.bd.merchant(office, as)), settle(epos.bd.ledger({ office }, as)),
       settle(epos.bd.featureRequests({ office }, as)), settle(epos.bd.payouts({ office }, as)),
     ]);
+    // The pay sticker, once the venue is approved: its link is made then and kept.
+    const approved = detail.merchant && detail.merchant.approval === 'approved';
+    const sticker = approved ? await settle(epos.bd.sticker(office, 'svg', as)) : null;
     // Shown once, after Vesopa makes a test payment: the page to pay it on.
     const pay = /^https:\/\/[^\s"'<>]+\/pay\/[a-f0-9]+$/.test(String(req.query.pay || '')) ? String(req.query.pay) : null;
     page(req, res, 'bd_merchant', {
@@ -739,9 +742,27 @@ router.get('/bd/merchant', signedIn, allow('licences.view', 'epos'), async (req,
       m: detail.merchant || null, details: detail.payout_details || null, status: detail.status || null,
       testPassed: Boolean(detail.test_passed), tests: detail.test_payments || [], trail: detail.audit || [],
       entries: ledger.entries || [], requests: requests.requests || [], payouts: payouts.payouts || [],
+      sticker: sticker && sticker.svg ? { url: sticker.url, code: sticker.code, img: `data:image/svg+xml;base64,${Buffer.from(sticker.svg).toString('base64')}` } : null,
+      stickerError: sticker && sticker.error ? sticker.error : null,
     });
   } catch (e) { next(e); }
 });
+
+/** The pay sticker as a file: A5, PNG at 300 dpi or a vector PDF (owner, 2026-12-11). */
+const stickerFile = (format) => async (req, res, next) => {
+  try {
+    const office = officeOf(req.query.office);
+    const out = await settle(epos.bd.sticker(office, format, req.me.email));
+    if (!out || !out[format]) return res.status(502).type('text').send(`The back office did not make the sticker: ${(out && out.error) || 'no answer'}`);
+    const name = `vesopa-pay-sticker-${String(out.venue || office).toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 40) || 'venue'}.${format}`;
+    await audit.record({ actor: req.me.email, action: 'bd.sticker_download', app: 'epos', detail: `${office} ${format} ${out.code}`.slice(0, 250) });
+    res.set('Content-Disposition', `attachment; filename="${name}"`);
+    res.set('Cache-Control', 'no-store');
+    res.type(format === 'png' ? 'image/png' : 'application/pdf').send(Buffer.from(out[format], 'base64'));
+  } catch (e) { next(e); }
+};
+router.get('/bd/merchant/sticker.png', signedIn, allow('licences.view', 'epos'), stickerFile('png'));
+router.get('/bd/merchant/sticker.pdf', signedIn, allow('licences.view', 'epos'), stickerFile('pdf'));
 
 /** One admin action on the back office, then back to the page it came from. */
 function bdAction(handler) {

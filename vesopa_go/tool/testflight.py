@@ -16,7 +16,9 @@ prepare     registers the App ID com.vesopa.go with NFC tag reading (staff cards
             finds the app record (Apple ID 6827395109) and prints the next free
             build number (`build=N`), and whether Apple has granted Tap to Pay
             on iPhone to the App ID (`taptopay=true|false`): signing with that
-            entitlement fails until Apple has.
+            entitlement fails until Apple has. Also switches Push Notifications
+            on (`push=true|false`: whether the App ID has it, so whether the
+            build keeps aps-environment).
 signing     this run's distribution certificate and App Store profile, named
             "Vesopa CI ..." like the venue runs' so each run clears the last.
 testflight  waits for the build, fills TestFlight's test information and the
@@ -98,6 +100,9 @@ def cmd_prepare():
     # Universal links: a TV's QR (go.vesopa.com/link/?c=...) opens Go itself
     # (owner, 2026-11-18). The domain's apple-app-site-association names this app.
     asc.ensure_capability(c, bundle, "ASSOCIATED_DOMAINS")
+    # Notifications for the venue's people (owner, 2026-12-11), by Firebase
+    # Cloud Messaging through APNs: the aps-environment entitlement.
+    asc.ensure_capability(c, bundle, "PUSH_NOTIFICATIONS")
     applepay = ensure_apple_pay(c, bundle)
     caps = {x["attributes"].get("capabilityType") or "" for x in c.all(f"/v1/bundleIds/{bundle['id']}/bundleIdCapabilities")}
     taptopay = any("PROXIMITY" in x or "TAP_TO_PAY" in x for x in caps)
@@ -115,7 +120,8 @@ def cmd_prepare():
     asc.note(f"  build number: {build} for version {version()}")
     output(build=build, version=version(), app=app["id"], taptopay=str(taptopay).lower(),
            nfc=str("NFC_TAG_READING" in caps).lower(),
-           links=str("ASSOCIATED_DOMAINS" in caps).lower(), applepay=str(applepay).lower())
+           links=str("ASSOCIATED_DOMAINS" in caps).lower(), applepay=str(applepay).lower(),
+           push=str("PUSH_NOTIFICATIONS" in caps).lower())
 
 
 MERCHANT_ID = "merchant.com.vesopa.go"
@@ -178,6 +184,13 @@ def cmd_signing(out_dir):
     devices = []
     if adhoc:
         devices = [d for d in c.all("/v1/devices", **{"filter[platform]": "IOS", "filter[status]": "ENABLED"})]
+        # ONLY_UDID (owner, 2026-12-10: "only for this device"): the profile
+        # names that one iPhone, so the build installs on nothing else.
+        only = os.environ.get("ONLY_UDID", "").strip().upper()
+        if only:
+            devices = [d for d in devices if d["attributes"].get("udid", "").upper() == only]
+            if not devices:
+                raise SystemExit(f"The iPhone {only} is not registered (or not enabled): run devices_only with register_udid first.")
         if not devices:
             raise SystemExit("No registered iPhones: register the test iPhone (testflight.py register-device NAME UDID) first.")
         asc.note(f"  {len(devices)} registered device(s): " + ", ".join(d["attributes"]["name"] for d in devices))

@@ -28,8 +28,10 @@
  *     and roles, customers, sales, receipts and reports, timesheets.
  *   - A few POSTs are reads (running a report, previewing an import) and are
  *     listed as such.
- *   - Areas with no key of their own (memberships, events, gym, dine-in
- *     orders) are not listed and behave as before.
+ *   - Areas with no key of their own borrow the nearest one for changes
+ *     (2026-12-10): modules and the local link's settings programming.edit,
+ *     memberships, classes and gym visits people.edit, events commerce.edit.
+ *     Dine-in orders are not listed and behave as before.
  *
  * A key ending in `.*` means any key in that area, e.g. `reports.*`.
  */
@@ -61,7 +63,11 @@ const RULES = [
   { path: /^\/reports$/, read: ANY_REPORT },
   // Running a report is reading the figures: a report key, not just the dashboard.
   { path: /^\/reports\//, read: ['reports.*'], write: ['reports.*'], reads: ['POST:/reports/run', 'POST:/reports/export'] },
-  { path: /^\/(sales|receipts|voids|open-bills|live)(\/|$)/, read: ANY_REPORT },
+  // Sales, receipts (customer names and phones), the void log and open bills
+  // are the figures themselves: a report key (2026-12-10). The dashboard's own
+  // calls keep dashboard.view: /live, /analytics/overview and /home/summary.
+  { path: /^\/live(\/|$)/, read: ANY_REPORT },
+  { path: /^\/(sales|receipts|voids|open-bills)(\/|$)/, read: ['reports.*'] },
   { path: /^\/sales-explorer$/, read: ['reports.sales_explorer'] },
   { path: /^\/till-report$/, read: ['reports.till_report'] },
   { path: /^\/bill-report$/, read: ['reports.bill_report'] },
@@ -80,6 +86,8 @@ const RULES = [
   { path: /^\/price-levels(\/|$)/, write: ['programming.edit'], reads: ['POST:/price-levels/preview'] },
   { path: /^\/screens(\/|$)/, write: ['programming.edit'], reads: ['POST:/screens/:id/suggest'] },
   { path: /^\/(till-settings|branding)(\/|$)/, write: ['programming.edit'] },
+  // The currency the back office shows money in (owner, 2026-12-11).
+  { path: /^\/venue-currency$/, write: ['programming.edit'] },
   { path: /^\/kitchen\/(users|screens|branding)(\/|$)/, write: ['programming.edit'] },
   // Not orders: staff move an order along by hand (express_kiosk.js), as before.
   { path: /^\/express\/(settings|kiosks|meals)(\/|$)/, write: ['programming.edit'] },
@@ -95,6 +103,28 @@ const RULES = [
   { path: /^\/wallet\/diagnose$/, write: ['commerce.edit'], reads: ['POST:/wallet/diagnose'] },
   { path: /^\/loyalty-app\/audience$/, write: ['commerce.edit'], reads: ['POST:/loyalty-app/audience'] },
   { path: /^\/(promotions|gift-cards|deposits|loyalty|loyalty-app|rules|cards|wallet|staff-drinks)(\/|$)/, write: ['commerce.edit'] },
+
+  // Areas that had no rule (bug hunt 2026-12-10, id 8): a read-only role could
+  // switch modules off, renew memberships for nothing and issue free tickets.
+  // Reads stay open to the venue, as before; only changes need a key.
+  //   - Modules are the venue's own set-up, and some carry a charge:
+  //     programming.edit, the key for how the venue's tills are set up.
+  { path: /^\/modules(\/|$)/, write: ['programming.edit'] },
+  //   - Memberships and classes are changes to members' records (join, renew,
+  //     freeze, cancel, book, check in): people.edit, as for customers.
+  { path: /^\/(memberships|classes)(\/|$)/, write: ['people.edit'] },
+  //   - Event tickets are sold, issued, refunded and scanned: money and stock
+  //     of seats, so commerce.edit, as for vouchers and gift cards.
+  { path: /^\/events(\/|$)/, write: ['commerce.edit'] },
+  //   - The gym's settings are the venue's set-up (programming.edit); closing a
+  //     member's visit by hand is their attendance record (people.edit).
+  { path: /^\/gym\/settings(\/|$)/, write: ['programming.edit'] },
+  { path: /^\/gym(\/|$)/, write: ['people.edit'] },
+  //   - The local link's settings (which till is the hub, extra addresses) are
+  //     the tills' set-up: programming.edit, as for Devices. The rest of /lan is
+  //     either a device's own call (a device token, which this gate passes) or
+  //     guarded for Vesopa support and the platform admin in lan.js.
+  { path: /^\/lan\/settings(\/|$)/, write: ['programming.edit'] },
 ];
 
 function patternOf(spec) {

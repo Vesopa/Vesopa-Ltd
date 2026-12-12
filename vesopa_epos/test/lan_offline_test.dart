@@ -23,7 +23,7 @@ class _Offline extends TerminalService {
   Future<BillFeed?> pullBills({int since = 0}) async => null;
 
   @override
-  Future<bool> pushBill({
+  Future<BillPush> pushBill({
     required String id,
     required Map<String, dynamic> payload,
     required int totalMinor,
@@ -35,11 +35,12 @@ class _Offline extends TerminalService {
     int? staffId,
     String? clerkName,
     int? changedAt,
+    int? baseClaimRev,
   }) async {
     // The internet is down: each push takes the timeout to fail. The local
     // link must not wait for it.
     await Future<void>.delayed(const Duration(seconds: 3));
-    return false;
+    return BillPush.failed;
   }
 
   @override

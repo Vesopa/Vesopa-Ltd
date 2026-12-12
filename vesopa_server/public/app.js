@@ -1,6 +1,14 @@
 const $ = (id) => document.getElementById(id);
+// The venue's currency for writing money: Pound, Euro or Dollar (owner,
+// 2026-12-11). Kept on the device so the first paint is right; v2.js reads the
+// venue's choice from the server and redraws if it changed.
+const CUR_SYMBOL = { GBP: '£', EUR: '€', USD: '$' };
+function curCode() {
+  try { const c = localStorage.getItem('vesopa.currency'); return CUR_SYMBOL[c] ? c : 'GBP'; } catch { return 'GBP'; }
+}
+function curSym() { return CUR_SYMBOL[curCode()]; }
 const money = (minor) =>
-  new Intl.NumberFormat('en-GB', { style: 'currency', currency: 'GBP' })
+  new Intl.NumberFormat('en-GB', { style: 'currency', currency: curCode() })
     .format((Number(minor) || 0) / 100);
 const time = (iso) =>
   iso ? new Date(iso).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' }) : '—';
@@ -51,7 +59,12 @@ function applyTheme(choice) {
   const meta = document.getElementById('theme-colour');
   if (meta) {
     const rail = getComputedStyle(root).getPropertyValue('--rail').trim();
-    if (rail) meta.setAttribute('content', rail);
+    // The new back office (owner, 2026-12-11: "android top bar and bottom bar
+    // both colours should be Vesopa colours"): Vesopa Lime by day, Vesopa
+    // black at night, so a dark page never sits under a bright bar.
+    const dark = choice === 'dark' || (choice === 'system' && window.matchMedia && matchMedia('(prefers-color-scheme: dark)').matches);
+    if (root.dataset.shell === 'v2') meta.setAttribute('content', dark ? '#0B0E0A' : '#A5C715');
+    else if (rail) meta.setAttribute('content', rail);
   }
 
   document.querySelectorAll('[data-theme-set]').forEach((b) => {
@@ -141,6 +154,9 @@ async function api(path, options = {}) {
     ...options,
     headers: {
       'Content-Type': 'application/json',
+      // Says this is the back office itself: a session token in the reply is
+      // put in the HttpOnly cookie, and the page gets "cookie" (src/bo_cookie.js).
+      'X-Vesopa-Request': '1',
       ...(token ? { Authorization: `Bearer ${token}` } : {}),
       ...(options.headers || {}),
     },
@@ -178,7 +194,9 @@ function connectSocket() {
     // back to server side. A session stored before offices existed has only
     // the second, so both are tried.
     const office = me && (me.officeEmail || me.email);
-    if (office) socket.send(JSON.stringify({ type: 'subscribe', office }));
+    // The session token goes with it, so the server trusts this socket with
+    // the details of a sale (amount, table) and not just that one happened.
+    if (office) socket.send(JSON.stringify({ type: 'subscribe', office, token: token || undefined }));
   };
   socket.onerror = () => setLive(false);
   socket.onclose = () => {
@@ -190,8 +208,22 @@ function connectSocket() {
 
   socket.onmessage = (e) => {
     const msg = JSON.parse(e.data);
+    // Told to the page first, so it can note what is on screen before anything
+    // is redrawn, and animate what changes (v2.js, owner 2026-12-11).
+    try { document.dispatchEvent(new CustomEvent('vesopa:live', { detail: msg })); } catch { /* old browser */ }
     if (msg.type === 'order.created') onNewSale(msg);
+    // A refund or a void changes the day's figures too: the charts move to the
+    // new totals (owner, 2026-12-11: "animate and change once the order paid
+    // or cancelled").
+    if (msg.type === 'till.refund' || msg.type === 'till.void' || msg.type === 'voids.updated') onNewSale(msg);
+    // Bill Report shows a new sale or refund as it happens, when its list is at
+    // the top (a reload further down would lose the reader's place).
+    if ((msg.type === 'order.created' || msg.type === 'till.refund') && currentView === 'bill_report' && brFeed.offset <= BR_PAGE) {
+      const main = document.querySelector('main');
+      if (!main || main.scrollTop < 400) loadBillReport().catch(() => {});
+    }
     if (msg.type === 'till-sites.updated' && currentView === 'dashboard') sitesQueueRefresh();
+    if (msg.type === 'till.refund' && currentView === 'dashboard') sitesQueueRefresh();
     if (msg.type === 'memberships' && currentView === 'memberships') loadMemberships().catch(() => {});
     if (msg.type === 'events' && currentView === 'events') evRefresh().catch(() => {});
     if (msg.type === 'card-transactions' && currentView === 'card_payments') loadCardLog().catch(() => {});
@@ -444,6 +476,8 @@ const viewForPath = (path) =>
 
 function show(view, { push = true, userInitiated = false } = {}) {
   if (!$(`view-${view}`)) view = 'dashboard';
+  // The first page asked for is on its way: the opening V (v2.js) may lift.
+  document.documentElement.dataset.viewShown = '1';
 
   // The screen editor holds a whole layout in the browser, and leaving the view
   // is the one way out of it that used to throw the layout away without a word.
@@ -484,6 +518,11 @@ function show(view, { push = true, userInitiated = false } = {}) {
   // Before this, a press changed nothing at all until the response landed —
   // which on a slow connection is a button that appears not to work, and which
   // is exactly what was reported.
+  // The page being left keeps its place (v2.js reads the scroll position now,
+  // before the views change and the position is lost).
+  if (currentView && currentView !== view) {
+    document.dispatchEvent(new CustomEvent('vesopa:leave', { detail: { view: currentView } }));
+  }
   currentView = view;
   // For the Activity Log. In a try: this can run before the tracker's own
   // declarations further down have been evaluated.
@@ -866,6 +905,16 @@ const CRUD = {
               .map((p) => String(p.plu_id)),
           }
         : { plu_ids: [] },
+    /**
+     * Asked before anything is saved: a live deal with no products never
+     * fires on the till, and the server refuses one (1.16.66). Asked here as
+     * well because the deal is created before its products are written, so a
+     * refusal there would leave a new deal behind with none.
+     */
+    check: (d) =>
+      ticked(d.active) && ![].concat(d.plu_ids || []).map(Number).some((n) => Number.isFinite(n) && n > 0)
+        ? 'Choose at least one product for this deal, or untick Active. A deal with no products never fires on the till.'
+        : null,
     /** The second table, written once the deal has an id. */
     afterSave: async (id, data) =>
       api(`/mix-match/${id}/products`, {
@@ -1014,22 +1063,57 @@ function imagePicker(name, value, {
   endpoint = '/api/product-image',
 } = {}) {
   const has = !!(value && String(value).trim());
+  // One unit: the preview tile, and a single row of equal buttons under it
+  // (owner, 2026-12-11: "picture image and button layout can be improved
+  // properly"). The phone screenshots showed a dashed tile beside one huge
+  // "Choose a picture" button, which read as two unrelated things. Both file
+  // inputs go through the same editor and upload.
+  //
+  // The tile's own file input is for a tap on the picture. It is hidden from
+  // the keyboard and screen readers so they meet one "Choose" control, not two
+  // that do the same thing.
+  const fileInput = (extra = '') => `<input type="file" accept="image/*"
+                 data-upload-for="${esc(name)}" data-crop-shape="${esc(crop)}"
+                 data-upload-to="${esc(endpoint)}" ${extra} />`;
   return `
     <input type="hidden" name="${esc(name)}" id="${esc(name)}" value="${esc(value ?? '')}" />
-    <div class="img-field" data-img-for="${esc(name)}">
-      ${has ? `<img class="img-preview" src="${esc(value)}" alt="" />` : ''}
-      <div class="img-acts">
+    <div class="img-field${has ? ' has-img' : ''}" data-img-for="${esc(name)}" data-crop-shape="${esc(crop)}" data-upload-to="${esc(endpoint)}">
+      <label class="img-tile${has ? ' has' : ''}${crop === 'landscape' ? ' wide' : ''}" title="${esc(label)}">
+        ${has ? `<img class="img-preview" src="${esc(value)}" alt="" />` : IMG_PLACEHOLDER}
+        <span class="img-busy" aria-hidden="true"></span>
+        ${fileInput('tabindex="-1" aria-hidden="true"')}
+      </label>
+      <div class="img-acts" role="group" aria-label="Picture">
         <label class="btn small filepick-btn">
-          <span>${esc(has ? 'Replace' : label)}</span>
-          <input type="file" accept="image/*"
-                 data-upload-for="${esc(name)}" data-crop-shape="${esc(crop)}"
-                 data-upload-to="${esc(endpoint)}" />
+          ${IMG_ICONS.choose}<span>${esc(has ? 'Replace' : label)}</span>
+          ${fileInput(`aria-label="${esc(label)}"`)}
         </label>
-        <button type="button" class="btn small ghost" data-img-clear="${esc(name)}"
-                ${has ? '' : 'hidden'}>Remove</button>
+        <button type="button" class="btn small ghost img-edit" data-img-edit="${esc(name)}"
+                title="Crop, zoom and rotate" aria-label="Edit picture: crop, zoom and rotate" ${has ? '' : 'hidden'}>${IMG_ICONS.edit}<span>Edit</span></button>
+        <button type="button" class="btn small ghost img-remove" data-img-clear="${esc(name)}"
+                aria-label="Remove picture" ${has ? '' : 'hidden'}>${IMG_ICONS.remove}<span>Remove</span></button>
       </div>
     </div>`;
 }
+
+// Line icons for the picture buttons and the editor's tools. Drawn with the
+// text colour so the quiet red of Remove and the lime of a primary button carry
+// through without a second set of icons.
+const IMG_ICON = (d) => `<svg class="img-ico" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" focusable="false"><path d="${d}"/></svg>`;
+const IMG_ICONS = {
+  choose: IMG_ICON('M4 7h3l2-3h6l2 3h3a1 1 0 0 1 1 1v11a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V8a1 1 0 0 1 1-1z M12 10.5a3.5 3.5 0 1 0 0 7a3.5 3.5 0 1 0 0-7z'),
+  edit: IMG_ICON('M6 2v14a2 2 0 0 0 2 2h14 M2 6h14a2 2 0 0 1 2 2v14'),
+  remove: IMG_ICON('M4 7h16 M10 11v6 M14 11v6 M6 7l1 13h10l1-13 M9 7V4h6v3'),
+  rotL: IMG_ICON('M3 4v6h6 M3.5 15a9 9 0 1 0 2.1-9.4L3 10'),
+  rotR: IMG_ICON('M21 4v6h-6 M20.5 15a9 9 0 1 1-2.1-9.4L21 10'),
+  zoomIn: IMG_ICON('M11 4a7 7 0 1 0 0 14a7 7 0 1 0 0-14z M20 20l-4-4 M8 11h6 M11 8v6'),
+  zoomOut: IMG_ICON('M11 4a7 7 0 1 0 0 14a7 7 0 1 0 0-14z M20 20l-4-4 M8 11h6'),
+  fit: IMG_ICON('M4 9V4h5 M20 9V4h-5 M4 15v5h5 M20 15v5h-5 M9 9h6v6H9z'),
+  fill: IMG_ICON('M3 3h18v18H3z M8 12h8 M12 8v8'),
+  reset: IMG_ICON('M4 12a8 8 0 1 0 2.3-5.7 M4 4v4h4'),
+};
+
+const IMG_PLACEHOLDER = `<span class="img-ph"><svg viewBox="0 0 24 24" width="26" height="26" aria-hidden="true"><path d="M4 5h16a1 1 0 0 1 1 1v12a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1z M3 16l5-5 4 4 3-3 6 6 M15.5 9.5h.01"/></svg><small>Add a picture</small></span>`;
 
 /**
  * Make every picker inside `root` work.
@@ -1038,63 +1122,120 @@ function imagePicker(name, value, {
  * binding the same input twice, which would upload the same photograph twice
  * and race the two replies.
  */
+const COLOUR_CHOICES = ['#a5c715', '#1e9e4a', '#14b8a6', '#2f7df6', '#5e35b1', '#ec4899', '#d92d20', '#f59e0b', '#8b5e3c', '#64748b', '#0b0e0a', '#ffffff'];
+/** Ring the chip that matches the colour now chosen, in the field `el` is part of. */
+function colourMark(el) {
+  const label = el.closest('label, .form-bare, .colour-wrap') || el.parentElement.parentElement;
+  const v = (label.querySelector('.colour-field input[type=text]') || {}).value || '';
+  label.querySelectorAll('.colour-chip').forEach((c) => c.classList.toggle('on', c.dataset.colour === v.toLowerCase()));
+}
+document.addEventListener('click', (e) => {
+  const chip = e.target.closest && e.target.closest('.colour-chip');
+  if (!chip) return;
+  e.preventDefault();
+  const label = chip.closest('label, .form-bare') || chip.parentElement.parentElement;
+  const field = label.querySelector('.colour-field');
+  if (!field) return;
+  field.querySelector('input[type=color]').value = chip.dataset.colour;
+  const text = field.querySelector('input[type=text]');
+  text.value = chip.dataset.colour;
+  text.dispatchEvent(new Event('change', { bubbles: true }));
+  colourMark(text);
+});
+
 function wireImagePickers(root) {
   if (!root) return;
+
+  /** Crop, upload and show one picture; `src` is a File or Blob. */
+  const place = async (wrap, name, src) => {
+    let blob;
+    try {
+      // Zoom, pan and crop, so what is stored is the shape the page will draw
+      // it in rather than whatever came off a camera.
+      // People are seen in a circle; everything else as itself (2026-12-11).
+      document.body.classList.toggle('crop-round', /photo/.test(name));
+      blob = await openCropper(src, wrap.dataset.cropShape || 'square');
+    } catch (err) {
+      // Cancel is not a failure and says nothing. A file the browser cannot
+      // draw (a PDF picked from Files, a camera format it does not know) used
+      // to fail just as silently, which looked like the button was broken.
+      if (err && err.message === 'Bad image') toast('That file could not be opened as a picture. Try a JPEG or PNG.', 'error');
+      return;
+    }
+    if (!blob) return;
+    // Keep the file as chosen, so a second Edit starts from the full-size
+    // original rather than re-cropping the 512px copy and losing detail.
+    if (src instanceof Blob && !wrap.dataset.editing) imgOriginals.set(wrap, src);
+    const tile = wrap.querySelector('.img-tile');
+    const say = wrap.querySelector('.filepick-btn span');
+    const was = say?.textContent;
+    if (say) say.textContent = 'Uploading…';
+    tile?.classList.add('busy');
+    wrap.setAttribute('aria-busy', 'true');
+    wrap.querySelectorAll('.img-acts button').forEach((b) => { b.disabled = true; });
+    const body = new FormData();
+    body.append('image', blob, 'image.png');
+    try {
+      const res = await fetch(wrap.dataset.uploadTo || '/api/product-image', {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${token}` },
+        body,
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || 'Upload failed');
+      const hidden = root.querySelector(`[name="${CSS.escape(name)}"]`) || document.getElementById(name);
+      if (hidden) hidden.value = data.url;
+      wrap.querySelectorAll('.img-preview, .img-ph').forEach((n) => n.remove());
+      const img = document.createElement('img');
+      img.className = 'img-preview';
+      img.src = data.url;
+      img.alt = '';
+      if (tile) { tile.prepend(img); tile.classList.add('has'); } else wrap.prepend(img);
+      wrap.querySelector('[data-img-clear]')?.removeAttribute('hidden');
+      wrap.querySelector('[data-img-edit]')?.removeAttribute('hidden');
+      wrap.classList.add('has-img');
+      if (say) say.textContent = 'Replace';
+    } catch (err) {
+      toast(err.message, 'error');
+      if (say) say.textContent = was || 'Choose a picture';
+    } finally {
+      tile?.classList.remove('busy');
+      wrap.removeAttribute('aria-busy');
+      wrap.querySelectorAll('.img-acts button').forEach((b) => { b.disabled = false; });
+    }
+  };
 
   root.querySelectorAll('[data-upload-for]').forEach((input) => {
     if (input.dataset.wired) return;
     input.dataset.wired = '1';
-
     input.addEventListener('change', async () => {
       const file = input.files[0];
+      input.value = '';
       if (!file) return;
-
-      let blob;
-      try {
-        // Zoom, pan and crop, so what is stored is the shape the page will draw
-        // it in rather than whatever came off a camera.
-        blob = await openCropper(file, input.dataset.cropShape);
-      } catch {
-        input.value = '';
-        return; // cancelled, which is not a failure
-      }
-      if (!blob) return;
-
-      const name = input.dataset.uploadFor;
       const wrap = input.closest('.img-field');
-      const button = input.closest('.filepick-btn');
-      const say = button?.querySelector('span');
-      const was = say?.textContent;
-      if (say) say.textContent = 'Uploading…';
+      if (wrap) await place(wrap, input.dataset.uploadFor, file);
+    });
+  });
 
-      const body = new FormData();
-      body.append('image', blob, 'image.png');
+  // Edit the picture already there in the same editor, saved as a new
+  // picture. The original file is used when this page still has it; a
+  // picture saved on an earlier visit is fetched back instead.
+  root.querySelectorAll('[data-img-edit]').forEach((btn) => {
+    if (btn.dataset.wired) return;
+    btn.dataset.wired = '1';
+    btn.addEventListener('click', async () => {
+      const wrap = btn.closest('.img-field');
+      const src = wrap?.querySelector('.img-preview')?.src;
+      if (!src) return;
+      let blob = imgOriginals.get(wrap);
       try {
-        const res = await fetch(input.dataset.uploadTo || '/api/product-image', {
-          method: 'POST',
-          headers: { Authorization: `Bearer ${token}` },
-          body,
-        });
-        const data = await res.json();
-        if (!res.ok) throw new Error(data.error || 'Upload failed');
-
-        const hidden = root.querySelector(`[name="${CSS.escape(name)}"]`)
-          || document.getElementById(name);
-        if (hidden) hidden.value = data.url;
-
-        wrap?.querySelector('.img-preview')?.remove();
-        const img = document.createElement('img');
-        img.className = 'img-preview';
-        img.src = data.url;
-        wrap?.prepend(img);
-        wrap?.querySelector('[data-img-clear]')?.removeAttribute('hidden');
-        if (say) say.textContent = 'Replace';
-      } catch (err) {
-        toast(err.message, 'error');
-        if (say) say.textContent = was || 'Choose a picture';
-      } finally {
-        input.value = '';
+        if (!blob) blob = await (await fetch(src)).blob();
+      } catch {
+        toast('That picture could not be opened for editing. Choose it again instead.', 'error');
+        return;
       }
+      wrap.dataset.editing = '1';
+      try { await place(wrap, btn.dataset.imgEdit, blob); } finally { delete wrap.dataset.editing; }
     });
   });
 
@@ -1108,12 +1249,22 @@ function wireImagePickers(root) {
       if (hidden) hidden.value = '';
       const wrap = btn.closest('.img-field');
       wrap?.querySelector('.img-preview')?.remove();
+      const tile = wrap?.querySelector('.img-tile');
+      if (tile && !tile.querySelector('.img-ph')) { tile.insertAdjacentHTML('afterbegin', IMG_PLACEHOLDER); tile.classList.remove('has'); }
       const say = wrap?.querySelector('.filepick-btn span');
       if (say) say.textContent = 'Choose a picture';
+      wrap?.querySelector('[data-img-edit]')?.setAttribute('hidden', '');
+      wrap?.classList.remove('has-img');
+      if (wrap) imgOriginals.delete(wrap);
       btn.hidden = true;
+      // Focus would otherwise fall to the page when the button hides itself.
+      wrap?.querySelector('.filepick-btn input[type=file]')?.focus();
     });
   });
 }
+
+/** The file each picture field was last given, for Edit to start from. */
+const imgOriginals = new WeakMap();
 
 /**
  * Let a table become a stack of cards on a phone.
@@ -1481,8 +1632,10 @@ function paintSkeleton(view) {
   sk.setAttribute('aria-hidden', 'true');
   // Two shapes: pages that lead with figures, and pages that lead with a list.
   const figures = ['dashboard', 'report', 'financial', 'till_report', 'bill_report'];
-  const v2 = document.documentElement.dataset.shell === 'v2';
-  sk.innerHTML = figures.includes(view) ? SKELETONS.stats : v2 ? SKELETONS.table : SKELETONS.list;
+  // The shape of what is coming, in the new back office too (owner,
+  // 2026-12-11: "Skeleton loading was better than loading V inside"): the V
+  // is for a fresh start only (v2_shell.js), never inside a page.
+  sk.innerHTML = figures.includes(view) ? SKELETONS.stats : SKELETONS.list;
 
   const head = section.querySelector(':scope > .page-head');
   if (head && head.nextSibling) section.insertBefore(sk, head.nextSibling);
@@ -1507,7 +1660,8 @@ function render() {
   const load = VIEW_LOADERS[view];
 
   if (load) {
-    Promise.resolve(load())
+    // Returned, so pull-to-refresh (v2.js) can spin until the figures are in.
+    return Promise.resolve(load())
       .then(() => {
         const section = $(`view-${view}`);
         if (section) section.dataset.loaded = '1';
@@ -1863,13 +2017,73 @@ document.addEventListener('click', (e) => {
   document.querySelectorAll('#br-tabs .seg-btn').forEach((b) => b.classList.toggle('active', b === btn));
   const failed = btn.dataset.br === 'failed';
   $('br-paid').hidden = failed;
+  $('br-bar').hidden = failed;
   $('br-more').hidden = failed;
   $('br-failed').hidden = !failed;
   if (failed) loadFailedCards().catch((err) => toast(err.message));
 });
 document.addEventListener('change', (e) => {
   if (e.target && e.target.id === 'br-failed-days') loadFailedCards().catch((err) => toast(err.message));
+  if (e.target && ['br-period', 'br-from', 'br-to', 'br-table', 'br-method'].includes(e.target.id)) {
+    document.querySelectorAll('#br-bar .br-date').forEach((l) => { l.hidden = $('br-period').value !== 'custom'; });
+    loadBillReport().catch((err) => toast(err.message));
+  }
 });
+
+/*
+ * Times as the venue keeps them, said the way people say them (owner,
+ * 2026-12-11: "Time format can we show like month wise?"): "Today 11:59",
+ * "Yesterday 11:59", "Tue 8 Dec, 11:59" this week, "10 Dec, 11:59" this
+ * year, "10 Dec 2025, 11:59" before. In the venue's time zone, as on its
+ * receipt, not the phone's.
+ */
+let brTz = 'Europe/London';
+function tzParts(at, tz) {
+  const p = {};
+  new Intl.DateTimeFormat('en-GB', { timeZone: tz, year: 'numeric', month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' })
+    .formatToParts(at).forEach((x) => { p[x.type] = x.value; });
+  return { y: +p.year, m: +p.month, d: +p.day, hh: p.hour, mm: p.minute };
+}
+function brWhen(iso, tz = brTz) {
+  if (!iso) return '—';
+  const at = new Date(iso);
+  if (Number.isNaN(at.getTime())) return '—';
+  let t;
+  try { t = tzParts(at, tz); } catch { tz = 'Europe/London'; t = tzParts(at, tz); }
+  const n = tzParts(new Date(), tz);
+  const dayNo = (x) => Date.UTC(x.y, x.m - 1, x.d) / 864e5;
+  const ago = dayNo(n) - dayNo(t);
+  const clock = `${t.hh}:${t.mm}`;
+  const fmt = (o) => new Intl.DateTimeFormat('en-GB', { timeZone: tz, ...o }).format(at).replace(/,/g, '');
+  if (ago === 0) return `Today ${clock}`;
+  if (ago === 1) return `Yesterday ${clock}`;
+  if (ago > 1 && ago < 7) return `${fmt({ weekday: 'short', day: 'numeric', month: 'short' })}, ${clock}`;
+  if (t.y === n.y) return `${fmt({ day: 'numeric', month: 'short' })}, ${clock}`;
+  return `${fmt({ day: 'numeric', month: 'short', year: 'numeric' })}, ${clock}`;
+}
+/** Midnight at the start of a venue-local day (y, m, d may roll over), as an instant. */
+function tzMidnight(y, m, d, tz) {
+  const guess = Date.UTC(y, m - 1, d);
+  const off = (at) => { const p = tzParts(new Date(at), tz); return Date.UTC(p.y, p.m - 1, p.d, +p.hh, +p.mm) - at; };
+  let at = guess - off(guess);
+  at = guess - off(at);
+  return new Date(at);
+}
+/** The chosen period as since/until instants, in the venue's own days. */
+function brRange() {
+  const v = $('br-period').value;
+  if (!v) return {};
+  const n = tzParts(new Date(), brTz);
+  const day = (dy, dm = 0, dd = 0) => tzMidnight(n.y + dy, n.m + dm, n.d + dd, brTz);
+  if (v === 'today') return { since: day(0) };
+  if (v === 'yesterday') return { since: day(0, 0, -1), until: day(0) };
+  if (v === '7' || v === '30') return { since: day(0, 0, -(Number(v) - 1)) };
+  if (v === 'month') return { since: tzMidnight(n.y, n.m, 1, brTz) };
+  if (v === 'lastmonth') return { since: tzMidnight(n.y, n.m - 1, 1, brTz), until: tzMidnight(n.y, n.m, 1, brTz) };
+  const ymd = (s) => (/^\d{4}-\d{2}-\d{2}$/.test(s) ? s.split('-').map(Number) : null);
+  const f = ymd($('br-from').value), t = ymd($('br-to').value);
+  return { since: f ? tzMidnight(f[0], f[1], f[2], brTz) : undefined, until: t ? tzMidnight(t[0], t[1], t[2] + 1, brTz) : undefined };
+}
 
 /** Card payments and refunds that failed, with Dojo's reference and why. */
 async function loadFailedCards() {
@@ -1926,9 +2140,15 @@ async function brNextPage() {
   const params = new URLSearchParams();
   params.set('limit', String(BR_PAGE));
   params.set('offset', String(brFeed.offset));
+  const range = brRange();
+  if (range.since) params.set('since', range.since.toISOString());
+  if (range.until) params.set('until', range.until.toISOString());
+  if ($('br-table').value.trim()) params.set('table', $('br-table').value.trim());
+  if ($('br-method').value) params.set('method', $('br-method').value);
 
   try {
     const rows = await api(`/bill-report?${params}`);
+    if (rows[0] && rows[0].tz) brTz = rows[0].tz;
     // A reload that has since been replaced — the view was left and reopened.
     if (mine !== brFeed.token) return;
 
@@ -1937,9 +2157,9 @@ async function brNextPage() {
       rows
         .map(
           (r) => `<tr class="clickable" data-receipt="${esc(r.id)}">
-        <td>${date(r.closed_at)} ${time(r.closed_at)}</td>
-        <td class="muted small">${esc(String(r.id).slice(0, 8))}</td>
-        <td>${r.table_number ?? '—'}</td>
+        <td data-label="When">${esc(brWhen(r.closed_at, r.tz || brTz))}</td>
+        <td data-label="Bill" class="muted small">${esc(String(r.id).slice(0, 8))}${r.table_number != null ? `<span class="br-t">T${esc(String(r.table_number))}</span>` : ''}</td>
+        <td data-label="Table" class="br-table-cell v2-no-sum">${r.table_number ?? '—'}</td>
         <td>${r.covers ?? '—'}</td>
         <td>${esc((Array.isArray(r.methods) ? r.methods.join(', ') : r.methods) || '—')}</td>
         <td class="right">${money(r.total_minor)}</td>
@@ -1956,7 +2176,7 @@ async function brNextPage() {
 
     if (!brFeed.offset) {
       $('billreport').innerHTML =
-        '<tr><td colspan="7" class="empty">No bills.</td></tr>';
+        `<tr><td colspan="7" class="empty">${$('br-period').value || $('br-table').value || $('br-method').value ? 'No bills match.' : 'No bills.'}</td></tr>`;
       feedSay('br-more', '');
     } else if (brFeed.done) {
       feedSay('br-more', `All ${brFeed.offset} bills.`);
@@ -1997,17 +2217,27 @@ async function loadDashboard() {
   if (live.status === 'rejected') throw live.reason;
   const d = live.value;
 
+  // The same shape as the Bill Report, and a tap opens the receipt (owner,
+  // 2026-12-11: "Live sales are not represented correctly like the receipt").
   $('recent').innerHTML = (d.recent || [])
     .map(
-      (o) => `<tr>
-        <td>${time(o.closed_at)}</td>
-        <td>${o.table_number ?? '—'}</td>
-        <td class="muted small">${esc(String(o.id).slice(0, 8))}</td>
-        <td class="right">${money(o.total_minor)}</td>
+      (o) => `<tr class="clickable" data-receipt="${esc(o.id)}" title="Open the receipt">
+        <td data-label="When">${esc(brWhen(o.closed_at))}</td>
+        <td data-label="Bill" class="muted small">${esc(String(o.id).slice(0, 8))}${o.table_number != null ? `<span class="br-t">T${esc(String(o.table_number))}</span>` : ''}</td>
+        <td data-label="Paid by">${esc(o.methods || '—')}</td>
+        <td data-label="Total" class="right">${money(o.total_minor)}</td>
       </tr>`
     )
     .join('') || '<tr><td colspan="4" class="empty">No sales yet today.</td></tr>';
 }
+
+// A link that opens a page of the back office ("See all sales" under Live Sales).
+document.addEventListener('click', (e) => {
+  const a = e.target.closest && e.target.closest('[data-view-link]');
+  if (!a) return;
+  e.preventDefault();
+  show(a.dataset.viewLink, { userInitiated: true });
+});
 
 async function loadReports() {
   const r = await api('/reports');
@@ -2851,7 +3081,7 @@ function renderProducts() {
         <td>${cellSelect('group_name', productRefs.groups.map((g) => g.group_name), p.group_name)}</td>
         <td>${caseSizeSelect(p)}</td>
         <td class="right nowrap" data-unit-cost="${p.id}">${unitCostText(p)}</td>
-        <td class="right"><input class="cell-edit right" data-cell="price" type="number" step="0.01" min="0" value="${Number(p.price || 0).toFixed(2)}" /></td>
+        <td class="right" data-price-text="£${Number(p.price || 0).toFixed(2)}"><input class="cell-edit right" data-cell="price" type="number" step="0.01" min="0" value="${Number(p.price || 0).toFixed(2)}" /></td>
         <td class="right">${p.tax_percentage || 0}%</td>
         <td>${routeChips(p)}</td>
         <td class="right">
@@ -3190,6 +3420,17 @@ function schemePill(c) {
  * One customer, at a glance: their scheme, points and what they are worth,
  * and the history that explains the balance. Opened by clicking the name.
  */
+/** A current member: in a scheme, or with a membership that has not run out. */
+function custIsMember(c) {
+  const expiry = c.membership_expiry ? String(c.membership_expiry).slice(0, 10) : null;
+  return Boolean(c.scheme_id || c.scheme_name) || Boolean(expiry && expiry >= todayText());
+}
+/** "Deleting on 18 Dec." / "Waiting for our team." */
+function custDeletionWords(d) {
+  if (d.due_at) return `Their data is deleted on ${date(String(d.due_at).slice(0, 10))}.`;
+  return d.mode === 'review' ? 'Our team deletes it, normally within two working days.' : 'It is being deleted.';
+}
+
 async function openCustomerProfile(id) {
   const c = customerRows.find((r) => String(r.id) === String(id));
   if (!c) return;
@@ -3205,19 +3446,20 @@ async function openCustomerProfile(id) {
           ${customerAvatar(c)}
           <div>
             <h3>${esc(c.name)}</h3>
-            <div>${schemePill(c)} ${c.member_number ? `<span class="muted small">Member ${esc(c.member_number)}</span>` : ''}</div>
+            <div>${c.scheme_name ? schemePill(c) : ''} ${custIsMember(c) ? '<span class="cust-club" title="A current club member"><svg viewBox="0 0 24 24" width="14" height="14" aria-hidden="true"><path d="M12 3l2.6 5.3 5.9.9-4.3 4.1 1 5.8L12 16.4 6.8 19.1l1-5.8L3.5 9.2l5.9-.9z" fill="currentColor"/></svg>Club member</span>' : ''} ${c.member_number ? `<span class="muted small">Member ${esc(c.member_number)}</span>` : ''}</div>
           </div>
           <button type="button" class="btn ghost" data-profile-close aria-label="Close">Close</button>
         </div>
+        ${c.deletion ? `<div class="cust-del-warn" role="alert"><b>Asked to delete their account</b><span>${esc(custDeletionWords(c.deletion))} Their name, contact details and card go then; their sales and points stay, anonymous, for the records. Do not contact them for marketing.</span></div>` : ''}
+        <div class="cust-glance" id="cust-glance"><p class="muted small">Reading their visits…</p></div>
         <div class="cust-profile-kv">
           <div><span>Points</span><b>${Number(c.points_balance) || 0}</b></div>
           <div><span>Worth</span><b>${money(value)}</b></div>
-          <div><span>Lifetime spend</span><b>${c.lifetime_spend_minor != null ? money(c.lifetime_spend_minor) : '—'}</b></div>
-          <div><span>Visits</span><b>${c.visits != null ? Number(c.visits) : '—'}</b></div>
+
         </div>
         <dl class="cust-profile-facts">
           <dt>Card</dt><dd>${c.card_number ? `<code>${esc(c.card_number)}</code>` : 'No card yet'}</dd>
-          <dt>Phone</dt><dd>${esc(c.phone || '—')}</dd>
+          <dt>Phone</dt><dd>${c.phone ? `<a class="tel-link" href="tel:${esc(String(c.phone).replace(/[^\d+]/g, ''))}">${esc(c.phone)}</a>` : '—'}</dd>
           <dt>Email</dt><dd>${esc(c.email || '—')}${c.marketing_opt_in ? ' <span class="muted small">(happy to get offers)</span>' : ''}</dd>
           <dt>Address</dt><dd>${esc([c.address_line1, c.address_line2, c.town, c.postcode].filter(Boolean).join(', ') || '—')}</dd>
           <dt>Membership</dt><dd>${c.membership_expiry ? `Runs to ${date(String(c.membership_expiry).slice(0, 10))}` : 'None'}</dd>
@@ -3236,6 +3478,33 @@ async function openCustomerProfile(id) {
     if (e.target === el) root.innerHTML = '';
   }));
   root.querySelector('button[data-profile-close]').addEventListener('click', () => { root.innerHTML = ''; });
+  // At a glance: how often, how much, when last, what they have (owner, 2026-12-11).
+  api(`/customers/${encodeURIComponent(c.id)}/insights`).then((g) => {
+    const box = $('cust-glance');
+    if (!box) return;
+    // Membership at a glance: when they joined, their scheme, when it runs to.
+    const expiry = c.membership_expiry ? String(c.membership_expiry).slice(0, 10) : null;
+    const lapsed = expiry && expiry < todayText();
+    const memberHtml = `<div class="cust-member">
+        <div><span>Member since</span><b>${g && g.joined_at ? esc(date(String(g.joined_at).slice(0, 10))) : '—'}</b></div>
+        <div><span>Scheme</span><b>${esc(c.scheme_name || 'None')}</b></div>
+        <div><span>Membership</span><b class="${lapsed ? 'lapsed' : ''}">${expiry ? `${lapsed ? 'Ended' : 'Runs to'} ${esc(date(expiry))}` : 'None'}</b></div>
+      </div>`;
+    if (!g || !g.bills) { box.innerHTML = `${memberHtml}<p class="muted small">No bills linked to them yet. Attach them to a sale on the till and their visits, last order and favourites show here.</p>`; return; }
+    const ago = g.days_since === 0 ? 'Today' : g.days_since === 1 ? 'Yesterday' : `${g.days_since} days ago`;
+    const tiles = [
+      ['Visits', String(g.bills), g.bills_30d ? `${g.bills_30d} in the last 30 days` : 'None in the last 30 days'],
+      ['Average order', money(g.average_minor), `${money(g.spend_minor)} in all`],
+      ['Comes in', g.every_days ? (g.every_days <= 1 ? 'Every day' : `Every ${g.every_days} days`) : 'Once so far', g.first_at ? `Since ${date(String(g.first_at).slice(0, 10))}` : ''],
+      ['Last visit', ago, g.last_at ? date(String(g.last_at).slice(0, 10)) : ''],
+    ];
+    box.innerHTML = `<div class="cust-glance-tiles">${tiles.map(([k, v, h]) => `<div><span>${esc(k)}</span><b>${esc(v)}</b><small>${esc(h)}</small></div>`).join('')}</div>
+      ${(g.favourites || []).length ? `<div class="cust-favs"><span>Most ordered</span>${g.favourites.map((f) => `<em>${esc(f.name)} <small>×${esc(String(Math.round(f.qty)))}</small></em>`).join('')}</div>` : ''}
+      ${g.last_order ? `<div class="cust-last"><div class="cust-last-head"><span>Last order</span><b>${esc(money(g.last_order.total_minor))}</b><small>${esc(new Date(g.last_order.at).toLocaleString('en-GB', { dateStyle: 'medium', timeStyle: 'short' }))}</small></div>
+        <ul>${g.last_order.items.map((it) => `<li><span>${esc(it.name)}</span><small>×${esc(String(Math.round(it.qty * 100) / 100))}</small></li>`).join('')}</ul>
+        <button type="button" class="btn ghost small" data-receipt="${esc(g.last_order.id)}">View receipt</button></div>` : ''}
+      ${memberHtml}`;
+  }).catch(() => { const box = $('cust-glance'); if (box) box.innerHTML = ''; });
   // Cards and tags for the Vesopa Reader (public/readers.js).
   if (typeof memberCards === 'function') memberCards(String(c.id));
   const KIND = { earn: 'Earned on a sale', redeem: 'Spent', adjust: 'Adjusted', expire: 'Expired' };
@@ -3283,8 +3552,8 @@ function renderCustomers() {
         <td class="pick-col"><input type="checkbox" data-cust-pick="${esc(String(c.id))}"${
           customerPicks.has(String(c.id)) ? ' checked' : ''
         }></td>
-        <td class="cust-face-cell">${customerAvatar(c)}</td>
-        <td><button type="button" class="cust-name" data-cust-profile="${esc(String(c.id))}">${esc(c.name)}</button></td>
+        <td class="cust-face-cell v2-no-sum">${customerAvatar(c)}</td>
+        <td><button type="button" class="cust-name" data-cust-profile="${esc(String(c.id))}">${esc(c.name)}</button>${c.deletion ? ' <span class="cust-del-flag" title="This member asked to delete their account">Deleting</span>' : ''}</td>
         <td>${c.member_number || c.card_number
           // The membership number, big, and the card it came from under it.
           // "If the card number is 999800001, the customer's membership number
@@ -3294,10 +3563,10 @@ function renderCustomers() {
               ? `<code class="cust-card">${esc(c.card_number)}</code>` : '<span class="cust-card muted">no card yet</span>'}`
           : '<span class="muted">—</span>'}</td>
         <td>${schemePill(c)}</td>
-        <td class="muted small">${esc(c.phone || '—')}</td>
+        <td class="muted small">${c.phone ? `<a class="tel-link" href="tel:${esc(String(c.phone).replace(/[^\d+]/g, ''))}">${esc(c.phone)}</a>` : '—'}</td>
         <td class="muted small">${esc(c.email || '—')}</td>
         <td>${discountLabel(c)}</td>
-        <td class="right">${c.points_balance || 0}</td>
+        <td class="right">${Number(c.points_balance || 0).toLocaleString('en-GB', { maximumFractionDigits: 2 })}</td>
         <td>${expiry
           ? `<span class="badge ${lapsed ? 'overdue' : 'active'}">${date(expiry)}</span>`
           : '<span class="muted">—</span>'}</td>
@@ -4230,9 +4499,46 @@ function wireCanvasDrop() {
   });
 }
 
+// Undo and redo for the layout (owner, 2026-12-11): every change is a
+// snapshot of the rooms; undo steps back through them, redo forward again.
+let floorHist = [];
+let floorAt = -1;
+const floorSnap = () => JSON.stringify(floor);
+function floorHistReset() {
+  floorHist = [floorSnap()];
+  floorAt = 0;
+  floorHistButtons();
+}
+function floorHistButtons() {
+  if ($('floor-undo')) $('floor-undo').disabled = floorAt <= 0;
+  if ($('floor-redo')) $('floor-redo').disabled = floorAt >= floorHist.length - 1;
+  if ($('floor-discard')) $('floor-discard').disabled = !dirty;
+}
+function floorHistGo(step) {
+  const to = floorAt + step;
+  if (to < 0 || to >= floorHist.length) return;
+  floorAt = to;
+  floor = JSON.parse(floorHist[floorAt]);
+  selected = null;
+  drawRoom();
+  dirty = floorAt > 0;
+  $('dirty').innerHTML = dirty ? '<span class="unsaved">Unsaved changes</span>' : '';
+  floorHistButtons();
+}
+
 function markDirty(on) {
   dirty = on;
   $('dirty').innerHTML = on ? '<span class="unsaved">Unsaved changes</span>' : '';
+  if (on) {
+    const now = floorSnap();
+    if (now !== floorHist[floorAt]) {
+      floorHist = floorHist.slice(0, floorAt + 1);
+      floorHist.push(now);
+      if (floorHist.length > 80) floorHist.shift();
+      floorAt = floorHist.length - 1;
+    }
+  }
+  floorHistButtons();
 }
 
 async function loadFloor() {
@@ -4246,6 +4552,7 @@ async function loadFloor() {
   }
 
   if (!floor.some((r) => r.id === activeRoom)) activeRoom = floor[0].id;
+  floorHistReset();
 
   $('room-tabs').innerHTML = floor
     .map(
@@ -4732,12 +5039,17 @@ function fieldHtml(f) {
   if (f.type === 'color') {
     // Paired with a text box: a colour picker alone hides the hex value, and
     // a venue matching a brand colour needs to read and paste it.
+    // And a row of the brand's colours to tap (owner, 2026-12-11: "proper
+    // colour picker"); the chosen one is ringed.
+    const now = String(f.value || '#5e35b1').toLowerCase();
     return `<span class="colour-field">
-      <input type="color" value="${esc(f.value || '#5e35b1')}"
-             oninput="this.nextElementSibling.value = this.value" />
-      <input type="text" name="${f.name}" value="${esc(f.value || '#5e35b1')}"
-             oninput="this.previousElementSibling.value = this.value" />
-    </span>`;
+      <input type="color" class="colour-swatch" value="${esc(now)}" aria-label="Pick a colour"
+             oninput="this.nextElementSibling.value = this.value; colourMark(this)" />
+      <input type="text" name="${f.name}" value="${esc(now)}" maxlength="7" spellcheck="false" autocapitalize="off"
+             oninput="if (/^#[0-9a-f]{6}$/i.test(this.value)) { this.previousElementSibling.value = this.value; colourMark(this); }" />
+    </span>
+    <span class="colour-chips" role="group" aria-label="Colours">${COLOUR_CHOICES.map((c) =>
+      `<button type="button" class="colour-chip${c === now ? ' on' : ''}" data-colour="${c}" style="--c:${c}" aria-label="${c}"></button>`).join('')}</span>`;
   }
   if (f.type === 'select') {
     // Options are either plain strings or {value,label} pairs — the commerce
@@ -4807,12 +5119,12 @@ function fieldHtml(f) {
         : `pick ${g.min_select || 0}–${g.max_select}`;
       return `<li class="mod-row" data-mod-id="${g.id}">
         <input type="hidden" name="${f.name}" value="${g.id}" />
-        <span class="mod-name">${esc(g.name)}</span>
-        <span class="muted small">${esc(rule)}${Number(g.min_select) ? '' : ', skippable'}</span>
+        <span class="mod-text"><span class="mod-name">${esc(g.name)}</span>
+        <span class="muted small mod-rule">${esc(rule)}${Number(g.min_select) ? '' : ', skippable'}</span></span>
         <span class="mod-keys">
-          <button type="button" class="btn small ghost" data-mod-up>↑</button>
-          <button type="button" class="btn small ghost" data-mod-down>↓</button>
-          <button type="button" class="btn small danger" data-mod-remove>✕</button>
+          <button type="button" class="btn small ghost mod-key" data-mod-up aria-label="Ask earlier" title="Ask earlier"><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M12 19V5 M6 11l6-6 6 6"/></svg></button>
+          <button type="button" class="btn small ghost mod-key" data-mod-down aria-label="Ask later" title="Ask later"><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M12 5v14 M6 13l6 6 6-6"/></svg></button>
+          <button type="button" class="btn small ghost mod-key mod-del" data-mod-remove aria-label="Remove this question" title="Remove"><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 12a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2l1-12M9 7V4h6v3"/></svg></button>
         </span>
       </li>`;
     };
@@ -4835,6 +5147,15 @@ function fieldHtml(f) {
         ? ''
         : '<p class="muted small">No modifier groups yet — make one under Programming › Modifiers.</p>'}
       <template data-mod-template>${f.options.map((o) => rowFor(o.id)).join('')}</template>
+    </div>`;
+  }
+  if (f.type === 'days') {
+    // The seven days as one row of chips, on or off; the value is "1111100".
+    const mask = /^[01]{7}$/.test(f.value || '') ? f.value : '1111111';
+    const names = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
+    return `<div class="day-chips" data-days>
+      <input type="hidden" name="${esc(f.name)}" value="${mask}" />
+      ${names.map((n, i) => `<button type="button" data-day="${i}" aria-pressed="${mask[i] === '1'}">${n}</button>`).join('')}
     </div>`;
   }
   if (f.type === 'products') {
@@ -4988,7 +5309,15 @@ function fieldHtml(f) {
   }
   // `money` is a pounds amount entered as a decimal number.
   const htmlType = f.type === 'money' ? 'number' : (f.type || 'text');
-  const step = f.type === 'money' ? ' step="0.01"' : '';
+  // The phone's own keypad for the kind of value (2026-12-10: decimal pad for
+  // money, number pad for counts), and money shown in pence, "5.20" not "5.2".
+  const step = f.type === 'money' ? ' step="0.01" min="0" inputmode="decimal"'
+    : htmlType === 'number' ? ` inputmode="decimal"${f.step ? ` step="${esc(f.step)}"` : ''}${f.min != null ? ` min="${esc(f.min)}"` : ''}${f.max != null ? ` max="${esc(f.max)}"` : ''}`
+    : htmlType === 'email' ? ' inputmode="email" autocapitalize="off"'
+    : htmlType === 'tel' ? ' inputmode="tel"' : '';
+  if (f.type === 'money' && f.value !== '' && f.value !== null && f.value !== undefined && Number.isFinite(Number(f.value))) {
+    f = { ...f, value: Number(f.value).toFixed(2) };
+  }
   const placeholder = f.placeholder
     ? ` placeholder="${esc(f.placeholder)}"`
     : '';
@@ -5197,17 +5526,112 @@ function clampCropOffset(drawn, view, off) {
 }
 
 /**
- * Crop / zoom / resize a chosen image before it is uploaded.
+ * The picture's size once it has been turned a number of quarter turns.
+ *
+ * A quarter or three-quarter turn swaps the sides, and everything downstream
+ * (cover, contain, where it may sit) is worked out on the turned picture, so
+ * the frame never has to know a picture was rotated at all.
+ */
+function cropRotatedSize(w, h, turns) {
+  return ((turns % 4) + 4) % 2 ? { w: h, h: w } : { w, h };
+}
+
+/**
+ * Where a drawn edge moves to when the picture is scaled by `ratio` about a
+ * fixed point, along one axis.
+ *
+ * Used for every kind of zoom — the slider and Fit/Fill about the middle of
+ * the frame, the mouse wheel about the pointer, a pinch about the point
+ * between the two fingers — so the bit of the picture under the fingers stays
+ * under the fingers instead of sliding away as it grows.
+ */
+function cropZoomAt(off, focus, ratio) {
+  return focus - (focus - off) * ratio;
+}
+
+/**
+ * Where a point of the picture ends up after a quarter turn, as fractions of
+ * the turned picture's width and height (0 to 1).
+ *
+ * `dir` is +1 for clockwise and -1 for anticlockwise. Rotating keeps whatever
+ * was in the middle of the frame in the middle, rather than throwing the
+ * framing away and starting again.
+ */
+function cropRotatePoint(u, v, dir) {
+  return dir > 0 ? { u: 1 - v, v: u } : { u: v, v: 1 - u };
+}
+
+/**
+ * What a key does in the picture editor, or null for a key it leaves alone.
+ *
+ * Arrows move the picture (further with Shift), + and - zoom, R turns it
+ * clockwise and Shift+R anticlockwise, 0 puts everything back. Kept apart from
+ * the editor so the mapping can be tested without a browser.
+ */
+function cropKeyAction(key, shift) {
+  const step = shift ? 40 : 10;
+  if (key === 'ArrowLeft') return { pan: [step, 0] };
+  if (key === 'ArrowRight') return { pan: [-step, 0] };
+  if (key === 'ArrowUp') return { pan: [0, step] };
+  if (key === 'ArrowDown') return { pan: [0, -step] };
+  if (key === '+' || key === '=') return { zoom: 1.1 };
+  if (key === '-' || key === '_') return { zoom: 1 / 1.1 };
+  if (key === 'r') return { rotate: 1 };
+  if (key === 'R') return { rotate: shift ? -1 : 1 };
+  if (key === '0') return { reset: true };
+  return null;
+}
+
+/**
+ * How much one wheel event zooms by, as a ratio.
+ *
+ * A trackpad pinch arrives as a wheel event with ctrlKey set and small deltas;
+ * a mouse wheel arrives in larger steps, sometimes counted in lines rather than
+ * pixels. Both are turned into the same smooth exponential scale, so a notch of
+ * the wheel and a little pinch feel alike and zooming in then out by the same
+ * amount comes back to where it started.
+ */
+function cropWheelFactor(deltaY, deltaMode, ctrlKey) {
+  const px = deltaMode === 1 ? deltaY * 16 : deltaMode === 2 ? deltaY * 400 : deltaY;
+  const clamped = Math.max(-120, Math.min(120, px));
+  return Math.exp(-clamped * (ctrlKey ? 0.01 : 0.0015));
+}
+
+/**
+ * Draw the picture, turned and scaled, with its turned box's top-left corner
+ * at (offX, offY) in frame units, onto a context whose units are `k` pixels.
+ * The editor's screen and the exported file both use this, so what is framed
+ * on screen and what uploads cannot drift apart.
+ */
+function drawCropped(ctx, img, turns, scale, offX, offY, k) {
+  const { w, h } = cropRotatedSize(img.width, img.height, turns);
+  ctx.setTransform(k, 0, 0, k, 0, 0);
+  ctx.translate(offX + (w * scale) / 2, offY + (h * scale) / 2);
+  ctx.rotate((turns * Math.PI) / 2);
+  ctx.imageSmoothingEnabled = true;
+  ctx.imageSmoothingQuality = 'high';
+  ctx.drawImage(img, (-img.width * scale) / 2, (-img.height * scale) / 2, img.width * scale, img.height * scale);
+  ctx.setTransform(1, 0, 0, 1, 0, 0);
+}
+
+/**
+ * Edit a chosen picture before it is uploaded: see it first, then move, zoom,
+ * turn and frame it (owner, 2026-12-11: "preview before showing zoom, pinch,
+ * rotate, crop or other options possible for the image").
  *
  * Returns a Promise that resolves with a PNG Blob sized per `shape` (see
- * CROP_SHAPES), or rejects if the manager cancels. Hand-rolled on a <canvas>
+ * CROP_SHAPES), or rejects if the manager cancels ('cancelled') or the file is
+ * not a picture the browser can draw ('Bad image'). Hand-rolled on a <canvas>
  * rather than pulling in a cropper library, to keep the back office a
  * dependency-free set of static files.
  *
- * The image is drawn into a viewport shaped like the field's on-till target;
- * the manager drags to pan and uses the slider to zoom. On save we redraw the
- * visible region into an offscreen canvas at the same scale/offset, so what
- * they framed is exactly what uploads.
+ * The editor opens with the picture already framed the way it would be saved,
+ * so the first thing seen is a preview; the tools sit underneath it. Drag to
+ * move; pinch with two fingers, scroll or use the slider to zoom; turn it a
+ * quarter at a time; Fit shows the whole picture, Fill fills the frame. All of
+ * it is worked in "frame units" (VIEW_W by VIEW_H), whatever size the frame is
+ * drawn on screen, and on Done the same drawing is made again at the output
+ * size, turn included, so what was framed is exactly what uploads.
  */
 function openCropper(file, shape = 'square') {
   return new Promise((resolve, reject) => {
@@ -5218,137 +5642,313 @@ function openCropper(file, shape = 'square') {
     img.src = url;
 
     const { OUT_W, OUT_H, VIEW_W, VIEW_H } = CROP_SHAPES[shape] || CROP_SHAPES.square;
+    const MAX_ZOOM = 4;
+    const calm = () => !!(window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches);
+    const touchFirst = !!(window.matchMedia && matchMedia('(pointer: coarse)').matches);
 
     function start() {
       const root = $('cropper-root');
+      const opener = document.activeElement;
+      const tool = (id, icon, text, title) =>
+        `<button type="button" class="btn ghost small crop-tool" id="${id}" title="${esc(title)}" aria-label="${esc(title)}">${icon}<span>${esc(text)}</span></button>`;
       root.innerHTML = `
-        <div class="modal-back">
-          <div class="modal cropper">
-            <h3>Position the picture</h3>
-            <p class="muted small">Drag to move, slide to zoom. The frame is what appears on the till.</p>
-            <p class="muted small">Zoom out past the frame to fit a whole picture in — the space around it stays clear.</p>
-            <div class="crop-stage" style="width:${VIEW_W}px;height:${VIEW_H}px">
-              <canvas id="crop-canvas" width="${VIEW_W}" height="${VIEW_H}"></canvas>
-              <div class="crop-frame"></div>
+        <div class="modal-back crop-back">
+          <div class="modal cropper" role="dialog" aria-modal="true" aria-labelledby="crop-title" aria-describedby="crop-help">
+            <h3 id="crop-title">Edit picture</h3>
+            <div class="crop-stage" id="crop-stage" tabindex="0" role="application" data-shape="${esc(shape)}"
+                 aria-roledescription="picture framer"
+                 aria-label="Picture in its frame. Arrow keys move it, plus and minus zoom, R rotates."
+                 style="--crop-w:${VIEW_W};--crop-h:${VIEW_H}">
+              <canvas id="crop-canvas" width="${VIEW_W}" height="${VIEW_H}" aria-hidden="true"></canvas>
+              <div class="crop-frame" aria-hidden="true"><i></i><i></i><i></i><i></i></div>
             </div>
-            <label class="crop-zoom">Zoom
-              <input type="range" id="crop-zoom" min="1" max="4" step="0.01" value="1" />
-            </label>
-            <div class="crop-presets">
-              <button type="button" class="btn ghost small" id="crop-fit">Fit whole picture</button>
-              <button type="button" class="btn ghost small" id="crop-fill">Fill the frame</button>
+            <p class="crop-help muted small" id="crop-help">${touchFirst
+              ? 'Drag to move, pinch to zoom. The frame is what is saved.'
+              : 'Drag to move, scroll or pinch to zoom. The frame is what is saved.'}</p>
+            <div class="crop-zoom">
+              <button type="button" class="btn ghost small crop-icon" id="crop-zoom-out" aria-label="Zoom out" title="Zoom out (−)">${IMG_ICONS.zoomOut}</button>
+              <input type="range" id="crop-zoom" min="1" max="${MAX_ZOOM}" step="0.01" value="1" aria-label="Zoom" />
+              <button type="button" class="btn ghost small crop-icon" id="crop-zoom-in" aria-label="Zoom in" title="Zoom in (+)">${IMG_ICONS.zoomIn}</button>
             </div>
-            <div class="modal-actions">
-              <button type="button" class="btn ghost" id="crop-cancel">Cancel</button>
-              <button type="button" class="btn primary" id="crop-save">Use picture</button>
+            <div class="crop-tools" role="toolbar" aria-label="Picture tools">
+              ${tool('crop-rot-l', IMG_ICONS.rotL, 'Left', 'Rotate left 90°')}
+              ${tool('crop-rot-r', IMG_ICONS.rotR, 'Right', 'Rotate right 90° (R)')}
+              ${tool('crop-fit', IMG_ICONS.fit, 'Fit', 'Fit the whole picture in the frame')}
+              ${tool('crop-fill', IMG_ICONS.fill, 'Fill', 'Fill the frame')}
+              ${tool('crop-reset', IMG_ICONS.reset, 'Reset', 'Reset: undo every change (0)')}
+            </div>
+            <div class="modal-actions crop-actions">
+              <button type="button" class="btn ghost" id="crop-cancel" data-no>Cancel</button>
+              <button type="button" class="btn primary" id="crop-save">Done</button>
             </div>
           </div>
         </div>`;
 
+      const back = root.querySelector('.crop-back');
+      const modal = root.querySelector('.cropper');
+      const stage = $('crop-stage');
       const canvas = $('crop-canvas');
       const ctx = canvas.getContext('2d');
+      const zoomEl = $('crop-zoom');
 
       // Two reference scales, and the difference between them is the whole of
-      // this control.
-      //
-      //   cover   — the shortest side fills the frame. The long side is cropped
-      //             off. This is where the slider starts, because it is what a
-      //             till tile wants most of the time.
-      //   contain — the LONGEST side fits inside the frame, so the entire
-      //             picture is visible with clear space around it.
-      //
-      // The slider used to bottom out at cover, which meant a picture could
-      // only ever be cropped and never fitted: a tall bottle shot lost its top
-      // and bottom and there was no way to get them back. That is the "too
-      // zoomed in" complaint — not that the zoom was wrong, but that the floor
-      // was in the wrong place.
-      const { cover, minZoom } = cropGeometry(
-        img.width, img.height, VIEW_W, VIEW_H
-      );
-
+      // the zoom control (see cropGeometry):
+      //   cover   — the shortest side fills the frame; where it starts, because
+      //             it is what a till tile wants most of the time.
+      //   contain — the longest side fits, so the whole picture shows with
+      //             clear space around it. The slider's floor.
+      // Both are worked on the picture as turned, and again after each turn.
+      let turns = 0;
+      let geo;
       let zoom = 1;
-      let offX = (VIEW_W - img.width * cover) / 2;
-      let offY = (VIEW_H - img.height * cover) / 2;
+      let offX = 0;
+      let offY = 0;
+      const size = () => cropRotatedSize(img.width, img.height, turns);
+      const scale = () => geo.cover * zoom;
+      const drawnW = () => size().w * scale();
+      const drawnH = () => size().h * scale();
 
-      const scale = () => cover * zoom;
-
-      // Clamped to the frame while the picture covers it, centred once it no
-      // longer does. Without the second half, zooming out would leave the
-      // picture pinned to a corner by the old "never show a gap" rule — a gap
-      // is now a legitimate thing to ask for, and a fitted picture that sits
-      // off to one side looks like a bug rather than a choice.
-      function clamp() {
-        offX = clampCropOffset(img.width * scale(), VIEW_W, offX);
-        offY = clampCropOffset(img.height * scale(), VIEW_H, offY);
+      function measure() {
+        const { w, h } = size();
+        geo = cropGeometry(w, h, VIEW_W, VIEW_H);
+        zoomEl.min = geo.minZoom.toFixed(4);
       }
-      function draw() {
-        clamp();
-        ctx.clearRect(0, 0, VIEW_W, VIEW_H);
-        ctx.drawImage(img, offX, offY, img.width * scale(), img.height * scale());
+      function centre() {
+        offX = (VIEW_W - drawnW()) / 2;
+        offY = (VIEW_H - drawnH()) / 2;
       }
-      draw();
 
-      // Drag to pan.
-      let dragging = false, lastX = 0, lastY = 0;
-      canvas.addEventListener('pointerdown', (e) => {
-        dragging = true; lastX = e.clientX; lastY = e.clientY;
-        canvas.setPointerCapture(e.pointerId);
-      });
-      canvas.addEventListener('pointermove', (e) => {
-        if (!dragging) return;
-        offX += e.clientX - lastX; offY += e.clientY - lastY;
-        lastX = e.clientX; lastY = e.clientY;
-        draw();
-      });
-      canvas.addEventListener('pointerup', () => (dragging = false));
+      // The canvas is drawn at the size it is shown, times the screen's pixel
+      // density, so a picture on a phone is sharp rather than a stretched
+      // 320px bitmap. Its sums stay in frame units throughout.
+      let px = 1;
+      function fitCanvas() {
+        const shown = stage.getBoundingClientRect().width || VIEW_W;
+        px = (shown / VIEW_W) * (window.devicePixelRatio || 1);
+        const w = Math.round(VIEW_W * px);
+        const h = Math.round(VIEW_H * px);
+        if (canvas.width !== w || canvas.height !== h) { canvas.width = w; canvas.height = h; }
+      }
 
-      // The slider can now go below 1. Set here rather than in the markup
-      // because it depends on the picture's own proportions — a panorama can
-      // zoom a long way out, a square cannot zoom out at all.
-      const zoomEl = $('crop-zoom');
-      zoomEl.min = minZoom.toFixed(4);
-      zoomEl.value = 1;
+      let queued = false;
+      function paint() {
+        queued = false;
+        // Pinned to the frame while the picture covers it, centred once it no
+        // longer does (see clampCropOffset).
+        offX = clampCropOffset(drawnW(), VIEW_W, offX);
+        offY = clampCropOffset(drawnH(), VIEW_H, offY);
+        ctx.setTransform(1, 0, 0, 1, 0, 0);
+        ctx.clearRect(0, 0, canvas.width, canvas.height);
+        drawCropped(ctx, img, turns, scale(), offX, offY, px);
+        zoomEl.value = zoom;
+        zoomEl.setAttribute('aria-valuetext', `${Math.round(zoom * 100)}%`);
+      }
+      // A pinch or a wheel can fire far faster than the screen redraws; one
+      // paint per frame is all that can be seen anyway.
+      const draw = () => { if (!queued) { queued = true; requestAnimationFrame(paint); } };
 
-      // Zoom keeps the viewport centre stable so the framing does not lurch.
-      function setZoom(next) {
-        const wanted = Math.min(4, Math.max(minZoom, next));
-        const cx = VIEW_W / 2, cy = VIEW_H / 2;
-        const k = (cover * wanted) / scale();
-        offX = cx - (cx - offX) * k;
-        offY = cy - (cy - offY) * k;
+      /** Zoom to `next`, keeping the point (fx, fy) of the frame still. */
+      function zoomAt(next, fx = VIEW_W / 2, fy = VIEW_H / 2) {
+        const wanted = Math.min(MAX_ZOOM, Math.max(geo.minZoom, next));
+        const ratio = wanted / zoom;
+        offX = cropZoomAt(offX, fx, ratio);
+        offY = cropZoomAt(offY, fy, ratio);
         zoom = wanted;
-        zoomEl.value = wanted;
         draw();
       }
 
-      zoomEl.addEventListener('input', (e) => setZoom(parseFloat(e.target.value)));
+      // Fit, Fill, Reset and the zoom buttons glide rather than jump, so the
+      // eye can follow what changed; not for anybody who has asked their
+      // device for less motion.
+      let glide = 0;
+      function zoomSmooth(target) {
+        cancelAnimationFrame(glide);
+        target = Math.min(MAX_ZOOM, Math.max(geo.minZoom, target));
+        if (calm()) return zoomAt(target);
+        const from = zoom;
+        const t0 = performance.now();
+        const step = (now) => {
+          const t = Math.min(1, (now - t0) / 180);
+          zoomAt(from + (target - from) * (1 - Math.pow(1 - t, 3)));
+          if (t < 1) glide = requestAnimationFrame(step);
+        };
+        glide = requestAnimationFrame(step);
+      }
 
-      // The two ends of the slider, as buttons. A manager who wants the whole
-      // bottle in the picture should not have to discover that by dragging a
-      // slider to a place it previously refused to go.
-      $('crop-fit').onclick = () => setZoom(minZoom);
-      $('crop-fill').onclick = () => setZoom(1);
+      /** A quarter turn; +1 clockwise, -1 anticlockwise. */
+      function rotate(dir) {
+        cancelAnimationFrame(glide);
+        // The point in the middle of the frame, as a fraction of the picture.
+        const u = (VIEW_W / 2 - offX) / drawnW();
+        const v = (VIEW_H / 2 - offY) / drawnH();
+        const p = cropRotatePoint(u, v, dir);
+        turns = (turns + dir + 4) % 4;
+        measure();
+        zoom = Math.min(MAX_ZOOM, Math.max(geo.minZoom, zoom));
+        offX = VIEW_W / 2 - p.u * drawnW();
+        offY = VIEW_H / 2 - p.v * drawnH();
+        paint();
+      }
 
-      const done = (blob) => { URL.revokeObjectURL(url); root.innerHTML = ''; blob ? resolve(blob) : reject(new Error('cancelled')); };
+      function reset() {
+        cancelAnimationFrame(glide);
+        turns = 0;
+        measure();
+        zoom = 1;
+        centre();
+        paint();
+      }
+
+      fitCanvas();
+      reset();
+
+      // ---- Pointer: one finger or the mouse moves, two fingers pinch ------
+      const pointers = new Map();
+      let pinch = null;
+      const toFrame = (x, y) => {
+        const r = stage.getBoundingClientRect();
+        return { x: ((x - r.left) / r.width) * VIEW_W, y: ((y - r.top) / r.height) * VIEW_H };
+      };
+      const unitsPerPx = () => VIEW_W / (stage.getBoundingClientRect().width || VIEW_W);
+      const pair = () => {
+        const [a, b] = [...pointers.values()];
+        return {
+          dist: Math.hypot(a.x - b.x, a.y - b.y) || 1,
+          mid: toFrame((a.x + b.x) / 2, (a.y + b.y) / 2),
+        };
+      };
+      stage.addEventListener('pointerdown', (e) => {
+        if (e.button > 0) return;
+        cancelAnimationFrame(glide);
+        pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+        try { stage.setPointerCapture(e.pointerId); } catch { /* a synthetic event has nothing to capture */ }
+        stage.classList.add('moving');
+        if (pointers.size === 2) { const p = pair(); pinch = { ...p, zoom }; }
+        e.preventDefault();
+      });
+      stage.addEventListener('pointermove', (e) => {
+        const was = pointers.get(e.pointerId);
+        if (!was) return;
+        const now = { x: e.clientX, y: e.clientY };
+        pointers.set(e.pointerId, now);
+        if (pointers.size >= 2 && pinch) {
+          const p = pair();
+          // Zoom about where the fingers are now, then follow them as they
+          // slide, so a pinch can move and resize in one gesture.
+          zoomAt(pinch.zoom * (p.dist / pinch.dist), p.mid.x, p.mid.y);
+          offX += p.mid.x - pinch.mid.x;
+          offY += p.mid.y - pinch.mid.y;
+          pinch.mid = p.mid;
+          draw();
+        } else if (pointers.size === 1) {
+          const k = unitsPerPx();
+          offX += (now.x - was.x) * k;
+          offY += (now.y - was.y) * k;
+          draw();
+        }
+      });
+      const lift = (e) => {
+        pointers.delete(e.pointerId);
+        // Lifting one finger of a pinch carries on as a drag with the other,
+        // from where it is now, rather than jumping.
+        pinch = null;
+        if (pointers.size === 2) { const p = pair(); pinch = { ...p, zoom }; }
+        if (!pointers.size) stage.classList.remove('moving');
+      };
+      stage.addEventListener('pointerup', lift);
+      stage.addEventListener('pointercancel', lift);
+      stage.addEventListener('lostpointercapture', lift);
+
+      // Mouse wheel, and a trackpad pinch (which a browser reports as a wheel
+      // with Ctrl held), zoom about the pointer. Not passive, because the page
+      // behind must not scroll at the same time.
+      stage.addEventListener('wheel', (e) => {
+        e.preventDefault();
+        cancelAnimationFrame(glide);
+        const f = toFrame(e.clientX, e.clientY);
+        zoomAt(zoom * cropWheelFactor(e.deltaY, e.deltaMode, e.ctrlKey), f.x, f.y);
+      }, { passive: false });
+
+      zoomEl.addEventListener('input', (e) => { cancelAnimationFrame(glide); zoomAt(parseFloat(e.target.value)); });
+      $('crop-zoom-in').onclick = () => zoomSmooth(zoom * 1.25);
+      $('crop-zoom-out').onclick = () => zoomSmooth(zoom / 1.25);
+      // The two ends of the slider, as buttons: "the whole bottle" is a thing
+      // a manager wants by name, not a place on a scale to find by dragging.
+      $('crop-fit').onclick = () => zoomSmooth(geo.minZoom);
+      $('crop-fill').onclick = () => zoomSmooth(1);
+      $('crop-rot-l').onclick = () => rotate(-1);
+      $('crop-rot-r').onclick = () => rotate(1);
+      $('crop-reset').onclick = reset;
+
+      // ---- Keyboard ---------------------------------------------------------
+      const onKey = (e) => {
+        if (e.key === 'Escape') { e.preventDefault(); e.stopImmediatePropagation(); done(null); return; }
+        if (e.key === 'Tab') {
+          // Keep Tab inside the editor; the form behind it is not reachable
+          // until the editor closes.
+          const stops = [...modal.querySelectorAll('button:not([disabled]), input, [tabindex="0"]')];
+          const i = stops.indexOf(document.activeElement);
+          if (e.shiftKey && i <= 0) { e.preventDefault(); stops[stops.length - 1].focus(); }
+          else if (!e.shiftKey && i === stops.length - 1) { e.preventDefault(); stops[0].focus(); }
+          return;
+        }
+        if (e.ctrlKey || e.metaKey || e.altKey) return;
+        // The slider keeps its own arrow keys.
+        if (e.target === zoomEl && e.key.startsWith('Arrow')) return;
+        if (e.key === 'Enter' && e.target === stage) { e.preventDefault(); save(); return; }
+        const act = cropKeyAction(e.key, e.shiftKey);
+        if (!act) return;
+        e.preventDefault();
+        if (act.pan) { offX += act.pan[0]; offY += act.pan[1]; draw(); }
+        else if (act.zoom) zoomSmooth(zoom * act.zoom);
+        else if (act.rotate) rotate(act.rotate);
+        else if (act.reset) reset();
+      };
+      document.addEventListener('keydown', onKey, true);
+
+      // A phone turned on its side, or a window resized, changes how big the
+      // frame is drawn; the framing itself, in frame units, does not change.
+      const onResize = () => { fitCanvas(); paint(); };
+      window.addEventListener('resize', onResize);
+
+      const done = (blob) => {
+        cancelAnimationFrame(glide);
+        document.removeEventListener('keydown', onKey, true);
+        window.removeEventListener('resize', onResize);
+        URL.revokeObjectURL(url);
+        root.innerHTML = '';
+        if (opener && opener.isConnected && typeof opener.focus === 'function') opener.focus();
+        blob ? resolve(blob) : reject(new Error('cancelled'));
+      };
       $('crop-cancel').onclick = () => done(null);
-      $('crop-save').onclick = () => {
-        // Redraw the framed region at output resolution.
+      // A tap on the dimmed page closes a phone sheet (v2.js); on a desktop a
+      // stray click outside would throw the framing away, so it does nothing.
+      back.addEventListener('click', (e) => {
+        if (e.target === back && window.matchMedia && matchMedia('(max-width: 760px)').matches) done(null);
+      });
+
+      function save() {
+        // Redraw the framed region at output resolution, turn and all, so the
+        // stored file is upright and the till never has to know it was turned.
         const out = document.createElement('canvas');
         out.width = OUT_W; out.height = OUT_H;
         const octx = out.getContext('2d');
-        // Transparent, not white. A zoomed-out picture now has space around it,
+        // Transparent, not white. A zoomed-out picture has space around it,
         // and on the till that space should let the tile's own colour through —
         // a white box on a coloured button reads as a broken image. PNG carries
         // the alpha; the upload is already PNG.
         octx.clearRect(0, 0, OUT_W, OUT_H);
-        const r = OUT_W / VIEW_W;
-        octx.drawImage(
-          img,
-          offX * r, offY * r,
-          img.width * scale() * r, img.height * scale() * r
-        );
+        drawCropped(octx, img, turns, scale(), offX, offY, OUT_W / VIEW_W);
+        const btn = $('crop-save');
+        btn.disabled = true;
+        btn.textContent = 'Saving…';
         out.toBlob((b) => done(b), 'image/png');
-      };
+      }
+      $('crop-save').onclick = save;
+
+      // Focus the picture, so the keys work at once and a screen reader
+      // announces the editor.
+      stage.focus({ preventScroll: true });
     }
   });
 }
@@ -5519,22 +6119,23 @@ function mountChildProducts(root, parent = {}) {
         <div class="cp-row cp-head"><span>Product</span><span>Price £</span><span>Uses of this</span><span>Cost</span><span></span></div>
         ${state.rows.map((r, i) => `<div class="cp-row" data-cp-row="${i}">
           ${r.kind === 'new'
-            ? `<input type="text" data-cp-name="${i}" value="${esc(r.name)}" placeholder="e.g. Carling Half" aria-label="New child product name">`
-            : `<span class="cp-name"><strong>${esc(r.label)}</strong><small>PLU ${esc(r.pluid)}${r.kind === 'link' ? ' · links on save' : ''}</small></span>`}
-          ${r.kind === 'new'
+            ? `<input type="text" class="cp-cell cp-cell-name" data-cp-name="${i}" value="${esc(r.name)}" placeholder="e.g. Carling Half" aria-label="New child product name">`
+            : `<span class="cp-name cp-cell cp-cell-name"><strong>${esc(r.label)}</strong><small>PLU ${esc(r.pluid)}${r.kind === 'link' ? ' · links on save' : ''}</small></span>`}
+          <span class="cp-cell" data-label="Price">${r.kind === 'new'
             ? `<input type="number" step="0.01" min="0" data-cp-price="${i}" value="${esc(r.price)}" placeholder="0.00" aria-label="Price">`
-            : `<span class="muted">${r.price === null || r.price === undefined || r.price === '' ? '—' : money(r.price)}</span>`}
-          <input type="number" step="any" min="0" data-cp-ratio="${i}" value="${esc(r.ratio)}" placeholder="0.5" aria-label="How much of this product one uses">
-          <span class="muted" data-cp-cost="${i}">${costText(r, cost)}</span>
-          <button type="button" class="cp-del" data-cp-del="${i}" aria-label="Remove">✕</button>
+            : `<span class="muted">${r.price === null || r.price === undefined || r.price === '' ? '—' : money(r.price)}</span>`}</span>
+          <span class="cp-cell" data-label="Uses of this"><input type="number" step="any" min="0" inputmode="decimal" data-cp-ratio="${i}" value="${esc(r.ratio)}" placeholder="0.5" aria-label="How much of this product one uses"></span>
+          <span class="cp-cell muted" data-label="Cost" data-cp-cost="${i}">${costText(r, cost)}</span>
+          <button type="button" class="cp-del" data-cp-del="${i}" aria-label="Remove ${esc(r.label || r.name || 'this child product')}" title="Remove"><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
         </div>`).join('')}
       </div>` : `<p class="muted small cp-empty">${state.loaded ? 'None yet. A pint might have a half; a bottle of wine, its glasses.' : 'Loading…'}</p>`}
       <div class="cp-actions">
-        <button type="button" class="btn small" data-cp-new>+ New child product</button>
-        <select data-cp-link aria-label="Link an existing product"><option value="">+ Link an existing product…</option>${candidates()
+        <button type="button" class="btn small" data-cp-new>+ New child</button>
+        <select data-cp-link aria-label="Link an existing product"><option value="">Link existing</option>${candidates()
           .map((x) => `<option value="${x.id}">${esc(x.product_name)} — PLU ${x.pluid}</option>`).join('')}</select>
+        <button type="button" class="cp-info" data-cp-info aria-label="About child products" title="About child products"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M12 16v-4 M12 8h.01 M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18z"/></svg></button>
       </div>
-      <p class="field-hint">“Uses of this” is in this product’s units: 0.5 for a half of a pint; 0.25 for a 175ml glass when the unit is a 70cl bottle. A new child copies this product’s department, VAT and printers.</p>`;
+      <p class="field-hint cp-hint">“Uses of this” is in this product’s units: 0.5 for a half of a pint; 0.25 for a 175ml glass when the unit is a 70cl bottle. A new child copies this product’s department, VAT and printers.</p>`;
     write();
   };
 
@@ -5553,6 +6154,12 @@ function mountChildProducts(root, parent = {}) {
     write();
   });
   host.addEventListener('click', (e) => {
+    // On a phone the explanation sits behind ⓘ (owner, 2026-12-11), in the tip card.
+    if (e.target.closest('[data-cp-info]')) {
+      const hint = host.querySelector('.cp-hint');
+      if (hint && typeof window.v2ShowTip === 'function') window.v2ShowTip('Child products', hint);
+      return;
+    }
     if (e.target.closest('[data-cp-new]')) {
       state.rows.push({ kind: 'new', name: '', price: '', ratio: '' });
       draw();
@@ -5723,6 +6330,78 @@ function syncCheckFields(form) {
   });
 }
 
+/**
+ * The fields of a form, in order. A field can say:
+ *   pair: true      it and the next sit side by side (owner, 2026-12-11);
+ *   showIf: {name: [values]}  shown only while that choice is made;
+ *   hint            a sentence under it -- on a phone, behind an ⓘ after its label.
+ */
+function formBlocks(fields, sectionHtml) {
+  const attrs = (f) => {
+    const cls = [f.cls || ''];
+    let data = '';
+    if (f.showIf) {
+      const [[name, values]] = Object.entries(f.showIf);
+      data += ` data-show-name="${esc(name)}" data-show-values="${esc(values.join(' '))}"`;
+    }
+    return ` class="${cls.join(' ').trim()}"${data}`;
+  };
+  const info = (f) => (f.hint ? `<button type="button" class="field-info" aria-label="About ${esc(f.label)}" aria-expanded="false" tabindex="0"><svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M12 11v6 M12 7.5v.5" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></button>` : '');
+  const one = (f) =>
+    f.type === 'section' ? sectionHtml(f)
+    // A field that is a panel of its own controls (child products) is not
+    // wrapped in a <label>: a label hands every click inside it to its first input.
+    : f.type === 'children' ? `<div class="form-bare"${attrs(f).replace(' class="', ' class="form-bare ').replace('class="form-bare form-bare', 'class="form-bare')}><span class="form-bare-label">${esc(f.label)}${info(f)}</span>${fieldHtml(f)}${f.hint ? `<span class="field-hint">${esc(f.hint)}</span>` : ''}</div>`
+    : f.type === 'days' ? `<div${attrs(f).replace('class="', 'class="form-bare ')}><span class="form-bare-label">${esc(f.label)}${info(f)}</span>${fieldHtml(f)}${f.hint ? `<span class="field-hint">${esc(f.hint)}</span>` : ''}</div>`
+    // A line under the control, for the fields whose label cannot carry the
+    // whole answer on its own.
+    : `<label${attrs(f)}><span class="field-label">${esc(f.label)}${info(f)}</span>${fieldHtml(f)}` +
+      (f.hint ? `<span class="field-hint">${esc(f.hint)}</span>` : '') +
+      `</label>`;
+  const out = [];
+  for (let i = 0; i < fields.length; i += 1) {
+    const f = fields[i];
+    if (f.pair && fields[i + 1]) {
+      out.push(`<div class="form-pair">${one(f)}${one(fields[i + 1])}</div>`);
+      i += 1;
+    } else out.push(one(f));
+  }
+  return out.join('');
+}
+
+/** Show and hide the fields that depend on a choice (data-show-name). */
+function formShowIf(form) {
+  if (!form) return;
+  const apply = () => form.querySelectorAll('[data-show-name]').forEach((el) => {
+    const ctl = form.querySelector(`[name="${CSS.escape(el.dataset.showName)}"]`);
+    const on = ctl ? el.dataset.showValues.split(' ').includes(ctl.value) : true;
+    el.hidden = !on;
+    el.querySelectorAll('input, select, textarea').forEach((x) => { x.disabled = !on; });
+  });
+  apply();
+  form.addEventListener('change', apply);
+}
+
+// The ⓘ after a label opens its sentence; the days row toggles.
+document.addEventListener('click', (e) => {
+  const b = e.target.closest && e.target.closest('.field-info');
+  if (b) {
+    e.preventDefault();
+    const box = b.closest('label, .form-bare');
+    const open = !box.classList.contains('hint-open');
+    box.classList.toggle('hint-open', open);
+    b.setAttribute('aria-expanded', String(open));
+    return;
+  }
+  const d = e.target.closest && e.target.closest('[data-days] [data-day]');
+  if (d) {
+    e.preventDefault();
+    const wrap = d.closest('[data-days]');
+    d.setAttribute('aria-pressed', String(d.getAttribute('aria-pressed') !== 'true'));
+    wrap.querySelector('input[type=hidden]').value = [...wrap.querySelectorAll('[data-day]')].map((x) => (x.getAttribute('aria-pressed') === 'true' ? '1' : '0')).join('');
+  }
+});
+
 function modal(title, fields, onSubmit, opts = {}) {
   const root = $('modal-root');
   /*
@@ -5741,27 +6420,11 @@ function modal(title, fields, onSubmit, opts = {}) {
     <div class="modal-back">
       <form class="modal${sections.length ? ' modal-sectioned' : ''}${opts.wizard && sections.length ? ' modal-wizard' : ''}" id="modal-form">
         <h3>${esc(title)}</h3>
+        ${opts.extra ? `<div class="modal-extra">${opts.extra}</div>` : ''}
         ${sections.length ? `<nav class="form-section-nav" aria-label="Sections">${sections
           .map((f, i) => `<button type="button" class="${i === 0 ? 'on' : ''}" data-form-jump="${esc(f.key)}">${esc(f.label)}</button>`)
           .join('')}</nav>` : ''}
-        ${fields
-          .map(
-            (f) =>
-              f.type === 'section' ? sectionHtml(f)
-              // A field that is a panel of its own controls (child products)
-              // is not wrapped in a <label>: a label hands every click inside
-              // it to its first input.
-              : f.type === 'children' ? `<div class="form-bare"><span class="form-bare-label">${esc(f.label)}</span>${fieldHtml(f)}${f.hint ? `<span class="field-hint">${esc(f.hint)}</span>` : ''}</div>`
-              : `<label>${esc(f.label)}${fieldHtml(f)}` +
-              // A line under the control, for the fields whose label cannot
-              // carry the whole answer on its own. Added for "can only be sold
-              // attached to another item", which sits directly beneath a
-              // *different* feature also called modifiers — two things by one
-              // name on one form need the sentence.
-              (f.hint ? `<span class="field-hint">${esc(f.hint)}</span>` : '') +
-              `</label>`
-          )
-          .join('')}
+        ${formBlocks(fields, sectionHtml)}
         <div class="modal-actions">
           <button type="button" class="btn ghost" id="modal-cancel">Cancel</button>
           <button type="submit" class="btn primary">Save</button>
@@ -6132,7 +6795,15 @@ function setupWizard(root, opts = {}) {
     actions.querySelector('[data-wiz-next]').hidden = last;
     actions.querySelector('.wiz-save').classList.toggle('primary', last);
     if (steps[at].dataset.step === 'review') drawReview();
-    stepper.querySelector('.on')?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+    // The step row alone slides to centre the current step. scrollIntoView
+    // scrolled every scrolling box around it too, and shifted the whole form
+    // sideways on a phone (owner, 2026-12-11: "maintain the spacing").
+    const onStep = stepper.querySelector('.on');
+    const row = onStep && onStep.closest('.wiz-steps');
+    if (onStep && row) {
+      const left = onStep.offsetLeft - row.offsetLeft - (row.clientWidth - onStep.offsetWidth) / 2;
+      row.scrollTo({ left: Math.max(0, left), behavior: 'smooth' });
+    }
     body.scrollTop = 0;
     // The first box on the step, ready to type into — not on a phone, where
     // it would throw the keyboard up over the step it is meant to show.
@@ -6157,12 +6828,19 @@ function setupWizard(root, opts = {}) {
 
   // Enter in a box moves on, the way it does on a till, rather than saving a
   // product half filled in.
+  // Field by field first (2026-12-10, "proper user flow"): Enter goes to the
+  // next box on this step, and only from the last one to the next step.
   form.addEventListener('keydown', (e) => {
-    if (e.key !== 'Enter' || e.shiftKey) return;
+    if (e.key !== 'Enter' || e.shiftKey || e.isComposing) return;
     const t = e.target;
     if (t.matches('textarea, [contenteditable], button, [type=submit]')) return;
     if (!t.matches('input, select')) return;
     e.preventDefault();
+    const boxes = [...steps[at].querySelectorAll(
+      'input:not([type=hidden]):not([type=checkbox]):not([type=radio]):not([type=file]):not([type=color]):not([disabled]):not([readonly]), select:not([disabled])'
+    )].filter((b) => b.offsetParent !== null);
+    const i = boxes.indexOf(t);
+    if (i >= 0 && i < boxes.length - 1) { boxes[i + 1].focus(); return; }
     if (at < steps.length - 1) next();
   });
 
@@ -6183,7 +6861,7 @@ function setupWizard(root, opts = {}) {
 
   /** What each field on a step currently says, in words. */
   const describe = (el) => {
-    const title = (el.querySelector('.form-bare-label')?.textContent
+    const title = (el.querySelector(':scope > .form-bare-label, :scope > .field-label')?.textContent
       || [...el.childNodes].filter((n) => n.nodeType === 3).map((n) => n.textContent).join(' ')
     ).replace(/\s+/g, ' ').trim().replace(/\s+—.*$/, '').replace(/\s*\(£\).*$/, '');
     if (!title) return null;
@@ -6615,7 +7293,6 @@ async function showReceipt(id) {
         </div>
         <div class="receipt-status st-${esc(st.status)}">
           ${receiptBadge({ ...st, total_minor: order.total_minor })}
-          <span>${esc(receiptStatusLine({ ...st, total_minor: order.total_minor }))}</span>
         </div>
         <div class="receipt-paper" id="receipt-paper" aria-busy="true">
           <div class="receipt-sk" aria-hidden="true">
@@ -6643,10 +7320,11 @@ async function showReceipt(id) {
           <p class="r-sub" style="margin-top:14px">Thank you</p>
         </div>
         <div class="modal-actions receipt-actions">
-          <button type="button" class="btn ghost" id="receipt-close">Close</button>
-          <button type="button" class="btn ghost" id="receipt-print-btn">Print</button>
-          <button type="button" class="btn ghost" id="receipt-download-btn">Download PDF</button>
-          <button type="button" class="btn primary" id="receipt-pdf-btn">Open PDF</button>
+          <!-- Icon and one word each (owner, 2026-12-11: "bottom icon buttons single word buttons"). -->
+          <button type="button" class="btn ghost" id="receipt-close" aria-label="Close"><svg class="ra-ico" viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg><span>Close</span></button>
+          <button type="button" class="btn ghost" id="receipt-print-btn" aria-label="Print"><svg class="ra-ico" viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M7 9V3h10v6 M7 18H5a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2 M7 14h10v7H7z"/></svg><span>Print</span></button>
+          <button type="button" class="btn ghost" id="receipt-download-btn" aria-label="Download PDF"><svg class="ra-ico" viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M12 3v12 M7 10l5 5 5-5 M5 21h14"/></svg><span>Download</span></button>
+          <button type="button" class="btn primary" id="receipt-pdf-btn" aria-label="Open PDF"><svg class="ra-ico" viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M14 3h7v7 M21 3l-9 9 M19 14v5a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2h5"/></svg><span>Open</span></button>
         </div>
       </div>
     </div>`;
@@ -6829,23 +7507,22 @@ function receiptBadge(r) {
       `<svg viewBox="0 0 24 24" aria-hidden="true">${svg}</svg></span>`;
   };
   const pill = status === 'part_refunded' && r.refunded_minor
-    ? `${money(r.refunded_minor)} refunded`
+    ? `Part refunded · ${money(r.refunded_minor)}`
     : RECEIPT_STATUS[status] || 'Paid';
   return `<span class="r-badges">${methods.map(icon).join('')}` +
     `<span class="r-pill ${esc(status)}" title="${esc(receiptStatusLine(r))}">${esc(pill)}</span></span>`;
 }
 const RECEIPT_METHOD_LABEL = { cash: 'Cash', giftcard: 'Gift card', voucher: 'Voucher', account: 'Account' };
 
-/** One sentence: what happened to this bill. */
+/**
+ * What happened to this bill, short (owner, 2026-12-10: "a full refund means all
+ * understand we cannot refund more, always try to use short forms"). The when,
+ * who and why are on the receipt itself.
+ */
 function receiptStatusLine(r) {
   const status = r.status || 'paid';
-  const last = r.last_refund_at ? ` (last on ${date(r.last_refund_at)} ${time(r.last_refund_at)})` : '';
-  if (status === 'refunded') return `Refunded in full${last}. It cannot be refunded again.`;
-  if (status === 'part_refunded') {
-    const left = Math.max(0, (Number(r.total_minor) || 0) - (Number(r.refunded_minor) || 0));
-    return `${money(r.refunded_minor)} refunded${last}. ${money(left)} can still go back.`;
-  }
-  return 'Paid. Nothing refunded.';
+  if (status === 'part_refunded' && r.refunded_minor) return `Part refunded · ${money(r.refunded_minor)}`;
+  return RECEIPT_STATUS[status] || 'Paid';
 }
 
 // ---- Actions --------------------------------------------------------------
@@ -6905,6 +7582,13 @@ document.addEventListener('click', async (e) => {
     return loadFloor();
   }
   if (t.id === 'save-floor') return saveFloor();
+  if (t.closest && t.closest('#floor-undo')) return floorHistGo(-1);
+  if (t.closest && t.closest('#floor-redo')) return floorHistGo(1);
+  if (t.closest && t.closest('#floor-discard')) {
+    if (!(await confirmDialog('Every change since the last save goes.', { title: 'Discard changes?', confirmLabel: 'Discard', danger: true }))) return;
+    markDirty(false);
+    return loadFloor();
+  }
   if (t.id === 'add-room') {
     return modal(
       'New room',
@@ -7032,6 +7716,8 @@ document.addEventListener('click', async (e) => {
     if (cfg.choices) await cfg.choices();
     const seed = cfg.prefill ? await cfg.prefill(null) : {};
     return modal(`Add ${cfg.title}`, crudModalFields(cfg, seed), async (d) => {
+      const problem = cfg.check ? cfg.check(d) : null;
+      if (problem) throw new Error(problem);
       const created = await api(`/${cfg.path}`, {
         method: 'POST',
         body: JSON.stringify(crudPayload(cfg, d)),
@@ -7055,7 +7741,10 @@ document.addEventListener('click', async (e) => {
     // the two-step version put the Modifiers page behind them for no reason.
     // `spPopOut` returns false when the browser blocked it, and then the
     // ordinary in-tab route is exactly what it always was.
-    if (typeof spPopOut === 'function' && spWantsOwnWindow()) {
+    // Never a second window on a phone or in the new back office's phone
+    // layout: it opened the classic shell there.
+    const phone = window.matchMedia && window.matchMedia('(max-width: 760px), (pointer: coarse) and (max-width: 1194px)').matches;
+    if (!phone && typeof spPopOut === 'function' && spWantsOwnWindow()) {
       if (spPopOut(t.dataset.editAnswers)) return;
     }
     spOpenScreen(t.dataset.editAnswers);
@@ -7073,6 +7762,8 @@ document.addEventListener('click', async (e) => {
     if (cfg.choices) await cfg.choices();
     const full = cfg.prefill ? { ...row, ...(await cfg.prefill(row)) } : row;
     return modal(`Edit ${cfg.title}`, crudModalFields(cfg, full), async (d) => {
+      const problem = cfg.check ? cfg.check(d) : null;
+      if (problem) throw new Error(problem);
       const saved = await api(`/${cfg.path}/${row.id}`, {
         method: 'PUT',
         body: JSON.stringify(crudPayload(cfg, d)),
@@ -7138,6 +7829,8 @@ document.addEventListener('click', async (e) => {
 
   if (t.dataset.delProduct && await confirmDialog('Delete this product?')) {
     await api(`/products/${t.dataset.delProduct}`, { method: 'DELETE' });
+    // Asked from inside the product's own sheet: that sheet is for nothing now.
+    if (t.closest('#modal-root')) $('modal-root').innerHTML = '';
     return loadProducts();
   }
   // Deleting removes the person; their past sales keep the name that was
@@ -7483,6 +8176,19 @@ document.addEventListener('click', async (e) => {
    * was renamed or deleted must not silently re-file every product under it
    * the next time somebody opens the form to change a price.
    */
+  /**
+   * The list's own spelling of a name the product holds, when they differ only
+   * in case or spacing ("Beers " against "Beers"): that is the same
+   * department, and showing it as "(no longer listed)" on a phone was the
+   * owner's screenshot, 2026-12-10.
+   */
+  const fold = (v) => String(v ?? '').trim().replace(/\s+/g, ' ').toLowerCase();
+  const listed = (values, current) => {
+    if (current === undefined || current === null || current === '') return current;
+    const hit = values.find((v) => v !== undefined && v !== null && fold(v) === fold(current));
+    return hit === undefined ? current : hit;
+  };
+
   const pickList = (values, current, blank = 'Please select…') => {
     const options = [{ value: '', label: blank }];
     const seen = new Set();
@@ -7492,7 +8198,9 @@ document.addEventListener('click', async (e) => {
       options.push({ value: v, label: v });
     }
     if (current && !seen.has(String(current))) {
-      options.push({ value: current, label: `${current} (no longer listed)` });
+      // Kept, and named plainly: "(no longer listed)" read as a fault on a
+      // phone (owner's recordings, 2026-12-10). It is the product's own value.
+      options.push({ value: current, label: String(current) });
     }
     return options;
   };
@@ -7526,9 +8234,9 @@ document.addEventListener('click', async (e) => {
       type: 'select',
       options: pickList(
         productRefs.departments.map((d) => d.department_name),
-        p.department_name
+        listed(productRefs.departments.map((d) => d.department_name), p.department_name)
       ),
-      value: p.department_name ?? '',
+      value: listed(productRefs.departments.map((d) => d.department_name), p.department_name) ?? '',
     },
     {
       label: 'Sub Department',
@@ -7536,9 +8244,9 @@ document.addEventListener('click', async (e) => {
       type: 'select',
       options: pickList(
         productRefs.groups.map((g) => g.group_name),
-        p.group_name
+        listed(productRefs.groups.map((g) => g.group_name), p.group_name)
       ),
-      value: p.group_name ?? '',
+      value: listed(productRefs.groups.map((g) => g.group_name), p.group_name) ?? '',
     },
     // `money`, not `number`: a bare number input steps in whole units, so the
     // browser rejected £2.05 and offered the two "nearest valid values", 2 and
@@ -7889,7 +8597,20 @@ document.addEventListener('click', async (e) => {
       await saveProductStock(p.id, d, p);
       await saveChildProducts(p, d, kids);
       await placeOnPage(p.pluid, { _place_screen: place });
-    }, { wizard: true });
+    }, {
+      wizard: true,
+      // The row's other buttons, here too: on a phone the card has only Edit
+      // (owner, 2026-12-10: "edit button may be one button and once tapped
+      // then it might open a new sheet from the bottom").
+      // Icon and word on a computer; on a phone the icons alone, beside the
+      // title (owner, 2026-12-10: "no space at the top of ... stock info,
+      // duplicate, delete ... taking too much of mobile space").
+      extra: [['topup', 'Stock info', `data-stock-info="${p.id}"`, ''],
+        ['copy', 'Duplicate', `data-dup-product="${p.id}"`, ''],
+        ['del', 'Delete', `data-del-product="${p.id}"`, ' danger-text']]
+        .map(([icon, word, attr, kind]) => `<button type="button" class="btn small ghost modal-extra-btn${kind}" ${attr} title="${word}" aria-label="${word}">`
+          + `<svg viewBox="0 -960 960 960" aria-hidden="true">${ICONS[icon]}</svg><span>${word}</span></button>`).join(''),
+    });
   }
   // Half a catalogue is a variant of the other half — the same burger with
   // cheese, the same wine by the glass. This opens the add form with everything
@@ -8101,7 +8822,7 @@ $('login-form').addEventListener('submit', async (e) => {
   try {
     const res = await fetch('/api/login', {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: { 'Content-Type': 'application/json', 'X-Vesopa-Request': '1' },
       body: JSON.stringify({
         email: $('email').value.trim(),
         password: $('password').value,
@@ -8186,7 +8907,34 @@ $('login-form').addEventListener('submit', async (e) => {
   }
 })();
 
+/*
+ * The session lives in an HttpOnly cookie the page cannot read (owner,
+ * 2026-12-11: "Local browser shouldn't keep any sensitive information to
+ * interact with servers"); the page keeps only the word "cookie". A browser
+ * still holding a real token from before is moved over once, here.
+ */
+(async function adoptCookieSession() {
+  if (!token || token === 'cookie' || String(token).split('.').length !== 3) return;
+  try {
+    const res = await fetch('/api/session/adopt', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}`, 'X-Vesopa-Request': '1' },
+      body: '{}',
+    });
+    if (!res.ok) return;
+    token = 'cookie';
+    const remember = localStorage.getItem(SESSION_KEYS.token) !== null;
+    saveSession(remember);
+  } catch { /* offline: the real token keeps working until next time */ }
+})();
+
 function signOut() {
+  // Already signed out and showing the sign-in form: the other requests that
+  // fail with 401 at the same moment change nothing (a cold open with an
+  // expired session rewrote the address a dozen times, owner 2026-12-11).
+  if (!token && !$('login').hidden && $('app').hidden) return;
+  // Ends the cookie too (best effort: an offline browser keeps it until it expires).
+  try { fetch('/api/session/end', { method: 'POST', headers: { 'X-Vesopa-Request': '1' } }).catch(() => {}); } catch { /* old browser */ }
   token = null;
   me = null;
   clearSession();
@@ -9070,22 +9818,45 @@ function smSay(t, ok) {
 }
 
 function smRender(d) {
+  // Each site and till is a row that opens to edit, one at a time (owner,
+  // 2026-12-11: "design improvements per box with proper icons, input box
+  // styles, icon buttons ... or expandable"). The row says what it is; the
+  // fields and buttons are under it. Same inputs, same order, same handlers.
+  const SM_ICON = {
+    chev: '<svg class="sm-chev" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg>',
+    save: '<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M5 12l5 5 9-10"/></svg>',
+    del: '<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 12a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2l1-12M9 7V4h6v3"/></svg>',
+  };
+  const tillsIn = (id) => d.tills.filter((t) => t.site_id === id).length;
   $('sm-sites').innerHTML = d.sites.length ? d.sites.map((s) => `<div class="sm-site" data-sm-site="${s.id}">
-      <input type="color" value="${esc(s.colour)}" aria-label="Colour">
-      <input type="text" value="${esc(s.name)}" maxlength="80" aria-label="Site name">
-      <input type="text" value="${esc(s.address || '')}" maxlength="160" placeholder="Where (optional)" aria-label="Where">
-      <button class="btn small" type="button" data-sm-save>Save</button>
-      <button class="btn small danger" type="button" data-sm-del>Remove</button></div>`).join('')
+      <button type="button" class="sm-sum" aria-expanded="false">
+        <i class="sm-dot" style="background:${esc(s.colour)}"></i>
+        <span class="sm-sum-main"><b>${esc(s.name)}</b><small>${tillsIn(s.id)} till${tillsIn(s.id) === 1 ? '' : 's'}${s.address ? ` · ${esc(s.address)}` : ''}</small></span>
+        ${SM_ICON.chev}</button>
+      <div class="sm-edit">
+        <label class="sm-field sm-colour"><span>Colour</span><input type="color" value="${esc(s.colour)}" aria-label="Colour"></label>
+        <label class="sm-field"><span>Name</span><input type="text" value="${esc(s.name)}" maxlength="80" aria-label="Site name"></label>
+        <label class="sm-field"><span>Where</span><input type="text" value="${esc(s.address || '')}" maxlength="160" placeholder="Optional" aria-label="Where"></label>
+        <div class="sm-acts">
+          <button class="btn small danger sm-del" type="button" data-sm-del aria-label="Remove ${esc(s.name)}">${SM_ICON.del}<span>Remove</span></button>
+          <button class="btn small primary" type="button" data-sm-save>${SM_ICON.save}<span>Save</span></button>
+        </div>
+      </div></div>`).join('')
     : '<p class="muted small">No sites yet. Add one below, such as Bar or Lounge.</p>';
   const opts = (sel) => '<option value="">No site</option>' + d.sites.map((s) => `<option value="${s.id}"${s.id === sel ? ' selected' : ''}>${esc(s.name)}</option>`).join('');
+  const siteOf = (id) => d.sites.find((x) => x.id === id);
   $('sm-tills').innerHTML = d.tills.length ? d.tills.map((t) => `<tr data-sm-till="${esc(t.terminal)}">
+      <td class="sm-tsum"><button type="button" class="sm-sum" aria-expanded="false">
+        <i class="sm-dot" style="background:${esc((siteOf(t.site_id) || {}).colour || '#9AA0A6')}"></i>
+        <span class="sm-sum-main"><b>${esc(t.label || t.suggested || t.terminal)}</b><small>${esc((siteOf(t.site_id) || {}).name || 'No site')}${t.hidden ? ' · not in reports' : ''} · ${t.last_sale ? siteAgo(t.last_sale) : 'no sales yet'}</small></span>
+        ${SM_ICON.chev}</button></td>
       <td class="small">${esc(t.terminal)}</td>
       <td><input type="text" value="${esc(t.label || '')}" maxlength="80" placeholder="${esc(t.suggested || 'e.g. Bar till 1')}" aria-label="Name for ${esc(t.terminal)}"></td>
       <td><select aria-label="Site for ${esc(t.terminal)}">${opts(t.site_id)}</select></td>
-      <td><input type="checkbox" data-sm-shown${t.hidden ? '' : ' checked'} aria-label="Show ${esc(t.terminal)} in reports"></td>
+      <td><input type="checkbox" class="v2-switch" role="switch" data-sm-shown${t.hidden ? '' : ' checked'} aria-label="Show ${esc(t.terminal)} in reports"></td>
       <td class="small">${t.last_sale ? siteAgo(t.last_sale) : '—'}</td>
       <td class="right">${t.sales_30d || 0}</td></tr>`).join('')
-    : '<tr><td colspan="6" class="empty">No till has taken a sale yet.</td></tr>';
+    : '<tr><td colspan="7" class="empty">No till has taken a sale yet.</td></tr>';
   $('sm-sites').querySelectorAll('[data-sm-site]').forEach((row) => {
     const id = row.dataset.smSite;
     const [colour, name, address] = row.querySelectorAll('input');
@@ -9097,6 +9868,16 @@ function smRender(d) {
       if (!(await confirmDialog(`Remove the site "${name.value}"? Its tills and their sales are kept; they are just in no site.`, { title: 'Remove site', confirmLabel: 'Remove', danger: true }))) return;
       try { const r = await api(`/till-sites/${id}`, { method: 'DELETE' }); smRender(r); smSay(r.message, true); }
       catch (err) { smSay(err.message, false); }
+    };
+  });
+  // One open at a time, in each list.
+  document.querySelectorAll('#sm .sm-sum').forEach((b) => {
+    b.onclick = () => {
+      const item = b.closest('[data-sm-site], [data-sm-till]');
+      const open = !item.classList.contains('open');
+      item.parentElement.querySelectorAll(':scope > .open').forEach((x) => { x.classList.remove('open'); x.querySelector('.sm-sum')?.setAttribute('aria-expanded', 'false'); });
+      item.classList.toggle('open', open);
+      b.setAttribute('aria-expanded', String(open));
     };
   });
   $('sm-tills').querySelectorAll('[data-sm-till]').forEach((row) => {
@@ -9537,49 +10318,79 @@ function promoDays(mask) {
   return PROMO_DAY_NAMES.filter((_, i) => m[i] === '1').join(' ') || 'No days';
 }
 
+/**
+ * The promotion form in plain words (owner, 2026-12-11: "I'm not understanding
+ * the fields ... info icons ... two fields side by side ... user friendly").
+ * Amounts are typed in pounds and percentages as percentages; promoPayload
+ * turns them into what the till reads (pence, and percent x 10). Fields show
+ * only for the kind of offer they belong to.
+ */
+const PROMO_MONEY = ['amount', 'fixed_price'];
 function promoFields(row = {}) {
+  const pounds = (m) => (m ? (Number(m) / 100).toFixed(2) : '');
+  const kind = row.kind || 'percent';
+  const valueShown = kind === 'percent' ? (row.value ? String(Number(row.value) / 10) : '')
+    : PROMO_MONEY.includes(kind) ? pounds(row.value) : '';
   return [
-    { name: 'name', label: 'Name', value: row.name || '' },
-    { name: 'kind', label: 'Type', type: 'select', value: row.kind || 'percent',
-      options: Object.entries(PROMO_KINDS).map(([v, l]) => ({ value: v, label: l })) },
-    { name: 'value', label: 'Value (percent ×10, or pence)', type: 'number',
-      value: row.value ?? 0 },
-    { name: 'buy_qty', label: 'Multi-buy: buy quantity', type: 'number', value: row.buy_qty ?? 0 },
-    { name: 'free_qty', label: 'Multi-buy: free quantity', type: 'number', value: row.free_qty ?? 0 },
-    { name: 'deal_price_minor', label: 'Multi-buy: deal price (pence)', type: 'number',
-      value: row.deal_price_minor ?? 0 },
+    { type: 'section', key: 'offer', label: 'The offer' },
+    { name: 'name', label: 'Name', value: row.name || '', required: true, placeholder: 'Happy hour, Two for £10 …',
+      hint: 'What staff and customers see on the till and on the receipt.' },
+    { name: 'kind', label: 'Type of offer', type: 'select', value: kind,
+      options: Object.entries(PROMO_KINDS).map(([v, l]) => ({ value: v, label: l })),
+      hint: 'Percentage off: 10% off. Amount off: £1 off each. Fixed price: each one sells at £3. Multi-buy: 3 for £10. Buy one get one: buy 2, get 1 free.' },
+    { name: 'value', label: 'Percentage off (%)', type: 'number', value: kind === 'percent' ? valueShown : '', step: '0.1', min: '0', max: '100',
+      placeholder: '10', showIf: { kind: ['percent'] }, hint: 'Taken off the price of each item it applies to. 12.5 works.' },
+    { name: 'value_money', label: kind === 'fixed_price' ? 'Price each (£)' : 'Amount off each (£)', type: 'money', value: PROMO_MONEY.includes(kind) ? valueShown : '',
+      placeholder: '1.00', showIf: { kind: PROMO_MONEY }, hint: 'Amount off: taken off each item. Fixed price: what each item sells for while the offer runs.' },
+    { name: 'buy_qty', label: 'Buy', type: 'number', value: row.buy_qty || '', min: '0', placeholder: '3', pair: true,
+      showIf: { kind: ['multibuy', 'bogof'] }, hint: 'How many go in one deal. "3 for £10" is 3; "Buy 2 get 1 free" is 2.' },
+    { name: 'free_qty', label: 'Get free', type: 'number', value: row.free_qty || '', min: '0', placeholder: '1',
+      showIf: { kind: ['bogof'] }, hint: 'How many of the cheapest in each group are free.' },
+    { name: 'deal_price', label: 'For (£)', type: 'money', value: pounds(row.deal_price_minor), placeholder: '10.00',
+      showIf: { kind: ['multibuy'] }, hint: 'What the whole group costs, e.g. £10 for 3.' },
+
+    { type: 'section', key: 'where', label: 'What it applies to' },
     { name: 'scope', label: 'Applies to', type: 'select', value: row.scope || 'product',
       options: [
-        { value: 'product', label: 'Named products' },
+        { value: 'product', label: 'Chosen products' },
         { value: 'department', label: 'A department' },
         { value: 'group', label: 'A group' },
         { value: 'order', label: 'The whole sale' },
-      ] },
-    { name: 'scope_value', label: 'Department / group name', value: row.scope_value || '' },
-    { name: 'products', label: 'Product PLUs (comma separated)',
-      value: (row.products || []).join(',') },
-    { name: 'min_spend_minor', label: 'Minimum spend (pence)', type: 'number',
-      value: row.min_spend_minor ?? 0 },
-    { name: 'starts_on', label: 'Starts', type: 'date', value: dateVal(row.starts_on) },
-    { name: 'ends_on', label: 'Ends', type: 'date', value: dateVal(row.ends_on) },
-    // The till has always honoured these; the editor never offered them, so a
-    // "Weekday lunch" offer ran every day at every hour.
-    ...PROMO_DAY_NAMES.map((d, i) => ({
-      name: `day_${i}`, label: `Runs on ${d}`, type: 'checkbox',
-      value: (/^[01]{7}$/.test(row.days_of_week || '') ? row.days_of_week : '1111111')[i] === '1',
-    })),
-    { name: 'start_time', label: 'From (time of day, empty = all day)', type: 'time',
-      value: row.start_time ? String(row.start_time).slice(0, 5) : '' },
-    { name: 'end_time', label: 'Until (stops at this time; earlier than From = runs past midnight)',
-      type: 'time', value: row.end_time ? String(row.end_time).slice(0, 5) : '' },
-    { name: 'badge_text', label: 'Badge on the till button', value: row.badge_text || '' },
-    { name: 'badge_colour', label: 'Badge colour', type: 'color',
-      value: row.badge_colour || '#d81b60' },
-    { name: 'priority', label: 'Priority (higher wins)', type: 'number', value: row.priority ?? 0 },
-    { name: 'stackable', label: 'Can combine with other offers', type: 'checkbox',
-      value: !!row.stackable },
+      ], hint: 'The whole sale takes the offer off the bill total.' },
+    { name: 'scope_value', label: 'Department or group', value: row.scope_value || '', showIf: { scope: ['department', 'group'] },
+      placeholder: 'Beers', hint: 'Its name exactly as it is in Departments or Groups.' },
+    { name: 'products', label: 'Products', type: 'products', options: promoProductChoices, value: (row.products || []).map(String),
+      showIf: { scope: ['product'] } },
+    { name: 'min_spend', label: 'Minimum spend (£)', type: 'money', value: pounds(row.min_spend_minor), placeholder: 'None',
+      hint: 'The bill must reach this before the offer applies. Leave empty for none.' },
+
+    { type: 'section', key: 'when', label: 'When it runs' },
+    { name: 'starts_on', label: 'Starts', type: 'date', value: dateVal(row.starts_on), pair: true, hint: 'Empty: from now.' },
+    { name: 'ends_on', label: 'Ends', type: 'date', value: dateVal(row.ends_on), hint: 'Empty: until you turn it off.' },
+    { name: 'days_of_week', label: 'Days', type: 'days', value: /^[01]{7}$/.test(row.days_of_week || '') ? row.days_of_week : '1111111',
+      hint: 'Tap a day to turn it off or on.' },
+    { name: 'start_time', label: 'From', type: 'time', value: row.start_time ? String(row.start_time).slice(0, 5) : '', pair: true,
+      hint: 'Empty: all day. Needs Until as well.' },
+    { name: 'end_time', label: 'Until', type: 'time', value: row.end_time ? String(row.end_time).slice(0, 5) : '',
+      hint: 'Stops at this time. Earlier than From runs past midnight.' },
+
+    { type: 'section', key: 'till', label: 'On the till' },
+    { name: 'badge_text', label: 'Badge', value: row.badge_text || '', placeholder: 'OFFER', pair: true,
+      hint: 'A word shown on the product’s button while the offer runs.' },
+    { name: 'badge_colour', label: 'Badge colour', type: 'color', value: row.badge_colour || '#d81b60' },
+    { name: 'priority', label: 'Priority', type: 'number', value: row.priority ?? 0, min: '0',
+      hint: 'When two offers fit the same item, the higher number wins.' },
+    { name: 'stackable', label: 'Can combine with other offers', type: 'checkbox', value: !!row.stackable },
     { name: 'active', label: 'Active', type: 'checkbox', value: row.active !== 0 },
   ];
+}
+
+/** The catalogue for the promotion's product picker, filled before the form opens. */
+let promoProductChoices = [];
+async function promoOpen(title, row, save) {
+  try { promoProductChoices = (await api('/products')).filter((p) => !Number(p.is_modifier)); } catch { promoProductChoices = []; }
+  modal(title, promoFields(row), save, { wizard: true });
+  formShowIf($('modal-form'));
 }
 
 function dateVal(v) {
@@ -9589,34 +10400,38 @@ function dateVal(v) {
 }
 
 function promoPayload(data) {
-  const days = PROMO_DAY_NAMES.map((_, i) => (ticked(data[`day_${i}`]) ? '1' : '0')).join('');
-  const rest = { ...data };
-  PROMO_DAY_NAMES.forEach((_, i) => delete rest[`day_${i}`]);
+  const pence = (v) => Math.round((parseFloat(String(v ?? '').replace(/[£,\s]/g, '')) || 0) * 100);
+  const kind = data.kind || 'percent';
   // A window needs both ends; one on its own is dropped rather than half-kept.
   const timed = data.start_time && data.end_time;
+  const rest = { ...data };
+  delete rest.value_money; delete rest.deal_price; delete rest.min_spend;
   return {
     ...rest,
-    days_of_week: days,
+    kind,
+    days_of_week: /^[01]{7}$/.test(data.days_of_week || '') ? data.days_of_week : '1111111',
     start_time: timed ? data.start_time : '',
     end_time: timed ? data.end_time : '',
-    value: Number(data.value) || 0,
+    // What the till reads: percent x 10, and pence.
+    value: kind === 'percent' ? Math.round((parseFloat(data.value) || 0) * 10)
+      : PROMO_MONEY.includes(kind) ? pence(data.value_money) : 0,
     buy_qty: Number(data.buy_qty) || 0,
-    free_qty: Number(data.free_qty) || 0,
-    deal_price_minor: Number(data.deal_price_minor) || 0,
-    min_spend_minor: Number(data.min_spend_minor) || 0,
+    free_qty: kind === 'bogof' ? Number(data.free_qty) || 0 : 0,
+    deal_price_minor: kind === 'multibuy' ? pence(data.deal_price) : 0,
+    min_spend_minor: pence(data.min_spend),
     priority: Number(data.priority) || 0,
     stackable: ticked(data.stackable),
     active: ticked(data.active),
-    // The PLU list is typed as text; anything non-numeric is dropped rather
-    // than sent as NaN.
-    products: String(data.products || '')
-      .split(',').map((s) => Number(s.trim())).filter(Number.isFinite),
+    scope_value: ['department', 'group'].includes(data.scope) ? (data.scope_value || '') : '',
+    products: data.scope === 'product'
+      ? [].concat(data.products ?? []).map(Number).filter((n) => Number.isFinite(n) && n > 0)
+      : [],
   };
 }
 
 document.addEventListener('click', async (e) => {
   if (e.target.id === 'promo-add') {
-    modal('New promotion', promoFields(), async (data) => {
+    promoOpen('New promotion', {}, async (data) => {
       await api('/promotions', { method: 'POST', body: JSON.stringify(promoPayload(data)) });
       loadPromotions();
     });
@@ -9626,7 +10441,7 @@ document.addEventListener('click', async (e) => {
     const rows = await api('/promotions');
     const row = rows.find((r) => String(r.id) === edit);
     if (row) {
-      modal('Edit promotion', promoFields(row), async (data) => {
+      promoOpen('Edit promotion', row, async (data) => {
         await api(`/promotions/${edit}`, { method: 'PUT', body: JSON.stringify(promoPayload(data)) });
         loadPromotions();
       });
@@ -16246,6 +17061,8 @@ function teyaPicked(name) {
 /** Show the settings and the connection for the environment in view. */
 function teyaRender(s) {
   teyaState = s;
+  // The pairing table follows the settings in view (sandbox or live).
+  setTimeout(teyaLoadPairing, 0);
   const env = teyaPicked('teya-env') || s.environment;
   const conn = s.connections[env] || { card: {}, online: {} };
   $('teya-enabled').checked = s.enabled;
@@ -16327,6 +17144,79 @@ async function teyaLoadTills(env, terms) {
   }
 }
 
+let teyaPairTimer = null;
+
+/**
+ * Tills and the Teya card machine each paired with (2026-12-11). Pairing runs
+ * on the till (Teya's SDK app shows the code); "Pair on till" and "Unpair"
+ * ask that till to do it, and it reports back here.
+ */
+async function teyaLoadPairing() {
+  const box = $('teya-pair-tills');
+  if (!box) return;
+  clearTimeout(teyaPairTimer); teyaPairTimer = null;
+  const s = teyaState || {};
+  const env = teyaPicked('teya-env') || s.environment || 'sandbox';
+  const avail = (s.pairing_available || {})[env];
+  const note = $('teya-pair-note');
+  if (note) {
+    note.textContent = !s.enabled ? 'Teya is off at this venue. Turn on "Use Teya at this venue" and choose Teya for the tills\' card machines, then save.'
+      : s.card_provider !== 'teya' ? 'The tills use Dojo. A till can still be switched to Teya on its own: Devices › Terminals, or the Dojo | Teya tabs in the till\'s Settings.'
+      : !avail ? (env === 'live' ? 'Live pairing needs Vesopa\'s live Teya pairing app. It is added once Teya certifies Vesopa.' : 'Pairing is not set up on this server yet.')
+      : '';
+  }
+  let tills;
+  try {
+    tills = await api('/teya/tills?environment=' + encodeURIComponent(env));
+  } catch (e) {
+    box.innerHTML = '<tr><td colspan="4" class="small" style="color:#b42318">' + esc(e.message) + '</td></tr>';
+    return;
+  }
+  if (!tills.length) {
+    box.innerHTML = '<tr><td colspan="4" class="small muted">No tills are signed in at this venue yet.</td></tr>';
+    return;
+  }
+  const when = (t) => (t ? new Date(t).toLocaleString('en-GB', { dateStyle: 'medium', timeStyle: 'short' }) : '');
+  const state = (p) => {
+    if (!p) return '<span class="teya-pair-state none">Not paired</span>';
+    if (p.state === 'paired' && p.terminal_id) return '<span class="teya-pair-state ok">Paired</span>' + (p.paired_at ? '<br><small class="muted">' + esc(when(p.paired_at)) + '</small>' : '');
+    if (p.state === 'pairing') return '<span class="teya-pair-state wait">Code showing on the till</span>';
+    if (p.state === 'error') return '<span class="teya-pair-state bad">Problem</span>' + (p.note ? '<br><small>' + esc(p.note) + '</small>' : '');
+    return '<span class="teya-pair-state none">Not paired</span>';
+  };
+  box.innerHTML = tills.map((t) => {
+    const p = t.paired;
+    const machine = p && p.terminal_id
+      ? '<b>' + esc(p.terminal_name || p.terminal_id) + '</b>' + (p.serial_number ? ' <small class="muted">' + esc(p.serial_number) + '</small>' : '') + (p.store_name ? '<br><small class="muted">' + esc(p.store_name) + '</small>' : '')
+      : '<span class="muted">-</span>';
+    const paired = p && p.state === 'paired' && p.terminal_id;
+    return '<tr><td><b>' + esc(t.name) + '</b>' + (t.last_seen_at ? '<br><small class="muted">seen ' + esc(when(t.last_seen_at)) + '</small>' : '') + '</td>'
+      + '<td>' + machine + '</td><td>' + state(p) + '</td>'
+      + '<td class="teya-pair-actions"><button class="btn small' + (paired ? '' : ' primary') + '" type="button" data-teya-pair="' + esc(t.device_id) + '">' + (paired ? 'Pair again' : 'Pair on till') + '</button>'
+      + (paired ? ' <button class="btn small" type="button" data-teya-unpair="' + esc(t.device_id) + '">Unpair</button>' : '') + '</td></tr>';
+  }).join('');
+  const send = async (deviceId, action, ask) => {
+    if (ask && !confirm(ask)) return;
+    try {
+      const r = await api('/teya/tills/' + encodeURIComponent(deviceId) + '/' + action, { method: 'POST', body: '{}' });
+      teyaSay('teya-pair-msg', r.message, true);
+      // The till reports back: look again for a few minutes.
+      let n = 0;
+      const again = () => { if (++n <= 36 && $('teya-pair-tills') && !$('dojo-tab-teya').hidden) { teyaLoadPairing(); teyaPairTimer = setTimeout(again, 5000); } };
+      teyaPairTimer = setTimeout(again, 3000);
+    } catch (e) { teyaSay('teya-pair-msg', e.message, false); }
+  };
+  box.querySelectorAll('[data-teya-pair]').forEach((b) => {
+    b.onclick = () => send(b.dataset.teyaPair, 'pair', b.textContent === 'Pair again' ? 'Pair this till again? It forgets its card machine first, then shows a new code.' : null);
+  });
+  box.querySelectorAll('[data-teya-unpair]').forEach((b) => {
+    b.onclick = () => send(b.dataset.teyaUnpair, 'unpair', 'Unpair this till? It stops taking Teya card payments until it is paired again.');
+  });
+  if (tills.some((t) => t.paired && t.paired.state === 'pairing') && !teyaPairTimer) {
+    teyaPairTimer = setTimeout(teyaLoadPairing, 5000);
+  }
+}
+
 async function teyaLoadTerminals(env) {
   const list = $('teya-terminals');
   list.innerHTML = '<li class="muted small">Asking Teya for the card machines…</li>';
@@ -16373,6 +17263,7 @@ async function loadTeya() {
   document.querySelectorAll('input[name="teya-env"]').forEach((r) => { r.checked = r.value === s.environment; });
   teyaRender(s);
   teyaLoadLog();
+  if ($('teya-pair-refresh')) $('teya-pair-refresh').onclick = teyaLoadPairing;
   teyaSay('teya-msg', '');
   $('teya-connect-box').hidden = true;
   $('teya-store-box').hidden = true;
@@ -18274,6 +19165,7 @@ function loadImport() {
     file.dataset.bound = '1';
 
     $('import-template').addEventListener('click', importTemplate);
+    $('import-view')?.addEventListener('click', () => importTemplateView('/import/template', 'Products template', importTemplate));
 
     file.addEventListener('change', () => {
       check.disabled = !file.files.length;
@@ -18317,6 +19209,7 @@ function loadCustomerImport() {
   if (!file.dataset.bound) {
     file.dataset.bound = '1';
     $('cimport-template').addEventListener('click', customerImportTemplate);
+    $('cimport-view')?.addEventListener('click', () => importTemplateView('/import/customers/template', 'Customers template', customerImportTemplate));
     file.addEventListener('change', () => {
       check.disabled = !file.files.length;
       apply.disabled = true;
@@ -18330,6 +19223,47 @@ function loadCustomerImport() {
   apply.disabled = true;
   result.hidden = true;
   showPickedFile(file, 'cimport-picked');
+}
+
+/**
+ * The template on the page, sheet by sheet, before downloading it (owner,
+ * 2026-12-11: "View button opens implicitly and download button downloads the
+ * editable sample"). The server reads the very workbook Download gives.
+ */
+async function importTemplateView(path, title, download) {
+  let data;
+  try {
+    data = await api(`${path}?view=1`);
+  } catch (e) {
+    return toast(e.message || 'The template could not be opened.', 'error');
+  }
+  const sheets = (data && data.sheets) || [];
+  const back = document.createElement('div');
+  back.className = 'modal-back v2-howto-back';
+  const box = document.createElement('div');
+  box.className = 'modal tpl-sheet';
+  box.setAttribute('role', 'dialog');
+  box.setAttribute('aria-modal', 'true');
+  const draw = (i) => {
+    const sh = sheets[i] || { rows: [] };
+    const [head = [], ...rows] = sh.rows;
+    box.innerHTML = `<h3>${esc(title)}</h3>
+      ${sheets.length > 1 ? `<div class="tpl-tabs">${sheets.map((x, j) => `<button type="button" data-tpl="${j}" aria-pressed="${j === i}">${esc(x.name)}</button>`).join('')}</div>` : ''}
+      <div class="tpl-scroll"><table><thead><tr>${head.map((h) => `<th>${esc(h)}</th>`).join('')}</tr></thead>
+        <tbody>${rows.map((r) => `<tr>${r.map((c) => `<td title="${esc(c)}">${esc(c)}</td>`).join('')}</tr>`).join('') || `<tr><td colspan="${Math.max(1, head.length)}" class="muted">No example rows.</td></tr>`}</tbody></table></div>
+      <div class="modal-actions"><button type="button" class="btn ghost" data-tpl-close>Close</button><button type="button" class="btn primary" data-tpl-dl>Download</button></div>`;
+  };
+  draw(0);
+  box.addEventListener('click', (e) => {
+    const t = e.target.closest('[data-tpl], [data-tpl-close], [data-tpl-dl]');
+    if (!t) return;
+    if (t.dataset.tpl !== undefined) return draw(Number(t.dataset.tpl));
+    back.remove();
+    if (t.hasAttribute('data-tpl-dl')) download();
+  });
+  back.addEventListener('click', (e) => { if (e.target === back) back.remove(); });
+  back.append(box);
+  document.body.append(back);
 }
 
 async function customerImportTemplate() {
@@ -18418,7 +19352,7 @@ function customerImportRender(body, commit) {
   if (body.blocked) {
     problems.push('<p class="muted small">Nothing has been written. Fix the rows above and upload the file again.</p>');
   } else if (!commit && !past) {
-    problems.push('<p class="muted small">Nothing has been written yet. Press Import customers to apply it.</p>');
+    problems.push('<p class="muted small">Nothing has been written yet. Press Import to apply it.</p>');
   }
   $('cimport-problems').innerHTML = problems.join('');
 }

@@ -12,6 +12,11 @@
 # Secrets, in the "App Store Connect API" environment, as android-venue-app.yml:
 #   ANDROID_UPLOAD_KEYSTORE_B64, ANDROID_KEYSTORE_PASSWORD, ANDROID_KEY_ALIAS,
 #   ANDROID_KEY_PASSWORD (optional), PLAY_SERVICE_ACCOUNT_JSON
+#   FIREBASE_SERVICE_ACCOUNT_JSON (optional) for notifications: the run adds
+#   com.vesopa.go to the "vesopa" Firebase project if it is not there and fetches
+#   its google-services.json (vesopa_loyalty/tool/firebase_android_app.py), as
+#   android-venue-app.yml does. Without it PLAY_SERVICE_ACCOUNT_JSON is tried;
+#   without either the app is built with no notifications.
 #
 # A brand-new Play app takes its very first bundle only from Play Console
 # (Test and release > Internal testing > Create release): if Play refuses the
@@ -172,6 +177,31 @@ jobs:
             echo "keyPassword=$KP"
           } > "$APP/android/key.properties"
 
+      # Notifications (lib/data/go_push.dart): android/app/build.gradle.kts
+      # applies the Google Services plugin only when this file is there, so a
+      # run that cannot fetch it still builds Go, just without notifications.
+      - name: Firebase file for notifications
+        if: inputs.mode != 'listing' && inputs.mode != 'promote' && inputs.mode != 'status'
+        env:
+          FB: ${{ secrets.FIREBASE_SERVICE_ACCOUNT_JSON || secrets.PLAY_SERVICE_ACCOUNT_JSON }}
+        run: |
+          rm -f "$APP/google-services.json" "$APP/android/app/google-services.json"
+          if [ -z "$FB" ]; then
+            echo "::warning::No FIREBASE_SERVICE_ACCOUNT_JSON (or PLAY_SERVICE_ACCOUNT_JSON): this build has no notifications."
+            exit 0
+          fi
+          (umask 077; printf '%s' "$FB" > "$RUNNER_TEMP/keys/firebase.json")
+          # vesopa_go/venue.json names the package (app_id) and the app.
+          if "$RUNNER_TEMP/py/bin/python" vesopa_loyalty/tool/firebase_android_app.py "$APP" --key "$RUNNER_TEMP/keys/firebase.json" \
+              && grep -q '"com.vesopa.go"' "$APP/google-services.json"; then
+            mv "$APP/google-services.json" "$APP/android/app/google-services.json"
+            echo "Notifications: google-services.json for com.vesopa.go in place."
+          else
+            rm -f "$APP/google-services.json"
+            echo "::warning::Could not fetch Go's google-services.json from Firebase: this build has no notifications."
+          fi
+          rm -f "$RUNNER_TEMP/keys/firebase.json"
+
       - name: Bundle
         if: inputs.mode != 'listing' && inputs.mode != 'promote' && inputs.mode != 'status'
         working-directory: vesopa_go
@@ -286,4 +316,4 @@ jobs:
 
       - name: Remove the keys
         if: always()
-        run: rm -rf "$RUNNER_TEMP/keys" "$APP/android/key.properties"
+        run: rm -rf "$RUNNER_TEMP/keys" "$APP/android/key.properties" "$APP/android/app/google-services.json"

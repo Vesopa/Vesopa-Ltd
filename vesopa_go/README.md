@@ -63,6 +63,7 @@ which holds every open request.
 | `VESOPA_AUTH_ISSUER` | `https://auth.vesopa.com` | Vesopa sign-in |
 | `IOS_TAP_TO_PAY` | false | Set by go-ios.yml only once Apple has granted the Tap to Pay entitlement |
 | `GO_DEMO_ONLY` | false | The web demo (GitHub Pages): demo venue only, pretend payments |
+| `GO_FIREBASE_IOS_API_KEY`, `GO_FIREBASE_IOS_APP_ID`, `GO_FIREBASE_SENDER_ID`, `GO_FIREBASE_PROJECT_ID` | empty | iPhone notifications: set by go-ios.yml from Firebase's GoogleService-Info.plist; empty means no notifications (see Notifications) |
 
 ### Back office endpoints Go calls (base `https://go.vesopaepos.com`)
 
@@ -82,6 +83,7 @@ token from `/api/go/mode-token`. Taken from `lib/data/api.dart`,
 | Vouchers, gift cards, deposits | `/api/vouchers/validate`, `/api/vouchers/redeem`, `/api/gift-cards/lookup`, `/api/gift-cards/redeem`, `/api/deposits/lookup`, `/api/deposits/redeem` |
 | Go's settings and device | `/api/tap/config` (options under `go`, licence), `/api/tap/device`, `/api/tap/terminals`, `/api/tap/layouts` (+ `/suggest`), `/api/tap/photos`, `/api/tap/staff-photos`, `/api/tap/menu-photo/:plu`, `/api/tap/uploads`, `/api/go/mode`, `/api/go/mode/change`, `/api/go/mode/report`, `/api/go/audit`, `/api/tap/client-log`, `/api/tap/client-error` |
 | Reports | `/api/tap/today`, `/api/tap/reports/catalogue`, `/api/tap/reports/run` |
+| Notifications | `/api/push/device`, `/api/push/device/remove` (server `bo_push.js`; see Notifications) |
 | Dojo card machine (through the server) | `/api/tap/secret`, `/api/tap/payments` (+ `/:id`, `/signature`, `/cancel`, `/refund`, `/client-error`), `/api/tap/machine-refunds` (+ `/:id`, `/signature`, `/cancel`), `/api/tap/receipts` |
 | QR Pay | `/api/tap/qr`, `/api/tap/qr/:id` (customer pays on Dojo's checkout at the venue's menu address, server `qr_pay.js`) |
 | Stripe (Tap to Pay, readers, Google Pay) | `/api/till/stripe/config`, `/connection-token`, `/payments`, `/readers`, `/reader-payments`, `/google-pay` |
@@ -117,12 +119,46 @@ token from `/api/go/mode-token`. Taken from `lib/data/api.dart`,
 | Google Pay | Google | Android only, token charged by the server through Stripe | `GOOGLE_PAY_ENV`, `GOOGLE_PAY_MERCHANT_ID` on the server | `lib/payments/google_pay.dart` |
 | Dojo | Dojo | only through the server (card machines, QR Pay) | the venue's Dojo key on the server | `lib/payments/payment_service.dart` |
 | Teya | Teya | only through the server | the venue's Teya link on the server | `lib/payments/teya_machine.dart` |
+| Firebase Cloud Messaging | Google (project "vesopa"), through Apple's push service on iPhone | server sends, Go receives | server's FCM credential; the build carries public Firebase app ids; CI fetches them with `FIREBASE_SERVICE_ACCOUNT_JSON` | `lib/data/go_push.dart`, `lib/ui/push_notices.dart` |
 | Google Play, App Store Connect | stores | GitHub Actions upload | `PLAY_SERVICE_ACCOUNT_JSON`, `ASC_KEY_ID`, `ASC_ISSUER_ID`, `ASC_KEY_P8`, Android keystore secrets | `.github/workflows/go-android.yml`, `go-ios.yml`, `tool/testflight.py` |
 | Vesopa Cloud box (go.vesopa.com, passport.vesopa.com, back-office deploy) | the Vesopa Cloud server | Actions over SSH | `VESOPA_SSH_PASSWORD` | `tool/go_site.py`, `tool/passport_site.py`, `tool/go_server.py` |
 | Vesopa AI on go.vesopa.com (built, not live) | vesopasoftware.com/api/ai | the site's page posts to it | CORS lets only https://go.vesopa.com through | `web/site/js/ask.js` |
 
 The Vesopa Reader's own connections (server `/api/reader/*`, `wss://…/api/reader/ws`)
 are in [vesopa_reader/README.md](vesopa_reader/README.md).
+
+## Notifications
+
+The people who run a venue get phone notifications in Go (owner, 2026-12-11):
+every sale ("£4.05 in"), refunds and voids, tills gone offline, new online and
+kiosk orders, and the day's takings: the same messages the back office sends
+by Web Push (`vesopa_server/src/bo_push.js`), here by Firebase Cloud Messaging.
+
+- **Asked once, after sign-in.** Go asks for permission (Android 13+ and
+  iPhone) the first time a clerk signs on, never on a cold start. A phone
+  already signed in signs up again quietly at each start; signing out of the
+  venue takes it off (`/api/push/device/remove`).
+- **Open:** a snackbar, with Open when Go has the screen. **Tapped:** Sales
+  for a sale, refund or void, Reports for the day's takings, the connection
+  page for a till offline; anything else just opens Go. Only for a clerk
+  signed on at the counter, so a notification never gets round the PIN.
+- **Not on** a TV, the demo, the web build, or a build without Firebase.
+- **Optional at build time.** Android: `android/app/build.gradle.kts` applies
+  the Google Services plugin only when `android/app/google-services.json` is
+  there. iPhone: Firebase starts only with the `GO_FIREBASE_*` defines, so no
+  `GoogleService-Info.plist` is bundled. Both files are gitignored. Without
+  them Go builds and runs as before, without notifications.
+- **CI:** go-android.yml fetches `google-services.json` and go-ios.yml the
+  iPhone app's settings from the "vesopa" Firebase project with
+  `FIREBASE_SERVICE_ACCOUNT_JSON` (or `PLAY_SERVICE_ACCOUNT_JSON`), using
+  `vesopa_loyalty/tool/firebase_android_app.py` and `firebase_ios_app.py`,
+  which register `com.vesopa.go` there the first time. No key: a warning, and
+  a build without notifications. `testflight.py prepare` switches Push
+  Notifications on for the App ID; go-ios.yml drops `aps-environment` from
+  the entitlements until Apple shows it on.
+- **Once, by hand:** iPhone notifications need an APNs authentication key
+  (.p8) uploaded in the Firebase console, Project settings > Cloud Messaging >
+  Apple app configuration, for the app `com.vesopa.go`.
 
 ## Structure
 

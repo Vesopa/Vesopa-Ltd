@@ -2,12 +2,13 @@ import 'dart:async';
 
 import 'payment_provider.dart';
 import 'teya_provider.dart';
+import 'teya_receipt.dart';
 import 'teya_sdk.dart';
 
 /// Card payments through Teya's own Windows SDK app (teya_sdk.dart), the way
-/// Teya require on Windows. The merchant signs in to Teya on the till, in
-/// Teya's own screens, the first time; after that a payment goes from the
-/// till to the SDK app to the card machine.
+/// Teya require on Windows. With Vesopa's pairing app (2026-12-11) the till
+/// shows a pairing code once and the merchant types it on the card machine;
+/// after that a payment goes from the till to the SDK app to the card machine.
 class TeyaSdkProvider implements TeyaCard {
   TeyaSdkProvider({
     required this.info,
@@ -15,8 +16,13 @@ class TeyaSdkProvider implements TeyaCard {
     this.eposInstanceId,
     this.assignedTerminalId,
     this.terminalName,
+    this.onLinked,
     TeyaSdk? sdk,
   }) : _sdk = sdk ?? TeyaSdk.instance;
+
+  /// Told after Teya links this till to a card machine (or reports none), so
+  /// the back office shows the same machine.
+  final Future<void> Function(Map<String, dynamic>? store, Map<String, dynamic>? terminal)? onLinked;
 
   final TeyaSdkInfo info;
   final String appVersion;
@@ -102,22 +108,31 @@ class TeyaSdkProvider implements TeyaCard {
       onStatus: onStatus,
     );
     if (_sdk.terminal == null) {
-      onStatus?.call('Sign in to Teya on the window that opens…');
+      onStatus?.call(info.pairing
+          ? 'Pairing code on the Teya window. On the card machine: Menu, POS integrations, turn on Integrated mode, Enter pairing code.'
+          : 'Sign in to Teya on the window that opens…');
       final r = await _sdk.setup();
       switch (r['response']) {
         case 'SUCCESS':
+          if (onLinked != null) {
+            try {
+              await onLinked!(_sdk.store, _sdk.terminal);
+            } catch (_) {}
+          }
           break;
         case 'CANCELED':
-          throw TeyaSdkException(
-            'Teya sign-in was cancelled. Card payments need it once on this till.',
-          );
+          throw TeyaSdkException(info.pairing
+              ? 'Pairing was cancelled. Card payments need this till paired with a Teya card machine once.'
+              : 'Teya sign-in was cancelled. Card payments need it once on this till.');
         default:
           throw TeyaSdkException(
             'Teya could not set up this till (${r['debugErrorMessage'] ?? r['response'] ?? 'no answer'}).',
           );
       }
     }
-    final want = assignedTerminalId ?? '';
+    // Pairing links exactly one machine; the back office's choice applies to
+    // the older sign-in route only.
+    final want = info.pairing ? '' : (assignedTerminalId ?? '');
     if (want.isNotEmpty && '${_sdk.terminal?['id'] ?? ''}' != want) {
       final r = await _sdk.call('linkTerminal', {'terminalId': want});
       if (r['terminal'] is Map<String, dynamic>) {
@@ -165,14 +180,28 @@ class TeyaSdkProvider implements TeyaCard {
             .replaceAll(RegExp(r'[^A-Za-z0-9_.:-]'), '');
     _running = tx;
     final done = Completer<Map<String, dynamic>>();
+    var reached = false;
     void seen(Map<String, dynamic> s) {
-      if (s['type'] != 'makePaymentAndSubscribe->onPaymentStateChanged' ||
+      final type = '${s['type'] ?? ''}';
+      if (!type.endsWith('->onPaymentStateChanged') ||
           '${s['transactionId']}' != tx)
         return;
       final progress = (s['inProgressState'] ?? s['state']) as String?;
+      if (s['inProgressState'] != null || s['state'] == 'IN_PROGRESS') reached = true;
       onProgress?.call(progress, _message(s));
       if (s['isFinal'] == true && !done.isCompleted) done.complete(s);
     }
+
+    // Teya's test "card machine does not receive the request": if the machine
+    // has not picked it up after a while, say so; staff can cancel.
+    final quiet = Timer(const Duration(seconds: 45), () {
+      if (!reached && !done.isCompleted) {
+        onProgress?.call(
+          'PENDING',
+          'The card machine has not picked up the payment. Check it is on, online and in Integrated mode (Menu, POS integrations), or cancel.',
+        );
+      }
+    });
 
     final sub = _sdk.notifications.listen(seen);
     try {
@@ -212,14 +241,57 @@ class TeyaSdkProvider implements TeyaCard {
           tx,
           'Stopped waiting for the card machine.',
         );
+      if (last['state'] == 'COMMUNICATION_FAILED' &&
+          last['reason'] != 'COMMUNICATION_FAILED_AUTH_REQUIRED') {
+        final again = await _recover(tx);
+        if (again != null) return _result(again, amountMinor, tx);
+      }
       return _result(last, amountMinor, tx);
     } on TimeoutException {
+      final again = await _recover(tx);
+      if (again != null) return _result(again, amountMinor, tx);
       return _uncertain(amountMinor, tx, 'No answer from the card machine.');
     } catch (e) {
+      // Teya's app stopped or the line dropped: ask it where the payment got
+      // to before calling it unknown.
+      final again = await _recover(tx);
+      if (again != null) return _result(again, amountMinor, tx);
       return _uncertain(amountMinor, tx, '$e');
     } finally {
+      quiet.cancel();
       await sub.cancel();
       _running = null;
+    }
+  }
+
+  /// Ask Teya's app for a payment's final state again (subscribeToPayment),
+  /// restarting the app if it stopped. Null when it cannot say.
+  Future<Map<String, dynamic>?> _recover(String tx) async {
+    try {
+      onProgress?.call(null, 'Checking with Teya where the payment got to…');
+      await _sdk.start(info, version: appVersion, eposInstanceId: eposInstanceId);
+      try {
+        await _sdk.call('unsubscribeAll', {'transactionId': tx});
+      } catch (_) {}
+      final done = Completer<Map<String, dynamic>>();
+      final sub = _sdk.notifications.listen((s) {
+        if ('${s['transactionId']}' == tx && s['isFinal'] == true && !done.isCompleted) done.complete(s);
+      });
+      try {
+        unawaited(_sdk
+            .call('subscribeToPayment', {'transactionId': tx, 'useTeyaDefaultUi': false}, const Duration(minutes: 3))
+            .then((r) {
+          if (r['isFinal'] == true && !done.isCompleted) done.complete(r);
+        }).catchError((Object e) {
+          if (!done.isCompleted) done.completeError(e);
+        }));
+        final r = await done.future.timeout(const Duration(minutes: 3));
+        return r['state'] == 'COMMUNICATION_FAILED' ? null : r;
+      } finally {
+        await sub.cancel();
+      }
+    } catch (_) {
+      return null;
     }
   }
 
@@ -295,17 +367,33 @@ class TeyaSdkProvider implements TeyaCard {
       _ =>
         reason.contains('DECLINED') ? CardOutcome.declined : CardOutcome.failed,
     };
+    final reference = '$teyaRefPrefix${gw.isNotEmpty ? gw : tx}';
+    final lines = teyaReceiptLines(meta['receiptText']);
+    final tip = (s['tip'] as num?)?.toInt() ?? 0;
+    if (state == 'SUCCESSFUL') {
+      TeyaReceiptInfo.remember(reference, TeyaReceiptInfo(
+        cardType: card['brand'] as String?,
+        cardLast4: card['last4'] as String?,
+        authCode: meta['authorisationCode'] as String?,
+        terminalId: '${_sdk.terminal?['id'] ?? ''}',
+        terminalName: '${_sdk.terminal?['name'] ?? terminalName ?? ''}',
+        gatewayPaymentId: gw.isEmpty ? null : gw,
+        lines: lines,
+      ));
+    }
     return PaymentResult(
       approved: state == 'SUCCESSFUL',
+      // Teya's amount includes the tip; the till keeps the sale and the tip apart.
       amountMinor: amountMinor,
-      reference: '$teyaRefPrefix${gw.isNotEmpty ? gw : tx}',
+      receiptLines: lines,
+      reference: reference,
       sessionId: tx,
       message: _message(s),
       outcome: outcome,
       acquirerStatus: reason.isEmpty || reason == 'null'
           ? state
           : '$state $reason',
-      gratuityMinor: (s['tip'] as num?)?.toInt() ?? 0,
+      gratuityMinor: tip,
       authCode: meta['authorisationCode'] as String?,
       cardLast4: card['last4'] as String?,
       cardType: card['brand'] as String?,

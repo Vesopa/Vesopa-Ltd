@@ -7,6 +7,7 @@ import 'package:intl/intl.dart';
 
 import '../data/local/database.dart';
 import '../data/modifier_layout.dart';
+import '../payments/teya_receipt.dart' show TeyaReceiptInfo, vesopaReceiptBrand;
 import '../data/session_repository.dart';
 import '../data/cash_tally.dart';
 import '../data/receipt_repository.dart';
@@ -358,6 +359,23 @@ class ReceiptBuilder {
   int get _wideColumns => columns ~/ 2;
 
   /// The line a practice sale (training mode) prints top and bottom.
+
+  /// The customer's own receipt online (2026-12-10): a QR and one line under
+  /// it. Nothing when the till has no link yet, and nothing on a printer that
+  /// cannot draw a QR: the slip prints as before.
+  List<int> _receiptQr(String? url) {
+    if (url == null || url.isEmpty) return const [];
+    final bytes = <int>[];
+    try {
+      bytes.addAll(_generator.feed(1));
+      bytes.addAll(_generator.qrcode(url, size: QRSize.size5, align: PosAlign.center));
+      bytes.addAll(_text('Scan for your receipt', styles: const PosStyles(align: PosAlign.center, bold: true)));
+    } catch (_) {
+      return const [];
+    }
+    return bytes;
+  }
+
   List<int> _trainingLine() => _text(
         trainingReceiptLine,
         styles: const PosStyles(align: PosAlign.center, bold: true),
@@ -431,6 +449,7 @@ class ReceiptBuilder {
     String? heading,
     List<GiftCardBalance> giftCards = const [],
     String? tableName,
+    String? receiptUrl,
   }) {
     final bytes = _begin();
 
@@ -543,6 +562,7 @@ class ReceiptBuilder {
       if (tally.isNotEmpty) {
         bytes.addAll(_text('   ${tally.describe()}'));
       }
+      bytes.addAll(_teyaCardLines(p.reference));
     }
 
     // Change is only meaningful for cash, and only when they overpaid.
@@ -572,10 +592,44 @@ class ReceiptBuilder {
       );
     }
 
+    if (!order.training) bytes.addAll(_receiptQr(receiptUrl));
+
     if (order.training) bytes.addAll(_trainingLine());
+
+    // Teya card receipts carry Vesopa's name (the owner, 2026-12-11).
+    if (payments.any((p) => (p.reference ?? '').startsWith(_teyaRef))) {
+      bytes.addAll(_text(vesopaReceiptBrand, styles: const PosStyles(align: PosAlign.center)));
+    }
 
     bytes.addAll(_finish());
     return bytes;
+  }
+
+  /// Teya references start like this (payments/teya_provider.dart).
+  static const _teyaRef = 'teya:';
+
+  /// A Teya card payment's details under its line: card, auth code, Teya's
+  /// reference and Teya's own receipt wording, printed as Teya gave it.
+  List<int> _teyaCardLines(String? reference) {
+    if (reference == null || !reference.startsWith(_teyaRef)) return const [];
+    final out = <int>[];
+    final info = TeyaReceiptInfo.of(reference);
+    out.addAll(_text('   Card payment with Teya'));
+    if (info != null) {
+      final brand = (info.cardType ?? '').toUpperCase();
+      if ((info.cardLast4 ?? '').isNotEmpty) {
+        out.addAll(_text('   ${brand.isEmpty ? 'Card' : brand} **** ${info.cardLast4}'));
+      }
+      if ((info.authCode ?? '').isNotEmpty) out.addAll(_text('   Auth code ${info.authCode}'));
+    }
+    out.addAll(_text('   Ref ${reference.substring(_teyaRef.length)}'));
+    if (info != null && info.lines.isNotEmpty) {
+      out.addAll(_hr());
+      for (final l in info.lines.take(40)) {
+        out.addAll(_text(l));
+      }
+    }
+    return out;
   }
 
   /// The same receipt, built from a settled receipt read back from the server.
@@ -592,6 +646,7 @@ class ReceiptBuilder {
     String? footer,
     Uint8List? logo,
     String? heading,
+    String? receiptUrl,
   }) {
     final bytes = _begin();
     final summary = detail.summary;
@@ -739,6 +794,8 @@ class ReceiptBuilder {
         _text(footer, styles: const PosStyles(align: PosAlign.center)),
       );
     }
+
+    if (!summary.training) bytes.addAll(_receiptQr(receiptUrl));
 
     if (summary.training) bytes.addAll(_trainingLine());
 

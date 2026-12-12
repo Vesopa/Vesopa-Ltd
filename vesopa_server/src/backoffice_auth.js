@@ -161,6 +161,14 @@ function backofficeAuthRoutes({ pool, secret, issueToken }) {
        * then shows an empty shell. The password form writes both; so does this.
        */
       const token = issueToken(user, secret);
+      // Into the HttpOnly cookie (src/bo_cookie.js); the page keeps only the
+      // word "cookie", never the token itself (owner, 2026-12-11).
+      const boCookie = require('./bo_cookie');
+      const session = boCookie.sessionClaims(token, secret);
+      if (session) {
+        boCookie.setCookie(res, token, session, { persist: true });
+        return res.send(handOver(boCookie.PLACEHOLDER, user, claims.email));
+      }
       return res.send(handOver(token, user, claims.email));
     } catch (error) {
       console.error('[backoffice_auth] callback failed:', error);
@@ -304,8 +312,12 @@ function handOver(token, user, claimsEmail = '') {
   const safeUser = encode(JSON.stringify(user));
 
   return `<!doctype html><meta charset="utf-8"><title>Signing you in…</title>
-<body style="font:16px -apple-system,'Segoe UI',Roboto,Arial,sans-serif;padding:40px;text-align:center">
-<p>Signing you in…</p>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#0B0E0A">
+<body style="margin:0;min-height:100vh;display:grid;place-items:center;background:#0B0E0A;color:#F2EFE6;font:15px -apple-system,'Segoe UI',Roboto,Arial,sans-serif">
+<!-- The V, as the back office opens with it (owner, 2026-12-11), not words on a black page. -->
+<script>try{if(!(function(){try{var t=localStorage.getItem('vesopa.theme');if(t==='dark')return true;if(t==='light')return false;}catch(e){}return !!(window.matchMedia&&matchMedia('(prefers-color-scheme: dark)').matches);})())document.body.style.background='#F2EFE6';document.addEventListener('DOMContentLoaded',function(){var p=document.querySelector('.p3');if(p)p.setAttribute('fill','#1D1D1B');});}catch(e){}</script>
+<div role="status" aria-label="Signing you in…"><svg style="width:132px;height:auto" fill="#A5C715" aria-hidden="true" viewBox="0 0 46.35 33.09"><polygon class="p1" points="9.95 0 0 0 18.01 33.09 27.96 33.09 9.95 0"/><polygon class="p2" points="27.4 16.54 37.35 16.54 46.35 0 36.4 0 27.4 16.54"/><polygon class="p3" fill="#FFFFFF" points="27.4 16.54 18.39 33.09 28.34 33.09 37.35 16.54 27.4 16.54"/></svg></div>
 <script>
 try {
   // localStorage, matching "keep me signed in": somebody who has just come
@@ -317,7 +329,11 @@ try {
   sessionStorage.removeItem('vesopa_token');
   sessionStorage.removeItem('vesopa_user');
 } catch (e) {}
-location.replace('/');
+// Straight to the back office this person uses: no stop on the classic page
+// on the way (owner, 2026-12-11: "too many redirecting ... screen flashing").
+var shell = '';
+try { shell = localStorage.getItem('vesopa.shell') || ''; } catch (e) {}
+location.replace(shell === 'v2' ? '/v2/' : '/');
 </script>
 </body>`;
 }
