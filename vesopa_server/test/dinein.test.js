@@ -203,7 +203,9 @@ async function main() {
   const dinein = fs.readdirSync(schemaDir)
     .filter((f) => /^schema_menu_dinein.*\.sql$/.test(f))
     .sort();
-  for (const file of ['schema_layout.sql', 'schema_floor_designer.sql', 'schema_screens.sql', 'schema_screens_modifiers.sql', ...dinein]) {
+  for (const file of ['schema_layout.sql', 'schema_floor_designer.sql', 'schema_screens.sql', 'schema_screens_modifiers.sql', ...dinein,
+    // The online card payment columns the order routes read (is_demo, pay_*).
+    'schema_barclaycard.sql', 'schema_dojo_settings.sql', 'schema_dojo_online_checkout.sql', 'schema_teya.sql']) {
     const sql = fs.readFileSync(path.join(schemaDir, file), 'utf8');
     // DELIMITER is a client instruction, not SQL. The driver does not know it,
     // so the stored-procedure blocks are run as their own statements.
@@ -585,11 +587,11 @@ async function main() {
       path.join(__dirname, '..', 'src', 'server.js'), 'utf8'
     );
     assert.ok(
-      /app\.use\(dineinRoutes\(/.test(server),
+      /app\.use\(dinein(Routes\(|Router\))/.test(server),
       'dine-in must be mounted at the root, not under a prefix'
     );
     assert.ok(
-      !/app\.use\(\s*['\"]\/api['\"],\s*dineinRoutes/.test(server),
+      !/app\.use\(\s*['\"]\/api['\"],\s*dinein(Routes|Router)/.test(server),
       'mounting dine-in under /api puts the till routes where no till looks'
     );
 
@@ -628,7 +630,7 @@ async function main() {
       { token: alphaTill, body: { order_id: 'SALE-2' } }
     );
     assert.strictEqual(second.status, 409, 'the second press is refused');
-    assert.match(second.body.error, /already moved on/i);
+    assert.match(second.body.error, /already (moved on|accepted)/i);
 
     const [[row]] = await conn.query(
       'SELECT order_id FROM dinein_orders WHERE id = ?',
@@ -642,7 +644,9 @@ async function main() {
       base, 'POST', '/till/dinein/orders/' + orderId + '/ready',
       { token: betaTill }
     );
-    assert.strictEqual(res.status, 409);
+    // Another venue's order is not found at all: saying "conflict" would
+    // confirm that the order exists.
+    assert.strictEqual(res.status, 404);
   });
 
   await check('the till is told where the table is now, not where it was', async () => {
