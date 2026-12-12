@@ -94,6 +94,24 @@ class TeyaSdk {
   set status(String v) {
     _status = v;
     _statusChanges.add(v);
+    log('status: $v');
+  }
+
+  /// A step log on this till, beside Teya's app (teya_sdk/till.log), so a
+  /// start that never finishes can be traced (2026-12-11).
+  static String? _logPath;
+  static Future<void> _logQueue = Future.value();
+  static void log(String line) {
+    // One write at a time: Windows refuses a second open of the file.
+    _logQueue = _logQueue.then((_) async {
+      try {
+        _logPath ??= '${(await getApplicationSupportDirectory()).path}${Platform.pathSeparator}teya_sdk${Platform.pathSeparator}till.log';
+        final f = File(_logPath!);
+        await f.parent.create(recursive: true);
+        if (await f.exists() && await f.length() > 512 * 1024) await f.writeAsString('');
+        await f.writeAsString('${DateTime.now().toIso8601String()} $line\n', mode: FileMode.append, flush: true);
+      } catch (_) {}
+    });
   }
 
   final _statusChanges = StreamController<String>.broadcast();
@@ -130,12 +148,17 @@ class TeyaSdk {
   /// The thumbprint of the certificate that signed [path], read by Windows.
   static Future<String> signerThumbprint(String path) async {
     final escaped = path.replaceAll("'", "''");
+    log('signature check: $path');
     final r = await Process.run('powershell', [
       '-NoProfile',
       '-NonInteractive',
       '-Command',
       "(Get-AuthenticodeSignature -LiteralPath '$escaped').SignerCertificate.Thumbprint",
-    ]);
+    ]).timeout(const Duration(seconds: 90), onTimeout: () {
+      log('signature check timed out');
+      throw TeyaSdkException('Windows did not finish checking Teya\'s signature. Try again.');
+    });
+    log('signature: ${'${r.stdout}'.trim()} (exit ${r.exitCode})');
     return '${r.stdout}'.trim().toUpperCase();
   }
 
@@ -154,7 +177,13 @@ class TeyaSdk {
   }) {
     final running = _installing[info.version];
     if (running != null) return running;
-    final f = _install(info, onStatus: onStatus).whenComplete(() => _installing.remove(info.version));
+    // A block, not an arrow: remove() returns the stored future, which is
+    // this one, and whenComplete waits for a future its action returns, so
+    // the arrow made the install wait for itself forever (fixed 2026-12-11:
+    // a till stuck on "Teya installed").
+    final f = _install(info, onStatus: onStatus).whenComplete(() {
+      _installing.remove(info.version);
+    });
     _installing[info.version] = f;
     return f;
   }
@@ -277,15 +306,22 @@ class TeyaSdk {
     final running = _starting;
     if (running != null) {
       onStatus?.call(status);
+      log('start: waiting for the start already under way');
       try {
-        await running;
-      } catch (_) {}
+        await running.timeout(const Duration(minutes: 3));
+      } catch (e) {
+        log('start: the earlier start did not finish: $e');
+        if (identical(_starting, running)) _starting = null;
+      }
       if (_process != null && _initializedFor == key) return;
     }
     final f = _start(info, key: key, version: version, eposInstanceId: eposInstanceId, onStatus: onStatus);
     _starting = f;
     try {
       await f;
+    } catch (e) {
+      log('start failed: $e');
+      rethrow;
     } finally {
       if (identical(_starting, f)) _starting = null;
     }
@@ -302,9 +338,12 @@ class TeyaSdk {
     final exe = await install(info, onStatus: onStatus);
     // An SDK app left over from a till that did not close cleanly would
     // hold the link files: stop it before starting ours.
+    log('start: installed at $exe');
     try {
-      await Process.run('taskkill', ['/IM', exeName, '/F']);
-    } catch (_) {}
+      await Process.run('taskkill', ['/IM', exeName, '/F']).timeout(const Duration(seconds: 15));
+    } catch (e) {
+      log('taskkill: $e');
+    }
     status = 'Starting Teya…';
     onStatus?.call(status);
     final p = await Process.start(
@@ -312,6 +351,7 @@ class TeyaSdk {
       const [],
       workingDirectory: File(exe).parent.path,
     );
+    log('started Teya app, pid ${p.pid}');
     _process = p;
     p.stdout
         .transform(utf8.decoder)
@@ -338,6 +378,7 @@ class TeyaSdk {
     if (r['type'] != 'initialize->ack')
       throw TeyaSdkException('Teya did not start properly.');
     appVersion = '${r['integrationsAppVersion'] ?? r['integrations_app_version'] ?? ''}';
+    log('initialized, Teya app $appVersion, ${info.pairing ? 'pairing' : 'sign-in'}, ${info.production ? 'live' : 'sandbox'}');
     _initializedFor = key;
     status = 'Teya started';
     onStatus?.call(status);
