@@ -192,6 +192,14 @@ const BACKOFFICE_PERMISSIONS = [
     ],
   },
   {
+    // Scrum V Express (2026-12-12): Restaurant mode of the delivery app.
+    group: 'Delivery',
+    keys: [
+      { key: 'delivery.manage', label: 'Delivery: take orders, assign drivers, delivery settings' },
+      { key: 'delivery.drive', label: 'Delivery: driver (their own deliveries only)' },
+    ],
+  },
+  {
     group: 'Commerce',
     keys: [
       { key: 'commerce.promotions', label: 'Promotions' },
@@ -253,6 +261,11 @@ const STANDARD_ROLES = [
       'reports.schedules',
       'reports.schedules.edit',
     ],
+  },
+  {
+    display_name: 'Driver',
+    description: 'Delivers orders: sees only the deliveries a manager gives them, in Scrum V Express.',
+    permissions: ['delivery.drive'],
   },
   {
     display_name: 'Staff',
