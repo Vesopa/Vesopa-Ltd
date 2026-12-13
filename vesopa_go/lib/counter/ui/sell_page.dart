@@ -26,11 +26,11 @@ import 'package:vesopa_go/ui/sounds.dart';
 import 'package:vesopa_go/ui/theme.dart';
 
 import '../data/lite_state.dart';
-import 'brand.dart';
 import 'cash_page.dart';
 import 'reports_page.dart';
 import 'sales_page.dart';
 import 'shell.dart' show SettingsPage;
+import 'no_menu_home.dart';
 import 'pay_page.dart';
 import 'product_sheet.dart';
 import 'sale_panel.dart';
@@ -579,6 +579,11 @@ class _SellPageState extends ConsumerState<SellPage> {
     // for each: the till's rows and columns on an iPad or tablet, the same
     // keys a few to a row on a phone. Photo buttons by section are the back
     // office's other choice (Vesopa Go options > Screens).
+    // No products at all (a venue registered in Go that takes QR Pay and
+    // Quick sale only, owner 2026-12-12): the day's takings, Quick sale, the
+    // pay QR and the last payments, not an empty grid. Before the programmed
+    // screens, whose keys would have nothing to sell.
+    if (s.products.isEmpty) return const NoMenuHome();
     final form = formOf(context);
     final tillScreens = form == 'tablet' ? s.config.go.screensTablet == 'till' : s.config.go.screensPhone == 'till';
     if (home != null && tillScreens) return _programmed(s, home, phone: form == 'phone');
@@ -586,9 +591,6 @@ class _SellPageState extends ConsumerState<SellPage> {
       for (final c in s.categories)
         if (s.products.any((p) => p.category == c.id)) c,
     ];
-    if (s.products.isEmpty) {
-      return const _EmptyMenu();
-    }
     final selected = categories.any((c) => c.id == _category) ? _category! : categories.first.id;
     final colour = Color(categories.firstWhere((c) => c.id == selected).colour);
     final items = [for (final p in s.products) if (p.category == selected) p];
@@ -821,29 +823,6 @@ class _SaleBar extends ConsumerWidget {
             ]),
           ]),
         ),
-      ),
-    );
-  }
-}
-
-class _EmptyMenu extends StatelessWidget {
-  const _EmptyMenu();
-
-  @override
-  Widget build(BuildContext context) {
-    final t = Theme.of(context).textTheme;
-    return Center(
-      child: Padding(
-        padding: const EdgeInsets.all(32),
-        child: Column(mainAxisSize: MainAxisSize.min, children: [
-          const GoMark(size: 56),
-          const SizedBox(height: 16),
-          Text('No menu yet', style: t.titleLarge),
-          const SizedBox(height: 6),
-          Text('Add products and screens in the Vesopa back office and they appear here. '
-              'Until then, Quick sale takes a typed amount.',
-              textAlign: TextAlign.center, style: t.bodyMedium),
-        ]),
       ),
     );
   }

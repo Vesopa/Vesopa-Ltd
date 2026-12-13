@@ -8,7 +8,7 @@
   "contact_website": "https://go.vesopa.com/",
   "video": "https://www.youtube.com/watch?v=RDr_LfkNrxw",
   "track": "internal",
-  "release_notes": "Vesopa Go 1.2.32: kitchen tickets all the same size, with tap to see the whole ticket; name each kitchen and choose the venue sites it cooks for, from the device, the till or the back office; a kitchen printer; and a Network and hardware page for kitchen and customer display devices.",
+  "release_notes": "Vesopa Go 1.2.91: Tap to Pay for venues outside the UK where it is switched on (charged in GBP at the day's rate); a Current sale card with View & edit and Charge on the Home for shops without products.",
   "images": {
     "icon": [
       "play-icon-512.png"

@@ -10,6 +10,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../data/session.dart';
 import '../data/till_permissions.dart';
+import '../nfc/nfc_state.dart';
+import '../ui/device_prefs.dart';
 import '../ui/adaptive.dart';
 import '../ui/app_version.dart';
 import '../ui/theme.dart';
@@ -106,10 +108,10 @@ Future<void> showModeSettings(BuildContext context, WidgetRef ref, {List<Widget>
           for (final other in DeviceMode.available)
             if (other != m.mode)
               Card(
-                child: ListTile(
-                  leading: Icon(other.icon),
-                  title: Text('Switch to ${other.label}'),
-                  subtitle: Text(other.detail),
+                child: modeSwitchTile(
+                  c,
+                  ref,
+                  other,
                   onTap: () async {
                     Navigator.pop(c);
                     final why = await ref.read(deviceModeProvider.notifier).switchTo(other);
@@ -137,6 +139,51 @@ Future<void> showModeSettings(BuildContext context, WidgetRef ref, {List<Widget>
   );
 }
 
+
+/// "Switch to …" for one mode. A mode the venue's plan does not allow is shown
+/// with a lock and "Needs a till plan" and cannot be chosen; the Card
+/// terminal (this device as the card reader) is disabled on a device with no
+/// NFC, or NFC switched off, with the reason and Android's NFC settings
+/// (owner, 2026-12-12).
+Widget modeSwitchTile(BuildContext context, WidgetRef ref, DeviceMode mode, {required VoidCallback onTap}) {
+  final locked = ref.watch(lockedModesProvider).contains(mode);
+  final nfc = mode.needsNfc ? ref.watch(nfcStateProvider).value : null;
+  final noNfc = mode.needsNfc && !terminalAllowed(nfc);
+  final muted = Theme.of(context).disabledColor;
+  if (locked) {
+    return ListTile(
+      key: ValueKey('switch-${mode.name}-locked'),
+      enabled: false,
+      leading: Icon(mode.icon),
+      title: Text('Switch to ${mode.label}'),
+      subtitle: Text('${DeviceMode.lockNote}. ${mode.detail}'),
+      trailing: Icon(Icons.lock_rounded, color: muted),
+    );
+  }
+  final problem = mode.needsNfc ? nfc?.problem : null;
+  return ListTile(
+    key: ValueKey('switch-${mode.name}${noNfc ? '-no-nfc' : ''}'),
+    enabled: !noNfc,
+    leading: Icon(mode.icon),
+    title: Text('Switch to ${mode.label}'),
+    subtitle: problem == null
+        ? Text(mode.detail)
+        : Text.rich(TextSpan(children: [
+            WidgetSpan(alignment: PlaceholderAlignment.middle, child: Icon(Icons.warning_amber_rounded, size: 16, color: Tp.amber)),
+            TextSpan(text: ' $problem', style: const TextStyle(color: Tp.amber, fontWeight: FontWeight.w600)),
+          ])),
+    trailing: nfc?.canOpenSettings ?? false
+        ? TextButton(
+            onPressed: () async {
+              await DevicePrefs.openNfcSettings();
+              ref.invalidate(nfcStateProvider);
+            },
+            child: const Text('NFC settings'),
+          )
+        : null,
+    onTap: noNfc ? null : onTap,
+  );
+}
 
 /// A PIN typed with a TV remote, never an on-screen keyboard.
 ///

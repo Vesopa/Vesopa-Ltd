@@ -15,6 +15,7 @@ import 'dart:convert';
 import 'package:http/http.dart' as http;
 
 import '../config/constants.dart';
+import 'go_options.dart';
 import 'models.dart';
 
 class TapApiError implements Exception {
@@ -455,6 +456,13 @@ class TapApi {
 
   /// Go's own layouts for a kind of device (`tablet` or `phone`).
   Future<Map<String, dynamic>> layouts(String form) => _send('GET', '/api/tap/layouts?form=$form');
+
+  /// The venue's logo corner radius (4 to 9), set by a manager on Go: the
+  /// same Go option the back office sets (vesopa_server tap.js). Answers it.
+  Future<double> setMarkRadius(double radius, {required int clerkId, required String pin}) async {
+    final r = await _send('PUT', '/api/tap/go-options/look', {'mark_radius': radius.round(), 'clerk_id': clerkId, 'pin': pin});
+    return GoOptions.markRadiusOf(r['mark_radius']);
+  }
 
   /// A screen as a manager arranged it here; null buttons = back to the till's.
   Future<void> saveLayout(String form, int screenId, List<Map<String, dynamic>>? buttons, {required int clerkId, required String pin}) =>

@@ -43,6 +43,12 @@ enum DeviceMode {
   /// The modes this device offers: all of them, or on a TV only [onTv]'s.
   static List<DeviceMode> get available => GoDevice.isTv ? values.where((m) => m.onTv).toList() : values;
 
+  /// Whether this mode makes the device itself the card reader, so needs NFC.
+  bool get needsNfc => this == DeviceMode.terminal;
+
+  /// The note on a mode the venue's plan does not allow (server go_plan.js).
+  static const lockNote = 'Needs a till plan';
+
   static DeviceMode? parse(String? v) => switch (v) {
         'epos' => DeviceMode.epos,
         'kitchen' => DeviceMode.kitchen,
@@ -54,7 +60,7 @@ enum DeviceMode {
 
 @immutable
 class DeviceModeState {
-  const DeviceModeState({this.mode, this.fixed = false, this.loaded = false});
+  const DeviceModeState({this.mode, this.fixed = false, this.loaded = false, this.locked = const {}});
 
   /// Null: not chosen yet, so the chooser is shown.
   final DeviceMode? mode;
@@ -62,13 +68,33 @@ class DeviceModeState {
   /// Set by the back office: not changeable on the device.
   final bool fixed;
   final bool loaded;
+
+  /// Modes shown but locked: a venue registered through Vesopa Go (plan
+  /// 'tap') has no Vesopa Kitchen or customer display (owner, 2026-12-12).
+  final Set<DeviceMode> locked;
+
+  DeviceModeState copyWith({Set<DeviceMode>? locked}) =>
+      DeviceModeState(mode: mode, fixed: fixed, loaded: loaded, locked: locked ?? this.locked);
 }
+
+/// The modes [answer] (`GET /api/go/mode`, or the config's `locked_modes`)
+/// says are locked for this venue.
+Set<DeviceMode> lockedModesFrom(Object? list) =>
+    {if (list is List) for (final m in list) ?DeviceMode.parse('$m')};
+
+/// Every mode this venue may not use: what the device-mode answer said, and
+/// what the venue's config says (whichever this device has heard).
+final lockedModesProvider = Provider<Set<DeviceMode>>((ref) => {
+      ...ref.watch(deviceModeProvider.select((s) => s.locked)),
+      ...lockedModesFrom(ref.watch(tapProvider.select((s) => s.config.lockedModes)).toList()),
+    });
 
 final deviceModeProvider = NotifierProvider<DeviceModeController, DeviceModeState>(DeviceModeController.new);
 
 class DeviceModeController extends Notifier<DeviceModeState> {
   static const _key = 'go_device_mode';
   static const _fixedKey = 'go_device_mode_fixed';
+  static const _lockedKey = 'go_device_mode_locked';
   String? _loadedFor;
 
   @override
@@ -127,6 +153,7 @@ class DeviceModeController extends Notifier<DeviceModeState> {
     } catch (_) {}
     var mode = DeviceMode.parse(prefs?.getString(_key));
     var fixed = prefs?.getBool(_fixedKey) ?? false;
+    var locked = lockedModesFrom(prefs?.getStringList(_lockedKey));
     // A practice venue, or one with no tills, is the till only.
     if (s.demo || s.venue?.mode != VenueMode.connected) {
       state = const DeviceModeState(mode: DeviceMode.epos, loaded: true);
@@ -134,9 +161,14 @@ class DeviceModeController extends Notifier<DeviceModeState> {
     }
     // What it ran as last, at once, so a device that starts with no signal
     // opens straight in its mode; the back office's answer follows.
-    if (!state.loaded && mode != null && (!GoDevice.isTv || mode.onTv)) state = DeviceModeState(mode: mode, fixed: fixed, loaded: true);
+    if (!state.loaded && mode != null && (!GoDevice.isTv || mode.onTv) && !locked.contains(mode)) {
+      state = DeviceModeState(mode: mode, fixed: fixed, loaded: true, locked: locked);
+    }
     try {
       final r = await ref.read(apiProvider).goMode();
+      // An older back office does not say: nothing is locked.
+      locked = lockedModesFrom(r['locked']);
+      await prefs?.setStringList(_lockedKey, [for (final m in locked) m.name]);
       final server = DeviceMode.parse(r['mode'] as String?);
       fixed = r['fixed'] == true && server != null;
       if (fixed) mode = server;
@@ -152,21 +184,43 @@ class DeviceModeController extends Notifier<DeviceModeState> {
       mode = null;
       fixed = false;
     }
+    // A mode this venue's plan does not allow (chosen before the lock): the
+    // device chooses again, among what it may run.
+    if (mode != null && locked.contains(mode)) {
+      mode = null;
+      fixed = false;
+    }
     final was = state;
-    state = DeviceModeState(mode: mode, fixed: fixed, loaded: true);
+    state = DeviceModeState(mode: mode, fixed: fixed, loaded: true, locked: locked);
     // Another mode: nothing of the old one stays on top of the new screen.
     if (was.loaded && was.mode != mode) goNavigator.currentState?.popUntil((r) => r.isFirst);
     if (mode != null) _report(mode);
   }
 
+  /// [lockedModesProvider]'s answer, read here without depending on it (it
+  /// depends on this controller).
+  Set<DeviceMode> _lockedNow() => {...state.locked, ...lockedModesFrom(ref.read(tapProvider).config.lockedModes.toList())};
+
+  /// Which modes this venue may not use, before a mode is chosen (the first
+  /// page after sign-in shows them locked). Offline, the last answer stands.
+  Future<void> loadLocks() async {
+    try {
+      final locked = lockedModesFrom((await ref.read(apiProvider).goMode())['locked']);
+      state = state.copyWith(locked: locked);
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setStringList(_lockedKey, [for (final m in locked) m.name]);
+    } catch (_) {}
+  }
+
   /// The device's own choice, when the back office leaves it to the device.
+  /// A locked mode is never taken (the screens show it locked as well).
   Future<bool> choose(DeviceMode mode) async {
-    if (state.fixed) return false;
+    if (state.fixed || _lockedNow().contains(mode)) return false;
     try {
       final prefs = await SharedPreferences.getInstance();
       await prefs.setString(_key, mode.name);
     } catch (_) {}
-    state = DeviceModeState(mode: mode, fixed: false, loaded: true);
+    state = DeviceModeState(mode: mode, fixed: false, loaded: true, locked: state.locked);
     _report(mode);
     return true;
   }
@@ -175,6 +229,7 @@ class DeviceModeController extends Notifier<DeviceModeState> {
   /// first, so the two never disagree, and it also holds when the back office
   /// had set this device: the manager is the one standing at it.
   Future<String?> switchTo(DeviceMode mode) async {
+    if (_lockedNow().contains(mode)) return '${mode.label}: ${DeviceMode.lockNote.toLowerCase()}.';
     final s = ref.read(tapProvider.notifier);
     try {
       await ref.read(apiProvider).changeGoMode(s.deviceId, mode.name);
@@ -192,7 +247,7 @@ class DeviceModeController extends Notifier<DeviceModeState> {
       final prefs = await SharedPreferences.getInstance();
       await prefs.remove(_key);
     } catch (_) {}
-    state = const DeviceModeState(loaded: true);
+    state = DeviceModeState(loaded: true, locked: state.locked);
   }
 
   void _report(DeviceMode mode) {

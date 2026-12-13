@@ -680,6 +680,15 @@ app.use(expressKiosk);
 // Vesopa Tap: phones that are tills. Its phone routes take a terminal token,
 // its back-office routes a session, and /api/tap/register a Vesopa ID token.
 app.use(tapPhones);
+
+// A venue that registers itself gets its Vesopa apps (src/venue_provision.js):
+// vesopaepos.com calls this as a trial starts; once at start, any live
+// subscription still with no venue is provisioned (not a periodic job).
+const venueProvision = require('./venue_provision').venueProvision({ pool });
+app.use(venueProvision);
+if (process.env.NODE_ENV !== 'test') {
+  setTimeout(() => { venueProvision.catchUp().catch((e) => console.warn('[venue-provision] catch-up:', e.message)); }, 10000).unref();
+}
 // QR Pay: the customer pays the bill on their own phone, on the venue's
 // menu address (src/qr_pay.js). Built with the webhook hooks above.
 app.use(qrPay);

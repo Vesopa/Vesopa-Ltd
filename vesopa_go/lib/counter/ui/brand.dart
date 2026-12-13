@@ -14,8 +14,13 @@ const appName = 'Vesopa Go';
 /// Vesopa Go's mark: the V with its speed lines on ink, the app icon itself
 /// (tool/make_icons.py).
 class GoMark extends StatelessWidget {
-  const GoMark({super.key, this.size = 40});
+  const GoMark({super.key, this.size = 40, this.radius});
   final double size;
+
+  /// The corner radius in points; by default in proportion to the size. The
+  /// venue's mark on the idle and PIN screens takes the venue's own (4 to 9,
+  /// GoOptions.markRadius).
+  final double? radius;
 
   @override
   Widget build(BuildContext context) => DecoratedBox(
@@ -23,11 +28,11 @@ class GoMark extends StatelessWidget {
     // black tile does not vanish into the bar.
     position: DecorationPosition.foreground,
     decoration: BoxDecoration(
-      borderRadius: BorderRadius.circular(size * 0.22),
+      borderRadius: BorderRadius.circular(radius ?? size * 0.22),
       border: Theme.of(context).brightness == Brightness.dark ? Border.all(color: const Color(0x2EFFFFFF), width: 0.8) : null,
     ),
     child: ClipRRect(
-      borderRadius: BorderRadius.circular(size * 0.22),
+      borderRadius: BorderRadius.circular(radius ?? size * 0.22),
       child: Image.asset('assets/brand/go_mark.png', width: size, height: size, filterQuality: FilterQuality.medium, semanticLabel: 'Vesopa'),
     ),
   );

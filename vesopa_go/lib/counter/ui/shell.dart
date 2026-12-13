@@ -26,6 +26,7 @@ import 'package:vesopa_go/ui/accent.dart';
 import 'package:vesopa_go/ui/appearance.dart';
 import 'package:vesopa_go/ui/device_prefs.dart';
 import 'package:vesopa_go/ui/go_frame.dart';
+import 'package:vesopa_go/data/api.dart';
 import 'package:vesopa_go/ui/theme.dart';
 import 'package:vesopa_go/ui/pages/cards_page.dart';
 import 'package:vesopa_go/ui/pages/customers_page.dart';
@@ -497,13 +498,16 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
           Consumer(builder: (context, ref, _) {
             final m = ref.watch(deviceModeProvider);
             final manager = s.clerk?.can(TillPermission.isManager) ?? false;
+            final noScreens = ref.watch(lockedModesProvider).containsAll({DeviceMode.kitchen, DeviceMode.display});
             return ListTile(
               leading: Icon(m.mode?.icon ?? Icons.point_of_sale_rounded),
               title: Text('Runs as ${m.mode?.label ?? DeviceMode.epos.label}'),
               subtitle: Text(m.fixed
                   ? 'Set in the back office (Devices)'
                   : manager
-                      ? 'Use this device as Vesopa Kitchen or a customer display instead'
+                      ? noScreens
+                          ? 'Use this device as a card terminal instead. Kitchen and customer display need a till plan.'
+                          : 'Use this device as Vesopa Kitchen or a customer display instead'
                       : 'A manager can change this'),
               trailing: m.fixed ? const Icon(Icons.lock_rounded) : const Icon(Icons.chevron_right_rounded),
               onTap: m.fixed || !manager ? null : () => ref.read(deviceModeProvider.notifier).forget(),
@@ -526,6 +530,7 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
           ),
         ),
         const _AccentPicker(),
+        const _MarkRadiusTile(),
       ]),
       _group('This device', [
         SwitchListTile(
@@ -674,6 +679,78 @@ class _AccentPicker extends ConsumerWidget {
         Text(current.name, textAlign: TextAlign.center, style: TextStyle(color: context.goMuted)),
         const SizedBox(height: 10),
         const SizedBox(width: double.infinity, child: AccentSwatches(alignment: WrapAlignment.center)),
+      ]),
+    );
+  }
+}
+
+/// The corner radius of the venue's logo beside its name on the idle and PIN
+/// screens, 4 to 9 points (owner, 2026-12-12). A venue setting (back office,
+/// Vesopa Go options > Look), so every device follows it; a manager changes
+/// it here too. Others see it, with who can change it.
+class _MarkRadiusTile extends ConsumerStatefulWidget {
+  const _MarkRadiusTile();
+
+  @override
+  ConsumerState<_MarkRadiusTile> createState() => _MarkRadiusTileState();
+}
+
+class _MarkRadiusTileState extends ConsumerState<_MarkRadiusTile> {
+  /// While dragging and saving, else the venue's.
+  double? _value;
+  bool _saving = false;
+
+  Future<void> _save(double v) async {
+    final s = ref.read(tapProvider);
+    final clerk = s.clerk;
+    if (clerk == null) return;
+    setState(() => _saving = true);
+    final messenger = ScaffoldMessenger.of(context);
+    try {
+      await ref.read(apiProvider).setMarkRadius(v, clerkId: clerk.id, pin: clerk.pin);
+      await ref.read(tapProvider.notifier).refresh();
+      messenger.showSnackBar(SnackBar(content: Text('Logo corners: ${v.round()} px on every device of the venue.')));
+    } on TapApiError catch (e) {
+      messenger.showSnackBar(SnackBar(content: Text(e.message)));
+    } finally {
+      if (mounted) {
+        setState(() {
+          _saving = false;
+          _value = null;
+        });
+      }
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final s = ref.watch(tapProvider);
+    final venue = s.config.go.markRadius;
+    final v = _value ?? venue;
+    final manager = !s.demo && (s.clerk?.can(TillPermission.isManager) ?? false);
+    final t = Theme.of(context).textTheme;
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 4, 16, 12),
+      child: Row(children: [
+        SizedBox(width: 48, height: 48, child: Center(child: VenueMark(key: const ValueKey('radius-preview'), height: 44, maxWidth: 48, radius: v))),
+        const SizedBox(width: 12),
+        Expanded(
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Text('Logo corners · ${v.round()} px', style: t.titleSmall),
+            Text(manager ? 'On the idle and PIN screens, every device of the venue' : 'A manager can change this',
+                style: t.bodySmall?.copyWith(color: context.goMuted)),
+            Slider(
+              key: const ValueKey('mark-radius'),
+              value: v,
+              min: 4,
+              max: 9,
+              divisions: 5,
+              label: '${v.round()} px',
+              onChanged: manager && !_saving ? (x) => setState(() => _value = x) : null,
+              onChangeEnd: manager && !_saving ? (x) => x == venue ? setState(() => _value = null) : _save(x) : null,
+            ),
+          ]),
+        ),
       ]),
     );
   }

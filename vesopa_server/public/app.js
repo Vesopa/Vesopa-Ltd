@@ -13074,6 +13074,9 @@ const GO_FIELDS = [
     ['idle_seconds', 'After (seconds)', 'number'],
     ['idle_require_pin', 'A PIN to come back'],
   ]],
+  ['Look', [
+    ['mark_radius', 'Corner radius of the venue logo on the idle and PIN screens (4 to 9 px)', 'number'],
+  ]],
   ['Sounds (volume 0-100, 0 is off)', [
     ['sound_add', 'Item added', 'number'],
     ['sound_approved', 'Payment approved', 'number'],
@@ -13119,7 +13122,10 @@ function goOptionsHtml(go) {
       return `<label>${esc(label)}<select data-go="${key}">${
         kind.map(([value, text]) => `<option value="${value}"${v === value ? ' selected' : ''}>${esc(text)}</option>`).join('')}</select></label>`;
     }
-    if (kind === 'number') return `<label>${esc(label)}<input type="number" min="0" data-go="${key}" value="${esc(String(v ?? ''))}"></label>`;
+    if (kind === 'number') {
+      const range = key === 'mark_radius' ? 'min="4" max="9"' : 'min="0"';
+      return `<label>${esc(label)}<input type="number" ${range} data-go="${key}" value="${esc(String(v ?? ''))}"></label>`;
+    }
     if (kind === 'text') return `<label>${esc(label)}<input type="text" data-go="${key}" value="${esc(String(v ?? '').split(',').join(', '))}"></label>`;
     return `<label class="check"><input type="checkbox" data-go="${key}"${v ? ' checked' : ''}> ${esc(label)}</label>`;
   };
@@ -15803,13 +15809,19 @@ async function loadGoModes() {
     + devices.map((d) => '<tr>'
       + '<td><b>' + esc(d.name) + '</b></td>'
       + '<td><select data-go-mode="' + esc(d.device_id) + '" aria-label="What ' + esc(d.name) + ' runs as">'
-      + (data.modes || []).map((m) => '<option value="' + esc(m.id) + '"' + (m.id === d.mode ? ' selected' : '') + '>'
-        + esc(m.label) + '</option>').join('')
+      // A venue registered through Vesopa Go: Kitchen and Customer display
+      // listed but locked (src/go_plan.js), "Needs a till plan".
+      + (data.modes || []).map((m) => '<option value="' + esc(m.id) + '"' + (m.id === d.mode ? ' selected' : '')
+        + (m.locked ? ' disabled' : '') + '>'
+        + esc(m.label) + (m.locked ? ' (locked: ' + esc(m.note || 'Needs a till plan') + ')' : '') + '</option>').join('')
       + '</select></td>'
       + '<td class="small muted">' + (d.running ? esc(label(d.running)) : '—') + '</td>'
       + '<td class="small muted">' + (d.last_seen_at ? new Date(d.last_seen_at).toLocaleString('en-GB') : '—') + '</td>'
       + '</tr>').join('')
-    + '</tbody></table>';
+    + '</tbody></table>'
+    + ((data.modes || []).some((m) => m.locked)
+      ? '<p class="muted small">Vesopa Kitchen and customer displays need a till plan. Ask Vesopa to add one.</p>'
+      : '');
 }
 
 document.addEventListener('change', async (e) => {

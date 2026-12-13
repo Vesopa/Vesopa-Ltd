@@ -64,6 +64,39 @@ const LOOKS = {
     // 2026-10-12: "only the crest, without the background, everywhere").
     // Drawn by vesopa_loyalty/tool/make_venue_art.py into public/.
     art: '/assets/venues/pontardawe-rfc/',
+    // The club's Google Wallet passes (owner, 2026-12-12: "Error adding
+    // Membership card"; Google would not create the class without a logo).
+    // Art from the club's crest (PontardaweRFC/brand/make_wallet_art.py).
+    // Read by wallet.js applyLook and wallet_google.js buildPass.
+    google: {
+      classIds: { loyalty: 'com.pontardawerfc.loyalty', customer: 'com.pontardawerfc.customers' },
+      logo: 'https://backoffice.vesopaepos.com/assets/venues/pontardawe-rfc/wallet-logo.png?v=1',
+      hero: 'https://backoffice.vesopaepos.com/assets/venues/pontardawe-rfc/wallet-hero.png?v=1',
+      wordmark: 'https://backoffice.vesopaepos.com/assets/venues/pontardawe-rfc/wallet-wordmark.png?v=1',
+      images: [{
+        uri: 'https://backoffice.vesopaepos.com/assets/venues/pontardawe-rfc/wallet-banner.png?v=1',
+        description: "Pontardawe RFC members' card",
+      }],
+      links: [
+        { uri: 'https://pontardawerfc.com', description: 'Pontardawe RFC', id: 'club' },
+        { uri: 'https://member.pontardawerfc.com/', description: 'Members', id: 'members' },
+        { uri: 'mailto:info@pontardawerfc.com', description: 'Email the club', id: 'email' },
+        { uri: 'https://vesopaepos.com', description: 'Vesopa EPOS', id: 'vesopa' },
+      ],
+      homepage: { uri: 'https://pontardawerfc.com', description: 'Pontardawe RFC' },
+      texts: [
+        ['The club', 'Pontardawe RFC, Ynysderw Road, Pontardawe, Neath Port Talbot, SA8 4EG.'],
+        ['Using your card', 'Show the QR code at the bar, or hold your phone near the reader where the bar has one.'],
+        ['Points', 'Your points balance shows on the front of the card and updates after each visit.'],
+        ['Contact', '01792 864811 · info@pontardawerfc.com'],
+      ],
+      messages: [
+        { id: 'welcome', header: 'Welcome to Pontardawe RFC', body: 'Thanks for joining. Show this card at the bar; your points balance updates here after each visit.' },
+      ],
+      loyalty: { accountNameLabel: 'Member', accountIdLabel: 'Card number', rewardsTierLabel: 'Tier', rewardsTier: 'Member' },
+      callbackUrl: 'https://backoffice.vesopaepos.com/wallet/google/callback',
+      smartTap: true,
+    },
   },
   'loughor-rfc': {
     // Loughor RFC, the Blues (owner, 2026-11-18/19): royal blue and gold from

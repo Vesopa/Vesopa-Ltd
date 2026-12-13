@@ -51,8 +51,11 @@ import 'till_pay_board.dart';
 import '../../ui/gateway_mark.dart';
 
 class PayPage extends ConsumerStatefulWidget {
-  const PayPage({super.key, required this.billId});
+  const PayPage({super.key, required this.billId, this.startQr = false});
   final String billId;
+
+  /// Open straight on QR Pay for what is due (Show pay QR, no_menu_home.dart).
+  final bool startQr;
 
   @visibleForTesting
   static void debugShowGooglePayFor(bool on) => _debugShowGooglePay = on;
@@ -177,6 +180,8 @@ class _PayPageState extends ConsumerState<PayPage> {
     super.initState();
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) _takeQrBill(ref.read(qrBillPaymentsProvider)[widget.billId]);
+      final due = _bill?.dueMinor ?? 0;
+      if (mounted && widget.startQr && due > 0) _qr(due);
       _loadGooglePay();
       // A Stripe venue: is there a reader Go can drive? If not, no Card machine key (phase 6).
       if (ref.read(tapProvider).config.tapProvider == 'stripe' && !ref.read(tapProvider).demo) {
@@ -968,16 +973,16 @@ class _PayPageState extends ConsumerState<PayPage> {
         // Bangladesh (2026-12-09): QR Pay through BosheBoshe is how customers
         // pay (bKash, Nagad, Rocket or card on their own phone); no Tap to
         // Pay, card machine or Google Pay there.
-        card: config.bangladesh ? _qr : (amount) => _card(via, amount: amount),
-        cardLabel: config.bangladesh ? 'QR Pay' : iPhoneTap ? 'Tap to Pay on iPhone' : 'Card',
+        card: config.bdQrOnly ? _qr : (amount) => _card(via, amount: amount),
+        cardLabel: config.bdQrOnly ? 'QR Pay' : iPhoneTap ? 'Tap to Pay on iPhone' : config.bangladesh ? 'Tap to Pay' : 'Card',
         // Tap to Pay on iPhone is not in iPadOS (Apple's guidelines): an
         // iPad offers it only as a test venue's pretend payment.
-        otherCard: config.bangladesh || teya || (other == 'tap' && (_isIpad(context) || !tapToPayOnThisPlatform) && !config.testVenue) ||
+        otherCard: config.bdQrOnly || teya || (other == 'tap' && (_isIpad(context) || !tapToPayOnThisPlatform) && !config.testVenue) ||
                 (other == 'machine' && config.tapProvider == 'stripe' && StripeMachines.usable.value == false && !readerSale)
             ? null
             : (amount) => _card(other, amount: amount),
         otherCardLabel: other == 'machine' ? (readerSale ? 'Vesopa Reader (test)' : 'Card machine') : (_isIpad(context) ? 'Test payment' : 'Tap to Pay'),
-        qrPay: config.bangladesh ? null : _qr,
+        qrPay: config.bdQrOnly ? null : _qr,
         training: VesopaReaders.current == null || config.bangladesh ? null : _training,
         googlePay: !config.bangladesh && (_googlePay != null || _debugShowGooglePay) ? _takeGooglePay : null,
         manualCard: config.bangladesh ? _qr : _manualCard,

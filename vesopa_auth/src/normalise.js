@@ -54,6 +54,14 @@ function normaliseEmail(input) {
   if (!domain.includes('.') || domain.includes('..')) return null;
   if (/[\s<>,;"'\\]/.test(local) || /[\s<>,;"'\\]/.test(domain)) return null;
 
+  // What people's addresses are actually made of (owner, 2026-12-12: a pasted
+  // "//mail.vesopa.com%0Aoni.dnj@onzep.uk" was taken for an address and the
+  // code mailed to it failed). Stricter than RFC 5322 on purpose: a local part
+  // of letters, digits and . _ + -, and a domain of DNS labels ending in a
+  // letter top-level domain.
+  if (!/^[a-z0-9_+-]+(?:\.[a-z0-9_+-]+)*$/.test(local)) return null;
+  if (!/^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$/.test(domain)) return null;
+
   // Google's own two names for the same service.
   if (domain === 'googlemail.com') domain = 'gmail.com';
 

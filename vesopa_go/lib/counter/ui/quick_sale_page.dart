@@ -12,10 +12,14 @@ import '../data/lite_state.dart';
 import 'pay_page.dart';
 
 class QuickSalePage extends ConsumerStatefulWidget {
-  const QuickSalePage({super.key, this.onAdded});
+  const QuickSalePage({super.key, this.onAdded, this.qr = false});
 
   /// Back to the sale screen after "Add to sale".
   final VoidCallback? onAdded;
+
+  /// Show pay QR (the Home of a venue with no products, 2026-12-12): the
+  /// amount goes straight to the QR Pay screen for the customer to scan.
+  final bool qr;
   @override
   ConsumerState<QuickSalePage> createState() => _QuickSalePageState();
 }
@@ -81,6 +85,7 @@ class _QuickSalePageState extends ConsumerState<QuickSalePage> {
                 ]),
               const SizedBox(height: 12),
               Row(children: [
+                if (!widget.qr) ...[
                 Expanded(
                   child: OutlinedButton(
                     onPressed: _minor == 0
@@ -89,10 +94,11 @@ class _QuickSalePageState extends ConsumerState<QuickSalePage> {
                             _add();
                             widget.onAdded?.call();
                           },
-                    child: const Text('Add to sale'),
+                    child: const FittedBox(fit: BoxFit.scaleDown, child: Text('Add to sale', maxLines: 1, softWrap: false)),
                   ),
                 ),
                 const SizedBox(width: 10),
+                ],
                 Expanded(
                   child: FilledButton(
                     key: const ValueKey('qs-charge'),
@@ -100,9 +106,20 @@ class _QuickSalePageState extends ConsumerState<QuickSalePage> {
                         ? null
                         : () {
                             final id = _add();
-                            Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => PayPage(billId: id)));
+                            Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => PayPage(billId: id, startQr: widget.qr)));
                           },
-                    child: Text(_minor == 0 ? 'Charge' : 'Charge ${money(_minor)}'),
+                    // One line, shrinking to fit (owner, 2026-12-12: "Charge"
+                    // and the amount broke onto two lines).
+                    child: FittedBox(
+                      fit: BoxFit.scaleDown,
+                      child: Text(
+                        widget.qr
+                            ? (_minor == 0 ? 'Type the amount' : 'Show pay QR ${money(_minor)}')
+                            : (_minor == 0 ? 'Charge' : 'Charge ${money(_minor)}'),
+                        maxLines: 1,
+                        softWrap: false,
+                      ),
+                    ),
                   ),
                 ),
               ]),

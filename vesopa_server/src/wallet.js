@@ -151,6 +151,13 @@ function walletCore({ pool, secret }) {
     // The club's own Google Wallet profile: class ids, modules, links, place,
     // callbacks, Smart Tap (venue_looks.js `google`; wallet_google buildPass).
     if (look.google) brand.google = look.google;
+    // Its Google card art when the Wallet screen has none: Google will not
+    // create a loyalty class without a programme logo (Pontardawe RFC,
+    // 2026-12-12: "LoyaltyClass cannot be created without a program logo").
+    // Only the Wallet screen's own pictures win over the club's (not the
+    // receipt logo readBrand fell back to).
+    if (look.google && look.google.logo && !String((own && own.logo_url) || '').trim()) brand.logo_url = look.google.logo;
+    if (look.google && look.google.hero && !String((own && own.hero_url) || '').trim()) brand.hero_url = look.google.hero;
     if (!brand.homepage_url && look.website) brand.homepage_url = look.website;
     if (!brand.support_phone && look.phone) brand.support_phone = look.phone;
     // The club's crest, strip and icon, always (the owner, 2026-10-15: the

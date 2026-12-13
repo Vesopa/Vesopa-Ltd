@@ -46,6 +46,16 @@ class GoOptions {
   int get idleSeconds => _int('idle_seconds', 120);
   bool get idleRequirePin => _flag('idle_require_pin', true);
 
+  /// The corner radius of the venue's logo (or Go's mark) beside its name on
+  /// the idle and PIN screens, 4 to 9 points (owner, 2026-12-12). Set in the
+  /// back office (Vesopa Go options > Look) or by a manager in Go's Settings.
+  double get markRadius => markRadiusOf(_raw['mark_radius']);
+  static const markRadiusDefault = 6.0;
+  static double markRadiusOf(Object? v) {
+    final n = v is num ? v.toDouble() : double.tryParse('${v ?? ''}');
+    return n == null || !n.isFinite ? markRadiusDefault : n.roundToDouble().clamp(4, 9);
+  }
+
   /// 0-100; 0 is off.
   int volume(GoSound s) => _int(s.key, s.byDefault);
   bool get haptics => _flag('haptics', true);

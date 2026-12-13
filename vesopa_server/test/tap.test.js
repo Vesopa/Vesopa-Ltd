@@ -57,6 +57,7 @@ const pool = {
     }
     if (/^SELECT id(, office_id)? FROM backoffice_users WHERE email/.test(s)) return [users.has(args[0]) ? [{ id: 1 }] : []];
     if (/^SELECT id(, name)? FROM offices WHERE contact_email/.test(s)) return [offices.has(args[0]) ? [offices.get(args[0])] : []];
+    if (s.startsWith('SELECT plan FROM offices WHERE contact_email')) return [offices.has(args[0]) ? [{ plan: offices.get(args[0]).plan }] : []];
     if (s.startsWith('INSERT INTO offices')) {
       const id = offices.size + 100;
       offices.set(args[1], { id, name: args[0], plan: 'tap' });
@@ -211,6 +212,8 @@ async function main() {
     assert.strictEqual(config.status, 200);
     assert.strictEqual(config.body.environment, 'sandbox');
     assert.strictEqual(config.body.android, false);
+    // Not a Go-registered venue: no modes locked.
+    assert.deepStrictEqual(config.body.locked_modes, []);
     const secret = await go('POST', '/api/tap/secret', { body: { platform: 'ios' } });
     assert.strictEqual(secret.status, 200);
     assert.strictEqual(secret.body.secret, 'tap-secret-123');
@@ -306,7 +309,11 @@ async function main() {
     assert.strictEqual((await go('POST', '/api/tap/register', { auth: null, body: { id_token: 'unverified:x@venue.test', venue_name: 'X Bar' } })).status, 403);
     assert.strictEqual((await go('POST', '/api/tap/register', { auth: null, body: { id_token: 'nonsense', venue_name: 'X Bar' } })).status, 401);
     // The new venue's phone can use its token at once.
-    assert.strictEqual((await go('GET', '/api/tap/config', { auth: reg.body.terminalToken })).status, 200);
+    const regConfig = await go('GET', '/api/tap/config', { auth: reg.body.terminalToken });
+    assert.strictEqual(regConfig.status, 200);
+    // Registered through Go: plan 'tap', Kitchen and Display locked (go_plan.js).
+    assert.strictEqual(regConfig.body.plan, 'tap');
+    assert.deepStrictEqual(regConfig.body.locked_modes, ['kitchen', 'display']);
 
     // The card machine instead of the phone: the venue's card-machine key and default machine.
     settings.set('machine@venue.test', { api_key_enc: seal('sk_sandbox_' + 'machine-test'), environment: 'sandbox', terminal_id: 'tm_123' });

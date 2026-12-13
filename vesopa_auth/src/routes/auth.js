@@ -28,6 +28,7 @@ const config = require('../config');
 const db = require('../db');
 const identity = require('../identity');
 const challenges = require('../challenges');
+const mailDomain = require('../mail_domain');
 const sessions = require('../sessions');
 const events = require('../events');
 const rateLimit = require('../ratelimit');
@@ -188,6 +189,11 @@ router.post('/login', csrf.verify, async (req, res, next) => {
           returnTo,
         });
       }
+    }
+
+    // No code to an address whose domain takes no mail (onzap.uk for onzep.uk).
+    if (channel === 'email' && (await mailDomain.canReceiveMail(normalised)) === false) {
+      return await backToLogin(res, { error: mailDomain.noMailMessage(normalised), mode, channel, identifier: typed, returnTo });
     }
 
     let existing = await identity.findIdentity(channel === 'email' ? 'email' : 'phone', normalised);

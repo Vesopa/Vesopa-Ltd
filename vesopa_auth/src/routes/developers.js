@@ -1207,6 +1207,9 @@ router.post('/developers/a/:clientId/people/invite', csrf.verify, async (req, re
     if (!normaliseEmail(email)) {
       return back(`error=${encodeURIComponent('That does not look like an email address.')}`);
     }
+    if ((await require('../mail_domain').canReceiveMail(normaliseEmail(email))) === false) {
+      return back(`error=${encodeURIComponent(require('../mail_domain').noMailMessage(email))}`);
+    }
 
     /*
      * The role must belong to THIS application. Without the check, a role id
