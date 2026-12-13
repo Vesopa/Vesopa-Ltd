@@ -10,6 +10,7 @@ import '../../core/widgets.dart';
 import '../data/staff_models.dart';
 import '../state/staff_state.dart';
 import 'common.dart';
+import 'team_page.dart';
 
 /// Opening, delivery area, fees and ways to pay. Each change is saved on its
 /// own, so a manager flicking delivery off at a busy moment does it in one tap.
@@ -211,6 +212,13 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
                   title: Text(me?.name ?? ''),
                   subtitle: Text('${me?.email ?? ''}\n${v.venueName}'),
                   isThreeLine: true,
+                ),
+                ListTile(
+                  leading: const Icon(Icons.groups_rounded),
+                  title: const Text('Team and permissions'),
+                  subtitle: const Text('Who can take orders and who can drive'),
+                  trailing: const Icon(Icons.chevron_right_rounded),
+                  onTap: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const TeamPage())),
                 ),
                 ListTile(
                   leading: const Icon(Icons.swap_horiz_rounded),

@@ -71,6 +71,13 @@ class StaffApi {
       api.post('/api/delivery/staff/menu/items/$itemId/available', token: token, body: {'available': available});
 
   /// A 12-hour back-office session for the Stock and Sales pages.
+  /// The dish's price: the till product's own price, so tills and menu agree.
+  Future<void> setPrice(String token, int itemId, int minor) =>
+      api.put('/api/delivery/staff/menu/items/$itemId/price', token: token, body: {'price_minor': minor});
+
+  Future<List<TeamMember>> team(String token) async =>
+      asMaps((await api.get('/api/delivery/staff/team', token: token))['team']).map(TeamMember.fromJson).toList();
+
   Future<String> backOfficeSession(String token) async {
     final t = asStringOrNull((await api.post('/api/delivery/staff/session', token: token))['token']);
     if (t == null) throw const ApiException(500, 'The back office did not open a session. Please try again.');

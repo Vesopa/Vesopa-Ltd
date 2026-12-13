@@ -55,6 +55,9 @@ void main() {
         });
         s.on('GET /api/public/dinein/order/pub123', customer.trackerJson('served', 'out'));
       }, text: text);
+      // Home, top to bottom, then the menu.
+      await scrollAll(tester);
+      await customer.openMenuTab(tester);
       await tester.scrollUntilVisible(find.text('Full breakfast'), 200, scrollable: find.byType(Scrollable).first);
       await tester.pumpAndSettle();
       await tester.tap(find.text('Full breakfast'));

@@ -258,6 +258,21 @@ class StaffMenuItem {
   factory StaffMenuItem.fromJson(Map<String, dynamic> j) => StaffMenuItem(
       id: asInt(j['id']), plu: asInt(j['plu']), name: asString(j['name']), priceMinor: asInt(j['price_minor']), available: asBool(j['available']));
   StaffMenuItem withAvailable(bool v) => StaffMenuItem(id: id, plu: plu, name: name, priceMinor: priceMinor, available: v);
+  StaffMenuItem withPrice(int minor) => StaffMenuItem(id: id, plu: plu, name: name, priceMinor: minor, available: available);
+}
+
+/// Someone at the venue and what they may do in Restaurant mode, from their
+/// back-office role (changed in the back office, not here).
+class TeamMember {
+  const TeamMember({required this.id, required this.name, required this.role, required this.manage, required this.drive, required this.you});
+  final int id;
+  final String name;
+  final String role;
+  final bool manage;
+  final bool drive;
+  final bool you;
+  factory TeamMember.fromJson(Map<String, dynamic> j) => TeamMember(
+      id: asInt(j['id']), name: asString(j['name']), role: asString(j['role']), manage: asBool(j['manage']), drive: asBool(j['drive']), you: asBool(j['you']));
 }
 
 class StaffMenuSection {

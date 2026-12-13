@@ -159,7 +159,7 @@ class OrderCard extends StatelessWidget {
     final isNew = o.status == 'placed';
     final problem = o.delivery?.state == 'failed';
     return Card(
-      color: isNew ? Brand.black : null,
+      color: isNew ? Brand.red : null,
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(14),
         side: problem ? const BorderSide(color: Brand.danger, width: 2) : BorderSide.none,
@@ -175,7 +175,7 @@ class OrderCard extends StatelessWidget {
               Row(children: [
                 Icon(
                   o.isDelivery ? Icons.delivery_dining_rounded : (o.kind == 'table' ? Icons.table_restaurant_rounded : Icons.shopping_bag_outlined),
-                  color: isNew ? Brand.latte : Brand.crema,
+                  color: isNew ? Brand.white : Brand.red,
                 ),
                 const SizedBox(width: 8),
                 Expanded(child: Text('#${o.id} · ${o.label}', style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 16))),
@@ -185,7 +185,7 @@ class OrderCard extends StatelessWidget {
               Row(children: [
                 Expanded(
                   child: Text(statusWord(o),
-                      style: TextStyle(fontWeight: FontWeight.w700, color: problem ? Brand.danger : (isNew ? Brand.latte : Brand.crema))),
+                      style: TextStyle(fontWeight: FontWeight.w700, color: problem ? Brand.danger : (isNew ? Brand.white : Brand.red))),
                 ),
                 Text(ago(o.placedAt), style: const TextStyle(fontSize: 12)),
               ]),
@@ -351,6 +351,16 @@ class _OrderSheetState extends ConsumerState<OrderSheet> {
           ],
           if (o.status == 'accepted') ...[
             BusyButton(busy: busy, icon: Icons.room_service_outlined, label: 'Mark ready', onPressed: () => act(() => api.move(token, o.id, 'ready'), 'Marked ready.')),
+            const SizedBox(height: 8),
+          ],
+          // A collection order is finished when it is handed over; a delivery
+          // is finished by its driver.
+          if (!o.isDelivery && (o.status == 'accepted' || o.status == 'ready')) ...[
+            OutlinedButton.icon(
+              onPressed: busy ? null : () => act(() => api.move(token, o.id, 'served'), 'Collected. Order finished.'),
+              icon: const Icon(Icons.done_all_rounded),
+              label: const Text('Collected'),
+            ),
             const SizedBox(height: 8),
           ],
           if (canAssign) ...[

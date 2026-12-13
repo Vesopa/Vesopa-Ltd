@@ -80,6 +80,34 @@ class _MenuState extends ConsumerState<_Menu> {
     });
   }
 
+  Future<void> price(StaffMenuItem item) async {
+    final typed = await showDialog<String>(
+      context: context,
+      builder: (_) => TextPromptDialog(
+        title: 'Price of ${item.name}',
+        action: 'Save price',
+        initial: (item.priceMinor / 100).toStringAsFixed(2),
+        intro: 'This is the price on the tills too: the app, the QR menu, the kiosk and the tills all charge it.',
+        keyboard: const TextInputType.numberWithOptions(decimal: true),
+        check: (v) => pence(v) == null ? 'Enter a price like 9.50' : null,
+      ),
+    );
+    if (typed == null || !mounted) return;
+    final minor = pence(typed)!;
+    if (minor == item.priceMinor) return;
+    setState(() => busy.add(item.id));
+    final ok = await staffDo(context, ref, () => ref.read(staffApiProvider).setPrice(staffToken(ref), item.id, minor), done: '${item.name} is now ${money(minor)}.');
+    if (!mounted) return;
+    setState(() {
+      busy.remove(item.id);
+      if (ok) {
+        sections = [
+          for (final s in sections!) StaffMenuSection(s.id, s.name, [for (final i in s.items) i.id == item.id ? i.withPrice(minor) : i]),
+        ];
+      }
+    });
+  }
+
   @override
   Widget build(BuildContext context) {
     final list = sections;
@@ -97,7 +125,7 @@ class _MenuState extends ConsumerState<_Menu> {
         ),
         const Padding(
           padding: EdgeInsets.symmetric(horizontal: 16, vertical: 4),
-          child: Text('Switch a dish off when it runs out. The app, the QR menu, the kiosk and the tills all stop selling it.', style: TextStyle(fontSize: 12)),
+          child: Text('Switch a dish off when it runs out. The app, the QR menu, the kiosk and the tills all stop selling it. Tap a price to change it.', style: TextStyle(fontSize: 12)),
         ),
         for (final s in list)
           if (s.items.any((i) => i.name.toLowerCase().contains(needle))) ...[
@@ -105,7 +133,19 @@ class _MenuState extends ConsumerState<_Menu> {
             for (final i in s.items.where((i) => i.name.toLowerCase().contains(needle)))
               SwitchListTile(
                 title: Text(i.name, style: TextStyle(decoration: i.available ? null : TextDecoration.lineThrough)),
-                subtitle: Text('${money(i.priceMinor)}${i.available ? '' : ' · SOLD OUT'}'),
+                subtitle: Align(
+                  alignment: Alignment.centerLeft,
+                  child: InkWell(
+                    onTap: busy.contains(i.id) ? null : () => price(i),
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(vertical: 4),
+                      child: Text.rich(TextSpan(children: [
+                        TextSpan(text: '${money(i.priceMinor)}${i.available ? '' : ' · SOLD OUT'}'),
+                        const TextSpan(text: '  Change price', style: TextStyle(color: Brand.red, fontWeight: FontWeight.w700)),
+                      ])),
+                    ),
+                  ),
+                ),
                 value: i.available,
                 onChanged: busy.contains(i.id) ? null : (v) => toggle(i, v),
               ),

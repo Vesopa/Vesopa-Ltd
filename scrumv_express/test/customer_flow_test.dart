@@ -40,6 +40,12 @@ Map<String, dynamic> trackerJson(String status, String state) => {
       'delivery': {'state': state, 'postcode': 'SA8 4EG', 'fee_minor': 250, 'driver': state == 'out' ? 'Gareth' : null, 'cash_due_minor': 2150},
     };
 
+/// Customer mode opens on Home; the full menu is its own tab.
+Future<void> openMenuTab(WidgetTester tester) async {
+  await tester.tap(find.descendant(of: find.byType(NavigationBar), matching: find.text('Menu')));
+  await tester.pumpAndSettle();
+}
+
 Future<FakeServer> pumpApp(WidgetTester tester, {AppMode? mode}) async {
   tester.view.physicalSize = const Size(1170, 2532);
   tester.view.devicePixelRatio = 3;
@@ -68,6 +74,8 @@ void main() {
     expect(find.text('Powered by Vesopa EPOS'), findsOneWidget);
     await tester.tap(find.text('Order food'));
     await tester.pumpAndSettle();
+    expect(find.text('Scrum V'), findsOneWidget, reason: 'Home, in the café\'s own type');
+    await openMenuTab(tester);
     expect(find.text('Bacon roll'), findsOneWidget);
     final prefs = await SharedPreferences.getInstance();
     expect(prefs.getString('scrumv_mode'), 'customer');
@@ -88,9 +96,10 @@ void main() {
     var tracked = trackerJson('accepted', 'assigned');
     server.handle('GET /api/public/dinein/order/pub123', (r) => FakeServerResponse.json(tracked));
     await tester.pumpAndSettle();
+    await openMenuTab(tester);
 
     // A sold-out dish cannot be opened.
-    expect(find.text('Sold out'), findsOneWidget);
+    expect(find.text('SOLD OUT'), findsOneWidget);
 
     await tester.tap(find.text('Full breakfast'));
     await tester.pumpAndSettle();
@@ -120,7 +129,7 @@ void main() {
     expect(server.sent('POST $venuePath/delivery/order'), hasLength(1));
 
     // The tracker.
-    expect(find.text('Order 42'), findsOneWidget);
+    expect(find.text('ORDER 42'), findsOneWidget);
     expect(find.text('Being made, about 40 min'), findsOneWidget);
     expect(find.text('Pay £21.50 in cash to the driver.'), findsOneWidget);
 
@@ -146,6 +155,7 @@ void main() {
     });
     server.on('POST $venuePath/delivery/check', {'postcode': 'SA1 3SN', 'distance_m': 13400, 'distance_miles': 8.3, 'within': false, 'radius_m': 4828});
     await tester.pumpAndSettle();
+    await openMenuTab(tester);
     await tester.tap(find.text('Bacon roll'));
     await tester.pumpAndSettle();
     await tester.tap(find.textContaining('Add'));

@@ -14,6 +14,9 @@ class Venue {
     this.closedMessage,
     this.opensAt,
     required this.collectionMinutes,
+    this.todayOpen,
+    this.todayClose,
+    this.hoursEnforced = false,
   });
 
   final String slug;
@@ -29,10 +32,17 @@ class Venue {
   final String? opensAt;
   final int collectionMinutes;
 
+  /// Today's opening hours ("09:00", "23:00"), when the venue keeps them.
+  final String? todayOpen;
+  final String? todayClose;
+  final bool hoursEnforced;
+
   factory Venue.fromJson(Map<String, dynamic> j) {
     final schedule = asMap(j['schedule']);
     final next = asMap(schedule['next']);
     final enforced = asBool(schedule['enforced']);
+    final today = asMap(schedule['today']);
+    final todayShut = asBool(today['closed']);
     return Venue(
       slug: asString(j['slug']),
       name: asString(j['name'], 'Scrum V Café'),
@@ -46,6 +56,9 @@ class Venue {
       closedMessage: asStringOrNull(j['closed_message']),
       opensAt: next.isEmpty ? null : '${asBool(next['today']) ? 'today' : asString(next['day'])} at ${asString(next['at'])}',
       collectionMinutes: asInt(j['collection_minutes'], 25),
+      todayOpen: todayShut ? null : asStringOrNull(today['open']),
+      todayClose: todayShut ? null : asStringOrNull(today['close']),
+      hoursEnforced: enforced,
     );
   }
 }
@@ -55,8 +68,7 @@ class AddOnOption {
   final int plu;
   final String name;
   final int priceMinor;
-  factory AddOnOption.fromJson(Map<String, dynamic> j) =>
-      AddOnOption(plu: asInt(j['plu_id']), name: asString(j['name']), priceMinor: asInt(j['price_minor']));
+  factory AddOnOption.fromJson(Map<String, dynamic> j) => AddOnOption(plu: asInt(j['plu_id']), name: asString(j['name']), priceMinor: asInt(j['price_minor']));
 }
 
 class AddOnGroup {
@@ -64,16 +76,17 @@ class AddOnGroup {
   final int id;
   final String name;
   final int min;
+
   /// 0 means no limit.
   final int max;
   final List<AddOnOption> options;
   factory AddOnGroup.fromJson(Map<String, dynamic> j) => AddOnGroup(
-        id: asInt(j['id']),
-        name: asString(j['name']),
-        min: asInt(j['min_select']),
-        max: asInt(j['max_select']),
-        options: asMaps(j['options']).map(AddOnOption.fromJson).toList(),
-      );
+    id: asInt(j['id']),
+    name: asString(j['name']),
+    min: asInt(j['min_select']),
+    max: asInt(j['max_select']),
+    options: asMaps(j['options']).map(AddOnOption.fromJson).toList(),
+  );
 }
 
 class MenuItem {
@@ -92,6 +105,7 @@ class MenuItem {
     this.allergensDeclared = false,
     this.addOns = const [],
     this.popular = false,
+    this.featured = false,
   });
 
   final int id;
@@ -108,25 +122,30 @@ class MenuItem {
   final bool allergensDeclared;
   final List<AddOnGroup> addOns;
   final bool popular;
+  final bool featured;
+
+  /// Can go straight into the basket: nothing has to be chosen first.
+  bool get quickAdd => canOrder && addOns.every((g) => g.min == 0);
 
   bool get canOrder => available && !outOfStock;
 
   factory MenuItem.fromJson(Map<String, dynamic> j) => MenuItem(
-        id: asInt(j['id']),
-        name: asString(j['name']),
-        description: asStringOrNull(j['description']),
-        imageUrl: asStringOrNull(j['image_url']),
-        priceMinor: asInt(j['price_minor']),
-        available: asBool(j['available']),
-        outOfStock: asBool(j['out_of_stock']),
-        left: asIntOrNull(j['left']),
-        diet: asStringOrNull(j['diet']),
-        calories: asIntOrNull(j['calories']),
-        allergens: (j['allergens'] is List ? (j['allergens'] as List) : const []).map((e) => e.toString()).toList(),
-        allergensDeclared: asBool(j['allergens_declared']),
-        addOns: asMaps(j['add_ons']).map(AddOnGroup.fromJson).toList(),
-        popular: asBool(j['popular']),
-      );
+    id: asInt(j['id']),
+    name: asString(j['name']),
+    description: asStringOrNull(j['description']),
+    imageUrl: asStringOrNull(j['image_url']),
+    priceMinor: asInt(j['price_minor']),
+    available: asBool(j['available']),
+    outOfStock: asBool(j['out_of_stock']),
+    left: asIntOrNull(j['left']),
+    diet: asStringOrNull(j['diet']),
+    calories: asIntOrNull(j['calories']),
+    allergens: (j['allergens'] is List ? (j['allergens'] as List) : const []).map((e) => e.toString()).toList(),
+    allergensDeclared: asBool(j['allergens_declared']),
+    addOns: asMaps(j['add_ons']).map(AddOnGroup.fromJson).toList(),
+    popular: asBool(j['popular']),
+    featured: asBool(j['featured']),
+  );
 }
 
 class MenuSection {
@@ -135,12 +154,8 @@ class MenuSection {
   final String name;
   final String? blurb;
   final List<MenuItem> items;
-  factory MenuSection.fromJson(Map<String, dynamic> j) => MenuSection(
-        id: asInt(j['id']),
-        name: asString(j['name']),
-        blurb: asStringOrNull(j['blurb']),
-        items: asMaps(j['items']).map(MenuItem.fromJson).toList(),
-      );
+  factory MenuSection.fromJson(Map<String, dynamic> j) =>
+      MenuSection(id: asInt(j['id']), name: asString(j['name']), blurb: asStringOrNull(j['blurb']), items: asMaps(j['items']).map(MenuItem.fromJson).toList());
 }
 
 class Menu {
@@ -157,10 +172,8 @@ class Menu {
     return null;
   }
 
-  factory Menu.fromJson(Map<String, dynamic> j) => Menu(
-        venue: Venue.fromJson(asMap(j['venue'])),
-        sections: asMaps(j['sections']).map(MenuSection.fromJson).where((s) => s.items.isNotEmpty).toList(),
-      );
+  factory Menu.fromJson(Map<String, dynamic> j) =>
+      Menu(venue: Venue.fromJson(asMap(j['venue'])), sections: asMaps(j['sections']).map(MenuSection.fromJson).where((s) => s.items.isNotEmpty).toList());
 }
 
 class DeliveryInfo {
@@ -214,11 +227,8 @@ class PostcodeCheck {
   final String postcode;
   final double miles;
   final bool within;
-  factory PostcodeCheck.fromJson(Map<String, dynamic> j) => PostcodeCheck(
-        postcode: asString(j['postcode']),
-        miles: asDouble(j['distance_miles']) ?? 0,
-        within: asBool(j['within']),
-      );
+  factory PostcodeCheck.fromJson(Map<String, dynamic> j) =>
+      PostcodeCheck(postcode: asString(j['postcode']), miles: asDouble(j['distance_miles']) ?? 0, within: asBool(j['within']));
 }
 
 class Address {
@@ -234,23 +244,23 @@ class Address {
   String get oneLine => [line1, line2, town, postcode].where((s) => s != null && s.isNotEmpty).join(', ');
 
   Map<String, dynamic> toJson() => {
-        if (label != null) 'label': label,
-        'line1': line1,
-        if (line2 != null) 'line2': line2,
-        if (town != null) 'town': town,
-        'postcode': postcode,
-        if (instructions != null) 'instructions': instructions,
-      };
+    if (label != null) 'label': label,
+    'line1': line1,
+    if (line2 != null) 'line2': line2,
+    if (town != null) 'town': town,
+    'postcode': postcode,
+    if (instructions != null) 'instructions': instructions,
+  };
 
   factory Address.fromJson(Map<String, dynamic> j) => Address(
-        id: asIntOrNull(j['id']),
-        label: asStringOrNull(j['label']),
-        line1: asString(j['line1']),
-        line2: asStringOrNull(j['line2']),
-        town: asStringOrNull(j['town']),
-        postcode: asString(j['postcode']),
-        instructions: asStringOrNull(j['instructions']),
-      );
+    id: asIntOrNull(j['id']),
+    label: asStringOrNull(j['label']),
+    line1: asString(j['line1']),
+    line2: asStringOrNull(j['line2']),
+    town: asStringOrNull(j['town']),
+    postcode: asString(j['postcode']),
+    instructions: asStringOrNull(j['instructions']),
+  );
 }
 
 /// What the server answered when an order was placed.
@@ -272,14 +282,14 @@ class PlacedOrder {
   final int feeMinor;
   final int discountMinor;
   factory PlacedOrder.fromJson(Map<String, dynamic> j) => PlacedOrder(
-        publicId: asString(j['public_id']),
-        number: asInt(j['number']),
-        totalMinor: asInt(j['total_minor']),
-        status: asString(j['status']),
-        payUrl: asStringOrNull(j['pay_url']),
-        feeMinor: asInt(j['delivery_fee_minor']),
-        discountMinor: asInt(j['discount_minor']),
-      );
+    publicId: asString(j['public_id']),
+    number: asInt(j['number']),
+    totalMinor: asInt(j['total_minor']),
+    status: asString(j['status']),
+    payUrl: asStringOrNull(j['pay_url']),
+    feeMinor: asInt(j['delivery_fee_minor']),
+    discountMinor: asInt(j['discount_minor']),
+  );
 }
 
 class TrackedLine {
@@ -354,9 +364,7 @@ class TrackedOrder {
       payUrl: asStringOrNull(pay['url']),
       payStatus: asStringOrNull(j['pay_status']),
       isDemo: asBool(j['is_demo']),
-      lines: asMaps(j['lines'])
-          .map((l) => TrackedLine(name: asString(l['name']), qty: asInt(l['qty'], 1), unitMinor: asInt(l['unit_price_minor'])))
-          .toList(),
+      lines: asMaps(j['lines']).map((l) => TrackedLine(name: asString(l['name']), qty: asInt(l['qty'], 1), unitMinor: asInt(l['unit_price_minor']))).toList(),
       delivery: d.isEmpty
           ? null
           : TrackedDelivery(
@@ -381,13 +389,13 @@ class PastOrder {
   final int totalMinor;
   final DateTime? placedAt;
   factory PastOrder.fromJson(Map<String, dynamic> j) => PastOrder(
-        publicId: asString(j['public_id']),
-        number: asInt(j['number']),
-        label: asString(j['table_label']),
-        status: asString(j['status']),
-        totalMinor: asInt(j['total_minor']),
-        placedAt: asTime(j['placed_at']),
-      );
+    publicId: asString(j['public_id']),
+    number: asInt(j['number']),
+    label: asString(j['table_label']),
+    status: asString(j['status']),
+    totalMinor: asInt(j['total_minor']),
+    placedAt: asTime(j['placed_at']),
+  );
 }
 
 class Account {

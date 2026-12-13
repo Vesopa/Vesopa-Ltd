@@ -83,7 +83,7 @@ void main() {
     await tester.tap(find.byType(Switch));
     await tester.pumpAndSettle();
     expect(server.lastBody('POST /api/delivery/staff/menu/items/11/available'), {'available': false});
-    expect(find.text('£4.50 · SOLD OUT'), findsOneWidget);
+    expect(find.textContaining('£4.50 · SOLD OUT'), findsOneWidget);
   });
 
   testWidgets("sales come from the back office's own figures, under a short session", (tester) async {

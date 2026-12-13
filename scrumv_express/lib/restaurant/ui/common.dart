@@ -111,10 +111,11 @@ Future<String?> askReason(BuildContext context, {required String title, required
   return text?.trim();
 }
 
-/// A segmented switch on the black app bar: cream on black, so the side not
+/// A segmented switch on the black app bar: white on black, so the side not
 /// chosen can still be read.
 final onDarkSegments = SegmentedButton.styleFrom(
-  foregroundColor: Brand.cream,
+  backgroundColor: Brand.black,
+  foregroundColor: Brand.white,
   selectedForegroundColor: Brand.black,
   selectedBackgroundColor: Brand.cream,
   side: const BorderSide(color: Brand.latte),

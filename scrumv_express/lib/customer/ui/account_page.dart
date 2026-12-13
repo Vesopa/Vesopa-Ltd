@@ -11,13 +11,26 @@ import 'track_page.dart';
 
 /// Signing in, past orders, saved addresses, and deleting the account.
 class AccountPage extends ConsumerWidget {
-  const AccountPage({super.key});
+  const AccountPage({super.key, this.onSwitchMode});
+
+  /// Restaurant mode, for the café's team.
+  final VoidCallback? onSwitchMode;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final acct = ref.watch(accountProvider);
     return Scaffold(
-      appBar: AppBar(title: const Text('Your account')),
+      appBar: AppBar(
+        title: const Text('YOUR ACCOUNT'),
+        actions: [
+          if (onSwitchMode != null)
+            PopupMenuButton<String>(
+              tooltip: 'More',
+              onSelected: (_) => onSwitchMode!(),
+              itemBuilder: (_) => const [PopupMenuItem(value: 'staff', child: Text('Café team sign-in'))],
+            ),
+        ],
+      ),
       body: acct.when(
         loading: () => const Center(child: CircularProgressIndicator()),
         error: (e, _) => ErrorPanel(error: e),
@@ -78,59 +91,63 @@ class _SignInState extends ConsumerState<_SignIn> {
 
   @override
   Widget build(BuildContext context) => Form(
-        key: form,
-        child: ListView(padding: const EdgeInsets.all(20), children: [
-          Text(creating ? 'Create an account' : 'Sign in', style: Theme.of(context).textTheme.headlineSmall?.copyWith(fontWeight: FontWeight.w800)),
-          const SizedBox(height: 6),
-          const Text('An account keeps your orders and addresses. You can always order without one.'),
-          const SizedBox(height: 16),
-          if (creating) ...[
-            TextFormField(controller: name, textCapitalization: TextCapitalization.words, decoration: const InputDecoration(labelText: 'Name (optional)')),
-            const SizedBox(height: 12),
-          ],
+    key: form,
+    child: ListView(
+      padding: const EdgeInsets.all(20),
+      children: [
+        Text(creating ? 'Create an account' : 'Sign in', style: Theme.of(context).textTheme.headlineSmall?.copyWith(fontWeight: FontWeight.w800)),
+        const SizedBox(height: 6),
+        const Text('An account keeps your orders and addresses. You can always order without one.'),
+        const SizedBox(height: 16),
+        if (creating) ...[
           TextFormField(
-            controller: email,
-            keyboardType: TextInputType.emailAddress,
-            autofillHints: const [AutofillHints.email],
-            decoration: const InputDecoration(labelText: 'Email'),
-            validator: (v) => RegExp(r'^[^@\s]+@[^@\s.]+\.[^@\s]+$').hasMatch((v ?? '').trim()) ? null : 'Please enter your email address.',
+            controller: name,
+            textCapitalization: TextCapitalization.words,
+            decoration: const InputDecoration(labelText: 'Name (optional)'),
           ),
           const SizedBox(height: 12),
-          TextFormField(
-            controller: password,
-            obscureText: !show,
-            autofillHints: [creating ? AutofillHints.newPassword : AutofillHints.password],
-            decoration: InputDecoration(
-              labelText: 'Password',
-              helperText: creating ? 'At least 8 characters' : null,
-              suffixIcon: IconButton(
-                tooltip: show ? 'Hide password' : 'Show password',
-                icon: Icon(show ? Icons.visibility_off_rounded : Icons.visibility_rounded),
-                onPressed: () => setState(() => show = !show),
-              ),
+        ],
+        TextFormField(
+          controller: email,
+          keyboardType: TextInputType.emailAddress,
+          autofillHints: const [AutofillHints.email],
+          decoration: const InputDecoration(labelText: 'Email'),
+          validator: (v) => RegExp(r'^[^@\s]+@[^@\s.]+\.[^@\s]+$').hasMatch((v ?? '').trim()) ? null : 'Please enter your email address.',
+        ),
+        const SizedBox(height: 12),
+        TextFormField(
+          controller: password,
+          obscureText: !show,
+          autofillHints: [creating ? AutofillHints.newPassword : AutofillHints.password],
+          decoration: InputDecoration(
+            labelText: 'Password',
+            helperText: creating ? 'At least 8 characters' : null,
+            suffixIcon: IconButton(
+              tooltip: show ? 'Hide password' : 'Show password',
+              icon: Icon(show ? Icons.visibility_off_rounded : Icons.visibility_rounded),
+              onPressed: () => setState(() => show = !show),
             ),
-            validator: (v) => (v ?? '').length < 8 ? 'Use at least 8 characters.' : null,
           ),
-          const SizedBox(height: 16),
-          BusyButton(busy: busy, onPressed: go, label: creating ? 'Create account' : 'Sign in'),
-          TextButton(
-            onPressed: () => setState(() => creating = !creating),
-            child: Text(creating ? 'I already have an account' : 'Create an account'),
-          ),
-          if (recent.isNotEmpty) ...[
-            const Divider(height: 32),
-            Text('Orders on this phone', style: Theme.of(context).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w800)),
-            for (final id in recent.take(5))
-              ListTile(
-                contentPadding: EdgeInsets.zero,
-                leading: const Icon(Icons.receipt_long_rounded),
-                title: Text('Order ${id.substring(0, 6).toUpperCase()}…'),
-                trailing: const Icon(Icons.chevron_right_rounded),
-                onTap: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => TrackPage(publicId: id))),
-              ),
-          ],
-        ]),
-      );
+          validator: (v) => (v ?? '').length < 8 ? 'Use at least 8 characters.' : null,
+        ),
+        const SizedBox(height: 16),
+        BusyButton(busy: busy, onPressed: go, label: creating ? 'Create account' : 'Sign in'),
+        TextButton(onPressed: () => setState(() => creating = !creating), child: Text(creating ? 'I already have an account' : 'Create an account')),
+        if (recent.isNotEmpty) ...[
+          const Divider(height: 32),
+          Text('Orders on this phone', style: Theme.of(context).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w800)),
+          for (final id in recent.take(5))
+            ListTile(
+              contentPadding: EdgeInsets.zero,
+              leading: const Icon(Icons.receipt_long_rounded),
+              title: Text('Order ${id.substring(0, 6).toUpperCase()}…'),
+              trailing: const Icon(Icons.chevron_right_rounded),
+              onTap: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => TrackPage(publicId: id))),
+            ),
+        ],
+      ],
+    ),
+  );
 }
 
 class _SignedIn extends ConsumerStatefulWidget {
@@ -200,66 +217,71 @@ class _SignedInState extends ConsumerState<_SignedIn> {
 
   @override
   Widget build(BuildContext context) => FutureBuilder<(List<PastOrder>, List<Address>)>(
-        future: data,
-        builder: (context, snap) {
-          if (snap.hasError) return ErrorPanel(error: snap.error!, onRetry: reload);
-          if (!snap.hasData) return const Center(child: CircularProgressIndicator());
-          final (orders, addresses) = snap.data!;
-          final title = Theme.of(context).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w800);
-          return RefreshIndicator(
-            onRefresh: () async => reload(),
-            child: ListView(padding: const EdgeInsets.all(16), children: [
-              Text(widget.state.account?.email ?? 'Signed in', style: Theme.of(context).textTheme.titleLarge),
-              const SizedBox(height: 16),
-              Row(children: [
+    future: data,
+    builder: (context, snap) {
+      if (snap.hasError) return ErrorPanel(error: snap.error!, onRetry: reload);
+      if (!snap.hasData) return const Center(child: CircularProgressIndicator());
+      final (orders, addresses) = snap.data!;
+      final title = Theme.of(context).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w800);
+      return RefreshIndicator(
+        onRefresh: () async => reload(),
+        child: ListView(
+          padding: const EdgeInsets.all(16),
+          children: [
+            Text(widget.state.account?.email ?? 'Signed in', style: Theme.of(context).textTheme.titleLarge),
+            const SizedBox(height: 16),
+            Row(
+              children: [
                 Expanded(child: Text('Saved addresses', style: title)),
                 TextButton.icon(onPressed: addresses.length >= 10 ? null : addAddress, icon: const Icon(Icons.add_rounded), label: const Text('Add')),
-              ]),
-              if (addresses.isEmpty) const Text('None yet.'),
-              for (final a in addresses)
-                ListTile(
-                  contentPadding: EdgeInsets.zero,
-                  leading: const Icon(Icons.home_outlined),
-                  title: Text(a.label ?? a.line1),
-                  subtitle: Text(a.oneLine),
-                  trailing: IconButton(tooltip: 'Delete address', icon: const Icon(Icons.delete_outline_rounded), onPressed: () => deleteAddress(a)),
-                ),
-              const SizedBox(height: 16),
-              Text('Your orders', style: title),
-              if (orders.isEmpty) const Text('No orders yet.'),
-              for (final o in orders)
-                ListTile(
-                  contentPadding: EdgeInsets.zero,
-                  leading: const Icon(Icons.receipt_long_rounded),
-                  title: Text('Order ${o.number} · ${money(o.totalMinor)}'),
-                  subtitle: Text('${o.label} · ${_statusWord(o.status)}'),
-                  trailing: const Icon(Icons.chevron_right_rounded),
-                  onTap: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => TrackPage(publicId: o.publicId))),
-                ),
-              const Divider(height: 32),
-              OutlinedButton(onPressed: () => ref.read(accountProvider.notifier).signOut(), child: const Text('Sign out')),
-              const SizedBox(height: 8),
-              TextButton(
-                style: TextButton.styleFrom(foregroundColor: Brand.danger),
-                onPressed: deleteAccount,
-                child: const Text('Delete my account'),
+              ],
+            ),
+            if (addresses.isEmpty) const Text('None yet.'),
+            for (final a in addresses)
+              ListTile(
+                contentPadding: EdgeInsets.zero,
+                leading: const Icon(Icons.home_outlined),
+                title: Text(a.label ?? a.line1),
+                subtitle: Text(a.oneLine),
+                trailing: IconButton(tooltip: 'Delete address', icon: const Icon(Icons.delete_outline_rounded), onPressed: () => deleteAddress(a)),
               ),
-            ]),
-          );
-        },
+            const SizedBox(height: 16),
+            Text('Your orders', style: title),
+            if (orders.isEmpty) const Text('No orders yet.'),
+            for (final o in orders)
+              ListTile(
+                contentPadding: EdgeInsets.zero,
+                leading: const Icon(Icons.receipt_long_rounded),
+                title: Text('Order ${o.number} · ${money(o.totalMinor)}'),
+                subtitle: Text('${o.label} · ${_statusWord(o.status)}'),
+                trailing: const Icon(Icons.chevron_right_rounded),
+                onTap: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => TrackPage(publicId: o.publicId))),
+              ),
+            const Divider(height: 32),
+            OutlinedButton(onPressed: () => ref.read(accountProvider.notifier).signOut(), child: const Text('Sign out')),
+            const SizedBox(height: 8),
+            TextButton(
+              style: TextButton.styleFrom(foregroundColor: Brand.danger),
+              onPressed: deleteAccount,
+              child: const Text('Delete my account'),
+            ),
+          ],
+        ),
       );
+    },
+  );
 }
 
 String _statusWord(String s) => switch (s) {
-      'awaiting_payment' => 'waiting for payment',
-      'placed' => 'sent',
-      'accepted' => 'accepted',
-      'ready' => 'ready',
-      'served' => 'done',
-      'rejected' => 'not taken',
-      'cancelled' => 'cancelled',
-      _ => s,
-    };
+  'awaiting_payment' => 'waiting for payment',
+  'placed' => 'sent',
+  'accepted' => 'accepted',
+  'ready' => 'ready',
+  'served' => 'done',
+  'rejected' => 'not taken',
+  'cancelled' => 'cancelled',
+  _ => s,
+};
 
 class _AddressForm extends ConsumerStatefulWidget {
   const _AddressForm({required this.token});
@@ -291,9 +313,18 @@ class _AddressFormState extends ConsumerState<_AddressForm> {
     setState(() => busy = true);
     String? opt(TextEditingController c) => c.text.trim().isEmpty ? null : c.text.trim();
     try {
-      await ref.read(customerApiProvider).addAddress(
+      await ref
+          .read(customerApiProvider)
+          .addAddress(
             widget.token,
-            Address(label: opt(label), line1: line1.text.trim(), line2: opt(line2), town: opt(town), postcode: postcode.text.trim(), instructions: opt(instructions)),
+            Address(
+              label: opt(label),
+              line1: line1.text.trim(),
+              line2: opt(line2),
+              town: opt(town),
+              postcode: postcode.text.trim(),
+              instructions: opt(instructions),
+            ),
           );
       if (mounted) Navigator.pop(context, true);
     } on ApiException catch (e) {
@@ -305,28 +336,56 @@ class _AddressFormState extends ConsumerState<_AddressForm> {
 
   @override
   Widget build(BuildContext context) => Padding(
-        padding: EdgeInsets.only(bottom: MediaQuery.of(context).viewInsets.bottom),
-        child: Form(
-          key: form,
-          child: ListView(shrinkWrap: true, padding: const EdgeInsets.all(20), children: [
-            Text('Add an address', style: Theme.of(context).textTheme.titleLarge?.copyWith(fontWeight: FontWeight.w800)),
-            const SizedBox(height: 12),
-            TextFormField(controller: label, maxLength: 40, decoration: const InputDecoration(labelText: 'Name it (optional)', hintText: 'Home, Work', counterText: '')),
-            const SizedBox(height: 12),
-            TextFormField(controller: line1, maxLength: 120, decoration: const InputDecoration(labelText: 'House number and street', counterText: ''),
-                validator: (v) => (v ?? '').trim().isEmpty ? 'Please enter the house number and street.' : null),
-            const SizedBox(height: 12),
-            TextFormField(controller: line2, maxLength: 120, decoration: const InputDecoration(labelText: 'Flat, building (optional)', counterText: '')),
-            const SizedBox(height: 12),
-            TextFormField(controller: town, maxLength: 80, decoration: const InputDecoration(labelText: 'Town (optional)', counterText: '')),
-            const SizedBox(height: 12),
-            TextFormField(controller: postcode, textCapitalization: TextCapitalization.characters, decoration: const InputDecoration(labelText: 'Postcode'),
-                validator: (v) => (v ?? '').trim().length < 5 ? 'Please enter the postcode.' : null),
-            const SizedBox(height: 12),
-            TextFormField(controller: instructions, maxLength: 300, decoration: const InputDecoration(labelText: 'Instructions for the driver (optional)')),
-            const SizedBox(height: 12),
-            BusyButton(busy: busy, onPressed: save, label: 'Save address'),
-          ]),
-        ),
-      );
+    padding: EdgeInsets.only(bottom: MediaQuery.of(context).viewInsets.bottom),
+    child: Form(
+      key: form,
+      child: ListView(
+        shrinkWrap: true,
+        padding: const EdgeInsets.all(20),
+        children: [
+          Text('Add an address', style: Theme.of(context).textTheme.titleLarge?.copyWith(fontWeight: FontWeight.w800)),
+          const SizedBox(height: 12),
+          TextFormField(
+            controller: label,
+            maxLength: 40,
+            decoration: const InputDecoration(labelText: 'Name it (optional)', hintText: 'Home, Work', counterText: ''),
+          ),
+          const SizedBox(height: 12),
+          TextFormField(
+            controller: line1,
+            maxLength: 120,
+            decoration: const InputDecoration(labelText: 'House number and street', counterText: ''),
+            validator: (v) => (v ?? '').trim().isEmpty ? 'Please enter the house number and street.' : null,
+          ),
+          const SizedBox(height: 12),
+          TextFormField(
+            controller: line2,
+            maxLength: 120,
+            decoration: const InputDecoration(labelText: 'Flat, building (optional)', counterText: ''),
+          ),
+          const SizedBox(height: 12),
+          TextFormField(
+            controller: town,
+            maxLength: 80,
+            decoration: const InputDecoration(labelText: 'Town (optional)', counterText: ''),
+          ),
+          const SizedBox(height: 12),
+          TextFormField(
+            controller: postcode,
+            textCapitalization: TextCapitalization.characters,
+            decoration: const InputDecoration(labelText: 'Postcode'),
+            validator: (v) => (v ?? '').trim().length < 5 ? 'Please enter the postcode.' : null,
+          ),
+          const SizedBox(height: 12),
+          TextFormField(
+            controller: instructions,
+            maxLength: 300,
+            decoration: const InputDecoration(labelText: 'Instructions for the driver (optional)'),
+          ),
+          const SizedBox(height: 12),
+          BusyButton(busy: busy, onPressed: save, label: 'Save address'),
+        ],
+      ),
+    ),
+  );
 }

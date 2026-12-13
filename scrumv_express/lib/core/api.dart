@@ -27,8 +27,7 @@ class ApiException implements Exception {
 /// twice on a network failure; writes never are, so an order cannot be sent
 /// twice by the app itself.
 class ApiClient {
-  ApiClient(this.base, {http.Client? client, this.timeout = const Duration(seconds: 20)})
-      : _client = client ?? http.Client();
+  ApiClient(this.base, {http.Client? client, this.timeout = const Duration(seconds: 20)}) : _client = client ?? http.Client();
 
   final String base;
   final Duration timeout;
@@ -40,16 +39,16 @@ class ApiClient {
   }
 
   Map<String, String> _headers(String? token, {bool body = false}) => {
-        'Accept': 'application/json',
-        if (body) 'Content-Type': 'application/json',
-        if (token != null && token.isNotEmpty) 'Authorization': 'Bearer $token',
-      };
+    'Accept': 'application/json',
+    if (body) 'Content-Type': 'application/json',
+    if (token != null && token.isNotEmpty) 'Authorization': 'Bearer $token',
+  };
 
-  Future<Map<String, dynamic>> get(String path, {String? token, Map<String, String>? query}) async {
+  Future<Map<String, dynamic>> get(String path, {String? token, Map<String, String>? query, Map<String, String>? headers}) async {
     ApiException? last;
     for (var attempt = 0; attempt < 2; attempt++) {
       try {
-        return await _send(() => _client.get(uri(path, query), headers: _headers(token)));
+        return await _send(() => _client.get(uri(path, query), headers: {..._headers(token), ...?headers}));
       } on ApiException catch (e) {
         if (!e.offline) rethrow;
         last = e;
@@ -65,8 +64,7 @@ class ApiClient {
   Future<Map<String, dynamic>> put(String path, {String? token, Object? body}) =>
       _send(() => _client.put(uri(path), headers: _headers(token, body: true), body: jsonEncode(body ?? const {})));
 
-  Future<Map<String, dynamic>> delete(String path, {String? token}) =>
-      _send(() => _client.delete(uri(path), headers: _headers(token)));
+  Future<Map<String, dynamic>> delete(String path, {String? token}) => _send(() => _client.delete(uri(path), headers: _headers(token)));
 
   Future<Map<String, dynamic>> _send(Future<http.Response> Function() go) async {
     http.Response res;
@@ -88,15 +86,11 @@ class ApiClient {
     final map = decoded is Map<String, dynamic>
         ? decoded
         : decoded is List
-            ? <String, dynamic>{'items': decoded}
-            : <String, dynamic>{};
+        ? <String, dynamic>{'items': decoded}
+        : <String, dynamic>{};
     if (res.statusCode >= 200 && res.statusCode < 300) return map;
     final said = map['error'];
-    throw ApiException(
-      res.statusCode,
-      said is String && said.trim().isNotEmpty ? said : _fallback(res.statusCode),
-      map,
-    );
+    throw ApiException(res.statusCode, said is String && said.trim().isNotEmpty ? said : _fallback(res.statusCode), map);
   }
 
   static String _fallback(int status) {

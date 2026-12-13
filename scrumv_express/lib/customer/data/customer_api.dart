@@ -17,8 +17,7 @@ class CustomerApi {
 
   Future<DeliveryInfo> delivery() async => DeliveryInfo.fromJson(await api.get('$_venue/delivery'));
 
-  Future<PostcodeCheck> checkPostcode(String postcode) async =>
-      PostcodeCheck.fromJson(await api.post('$_venue/delivery/check', body: {'postcode': postcode}));
+  Future<PostcodeCheck> checkPostcode(String postcode) async => PostcodeCheck.fromJson(await api.post('$_venue/delivery/check', body: {'postcode': postcode}));
 
   Future<PlacedOrder> placeDelivery({
     required String name,
@@ -28,8 +27,14 @@ class CustomerApi {
     required List<Map<String, dynamic>> lines,
     String? note,
     String? token,
-  }) async =>
-      PlacedOrder.fromJson(await api.post('$_venue/delivery/order', token: token, body: {
+    ({String code, String key})? group,
+  }) async => PlacedOrder.fromJson(
+    await api.post(
+      '$_venue/delivery/order',
+      token: token,
+      body: {
+        if (group != null) 'group_code': group.code,
+        if (group != null) 'group_key': group.key,
         'name': name,
         'phone': phone,
         'address': address.toJson(),
@@ -37,7 +42,9 @@ class CustomerApi {
         'pay': pay,
         'lines': lines,
         if (note != null && note.isNotEmpty) 'note': note,
-      }));
+      },
+    ),
+  );
 
   Future<PlacedOrder> placeCollection({
     required String name,
@@ -46,31 +53,31 @@ class CustomerApi {
     String? collectAt,
     String? note,
     String? token,
-  }) async =>
-      PlacedOrder.fromJson(await api.post('$_venue/order', token: token, body: {
+    ({String code, String key})? group,
+  }) async => PlacedOrder.fromJson(
+    await api.post(
+      '$_venue/order',
+      token: token,
+      body: {
+        if (group != null) 'group_code': group.code,
+        if (group != null) 'group_key': group.key,
         'name': name,
         'phone': phone,
         'lines': lines,
         if (collectAt != null && collectAt.isNotEmpty) 'collect_at': collectAt,
         if (note != null && note.isNotEmpty) 'note': note,
-      }));
+      },
+    ),
+  );
 
-  Future<TrackedOrder> track(String publicId) async =>
-      TrackedOrder.fromJson(await api.get('/api/public/dinein/order/${Uri.encodeComponent(publicId)}'));
+  Future<TrackedOrder> track(String publicId) async => TrackedOrder.fromJson(await api.get('/api/public/dinein/order/${Uri.encodeComponent(publicId)}'));
 
-  Future<void> cancel(String publicId) async =>
-      api.post('/api/public/dinein/order/${Uri.encodeComponent(publicId)}/cancel');
+  Future<void> cancel(String publicId) async => api.post('/api/public/dinein/order/${Uri.encodeComponent(publicId)}/cancel');
 
   // -------------------------------------------------------------- accounts
 
-  Future<({String token, Account account})> register({
-    required String email,
-    required String password,
-    String? name,
-    String? phone,
-  }) async {
-    final j = await api.post('/api/public/dinein/account/register',
-        body: {'slug': slug, 'email': email, 'password': password, 'name': ?name, 'phone': ?phone});
+  Future<({String token, Account account})> register({required String email, required String password, String? name, String? phone}) async {
+    final j = await api.post('/api/public/dinein/account/register', body: {'slug': slug, 'email': email, 'password': password, 'name': ?name, 'phone': ?phone});
     return (token: asString(j['token']), account: Account.fromJson(asMap(j['account'])));
   }
 
@@ -89,6 +96,5 @@ class CustomerApi {
 
   Future<void> deleteAddress(String token, int id) => api.delete('/api/public/dinein/account/addresses/$id', token: token);
 
-  Future<void> deleteAccount(String token, String password) =>
-      api.post('/api/public/dinein/account/delete', token: token, body: {'password': password});
+  Future<void> deleteAccount(String token, String password) => api.post('/api/public/dinein/account/delete', token: token, body: {'password': password});
 }

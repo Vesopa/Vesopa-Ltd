@@ -1,280 +1,373 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:url_launcher/url_launcher.dart';
 
-import '../../app/providers.dart';
 import '../../app/theme.dart';
 import '../../core/money.dart';
 import '../../core/widgets.dart';
+import '../data/dish_photos.dart';
 import '../data/models.dart';
 import '../state/basket.dart';
 import '../state/customer_state.dart';
-import 'account_page.dart';
-import 'basket_page.dart';
-import 'item_sheet.dart';
+import '../state/extras.dart';
+import 'parts.dart';
 
-/// Customer mode's home: the café's menu, and the basket.
+/// Reload the menu and drop from the basket anything no longer on it.
+Future<void> refreshMenu(BuildContext context, WidgetRef ref) async {
+  ref.invalidate(menuProvider);
+  ref.invalidate(deliveryInfoProvider);
+  try {
+    final menu = await ref.read(menuProvider.future);
+    final gone = ref.read(basketProvider.notifier).reconcile(menu);
+    if (gone.isNotEmpty && context.mounted) {
+      showMessage(context, 'No longer available, taken out of your basket: ${gone.join(', ')}.');
+    }
+  } catch (_) {}
+}
+
+// ---------------------------------------------------------------------------
+// Smart search: words in any order, a few kinds of dish by what people call
+// them, and "under £5".
+// ---------------------------------------------------------------------------
+
+const _kinds = <String, List<String>>{
+  'veg': ['veggie', 'vegetarian', 'vegan', 'halloumi', 'avocado', 'mushroom', 'beans'],
+  'kid': ['kids', 'child', 'children'],
+  'drink': ['coke', 'lemonade', 'squash', 'tea', 'coffee', 'latte', 'cappuccino', 'chocolate', 'soda', 'fanta', 'sprite', 'red bull', 'pepper', 'pint', 'can'],
+  'sweet': ['pancake', 'cheesecake', 'sponge', 'ice cream', 'teacake', 'chocolate', 'croissant'],
+  'chicken': ['chicken', 'nugget', 'wings'],
+  'breakfast': ['breakfast', 'egg', 'bacon', 'sausage', 'toast', 'front row', 'hooker', 'scrum half', 'winger'],
+};
+
+List<MenuSection> searchMenu(Menu menu, String query) {
+  final q = query.trim().toLowerCase();
+  if (q.isEmpty) return menu.sections;
+  int? under;
+  final price = RegExp(r'(?:under|below|less than|<)\s*£?\s*(\d+(?:\.\d{1,2})?)').firstMatch(q);
+  var rest = q;
+  if (price != null) {
+    under = (double.parse(price.group(1)!) * 100).round();
+    rest = q.replaceRange(price.start, price.end, ' ');
+  }
+  final words = rest.split(RegExp(r'[^a-z0-9£]+')).where((w) => w.length > 1).toList();
+
+  bool matches(MenuSection s, MenuItem i) {
+    if (under != null && i.priceMinor > under) return false;
+    final hay = [i.name, descriptionOf(i) ?? '', i.diet ?? '', s.name].join(' ').toLowerCase();
+    for (final w in words) {
+      if (hay.contains(w)) continue;
+      final kind = _kinds.entries.where((e) => w.startsWith(e.key) || (w.length > 2 && e.key.startsWith(w)) || e.value.contains(w));
+      // Whole words only: "can" is a drink, "American" is not.
+      bool has(String v) => RegExp('\\b${RegExp.escape(v)}').hasMatch(hay);
+      if (kind.any((e) => e.value.any(has) || has(e.key))) continue;
+      return false;
+    }
+    return true;
+  }
+
+  return [for (final s in menu.sections) MenuSection(id: s.id, name: s.name, blurb: s.blurb, items: s.items.where((i) => matches(s, i)).toList())]
+      .where((s) => s.items.isNotEmpty)
+      .toList();
+}
+
+/// The Menu tab: every section, a sticky bar to jump between them, search.
 class MenuPage extends ConsumerStatefulWidget {
-  const MenuPage({super.key, this.onSwitchMode});
-  final VoidCallback? onSwitchMode;
+  const MenuPage({super.key});
 
   @override
   ConsumerState<MenuPage> createState() => _MenuPageState();
 }
 
 class _MenuPageState extends ConsumerState<MenuPage> {
-  String query = '';
+  late final search = TextEditingController(text: ref.read(menuSearchProvider));
+  final scroll = ScrollController();
+  final keys = <int, GlobalKey>{};
+  int? current;
 
-  Future<void> refresh() async {
-    ref.invalidate(menuProvider);
-    ref.invalidate(deliveryInfoProvider);
-    try {
-      final menu = await ref.read(menuProvider.future);
-      final gone = ref.read(basketProvider.notifier).reconcile(menu);
-      if (gone.isNotEmpty && mounted) {
-        showMessage(context, 'No longer available, taken out of your basket: ${gone.join(', ')}.');
-      }
-    } catch (_) {}
+  @override
+  void dispose() {
+    search.dispose();
+    scroll.dispose();
+    super.dispose();
   }
 
-  String? imageOf(MenuItem i) => i.imageUrl == null ? null : ref.read(configProvider).absolute(i.imageUrl!).toString();
-
-  Future<void> open(MenuItem item) async {
-    if (!item.canOrder) return;
-    final added = await showModalBottomSheet<bool>(
-      context: context,
-      isScrollControlled: true,
-      useSafeArea: true,
-      showDragHandle: false,
-      builder: (_) => ItemSheet(item: item, imageUrl: imageOf(item)),
-    );
-    if (added == true && mounted) showMessage(context, '${item.name} added to your basket.');
+  void jump(int sectionId) {
+    setState(() => current = sectionId);
+    final ctx = keys[sectionId]?.currentContext;
+    if (ctx != null) {
+      Scrollable.ensureVisible(
+        ctx,
+        duration: const Duration(milliseconds: 420),
+        curve: Curves.easeOutCubic,
+        alignmentPolicy: ScrollPositionAlignmentPolicy.explicit,
+      );
+    }
   }
 
   @override
   Widget build(BuildContext context) {
+    ref.listen<String>(menuSearchProvider, (_, q) {
+      if (search.text != q) search.text = q;
+    });
+    ref.listen<int?>(menuJumpProvider, (_, id) {
+      if (id == null) return;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        jump(id);
+        ref.read(menuJumpProvider.notifier).to(null);
+      });
+    });
     final menu = ref.watch(menuProvider);
-    final count = ref.watch(basketCountProvider);
-    final total = ref.watch(basketTotalProvider);
-    return Scaffold(
-      appBar: AppBar(
-        title: const Text('Scrum V Express'),
-        actions: [
-          IconButton(
-            tooltip: 'Your account and orders',
-            icon: const Icon(Icons.person_outline_rounded),
-            onPressed: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const AccountPage())),
-          ),
-          if (widget.onSwitchMode != null)
-            PopupMenuButton<String>(
-              tooltip: 'More',
-              onSelected: (_) => widget.onSwitchMode!(),
-              itemBuilder: (_) => const [PopupMenuItem(value: 'staff', child: Text('Café team sign-in'))],
-            ),
-        ],
-      ),
-      body: menu.when(
-        loading: () => const Center(child: CircularProgressIndicator()),
-        error: (e, _) => ErrorPanel(error: e, onRetry: refresh),
-        data: (m) => RefreshIndicator(
-          onRefresh: refresh,
-          child: _MenuList(
-            menu: m,
-            query: query,
-            onQuery: (q) => setState(() => query = q),
-            onOpen: open,
-            imageOf: imageOf,
-          ),
-        ),
-      ),
-      bottomNavigationBar: count == 0
-          ? null
-          : SafeArea(
-              child: Padding(
-                padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),
-                child: FilledButton(
-                  onPressed: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const BasketPage())),
-                  child: Row(children: [
-                    CircleAvatar(radius: 13, backgroundColor: Brand.cream, child: Text('$count', style: const TextStyle(color: Brand.black, fontSize: 13, fontWeight: FontWeight.w700))),
-                    const SizedBox(width: 12),
-                    const Expanded(child: Text('View basket')),
-                    Text(money(total)),
-                  ]),
-                ),
-              ),
-            ),
-    );
-  }
-}
-
-class _MenuList extends ConsumerWidget {
-  const _MenuList({required this.menu, required this.query, required this.onQuery, required this.onOpen, required this.imageOf});
-  final Menu menu;
-  final String query;
-  final ValueChanged<String> onQuery;
-  final ValueChanged<MenuItem> onOpen;
-  final String? Function(MenuItem) imageOf;
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final q = query.trim().toLowerCase();
-    final sections = menu.sections
-        .map((s) => MenuSection(
-              id: s.id,
-              name: s.name,
-              blurb: s.blurb,
-              items: q.isEmpty ? s.items : s.items.where((i) => i.name.toLowerCase().contains(q) || (i.description ?? '').toLowerCase().contains(q)).toList(),
-            ))
-        .where((s) => s.items.isNotEmpty)
-        .toList();
-    final delivery = ref.watch(deliveryInfoProvider);
-    return CustomScrollView(slivers: [
-      SliverToBoxAdapter(child: _Header(venue: menu.venue, delivery: delivery.value)),
-      SliverToBoxAdapter(
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),
-          child: TextField(
-            onChanged: onQuery,
-            decoration: const InputDecoration(prefixIcon: Icon(Icons.search_rounded), hintText: 'Search the menu', isDense: true),
-          ),
-        ),
-      ),
-      if (sections.isEmpty)
-        const SliverFillRemaining(hasScrollBody: false, child: Center(child: Text('Nothing on the menu matches that.')))
-      else
-        for (final s in sections) ...[
-          SliverToBoxAdapter(
-            child: Padding(
-              padding: const EdgeInsets.fromLTRB(16, 20, 16, 8),
-              child: Semantics(header: true, child: Text(s.name, style: Theme.of(context).textTheme.titleLarge?.copyWith(fontWeight: FontWeight.w800))),
-            ),
-          ),
-          SliverList.separated(
-            itemCount: s.items.length,
-            separatorBuilder: (_, _) => const SizedBox(height: 8),
-            itemBuilder: (_, i) => Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 16),
-              child: _ItemTile(item: s.items[i], image: imageOf(s.items[i]), onTap: () => onOpen(s.items[i])),
-            ),
-          ),
-        ],
-      const SliverToBoxAdapter(child: Padding(padding: EdgeInsets.fromLTRB(16, 28, 16, 24), child: PoweredBy())),
-    ]);
-  }
-}
-
-class _Header extends StatelessWidget {
-  const _Header({required this.venue, this.delivery});
-  final Venue venue;
-  final DeliveryInfo? delivery;
-
-  @override
-  Widget build(BuildContext context) {
-    final closed = !venue.orderingOpen || !venue.isOpen;
-    return Container(
-      color: Brand.black,
-      padding: const EdgeInsets.fromLTRB(20, 8, 20, 20),
-      child: Row(crossAxisAlignment: CrossAxisAlignment.center, children: [
-        Expanded(
-          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            const Text('Scrum V Café & Bistro', style: TextStyle(color: Brand.cream, fontSize: 22, fontWeight: FontWeight.w800)),
-            const SizedBox(height: 4),
-            Text(
-              closed
-                  ? (venue.closedMessage ?? (venue.opensAt != null ? 'Closed now. Opens ${venue.opensAt}.' : 'Not taking orders just now.'))
-                  : delivery != null && delivery!.available
-                      ? 'Delivery in about ${delivery!.minutes} min · collection in about ${venue.collectionMinutes} min'
-                      : venue.collectionOpen
-                          ? 'Collection in about ${venue.collectionMinutes} min'
-                          : 'Order online',
-              style: TextStyle(color: Brand.cream.withValues(alpha: 0.85)),
-            ),
-            if (delivery != null && delivery!.available) ...[
-              const SizedBox(height: 6),
-              Text(
-                'Delivery ${delivery!.feeMinor == 0 ? 'free' : money(delivery!.feeMinor)}'
-                '${delivery!.freeOverMinor != null && delivery!.feeMinor > 0 ? ', free over ${money(delivery!.freeOverMinor!)}' : ''}'
-                ' · within ${delivery!.radiusMiles} miles',
-                style: const TextStyle(color: Brand.latte, fontWeight: FontWeight.w600),
-              ),
-            ],
-            if (venue.notice != null) ...[
-              const SizedBox(height: 8),
-              Text(venue.notice!, style: const TextStyle(color: Brand.cream)),
-            ],
-            if (venue.phone != null) ...[
-              const SizedBox(height: 8),
-              // Wraps at large text sizes, unlike a button's one-line label.
-              Semantics(
-                button: true,
-                child: InkWell(
-                  onTap: () => launchUrl(Uri(scheme: 'tel', path: venue.phone!.replaceAll(' ', ''))),
-                  child: Padding(
-                    padding: const EdgeInsets.symmetric(vertical: 6),
-                    child: Row(children: [
-                      const Icon(Icons.call_rounded, size: 18, color: Brand.cream),
-                      const SizedBox(width: 6),
-                      Expanded(child: Text('Call ${venue.phone}', style: const TextStyle(color: Brand.cream, fontWeight: FontWeight.w600))),
-                    ]),
+    final query = ref.watch(menuSearchProvider);
+    return menu.when(
+      loading: () => const MenuSkeleton(),
+      error: (e, _) => ErrorPanel(error: e, onRetry: () => refreshMenu(context, ref)),
+      data: (m) {
+        final sections = searchMenu(m, query);
+        for (final s in m.sections) {
+          keys.putIfAbsent(s.id, GlobalKey.new);
+        }
+        final pending = ref.read(menuJumpProvider);
+        if (pending != null) {
+          WidgetsBinding.instance.addPostFrameCallback((_) {
+            jump(pending);
+            ref.read(menuJumpProvider.notifier).to(null);
+          });
+        }
+        return RefreshIndicator(
+          color: Brand.red,
+          onRefresh: () => refreshMenu(context, ref),
+          child: CustomScrollView(
+            controller: scroll,
+            slivers: [
+              SliverAppBar(
+                pinned: true,
+                backgroundColor: Brand.black,
+                toolbarHeight: 64,
+                titleSpacing: 20,
+                title: Text('THE MENU', style: displayStyle(26, color: Brand.white, spacing: 1.2)),
+                bottom: PreferredSize(
+                  preferredSize: const Size.fromHeight(118),
+                  child: Column(
+                    children: [
+                      Padding(
+                        padding: const EdgeInsets.fromLTRB(16, 0, 16, 10),
+                        child: TextField(
+                          controller: search,
+                          onChanged: ref.read(menuSearchProvider.notifier).set,
+                          textInputAction: TextInputAction.search,
+                          decoration: InputDecoration(
+                            isDense: true,
+                            prefixIcon: const Icon(Icons.search_rounded),
+                            hintText: 'Search: burger, veggie, under £5',
+                            suffixIcon: query.isEmpty
+                                ? null
+                                : IconButton(
+                                    tooltip: 'Clear search',
+                                    icon: const Icon(Icons.close_rounded),
+                                    onPressed: () {
+                                      search.clear();
+                                      ref.read(menuSearchProvider.notifier).set('');
+                                    },
+                                  ),
+                          ),
+                        ),
+                      ),
+                      SizedBox(
+                        height: 46,
+                        child: ListView(
+                          scrollDirection: Axis.horizontal,
+                          padding: const EdgeInsets.fromLTRB(16, 0, 16, 10),
+                          children: [
+                            for (final s in m.sections)
+                              Padding(
+                                padding: const EdgeInsets.only(right: 8),
+                                child: ChoiceChip(
+                                  label: Text(s.name),
+                                  selected: current == s.id,
+                                  onSelected: query.isNotEmpty ? null : (_) => jump(s.id),
+                                  backgroundColor: Brand.black,
+                                  selectedColor: Brand.red,
+                                  side: BorderSide(color: Brand.white.withValues(alpha: 0.35)),
+                                  showCheckmark: false,
+                                  labelStyle: const TextStyle(color: Brand.white, fontWeight: FontWeight.w700),
+                                ),
+                              ),
+                          ],
+                        ),
+                      ),
+                    ],
                   ),
                 ),
               ),
+              if (!m.venue.orderingOpen || !m.venue.isOpen) SliverToBoxAdapter(child: ClosedBanner(venue: m.venue)),
+              if (sections.isEmpty)
+                SliverFillRemaining(
+                  hasScrollBody: false,
+                  child: EmptyState(
+                    icon: Icons.search_off_rounded,
+                    title: 'Nothing found',
+                    text: 'Nothing on the menu matches "$query". Try another word, like "burger" or "breakfast".',
+                    action: 'Show the whole menu',
+                    onAction: () {
+                      search.clear();
+                      ref.read(menuSearchProvider.notifier).set('');
+                    },
+                  ),
+                )
+              else
+                for (final s in sections) ...[
+                  SliverToBoxAdapter(
+                    key: query.isEmpty ? keys[s.id] : null,
+                    child: Padding(
+                      padding: const EdgeInsets.fromLTRB(20, 26, 20, 12),
+                      child: Row(
+                        children: [
+                          Container(
+                            width: 6,
+                            height: 26,
+                            decoration: BoxDecoration(color: Brand.red, borderRadius: BorderRadius.circular(3)),
+                          ),
+                          const SizedBox(width: 10),
+                          Expanded(
+                            child: Semantics(header: true, child: Text(s.name.toUpperCase(), style: displayStyle(24, spacing: 0.8))),
+                          ),
+                          Text(
+                            '${s.items.length}',
+                            style: const TextStyle(color: Brand.grey, fontWeight: FontWeight.w700),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                  SliverList.separated(
+                    itemCount: s.items.length,
+                    separatorBuilder: (_, _) => const SizedBox(height: 12),
+                    itemBuilder: (_, i) => Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 16),
+                      child: DishTile(item: s.items[i]),
+                    ),
+                  ),
+                ],
+              const SliverToBoxAdapter(
+                child: Padding(padding: EdgeInsets.fromLTRB(16, 32, 16, 120), child: PoweredBy()),
+              ),
             ],
-          ]),
-        ),
-        const SizedBox(width: 12),
-        ExcludeSemantics(child: Image.asset('assets/brand/cup.webp', width: MediaQuery.sizeOf(context).width < 380 ? 76 : 110)),
-      ]),
+          ),
+        );
+      },
     );
   }
 }
 
-class _ItemTile extends StatelessWidget {
-  const _ItemTile({required this.item, required this.image, required this.onTap});
+/// The café is not taking orders: when it opens again.
+class ClosedBanner extends StatelessWidget {
+  const ClosedBanner({super.key, required this.venue});
+  final Venue venue;
+  @override
+  Widget build(BuildContext context) => Container(
+    margin: const EdgeInsets.fromLTRB(16, 16, 16, 0),
+    padding: const EdgeInsets.all(16),
+    decoration: BoxDecoration(color: Brand.black, borderRadius: BorderRadius.circular(Brand.radius)),
+    child: Row(
+      children: [
+        const Icon(Icons.nightlight_round, color: Brand.red),
+        const SizedBox(width: 12),
+        Expanded(
+          child: Text(
+            venue.closedMessage ?? (venue.opensAt != null ? 'Closed now. We open ${venue.opensAt}.' : 'Not taking online orders just now.'),
+            style: const TextStyle(color: Brand.white, fontWeight: FontWeight.w600),
+          ),
+        ),
+      ],
+    ),
+  );
+}
+
+/// One dish in the menu list: photo, name, what is in it, price, add.
+class DishTile extends StatelessWidget {
+  const DishTile({super.key, required this.item});
   final MenuItem item;
-  final String? image;
-  final VoidCallback onTap;
 
   @override
   Widget build(BuildContext context) {
-    final text = Theme.of(context).textTheme;
     final unavailable = !item.canOrder;
-    return Opacity(
-      opacity: unavailable ? 0.55 : 1,
-      child: Card(
-        child: InkWell(
-          borderRadius: BorderRadius.circular(16),
-          onTap: unavailable ? null : onTap,
-          child: Padding(
-            padding: const EdgeInsets.all(12),
-            child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Expanded(
-                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                  Text(item.name, style: text.titleMedium?.copyWith(fontWeight: FontWeight.w700)),
-                  if (item.description != null) ...[
-                    const SizedBox(height: 4),
-                    Text(item.description!, maxLines: 2, overflow: TextOverflow.ellipsis, style: text.bodyMedium?.copyWith(color: Colors.black54)),
-                  ],
-                  const SizedBox(height: 8),
-                  Wrap(spacing: 8, crossAxisAlignment: WrapCrossAlignment.center, children: [
-                    Text(money(item.priceMinor), style: text.titleSmall?.copyWith(fontWeight: FontWeight.w700)),
-                    if (unavailable)
-                      const Text('Sold out', style: TextStyle(color: Brand.danger, fontWeight: FontWeight.w600))
-                    else if (item.left != null)
-                      Text('Only ${item.left} left', style: const TextStyle(color: Brand.crema, fontWeight: FontWeight.w600)),
-                  ]),
-                ]),
+    final description = descriptionOf(item);
+    final narrow = MediaQuery.sizeOf(context).width < 360;
+    final side = narrow ? 92.0 : 112.0;
+    return Pressable(
+      label: '${item.name}, ${money(item.priceMinor)}${unavailable ? ', sold out' : ''}',
+      onTap: unavailable ? null : () => openDish(context, item),
+      child: Container(
+        decoration: BoxDecoration(color: Brand.white, borderRadius: BorderRadius.circular(Brand.radius), boxShadow: Brand.shadow),
+        padding: const EdgeInsets.all(10),
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            SizedBox(
+              width: side,
+              height: side,
+              child: Stack(
+                children: [
+                  Positioned.fill(
+                    child: Opacity(
+                      opacity: unavailable ? 0.45 : 1,
+                      child: DishImage(item: item, radius: 16),
+                    ),
+                  ),
+                  if (item.popular || item.featured)
+                    const Positioned(left: 6, top: 6, child: Icon(Icons.local_fire_department_rounded, color: Brand.red, size: 22)),
+                ],
               ),
-              if (image != null) ...[
-                const SizedBox(width: 12),
-                ClipRRect(
-                  borderRadius: BorderRadius.circular(12),
-                  child: Image.network(image!, width: 88, height: 88, fit: BoxFit.cover,
-                      semanticLabel: item.name, errorBuilder: (_, _, _) => const SizedBox(width: 88, height: 88)),
-                ),
-              ],
-            ]),
-          ),
+            ),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Expanded(
+                        child: Padding(
+                          padding: const EdgeInsets.only(top: 4),
+                          child: ExcludeSemantics(
+                            child: Text(item.name, style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 16, height: 1.2)),
+                          ),
+                        ),
+                      ),
+                      FavouriteButton(item: item, size: 20, filledBackground: false),
+                    ],
+                  ),
+                  if (description != null)
+                    Text(
+                      description,
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(color: Brand.grey, fontSize: 13.5, height: 1.35),
+                    ),
+                  const SizedBox(height: 8),
+                  Row(
+                    crossAxisAlignment: CrossAxisAlignment.center,
+                    children: [
+                      Expanded(
+                        child: Wrap(
+                          spacing: 8,
+                          runSpacing: 4,
+                          crossAxisAlignment: WrapCrossAlignment.center,
+                          children: [
+                            ExcludeSemantics(
+                              child: Text(money(item.priceMinor), style: displayStyle(19, color: Brand.red)),
+                            ),
+                            if (unavailable) const Badge2('Sold out', dark: true) else if (item.left != null) Badge2('Only ${item.left} left'),
+                          ],
+                        ),
+                      ),
+                      if (!unavailable) AddButton(item: item, size: 38),
+                    ],
+                  ),
+                ],
+              ),
+            ),
+          ],
         ),
       ),
     );
