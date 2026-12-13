@@ -48,9 +48,8 @@ const hash = (key) => crypto.createHash('sha256').update(String(key)).digest('he
 const cleanCode = (raw) => String(raw || '').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 6);
 
 function newCode() {
-  const bytes = crypto.randomBytes(6);
   let out = '';
-  for (const b of bytes) out += ALPHABET[b % ALPHABET.length];
+  for (let i = 0; i < 6; i++) out += ALPHABET[crypto.randomInt(ALPHABET.length)];
   return out;
 }
 

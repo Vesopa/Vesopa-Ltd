@@ -482,13 +482,21 @@ function dineinRoutes({ pool, broadcast, secret }) {
    * `the-bridge`, not discover it later on a printed card.
    */
   function cleanSlug(raw) {
-    const slug = String(raw || '')
+    // Dashes trimmed with a loop, not /^-+|-+$/: that pattern is slow on a
+    // long run of dashes, and this runs on addresses typed by anyone.
+    const trimDashes = (s) => {
+      let a = 0;
+      let b = s.length;
+      while (a < b && s[a] === '-') a++;
+      while (b > a && s[b - 1] === '-') b--;
+      return s.slice(a, b);
+    };
+    const slug = trimDashes(trimDashes(String(raw || '')
+      .slice(0, 512)
       .toLowerCase()
       .trim()
-      .replace(/[^a-z0-9]+/g, '-')
-      .replace(/^-+|-+$/g, '')
-      .slice(0, 64)
-      .replace(/-+$/g, '');
+      .replace(/[^a-z0-9]+/g, '-'))
+      .slice(0, 64));
     return slug;
   }
 
