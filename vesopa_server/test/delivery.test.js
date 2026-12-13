@@ -23,6 +23,7 @@ const jwt = require('jsonwebtoken');
 
 const { dineinRoutes } = require('../src/dinein');
 const { deliveryRoutes } = require('../src/delivery');
+const { groupRoutes } = require('../src/dinein_groups');
 const postcodes = require('../src/postcodes');
 
 const DB = process.env.DELIVERY_TEST_DB || 'vesopa_delivery_selftest';
@@ -78,6 +79,30 @@ function call(base, method, url, { token, body } = {}) {
       headers: {
         Accept: 'application/json',
         ...(token ? { Authorization: 'Bearer ' + token } : {}),
+        ...(payload ? { 'Content-Type': 'application/json', 'Content-Length': Buffer.byteLength(payload) } : {}),
+      },
+    }, (res) => {
+      let raw = '';
+      res.on('data', (c) => { raw += c; });
+      res.on('end', () => {
+        let parsed = null;
+        try { parsed = JSON.parse(raw); } catch { parsed = raw; }
+        resolve({ status: res.statusCode, body: parsed });
+      });
+    });
+    req.on('error', reject);
+    if (payload) req.write(payload);
+    req.end();
+  });
+}
+
+function callWith(base, method, url, { headers = {}, body } = {}) {
+  return new Promise((resolve, reject) => {
+    const payload = body === undefined ? null : JSON.stringify(body);
+    const req = http.request(base + url, {
+      method,
+      headers: {
+        Accept: 'application/json', ...headers,
         ...(payload ? { 'Content-Type': 'application/json', 'Content-Length': Buffer.byteLength(payload) } : {}),
       },
     }, (res) => {
@@ -209,6 +234,7 @@ async function main() {
   const app = express();
   app.use(express.json());
   const dineinRouter = dineinRoutes({ pool, broadcast, secret: SECRET });
+  app.use(groupRoutes({ pool, emailOf: dineinRouter.internals.emailOf, cleanSlug: dineinRouter.internals.cleanSlug }));
   app.use(dineinRouter);
   // Card payments: off unless a test turns the fake checkout on. The real
   // providers are dinein's own code and its own suites.
@@ -654,6 +680,194 @@ async function main() {
       assert.strictEqual(Number(a.n), 0);
       const after = await call(base, 'GET', '/api/public/dinein/account/addresses', { token: diner });
       assert.strictEqual(after.status, 401, 'the old token no longer opens anything');
+    });
+
+    // ------------------------------------------------------------ group baskets
+    const groupHeaders = (key) => ({ 'X-Group-Key': key });
+    const gcall = (method, url, key, body) => callWith(base, method, url, { headers: groupHeaders(key), body });
+    let group;
+    let guest;
+    await check('a host starts a group basket and gets a code', async () => {
+      await pool.query('UPDATE dinein_venue SET collection_open = 1 WHERE office_id = ?', [CAFE.id]);
+      const none = await call(base, 'POST', '/api/public/dinein/venue/scrum-v/group', { body: {} });
+      assert.strictEqual(none.status, 400);
+      const r = await call(base, 'POST', '/api/public/dinein/venue/scrum-v/group', { body: { name: 'Rhys' } });
+      assert.strictEqual(r.status, 201, JSON.stringify(r.body));
+      assert.match(r.body.code, /^[A-Z2-9]{6}$/);
+      assert.ok(r.body.key.length > 20);
+      group = r.body;
+      const [[row]] = await pool.query('SELECT key_hash FROM dinein_group_members WHERE id = ?', [r.body.member_id]);
+      assert.notStrictEqual(row.key_hash, r.body.key, 'only a hash of the key is kept');
+    });
+
+    await check('a friend joins by code (any case) and adds their own lines', async () => {
+      const bad = await call(base, 'POST', '/api/public/dinein/group/ZZZZZZ/join', { body: { name: 'X' } });
+      assert.strictEqual(bad.status, 404);
+      const j = await call(base, 'POST', '/api/public/dinein/group/' + group.code.toLowerCase() + '/join', { body: { name: 'Cerys' } });
+      assert.strictEqual(j.status, 201, JSON.stringify(j.body));
+      assert.strictEqual(j.body.venue.slug, 'scrum-v');
+      guest = j.body;
+      const put = await gcall('PUT', `/api/public/dinein/group/${group.code}/lines`, guest.key, { lines: [{ item_id: latte, qty: 2, note: 'oat milk' }] });
+      assert.strictEqual(put.status, 200, JSON.stringify(put.body));
+      const mine = put.body.members.find((m) => m.you);
+      assert.strictEqual(mine.name, 'Cerys');
+      assert.strictEqual(mine.subtotal_minor, 640, 'priced on the server: 2 x £3.20');
+      await gcall('PUT', `/api/public/dinein/group/${group.code}/lines`, group.key, { lines: [{ item_id: breakfast, qty: 1 }] });
+    });
+
+    await check('everyone sees the whole basket; a stranger without a key sees nothing', async () => {
+      const r = await gcall('GET', '/api/public/dinein/group/' + group.code, guest.key);
+      assert.strictEqual(r.status, 200);
+      assert.strictEqual(r.body.members.length, 2);
+      assert.strictEqual(r.body.total_minor, 950 + 640);
+      assert.strictEqual(r.body.members[0].host, true);
+      assert.strictEqual(r.body.members[0].items, undefined, "another member's raw lines are not sent");
+      const stranger = await gcall('GET', '/api/public/dinein/group/' + group.code, 'not-a-key');
+      assert.strictEqual(stranger.status, 403);
+    });
+
+    await check('only the host can lock; a locked basket takes no changes or joiners', async () => {
+      const no = await gcall('POST', `/api/public/dinein/group/${group.code}/lock`, guest.key, {});
+      assert.strictEqual(no.status, 403);
+      const lock = await gcall('POST', `/api/public/dinein/group/${group.code}/lock`, group.key, {});
+      assert.strictEqual(lock.status, 200);
+      assert.strictEqual(lock.body.status, 'locked');
+      const put = await gcall('PUT', `/api/public/dinein/group/${group.code}/lines`, guest.key, { lines: [{ item_id: latte, qty: 9 }] });
+      assert.strictEqual(put.status, 409);
+      const late = await call(base, 'POST', `/api/public/dinein/group/${group.code}/join`, { body: { name: 'Late' } });
+      assert.strictEqual(late.status, 409);
+    });
+
+    await check('only the host can check out the group', async () => {
+      const r = await call(base, 'POST', '/api/public/dinein/venue/scrum-v/order', {
+        body: { name: 'Cerys', phone: '07700 900456', group_code: group.code, group_key: guest.key, lines: [] },
+      });
+      assert.strictEqual(r.status, 403);
+    });
+
+    let groupOrder;
+    await check('checkout makes ONE ordinary order with every line, noted for whom', async () => {
+      const before = sent.length;
+      const r = await call(base, 'POST', '/api/public/dinein/venue/scrum-v/order', {
+        body: { name: 'Rhys', phone: '07700 900123', group_code: group.code, group_key: group.key,
+          // Whatever the phone sends as lines is ignored: the group's are used.
+          lines: [{ item_id: latte, qty: 50 }] },
+      });
+      assert.strictEqual(r.status, 201, JSON.stringify(r.body));
+      assert.strictEqual(r.body.total_minor, 950 + 640);
+      groupOrder = r.body;
+      const [lines] = await pool.query(
+        'SELECT l.name, l.qty, l.note FROM dinein_order_lines l JOIN dinein_orders o ON o.id = l.dinein_order_id WHERE o.public_id = ? ORDER BY l.id',
+        [r.body.public_id]
+      );
+      assert.deepStrictEqual(lines.map((l) => [l.qty, l.note]), [[1, 'For Rhys'], [2, 'For Cerys - oat milk']]);
+      assert.ok(sent.length > before, 'the tills were told');
+      const g = await gcall('GET', '/api/public/dinein/group/' + group.code, guest.key);
+      assert.strictEqual(g.body.status, 'ordered');
+      assert.strictEqual(g.body.order_public_id, r.body.public_id, 'friends can follow the order');
+    });
+
+    await check('a second checkout of the same group is refused, so no duplicate', async () => {
+      const r = await call(base, 'POST', '/api/public/dinein/venue/scrum-v/order', {
+        body: { name: 'Rhys', phone: '07700 900123', group_code: group.code, group_key: group.key },
+      });
+      assert.strictEqual(r.status, 409);
+      assert.strictEqual(r.body.public_id, groupOrder.public_id);
+      const [[n]] = await pool.query("SELECT COUNT(*) AS n FROM dinein_orders WHERE customer_name = 'Rhys' AND note LIKE '%collection%' AND placed_at > NOW() - INTERVAL 1 MINUTE");
+      assert.strictEqual(Number(n.n), 1);
+    });
+
+    await check('two checkouts at the same moment still make one order', async () => {
+      const h = await call(base, 'POST', '/api/public/dinein/venue/scrum-v/group', { body: { name: 'Owain' } });
+      await gcall('PUT', `/api/public/dinein/group/${h.body.code}/lines`, h.body.key, { lines: [{ item_id: latte, qty: 1 }] });
+      const body = { name: 'Owain', phone: '07700 900789', group_code: h.body.code, group_key: h.body.key };
+      const [a, b] = await Promise.all([
+        call(base, 'POST', '/api/public/dinein/venue/scrum-v/order', { body }),
+        call(base, 'POST', '/api/public/dinein/venue/scrum-v/order', { body }),
+      ]);
+      assert.deepStrictEqual([a.status, b.status].sort(), [201, 409]);
+      const [[n]] = await pool.query("SELECT COUNT(*) AS n FROM dinein_orders WHERE customer_name = 'Owain'");
+      assert.strictEqual(Number(n.n), 1);
+    });
+
+    await check('a failed checkout gives the basket back to fix and try again', async () => {
+      const h = await call(base, 'POST', '/api/public/dinein/venue/scrum-v/group', { body: { name: 'Gethin' } });
+      await gcall('PUT', `/api/public/dinein/group/${h.body.code}/lines`, h.body.key, { lines: [{ item_id: latte, qty: 1 }] });
+      const noPhone = await call(base, 'POST', '/api/public/dinein/venue/scrum-v/order', {
+        body: { name: 'Gethin', phone: '', group_code: h.body.code, group_key: h.body.key },
+      });
+      assert.strictEqual(noPhone.status, 400);
+      const g = await gcall('GET', '/api/public/dinein/group/' + h.body.code, h.body.key);
+      assert.strictEqual(g.body.status, 'open');
+      const ok = await call(base, 'POST', '/api/public/dinein/venue/scrum-v/order', {
+        body: { name: 'Gethin', phone: '07700 900111', group_code: h.body.code, group_key: h.body.key },
+      });
+      assert.strictEqual(ok.status, 201, JSON.stringify(ok.body));
+    });
+
+    await check('a group can be delivered, through the delivery checkout', async () => {
+      const h = await call(base, 'POST', '/api/public/dinein/venue/scrum-v/group', { body: { name: 'Nia' } });
+      await gcall('PUT', `/api/public/dinein/group/${h.body.code}/lines`, h.body.key, { lines: [{ item_id: breakfast, qty: 2 }] });
+      const r = await call(base, 'POST', '/api/public/dinein/venue/scrum-v/delivery/order', {
+        body: order({ name: 'Nia', group_code: h.body.code, group_key: h.body.key, lines: undefined }),
+      });
+      assert.strictEqual(r.status, 201, JSON.stringify(r.body));
+      const [[o]] = await pool.query('SELECT fulfilment FROM dinein_orders WHERE public_id = ?', [r.body.public_id]);
+      assert.strictEqual(o.fulfilment, 'delivery');
+    });
+
+    await check('a group of another venue cannot be checked out here', async () => {
+      const h = await call(base, 'POST', '/api/public/dinein/venue/other/group', { body: { name: 'Ffion' } });
+      const r = await call(base, 'POST', '/api/public/dinein/venue/scrum-v/order', {
+        body: { name: 'Ffion', phone: '07700 900222', group_code: h.body.code, group_key: h.body.key },
+      });
+      assert.strictEqual(r.status, 404);
+    });
+
+    // ------------------------------------------------------------ collected, prices, team
+    await check('a collection order can be marked collected (served), by the till rules', async () => {
+      const id = groupOrder.number;
+      const early = await call(base, 'POST', `/api/delivery/staff/orders/${id}/served`, { token: manager, body: {} });
+      assert.strictEqual(early.status, 409, 'not before it is accepted');
+      assert.strictEqual((await call(base, 'POST', `/api/delivery/staff/orders/${id}/accepted`, { token: manager, body: {} })).status, 200);
+      assert.strictEqual((await call(base, 'POST', `/api/delivery/staff/orders/${id}/ready`, { token: manager, body: {} })).status, 200);
+      const done = await call(base, 'POST', `/api/delivery/staff/orders/${id}/served`, { token: manager, body: {} });
+      assert.strictEqual(done.status, 200, JSON.stringify(done.body));
+      const [[o]] = await pool.query('SELECT status FROM dinein_orders WHERE id = ?', [id]);
+      assert.strictEqual(o.status, 'served');
+      const driverTry = await call(base, 'POST', `/api/delivery/staff/orders/${id}/served`, { token: driver, body: {} });
+      assert.strictEqual(driverTry.status, 403);
+    });
+
+    await check('a manager changes a dish price: the till product changes too', async () => {
+      const bad = await call(base, 'PUT', `/api/delivery/staff/menu/items/${latte}/price`, { token: manager, body: { price_minor: -5 } });
+      assert.strictEqual(bad.status, 400);
+      const no = await call(base, 'PUT', `/api/delivery/staff/menu/items/${latte}/price`, { token: driver, body: { price_minor: 350 } });
+      assert.strictEqual(no.status, 403);
+      const other = await call(base, 'PUT', `/api/delivery/staff/menu/items/${latte}/price`, { token: otherManager, body: { price_minor: 1 } });
+      assert.strictEqual(other.status, 404);
+      const r = await call(base, 'PUT', `/api/delivery/staff/menu/items/${latte}/price`, { token: manager, body: { price_minor: 350 } });
+      assert.strictEqual(r.status, 200, JSON.stringify(r.body));
+      const [[p]] = await pool.query('SELECT price FROM bo_products WHERE email = ? AND pluid = 11', [CAFE.email]);
+      assert.strictEqual(Number(p.price), 3.5);
+      const menu = await call(base, 'GET', '/api/delivery/staff/menu', { token: manager });
+      const item = menu.body.sections.flatMap((s) => s.items).find((i) => i.id === latte);
+      assert.strictEqual(item.price_minor, 350);
+      await pool.query('UPDATE bo_products SET price = 3.2 WHERE email = ? AND pluid = 11', [CAFE.email]);
+    });
+
+    await check('the team list shows who may manage and who may drive', async () => {
+      const no = await call(base, 'GET', '/api/delivery/staff/team', { token: driver });
+      assert.strictEqual(no.status, 403);
+      const r = await call(base, 'GET', '/api/delivery/staff/team', { token: manager });
+      assert.strictEqual(r.status, 200);
+      const by = Object.fromEntries(r.body.team.map((t) => [t.name, t]));
+      assert.strictEqual(by['Mia Manager'].manage, true);
+      assert.strictEqual(by['Mia Manager'].you, true);
+      assert.strictEqual(by['Dai Jones'].manage, false);
+      assert.strictEqual(by['Dai Jones'].drive, true);
+      assert.strictEqual(by['Sam Staff'].drive, false);
+      assert.strictEqual(by['Other Boss'], undefined, 'nobody from another venue');
     });
   } finally {
     server.close();

@@ -701,6 +701,14 @@ app.use('/api', customerImportRoutes({ pool, broadcast, secret: JWT_SECRET }));
 const dineinRouter = dineinRoutes({ pool, broadcast, secret: JWT_SECRET });
 if (typeof dineinRouter.settleIntent === 'function') dojoEventHooks.push((e) => dineinRouter.settleIntent(e.paymentIntentId));
 if (typeof dineinRouter.settleTeya === 'function') teyaPaymentHooks.push((orderId, data) => dineinRouter.settleTeya(orderId, data));
+// Group baskets (src/dinein_groups.js). AHEAD of the dine-in and delivery
+// routers on purpose: its checkout step sits in front of their order routes
+// and only acts on a body that names a group.
+app.use(require('./dinein_groups').groupRoutes({
+  pool,
+  emailOf: dineinRouter.internals.emailOf,
+  cleanSlug: dineinRouter.internals.cleanSlug,
+}));
 app.use(dineinRouter);
 // Signing in to a menu with a code. Mounted at the root like the rest of
 // dine-in, and beside it rather than inside it because it is a self-contained

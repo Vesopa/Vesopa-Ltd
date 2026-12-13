@@ -31,7 +31,8 @@
  * 'delivery-staff' for one site. What they may do is read from their
  * back-office role on every request, never carried in the token, so a role
  * changed at eleven bites at eleven (src/permissions.js):
- *   delivery.manage  take orders (accept, reject, ready, refund), assign
+ *   delivery.manage  take orders (accept, reject, ready, collected, refund),
+ *                    dish prices, the team list, assign
  *                    drivers, delivery settings, the menu's sold-out switches
  *   delivery.drive   the deliveries assigned to them, and nothing else
  * A user with no role is unrestricted, as everywhere else in the back office.
@@ -782,9 +783,11 @@ function deliveryRoutes({ pool, broadcast, secret, dinein, verifyIdToken, vesopa
     broadcast({ type: 'dinein.changed', order_id: Number(id), ...extra }, { office: s.officeEmail });
   }
 
-  // Accept, mark ready, reject: the till's own transitions (dinein.moveOrder),
-  // so a phone and a till can never disagree about what is allowed.
-  router.post(['accepted', 'ready', 'rejected'].map((a) => '/api/delivery/staff/orders/:id/' + a), staff, manager, json, async (req, res, next) => {
+  // Accept, mark ready, collected (served), reject: the till's own transitions
+  // (dinein.moveOrder), so a phone and a till can never disagree about what is
+  // allowed. "Collected" is for collection orders; a delivery is finished by
+  // its driver (delivered), which marks it served itself.
+  router.post(['accepted', 'ready', 'served', 'rejected'].map((a) => '/api/delivery/staff/orders/:id/' + a), staff, manager, json, async (req, res, next) => {
     try {
       const action = req.path.split('/').pop();
       const out = await dinein.moveOrder(req.staff.officeId, req.params.id, action, {
@@ -1189,6 +1192,71 @@ function deliveryRoutes({ pool, broadcast, secret, dinein, verifyIdToken, vesopa
       broadcast({ type: 'dinein.updated' });
       broadcast({ type: 'stock.availability', office: req.staff.officeEmail }, { office: req.staff.officeEmail });
       res.json({ ok: true, available });
+    } catch (e) {
+      next(e);
+    }
+  });
+
+  /**
+   * A dish's price. It is the catalogue product's price -- the same one the
+   * tills ring up -- so the menu and the tills can never disagree; the app
+   * says so before it is changed. Managers only.
+   */
+  router.put('/api/delivery/staff/menu/items/:id/price', staff, manager, json, async (req, res, next) => {
+    try {
+      const minor = Number(req.body && req.body.price_minor);
+      if (!Number.isInteger(minor) || minor < 0 || minor > 100000) {
+        return res.status(400).json({ error: 'Please enter a price between £0.00 and £1,000.00.' });
+      }
+      const [[item]] = await pool.query(
+        'SELECT plu_id FROM dinein_items WHERE id = ? AND office_id = ?',
+        [req.params.id, req.staff.officeId]
+      );
+      if (!item || item.plu_id == null) return res.status(404).json({ error: 'No such dish.' });
+      const [r] = await pool.execute(
+        'UPDATE bo_products SET price = ? WHERE email = ? AND pluid = ?',
+        [minor / 100, req.staff.officeEmail, item.plu_id]
+      );
+      if (!r.affectedRows) return res.status(404).json({ error: 'This dish has no product on the tills.' });
+      broadcast({ type: 'catalogue.updated' });
+      broadcast({ type: 'dinein.updated' });
+      res.json({ ok: true, price_minor: minor });
+    } catch (e) {
+      next(e);
+    }
+  });
+
+  /**
+   * Who works here and what each may do in Restaurant mode, read from their
+   * back-office roles. Read-only: roles are changed in the back office, where
+   * the rest of a person's permissions live. Managers only.
+   */
+  router.get('/api/delivery/staff/team', staff, manager, async (req, res, next) => {
+    try {
+      const [rows] = await pool.query(
+        `SELECT u.id, u.name, u.email, u.approved, u.role, u.role_id, r.id AS rid,
+                r.display_name AS role_name, r.permissions
+           FROM backoffice_users u
+           LEFT JOIN bo_user_roles r ON r.id = u.role_id
+          WHERE u.office_id = ? AND u.approved = 'Y'
+          ORDER BY u.name, u.id`,
+        [req.staff.officeId]
+      );
+      res.json({
+        team: rows.map((u) => {
+          const unrestricted = u.role === 'admin' || u.role_id == null || u.rid == null;
+          const granted = unrestricted ? null : new Set(parsePermissions(u.permissions));
+          const manage = unrestricted || granted.has('delivery.manage');
+          return {
+            id: u.id,
+            name: u.name || u.email,
+            role: unrestricted ? 'Full access' : (u.role_name || 'Staff'),
+            manage,
+            drive: manage || (!unrestricted && granted.has('delivery.drive')),
+            you: Number(u.id) === Number(req.staff.userId),
+          };
+        }),
+      });
     } catch (e) {
       next(e);
     }
