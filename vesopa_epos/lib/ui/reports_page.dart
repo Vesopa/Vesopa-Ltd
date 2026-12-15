@@ -19,6 +19,7 @@ import 'widgets/basket_panel.dart' show money;
 import 'dart:async';
 
 import '../data/lan/lan_service.dart';
+import '../data/xero_api.dart';
 
 final xReportProvider = FutureProvider<TillReport>(
   // Who is signed on goes on the report, as it does on the reference one this
@@ -180,6 +181,9 @@ class ReportsPage extends ConsumerWidget {
           // Every till of the venue as one report, over the local link.
           const SizedBox(height: 12),
           const _AllTillsKey(),
+          // Xero (2026-12-15): only when the venue has connected it in the
+          // back office. See data/xero_api.dart.
+          const _XeroKey(),
           // The way back from a printer that was off when the Z ran. Shown only
           // once there is a Z to reprint, and it names its number so a manager
           // holding a torn-off strip can tell whether it is the one in hand.
@@ -898,6 +902,202 @@ class _AllTillsDialogState extends ConsumerState<_AllTillsDialog> {
           ),
         ),
       ),
+    );
+  }
+}
+
+/// The venue's takings in Xero: the last day sent, anything that needs a
+/// look, and Send / Resend for a finished day (vesopa_server/src/xero.js).
+/// Nothing at all when the venue has not connected Xero.
+class _XeroKey extends ConsumerWidget {
+  const _XeroKey();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final status = ref.watch(xeroStatusProvider).value;
+    if (status == null || !(status.connected || status.lost)) return const SizedBox.shrink();
+    final latest = status.latest;
+    final warn = status.lost || status.anyNeedsLook || status.lastError != null || !status.mapped;
+    final line = status.lost
+        ? 'Not connected any more. Connect to Xero again in the back office (Accounting).'
+        : !status.mapped
+        ? 'Choose the Xero accounts in the back office (Accounting) to start sending.'
+        : latest == null
+            ? 'Each day is sent to Xero after 5am.'
+            : '${latest.day}: ${latest.label}${latest.grossMinor != null ? ' · ${money(latest.grossMinor!)}' : ''}';
+    return Padding(
+      padding: const EdgeInsets.only(top: 12),
+      child: Material(
+        color: warn ? Pos.amber.withValues(alpha: 0.18) : Pos.brandSoft,
+        borderRadius: BorderRadius.circular(14),
+        child: InkWell(
+          borderRadius: BorderRadius.circular(14),
+          onTap: () => showDialog<void>(context: context, builder: (_) => const _XeroDialog()),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+            child: Row(
+              children: [
+                Icon(warn ? Icons.error_outline : Icons.cloud_done_outlined, color: warn ? Pos.orange : Pos.brandDeep),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text('Xero: ${status.organisation ?? (status.lost ? 'disconnected' : 'connected')}',
+                          style: const TextStyle(fontWeight: FontWeight.w700, color: Pos.onBrand)),
+                      Text(line, style: const TextStyle(fontSize: 13, color: Pos.graphite),
+                          maxLines: 2, overflow: TextOverflow.ellipsis),
+                    ],
+                  ),
+                ),
+                const Icon(Icons.chevron_right, color: Pos.brandDeep),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _XeroDialog extends ConsumerStatefulWidget {
+  const _XeroDialog();
+
+  @override
+  ConsumerState<_XeroDialog> createState() => _XeroDialogState();
+}
+
+class _XeroDialogState extends ConsumerState<_XeroDialog> {
+  String? _busyDay;
+
+  @override
+  void initState() {
+    super.initState();
+    // Fresh each time it is opened: the nightly send may have run since.
+    Future.microtask(() => ref.invalidate(xeroStatusProvider));
+  }
+
+  static String _yesterday() {
+    final d = DateTime.now().subtract(const Duration(days: 1));
+    return '${d.year}-${d.month.toString().padLeft(2, '0')}-${d.day.toString().padLeft(2, '0')}';
+  }
+
+  /// Sending to the venue's books is an end-of-day job: the Z report's key.
+  Future<void> _send(String day, {bool force = false}) async {
+    if (!await allowed(context, ref, TillPermission.zReport)) return;
+    if (!mounted) return;
+    if (force) {
+      final ok = await showDialog<bool>(
+        context: context,
+        builder: (c) => AlertDialog(
+          title: Text('Send $day anyway?'),
+          content: const Text(
+            'Its sales and payments do not add up. The difference goes to the '
+            'rounding account in Xero. Check it in the back office first if you can.',
+          ),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(c, false), child: const Text('Cancel')),
+            FilledButton(onPressed: () => Navigator.pop(c, true), child: const Text('Send anyway')),
+          ],
+        ),
+      );
+      if (ok != true || !mounted) return;
+    }
+    setState(() => _busyDay = day);
+    try {
+      final results = await ref.read(xeroRepositoryProvider).send(day: day, force: force);
+      if (!mounted) return;
+      final bad = results.where((r) => r.status == 'failed' || r.status == 'held').toList();
+      if (bad.isEmpty) {
+        PosMessenger.success(context, results.every((r) => r.status == 'empty') ? '$day had no sales.' : '$day sent to Xero.');
+      } else {
+        PosMessenger.error(context, '$day: ${bad.first.message ?? bad.first.label}');
+      }
+    } catch (e) {
+      if (mounted) PosMessenger.error(context, '$e');
+    } finally {
+      if (mounted) setState(() => _busyDay = null);
+      ref.invalidate(xeroStatusProvider);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final async = ref.watch(xeroStatusProvider);
+    final status = async.value ?? XeroStatus.off;
+    final yesterday = _yesterday();
+    final sentYesterday = status.days.any((d) => d.day == yesterday && (d.sent || d.status == 'empty'));
+    return AlertDialog(
+      title: Text('Xero${status.organisation != null ? ': ${status.organisation}' : ''}'),
+      content: SizedBox(
+        width: 520,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const Text(
+              'Each day\'s takings go to Xero after 5am as one invoice, with a payment '
+              'for each way people paid. Accounts are chosen in the back office.',
+              style: TextStyle(fontSize: 13, color: Pos.graphite),
+            ),
+            if (status.lastError != null) ...[
+              const SizedBox(height: 8),
+              Text('Last problem: ${status.lastError}', style: const TextStyle(fontSize: 13, color: Pos.red)),
+            ],
+            const SizedBox(height: 12),
+            if (async.isLoading && async.value == null)
+              const Center(child: Padding(padding: EdgeInsets.all(16), child: CircularProgressIndicator()))
+            else if (status.days.isEmpty)
+              const Text('Nothing sent yet.')
+            else
+              Flexible(
+                child: ListView(
+                  shrinkWrap: true,
+                  children: [
+                    for (final d in status.days)
+                      ListTile(
+                        dense: true,
+                        contentPadding: EdgeInsets.zero,
+                        leading: Icon(
+                          d.sent ? Icons.check_circle : d.status == 'empty' ? Icons.remove_circle_outline : Icons.error_outline,
+                          color: d.sent ? Pos.brandDeep : d.status == 'empty' ? Pos.graphite : Pos.orange,
+                        ),
+                        title: Text('${d.day}${d.siteId > 0 ? ' · site ${d.siteId}' : d.siteId < 0 ? ' · not in a site' : ''}'
+                            '  ${d.label}${d.creditNote ? ' (credit note)' : ''}'),
+                        subtitle: d.message == null && d.grossMinor == null
+                            ? null
+                            : Text([
+                                if (d.grossMinor != null) 'Sales ${money(d.grossMinor!)}',
+                                if (d.paidMinor != null) 'paid ${money(d.paidMinor!)}',
+                                ?d.message,
+                              ].join(' · '), maxLines: 3, overflow: TextOverflow.ellipsis),
+                        trailing: d.status == 'empty'
+                            ? null
+                            : _busyDay == d.day
+                                ? const SizedBox(width: 20, height: 20, child: CircularProgressIndicator(strokeWidth: 2))
+                                : TextButton(
+                                    onPressed: _busyDay != null ? null : () => _send(d.day, force: d.status == 'held'),
+                                    child: Text(d.sent ? 'Resend' : d.status == 'held' ? 'Send anyway' : 'Send again'),
+                                  ),
+                      ),
+                  ],
+                ),
+              ),
+          ],
+        ),
+      ),
+      actions: [
+        TextButton(onPressed: () => ref.invalidate(xeroStatusProvider), child: const Text('Refresh')),
+        if (!sentYesterday)
+          FilledButton.icon(
+            icon: _busyDay == yesterday
+                ? const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2))
+                : const Icon(Icons.cloud_upload_outlined),
+            label: const Text('Send yesterday now'),
+            onPressed: _busyDay != null || !status.mapped ? null : () => _send(yesterday),
+          ),
+        TextButton(onPressed: () => Navigator.pop(context), child: const Text('Close')),
+      ],
     );
   }
 }

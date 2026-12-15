@@ -488,6 +488,12 @@ app.use('/api', teyaRoutes({ pool, broadcast, secret: JWT_SECRET, onOnlinePaymen
 // Barclaycard Smartpay Fuse for the menu's online payments (src/barclaycard.js):
 // off for every venue until a manager saves keys and turns it on.
 app.use('/api', barclaycardRoutes({ pool, broadcast, secret: JWT_SECRET }));
+// Xero (src/xero.js, 2026-12-15): each day's takings to the venue's Xero
+// organisation, nightly; off until an admin connects Xero. The callback and the
+// till's status/send are root routes.
+const xero = require('./xero').xeroRoutes({ pool, secret: JWT_SECRET });
+app.use('/api', xero.router);
+app.use(require('./xero').xeroPublicRoutes({ svc: xero.service, secret: JWT_SECRET }));
 // More than one site under one login: the list and the switch. See src/sites.js.
 app.use('/api', siteRoutes({ pool, broadcast, secret: JWT_SECRET }));
 // Sites within a venue: tills grouped into sites, and the live takings board.
@@ -2792,6 +2798,8 @@ setInterval(() => {
 // day's takings late each evening (UK). Both minute ticks, unref'd.
 boPush.startOfflineSweep({ pool });
 boPush.startDailySummary({ pool });
+// Xero: yesterday's takings after 05:00 UK, catching up a week (src/xero.js).
+xero.service.start();
 
 /*
  * Say at boot which Dojo webhook environments can actually verify a delivery.

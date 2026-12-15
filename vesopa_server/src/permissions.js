@@ -213,6 +213,14 @@ const BACKOFFICE_PERMISSIONS = [
       { key: 'commerce.edit', label: 'Change commerce settings' },
     ],
   },
+  {
+    // Xero (2026-12-15): see and send the days; connecting and mapping are an admin's.
+    group: 'Accounting',
+    keys: [
+      { key: 'accounting.xero', label: 'Xero: see and send the days' },
+      { key: 'accounting.xero.connect', label: 'Xero: connect, disconnect and map accounts' },
+    ],
+  },
 ];
 
 /** Every valid key, flat. Anything not in here is dropped on read. */
@@ -260,6 +268,7 @@ const STANDARD_ROLES = [
       'reports.timesheets',
       'reports.schedules',
       'reports.schedules.edit',
+      'accounting.xero',
     ],
   },
   {

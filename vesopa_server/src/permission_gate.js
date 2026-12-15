@@ -125,6 +125,10 @@ const RULES = [
   //     either a device's own call (a device token, which this gate passes) or
   //     guarded for Vesopa support and the platform admin in lan.js.
   { path: /^\/lan\/settings(\/|$)/, write: ['programming.edit'] },
+
+  // Xero (src/xero.js): the route guards say which of the two keys; here only
+  // that nobody without either reaches it. Preview is a read.
+  { path: /^\/xero(\/|$)/, read: ['accounting.xero', 'accounting.xero.connect'], write: ['accounting.xero', 'accounting.xero.connect'] },
 ];
 
 function patternOf(spec) {
