@@ -21,6 +21,8 @@ import 'package:wakelock_plus/wakelock_plus.dart';
 
 import '../counter/ui/brand.dart';
 import '../counter/ui/card_pay_screen.dart';
+import '../counter/ui/quick_sale_page.dart';
+import '../counter/ui/sales_page.dart';
 import '../data/api.dart';
 import '../data/session.dart';
 import '../payments/payment_service.dart';
@@ -66,6 +68,28 @@ class TerminalAsk {
       PayResult.unavailable => (status: 'failed', uncertain: false),
     };
 
+/// What the back office set for this terminal (src/go_terminal.js links), as
+/// the hello answers it: integrated (amounts from tills), standalone (its own
+/// keypad) or both; and whether a standalone payment asks for a tip.
+@immutable
+class TerminalConfig {
+  const TerminalConfig({this.mode = 'integrated', this.tips = false});
+  final String mode;
+  final bool tips;
+
+  bool get takesTills => mode != 'standalone';
+  bool get keypad => mode != 'integrated';
+
+  static TerminalConfig fromJson(Object? j) {
+    if (j is! Map) return const TerminalConfig();
+    final mode = '${j['mode'] ?? 'integrated'}';
+    return TerminalConfig(
+      mode: const ['integrated', 'standalone', 'both'].contains(mode) ? mode : 'integrated',
+      tips: j['tips'] == true,
+    );
+  }
+}
+
 class TerminalModePage extends ConsumerStatefulWidget {
   const TerminalModePage({super.key});
 
@@ -84,6 +108,11 @@ class _TerminalModePageState extends ConsumerState<TerminalModePage> {
   PaymentOutcome? _result;
   PayControl? _control;
   bool _cancelling = false;
+
+  TerminalConfig _config = const TerminalConfig();
+
+  /// A standalone payment is open on this device: tills are told it is busy.
+  bool _ownSale = false;
 
   @override
   void initState() {
@@ -117,17 +146,24 @@ class _TerminalModePageState extends ConsumerState<TerminalModePage> {
     _calling = true;
     try {
       final session = ref.read(tapProvider.notifier);
+      // Standalone only, or busy with its own payment: tills are refused.
+      final refuse = _why ??
+          (!_config.takesTills ? 'Set to standalone: it takes no amounts from tills.' : (_ownSale ? 'Taking a payment on the terminal.' : null));
       final r = await ref.read(apiProvider).terminalHello(
             deviceId: session.deviceId,
             name: session.terminalName,
             gateway: ref.read(tapProvider).config.tapProvider,
-            ready: _why == null,
-            why: _why,
+            ready: refuse == null,
+            why: refuse,
           );
       if (!mounted) return;
       if (!_online) setState(() => _online = true);
+      final config = TerminalConfig.fromJson(r['config']);
+      if (config.mode != _config.mode || config.tips != _config.tips) setState(() => _config = config);
       final ask = TerminalAsk.fromJson(r['request']);
       if (ask == null) return;
+      // Picked up already by the server before this device said it was busy.
+      if (_ownSale && ask.status == 'waiting') return;
       if (_ask == null && ask.status == 'waiting') {
         unawaited(_take(ask));
       } else if (_ask?.id == ask.id && ask.cancel && !_cancelling) {
@@ -215,6 +251,29 @@ class _TerminalModePageState extends ConsumerState<TerminalModePage> {
         _result = null;
       });
 
+  /// Standalone: the keypad, then Tap to Pay, recorded as a Go sale with one
+  /// "Card payment" line (receipt, refunds and the Z as any sale).
+  Future<void> _newPayment() async {
+    if (_ask != null || _ownSale) return;
+    setState(() => _ownSale = true);
+    unawaited(_hello());
+    try {
+      await Navigator.of(context).push(MaterialPageRoute<void>(
+        builder: (c) => Scaffold(
+          appBar: AppBar(title: const Text('New card payment')),
+          body: QuickSalePage(terminal: true, tips: _config.tips),
+        ),
+      ));
+    } finally {
+      if (mounted) setState(() => _ownSale = false);
+    }
+  }
+
+  /// Recent payments on this device, to reprint or refund (a manager's PIN).
+  void _recent() => Navigator.of(context).push(MaterialPageRoute<void>(
+        builder: (c) => Scaffold(appBar: AppBar(title: const Text('Recent payments')), body: const SalesPage()),
+      ));
+
   @override
   Widget build(BuildContext context) {
     final ask = _ask;
@@ -264,7 +323,11 @@ class _TerminalModePageState extends ConsumerState<TerminalModePage> {
                   constraints: const BoxConstraints(maxWidth: 460),
                   child: Text(
                     ready
-                        ? 'Send the amount from a till. On the till, choose $name as the card machine.'
+                        ? switch (_config.mode) {
+                            'standalone' => 'Tap New payment and type the amount.',
+                            'both' => 'Send the amount from a till, or tap New payment here.',
+                            _ => 'Send the amount from a till. On the till, choose $name as the card machine.',
+                          }
                         : (!_online ? 'Reaching the back office. Check the Wi-Fi or mobile data.' : _why!),
                     textAlign: TextAlign.center,
                     style: t.titleMedium?.copyWith(color: context.goMuted, height: 1.35),
@@ -274,6 +337,17 @@ class _TerminalModePageState extends ConsumerState<TerminalModePage> {
                   const SizedBox(height: 18),
                   OutlinedButton.icon(onPressed: _ready, icon: const Icon(Icons.refresh_rounded), label: const Text('Check again')),
                 ],
+                if (ready && _config.keypad) ...[
+                  const SizedBox(height: 24),
+                  FilledButton.icon(
+                    key: const ValueKey('term-new-payment'),
+                    onPressed: _newPayment,
+                    icon: const Icon(Icons.dialpad_rounded),
+                    label: const Text('New payment'),
+                  ),
+                ],
+                const SizedBox(height: 10),
+                TextButton.icon(onPressed: _recent, icon: const Icon(Icons.receipt_long_rounded), label: const Text('Recent payments')),
               ]),
             ),
           ),

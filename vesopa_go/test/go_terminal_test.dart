@@ -91,4 +91,23 @@ void main() {
       expect(DeviceMode.parse(key), isNotNull, reason: key);
     }
   });
+
+  group('the terminal\'s back-office settings (2026-12-15)', () {
+    test('integrated by default, and when the answer is missing or odd', () {
+      expect(TerminalConfig.fromJson(null).mode, 'integrated');
+      expect(TerminalConfig.fromJson({'mode': 'nonsense'}).mode, 'integrated');
+      expect(TerminalConfig.fromJson(null).takesTills, isTrue);
+      expect(TerminalConfig.fromJson(null).keypad, isFalse);
+    });
+
+    test('standalone has the keypad and refuses tills; both does either', () {
+      final alone = TerminalConfig.fromJson({'mode': 'standalone', 'tips': true});
+      expect(alone.keypad, isTrue);
+      expect(alone.takesTills, isFalse);
+      expect(alone.tips, isTrue);
+      final both = TerminalConfig.fromJson({'mode': 'both'});
+      expect(both.keypad, isTrue);
+      expect(both.takesTills, isTrue);
+    });
+  });
 }

@@ -51,11 +51,17 @@ import 'till_pay_board.dart';
 import '../../ui/gateway_mark.dart';
 
 class PayPage extends ConsumerStatefulWidget {
-  const PayPage({super.key, required this.billId, this.startQr = false});
+  const PayPage({super.key, required this.billId, this.startQr = false, this.startTap = false, this.tips});
   final String billId;
 
   /// Open straight on QR Pay for what is due (Show pay QR, no_menu_home.dart).
   final bool startQr;
+
+  /// A Card terminal's standalone payment (2026-12-15): straight to Tap to Pay.
+  final bool startTap;
+
+  /// The Card terminal's own tip setting from the back office, over the venue's.
+  final bool? tips;
 
   @visibleForTesting
   static void debugShowGooglePayFor(bool on) => _debugShowGooglePay = on;
@@ -182,6 +188,7 @@ class _PayPageState extends ConsumerState<PayPage> {
       if (mounted) _takeQrBill(ref.read(qrBillPaymentsProvider)[widget.billId]);
       final due = _bill?.dueMinor ?? 0;
       if (mounted && widget.startQr && due > 0) _qr(due);
+      if (mounted && widget.startTap && due > 0) _card('tap');
       _loadGooglePay();
       // A Stripe venue: is there a reader Go can drive? If not, no Card machine key (phase 6).
       if (ref.read(tapProvider).config.tapProvider == 'stripe' && !ref.read(tapProvider).demo) {
@@ -212,7 +219,7 @@ class _PayPageState extends ConsumerState<PayPage> {
     if (bill == null || client == null || _busy) return;
     final config = ref.read(tapProvider).config;
     var tip = _presetTip;
-    if (tip == 0 && config.tips && config.go.customerTip && config.tipPercents.isNotEmpty) {
+    if (tip == 0 && (widget.tips ?? (config.tips && config.go.customerTip)) && config.tipPercents.isNotEmpty) {
       final chosen = await askTip(context, dueMinor: bill.dueMinor, percents: config.tipPercents);
       if (chosen == null || !mounted) return;
       tip = chosen;
@@ -403,7 +410,7 @@ class _PayPageState extends ConsumerState<PayPage> {
     // their own, before the card.
     final config = ref.read(tapProvider).config;
     var tip = _presetTip;
-    if (tip == 0 && config.tips && config.go.customerTip && config.tipPercents.isNotEmpty) {
+    if (tip == 0 && (widget.tips ?? (config.tips && config.go.customerTip)) && config.tipPercents.isNotEmpty) {
       if (!mounted) return;
       final chosen = await askTip(context, dueMinor: bill.dueMinor, percents: config.tipPercents);
       if (chosen == null || !mounted) return;

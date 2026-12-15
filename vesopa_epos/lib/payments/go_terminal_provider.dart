@@ -18,6 +18,7 @@ import 'dart:convert';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:http/http.dart' as http;
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:uuid/uuid.dart';
 
 import '../data/terminal_identity.dart';
 import '../main.dart';
@@ -39,17 +40,29 @@ class GoTerminalChoice {
 const _idKey = 'go_card_terminal_id';
 const _nameKey = 'go_card_terminal_name';
 
+/// Which card terminal this till uses. The back office decides (2026-12-15,
+/// Devices › Vesopa Go devices › Card terminals); the till's own Settings
+/// writes the same pairing. The copy on this till is only for when the
+/// server cannot be reached.
 class GoTerminalChoiceController extends AsyncNotifier<GoTerminalChoice?> {
   @override
   Future<GoTerminalChoice?> build() async {
+    final local = await _local();
+    final fromServer = await _fromServer();
+    if (fromServer == null) return local;
+    final choice = fromServer.$1;
+    await _keep(choice);
+    return choice;
+  }
+
+  Future<GoTerminalChoice?> _local() async {
     final prefs = await SharedPreferences.getInstance();
     final id = prefs.getString(_idKey);
     if (id == null || id.isEmpty) return null;
     return GoTerminalChoice(id, prefs.getString(_nameKey) ?? 'Card terminal');
   }
 
-  Future<void> set(GoTerminalChoice? choice) async {
-    state = AsyncData(choice);
+  Future<void> _keep(GoTerminalChoice? choice) async {
     final prefs = await SharedPreferences.getInstance();
     if (choice == null) {
       await prefs.remove(_idKey);
@@ -57,6 +70,63 @@ class GoTerminalChoiceController extends AsyncNotifier<GoTerminalChoice?> {
     } else {
       await prefs.setString(_idKey, choice.deviceId);
       await prefs.setString(_nameKey, choice.name);
+    }
+  }
+
+  /// The back office's answer, or null when it could not be asked (offline,
+  /// not signed in). A record of `null` means "no terminal for this till".
+  Future<(GoTerminalChoice?,)?> _fromServer() async {
+    try {
+      final token = ref.read(sessionProvider).terminalToken;
+      if (token == null || token.isEmpty) return null;
+      final till = await terminalDeviceId();
+      final res = await http
+          .get(Uri.parse('${ref.read(apiBaseProvider)}/api/go/terminal/links'), headers: {'Authorization': 'Bearer $token'})
+          .timeout(const Duration(seconds: 8));
+      if (res.statusCode != 200) return null;
+      final links = (jsonDecode(res.body) as Map<String, dynamic>)['links'] as List? ?? const [];
+      for (final l in links) {
+        final m = Map<String, dynamic>.from(l as Map);
+        final tills = (m['tills'] as List? ?? const []).map((e) => '$e');
+        if (m['mode'] != 'standalone' && tills.contains(till)) {
+          return (GoTerminalChoice('${m['device_id']}', '${m['name'] ?? 'Card terminal'}'),);
+        }
+      }
+      return (null,);
+    } catch (_) {
+      return null;
+    }
+  }
+
+  /// Ask the back office again (Settings opened, a `go-terminal.links` push).
+  Future<void> refresh() async {
+    final fromServer = await _fromServer();
+    if (fromServer == null) return;
+    await _keep(fromServer.$1);
+    state = AsyncData(fromServer.$1);
+  }
+
+  /// This till's Settings: use [choice] (or none). Saved in the back office
+  /// too, so both show the same; kept here if the server cannot be reached.
+  Future<void> set(GoTerminalChoice? choice) async {
+    final before = state.value;
+    state = AsyncData(choice);
+    await _keep(choice);
+    try {
+      final token = ref.read(sessionProvider).terminalToken;
+      if (token == null || token.isEmpty) return;
+      final till = await terminalDeviceId();
+      final device = choice?.deviceId ?? before?.deviceId;
+      if (device == null) return;
+      await http
+          .put(
+            Uri.parse('${ref.read(apiBaseProvider)}/api/go/terminal/links/${Uri.encodeComponent(device)}/till'),
+            headers: {'Authorization': 'Bearer $token', 'Content-Type': 'application/json'},
+            body: jsonEncode({'till_id': till, 'use': choice != null}),
+          )
+          .timeout(const Duration(seconds: 8));
+    } catch (_) {
+      // Offline: this till still uses it; the back office catches up next time.
     }
   }
 }
@@ -244,9 +314,12 @@ class GoTerminalProvider implements CloudStatusCard {
     _cancelSent = false;
     _abandoned = false;
     onProgress?.call(null, 'Sending to $deviceName…');
-    String id;
+    // Named here, so the same payment sent over the local link and then the
+    // server is still one payment (src/go_terminal.js).
+    String id = const Uuid().v4();
     try {
       final created = await _send('POST', '/api/go/terminal/pay', body: {
+        'id': id,
         'device_id': deviceId,
         'amount_minor': amountMinor,
         'reference': orderId,
@@ -298,7 +371,7 @@ class GoTerminalProvider implements CloudStatusCard {
           last = key;
           onProgress?.call(st.progress ?? st.status, st.message);
         }
-        if (st.finalState) return _result(st, amountMinor);
+        if (st.finalState) return await _withCard(_result(st, amountMinor), st);
         if (st.reason == 'UNCERTAIN') break;
       } on TeyaException catch (e) {
         failures += 1;
@@ -334,13 +407,53 @@ class GoTerminalProvider implements CloudStatusCard {
     );
   }
 
-  /// The phone took the card, so the phone gives it back: its own gateway
-  /// holds the payment. Said plainly rather than failing somewhere else.
+  /// The card's scheme, last four and the bank's code for the till's receipt,
+  /// from the venue's Stripe (the phone's Tap to Pay payment). Missing details
+  /// never stop a paid result.
+  Future<PaymentResult> _withCard(PaymentResult r, TeyaPaymentState st) async {
+    final pi = st.gatewayPaymentId;
+    if (!r.approved || pi == null || !pi.startsWith('pi_')) return r;
+    try {
+      final j = await _send('GET', '/api/till/stripe/payments/${Uri.encodeComponent(pi)}');
+      final card = j['card'];
+      if (card is! Map) return r;
+      return r.copyWith(
+        cardType: card['brand'] as String?,
+        cardLast4: card['last4'] as String?,
+        authCode: card['auth_code'] as String?,
+      );
+    } catch (_) {
+      return r;
+    }
+  }
+
+  /// A Stripe Tap to Pay payment is refunded from here through the venue's
+  /// Stripe (no card needed). Any other gateway: on the phone that took it.
   @override
-  Future<({bool ok, String message, String? refundId})> refund(String reference, int amountMinor) async => (
-    ok: false,
-    message: 'This card payment was taken on a Vesopa Go card terminal. Refund it on that device: '
-        'Vesopa Go, More, Card payments on this phone.',
-    refundId: null,
-  );
+  Future<({bool ok, String message, String? refundId})> refund(String reference, int amountMinor) async {
+    final pi = reference.startsWith(goTerminalRefPrefix) ? reference.substring(goTerminalRefPrefix.length) : reference;
+    if (!pi.startsWith('pi_')) {
+      return (
+        ok: false,
+        message: 'This card payment was taken on a Vesopa Go card terminal. Refund it on that device: '
+            'Recent payments on the terminal.',
+        refundId: null,
+      );
+    }
+    try {
+      final r = await _send('POST', '/api/till/stripe/refunds', body: {
+        'payment_intent': pi,
+        'amount_minor': amountMinor,
+        'reference': 'till refund',
+      });
+      final ok = r['status'] == 'succeeded' || r['status'] == 'pending';
+      return (
+        ok: ok,
+        message: ok ? 'Refunded to the card.' : 'Stripe did not refund it (${r['status']}).',
+        refundId: r['id'] as String?,
+      );
+    } on TeyaException catch (e) {
+      return (ok: false, message: e.message, refundId: null);
+    }
+  }
 }

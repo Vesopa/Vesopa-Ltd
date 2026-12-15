@@ -606,7 +606,17 @@ app.use(deviceRoutes({ pool, broadcast, secret: JWT_SECRET }));
 // What each Vesopa Go device runs as: EPOS, Kitchen or Customer display (src/go_modes.js).
 app.use(require('./go_modes').goModeRoutes({ pool, secret: JWT_SECRET, auth: requireAuth(JWT_SECRET) }));
 // Vesopa Go as a card terminal for the venue's tills (src/go_terminal.js).
-app.use(require('./go_terminal').goTerminalRoutes({ secret: JWT_SECRET }));
+{
+  // 2026-12-15: pairings set in the back office, requests saved, pushed on the socket.
+  const perms = require('./permissions');
+  app.use(require('./go_terminal').goTerminalRoutes({
+    secret: JWT_SECRET,
+    pool,
+    broadcast,
+    auth: requireAuth(JWT_SECRET),
+    manager: [perms.attachAccess({ pool }), perms.requirePermission('programming.devices')],
+  }));
+}
 // Vesopa Go as the remote for the venue's TVs (src/go_remote.js).
 app.use(require('./go_remote').goRemoteRoutes({ secret: JWT_SECRET, broadcast }));
 // Vesopa Reader (ESP32 + PN532) paired to a Go device: test payments only (src/vesopa_reader.js).

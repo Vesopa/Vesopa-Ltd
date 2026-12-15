@@ -25,6 +25,24 @@
  *
  * Every route takes a terminal token and works only inside that token's venue.
  *
+ * 2026-12-15 (owner): the back office decides which tills use which terminal
+ * and whether a terminal is integrated (amounts from a till), standalone (its
+ * own keypad, recorded as a Go sale) or both. LAN first, this route as the
+ * fallback: a till sends the same request id on both, so one never runs twice.
+ *
+ *   GET  /api/go/terminal/links                 a till or terminal: the venue's
+ *                                               pairings and terminal modes
+ *   PUT  /api/go/terminal/links/:device/till    a till: use this terminal, or not
+ *   GET  /api/go/terminal-links                 the back office: the same, and
+ *                                               the venue's tills to pick from
+ *   PUT  /api/go/terminal-links/:device         the back office: mode, tills, tips
+ *
+ * Requests are written through to epos_go_terminal_requests, so a restart in
+ * the middle of one no longer loses a verdict the phone has already given.
+ * Each change is pushed on the socket as `go-terminal.request` (id and status
+ * only: the amount stays behind the terminal token), so neither side waits
+ * for its next poll.
+ *
  * Nothing here moves money or records a sale. The phone's own payment goes
  * through the venue's gateway exactly as a tap on that phone always has, and
  * the till that asked records the tender exactly as it does for a card
@@ -46,7 +64,10 @@ const KEEP_MS = 60 * 60 * 1000;
 const FINAL = new Set(['paid', 'declined', 'cancelled', 'failed', 'expired']);
 const clamp = (v, n) => String(v == null ? '' : v).trim().slice(0, n);
 
-function goTerminalRoutes({ secret, now = () => Date.now() }) {
+const TERMINAL_MODES = ['integrated', 'standalone', 'both'];
+const RECEIPTS = ['ask', 'none', 'email', 'print'];
+
+function goTerminalRoutes({ secret, now = () => Date.now(), pool = null, broadcast = () => {}, auth = null, manager = [] }) {
   const router = express.Router();
   const terminal = requireTerminal(secret);
   const json = express.json();
@@ -55,6 +76,131 @@ function goTerminalRoutes({ secret, now = () => Date.now() }) {
   const awake = new Map();
   /** id -> the request */
   const requests = new Map();
+
+  // ---- the database (optional: the tests run without one) ----------------
+
+  let ready = null;
+  function ensure() {
+    if (!pool) return Promise.resolve();
+    ready ||= Promise.all([
+      pool.query(`CREATE TABLE IF NOT EXISTS epos_go_terminal_links (
+        office VARCHAR(191) NOT NULL,
+        device_id VARCHAR(64) NOT NULL,
+        mode VARCHAR(12) NOT NULL DEFAULT 'integrated',
+        tills TEXT NULL,
+        tips TINYINT(1) NOT NULL DEFAULT 0,
+        receipt VARCHAR(12) NOT NULL DEFAULT 'ask',
+        updated_by VARCHAR(191) NULL,
+        updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+        PRIMARY KEY (office, device_id)
+      )`),
+      pool.query(`CREATE TABLE IF NOT EXISTS epos_go_terminal_requests (
+        id VARCHAR(64) NOT NULL PRIMARY KEY,
+        office VARCHAR(191) NOT NULL,
+        device_id VARCHAR(64) NOT NULL,
+        amount_minor INT NOT NULL,
+        reference VARCHAR(80) NULL,
+        from_name VARCHAR(80) NULL,
+        clerk VARCHAR(80) NULL,
+        status VARCHAR(16) NOT NULL,
+        step VARCHAR(24) NULL,
+        payment_id VARCHAR(120) NULL,
+        gateway VARCHAR(24) NULL,
+        card_brand VARCHAR(24) NULL,
+        card_last4 VARCHAR(4) NULL,
+        auth_code VARCHAR(24) NULL,
+        message VARCHAR(300) NULL,
+        uncertain TINYINT(1) NOT NULL DEFAULT 0,
+        created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+        updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+        KEY office_device (office, device_id)
+      )`),
+    ]).catch((e) => { ready = null; throw e; });
+    return ready;
+  }
+
+  /** Write a request through. A database hiccup never stops a payment. */
+  async function persist(r) {
+    if (!pool) return;
+    try {
+      await ensure();
+      await pool.query(
+        `INSERT INTO epos_go_terminal_requests
+           (id, office, device_id, amount_minor, reference, from_name, clerk, status, step,
+            payment_id, gateway, card_brand, card_last4, auth_code, message, uncertain)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+         ON DUPLICATE KEY UPDATE status = VALUES(status), step = VALUES(step),
+           payment_id = VALUES(payment_id), gateway = VALUES(gateway), card_brand = VALUES(card_brand),
+           card_last4 = VALUES(card_last4), auth_code = VALUES(auth_code), message = VALUES(message),
+           uncertain = VALUES(uncertain)`,
+        [r.id, r.office, r.device, r.amount, r.reference, r.from, r.clerk, r.status, r.step || null,
+          r.paymentId || null, r.gateway || null, r.cardBrand || null, r.last4 || null, r.authCode || null,
+          r.message || null, r.uncertain ? 1 : 0]);
+    } catch (e) {
+      console.error('[go-terminal] could not save request', r.id, e.message);
+    }
+  }
+
+  /** A request this process no longer holds (a restart): read it back, final ones only matter. */
+  async function recall(id, office) {
+    if (!pool) return null;
+    try {
+      await ensure();
+      const [[row]] = await pool.query(
+        'SELECT * FROM epos_go_terminal_requests WHERE id = ? AND office = ?', [id, office]);
+      if (!row) return null;
+      const r = {
+        id: row.id,
+        office: row.office,
+        device: row.device_id,
+        amount: row.amount_minor,
+        reference: row.reference,
+        from: row.from_name,
+        clerk: row.clerk,
+        status: row.status,
+        step: row.step,
+        paymentId: row.payment_id,
+        gateway: row.gateway,
+        cardBrand: row.card_brand,
+        last4: row.card_last4,
+        authCode: row.auth_code,
+        message: row.message,
+        uncertain: row.uncertain === 1,
+        created: new Date(row.created_at).getTime() || now(),
+        updated: now(),
+      };
+      if (!FINAL.has(r.status)) {
+        // It was running when the server stopped: only the phone knows.
+        r.status = 'failed';
+        r.uncertain = true;
+        r.message = 'The server restarted during this payment. Check it before taking it again.';
+        await persist(r);
+      }
+      requests.set(r.id, r);
+      return r;
+    } catch (e) {
+      console.error('[go-terminal] could not read request', id, e.message);
+      return null;
+    }
+  }
+
+  async function find(id, office) {
+    const r = requests.get(id);
+    if (r) return r.office === office ? r : null;
+    return recall(id, office);
+  }
+
+  /** Tell the venue's sockets something moved; they fetch the detail with their token. */
+  function nudge(r) {
+    try {
+      broadcast({ type: 'go-terminal.request', id: r.id, device_id: r.device, status: r.status, cancel: r.cancel === true }, { office: r.office });
+    } catch (_) { /* a socket problem never stops a payment */ }
+  }
+
+  function saved(r) {
+    nudge(r);
+    return persist(r);
+  }
 
   const terminalsOf = (office) => {
     if (!awake.has(office)) awake.set(office, new Map());
@@ -74,6 +220,7 @@ function goTerminalRoutes({ secret, now = () => Date.now() }) {
         r.status = 'expired';
         r.message = 'The card terminal did not answer. Nothing was taken.';
         r.updated = t;
+        saved(r);
       }
       // Started, then silence. Whether the card was charged is not known.
       if (r.status !== 'waiting' && t - r.updated > RUNNING_MS) {
@@ -81,6 +228,7 @@ function goTerminalRoutes({ secret, now = () => Date.now() }) {
         r.uncertain = true;
         r.message = 'The card terminal stopped answering. Check it before taking the payment again.';
         r.updated = t;
+        saved(r);
       }
     }
     for (const [office, devices] of awake) {
@@ -104,13 +252,16 @@ function goTerminalRoutes({ secret, now = () => Date.now() }) {
     cancel: r.cancel === true,
     payment_id: r.paymentId || null,
     gateway: r.gateway || null,
+    card_brand: r.cardBrand || null,
+    card_last4: r.last4 || null,
+    auth_code: r.authCode || null,
     message: r.message || null,
     uncertain: r.uncertain === true,
   });
 
   // ---- the terminal ------------------------------------------------------
 
-  router.post('/api/go/terminal/hello', terminal, json, (req, res) => {
+  router.post('/api/go/terminal/hello', terminal, json, async (req, res) => {
     sweep();
     const body = req.body || {};
     const device = clamp(body.device_id, 64);
@@ -123,12 +274,16 @@ function goTerminalRoutes({ secret, now = () => Date.now() }) {
       seen: now(),
     });
     const waiting = activeFor(req.office, device);
-    res.json({ request: waiting ? view(waiting) : null });
+    // Its own settings ride along, so a change in the back office reaches the
+    // phone within one hello.
+    let config = null;
+    try { config = await linkOf(req.office, device); } catch (_) { config = null; }
+    res.json({ request: waiting ? view(waiting) : null, config });
   });
 
-  router.post('/api/go/terminal/requests/:id/update', terminal, json, (req, res) => {
-    const r = requests.get(req.params.id);
-    if (!r || r.office !== req.office) return res.status(404).json({ error: 'No such payment' });
+  router.post('/api/go/terminal/requests/:id/update', terminal, json, async (req, res) => {
+    const r = await find(req.params.id, req.office);
+    if (!r) return res.status(404).json({ error: 'No such payment' });
     const body = req.body || {};
     if (clamp(body.device_id, 64) !== r.device) return res.status(403).json({ error: 'Not this terminal\'s payment' });
     // A verdict is never rewritten: the first one stands.
@@ -143,7 +298,17 @@ function goTerminalRoutes({ secret, now = () => Date.now() }) {
     r.uncertain = body.uncertain === true;
     if (body.payment_id) r.paymentId = clamp(body.payment_id, 120);
     if (body.gateway) r.gateway = clamp(body.gateway, 24);
+    if (body.card_brand) r.cardBrand = clamp(body.card_brand, 24);
+    if (body.card_last4) r.last4 = clamp(body.card_last4, 4).replace(/\D/g, '') || null;
+    if (body.auth_code) r.authCode = clamp(body.auth_code, 24);
     r.updated = now();
+    // Steps are many and cheap; the verdict is what must survive a restart.
+    if (FINAL.has(r.status) || status === 'started' && !r.savedStart) {
+      r.savedStart = true;
+      await saved(r);
+    } else {
+      nudge(r);
+    }
     res.json(view(r));
   });
 
@@ -167,9 +332,16 @@ function goTerminalRoutes({ secret, now = () => Date.now() }) {
     res.json({ terminals: list });
   });
 
-  router.post('/api/go/terminal/pay', terminal, json, (req, res) => {
+  router.post('/api/go/terminal/pay', terminal, json, async (req, res) => {
     sweep();
     const body = req.body || {};
+    // The till may name the request (the same id it sent over the LAN): sent
+    // twice, it is one payment.
+    const asked = /^[A-Za-z0-9-]{8,64}$/.test(String(body.id || '')) ? String(body.id) : null;
+    if (asked) {
+      const known = await find(asked, req.office);
+      if (known) return res.status(200).json(view(known));
+    }
     const device = clamp(body.device_id, 64);
     const amount = Math.round(Number(body.amount_minor));
     if (!device) return res.status(400).json({ error: 'Which card terminal?' });
@@ -188,7 +360,7 @@ function goTerminalRoutes({ secret, now = () => Date.now() }) {
     }
     const t = now();
     const r = {
-      id: crypto.randomUUID(),
+      id: asked || crypto.randomUUID(),
       office: req.office,
       device,
       amount,
@@ -200,19 +372,20 @@ function goTerminalRoutes({ secret, now = () => Date.now() }) {
       updated: t,
     };
     requests.set(r.id, r);
+    await saved(r);
     res.status(201).json(view(r));
   });
 
-  router.get('/api/go/terminal/requests/:id', terminal, (req, res) => {
+  router.get('/api/go/terminal/requests/:id', terminal, async (req, res) => {
     sweep();
-    const r = requests.get(req.params.id);
-    if (!r || r.office !== req.office) return res.status(404).json({ error: 'No such payment' });
+    const r = await find(req.params.id, req.office);
+    if (!r) return res.status(404).json({ error: 'No such payment' });
     res.json(view(r));
   });
 
-  router.post('/api/go/terminal/requests/:id/cancel', terminal, (req, res) => {
-    const r = requests.get(req.params.id);
-    if (!r || r.office !== req.office) return res.status(404).json({ error: 'No such payment' });
+  router.post('/api/go/terminal/requests/:id/cancel', terminal, async (req, res) => {
+    const r = await find(req.params.id, req.office);
+    if (!r) return res.status(404).json({ error: 'No such payment' });
     if (!FINAL.has(r.status)) {
       if (r.status === 'waiting') {
         // Not picked up yet: it never will be.
@@ -223,11 +396,164 @@ function goTerminalRoutes({ secret, now = () => Date.now() }) {
         r.cancel = true;
       }
       r.updated = now();
+      await saved(r);
     }
     res.json(view(r));
   });
 
+  // ---- pairing: which tills use which terminal (back office decides) -----
+
+  /** Memory copy when there is no database (the tests). */
+  const memLinks = new Map();
+
+  const parseTills = (v) => {
+    try {
+      const a = Array.isArray(v) ? v : JSON.parse(v || '[]');
+      return [...new Set(a.map((x) => clamp(x, 64)).filter(Boolean))].slice(0, 50);
+    } catch (_) { return []; }
+  };
+  const linkView = (row, device) => ({
+    device_id: device,
+    mode: TERMINAL_MODES.includes(row && row.mode) ? row.mode : 'integrated',
+    tills: parseTills(row && row.tills),
+    tips: !!(row && Number(row.tips)),
+    receipt: RECEIPTS.includes(row && row.receipt) ? row.receipt : 'ask',
+  });
+
+  async function linksOf(office) {
+    if (!pool) return [...(memLinks.get(office) || new Map())].map(([d, row]) => linkView(row, d));
+    await ensure();
+    const [rows] = await pool.query('SELECT * FROM epos_go_terminal_links WHERE office = ?', [office]);
+    return rows.map((row) => linkView(row, String(row.device_id)));
+  }
+
+  async function linkOf(office, device) {
+    if (!pool) return linkView((memLinks.get(office) || new Map()).get(device), device);
+    await ensure();
+    const [[row]] = await pool.query(
+      'SELECT * FROM epos_go_terminal_links WHERE office = ? AND device_id = ?', [office, device]);
+    return linkView(row, device);
+  }
+
+  async function saveLink(office, device, link, by) {
+    const row = { mode: link.mode, tills: JSON.stringify(link.tills), tips: link.tips ? 1 : 0, receipt: link.receipt };
+    if (!pool) {
+      if (!memLinks.has(office)) memLinks.set(office, new Map());
+      memLinks.get(office).set(device, row);
+    } else {
+      await ensure();
+      await pool.query(
+        `INSERT INTO epos_go_terminal_links (office, device_id, mode, tills, tips, receipt, updated_by)
+         VALUES (?, ?, ?, ?, ?, ?, ?)
+         ON DUPLICATE KEY UPDATE mode = VALUES(mode), tills = VALUES(tills), tips = VALUES(tips),
+           receipt = VALUES(receipt), updated_by = VALUES(updated_by)`,
+        [office, device, row.mode, row.tills, row.tips, row.receipt, clamp(by, 191) || null]);
+    }
+    try { broadcast({ type: 'go-terminal.links', device_id: device }, { office }); } catch (_) { /* ignore */ }
+    return linkView(row, device);
+  }
+
+  /** A till, a terminal: the venue's pairings. A till uses the one listing it. */
+  router.get('/api/go/terminal/links', terminal, async (req, res, next) => {
+    try {
+      res.set('Cache-Control', 'no-store');
+      const links = await linksOf(req.office);
+      // A name to show: what the terminal calls itself, else its seat's name.
+      const names = new Map([...terminalsOf(req.office)].map(([id, d]) => [id, d.name]));
+      if (pool && links.some((l) => !names.has(l.device_id))) {
+        try {
+          const [rows] = await pool.query(
+            'SELECT device_id, device_name FROM bo_till_seats WHERE office = ? AND device_id IS NOT NULL', [req.office]);
+          for (const r of rows) if (!names.has(String(r.device_id)) && r.device_name) names.set(String(r.device_id), r.device_name);
+        } catch (e) {
+          if (e.code !== 'ER_NO_SUCH_TABLE' && e.code !== 'ER_BAD_FIELD_ERROR') throw e;
+        }
+      }
+      res.json({ links: links.map((l) => ({ ...l, name: names.get(l.device_id) || 'Card terminal' })) });
+    } catch (e) { next(e); }
+  });
+
+  /**
+   * A till's own Settings: "use this terminal here" (or stop). Only the
+   * calling till's id moves; it leaves every other terminal's list, so a till
+   * has one terminal at most.
+   */
+  router.put('/api/go/terminal/links/:device/till', terminal, json, async (req, res, next) => {
+    try {
+      const device = clamp(req.params.device, 64);
+      const till = clamp((req.body || {}).till_id, 64);
+      if (!device || !till) return res.status(400).json({ error: 'Which terminal and which till?' });
+      const use = (req.body || {}).use !== false;
+      for (const l of await linksOf(req.office)) {
+        if (l.device_id !== device && l.tills.includes(till)) {
+          await saveLink(req.office, l.device_id, { ...l, tills: l.tills.filter((t) => t !== till) }, `till:${till}`);
+        }
+      }
+      const mine = await linkOf(req.office, device);
+      const tills = use ? [...new Set([...mine.tills, till])] : mine.tills.filter((t) => t !== till);
+      res.json(await saveLink(req.office, device, { ...mine, tills }, `till:${till}`));
+    } catch (e) { next(e); }
+  });
+
+  if (auth) {
+    const officeOf = async (req) => {
+      if (pool && req.user.officeId) {
+        const [[o]] = await pool.query('SELECT contact_email FROM offices WHERE id = ?', [req.user.officeId]);
+        if (o) return o.contact_email;
+      }
+      return req.user.email;
+    };
+
+    /** The back office: pairings, and the venue's tills to choose from. */
+    router.get('/api/go/terminal-links', auth, async (req, res, next) => {
+      try {
+        const office = await officeOf(req);
+        let tills = [];
+        if (pool) {
+          try {
+            const [rows] = await pool.query(
+              `SELECT device_id, device_name, kind FROM bo_till_seats
+                WHERE office = ? AND released_at IS NULL AND device_id IS NOT NULL ORDER BY device_name`, [office]);
+            tills = rows.map((r) => ({ device_id: String(r.device_id), name: r.device_name || 'Till', kind: r.kind || null }));
+          } catch (e) {
+            if (e.code !== 'ER_NO_SUCH_TABLE' && e.code !== 'ER_BAD_FIELD_ERROR') throw e;
+          }
+        }
+        const t = now();
+        const live = [...terminalsOf(office)].filter(([, d]) => t - d.seen <= ALIVE_MS).map(([id, d]) => ({
+          device_id: id, name: d.name, ready: d.ready, why: d.why, gateway: d.gateway,
+        }));
+        res.json({ links: await linksOf(office), tills, awake: live, modes: TERMINAL_MODES, receipts: RECEIPTS });
+      } catch (e) { next(e); }
+    });
+
+    router.put('/api/go/terminal-links/:device', auth, ...manager, json, async (req, res, next) => {
+      try {
+        const device = clamp(req.params.device, 64);
+        const body = req.body || {};
+        if (!device) return res.status(400).json({ error: 'Which terminal?' });
+        if (body.mode != null && !TERMINAL_MODES.includes(body.mode)) return res.status(400).json({ error: 'Integrated, standalone or both.' });
+        if (body.receipt != null && !RECEIPTS.includes(body.receipt)) return res.status(400).json({ error: 'Not a receipt choice.' });
+        const office = await officeOf(req);
+        const mine = await linkOf(office, device);
+        const next_ = {
+          mode: body.mode != null ? body.mode : mine.mode,
+          tills: body.tills != null ? parseTills(body.tills) : mine.tills,
+          tips: body.tips != null ? !!body.tips : mine.tips,
+          receipt: body.receipt != null ? body.receipt : mine.receipt,
+        };
+        // One terminal per till: a till given to this one leaves the others.
+        for (const l of await linksOf(office)) {
+          if (l.device_id === device) continue;
+          const keep = l.tills.filter((x) => !next_.tills.includes(x));
+          if (keep.length !== l.tills.length) await saveLink(office, l.device_id, { ...l, tills: keep }, req.user.email);
+        }
+        res.json(await saveLink(office, device, next_, req.user.email));
+      } catch (e) { next(e); }
+    });
+  }
+
   return router;
 }
 
-module.exports = { goTerminalRoutes };
+module.exports = { goTerminalRoutes, TERMINAL_MODES };

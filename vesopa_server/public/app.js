@@ -15803,6 +15803,7 @@ async function loadGoModes() {
   const devices = data.devices || [];
   $('go-modes-card').hidden = devices.length === 0;
   if (!devices.length) return;
+  loadGoTerminals(devices);
   const label = (id) => ((data.modes || []).find((m) => m.id === id) || {}).label || id;
   $('go-modes-list').innerHTML = '<table class="table"><thead><tr><th>Device</th><th>Runs as</th>'
     + '<th>Showing now</th><th>Last called in</th></tr></thead><tbody>'
@@ -15823,6 +15824,72 @@ async function loadGoModes() {
       ? '<p class="muted small">Vesopa Kitchen and customer displays need a till plan. Ask Vesopa to add one.</p>'
       : '');
 }
+
+/** Card terminals (src/go_terminal.js, 2026-12-15): mode, tills, tips, receipt. */
+async function loadGoTerminals(devices) {
+  const terms = (devices || []).filter((d) => d.mode === 'terminal' || d.running === 'terminal');
+  $('go-terminals').hidden = terms.length === 0;
+  if (!terms.length) return;
+  let data;
+  try {
+    data = await api('/go/terminal-links');
+  } catch (err) {
+    $('go-terminals-list').innerHTML = '<p class="muted small">' + esc(err.message) + '</p>';
+    return;
+  }
+  const linkOf = (id) => (data.links || []).find((l) => l.device_id === id)
+    || { device_id: id, mode: 'integrated', tills: [], tips: false, receipt: 'ask' };
+  const awake = new Map((data.awake || []).map((a) => [a.device_id, a]));
+  const modeLabel = { integrated: 'Integrated (amount from a till)', standalone: 'Standalone (keypad on the terminal)', both: 'Both' };
+  const receiptLabel = { ask: 'Ask the customer', none: 'No receipt', email: 'Email', print: 'Print' };
+  const tills = (data.tills || []).filter((t) => !terms.some((d) => d.device_id === t.device_id));
+  $('go-terminals-list').innerHTML = terms.map((d) => {
+    const l = linkOf(d.device_id);
+    const a = awake.get(d.device_id);
+    const state = !a ? 'Asleep or off' : (a.ready === false ? (a.why || 'Not ready') : 'Ready');
+    const id = esc(d.device_id);
+    return '<div class="card" style="margin:8px 0;padding:12px" data-go-term="' + id + '">'
+      + '<b>' + esc(d.name) + '</b> <span class="small muted">· ' + esc(state) + '</span>'
+      + '<div style="display:flex;gap:14px;flex-wrap:wrap;margin-top:8px">'
+      + '<label class="small">Works as <select data-term-field="mode">'
+      + (data.modes || ['integrated', 'standalone', 'both']).map((m) => '<option value="' + esc(m) + '"'
+        + (m === l.mode ? ' selected' : '') + '>' + esc(modeLabel[m] || m) + '</option>').join('')
+      + '</select></label>'
+      + '<label class="small">Receipt <select data-term-field="receipt">'
+      + (data.receipts || ['ask', 'none', 'email', 'print']).map((m) => '<option value="' + esc(m) + '"'
+        + (m === l.receipt ? ' selected' : '') + '>' + esc(receiptLabel[m] || m) + '</option>').join('')
+      + '</select></label>'
+      + '<label class="small"><input type="checkbox" data-term-field="tips"' + (l.tips ? ' checked' : '') + '> Ask for a tip (standalone)</label>'
+      + '</div>'
+      + (l.mode === 'standalone' ? '' : '<div class="small" style="margin-top:8px">Tills that use it: '
+        + (tills.length
+          ? tills.map((t) => '<label style="margin-right:12px"><input type="checkbox" data-term-till="' + esc(t.device_id) + '"'
+            + (l.tills.includes(t.device_id) ? ' checked' : '') + '> ' + esc(t.name) + '</label>').join('')
+          : '<span class="muted">No tills signed in yet.</span>')
+        + '</div>')
+      + '</div>';
+  }).join('');
+}
+
+document.addEventListener('change', async (e) => {
+  const box = e.target.closest && e.target.closest('[data-go-term]');
+  if (!box) return;
+  const device = box.dataset.goTerm;
+  const body = {
+    mode: box.querySelector('[data-term-field="mode"]').value,
+    receipt: box.querySelector('[data-term-field="receipt"]').value,
+    tips: box.querySelector('[data-term-field="tips"]').checked,
+  };
+  const tillBoxes = box.querySelectorAll('[data-term-till]');
+  if (tillBoxes.length) body.tills = [...tillBoxes].filter((x) => x.checked).map((x) => x.dataset.termTill);
+  try {
+    await api('/go/terminal-links/' + encodeURIComponent(device), { method: 'PUT', body: JSON.stringify(body) });
+    toast('Saved. The terminal and its tills pick it up within a few seconds.');
+  } catch (err) {
+    toast(err.message, 'error');
+  }
+  loadGoModes();
+});
 
 document.addEventListener('change', async (e) => {
   const id = e.target.dataset && e.target.dataset.goMode;

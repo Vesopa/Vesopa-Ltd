@@ -7,6 +7,7 @@ import '../data/till_permissions.dart';
 import '../main.dart';
 import '../payments/barclaycard_provider.dart';
 import '../payments/card_log.dart';
+import '../payments/go_terminal_provider.dart';
 import '../payments/payment_provider.dart';
 import '../payments/teya_provider.dart';
 import '../payments/teya_receipt.dart';
@@ -41,10 +42,16 @@ Future<int> refundTeyaPayment(
   // A Barclaycard payment always goes back through Barclaycard, even after
   // the venue has switched its tills to something else.
   final token = ref.read(sessionProvider).terminalToken;
+  // A Vesopa Go card terminal's Stripe payment goes back through the venue's
+  // Stripe from here, whichever terminal this till uses now (2026-12-15).
   final TeyaCard? teya = isBarclaycardReference(reference)
       ? (token == null || token.isEmpty
             ? null
             : BarclaycardProvider(apiBase: ref.read(apiBaseProvider), token: token))
+      : isGoTerminalReference(reference)
+      ? (token == null || token.isEmpty
+            ? null
+            : GoTerminalProvider(apiBase: ref.read(apiBaseProvider), token: token, deviceId: '', deviceName: 'Vesopa Go card terminal'))
       : ref.read(teyaProvider);
   if (teya == null) {
     _say(context, isBarclaycardReference(reference)

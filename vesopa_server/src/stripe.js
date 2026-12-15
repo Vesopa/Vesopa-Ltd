@@ -337,6 +337,13 @@ function stripeRoutes({ pool, broadcast = () => {}, secret, client = stripe, cap
       res.json({
         id: pi.id, status: pi.status, amount_minor: pi.amount, amount_received: pi.amount_received,
         charge: ch ? ch.id : (pi.latest_charge || null),
+        // For the receipt of a payment taken on another device (a Go card
+        // terminal, 2026-12-15): scheme, last four and the bank's code only.
+        card: ch && ch.status === 'succeeded' ? {
+          brand: card.brand || null,
+          last4: card.last4 || null,
+          auth_code: (card.receipt && card.receipt.authorization_code) || null,
+        } : null,
         error: e || failed ? {
           code: (e && e.code) || (failed && failed.failure_code) || null,
           decline_code: (e && e.decline_code) || null,

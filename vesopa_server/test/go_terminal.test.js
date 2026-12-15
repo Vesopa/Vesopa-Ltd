@@ -173,3 +173,88 @@ test('no token, no terminal routes', async () => {
     await new Promise((r) => server.close(r));
   }
 });
+
+// ---- 2026-12-15: LAN-safe ids, card details, push, pairings -----------------
+
+async function withPush(run) {
+  const pushed = [];
+  const app = express();
+  app.use(goTerminalRoutes({ secret: SECRET, broadcast: (m, o) => pushed.push({ ...m, office: o.office }) }));
+  const server = http.createServer(app);
+  await new Promise((r) => server.listen(0, '127.0.0.1', r));
+  const base = `http://127.0.0.1:${server.address().port}`;
+  const call = async (office, method, path, body) => {
+    const res = await fetch(base + path, {
+      method,
+      headers: { Authorization: `Bearer ${tokenFor(office)}`, 'Content-Type': 'application/json' },
+      body: body ? JSON.stringify(body) : undefined,
+    });
+    return { status: res.status, body: await res.json() };
+  };
+  try {
+    await run(call, pushed);
+  } finally {
+    await new Promise((r) => server.close(r));
+  }
+}
+
+test('the same request id sent twice (LAN, then the cloud) is one payment', async () => {
+  await withPush(async (call, pushed) => {
+    await call('kitchen@x', 'POST', '/api/go/terminal/hello', { device_id: 'phone', name: 'Bar phone' });
+    const id = '3f1c2a9e-0000-4000-8000-000000000001';
+    const a = await call('kitchen@x', 'POST', '/api/go/terminal/pay', { id, device_id: 'phone', amount_minor: 900 });
+    assert.equal(a.status, 201);
+    assert.equal(a.body.id, id);
+    const b = await call('kitchen@x', 'POST', '/api/go/terminal/pay', { id, device_id: 'phone', amount_minor: 900 });
+    assert.equal(b.status, 200);
+    assert.equal(b.body.id, id);
+    // Another venue cannot reach it by guessing the id.
+    const c = await call('club@y', 'POST', '/api/go/terminal/pay', { id, device_id: 'phone', amount_minor: 900 });
+    assert.equal(c.status, 409);
+
+    await call('kitchen@x', 'POST', `/api/go/terminal/requests/${id}/update`, {
+      device_id: 'phone', status: 'paid', payment_id: 'pi_9', gateway: 'stripe', card_brand: 'visa', card_last4: '4242', auth_code: 'A1B2',
+    });
+    const end = await call('kitchen@x', 'GET', `/api/go/terminal/requests/${id}`);
+    assert.equal(end.body.card_brand, 'visa');
+    assert.equal(end.body.card_last4, '4242');
+    assert.equal(end.body.auth_code, 'A1B2');
+
+    // Pushed to the venue only, without the amount.
+    const mine = pushed.filter((p) => p.type === 'go-terminal.request' && p.id === id);
+    assert.ok(mine.length >= 2);
+    assert.ok(mine.every((p) => p.office === 'kitchen@x' && p.amount_minor === undefined));
+    assert.equal(mine[mine.length - 1].status, 'paid');
+  });
+});
+
+test('pairings: a till uses one terminal, the terminal hears its mode in hello', async () => {
+  await withPush(async (call) => {
+    const none = await call('kitchen@x', 'GET', '/api/go/terminal/links');
+    assert.deepEqual(none.body.links, []);
+
+    await call('kitchen@x', 'PUT', '/api/go/terminal/links/phone-a/till', { till_id: 'till-1' });
+    let links = (await call('kitchen@x', 'GET', '/api/go/terminal/links')).body.links;
+    assert.deepEqual(links.map((l) => [l.device_id, l.tills]), [['phone-a', ['till-1']]]);
+    assert.equal(links[0].mode, 'integrated');
+
+    // Moving the till to another terminal takes it off the first.
+    await call('kitchen@x', 'PUT', '/api/go/terminal/links/phone-b/till', { till_id: 'till-1' });
+    links = (await call('kitchen@x', 'GET', '/api/go/terminal/links')).body.links;
+    const by = Object.fromEntries(links.map((l) => [l.device_id, l.tills]));
+    assert.deepEqual(by['phone-a'], []);
+    assert.deepEqual(by['phone-b'], ['till-1']);
+
+    await call('kitchen@x', 'PUT', '/api/go/terminal/links/phone-b/till', { till_id: 'till-1', use: false });
+    links = (await call('kitchen@x', 'GET', '/api/go/terminal/links')).body.links;
+    assert.ok(links.every((l) => l.tills.length === 0));
+
+    const hello = await call('kitchen@x', 'POST', '/api/go/terminal/hello', { device_id: 'phone-b', name: 'B' });
+    assert.equal(hello.body.config.mode, 'integrated');
+    assert.equal(hello.body.config.receipt, 'ask');
+
+    // Another venue sees none of it.
+    const other = await call('club@y', 'GET', '/api/go/terminal/links');
+    assert.deepEqual(other.body.links, []);
+  });
+});

@@ -8,11 +8,19 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:vesopa_go/data/models.dart';
 import 'package:vesopa_go/ui/theme.dart';
 
+import '../../data/session.dart';
 import '../data/lite_state.dart';
 import 'pay_page.dart';
 
 class QuickSalePage extends ConsumerStatefulWidget {
-  const QuickSalePage({super.key, this.onAdded, this.qr = false});
+  const QuickSalePage({super.key, this.onAdded, this.qr = false, this.terminal = false, this.tips});
+
+  /// A Card terminal's standalone payment (2026-12-15): its own one-line sale,
+  /// card only, never mixed with a sale left open on this device.
+  final bool terminal;
+
+  /// The terminal's tip setting (back office), passed to the pay screen.
+  final bool? tips;
 
   /// Back to the sale screen after "Add to sale".
   final VoidCallback? onAdded;
@@ -41,6 +49,13 @@ class _QuickSalePageState extends ConsumerState<QuickSalePage> {
   }
 
   String _add() {
+    if (widget.terminal) {
+      final session = ref.read(tapProvider.notifier);
+      final bill = session.openTab('Card payment');
+      session.addLine(bill.id, Product(id: 'terminal', name: 'Card payment', priceMinor: _minor, category: 'quick'));
+      setState(() => _minor = 0);
+      return bill.id;
+    }
     final id = ref.read(currentSaleProvider.notifier).add(
           Product(id: 'quick', name: 'Quick sale', priceMinor: _minor, category: 'quick'),
         );
@@ -85,7 +100,7 @@ class _QuickSalePageState extends ConsumerState<QuickSalePage> {
                 ]),
               const SizedBox(height: 12),
               Row(children: [
-                if (!widget.qr) ...[
+                if (!widget.qr && !widget.terminal) ...[
                 Expanded(
                   child: OutlinedButton(
                     onPressed: _minor == 0
@@ -104,9 +119,16 @@ class _QuickSalePageState extends ConsumerState<QuickSalePage> {
                     key: const ValueKey('qs-charge'),
                     onPressed: _minor == 0
                         ? null
-                        : () {
+                        : () async {
                             final id = _add();
-                            Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => PayPage(billId: id, startQr: widget.qr)));
+                            final session = ref.read(tapProvider.notifier);
+                            await Navigator.of(context).push(MaterialPageRoute<void>(
+                                builder: (_) => PayPage(billId: id, startQr: widget.qr, startTap: widget.terminal, tips: widget.tips)));
+                            if (!widget.terminal) return;
+                            // Backed out before any money moved: nothing kept.
+                            final left = ref.read(tapProvider).bills[id];
+                            if (left != null && left.tenders.isEmpty) session.discard(id);
+                            if (context.mounted) Navigator.of(context).maybePop();
                           },
                     // One line, shrinking to fit (owner, 2026-12-12: "Charge"
                     // and the amount broke onto two lines).

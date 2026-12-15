@@ -1463,6 +1463,8 @@ class _GoTerminalCardState extends ConsumerState<_GoTerminalCard> {
   void initState() {
     super.initState();
     unawaited(_look());
+    // The back office's pairing first: it decides (2026-12-15).
+    unawaited(ref.read(goTerminalChoiceProvider.notifier).refresh());
     _again = Timer.periodic(const Duration(seconds: 6), (_) => unawaited(_look()));
   }
 

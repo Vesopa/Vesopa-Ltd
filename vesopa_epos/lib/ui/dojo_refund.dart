@@ -104,7 +104,22 @@ Future<int> refundDojoPayment(
   // What is being given back, for the refund receipt.
   List<String> itemNames = const [],
 }) async {
-  // Taken on a Vesopa Go card terminal: that device's gateway holds it.
+  // Taken on a Vesopa Go card terminal through Stripe: refunded from here
+  // through the venue's Stripe (2026-12-15), with the same screen as Teya.
+  if (isGoTerminalReference(intentId) && intentId.startsWith('${goTerminalRefPrefix}pi_')) {
+    return refundTeyaPayment(
+      context,
+      ref,
+      reference: intentId,
+      capMinor: capMinor,
+      paidMinor: paidMinor,
+      alreadyRefundedMinor: alreadyRefundedMinor,
+      orderId: orderId,
+      reason: reason,
+      itemNames: itemNames,
+    );
+  }
+  // Another gateway on the terminal: that device's gateway holds it.
   if (isGoTerminalReference(intentId)) {
     await showDialog<void>(
       context: context,

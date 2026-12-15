@@ -59,6 +59,7 @@ import 'payments/card_log.dart';
 import 'payments/dojo_config.dart';
 import 'payments/dojo_desktop.dart';
 import 'payments/teya_provider.dart';
+import 'payments/go_terminal_provider.dart';
 import 'payments/dojo_office_sync.dart';
 import 'payments/dojo_native.dart';
 import 'payments/payment_provider.dart';
@@ -1006,6 +1007,8 @@ final billSyncRunnerProvider = Provider<void>((ref) {
     if (next.value?.type == 'open-bills.updated') unawaited(sync.pull());
     // A Vesopa admin's test or action, from the back office.
     if (next.value?.type == 'lan.command') unawaited(LanService.instance.pollCommands());
+    // The back office moved a till to (or off) a Vesopa Go card terminal.
+    if (next.value?.type == 'go-terminal.links') unawaited(ref.read(goTerminalChoiceProvider.notifier).refresh());
   });
   sync.start();
 });

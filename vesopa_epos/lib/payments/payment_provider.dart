@@ -91,6 +91,9 @@ class PaymentResult {
     CardOutcome? outcome,
     PaymentUncertainty? uncertainty,
     String? acquirerStatus,
+    String? authCode,
+    String? cardLast4,
+    String? cardType,
   }) => PaymentResult(
     approved: approved ?? this.approved,
     amountMinor: amountMinor,
@@ -103,9 +106,9 @@ class PaymentResult {
     outcome: outcome ?? this.outcome,
     sessionId: sessionId,
     acquirerStatus: acquirerStatus ?? this.acquirerStatus,
-    authCode: authCode,
-    cardLast4: cardLast4,
-    cardType: cardType,
+    authCode: authCode ?? this.authCode,
+    cardLast4: cardLast4 ?? this.cardLast4,
+    cardType: cardType ?? this.cardType,
   );
 
   final bool approved;
