@@ -488,12 +488,6 @@ app.use('/api', teyaRoutes({ pool, broadcast, secret: JWT_SECRET, onOnlinePaymen
 // Barclaycard Smartpay Fuse for the menu's online payments (src/barclaycard.js):
 // off for every venue until a manager saves keys and turns it on.
 app.use('/api', barclaycardRoutes({ pool, broadcast, secret: JWT_SECRET }));
-// Xero (src/xero.js, 2026-12-15): each day's takings to the venue's Xero
-// organisation, nightly; off until an admin connects Xero. The callback and the
-// till's status/send are root routes.
-const xero = require('./xero').xeroRoutes({ pool, secret: JWT_SECRET });
-app.use('/api', xero.router);
-app.use(require('./xero').xeroPublicRoutes({ svc: xero.service, secret: JWT_SECRET }));
 // More than one site under one login: the list and the switch. See src/sites.js.
 app.use('/api', siteRoutes({ pool, broadcast, secret: JWT_SECRET }));
 // Sites within a venue: tills grouped into sites, and the live takings board.
@@ -726,34 +720,11 @@ app.use('/api', customerImportRoutes({ pool, broadcast, secret: JWT_SECRET }));
 const dineinRouter = dineinRoutes({ pool, broadcast, secret: JWT_SECRET });
 if (typeof dineinRouter.settleIntent === 'function') dojoEventHooks.push((e) => dineinRouter.settleIntent(e.paymentIntentId));
 if (typeof dineinRouter.settleTeya === 'function') teyaPaymentHooks.push((orderId, data) => dineinRouter.settleTeya(orderId, data));
-// Group baskets (src/dinein_groups.js). AHEAD of the dine-in and delivery
-// routers on purpose: its checkout step sits in front of their order routes
-// and only acts on a body that names a group.
-app.use(require('./dinein_groups').groupRoutes({
-  pool,
-  emailOf: dineinRouter.internals.emailOf,
-  cleanSlug: dineinRouter.internals.cleanSlug,
-}));
 app.use(dineinRouter);
 // Signing in to a menu with a code. Mounted at the root like the rest of
 // dine-in, and beside it rather than inside it because it is a self-contained
 // piece with its own outside dependency.
 app.use(dineinOtpRoutes({ pool, secret: JWT_SECRET }));
-// Delivery, and Restaurant mode of the Scrum V Express app (src/delivery.js):
-// built on dine-in's own order, payment and status code.
-{
-  const tv = require('./terminal_vesopa');
-  app.use(require('./delivery').deliveryRoutes({
-    pool,
-    broadcast,
-    secret: JWT_SECRET,
-    dinein: dineinRouter.internals,
-    verifyIdToken: (t) => tv.verifyTillToken(t, 'delivery'),
-    vesopa: { enabled: tv.ENABLED && !!tv.CLIENT_IDS.delivery, issuer: tv.ISSUER, clientId: tv.CLIENT_IDS.delivery },
-    issueToken,
-    sendFcm: require('./loyalty_push').sendFcm,
-  }));
-}
 
 /*
  * Signing in to a menu with a Vesopa account — the first product migration.
@@ -2798,8 +2769,6 @@ setInterval(() => {
 // day's takings late each evening (UK). Both minute ticks, unref'd.
 boPush.startOfflineSweep({ pool });
 boPush.startDailySummary({ pool });
-// Xero: yesterday's takings after 05:00 UK, catching up a week (src/xero.js).
-xero.service.start();
 
 /*
  * Say at boot which Dojo webhook environments can actually verify a delivery.
