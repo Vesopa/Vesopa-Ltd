@@ -282,9 +282,33 @@ function goTerminalRoutes({ secret, now = () => Date.now(), pool = null, broadca
   });
 
   router.post('/api/go/terminal/requests/:id/update', terminal, json, async (req, res) => {
-    const r = await find(req.params.id, req.office);
-    if (!r) return res.status(404).json({ error: 'No such payment' });
     const body = req.body || {};
+    let r = await find(req.params.id, req.office);
+    // A payment a till sent over the local link (2026-12-15): the terminal
+    // reports it here too, so it is saved, and the till can follow it through
+    // the server if the local link drops halfway.
+    if (!r && body.create === true && /^[A-Za-z0-9-]{8,64}$/.test(req.params.id)) {
+      const amount = Math.round(Number(body.amount_minor));
+      const device = clamp(body.device_id, 64);
+      if (device && Number.isFinite(amount) && amount > 0 && amount <= 10000000) {
+        const t = now();
+        r = {
+          id: req.params.id,
+          office: req.office,
+          device,
+          amount,
+          reference: clamp(body.reference, 80) || null,
+          from: clamp(body.from, 80) || 'A till',
+          clerk: clamp(body.clerk, 80) || null,
+          status: 'started',
+          via: 'lan',
+          created: t,
+          updated: t,
+        };
+        requests.set(r.id, r);
+      }
+    }
+    if (!r) return res.status(404).json({ error: 'No such payment' });
     if (clamp(body.device_id, 64) !== r.device) return res.status(403).json({ error: 'Not this terminal\'s payment' });
     // A verdict is never rewritten: the first one stands.
     if (FINAL.has(r.status)) return res.json(view(r));

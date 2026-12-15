@@ -20,6 +20,8 @@ import 'package:http/http.dart' as http;
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:uuid/uuid.dart';
 
+import '../data/lan/lan_link.dart' show LanUnavailable;
+import '../data/lan/lan_service.dart';
 import '../data/terminal_identity.dart';
 import '../main.dart';
 import 'payment_provider.dart';
@@ -177,8 +179,21 @@ final goTerminalTillProvider = Provider<GoTerminalProvider?>((ref) {
     deviceId: choice.deviceId,
     deviceName: choice.name,
     tillName: ref.watch(terminalNameProvider),
+    lan: goTerminalLan(choice.deviceId),
   );
 });
+
+/// A call to the card terminal over the venue's local link.
+typedef GoTerminalLanCall = Future<Object?> Function(String method, Map<String, Object?> data, Duration timeout);
+
+/// The local link to [deviceId]'s Vesopa Go. Whether this till is on the link
+/// is asked at each call (it comes and goes); off it, the call throws and the
+/// server is used.
+GoTerminalLanCall goTerminalLan(String deviceId) => (method, data, timeout) {
+      final link = LanService.instance;
+      if (!link.linked) throw const LanUnavailable('Not on the local link');
+      return link.call('go-$deviceId', method, data, timeout: timeout);
+    };
 
 class GoTerminalProvider implements CloudStatusCard {
   GoTerminalProvider({
@@ -188,6 +203,8 @@ class GoTerminalProvider implements CloudStatusCard {
     required this.deviceName,
     this.tillName,
     this.every = const Duration(seconds: 1),
+    this.lanEvery = const Duration(milliseconds: 300),
+    this.lan,
     http.Client? client,
   }) : _http = client ?? http.Client();
 
@@ -199,6 +216,13 @@ class GoTerminalProvider implements CloudStatusCard {
 
   /// How often the terminal is asked where it has got to.
   final Duration every;
+
+  /// The same over the local link, where a question costs a millisecond.
+  final Duration lanEvery;
+
+  /// The venue's local link to this terminal (`go-<device id>`), or null when
+  /// this till is not on it. Tried first; the server is the fallback.
+  final GoTerminalLanCall? lan;
   final http.Client _http;
 
   @override
@@ -316,67 +340,126 @@ class GoTerminalProvider implements CloudStatusCard {
     onProgress?.call(null, 'Sending to $deviceName…');
     // Named here, so the same payment sent over the local link and then the
     // server is still one payment (src/go_terminal.js).
-    String id = const Uuid().v4();
-    try {
-      final created = await _send('POST', '/api/go/terminal/pay', body: {
-        'id': id,
-        'device_id': deviceId,
-        'amount_minor': amountMinor,
-        'reference': orderId,
-        'from': tillName ?? 'Till',
-      });
-      id = '${created['id'] ?? ''}';
-      if (id.isEmpty) throw TeyaException('The card terminal did not take the request.');
-    } on TeyaException catch (e) {
-      // Refused before the phone heard of it: nothing was taken.
-      return PaymentResult(
-        approved: false,
-        amountMinor: amountMinor,
-        message: e.message,
-        outcome: e.status == 409 ? CardOutcome.busy : CardOutcome.failed,
-        acquirerStatus: 'NOT_SENT',
-      );
+    final id = const Uuid().v4();
+    final ask = <String, Object?>{
+      'id': id,
+      'device_id': deviceId,
+      'amount_minor': amountMinor,
+      'reference': orderId,
+      'from': tillName ?? 'Till',
+    };
+
+    // 1. The venue's own network first (2026-12-15): milliseconds, and no
+    //    internet needed. Not reachable that way: the server, same id.
+    var local = false;
+    final lanCall = lan;
+    if (lanCall != null) {
+      try {
+        final r = await lanCall('term.pay', ask, const Duration(seconds: 3));
+        if (r is Map && r['error'] != null) {
+          if (r['gone'] != true) {
+            // The terminal itself said no: nothing was taken.
+            return PaymentResult(
+              approved: false,
+              amountMinor: amountMinor,
+              message: '${r['error']}',
+              outcome: r['busy'] == true ? CardOutcome.busy : CardOutcome.failed,
+              acquirerStatus: 'NOT_SENT',
+            );
+          }
+        } else if (r is Map) {
+          local = true;
+        }
+      } catch (_) {
+        // Not on the local link just now.
+      }
+    }
+    if (!local) {
+      try {
+        final created = await _send('POST', '/api/go/terminal/pay', body: ask);
+        if ('${created['id'] ?? ''}'.isEmpty) throw TeyaException('The card terminal did not take the request.');
+      } on TeyaException catch (e) {
+        // Refused before the phone heard of it: nothing was taken.
+        return PaymentResult(
+          approved: false,
+          amountMinor: amountMinor,
+          message: e.message,
+          outcome: e.status == 409 ? CardOutcome.busy : CardOutcome.failed,
+          acquirerStatus: 'NOT_SENT',
+        );
+      }
     }
 
     var last = '';
     var failures = 0;
+    var lanFailures = 0;
     final deadline = DateTime.now().add(const Duration(minutes: 6));
     while (DateTime.now().isBefore(deadline)) {
       if (_cancelRequested && !_cancelSent) {
         _cancelSent = true;
-        try {
-          final r = await _send('POST', '/api/go/terminal/requests/${Uri.encodeComponent(id)}/cancel');
-          final stopped = r['status'] == 'cancelled';
-          onCancelAnswered?.call(true, stopped ? 'Cancelled. No money was taken.' : 'Asked the card terminal to stop.');
-          if (stopped) {
-            return PaymentResult(
-              approved: false,
-              amountMinor: amountMinor,
-              sessionId: id,
-              message: 'Cancelled. No money was taken.',
-              outcome: CardOutcome.cancelled,
-            );
+        var asked = false;
+        if (local && lanCall != null) {
+          try {
+            await lanCall('term.cancel', {'id': id}, const Duration(seconds: 3));
+            asked = true;
+            onCancelAnswered?.call(true, 'Asked the card terminal to stop.');
+          } catch (_) {}
+        }
+        if (!asked) {
+          try {
+            final r = await _send('POST', '/api/go/terminal/requests/${Uri.encodeComponent(id)}/cancel');
+            final stopped = r['status'] == 'cancelled';
+            onCancelAnswered?.call(true, stopped ? 'Cancelled. No money was taken.' : 'Asked the card terminal to stop.');
+            if (stopped) {
+              return PaymentResult(
+                approved: false,
+                amountMinor: amountMinor,
+                sessionId: id,
+                message: 'Cancelled. No money was taken.',
+                outcome: CardOutcome.cancelled,
+              );
+            }
+          } on TeyaException catch (e) {
+            onCancelAnswered?.call(false, e.message);
           }
-        } on TeyaException catch (e) {
-          onCancelAnswered?.call(false, e.message);
         }
       }
       if (_abandoned) break;
-      await Future<void>.delayed(every);
-      try {
-        final st = await status(id);
-        failures = 0;
-        final key = '${st.status}|${st.progress}|${st.message}';
-        if (key != last) {
-          last = key;
-          onProgress?.call(st.progress ?? st.status, st.message);
+      await Future<void>.delayed(local ? lanEvery : every);
+      TeyaPaymentState? st;
+      if (local && lanCall != null) {
+        try {
+          final r = await lanCall('term.status', {'id': id}, const Duration(seconds: 2));
+          if (r is Map && r['status'] != 'unknown' && r['error'] == null) {
+            st = stateOf(Map<String, dynamic>.from(r));
+            lanFailures = 0;
+          } else {
+            lanFailures = 3;
+          }
+        } catch (_) {
+          lanFailures += 1;
         }
-        if (st.finalState) return await _withCard(_result(st, amountMinor), st);
-        if (st.reason == 'UNCERTAIN') break;
-      } on TeyaException catch (e) {
-        failures += 1;
-        if (e.status == 404 || failures > 30) break;
+        // The local link went: the terminal reports to the server as well,
+        // so the payment is followed there from now on.
+        if (lanFailures >= 3) local = false;
+        if (st == null) continue;
+      } else {
+        try {
+          st = await status(id);
+          failures = 0;
+        } on TeyaException catch (e) {
+          failures += 1;
+          if (e.status == 404 || failures > 30) break;
+          continue;
+        }
       }
+      final key = '${st.status}|${st.progress}|${st.message}';
+      if (key != last) {
+        last = key;
+        onProgress?.call(st.progress ?? st.status, st.message);
+      }
+      if (st.finalState) return await _withCard(_result(st, amountMinor), st);
+      if (st.reason == 'UNCERTAIN') break;
     }
     return PaymentResult(
       approved: false,

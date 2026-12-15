@@ -77,4 +77,93 @@ void main() {
     expect(other.ok, isFalse);
     expect(calls.length, 1);
   });
+
+  group('the local link first (2026-12-15)', () {
+    GoTerminalProvider withLan(GoTerminalLanCall lan, MockClient client) => GoTerminalProvider(
+          apiBase: 'https://bo.example',
+          token: 't',
+          deviceId: 'phone',
+          deviceName: 'Bar phone',
+          tillName: 'Till 1',
+          every: Duration.zero,
+          lanEvery: Duration.zero,
+          lan: lan,
+          client: client,
+        );
+
+    test('paid over the local link: the server is never asked to send it', () async {
+      final cloud = <String>[];
+      final lanCalls = <String>[];
+      var polls = 0;
+      final p = withLan((method, data, timeout) async {
+        lanCalls.add(method);
+        if (method == 'term.pay') return {'id': data['id'], 'status': 'started'};
+        polls += 1;
+        return polls < 2
+            ? {'id': data['id'], 'status': 'started', 'step': 'waitingForCard'}
+            : {'id': data['id'], 'status': 'paid', 'payment_id': 'pi_lan'};
+      }, MockClient((req) async {
+        cloud.add('${req.method} ${req.url.path}');
+        return http.Response('{}', 404);
+      }));
+      final r = await p.take(700);
+      expect(r.approved, isTrue);
+      expect(r.reference, 'goterm:pi_lan');
+      expect(lanCalls.first, 'term.pay');
+      expect(cloud.where((c) => c.contains('/api/go/terminal/pay')), isEmpty);
+    });
+
+    test('not on the local link: the same id goes to the server', () async {
+      String? lanId;
+      String? cloudId;
+      final p = withLan((method, data, timeout) async {
+        lanId = data['id'] as String?;
+        throw Exception('Not on the local link');
+      }, MockClient((req) async {
+        if (req.url.path == '/api/go/terminal/pay') {
+          cloudId = (jsonDecode(req.body) as Map)['id'] as String?;
+          return http.Response(jsonEncode({'id': cloudId, 'status': 'waiting'}), 201);
+        }
+        if (req.url.path.startsWith('/api/go/terminal/requests/')) {
+          return http.Response(jsonEncode({'id': cloudId, 'status': 'declined', 'message': 'Declined'}), 200);
+        }
+        return http.Response('{}', 404);
+      }));
+      final r = await p.take(700);
+      expect(r.approved, isFalse);
+      expect(lanId, isNotNull);
+      expect(cloudId, lanId);
+    });
+
+    test('the terminal saying no over the local link is final: nothing goes to the server', () async {
+      var cloud = 0;
+      final p = withLan((method, data, timeout) async => {'error': 'Taking a payment on the terminal.', 'busy': true},
+          MockClient((req) async {
+        cloud += 1;
+        return http.Response('{}', 404);
+      }));
+      final r = await p.take(700);
+      expect(r.approved, isFalse);
+      expect(r.acquirerStatus, 'NOT_SENT');
+      expect(cloud, 0);
+    });
+
+    test('the local link drops halfway: followed through the server to the verdict', () async {
+      var lanPolls = 0;
+      final p = withLan((method, data, timeout) async {
+        if (method == 'term.pay') return {'id': data['id'], 'status': 'started'};
+        lanPolls += 1;
+        throw Exception('gone');
+      }, MockClient((req) async {
+        if (req.url.path.startsWith('/api/go/terminal/requests/')) {
+          return http.Response(jsonEncode({'id': 'x', 'status': 'paid', 'payment_id': 'pi_cloud'}), 200);
+        }
+        return http.Response('{}', 404);
+      }));
+      final r = await p.take(700);
+      expect(lanPolls, 3);
+      expect(r.approved, isTrue);
+      expect(r.reference, 'goterm:pi_cloud');
+    });
+  });
 }

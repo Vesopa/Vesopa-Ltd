@@ -258,3 +258,35 @@ test('pairings: a till uses one terminal, the terminal hears its mode in hello',
     assert.deepEqual(other.body.links, []);
   });
 });
+
+test('a payment sent over the local link is registered by its terminal, and only by it', async () => {
+  await withPush(async (call) => {
+    const id = '7b2d0c11-0000-4000-8000-0000000000aa';
+    const unknown = await call('kitchen@x', 'GET', `/api/go/terminal/requests/${id}`);
+    assert.equal(unknown.status, 404);
+    // An update without create still knows nothing of it.
+    const plain = await call('kitchen@x', 'POST', `/api/go/terminal/requests/${id}/update`, { device_id: 'phone', status: 'started' });
+    assert.equal(plain.status, 404);
+
+    const made = await call('kitchen@x', 'POST', `/api/go/terminal/requests/${id}/update`, {
+      device_id: 'phone', status: 'started', step: 'waitingForCard', create: true, amount_minor: 650, from: 'Till 1',
+    });
+    assert.equal(made.status, 200);
+    assert.equal(made.body.amount_minor, 650);
+    assert.equal(made.body.status, 'started');
+
+    // The till, its local link gone, follows it here.
+    const seen = await call('kitchen@x', 'GET', `/api/go/terminal/requests/${id}`);
+    assert.equal(seen.body.step, 'waitingForCard');
+    // Its till sending the same id through the server is still one payment.
+    const again = await call('kitchen@x', 'POST', '/api/go/terminal/pay', { id, device_id: 'phone', amount_minor: 650 });
+    assert.equal(again.status, 200);
+
+    // Another device cannot answer for it once it exists.
+    const wrong = await call('kitchen@x', 'POST', `/api/go/terminal/requests/${id}/update`, { device_id: 'ipad', status: 'paid' });
+    assert.equal(wrong.status, 403);
+    // Nor can another venue see it.
+    const other = await call('club@y', 'GET', `/api/go/terminal/requests/${id}`);
+    assert.equal(other.status, 404);
+  });
+});

@@ -178,8 +178,12 @@ class TapApi {
     String? message,
     String? gateway,
     bool uncertain = false,
+    Map<String, Object?>? create,
   }) =>
       _send('POST', '/api/go/terminal/requests/$id/update', {
+        // A payment a till sent over the local link: registered here too
+        // (create, amount_minor, reference, from, clerk), src/go_terminal.js.
+        ...?create,
         'device_id': deviceId,
         'status': status,
         'step': ?step,

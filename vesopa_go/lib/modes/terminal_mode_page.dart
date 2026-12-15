@@ -24,6 +24,7 @@ import '../counter/ui/card_pay_screen.dart';
 import '../counter/ui/quick_sale_page.dart';
 import '../counter/ui/sales_page.dart';
 import '../data/api.dart';
+import '../data/lan/lan_service.dart';
 import '../data/session.dart';
 import '../payments/payment_service.dart';
 import '../ui/theme.dart';
@@ -32,7 +33,16 @@ import 'mode_settings.dart';
 /// One payment a till has sent.
 @immutable
 class TerminalAsk {
-  const TerminalAsk({required this.id, required this.amountMinor, this.reference, this.from, this.clerk, this.cancel = false, this.status = 'waiting'});
+  const TerminalAsk({
+    required this.id,
+    required this.amountMinor,
+    this.reference,
+    this.from,
+    this.clerk,
+    this.cancel = false,
+    this.status = 'waiting',
+    this.lan = false,
+  });
   final String id;
   final int amountMinor;
   final String? reference;
@@ -41,7 +51,19 @@ class TerminalAsk {
   final bool cancel;
   final String status;
 
-  static TerminalAsk? fromJson(Object? j) {
+  /// Sent by a till over the venue's local link (2026-12-15), not the server.
+  final bool lan;
+
+  /// What the server is told so it holds this payment too.
+  Map<String, Object?> get registration => {
+        'create': true,
+        'amount_minor': amountMinor,
+        'reference': ?reference,
+        'from': ?from,
+        'clerk': ?clerk,
+      };
+
+  static TerminalAsk? fromJson(Object? j, {bool lan = false}) {
     if (j is! Map) return null;
     final id = '${j['id'] ?? ''}';
     final amount = (j['amount_minor'] as num?)?.toInt() ?? 0;
@@ -54,6 +76,7 @@ class TerminalAsk {
       clerk: j['clerk'] as String?,
       cancel: j['cancel'] == true,
       status: '${j['status'] ?? 'waiting'}',
+      lan: lan,
     );
   }
 }
@@ -114,11 +137,16 @@ class _TerminalModePageState extends ConsumerState<TerminalModePage> {
   /// A standalone payment is open on this device: tills are told it is busy.
   bool _ownSale = false;
 
+  /// The last payments' verdicts, by id: a till asking again (the local link,
+  /// then the server, with the same id) hears the answer, never a second charge.
+  final Map<String, Map<String, Object?>> _done = {};
+
   @override
   void initState() {
     super.initState();
     WakelockPlus.enable().catchError((Object _) {});
     unawaited(_ready());
+    _listenLocally();
     _beat = Timer.periodic(const Duration(seconds: 2), (_) => unawaited(_hello()));
     unawaited(_hello());
   }
@@ -126,8 +154,70 @@ class _TerminalModePageState extends ConsumerState<TerminalModePage> {
   @override
   void dispose() {
     _beat?.cancel();
+    _stopListeningLocally();
     WakelockPlus.disable().catchError((Object _) {});
     super.dispose();
+  }
+
+  // ---- the local link: a till's amount in milliseconds (2026-12-15) ----------
+  //
+  // The till calls this device by its link id (go-<device id>) through the
+  // main till: term.pay, term.status, term.cancel. Same payment, same screens,
+  // same verdict as through the server; the server is told too.
+
+  void _listenLocally() {
+    final lan = LanService.instance;
+    lan.onCall('term.pay', (data, from) => _lanPay(data));
+    lan.onCall('term.status', (data, from) => _lanStatus(data));
+    lan.onCall('term.cancel', (data, from) => _lanCancel(data));
+  }
+
+  void _stopListeningLocally() {
+    final lan = LanService.instance;
+    Object? gone(Object? data, String from) => {'error': 'This device is no longer a card terminal.', 'gone': true};
+    lan.onCall('term.pay', gone);
+    lan.onCall('term.status', gone);
+    lan.onCall('term.cancel', gone);
+  }
+
+  String? get _refusal => _why ??
+      (!_config.takesTills ? 'Set to standalone: it takes no amounts from tills.' : (_ownSale ? 'Taking a payment on the terminal.' : null));
+
+  Map<String, Object?> _stateOf(String id) {
+    final done = _done[id];
+    if (done != null) return done;
+    if (_ask?.id == id) {
+      return {'id': id, 'status': 'started', 'step': _step?.name, 'cancel': _cancelling};
+    }
+    return {'id': id, 'status': 'unknown'};
+  }
+
+  Object? _lanPay(Object? data) {
+    if (!mounted) return {'error': 'This device is no longer a card terminal.', 'gone': true};
+    final ask = TerminalAsk.fromJson(data, lan: true);
+    if (ask == null) return {'error': 'That is not an amount a card can pay.'};
+    // Heard already (a retry, or the server's copy came first): one payment.
+    if (_done.containsKey(ask.id) || _ask?.id == ask.id) return _stateOf(ask.id);
+    final no = _refusal;
+    if (no != null) return {'error': no, 'busy': _ownSale};
+    if (_ask != null) return {'error': '${ref.read(tapProvider.notifier).terminalName} is taking another payment.', 'busy': true};
+    unawaited(_take(ask));
+    return {'id': ask.id, 'status': 'started', 'step': PayStep.preparing.name};
+  }
+
+  Object? _lanStatus(Object? data) {
+    final id = data is Map ? '${data['id'] ?? ''}' : '';
+    return _stateOf(id);
+  }
+
+  Object? _lanCancel(Object? data) {
+    final id = data is Map ? '${data['id'] ?? ''}' : '';
+    if (_ask?.id == id && _result == null && !_cancelling) {
+      // Only the reader can say whether it stopped in time.
+      _control?.cancel();
+      setState(() => _cancelling = true);
+    }
+    return _stateOf(id);
   }
 
   /// Whether this device can take a card at all, said once and on return.
@@ -147,8 +237,7 @@ class _TerminalModePageState extends ConsumerState<TerminalModePage> {
     try {
       final session = ref.read(tapProvider.notifier);
       // Standalone only, or busy with its own payment: tills are refused.
-      final refuse = _why ??
-          (!_config.takesTills ? 'Set to standalone: it takes no amounts from tills.' : (_ownSale ? 'Taking a payment on the terminal.' : null));
+      final refuse = _refusal;
       final r = await ref.read(apiProvider).terminalHello(
             deviceId: session.deviceId,
             name: session.terminalName,
@@ -164,6 +253,13 @@ class _TerminalModePageState extends ConsumerState<TerminalModePage> {
       if (ask == null) return;
       // Picked up already by the server before this device said it was busy.
       if (_ownSale && ask.status == 'waiting') return;
+      // The server's copy of a payment this device has already finished (sent
+      // over the local link first): tell it the verdict, never take it again.
+      final done = _done[ask.id];
+      if (done != null) {
+        if (ask.status == 'waiting' || ask.status == 'started') unawaited(_retell(ask, done));
+        return;
+      }
       if (_ask == null && ask.status == 'waiting') {
         unawaited(_take(ask));
       } else if (_ask?.id == ask.id && ask.cancel && !_cancelling) {
@@ -193,6 +289,7 @@ class _TerminalModePageState extends ConsumerState<TerminalModePage> {
               message: outcome?.message,
               uncertain: uncertain,
               gateway: ref.read(tapProvider).config.tapProvider,
+              create: ask.lan ? ask.registration : null,
             );
         return;
       } on TapApiError catch (e) {
@@ -202,6 +299,14 @@ class _TerminalModePageState extends ConsumerState<TerminalModePage> {
       }
     }
   }
+
+  /// The server asks about a payment already finished here.
+  Future<void> _retell(TerminalAsk ask, Map<String, Object?> done) => _tell(
+        ask,
+        '${done['status']}',
+        outcome: PaymentOutcome(PayResult.values.byName('${done['result']}'), paymentId: done['payment_id'] as String?, message: done['message'] as String?),
+        uncertain: done['uncertain'] == true,
+      );
 
   Future<void> _take(TerminalAsk ask) async {
     final control = PayControl();
@@ -213,7 +318,13 @@ class _TerminalModePageState extends ConsumerState<TerminalModePage> {
       _cancelling = false;
     });
     unawaited(HapticFeedback.mediumImpact());
-    await _tell(ask, 'started', step: PayStep.preparing);
+    // Over the local link the till is already following here: the server is
+    // told without holding up the card.
+    if (ask.lan) {
+      unawaited(_tell(ask, 'started', step: PayStep.preparing));
+    } else {
+      await _tell(ask, 'started', step: PayStep.preparing);
+    }
     PaymentOutcome outcome;
     try {
       outcome = await ref.read(paymentsProvider).take(
@@ -231,6 +342,17 @@ class _TerminalModePageState extends ConsumerState<TerminalModePage> {
       outcome = PaymentOutcome(PayResult.uncertain, message: 'The payment stopped unexpectedly ($e). Check it before taking it again.');
     }
     final verdict = terminalVerdict(outcome);
+    _done[ask.id] = {
+      'id': ask.id,
+      'status': verdict.status,
+      'uncertain': verdict.uncertain,
+      'payment_id': outcome.paymentId,
+      'message': outcome.message,
+      'result': outcome.result.name,
+    };
+    while (_done.length > 20) {
+      _done.remove(_done.keys.first);
+    }
     if (mounted) {
       setState(() {
         _result = outcome;
