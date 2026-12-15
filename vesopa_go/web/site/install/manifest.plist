@@ -15,9 +15,9 @@
       <key>metadata</key>
       <dict>
         <key>bundle-identifier</key><string>com.vesopa.go</string>
-        <key>bundle-version</key><string>1.2.61</string>
+        <key>bundle-version</key><string>1.2.92</string>
         <key>kind</key><string>software</string>
-        <key>title</key><string>Vesopa Go 1.2.61 (test)</string>
+        <key>title</key><string>Vesopa Go 1.2.92 (test)</string>
       </dict>
     </dict>
   </array>
