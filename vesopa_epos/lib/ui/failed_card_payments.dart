@@ -6,6 +6,8 @@ import 'package:intl/intl.dart';
 
 import '../payments/card_log.dart';
 import '../payments/payment_provider.dart';
+import '../payments/teya_provider.dart' show teyaProvider, teyaRefPrefix;
+import '../payments/teya_sdk_provider.dart';
 import 'dojo_refund.dart' show tillDojo;
 import 'widgets/basket_panel.dart' show money;
 
@@ -88,7 +90,58 @@ class _FailedCardPaymentsState extends ConsumerState<FailedCardPayments> {
     return null;
   }
 
+  static bool _isTeya(CardLogEntry e) =>
+      (e.intentId ?? '').startsWith(teyaRefPrefix);
+
+  /// A Teya payment the till could not confirm: ask Teya's app where it got
+  /// to (subscribeToPayment), the way Teya say to recover a lost result.
+  Future<void> _checkTeya(CardLogEntry e) async {
+    final id = e.intentId!;
+    final tx = e.sessionId ?? id.substring(teyaRefPrefix.length);
+    final teya = ref.read(teyaProvider);
+    if (teya is! TeyaSdkProvider) return;
+    setState(() => _checking.add(id));
+    try {
+      final r = await teya.check(tx, e.amountMinor);
+      if (r != null) {
+        await CardLog.instance.add(CardLogEntry(
+          at: DateTime.now(),
+          kind: 'check',
+          outcome: r.approved ? 'approved' : 'not_paid',
+          amountMinor: r.amountMinor,
+          intentId: id,
+          sessionId: e.sessionId,
+          status: r.approved ? 'SUCCESSFUL' : CardLogEntry.outcomeName(r.kind),
+          message: r.message,
+          orderId: e.orderId,
+          terminalId: teya.terminalId,
+          authCode: r.authCode,
+          cardLast4: r.cardLast4,
+          cardType: r.cardType,
+        ));
+      }
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+          content: Text(r == null
+              ? 'Teya could not say yet. Check the card machine\'s screen and try again.'
+              : r.approved
+              ? 'Teya say this payment WAS taken. Record it on its bill, or refund it.'
+              : 'Teya say this payment was not taken (${r.message}).'),
+        ));
+      }
+    } catch (err) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+          content: Text('Could not check with Teya: $err'),
+        ));
+      }
+    } finally {
+      if (mounted) setState(() => _checking.remove(id));
+    }
+  }
+
   Future<void> _check(CardLogEntry e) async {
+    if (_isTeya(e)) return _checkTeya(e);
     final dojo = tillDojo(ref);
     final id = e.intentId;
     if (dojo == null || id == null) return;
@@ -176,8 +229,8 @@ class _FailedCardPaymentsState extends ConsumerState<FailedCardPayments> {
                   const SizedBox(width: 6),
                   _Pill(
                     text: later.approved
-                        ? 'Dojo later: taken'
-                        : 'Dojo later: ${later.status ?? 'not taken'}',
+                        ? '${_isTeya(e) ? 'Teya' : 'Dojo'} later: taken'
+                        : '${_isTeya(e) ? 'Teya' : 'Dojo'} later: ${later.status ?? 'not taken'}',
                     colour: later.approved ? Colors.green.shade700 : scheme.outline,
                   ),
                 ],
@@ -189,7 +242,7 @@ class _FailedCardPaymentsState extends ConsumerState<FailedCardPayments> {
                     '${e.staff != null ? ' · ${e.staff}' : ''}',
                 if (e.message != null && e.message!.isNotEmpty) 'Reason: ${e.message}',
                 'Reference: $ref0'
-                    '${e.status != null ? ' · Dojo status ${e.status}' : ''}',
+                    '${e.status != null ? ' · ${_isTeya(e) ? 'Teya' : 'Dojo'} status ${e.status}' : ''}',
               ].join('\n'),
             ),
             isThreeLine: true,
@@ -199,7 +252,7 @@ class _FailedCardPaymentsState extends ConsumerState<FailedCardPayments> {
                         ? null
                         : () => _check(e),
                     icon: const Icon(Icons.manage_search, size: 18),
-                    label: const Text('Check with Dojo'),
+                    label: Text(_isTeya(e) ? 'Check with Teya' : 'Check with Dojo'),
                   )
                 : null,
           );

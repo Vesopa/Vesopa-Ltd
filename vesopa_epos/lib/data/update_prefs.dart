@@ -151,6 +151,12 @@ const whatsNewByVersion = <String, List<String>>{
     'A card refund offers a refund receipt, saying whether it went through, on the receipt printer or the Teya card machine.',
     'Refunds name the card provider that took the payment, Teya or Dojo.',
   ],
+  '1.16.73': [
+    'A Teya card machine that never picks up a payment (off, flat or offline) is cancelled after 90 seconds, so the till is never stuck.',
+    'A cancel the card machine does not confirm within 30 seconds, or a machine that goes silent mid-payment, ends as "not confirmed" and is listed under Failed card payments.',
+    'Failed card payments can check a not-confirmed Teya payment with Teya.',
+    'Card with cashback is hidden on Teya tills: Teya card machines do not give cashback.',
+  ],
 };
 
 /// The notes to show once after an update to [VesopaBrand.appVersion], or

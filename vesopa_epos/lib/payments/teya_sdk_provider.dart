@@ -59,7 +59,17 @@ class TeyaSdkProvider implements TeyaCard {
 
   bool _cancelRequested = false;
   bool _abandoned = false;
+  String? _abandonReason;
   String? _running;
+
+  /// How long the till waits before it stops trusting a quiet card machine.
+  /// Teya: "a timeout and unblock or retry" when the machine gets nothing
+  /// (switched off, flat battery, offline, app closed).
+  static Duration notPickedUpNotice = const Duration(seconds: 45);
+  static Duration notPickedUpGiveUp = const Duration(seconds: 90);
+  static Duration cancelConfirm = const Duration(seconds: 30);
+  static Duration stalled = const Duration(minutes: 3);
+  Timer? _cancelWatch;
 
   @override
   void requestCancel() {
@@ -70,8 +80,21 @@ class TeyaSdkProvider implements TeyaCard {
       try {
         final r = await _sdk.call('cancelPayment', {'transactionId': id});
         final result = '${r['result'] ?? ''}';
+        if (result == 'CANCELLING_PAYMENT' || result == 'PAYMENT_NOT_YET_CREATED') {
+          // The cancel is only a request: if the card machine does not
+          // confirm it in time (off, flat, offline), stop waiting and list
+          // the payment as not confirmed so nobody is left stuck.
+          _cancelWatch?.cancel();
+          _cancelWatch = Timer(cancelConfirm, () {
+            if (_running == id && !_abandoned) {
+              _abandonReason = 'The card machine did not confirm the cancel.';
+              _abandoned = true;
+            }
+          });
+        }
         onCancelAnswered?.call(result == 'CANCELLING_PAYMENT', switch (result) {
           'CANCELLING_PAYMENT' => 'Cancelling on the card machine…',
+          'PAYMENT_NOT_YET_CREATED' => 'Cancelling before it reaches the card machine…',
           'PAYMENT_ALREADY_FINISHED' =>
             'Too late to cancel: the payment has finished.',
           'NETWORK_ERROR' =>
@@ -155,6 +178,8 @@ class TeyaSdkProvider implements TeyaCard {
   }) async {
     _cancelRequested = false;
     _abandoned = false;
+    _abandonReason = null;
+    _cancelWatch?.cancel();
     onProgress?.call(null, 'Starting Teya…');
     try {
       await ready(onStatus: (s) => onProgress?.call(null, s));
@@ -181,11 +206,13 @@ class TeyaSdkProvider implements TeyaCard {
     _running = tx;
     final done = Completer<Map<String, dynamic>>();
     var reached = false;
+    var lastSeen = DateTime.now();
     void seen(Map<String, dynamic> s) {
       final type = '${s['type'] ?? ''}';
       if (!type.endsWith('->onPaymentStateChanged') ||
           '${s['transactionId']}' != tx)
         return;
+      lastSeen = DateTime.now();
       final progress = (s['inProgressState'] ?? s['state']) as String?;
       if (s['inProgressState'] != null || s['state'] == 'IN_PROGRESS') reached = true;
       onProgress?.call(progress, _message(s));
@@ -194,12 +221,24 @@ class TeyaSdkProvider implements TeyaCard {
 
     // Teya's test "card machine does not receive the request": if the machine
     // has not picked it up after a while, say so; staff can cancel.
-    final quiet = Timer(const Duration(seconds: 45), () {
+    final quiet = Timer(notPickedUpNotice, () {
       if (!reached && !done.isCompleted) {
         onProgress?.call(
           'PENDING',
           'The card machine has not picked up the payment. Check it is on, online and in Integrated mode (Menu, POS integrations), or cancel.',
         );
+      }
+    });
+    // Still nothing: cancel it so it cannot reach the machine later, and
+    // unblock the till (the cancel watch above ends the wait if even the
+    // cancel gets no answer).
+    final giveUp = Timer(notPickedUpGiveUp, () {
+      if (!reached && !done.isCompleted && !_cancelRequested) {
+        onProgress?.call(
+          'PENDING',
+          'The card machine never picked up the payment. Cancelling it…',
+        );
+        requestCancel();
       }
     });
 
@@ -225,6 +264,12 @@ class TeyaSdkProvider implements TeyaCard {
       final poll = Timer.periodic(const Duration(milliseconds: 500), (t) {
         if (_abandoned && !abandon.isCompleted)
           abandon.complete(const {'abandoned': true});
+        // Picked up, then silent for minutes (flat battery, app killed,
+        // network gone): ask Teya where it got to instead of hanging.
+        if (reached &&
+            !abandon.isCompleted &&
+            DateTime.now().difference(lastSeen) > stalled)
+          abandon.complete(const {'stalled': true});
       });
       final Map<String, dynamic> last;
       try {
@@ -235,12 +280,21 @@ class TeyaSdkProvider implements TeyaCard {
       } finally {
         poll.cancel();
       }
-      if (last['abandoned'] == true)
+      if (last['stalled'] == true) {
+        final again = await _recover(tx, const Duration(seconds: 30));
+        if (again != null) return _result(again, amountMinor, tx);
+        return _uncertain(amountMinor, tx, 'The card machine stopped answering.');
+      }
+      if (last['abandoned'] == true) {
+        // One quick look: the cancel may have landed just now.
+        final again = _abandonReason == null ? null : await _recover(tx, const Duration(seconds: 15));
+        if (again != null) return _result(again, amountMinor, tx);
         return _uncertain(
           amountMinor,
           tx,
-          'Stopped waiting for the card machine.',
+          _abandonReason ?? 'Stopped waiting for the card machine.',
         );
+      }
       if (last['state'] == 'COMMUNICATION_FAILED' &&
           last['reason'] != 'COMMUNICATION_FAILED_AUTH_REQUIRED') {
         final again = await _recover(tx);
@@ -259,6 +313,8 @@ class TeyaSdkProvider implements TeyaCard {
       return _uncertain(amountMinor, tx, '$e');
     } finally {
       quiet.cancel();
+      giveUp.cancel();
+      _cancelWatch?.cancel();
       await sub.cancel();
       _running = null;
     }
@@ -266,7 +322,13 @@ class TeyaSdkProvider implements TeyaCard {
 
   /// Ask Teya's app for a payment's final state again (subscribeToPayment),
   /// restarting the app if it stopped. Null when it cannot say.
-  Future<Map<String, dynamic>?> _recover(String tx) async {
+  /// A payment left "not confirmed": ask Teya now. Null when it cannot say.
+  Future<PaymentResult?> check(String tx, int amountMinor) async {
+    final r = await _recover(tx, const Duration(seconds: 30));
+    return r == null ? null : _result(r, amountMinor, tx);
+  }
+
+  Future<Map<String, dynamic>?> _recover(String tx, [Duration wait = const Duration(minutes: 3)]) async {
     try {
       onProgress?.call(null, 'Checking with Teya where the payment got to…');
       await _sdk.start(info, version: appVersion, eposInstanceId: eposInstanceId);
@@ -279,16 +341,19 @@ class TeyaSdkProvider implements TeyaCard {
       });
       try {
         unawaited(_sdk
-            .call('subscribeToPayment', {'transactionId': tx, 'useTeyaDefaultUi': false}, const Duration(minutes: 3))
+            .call('subscribeToPayment', {'transactionId': tx, 'useTeyaDefaultUi': false}, wait)
             .then((r) {
           if (r['isFinal'] == true && !done.isCompleted) done.complete(r);
         }).catchError((Object e) {
           if (!done.isCompleted) done.completeError(e);
         }));
-        final r = await done.future.timeout(const Duration(minutes: 3));
+        final r = await done.future.timeout(wait);
         return r['state'] == 'COMMUNICATION_FAILED' ? null : r;
       } finally {
         await sub.cancel();
+        try {
+          await _sdk.call('unsubscribeAll', {'transactionId': tx});
+        } catch (_) {}
       }
     } catch (_) {
       return null;

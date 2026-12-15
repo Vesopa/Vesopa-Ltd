@@ -3348,7 +3348,11 @@ class _PaymentPageState extends ConsumerState<PaymentPage> {
               ),
               onGratuity: _chooseGratuity,
               onSplit: settings.allowSplitBill ? _chooseSplit : null,
-              onCashback: settings.allowCashback ? _cardWithCashback : null,
+              // Teya's SDK has no cashback: offering it would only ever
+              // charge the sale (2026-12-15).
+              onCashback: settings.allowCashback && ref.watch(teyaProvider) == null
+                  ? _cardWithCashback
+                  : null,
               onSelectShare: (i) =>
                   setState(() => _tender = _tender.selectShare(i)),
               onClearSplit: () =>
