@@ -13,6 +13,7 @@ import 'package:http/http.dart' as http;
 import '../main.dart';
 import '../sim/cards.dart';
 import '../sim/reader.dart';
+import '../version.dart';
 import 'qr_page.dart';
 
 class HomePage extends StatefulWidget {
@@ -69,7 +70,7 @@ class _HomePageState extends State<HomePage> with SingleTickerProviderStateMixin
         titleSpacing: 16,
         title: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
           const Text('Vesopa Reader Sim', style: TextStyle(fontWeight: FontWeight.w800)),
-          Text('${reader.readerName} · ${reader.readerId}', style: Theme.of(context).textTheme.bodySmall),
+          Text('${reader.readerName} · ${reader.readerId} · v$simAppVersion ($simAppBuild)', style: Theme.of(context).textTheme.bodySmall),
         ]),
         bottom: TabBar(controller: _tabs, isScrollable: true, tabAlignment: TabAlignment.start, tabs: const [
           Tab(icon: Icon(Icons.badge_outlined), text: 'Cards'),
@@ -530,6 +531,7 @@ class _ReaderTab extends StatelessWidget {
       ),
       Card(
         child: Column(children: [
+          row('App version', '$simAppVersion ($simAppBuild)'),
           row('Reader id', reader.readerId),
           row('Name', reader.readerName),
           row('Firmware (copied)', simFirmware),

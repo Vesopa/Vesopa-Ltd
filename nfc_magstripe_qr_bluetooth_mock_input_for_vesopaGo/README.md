@@ -68,9 +68,19 @@ Wi-Fi job. Copy them again if Go's change.
 flutter test
 ```
 
+**Release** (owner, 2026-12-15: every build goes on go.vesopa.com with a new
+version). From the repo root:
+
 ```powershell
-flutter build apk --release
+python nfc_magstripe_qr_bluetooth_mock_input_for_vesopaGo/tool/release.py
 ```
+
+It raises the version and build number, builds from a short path, keeps
+`dist/VesopaReaderSim-<version>-<build>.apk`, publishes it to
+`go.vesopa.com/install` (its own section, version shown) and prints the link,
+for example `https://go.vesopa.com/install/?readersim=1.0.1`. Then commit
+`pubspec.yaml`, `lib/version.dart` and `vesopa_go/web/site/install/index.html`.
+`--minor` raises the middle number; `--no-publish` only builds.
 
 On Windows, **build from a short copy** (for example
 `robocopy <this folder> E:\work\rsim /MIR /XD build .dart_tool`, then build in

@@ -2,6 +2,7 @@
 
     python vesopa_go/tool/publish_install.py path/to/VesopaGo.ipa
     python vesopa_go/tool/publish_install.py path/to/VesopaGo-<version>-<build>.apk
+    python vesopa_go/tool/publish_install.py path/to/VesopaReaderSim-<version>-<build>.apk
 
 The version comes from the IPA itself, so the page, the manifest and the link
 cannot disagree with what installs (owner, 2026-11-07: "in the link always show
@@ -78,8 +79,33 @@ def publish_apk(apk):
     print(f"Vesopa Go {shown} for Android: https://{go_site.DOMAIN}/install/?android={version}")
 
 
+def publish_reader_sim(apk):
+    """Vesopa Reader Sim (nfc_magstripe_qr_bluetooth_mock_input_for_vesopaGo/, an Android
+    phone acting as a Vesopa Reader), in its own section of the page. Its tool/release.py
+    builds it and calls this."""
+    m = re.fullmatch(r"VesopaReaderSim-([0-9.]+)-([0-9]+)\.apk", apk.name)
+    if not m:
+        raise SystemExit(f"! {apk.name}: expected VesopaReaderSim-<version>-<build>.apk")
+    version, build = m.group(1), m.group(2)
+    shown = f"{version} ({build})"
+    print(f"== Vesopa Reader Sim {shown}")
+    stamp(INSTALL / "index.html", [
+        (r'<p class="version-readersim">[^<]*</p>', f'<p class="version-readersim">Version {shown}</p>'),
+    ])
+    connect()
+    user, folder = go_site.where()
+    target = f"{folder}/install"
+    go_site.sh(f"mkdir -p {target} && cat > {target}/VesopaReaderSim.apk.new && mv {target}/VesopaReaderSim.apk.new {target}/VesopaReaderSim.apk", data=apk.read_bytes())
+    go_site.sh(f"cat > {target}/index.html", data=(INSTALL / "index.html").read_bytes())
+    go_site.sh(f"chown -R {user}:{user} {target} && chmod 644 {target}/*")
+    print("  page:", go_site.status(f"https://{go_site.DOMAIN}/install/"), " apk:", go_site.status(f"https://{go_site.DOMAIN}/install/VesopaReaderSim.apk"))
+    print(f"Vesopa Reader Sim {shown}: https://{go_site.DOMAIN}/install/?readersim={version}")
+
+
 def main():
     path = pathlib.Path(next(a for a in sys.argv[1:] if not a.startswith("--")))
+    if path.name.startswith("VesopaReaderSim-"):
+        return publish_reader_sim(path)
     if path.suffix.lower() == ".apk":
         return publish_apk(path)
     ipa = path
