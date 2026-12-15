@@ -157,6 +157,11 @@ const whatsNewByVersion = <String, List<String>>{
     'Failed card payments can check a not-confirmed Teya payment with Teya.',
     'Card with cashback is hidden on Teya tills: Teya card machines do not give cashback.',
   ],
+  '1.16.74': [
+    'A phone running Vesopa Go can be this till\'s card terminal: the back office pairs them (Devices, Vesopa Go devices, Card terminals).',
+    'The amount reaches the phone over the venue\'s Wi-Fi first, and through the internet when it cannot.',
+    'The card\'s type and last four digits print on the receipt, and a terminal payment is refunded from the till.',
+  ],
 };
 
 /// The notes to show once after an update to [VesopaBrand.appVersion], or

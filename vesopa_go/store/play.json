@@ -8,7 +8,7 @@
   "contact_website": "https://go.vesopa.com/",
   "video": "https://www.youtube.com/watch?v=RDr_LfkNrxw",
   "track": "internal",
-  "release_notes": "Vesopa Go 1.2.91: Tap to Pay for venues outside the UK where it is switched on (charged in GBP at the day's rate); a Current sale card with View & edit and Charge on the Home for shops without products.",
+  "release_notes": "Vesopa Go 1.2.92: Card terminal for Vesopa EPOS tills, integrated (the till sends the amount, over the venue's Wi-Fi first) or standalone (type the amount on the terminal, saved as a card sale), set in the back office; Recent payments and refunds on the terminal.",
   "images": {
     "icon": [
       "play-icon-512.png"
