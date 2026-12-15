@@ -484,6 +484,13 @@ class _RefundPageState extends ConsumerState<RefundPage> {
       return left < of ? left : of;
     }
     var toDojo = dojoShare(rest);
+    // Named for where the card was actually paid: a Teya payment said "on
+    // Dojo" here (Teya certification recording, 2026-12-14).
+    final cardBrand = dojoTenders.isNotEmpty && dojoTenders.every((t) => t.isTeya)
+        ? 'Teya'
+        : dojoTenders.any((t) => t.isTeya)
+        ? 'Dojo and Teya'
+        : 'Dojo';
 
     final ok = await _confirm(
       title: 'Give back ${money(_refundMinor)}?',
@@ -492,7 +499,7 @@ class _RefundPageState extends ConsumerState<RefundPage> {
               '${rest > 0 ? '\nThe other ${money(rest)}: it was paid by $_tenderSummary, so hand it back the same way.' : ''}'
               '\n\n${names.join(', ')}'
           : toDojo > 0
-          ? '${money(toDojo)} was paid by card on Dojo. Next you choose how '
+          ? '${money(toDojo)} was paid by card on $cardBrand. Next you choose how '
               'it goes back: to the card with no card needed, or on the card '
               'machine.\n\n${names.join(', ')}'
           : 'It was paid by $_tenderSummary, so hand it back the same way.\n\n'
@@ -582,19 +589,20 @@ class _RefundPageState extends ConsumerState<RefundPage> {
           alreadyRefundedMinor: detail.cardRefundedMinor[t.reference] ?? 0,
           orderId: detail.summary.id,
           reason: why,
+          itemNames: names,
         );
         back += got;
         left -= got;
       }
       if (!mounted) return;
       if (back > 0) {
-        onDojo = '${money(back)} back to the card via Dojo';
+        onDojo = '${money(back)} back to the card via $cardBrand';
       } else {
         // Nothing went back on the card. Recording the refund anyway is only
         // right when it was given some other way, so the clerk says so.
         final anyway = await _confirm(
           title: 'No card refund was made',
-          body: 'Nothing went back on the card through Dojo. Record this '
+          body: 'Nothing went back on the card through $cardBrand. Record this '
               'refund anyway? Only do this if the money was given back some '
               'other way, for example on the card machine by hand.',
         );

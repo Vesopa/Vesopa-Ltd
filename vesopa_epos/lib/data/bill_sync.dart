@@ -734,8 +734,13 @@ class BillSync {
     // Compared only against the same till's own clock: a bill that has moved
     // to another till is measured afresh, so a till whose clock runs behind
     // is never shut out of a table it now holds.
+    // The SAME change again is skipped too (`<=`): the feed hands back every
+    // open bill on each 3-second poll, and rewriting an unchanged copy deleted
+    // and re-inserted all its lines each time. With 500-odd lines from other
+    // tills that kept the database busy, so a key pressed on the sale screen
+    // waited behind it and nothing rang (The Vesopa Kitchen, 2026-12-14).
     final have = _mirrorChangedAt[bill.id];
-    if (changedAt != null && have != null && have.terminal == bill.terminal && changedAt < have.at) return;
+    if (changedAt != null && have != null && have.terminal == bill.terminal && changedAt <= have.at) return;
 
     await _write(bill, heldBy: bill.terminal, over: false);
     if (changedAt != null) {
@@ -790,6 +795,17 @@ class BillSync {
     final payload = bill.payload;
     if (payload == null) return;
 
+    // Only what changed is written (owner, 2026-12-14: "only write whatever
+    // changed"). The feed hands back every open bill on each 3-second poll; a
+    // copy identical to the one this till last wrote is skipped before the
+    // database is touched, and a changed one touches only its changed rows.
+    final print = jsonEncode([
+      heldBy, bill.isParked, bill.tableNumber, bill.roomId, bill.covers,
+      bill.staffId, bill.clerkName, bill.totalMinor, payload,
+    ]);
+    if (_written[bill.id] == print) return;
+
+    var wrote = false;
     await _db.transaction(() async {
       final existing = await (_db.select(_db.orders)
             ..where((o) => o.id.equals(bill.id)))
@@ -797,6 +813,7 @@ class BillSync {
       if (!over && existing != null && existing.heldBy == null) return;
       // Never over a bill that is settled, voided or closed here (id 19).
       if (existing != null && !const {'open', 'parked'}.contains(existing.status)) return;
+      wrote = true;
 
       final companion = OrdersCompanion(
         id: Value(bill.id),
@@ -817,67 +834,139 @@ class BillSync {
         taxMinor: Value(_int(payload['tax_minor'])),
         totalMinor: Value(bill.totalMinor),
       );
-      await _db.into(_db.orders).insertOnConflictUpdate(companion);
+      if (existing == null || !_sameOrder(existing, companion)) {
+        await _db.into(_db.orders).insertOnConflictUpdate(companion);
+      }
 
-      // Lines are replaced wholesale rather than merged. A merge would need to
-      // work out what had been voided on the other terminal, and "the bill is
-      // what the terminal holding it says it is" is both simpler and correct.
-      await (_db.delete(_db.orderLines)
-            ..where((l) => l.orderId.equals(bill.id)))
-          .go();
-
-      // Parents before children, so the foreign key on `parentLineId` is never
-      // pointed at a row that has not been written yet.
+      // "The bill is what the terminal holding it says it is": every line it
+      // has, and none it has not. Compared with what is here line by line, so
+      // only a new, changed or removed line is written.
       final lines = (payload['lines'] as List? ?? const [])
           .cast<Map<String, dynamic>>();
+      final haveLines = {
+        for (final l in await (_db.select(_db.orderLines)
+              ..where((l) => l.orderId.equals(bill.id)))
+            .get())
+          l.id: l,
+      };
+      final keepLines = <String>{};
+      // Parents before children, so the foreign key on `parentLineId` is never
+      // pointed at a row that has not been written yet.
       for (final pass in [true, false]) {
         for (final l in lines) {
           if ((l['parent_line_id'] == null) != pass) continue;
-          await _db.into(_db.orderLines).insert(
-                OrderLinesCompanion.insert(
-                  id: l['id'] as String,
-                  orderId: bill.id,
-                  pluId: _int(l['plu_id']),
-                  name: (l['name'] as String?) ?? '',
-                  quantity: Value((l['quantity'] as num?)?.toDouble() ?? 1),
-                  unitPriceMinor: _int(l['unit_price_minor']),
-                  taxPercentage:
-                      Value((l['tax_percentage'] as num?)?.toDouble() ?? 0),
-                  notes: Value(l['notes'] as String?),
-                  lineDiscountMinor: Value(_int(l['line_discount_minor'])),
-                  addedBy: Value(l['added_by'] as String?),
-                  addedAt: Value(_time(l['added_at'])),
-                  parentLineId: Value(l['parent_line_id'] as String?),
-                  kitchenPrintedAt: Value(_time(l['kitchen_printed_at'])),
-                ),
-              );
+          final row = OrderLine(
+            id: l['id'] as String,
+            orderId: bill.id,
+            pluId: _int(l['plu_id']),
+            name: (l['name'] as String?) ?? '',
+            quantity: (l['quantity'] as num?)?.toDouble() ?? 1,
+            unitPriceMinor: _int(l['unit_price_minor']),
+            taxPercentage: (l['tax_percentage'] as num?)?.toDouble() ?? 0,
+            notes: l['notes'] as String?,
+            lineDiscountMinor: _int(l['line_discount_minor']),
+            addedBy: l['added_by'] as String?,
+            addedAt: _time(l['added_at']),
+            parentLineId: l['parent_line_id'] as String?,
+            kitchenPrintedAt: _time(l['kitchen_printed_at']),
+          );
+          keepLines.add(row.id);
+          if (_sameLine(haveLines[row.id], row)) continue;
+          await _db.into(_db.orderLines).insertOnConflictUpdate(row);
         }
       }
+      final goneLines = haveLines.keys.where((id) => !keepLines.contains(id)).toList();
+      if (goneLines.isNotEmpty) {
+        await (_db.delete(_db.orderLines)..where((l) => l.id.isIn(goneLines))).go();
+      }
 
-      // The payments already taken on it, replaced wholesale like the lines.
-      await (_db.delete(_db.payments)
-            ..where((p) => p.orderId.equals(bill.id)))
-          .go();
+      // The payments already taken on it, the same way.
+      final havePays = {
+        for (final p in await (_db.select(_db.payments)
+              ..where((p) => p.orderId.equals(bill.id)))
+            .get())
+          p.id: p,
+      };
+      final keepPays = <String>{};
       for (final p in (payload['payments'] as List? ?? const [])
           .cast<Map<String, dynamic>>()) {
-        await _db.into(_db.payments).insert(
-              PaymentsCompanion.insert(
-                id: p['id'] as String,
-                orderId: bill.id,
-                method: (p['method'] as String?) ?? 'cash',
-                amountMinor: _int(p['amount_minor']),
-                takenAt: Value(_time(p['taken_at']) ?? DateTime.now()),
-                cashBreakdown: Value(p['cash_breakdown'] as String?),
-                reference: Value(p['reference'] as String?),
-                cashbackMinor: Value(_int(p['cashback_minor'])),
-                gratuityMinor: Value(_int(p['gratuity_minor'])),
-                entryMode: Value(p['entry_mode'] as String?),
-                lineIds: Value(p['line_ids'] as String?),
-              ),
-            );
+        final row = Payment(
+          id: p['id'] as String,
+          orderId: bill.id,
+          method: (p['method'] as String?) ?? 'cash',
+          amountMinor: _int(p['amount_minor']),
+          takenAt: _time(p['taken_at']) ?? havePays[p['id']]?.takenAt ?? DateTime.now(),
+          cashBreakdown: p['cash_breakdown'] as String?,
+          reference: p['reference'] as String?,
+          cashbackMinor: _int(p['cashback_minor']),
+          gratuityMinor: _int(p['gratuity_minor']),
+          entryMode: p['entry_mode'] as String?,
+          lineIds: p['line_ids'] as String?,
+        );
+        keepPays.add(row.id);
+        if (_samePayment(havePays[row.id], row)) continue;
+        await _db.into(_db.payments).insertOnConflictUpdate(row);
+      }
+      final gonePays = havePays.keys.where((id) => !keepPays.contains(id)).toList();
+      if (gonePays.isNotEmpty) {
+        await (_db.delete(_db.payments)..where((p) => p.id.isIn(gonePays))).go();
       }
     });
+    if (wrote) _written[bill.id] = print;
   }
+
+  /// The copy of each bill this till last wrote from the feed or a claim, as
+  /// [_write] fingerprints it. Forgotten with the bill.
+  final _written = <String, String>{};
+
+  static int? _secs(DateTime? t) => t == null ? null : t.millisecondsSinceEpoch ~/ 1000;
+
+  static bool _sameOrder(Order o, OrdersCompanion c) =>
+      o.status == c.status.value &&
+      o.heldBy == c.heldBy.value &&
+      o.tableNumber == c.tableNumber.value &&
+      o.roomId == c.roomId.value &&
+      o.covers == c.covers.value &&
+      o.staffId == c.staffId.value &&
+      o.staffName == c.staffName.value &&
+      o.clerkPin == c.clerkPin.value &&
+      o.customerId == c.customerId.value &&
+      o.customerName == c.customerName.value &&
+      o.notes == c.notes.value &&
+      o.subtotalMinor == c.subtotalMinor.value &&
+      o.manualDiscountMinor == c.manualDiscountMinor.value &&
+      o.discountMinor == c.discountMinor.value &&
+      o.taxMinor == c.taxMinor.value &&
+      o.totalMinor == c.totalMinor.value;
+
+  // Times compared to the second: the database keeps whole seconds.
+  static bool _sameLine(OrderLine? a, OrderLine b) =>
+      a != null &&
+      a.orderId == b.orderId &&
+      a.pluId == b.pluId &&
+      a.name == b.name &&
+      a.quantity == b.quantity &&
+      a.unitPriceMinor == b.unitPriceMinor &&
+      a.taxPercentage == b.taxPercentage &&
+      a.notes == b.notes &&
+      a.lineDiscountMinor == b.lineDiscountMinor &&
+      a.addedBy == b.addedBy &&
+      _secs(a.addedAt) == _secs(b.addedAt) &&
+      a.parentLineId == b.parentLineId &&
+      _secs(a.kitchenPrintedAt) == _secs(b.kitchenPrintedAt);
+
+  static bool _samePayment(Payment? a, Payment b) =>
+      a != null &&
+      a.orderId == b.orderId &&
+      a.method == b.method &&
+      a.amountMinor == b.amountMinor &&
+      _secs(a.takenAt) == _secs(b.takenAt) &&
+      a.cashBreakdown == b.cashBreakdown &&
+      a.reference == b.reference &&
+      a.cashbackMinor == b.cashbackMinor &&
+      a.gratuityMinor == b.gratuityMinor &&
+      a.entryMode == b.entryMode &&
+      a.lineIds == b.lineIds;
 
   /// This bill has been settled, cancelled or merged away somewhere else.
   ///
@@ -887,6 +976,7 @@ class BillSync {
   /// unrecoverable at a counter.
   Future<void> _forget(String id) async {
     _mirrorChangedAt.remove(id);
+    _written.remove(id);
     if (_handedOver.remove(id) != null) _dirty = true;
     await _db.transaction(() async {
       final existing =
@@ -1019,6 +1109,7 @@ class BillSync {
     }
     _changedAt[id] = LanService.instance.now();
     _mirrorChangedAt.remove(id);
+    _written.remove(id);
     await _ready();
     // The claim our hold now rests on: the server's own, or, handed over the
     // local link, the one the till that had it held it on.

@@ -101,6 +101,8 @@ Future<int> refundDojoPayment(
   int alreadyRefundedMinor = 0,
   String? orderId,
   String? reason,
+  // What is being given back, for the refund receipt.
+  List<String> itemNames = const [],
 }) async {
   // Taken on a Vesopa Go card terminal: that device's gateway holds it.
   if (isGoTerminalReference(intentId)) {
@@ -127,6 +129,8 @@ Future<int> refundDojoPayment(
       paidMinor: paidMinor,
       alreadyRefundedMinor: alreadyRefundedMinor,
       orderId: orderId,
+      reason: reason,
+      itemNames: itemNames,
     );
   }
   final dojo = tillDojo(ref);

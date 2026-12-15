@@ -279,6 +279,9 @@ class LanService {
         preferredHub: k.preferred,
       )..mode = _role == 'till' ? _mode : 'auto',
       targets: _targetsOf(k.targets),
+      discoveryPort: debugPorts?.discovery ?? LanNode.defaultDiscoveryPort,
+      linkPort: debugPorts?.link ?? LanNode.defaultLinkPort,
+      broadcast: debugPorts == null,
     );
     for (final e in _subs.entries) {
       for (final f in e.value) {
@@ -321,9 +324,15 @@ class LanService {
     _serverHosts = ips;
     return [
       for (final ip in {...manualHosts, ...ips, ..._knownHosts})
-        (host: ip, port: LanNode.defaultDiscoveryPort),
+        (host: ip, port: debugPorts?.discovery ?? LanNode.defaultDiscoveryPort),
     ];
   }
+
+  /// Tests only: the ports this device's link uses instead of the real ones
+  /// (UDP 47820, TCP 47821), and no broadcast. A real till running on the same
+  /// PC holds those ports, and a test on them talked to it, or could not
+  /// become the main till, and timed out (2026-12-14).
+  static ({int discovery, int link})? debugPorts;
 
   /// Set the addresses typed in on this device.
   Future<void> setManualHosts(List<String> hosts) async {

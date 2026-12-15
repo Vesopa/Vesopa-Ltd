@@ -1261,6 +1261,53 @@ class ReceiptBuilder {
     return bytes;
   }
 
+  /// A refund receipt (2026-12-14): Teya's certification asks for a receipt
+  /// printed from the till after a refund, saying whether it went through.
+  /// The venue's name, REFUND, the items given back, the amount, how it went
+  /// back (for a card: the provider's refund reference), the outcome, why,
+  /// who and when.
+  List<int> refundSlip({
+    String? shopName,
+    required List<({String name, num quantity, int? minor})> lines,
+    required int totalMinor,
+    required String method,
+    required String outcome,
+    String? reference,
+    String? receiptRef,
+    String? reason,
+    String? staff,
+    String? tillName,
+    DateTime? at,
+  }) {
+    final bytes = _begin();
+    if (shopName != null && shopName.trim().isNotEmpty) {
+      bytes.addAll(_shopName(shopName));
+    }
+    bytes.addAll(_text('REFUND', styles: const PosStyles(align: PosAlign.center, bold: true)));
+    bytes.addAll(_hr());
+    for (final l in lines) {
+      final q = l.quantity == l.quantity.roundToDouble() ? '${l.quantity.round()}' : '${l.quantity}';
+      bytes.addAll(_row('$q ${l.name}', l.minor == null ? '' : _money(l.minor!)));
+    }
+    bytes.addAll(_hr());
+    bytes.addAll(_text('REFUNDED  ${_money(totalMinor)}',
+        styles: const PosStyles(align: PosAlign.right, bold: true)));
+    bytes.addAll(_row('Back to', method));
+    if (reference != null && reference.trim().isNotEmpty) {
+      bytes.addAll(_text('Refund ref $reference'));
+    }
+    bytes.addAll(_generator.feed(1));
+    bytes.addAll(_text(outcome, styles: const PosStyles(align: PosAlign.center, bold: true)));
+    bytes.addAll(_hr());
+    if (receiptRef != null && receiptRef.trim().isNotEmpty) bytes.addAll(_text('For receipt $receiptRef'));
+    if (reason != null && reason.trim().isNotEmpty) bytes.addAll(_row('Reason', reason.trim()));
+    if (staff != null && staff.trim().isNotEmpty) bytes.addAll(_row('By', staff.trim()));
+    if (tillName != null && tillName.trim().isNotEmpty) bytes.addAll(_row('Till', tillName.trim()));
+    bytes.addAll(_row('When', _time.format(at ?? DateTime.now())));
+    bytes.addAll(_finish());
+    return bytes;
+  }
+
   /// A staff drink slip (2026-10-30, data/staff_drinks.dart): bought for a
   /// member of staff, kept by them, and scanned or typed at the till when they
   /// have the drink. The drink and the code are the biggest things on it, and

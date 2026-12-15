@@ -278,6 +278,40 @@ class PrintService {
     );
   }
 
+  /// A refund receipt on the receipt printer (receipt_builder.dart,
+  /// refundSlip). Throws when the till has no receipt printer.
+  Future<void> printRefundSlip({
+    required List<({String name, num quantity, int? minor})> lines,
+    required int totalMinor,
+    required String method,
+    required String outcome,
+    String? reference,
+    String? receiptRef,
+    String? reason,
+    String? staff,
+    String? tillName,
+  }) async {
+    final printer = setup.deviceFor(PrintTarget.customerReceipt);
+    if (printer == null) {
+      throw StateError('No receipt printer is set up on this till.');
+    }
+    final builder = await _for(printer);
+    await PrinterTransport.of(printer).send(
+      builder.refundSlip(
+        shopName: setup.shopName,
+        lines: lines,
+        totalMinor: totalMinor,
+        method: method,
+        outcome: outcome,
+        reference: reference,
+        receiptRef: receiptRef,
+        reason: reason,
+        staff: staff,
+        tillName: tillName,
+      ),
+    );
+  }
+
   /// Staff drink slips, one per drink, on the receipt printer at the counter
   /// where the drink was bought (data/staff_drinks.dart).
   Future<void> printStaffDrinkSlips(

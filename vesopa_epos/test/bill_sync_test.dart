@@ -11,7 +11,7 @@
 /// clerks taking payment for one table.
 library;
 
-import 'package:drift/drift.dart' show Value;
+import 'package:drift/drift.dart' show Value, Variable;
 import 'package:drift/native.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:vesopa_epos/data/bill_sync.dart';
@@ -311,6 +311,51 @@ void main() {
       terminals.feed = BillFeed(rev: 6, changed: [_remote(total: 2250, changedAt: 3000)]);
       await sync.pull();
       expect((await orders.orderOnce('other-1'))!.totalMinor, 2250, reason: 'a newer one does');
+    });
+
+    // The Vesopa Kitchen, 2026-12-14: the feed hands back every open bill on
+    // each poll, and an unchanged one was rewritten every 3 seconds (500-odd
+    // lines deleted and re-inserted), so keys on the sale screen did nothing.
+    test('the same change arriving again is not written again', () async {
+      terminals.feed = BillFeed(rev: 4, changed: [_remote(total: 1750, changedAt: 2000)]);
+      await sync.pull();
+      // Same change time: the same change. Its copy must be left as it is (a
+      // different total here only proves no write happened).
+      terminals.feed = BillFeed(rev: 5, changed: [_remote(total: 9999, changedAt: 2000)]);
+      await sync.pull();
+      expect((await orders.orderOnce('other-1'))!.totalMinor, 1750);
+    });
+
+    // The owner, 2026-12-14: "only write whatever changed". A changed bill
+    // touches only its changed lines; the others keep their rows.
+    test('a new round writes the new line and leaves the old one alone', () async {
+      terminals.feed = BillFeed(rev: 4, changed: [_remote(changedAt: 1000)]);
+      await sync.pull();
+      Future<int> rowOf(String id) async => (await db
+              .customSelect('SELECT rowid AS r FROM order_lines WHERE id = ?', variables: [Variable(id)])
+              .getSingle())
+          .read<int>('r');
+      final before = await rowOf('other-1-l1');
+
+      // The same copy again writes nothing at all.
+      await sync.pull();
+      expect(await rowOf('other-1-l1'), before);
+
+      terminals.feed = BillFeed(rev: 5, changed: [
+        _remote(total: 2000, changedAt: 2000, lines: [
+          {'id': 'other-1-l1', 'plu_id': 1, 'name': 'IPA', 'quantity': 2, 'unit_price_minor': 500},
+          {'id': 'other-1-l2', 'plu_id': 2, 'name': 'Pie', 'quantity': 1, 'unit_price_minor': 1000},
+        ]),
+      ]);
+      await sync.pull();
+      expect(await rowOf('other-1-l1'), before, reason: 'unchanged line not rewritten');
+      expect((await orders.linesOnce('other-1')).map((l) => l.name), ['IPA', 'Pie']);
+
+      // A line taken off there goes here, and only that one.
+      terminals.feed = BillFeed(rev: 6, changed: [_remote(total: 1000, changedAt: 3000)]);
+      await sync.pull();
+      expect((await orders.linesOnce('other-1')).map((l) => l.id), ['other-1-l1']);
+      expect(await rowOf('other-1-l1'), before);
     });
 
     test('a table that moved to another till is not judged by the old till\'s clock', () async {

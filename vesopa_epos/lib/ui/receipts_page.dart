@@ -640,7 +640,9 @@ class _DojoTenderRowState extends ConsumerState<_DojoTenderRow> {
   }
 }
 
-final _detailProvider = FutureProvider.family<ReceiptDetail, String>(
+// autoDispose: read afresh each time a receipt opens. Kept, it showed "Paid ·
+// Nothing refunded" on a receipt just refunded (2026-12-14).
+final _detailProvider = FutureProvider.autoDispose.family<ReceiptDetail, String>(
   (ref, id) async => (await ref.watch(receiptRepoProvider).detail(id))
       .withLocal(await RefundLedger.instance.forOrder(id)),
 );

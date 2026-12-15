@@ -2,14 +2,20 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
 
+import '../data/terminal_identity.dart' show terminalNameProvider;
 import '../data/till_permissions.dart';
 import '../main.dart';
 import '../payments/barclaycard_provider.dart';
 import '../payments/card_log.dart';
 import '../payments/payment_provider.dart';
 import '../payments/teya_provider.dart';
+import '../payments/teya_receipt.dart';
+import '../payments/teya_sdk.dart';
+import '../printing/print_service.dart';
+import '../printing/receipt_builder.dart';
 import 'dojo_refund.dart' show cardLogRefunded;
 import 'permission_gate.dart';
+import 'printers_page.dart' show printerSettingsProvider;
 import 'theme.dart';
 
 String _money(int minor) =>
@@ -29,6 +35,8 @@ Future<int> refundTeyaPayment(
   int? paidMinor,
   int alreadyRefundedMinor = 0,
   String? orderId,
+  String? reason,
+  List<String> itemNames = const [],
 }) async {
   // A Barclaycard payment always goes back through Barclaycard, even after
   // the venue has switched its tills to something else.
@@ -111,10 +119,111 @@ Future<int> refundTeyaPayment(
       icon: Icon(r.ok ? Icons.check_circle : Icons.error_outline, color: r.ok ? Pos.green : Pos.red, size: 40),
       title: Text(r.ok ? 'Refund approved' : 'Refund not taken'),
       content: Text(outcome.message ?? ''),
-      actions: [FilledButton(onPressed: () => Navigator.pop(dialog), child: const Text('Done'))],
+      actions: [
+        // Teya's refund test: a receipt printed from the till with the
+        // refund's outcome, approved or not (2026-12-14).
+        TextButton.icon(
+          icon: const Icon(Icons.print_outlined),
+          label: const Text('Print refund receipt'),
+          onPressed: () => printRefundReceipt(
+            dialog,
+            ref,
+            approved: r.ok,
+            amountMinor: amount,
+            brand: brand,
+            refundId: r.refundId,
+            failure: r.ok ? null : r.message,
+            reason: reason,
+            itemNames: itemNames,
+            orderId: orderId,
+          ),
+        ),
+        FilledButton(onPressed: () => Navigator.pop(dialog), child: const Text('Done')),
+      ],
     ),
   );
   return r.ok ? amount : 0;
+}
+
+/// A refund receipt, on the till's receipt printer when it has one, else on
+/// the paired Teya card machine (printCustomTemplate). Says whether the refund
+/// went through.
+Future<void> printRefundReceipt(
+  BuildContext context,
+  WidgetRef ref, {
+  required bool approved,
+  required int amountMinor,
+  required String brand,
+  String? refundId,
+  String? failure,
+  String? reason,
+  List<String> itemNames = const [],
+  String? orderId,
+}) async {
+  final outcome = approved ? 'REFUND APPROVED' : 'REFUND NOT TAKEN${failure == null || failure.isEmpty ? '' : ': $failure'}';
+  final staff = ref.read(servedByProvider);
+  final till = ref.read(terminalNameProvider);
+  final b = ref.read(brandingProvider);
+  final shop = b.venueName.isNotEmpty ? b.venueName : ref.read(sessionProvider).venueName;
+  final receiptRef = orderId == null || orderId.length < 8 ? orderId : orderId.substring(0, 8);
+  try {
+    final printers = await ref.read(printerSettingsProvider.future);
+    if (printers.receiptPrinter != null) {
+      final service = PrintService(
+        await ReceiptBuilder.create(paperWidthMm: printers.receiptWidthMm),
+        PrinterSetup(
+          printers: printers,
+          shopName: shop,
+          footer: b.footerMessage,
+          logo: b.showLogo ? b.logoBytes : null,
+        ),
+      );
+      await service.printRefundSlip(
+        lines: [for (final n in itemNames) (name: n, quantity: 1, minor: null)],
+        totalMinor: amountMinor,
+        method: 'Card ($brand)',
+        outcome: outcome,
+        reference: refundId,
+        receiptRef: receiptRef,
+        reason: reason,
+        staff: staff,
+        tillName: till,
+      );
+      if (context.mounted) _say(context, 'Refund receipt printed.');
+      return;
+    }
+    final sdk = TeyaSdk.instance;
+    if (!sdk.running || sdk.terminal == null) {
+      if (context.mounted) _say(context, 'No receipt printer is set up, and the Teya card machine is not ready to print.');
+      return;
+    }
+    final rows = teyaReceiptRows(
+      venue: TeyaReceiptVenue(
+        name: shop,
+        addressLines: [b.addressLine1, b.addressLine2, [b.city, b.postcode].where((x) => x.trim().isNotEmpty).join(' ')],
+        phone: b.phone,
+        vatNumber: b.vatNumber,
+        companyNumber: b.companyNumber,
+        footer: [if (reason != null && reason.isNotEmpty) 'Reason: $reason', if (itemNames.isNotEmpty) 'Items: ${itemNames.join(', ')}', if (receiptRef != null) 'For receipt $receiptRef'].join('  ·  '),
+        logoPath: b.showLogo ? await teyaLogoFile(b.logoBytes) : null,
+      ),
+      heading: 'REFUND',
+      at: DateTime.now(),
+      totalMinor: -amountMinor,
+      reference: refundId,
+      outcome: outcome,
+      clerk: staff,
+      tillName: till,
+    );
+    final p = await sdk.printCustomTemplate(rows);
+    if (context.mounted) {
+      _say(context, p['status'] == 'PRINTED'
+          ? 'Refund receipt printed on the card machine.'
+          : 'The card machine could not print the refund receipt (${p['printFailure'] ?? p['errorMessage'] ?? 'unknown'}).');
+    }
+  } catch (e) {
+    if (context.mounted) _say(context, 'Could not print the refund receipt: $e');
+  }
 }
 
 void _say(BuildContext context, String text) {

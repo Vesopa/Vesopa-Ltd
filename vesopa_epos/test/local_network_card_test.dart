@@ -36,6 +36,9 @@ void main() {
       SharedPreferences.setMockInitialValues({});
       final key = List<int>.generate(32, (i) => 99 - i).map((b) => b.toRadixString(16).padLeft(2, '0')).join();
       final posted = <String>[];
+      // Ports of the test's own: a till running on this PC holds 47820/47821.
+      LanService.debugPorts = (discovery: 47972, link: 0);
+      addTearDown(() => LanService.debugPorts = null);
       await tester.runAsync(() async {
         await fonts();
         await LanService.instance.configure(

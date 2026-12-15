@@ -139,6 +139,18 @@ const whatsNewByVersion = <String, List<String>>{
   ],
   '1.16.65': ['Vesopa EPOS starts on older Windows 10 tills, Windows 10 IoT 2016 included.'],
   '1.16.66': ['Customer receipts print a QR: scan it for the receipt online, to keep or share.'],
+  '1.16.67': [
+    'Teya card machines pair with the till by a code: Settings, Card payments, Teya, Pair card machine.',
+    'Settings has Dojo and Teya tabs, so each till can take cards on either.',
+  ],
+  '1.16.68': ['Receipts printed on a Teya card machine use Teya\'s own layout, so they print every time.'],
+  '1.16.69': ['A Teya card payment finishes on the till as soon as the card machine approves it.'],
+  '1.16.70': ['Teya approvals with a £ in the receipt text reach the till straight away.'],
+  '1.16.71': ['Keys on the sale screen answer at once, even with many tables open on other tills and phones.'],
+  '1.16.72': [
+    'A card refund offers a refund receipt, saying whether it went through, on the receipt printer or the Teya card machine.',
+    'Refunds name the card provider that took the payment, Teya or Dojo.',
+  ],
 };
 
 /// The notes to show once after an update to [VesopaBrand.appVersion], or
