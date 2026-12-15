@@ -366,7 +366,9 @@
           <button class="nav" data-view="virtual_printers">Virtual Printers</button>
           <button class="nav" data-view="kitchen">Kitchen Screens</button>
           <button class="nav" data-view="devices">Devices</button>
+          <button class="nav v2-only" data-view="settings_home">All settings</button>
           <button class="nav" data-view="modules">Modules</button>
+          <button class="nav v2-only" data-view="guide">Guide</button>
           <button class="nav" data-view="activity_log">Activity Log</button>
 
           <button class="nav-group" data-group="floor">Floor<span class="caret">▼</span></button>
@@ -813,7 +815,9 @@
               <input type="date" id="ex-to">
             </label>
             <label class="sp-pick">Department
-              <input id="ex-dept" placeholder="All">
+              <!-- A list from the venue's own departments, not a box to type a
+                   name into exactly (owner, 2026-12-15). -->
+              <select id="ex-dept"><option value="">All departments</option></select>
             </label>
             <button type="button" class="btn primary" id="ex-run">Search</button>
           </div>
@@ -4255,6 +4259,27 @@
           <div class="card rd-card">
             <div id="ev-list"></div>
           </div>
+        </section>
+
+        <!-- The new back office only (v2.js draws them; owner, 2026-12-15). -->
+        <section id="view-settings_home" class="view" hidden>
+          <div class="page-head">
+            <div>
+              <h2>Settings</h2>
+              <p class="muted small">Every setting for your venue in one place. Each one is also in its own area.</p>
+            </div>
+          </div>
+          <div id="v2-settings-home" class="v2-settings-home"></div>
+        </section>
+
+        <section id="view-guide" class="view" hidden>
+          <div class="page-head">
+            <div>
+              <h2>Guide</h2>
+              <p class="muted small">What every page is for, and a short tour of any of them.</p>
+            </div>
+          </div>
+          <div id="v2-guide" class="v2-guide"></div>
         </section>
 
         <section id="view-modules" class="view" hidden>

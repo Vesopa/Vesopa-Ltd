@@ -334,6 +334,8 @@ function bars(el, rows, color) {
  */
 const ROUTES = {
   dashboard: '/dashboard',
+  guide: '/guide',
+  settings_home: '/settings',
   features: '/features',
   vesopa_ai: '/vesopa-ai',
   report: '/report',
@@ -1707,6 +1709,7 @@ const EX_PAGE = 100;
 let exFeed = { token: 0, offset: 0, done: false, loading: false, watcher: null };
 
 async function loadExplorer() {
+  exDepartments();
   exFeed.watcher?.disconnect();
   exFeed = { token: exFeed.token + 1, offset: 0, done: false, loading: false, watcher: null };
 
@@ -1714,6 +1717,28 @@ async function loadExplorer() {
   exSay('');
   exWatch();
   await exFill();
+}
+
+/**
+ * Sales Explorer's Department: the venue's departments, asked once a visit
+ * (owner, 2026-12-15: "it should be like selection option. From the server,
+ * it should fetch how many departments are there"). Choosing one searches.
+ */
+let exDeptsAsked = false;
+async function exDepartments() {
+  const sel = $('ex-dept');
+  if (!sel || sel.tagName !== 'SELECT' || exDeptsAsked) return;
+  exDeptsAsked = true;
+  if (!sel.dataset.wired) {
+    sel.dataset.wired = '1';
+    sel.addEventListener('change', () => loadExplorer());
+  }
+  const rows = await api('/departments').catch(() => []);
+  const names = [...new Set((Array.isArray(rows) ? rows : []).map((d) => d.department_name).filter(Boolean))];
+  const keep = sel.value;
+  sel.innerHTML = '<option value="">All departments</option>'
+    + names.map((n) => `<option value="${esc(n)}">${esc(n)}</option>`).join('');
+  if (names.includes(keep)) sel.value = keep;
 }
 
 /** The line under the table: loading, finished, or nothing at all. */

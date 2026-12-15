@@ -1080,30 +1080,6 @@
 
 /* v2.css: @media (max-width: 760px) */
 @container v2main (max-width: 1000px) {
-  .v2-tipped { display: none !important; }
-  .v2-tip {
-      display: inline-grid; place-items: center; width: 28px; height: 28px; margin-left: 8px; vertical-align: middle; padding: 0;
-      border: 0; border-radius: 50%; background: transparent; color: var(--muted); cursor: pointer; flex: none;
-    }
-  .v2-tip svg { fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; }
-  .v2-tip:active { background: var(--v2-soft); color: var(--text); }
-  :root[data-shell="v2"] .modal-back.v2-tip-back { place-items: center !important; padding: 24px; }
-  :root[data-shell="v2"] .modal-back.v2-tip-back > .modal.v2-tip-card {
-      width: min(360px, 100%); max-height: 80dvh; border-radius: 22px !important; padding: 22px 20px 16px; text-align: center;
-      animation: v2-tip-in .26s cubic-bezier(.32, 1.2, .5, 1) both !important;
-    }
-  :root[data-shell="v2"] .modal-back.v2-tip-back > .modal.v2-tip-card::before { content: none; }
-  :root[data-shell="v2"] .modal-back.v2-tip-back .v2-sheet-grab { display: none; }
-  .v2-tip-art { display: inline-grid; place-items: center; width: 56px; height: 56px; margin: 0 auto 10px; border-radius: 50%; background: color-mix(in srgb, #A5C715 22%, var(--card)); color: #4B5A0B; }
-  .v2-tip-art svg { fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
-  .v2-tip-card h3 { margin: 0 0 8px; font-size: 18px; }
-  .v2-tip-body { font-size: 15px; line-height: 1.5; color: var(--text); text-align: left; }
-  .v2-tip-card .modal-actions { position: static !important; margin: 16px 0 0 !important; padding: 0 !important; border: 0 !important; background: none !important; }
-  .v2-tip-card .modal-actions .btn { width: 100%; min-height: 46px; }
-  @keyframes v2-tip-in {
-    from { opacity: 0; transform: scale(.92); }
-    to { opacity: 1; transform: none; }
-  }
   :root[data-shell="v2"] main .table-cards td.v2-empty { display: none !important; }
   :root[data-shell="v2"] main .table-cards tbody tr,
   :root[data-shell="v2"] main .table-cards tbody tr:hover { background: var(--card); }
@@ -1891,4 +1867,23 @@
     }
   :root[data-shell="v2"] .child-products .cp-info svg { fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; pointer-events: none; }
   :root[data-shell="v2"] .child-products .cp-hint { display: none; }
+}
+
+/* v2.css: @media (max-width: 760px) */
+@container v2main (max-width: 1000px) {
+  :root[data-shell="v2"] main .view > .page-head > .v2-head-actions:not(.v2-head-solo) {
+      display: flex; flex-wrap: wrap; justify-content: flex-start; width: auto; gap: 8px;
+    }
+  :root[data-shell="v2"] main .view > .page-head > .v2-head-actions > :is(.btn, .v2-find-btn) { width: auto; min-height: 44px; padding: 0 18px; flex: 0 0 auto; }
+  :root[data-shell="v2"] main .view > .page-head > .v2-head-actions.v2-head-solo { width: auto; }
+  :root[data-shell="v2"] .v2-head-solo .v2-find-btn { width: auto; }
+  :root[data-shell="v2"] main .table-cards td.row-actions-cell,
+  :root[data-shell="v2"] main .table-cards td:last-child:has(.ibtn, .icon-btn) {
+      display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px;
+    }
+  :root[data-shell="v2"] main .table-cards td.row-actions-cell :is(.ibtn, .icon-btn, .btn),
+  :root[data-shell="v2"] main .table-cards td:last-child :is(.ibtn, .icon-btn) { width: auto; min-width: 96px; height: 40px; min-height: 40px; padding: 0 16px; }
+  .v2-guide-row { flex-direction: column; align-items: stretch; }
+  .v2-guide-acts { justify-content: flex-start; }
+  .v2-set-grid { grid-template-columns: minmax(0, 1fr); }
 }

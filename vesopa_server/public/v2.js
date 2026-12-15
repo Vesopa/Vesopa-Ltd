@@ -67,7 +67,7 @@
   // checks that each data-view in index.html is here exactly once.
   const GROUPS = [
     { key: 'home', name: 'Home', short: 'Home', icon: 'home', sections: [
-      { views: ['dashboard', 'vesopa_ai', 'activity_log'] }] },
+      { views: ['dashboard', 'vesopa_ai', 'activity_log', 'guide'] }] },
     { key: 'reports', name: 'Sales & Reports', short: 'Reports', icon: 'chart', sections: [
       { views: ['run_report', 'report', 'sales_explorer', 'till_report', 'bill_report', 'report_schedules'] }] },
     { key: 'menu', name: 'Menu & Products', short: 'Menu', icon: 'tag', sections: [
@@ -95,7 +95,7 @@
       { views: ['staff', 'permission_groups', 'timesheets', 'staff_drinks'] },
       { label: 'Back office logins', views: ['users', 'user_roles'] }] },
     { key: 'settings', name: 'Settings & Admin', short: 'Settings', icon: 'gear', sections: [
-      { views: ['modules'] },
+      { views: ['settings_home', 'modules'] },
       { label: 'Vesopa admin', views: ['offices', 'licences', 'admin_modules', 'support_staff', 'billing', 'backups', 'templates', 'subscriptions', 'feedback'] }] },
   ];
 
@@ -185,7 +185,14 @@
     document.body.classList.add('v2-ready');
 
     const v2rail = el('nav', { id: 'v2-rail', class: 'v2-rail', 'aria-label': 'Areas' },
-      el('div', { class: 'v2-mark', 'aria-hidden': 'true', text: 'V' }));
+      (() => {
+        // The real Vesopa V (logo.svg, as the opening animation draws it): two
+        // lime pieces and a light one on the dark rail (owner, 2026-12-15:
+        // "the Vesopa V should be branded").
+        const m = el('div', { class: 'v2-mark', 'aria-hidden': 'true' });
+        m.innerHTML = '<svg viewBox="0 0 46.35 33.09" width="34" height="25"><polygon fill="#A5C715" points="9.95 0 0 0 18.01 33.09 27.96 33.09 9.95 0"/><polygon fill="#A5C715" points="27.4 16.54 37.35 16.54 46.35 0 36.4 0 27.4 16.54"/><polygon fill="#F2EFE6" points="27.4 16.54 18.39 33.09 28.34 33.09 37.35 16.54 27.4 16.54"/></svg>';
+        return m;
+      })());
     const panel = el('aside', { id: 'v2-panel', class: 'v2-panel', 'aria-label': 'Pages' });
     const pages = el('div', { id: 'v2-pages', class: 'v2-pages' });
     panel.append(el('div', { id: 'v2-panel-head', class: 'v2-panel-head' }));
@@ -2358,7 +2365,10 @@
     phoneCards(view);
     compactCards(view);
     tipify(view);
-    setTimeout(() => { if (current === view) { compactCards(view); tipify(view); headIcons(view); } }, 600);
+    sliders();
+    shortWords();
+    guideFor(view);
+    setTimeout(() => { if (current === view) { compactCards(view); tipify(view); headIcons(view); sliders(); shortWords(); } }, 600);
     setTimeout(() => { if (current === view) tipify(view); }, 2000);
     clearTimeout(timer);
     timer = setTimeout(() => { if (current === view) maybeAsk('time'); }, 2 * 60 * 1000);
@@ -2533,7 +2543,8 @@
    */
   const TIP_SEL = ':scope > .page-head p.muted, .card > p.muted, .card > p.small, .panel > p.muted, .card .field-hint, .callout:not(.v2-keep), .card > .muted.small';
   function tipify(view) {
-    if (!window.matchMedia('(max-width: 760px)').matches) return;
+    // Every screen, not only phones (owner, 2026-12-15: "why is there too
+    // much text everywhere? We wanted an info button").
     const section = $(`view-${view}`);
     if (!section) return;
     section.querySelectorAll(TIP_SEL).forEach((p) => {
@@ -3587,6 +3598,407 @@
     document.addEventListener('pointerup', end);
     document.addEventListener('pointercancel', end);
   }
+
+  // ==== Owner's iPad recording, 2026-12-15 ====================================
+
+  // ---- Tabs and segmented controls: an indicator that slides ----------------
+  //
+  // "This top system, it should be a sliding or Material-like feature, like
+  // I'm tapping and it should give me a feel, whereas it's just making it bold
+  // and it's just breaking things." One shape (.v2-ink) behind the chosen tab
+  // or segment that glides to the next one; the words never change weight, so
+  // nothing jumps.
+  var SLIDE_BARS = [
+    ['.v2-tabs', '[role=tab][aria-selected="true"]'],
+    ['main .seg', '.seg-btn.active'],
+  ];
+  function sliders() {
+    for (const [sel, on] of SLIDE_BARS) {
+      document.querySelectorAll(sel).forEach((bar) => {
+        if (!bar.__v2ink) {
+          const ink = el('span', { class: 'v2-ink', 'aria-hidden': 'true' });
+          bar.__v2ink = { ink, on };
+          bar.classList.add('v2-has-ink');
+          new MutationObserver(() => moveInk(bar)).observe(bar, { subtree: true, attributes: true, attributeFilter: ['class', 'aria-selected'], childList: true });
+        }
+        if (!bar.__v2ink.ink.isConnected) { bar.append(bar.__v2ink.ink); moveInk(bar, true); } else moveInk(bar);
+      });
+    }
+  }
+  function moveInk(bar, instant) {
+    const { ink, on } = bar.__v2ink;
+    const b = bar.querySelector(on);
+    if (!b || !b.offsetWidth) { ink.style.opacity = '0'; return; }
+    if (instant || ink.style.opacity !== '1') ink.style.transition = 'none';
+    ink.style.opacity = '1';
+    ink.style.width = `${b.offsetWidth}px`;
+    ink.style.height = bar.classList.contains('v2-tabs') ? '' : `${b.offsetHeight}px`;
+    ink.style.transform = `translate(${b.offsetLeft}px, ${bar.classList.contains('v2-tabs') ? 0 : b.offsetTop}px)`;
+    if (ink.style.transition === 'none') requestAnimationFrame(() => requestAnimationFrame(() => { ink.style.transition = ''; }));
+  }
+  if (window.addEventListener) window.addEventListener('resize', () => { document.querySelectorAll('.v2-has-ink').forEach((b) => b.__v2ink && moveInk(b, true)); });
+
+  // ---- Short words when a button has no room ----------------------------------
+  //
+  // "Word short like small screen for buttons if needed to match the width
+  // ratio" and "'Download CSV', why the word break?": a button keeps its full
+  // words while they fit on one line in its row, and takes its short word when
+  // they would not. Its full name stays its accessible name.
+  var SHORT_WORDS = {
+    'Download CSV': 'CSV', 'Export CSV': 'CSV', 'Export PDF': 'PDF', 'Download PDF': 'PDF',
+    'Classic back office': 'Classic', 'Export to Excel': 'Excel', 'Download Excel': 'Excel',
+    'Print labels': 'Labels', 'Import customers': 'Import', 'Export customers': 'Export',
+    'Add a member of staff': 'Add staff', 'Save layout': 'Save', 'Discard changes': 'Discard',
+    'Size & colours': 'Sizes', 'Draw the room': 'Draw', 'Rename room': 'Rename', 'Delete room': 'Delete',
+    'Send a test': 'Test', 'Bring window forward': 'Show window', 'Open in this tab instead': 'Open here',
+  };
+  var wordNode = (b) => [...b.childNodes].find((n) => n.nodeType === 3 && n.textContent.trim())
+    || [...b.children].find((c) => !c.children.length && c.tagName === 'SPAN' && c.textContent.trim() && !c.classList.contains('v2-fb-word'));
+  function shortWords() {
+    document.querySelectorAll('#v2-bar .v2-btn, main .btn, main .v2-pill, main .chip').forEach((b) => {
+      const w = wordNode(b);
+      if (!w) return;
+      const full = b.dataset.v2Full || w.textContent.trim();
+      const short = SHORT_WORDS[full];
+      if (!short) return;
+      b.dataset.v2Full = full;
+      if (!b.getAttribute('aria-label')) b.setAttribute('aria-label', full);
+      if (!b.title) b.title = full;
+      w.textContent = full;
+      if (!b.offsetParent) return;
+      const row = b.parentElement;
+      const sibs = [...row.children].filter((x) => x.offsetParent);
+      const wrapped = sibs.length > 1 && Math.abs(b.offsetTop - sibs[0].offsetTop) > 4;
+      const tight = b.scrollWidth > b.clientWidth + 1 || row.scrollWidth > row.clientWidth + 1 || wrapped
+        || (b.id === 'v2-classic' && window.innerWidth < 1280);
+      if (tight) w.textContent = short;
+    });
+  }
+  var shortTimer = null;
+  if (window.addEventListener) window.addEventListener('resize', () => { clearTimeout(shortTimer); shortTimer = setTimeout(shortWords, 120); });
+
+  // ---- What each page is for (the Guide, the tours, Settings) ----------------
+  //
+  // One plain line each: what a manager does there. The Guide lists them; a
+  // page's first-visit tour starts with its line; Settings shows them on tiles.
+  var ABOUT = {
+    dashboard: 'Today at a glance: takings, what needs you, and quick jobs.',
+    vesopa_ai: 'Ask about your sales, stock and staff in plain words.',
+    activity_log: 'Everything pressed or changed on tills, screens and here, newest first.',
+    guide: 'Every page explained, and a short tour of any of them.',
+    run_report: 'Pick a report and a date range, then view, print or download it.',
+    report: 'Your takings, tax, payments and refunds for any period.',
+    sales_explorer: 'Every item sold, searchable by date and department.',
+    till_report: 'What each till took, shift by shift.',
+    bill_report: 'Every bill: open its receipt, reprint it or see a refund.',
+    report_schedules: 'Reports emailed to you on a timetable.',
+    products: 'What you sell: names, prices, departments and where they print.',
+    program_departments: 'The groups your products sit in on the till, in order.',
+    program_groups: 'Smaller groups inside departments, for reports.',
+    modifiers: 'Questions the till asks, like "How would you like it cooked?".',
+    mix_match: 'Deals such as "any 2 for £5".',
+    price_levels: 'Change many prices at once, or set happy-hour prices.',
+    import: 'Bring products or customers in from a spreadsheet.',
+    screens: 'Lay out the buttons your staff press on the till.',
+    idle: 'Till behaviour, printers, receipts and the customer screen.',
+    receipt_designer: 'What your printed receipt says and shows.',
+    tables: 'Draw your rooms and tables for table service.',
+    finalise_keys: 'The ways a bill can be paid on the till.',
+    tax: 'VAT rates used on your products.',
+    error_reasons: 'Reasons staff choose when they void or refund.',
+    printer_categories: 'Which kitchen or bar printer each item goes to.',
+    stock: 'How much of everything you have, and what is running low.',
+    stock_orders: 'Orders to suppliers and the deliveries that arrive.',
+    stock_wastage: 'Record what was thrown away, and why.',
+    stock_adjustments: 'Correct a stock level by hand.',
+    stock_takes: 'Count everything and update the levels.',
+    stock_spot_checks: 'Count a few items quickly.',
+    stock_recipes: 'What goes into each dish, so stock goes down as you sell.',
+    stock_suppliers: 'Who you buy from.',
+    stock_pack_sizes: 'How items arrive: cases, kegs, bottles.',
+    customers: 'Your customers and members: find, add, edit.',
+    promotions: 'Discounts and offers that run on the till.',
+    vouchers: 'Vouchers to give or sell.',
+    gift_cards: 'Gift cards sold and their balances.',
+    deposits: 'Money taken in advance for bookings.',
+    rules: 'Automatic rules, like points on every pound.',
+    loyalty_schemes: 'Your loyalty schemes and who is in them.',
+    loyalty: 'Points and rewards members earn.',
+    loyalty_app: 'Your own members\' app: how it looks and what it sends.',
+    wallet: 'Membership cards in Apple and Google Wallet.',
+    cards: 'Design the membership cards.',
+    memberships: 'Memberships people pay for.',
+    events: 'Events and tickets.',
+    gym: 'Gym door access for members.',
+    card_payments: 'Card machines and taking card payments.',
+    tender: 'Service charge, cash, note keys and splitting bills.',
+    accounting: 'Send each day\'s takings to Xero.',
+    features: 'Payment features switched on for this venue.',
+    devices: 'Every till, screen and kiosk: health, versions, sign out.',
+    kitchen: 'Kitchen screens: what each station sees and where it goes.',
+    virtual_printers: 'Print to a phone or tablet instead of paper.',
+    tap: 'Vesopa Go: take orders and payments on a phone or tablet.',
+    express: 'Vesopa Express: the self-order kiosk.',
+    dinein: 'Your online menu page: how it looks and when you are open.',
+    dinein_menu: 'What is on your online menu.',
+    dinein_qr: 'QR codes for tables, so guests can order and pay.',
+    dinein_orders: 'Orders that came in online.',
+    staff: 'Everyone who uses the till, with their PIN.',
+    permission_groups: 'What each kind of staff may do on the till.',
+    timesheets: 'Who clocked in and out, and their hours.',
+    staff_drinks: 'Drinks given to staff.',
+    users: 'People who can sign in to this back office.',
+    user_roles: 'What each back office login may see and change.',
+    settings_home: 'All of your venue\'s settings in one place.',
+    modules: 'Extra parts of the system you can switch on.',
+  };
+
+  // ---- Settings: one place for the venue's settings ---------------------------
+  //
+  // "In Settings we want card settings, devices, and others." Tiles to every
+  // settings page (they also stay in their own areas), and this device's own.
+  var SETTINGS_TILES = [
+    ['Payments', 'card', ['card_payments', 'tender', 'accounting', 'features']],
+    ['Tills, printers & devices', 'chip', ['devices', 'idle', 'receipt_designer', 'virtual_printers', 'kitchen']],
+    ['Till lists', 'till', ['tax', 'finalise_keys', 'error_reasons', 'printer_categories']],
+    ['Logins & access', 'team', ['users', 'user_roles', 'permission_groups']],
+    ['Your venue online & apps', 'gear', ['dinein', 'loyalty_app', 'tap', 'express', 'modules']],
+  ];
+  function drawSettingsHome() {
+    const box = $('v2-settings-home');
+    if (!box) return;
+    const groups = SETTINGS_TILES.map(([name, icon, views]) => {
+      const shown = views.filter(visible);
+      if (!shown.length) return null;
+      return el('section', { class: 'v2-set-group' },
+        el('h3', { class: 'v2-set-head' }, el('span', { class: 'v2-set-icon' }, svg(ICONS[icon], 18)), el('span', { text: name })),
+        el('div', { class: 'v2-set-grid' }, ...shown.map((v) => el('button', { type: 'button', class: 'v2-set-tile v2-press', 'data-view': v },
+          el('b', { text: pageName(v) }), el('span', { text: ABOUT[v] || '' }),
+          svg('M9 6l6 6-6 6', 16)))));
+    }).filter(Boolean);
+    box.replaceChildren(...groups, el('section', { class: 'v2-set-group' }, deviceSettings()));
+  }
+
+  // ---- The Guide page -------------------------------------------------------------
+  function drawGuide() {
+    const box = $('v2-guide');
+    if (!box) return;
+    const intro = el('div', { class: 'card panel v2-guide-start' },
+      el('div', {},
+        el('h3', { text: 'New here? Start with a tour' }),
+        el('p', { class: 'muted', text: 'Each page shows you round the first time you open it. Tap ? at the top of any page to see its tour again.' })),
+      el('div', { class: 'v2-guide-start-actions' },
+        el('button', { type: 'button', class: 'btn primary', 'data-guide-tour': 'dashboard', text: 'Tour of Home' }),
+        el('button', { type: 'button', class: 'btn ghost', 'data-guide-reset': '1', text: 'Show every tour again' })));
+    const areas = GROUPS.map((g) => {
+      const views = g.sections.flatMap((s) => s.views).filter((v) => visible(v) && v !== 'guide');
+      if (!views.length) return null;
+      return el('section', { class: 'v2-guide-area' },
+        el('h3', { class: 'v2-set-head' }, el('span', { class: 'v2-set-icon' }, svg(ICONS[g.icon], 18)), el('span', { text: g.name })),
+        el('div', { class: 'v2-guide-list' }, ...views.map((v) => el('div', { class: 'v2-guide-row' },
+          el('div', { class: 'v2-guide-words' }, el('b', { text: pageName(v) }), el('span', { text: ABOUT[v] || '' })),
+          el('div', { class: 'v2-guide-acts' },
+            el('button', { type: 'button', class: 'btn small ghost', 'data-view': v, text: 'Open' }),
+            el('button', { type: 'button', class: 'btn small', 'data-guide-tour': v, text: 'Show me' }))))));
+    }).filter(Boolean);
+    box.replaceChildren(intro, ...areas);
+  }
+  if (document.addEventListener) document.addEventListener('click', (e) => {
+    const go = e.target.closest && e.target.closest('#v2-settings-home [data-view], #v2-guide [data-view]');
+    if (go && typeof show === 'function') { show(go.dataset.view, { userInitiated: true }); return; }
+    const t = e.target.closest && e.target.closest('[data-guide-tour]');
+    if (t) {
+      const v = t.dataset.guideTour;
+      if (v !== current && typeof show === 'function') show(v, { userInitiated: true });
+      setTimeout(() => startTour(v, true), v !== current ? 900 : 0);
+      return;
+    }
+    if (e.target.closest && e.target.closest('[data-guide-reset]')) {
+      try { localStorage.removeItem(TOUR_KEY); } catch { /* private mode */ }
+      e.target.closest('[data-guide-reset]').textContent = 'Done: tours will show again';
+    }
+  });
+
+  // ---- First-visit tour of each page -------------------------------------------
+  //
+  // "For the first-time user, we want a guide, like everything is being shown
+  // one by one if a user goes to that, and it just explains automatically
+  // itself." The first time a page is opened on this device, its parts are
+  // lit one at a time (the rest dimmed), each with a line on what it is for:
+  // Next, Back, Skip. Built from what is on the page (its heading, its main
+  // button, its search, its tabs, its list, its ⓘ), so every page has one.
+  var TOUR_KEY = 'vesopa.v2.toured';
+  var toured = () => { try { return JSON.parse(localStorage.getItem(TOUR_KEY) || '{}') || {}; } catch { return {}; } };
+  var markToured = (v) => { try { const t = toured(); t[v] = 1; localStorage.setItem(TOUR_KEY, JSON.stringify(t)); } catch { /* private mode */ } };
+  var shownBox = (n) => n && n.offsetParent !== null && n.getBoundingClientRect().width > 0;
+
+  function tourSteps(view) {
+    const section = $(`view-${view}`);
+    if (!section) return [];
+    const steps = [];
+    const add = (node, title, text) => { if (shownBox(node) && !steps.some((s) => s.node === node)) steps.push({ node, title, text }); };
+    const head = section.querySelector(':scope > .page-head h2') || (view === 'dashboard' ? $('v2-greet') : null);
+    add(head && (head.closest('.page-head') || head), pageName(view), ABOUT[view] || 'What this page is for.');
+    if (view === 'dashboard') {
+      add($('v2-rail'), 'The areas', 'Everything is in ten areas. Tap one to see its pages.');
+      add($('v2-find-open'), 'Find anything', 'Type a page or a setting, like "VAT" or "printer", and go straight there.');
+      add($('v2-quick'), 'Quick jobs', 'The jobs managers do most, one tap away.');
+      add(section.querySelector('.dash-toolbar'), 'Pick the days', 'Today, yesterday, a week, or your own dates. Everything below follows.');
+      add($('v2-help'), 'Help is always here', 'Tap ? on any page to see its tour again. The Guide lists every page.');
+      return steps;
+    }
+    const tabs = section.querySelector('.v2-tabs');
+    add(tabs, 'In parts', 'This page is in parts. Tap a tab to switch; one Save saves them all.');
+    const pageButtons = section.querySelector(':scope > .page-head');
+    const main = pageButtons && [...pageButtons.querySelectorAll('.btn.primary, .btn, .v2-pill')].find(shownBox);
+    if (main) add(main, (main.dataset.v2Full || main.textContent).trim(), 'The main thing you do here starts with this button.');
+    const search = [...section.querySelectorAll('input[type=search], input[placeholder*="earch" i], .v2-find-btn')].find(shownBox);
+    add(search, 'Search and filter', 'Narrow the list down: type, or pick a filter.');
+    const list = [...section.querySelectorAll('table tbody tr, .rd-card, .card')].find((n) => shownBox(n) && n !== head);
+    if (list && list.tagName === 'TR') add(list, 'Your list', 'Each row is one item. Tap it to see or change it.');
+    else if (list) add(list, 'Settings', 'Change what you need here; nothing is saved until you press Save.');
+    add(section.querySelector('.v2-tip'), 'More about this', 'Tap ⓘ to read more about any part, whenever you need it.');
+    return steps;
+  }
+
+  var tour = null;
+  function guideFor(view) {
+    if (tour) endTour(false);
+    if (navigator.webdriver && !localStorage.getItem('vesopa.v2.tourInTests')) return;
+    if (toured()[view] || view === 'guide') return;
+    setTimeout(() => {
+      if (current !== view || tour || document.querySelector('.modal-back, .v2-find, body.v2-panel-open')) return;
+      const section = $(`view-${view}`);
+      if (section && section.classList.contains('is-loading')) { setTimeout(() => guideFor(view), 600); return; }
+      startTour(view, false);
+    }, 1200);
+  }
+
+  function startTour(view, asked) {
+    const steps = tourSteps(view);
+    if (!steps.length) return;
+    markToured(view);
+    if (tour) endTour(false);
+    const hole = el('div', { class: 'v2-tour-hole', 'aria-hidden': 'true' });
+    const card = el('div', { class: 'v2-tour-card', role: 'dialog', 'aria-modal': 'true', 'aria-live': 'polite' });
+    const layer = el('div', { class: 'v2-tour' }, hole, card);
+    document.body.append(layer);
+    tour = { view, steps, i: 0, layer, hole, card };
+    layer.addEventListener('click', (e) => { if (e.target === layer) nextStep(1); });
+    drawStep(true);
+    window.addEventListener('resize', placeStep);
+    document.addEventListener('keydown', tourKeys);
+  }
+  function tourKeys(e) {
+    if (!tour) return;
+    if (e.key === 'Escape') endTour();
+    if (e.key === 'ArrowRight') nextStep(1);
+    if (e.key === 'ArrowLeft') nextStep(-1);
+  }
+  function nextStep(d) {
+    if (!tour) return;
+    const i = tour.i + d;
+    if (i >= tour.steps.length) return endTour();
+    if (i < 0) return;
+    tour.i = i;
+    drawStep(false);
+  }
+  function drawStep(first) {
+    const { steps, i, card } = tour;
+    const s = steps[i];
+    const last = i === steps.length - 1;
+    const next = el('button', { type: 'button', class: 'btn primary', text: last ? 'Done' : 'Next' });
+    next.onclick = () => nextStep(1);
+    const back = el('button', { type: 'button', class: 'btn ghost', text: 'Back' });
+    back.onclick = () => nextStep(-1);
+    back.hidden = i === 0;
+    const skip = el('button', { type: 'button', class: 'v2-tour-skip', text: 'Skip' });
+    skip.onclick = () => endTour();
+    card.replaceChildren(
+      el('div', { class: 'v2-tour-top' }, el('span', { class: 'v2-tour-n', text: `${i + 1} of ${steps.length}` }), last ? null : skip),
+      el('h3', { text: s.title }), el('p', { text: s.text }),
+      el('div', { class: 'v2-tour-dots', 'aria-hidden': 'true' }, ...steps.map((_, j) => el('span', { class: j === i ? 'on' : '' }))),
+      el('div', { class: 'v2-tour-acts' }, back, next));
+    if (s.node.scrollIntoView) s.node.scrollIntoView({ block: 'center', inline: 'nearest', behavior: first ? 'auto' : 'smooth' });
+    tour.layer.classList.toggle('v2-tour-instant', !!first);
+    placeStep();
+    setTimeout(placeStep, 320);
+    requestAnimationFrame(() => next.focus({ preventScroll: true }));
+  }
+  function placeStep() {
+    if (!tour) return;
+    const s = tour.steps[tour.i];
+    const r = s.node.getBoundingClientRect();
+    const pad = 8;
+    const vw = window.innerWidth, vh = window.innerHeight;
+    const x = Math.max(4, r.left - pad), y = Math.max(4, r.top - pad);
+    const w = Math.min(vw - 8, r.width + pad * 2), h = Math.min(vh - 8, r.height + pad * 2);
+    Object.assign(tour.hole.style, { transform: `translate(${x}px, ${y}px)`, width: `${w}px`, height: `${h}px` });
+    const c = tour.card;
+    const cw = Math.min(360, vw - 24);
+    c.style.width = `${cw}px`;
+    const ch = c.offsetHeight || 200;
+    let top = y + h + 12;
+    if (top + ch > vh - 12) top = y - ch - 12;
+    if (top < 12) top = Math.min(vh - ch - 12, Math.max(12, y + 12));
+    const left = Math.min(vw - cw - 12, Math.max(12, x + w / 2 - cw / 2));
+    c.style.transform = `translate(${left}px, ${top}px)`;
+  }
+  function endTour() {
+    if (!tour) return;
+    const { layer } = tour;
+    tour = null;
+    window.removeEventListener('resize', placeStep);
+    document.removeEventListener('keydown', tourKeys);
+    layer.classList.add('out');
+    setTimeout(() => layer.remove(), 220);
+  }
+  window.v2StartTour = (v) => startTour(v || current, true);
+
+  /** The bar's ? : this page's tour again. */
+  function helpButton() {
+    const end = document.querySelector('#v2-bar .v2-bar-end');
+    if (!end || $('v2-help')) return;
+    const b = el('button', { type: 'button', id: 'v2-help', class: 'v2-btn ghost v2-help', 'aria-label': 'Show me round this page', title: 'Show me round this page', text: '?' });
+    b.addEventListener('click', () => startTour(current, true));
+    end.prepend(b);
+  }
+  if (document.addEventListener) document.addEventListener('vesopa:shown', (e) => {
+    helpButton();
+    if (e.detail.view === 'settings_home') drawSettingsHome();
+    if (e.detail.view === 'guide') drawGuide();
+  });
+
+  // ---- Touch that answers (iOS) -------------------------------------------------
+  //
+  // "Touch, tap, drag, hold, card opening need proper animations like iOS."
+  // A press shrinks a little and dims at once, and springs back when let go;
+  // holding a list row lifts it after a moment (the hold already chooses it).
+  var PRESSABLE = 'main .btn, .v2-btn, .v2-pill, .v2-job, .v2-tab, main .seg-btn, .v2-page, .v2-area, .v2-tile, .v2-set-tile, main .chip, main .ibtn, main .icon-btn, main .table-cards tbody tr, .v2-find-item';
+  var pressed = null;
+  if (document.addEventListener) document.addEventListener('pointerdown', (e) => {
+    const n = e.target.closest && e.target.closest(PRESSABLE);
+    if (!n || n.disabled) return;
+    pressed = n;
+    n.classList.add('v2-pressed');
+    if (n.matches('main .table-cards tbody tr')) n.__v2hold = setTimeout(() => n.classList.add('v2-held'), 380);
+  }, { passive: true });
+  var unpress = () => {
+    if (!pressed) return;
+    const n = pressed;
+    pressed = null;
+    clearTimeout(n.__v2hold);
+    n.classList.remove('v2-pressed');
+    setTimeout(() => n.classList.remove('v2-held'), 160);
+  };
+  if (document.addEventListener) {
+    document.addEventListener('pointerup', unpress, { passive: true });
+    document.addEventListener('pointercancel', unpress, { passive: true });
+    document.addEventListener('scroll', unpress, { passive: true, capture: true });
+  }
+
+  // For the tests.
+  window.VESOPA_V2_HELP = { ABOUT, SETTINGS_TILES, tourSteps, startTour: (v) => startTour(v, true), endTour, sliders, shortWords };
 
   // For the tests.
   window.VESOPA_V2 = { GROUPS, TABS, QUICK_JOBS, BAR, unplaced, visible };

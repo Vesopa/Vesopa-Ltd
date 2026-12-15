@@ -145,7 +145,7 @@ function dvSum(id, text, tone) {
 /** What needs a look, gathered from what each section shows. */
 function dvAttention() {
   const items = [];
-  const add = (tone, tab, text) => items.push({ tone, tab, text });
+  const add = (tone, tab, text, detail) => items.push({ tone, tab, text, detail: detail || '' });
   const machines = dvMachines();
   const readers = (typeof readerPage !== 'undefined' && readerPage.rows) || [];
   readers.filter((r) => !r.online).forEach((r) => add('bad', 'readers', r.name + ' (' + r.reader_id + ') is offline'));
@@ -154,10 +154,26 @@ function dvAttention() {
     const row = li.closest('.hw-row');
     add('amber', 'network', (row ? dvText(row.querySelector('summary b')) + ': ' : '') + dvText(li));
   });
+  // One plain sentence per device, the technical part (kind, version,
+  // address) on a quiet second line (owner, 2026-12-15: "this section is just
+  // going above my head ... the text. Can it be improved?").
+  const lanRows = new Map();
   document.querySelectorAll('#lan-list .pill.bad, #lan-list .pill.amber').forEach((pill) => {
     const row = pill.closest('tr, li, .lan-row, div');
-    add(pill.classList.contains('bad') ? 'bad' : 'amber', 'network', dvText(row).slice(0, 140));
+    if (!row) return;
+    const name = dvText(row.querySelector('strong')) || 'A device';
+    const said = dvText(pill);
+    const words = pill.title === 'Cannot reach' ? `cannot reach ${said}`
+      : /not linked/i.test(said) ? 'is not linked to the other tills'
+        : said.toLowerCase();
+    const cells = row.querySelectorAll('td');
+    const detail = [dvText(row.querySelector('strong + br + span, .muted.small')), cells[2] ? dvText(cells[2]) : ''].filter((x) => x && x !== '—').join(' · ');
+    const was = lanRows.get(row);
+    if (was) { was.words.push(words); return; }
+    const item = { tone: pill.classList.contains('bad') ? 'bad' : 'amber', tab: 'network', name, words: [words], detail };
+    lanRows.set(row, item);
   });
+  lanRows.forEach((i) => add(i.tone, i.tab, `${i.name} ${i.words.slice(0, 2).join(' and ')}${i.words.length > 2 ? ` and ${i.words.length - 2} more` : ''}`, i.detail));
   dvRows('app-installs').forEach((tr) => {
     const pill = tr.querySelector('.pill.amber');
     if (pill) add('amber', 'apps', dvText(tr.querySelector('td')) + ' on ' + dvText(tr.querySelectorAll('td')[1]) + ': ' + dvText(pill));
@@ -194,7 +210,7 @@ function dvRender() {
 
   // Overview
   $('dv-attention').innerHTML = attention.length
-    ? '<ul class="dv-list">' + attention.slice(0, 12).map((a) => '<li class="' + a.tone + '"><button type="button" class="dv-link" data-dv-goto="' + a.tab + '">' + esc(a.text) + '</button></li>').join('') + '</ul>'
+    ? '<ul class="dv-list">' + attention.slice(0, 12).map((a) => '<li class="' + a.tone + '"><button type="button" class="dv-link" data-dv-goto="' + a.tab + '"><span class="dv-say">' + esc(a.text) + '</span>' + (a.detail ? '<small class="dv-detail">' + esc(a.detail) + '</small>' : '') + '</button></li>').join('') + '</ul>'
     : '<p class="dv-allfine">' + dvIcon('check') + ' Nothing needs a look right now.</p>';
   const kinds = {};
   machines.forEach((m) => { kinds[m.kind || 'Other'] = (kinds[m.kind || 'Other'] || 0) + 1; });

@@ -721,7 +721,7 @@ function xeroPublicRoutes({ svc, secret }) {
   const terminal = requireTerminal(secret);
   const page = (title, text, href) => `<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>${title}</title><body style="font-family:system-ui;background:#F2EFE6;color:#0B0E0A;display:grid;place-items:center;min-height:90vh">
-<div style="max-width:420px;text-align:center"><h2>${title}</h2><p>${text}</p>${href ? `<p><a href="${href}" style="color:#5E7A0E">Back to the back office</a></p><script>setTimeout(()=>location.replace(${JSON.stringify(href)}),1200)</script>` : ''}</div>`;
+<div style="max-width:420px;text-align:center"><h2>${title}</h2><p>${text}</p>${href ? `<p><a href="${href}" style="color:#5E7A0E">Back to the back office</a></p><script>(function(){var ok=${JSON.stringify(!/xero=(cancelled|failed)/.test(href))};try{if(window.opener&&window.opener.location.origin===location.origin){window.opener.postMessage({type:'vesopa:xero',ok:ok},location.origin);setTimeout(function(){window.close();},600);return;}}catch(e){}setTimeout(function(){location.replace(${JSON.stringify(href)});},1200);})()</script>` : ''}</div>`;
   const esc = (s) => String(s).replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 
   router.get('/xero/oauth/callback', async (req, res) => {

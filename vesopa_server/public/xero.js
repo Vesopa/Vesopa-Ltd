@@ -138,13 +138,40 @@ function xeroDayRows(days) {
   }).join('');
 }
 
+/**
+ * Xero's sign-in in a window (a tab, on an iPad) of its own, so this page
+ * stays where it is (owner's recording, 2026-12-15: signed in at Xero,
+ * followed a link there, came back, "and where it left us?"). The window
+ * tells this page when it is done and closes itself; this page then shows
+ * the connection. If the window cannot open, the old way: this tab goes.
+ */
 async function xeroConnect() {
   xeroSay('Opening Xero…');
+  let win = null;
+  try { win = window.open('', 'vesopa-xero'); } catch { win = null; }
   try {
     const r = await api('/xero/connect', { method: 'POST', body: JSON.stringify({ return_to: location.pathname }) });
-    location.href = r.url;
-  } catch (e) { xeroSay(e.message, 'error'); }
+    if (win && !win.closed) {
+      win.location.href = r.url;
+      xeroSay('Sign in to Xero in the new window. This page updates by itself when you are done.');
+    } else {
+      location.href = r.url;
+    }
+  } catch (e) {
+    if (win && !win.closed) win.close();
+    xeroSay(e.message, 'error');
+  }
 }
+window.addEventListener('message', (e) => {
+  if (e.origin !== location.origin || !e.data || e.data.type !== 'vesopa:xero') return;
+  xeroSay(e.data.ok ? 'Xero is connected.' : 'Xero was not connected.', e.data.ok ? '' : 'error');
+  loadXero();
+});
+// Xero's own pages may cut the link back to this one; coming back to this tab
+// after starting a connection shows how it went either way.
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState === 'visible' && /new window/.test(($('xero-msg') || {}).textContent || '')) loadXero();
+});
 
 async function xeroDisconnect() {
   const yes = await confirmDialog('Nothing more is sent until Xero is connected again. What is already in Xero stays there.',

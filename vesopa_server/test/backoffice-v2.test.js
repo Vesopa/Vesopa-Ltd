@@ -67,6 +67,7 @@ async function main() {
     .replace(' data-shell="v2"', '')
     .replace(SPLASH, '')
     .replace('    <link rel="stylesheet" href="/v2.css" />\n', '')
+    .replace('    <link rel="stylesheet" href="/v2-narrow.css" />\n', '')
     .replace('<script src="/v2.js"></script>\n    ', '')
     .replace('href="/manifest-v2.webmanifest"', 'href="/manifest.webmanifest"')
     .replace('<link rel="apple-touch-icon" sizes="180x180" href="/assets/v2/icon-180.png" />\n'

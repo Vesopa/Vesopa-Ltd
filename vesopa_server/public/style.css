@@ -8828,3 +8828,6 @@ label.btn, .btn.small:has(> svg) { display: inline-flex; align-items: center; ju
 #view-accounting .field small { display: block; margin-top: 4px; }
 #view-accounting h4 { margin: 18px 0 4px; }
 #view-accounting .grid2 { align-items: start; }
+
+/* Pages only the new back office draws (v2.js): not in the classic menu. */
+:root:not([data-shell="v2"]) .nav.v2-only { display: none !important; }

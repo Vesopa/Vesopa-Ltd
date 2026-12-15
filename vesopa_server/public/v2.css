@@ -1963,30 +1963,31 @@ body.crop-round .cropper .crop-stage:not([style*="height:180px"]) .crop-frame {
   box-shadow: none !important; border: 0 !important; background: none !important;
 }
 
+/* ⓘ: the long explanation behind a tap, on every screen (owner, 2026-12-15). */
+.v2-tipped { display: none !important; }
+.v2-tip {
+  display: inline-grid; place-items: center; width: 28px; height: 28px; margin-left: 8px; vertical-align: middle; padding: 0;
+  border: 0; border-radius: 50%; background: transparent; color: var(--muted); cursor: pointer; flex: none;
+}
+.v2-tip svg { fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; }
+.v2-tip:active { background: var(--v2-soft); color: var(--text); }
+:root[data-shell="v2"] .modal-back.v2-tip-back { place-items: center !important; padding: 24px; }
+:root[data-shell="v2"] .modal-back.v2-tip-back > .modal.v2-tip-card {
+  width: min(360px, 100%); max-height: 80dvh; border-radius: 22px !important; padding: 22px 20px 16px; text-align: center;
+  animation: v2-tip-in .26s cubic-bezier(.32, 1.2, .5, 1) both !important;
+}
+:root[data-shell="v2"] .modal-back.v2-tip-back > .modal.v2-tip-card::before { content: none; }
+:root[data-shell="v2"] .modal-back.v2-tip-back .v2-sheet-grab { display: none; }
+.v2-tip-art { display: inline-grid; place-items: center; width: 56px; height: 56px; margin: 0 auto 10px; border-radius: 50%; background: color-mix(in srgb, #A5C715 22%, var(--card)); color: #4B5A0B; }
+.v2-tip-art svg { fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.v2-tip-card h3 { margin: 0 0 8px; font-size: 18px; }
+.v2-tip-body { font-size: 15px; line-height: 1.5; color: var(--text); text-align: left; }
+.v2-tip-card .modal-actions { position: static !important; margin: 16px 0 0 !important; padding: 0 !important; border: 0 !important; background: none !important; }
+.v2-tip-card .modal-actions .btn { width: 100%; min-height: 46px; }
+@keyframes v2-tip-in { from { opacity: 0; transform: scale(.92); } to { opacity: 1; transform: none; } }
+
 /* ==== Forms and cards, lighter (owner, 2026-12-11, six screenshots) ==== */
 @media (max-width: 760px) {
-  /* ⓘ: the long explanation behind a tap. */
-  .v2-tipped { display: none !important; }
-  .v2-tip {
-    display: inline-grid; place-items: center; width: 28px; height: 28px; margin-left: 8px; vertical-align: middle; padding: 0;
-    border: 0; border-radius: 50%; background: transparent; color: var(--muted); cursor: pointer; flex: none;
-  }
-  .v2-tip svg { fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; }
-  .v2-tip:active { background: var(--v2-soft); color: var(--text); }
-  :root[data-shell="v2"] .modal-back.v2-tip-back { place-items: center !important; padding: 24px; }
-  :root[data-shell="v2"] .modal-back.v2-tip-back > .modal.v2-tip-card {
-    width: min(360px, 100%); max-height: 80dvh; border-radius: 22px !important; padding: 22px 20px 16px; text-align: center;
-    animation: v2-tip-in .26s cubic-bezier(.32, 1.2, .5, 1) both !important;
-  }
-  :root[data-shell="v2"] .modal-back.v2-tip-back > .modal.v2-tip-card::before { content: none; }
-  :root[data-shell="v2"] .modal-back.v2-tip-back .v2-sheet-grab { display: none; }
-  .v2-tip-art { display: inline-grid; place-items: center; width: 56px; height: 56px; margin: 0 auto 10px; border-radius: 50%; background: color-mix(in srgb, #A5C715 22%, var(--card)); color: #4B5A0B; }
-  .v2-tip-art svg { fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
-  .v2-tip-card h3 { margin: 0 0 8px; font-size: 18px; }
-  .v2-tip-body { font-size: 15px; line-height: 1.5; color: var(--text); text-align: left; }
-  .v2-tip-card .modal-actions { position: static !important; margin: 16px 0 0 !important; padding: 0 !important; border: 0 !important; background: none !important; }
-  .v2-tip-card .modal-actions .btn { width: 100%; min-height: 46px; }
-  @keyframes v2-tip-in { from { opacity: 0; transform: scale(.92); } to { opacity: 1; transform: none; } }
 
   /* Cards: nothing shown for what is empty; a lift when pressed, never a grey field wash. */
   :root[data-shell="v2"] main .table-cards td.v2-empty { display: none !important; }
@@ -3293,3 +3294,168 @@ a.tel-link:active { text-decoration: underline; }
 .teya-pair-state.wait { background: rgba(247, 127, 0, .14); color: #a35200; }
 .teya-pair-state.bad { background: rgba(180, 35, 24, .12); color: #b42318; }
 .teya-pair-state.none { background: rgba(120, 120, 120, .14); color: inherit; }
+
+/* =============================================================================
+   Owner's iPad recording, 2026-12-15 (docs/backoffice-v2-ui-fixes/PLAN.md)
+   ============================================================================= */
+
+/* T01 The real Vesopa V on the rail, no lime box. */
+.v2-mark { background: transparent; width: 44px; height: 40px; }
+.v2-mark svg { display: block; }
+
+/* T02 No keyboard shortcut on a touch screen. */
+@media (hover: none), (pointer: coarse) { .v2-find-open kbd { display: none; } }
+
+/* T03 Find anything: rows divided by hairlines; the chosen row is clear. */
+.v2-find-list { padding: 4px 0; }
+.v2-find-item { border-radius: 0; padding: 13px 20px; border-bottom: 1px solid var(--line); min-height: 48px; align-items: center; }
+.v2-find-item:last-child { border-bottom: 0; }
+.v2-find-item[aria-selected="true"], .v2-find-item:hover {
+  background: color-mix(in srgb, #A5C715 14%, var(--card)); box-shadow: inset 4px 0 0 #A5C715;
+}
+
+/* T04/T05 The top bar on one line; the round corner button sits on its middle. */
+.v2-bar { flex-wrap: nowrap; min-height: 64px; padding-top: 10px; padding-bottom: 10px; }
+.v2-crumb { flex: 0 1 auto; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.v2-find-open { flex: 1 1 220px; min-width: 44px; }
+.v2-bar-end { flex: none; }
+:root[data-shell="v2"] #theme-corner { top: 12px; }
+.v2-help { width: 40px; padding: 0; font-size: 17px; font-weight: 700; }
+
+/* T11/H2 One size system, and buttons never break their words. */
+:root[data-shell="v2"] main :is(.btn, .chip, .seg-btn, .v2-pill), .v2-btn, .v2-tab { white-space: nowrap; }
+:root[data-shell="v2"] main .btn { min-height: 40px; height: auto; }
+:root[data-shell="v2"] main .btn.small { min-height: 32px; }
+:root[data-shell="v2"] main :is(input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="color"]):not([type="file"]), select) { min-height: 44px; box-sizing: border-box; }
+
+/* T28/T33 Tabs and segments: an indicator that slides (v2.js .v2-ink); the
+   words keep one weight, so nothing jumps; one line that scrolls. */
+.v2-tabs { flex-wrap: nowrap; overflow-x: auto; overflow-y: hidden; scrollbar-width: none; }
+.v2-tab { flex: none; font-weight: 600; transition: color .2s ease; }
+.v2-tab[aria-selected="true"] { font-weight: 600; }
+.v2-has-ink { position: relative; isolation: isolate; }
+.v2-ink {
+  position: absolute; left: 0; top: 0; pointer-events: none; z-index: -1; opacity: 0;
+  transition: transform .34s cubic-bezier(.32, .72, 0, 1), width .34s cubic-bezier(.32, .72, 0, 1), opacity .2s ease;
+}
+.v2-tabs > .v2-ink { top: auto; bottom: 0; height: 3px; border-radius: 3px 3px 0 0; background: #A5C715; z-index: 1; }
+.v2-tabs.v2-has-ink .v2-tab[aria-selected="true"] { box-shadow: none; }
+:root[data-shell="v2"] main .seg .seg-btn { font-weight: 600; position: relative; transition: color .2s ease; }
+:root[data-shell="v2"] main .seg.v2-has-ink > .v2-ink { border-radius: 999px; background: var(--v2-primary); box-shadow: 0 1px 3px rgba(11, 14, 10, .18); }
+:root[data-shell="v2"] main .seg.v2-has-ink .seg-btn.active { background: transparent; color: var(--v2-primary-ink); font-weight: 600; }
+:root[data-shell="v2"] main .seg.v2-has-ink .seg-btn:hover:not(.active) { background: transparent; }
+@media (prefers-reduced-motion: reduce) { .v2-ink { transition: none; } }
+
+/* T30 The venue's logo as it is: no circle, 6 px corners, its own background. */
+.v2-venue-av:has(> img) { border-radius: 6px; background: transparent; box-shadow: none; }
+.v2-venue-av > img { object-fit: contain; background: transparent; border-radius: 6px; }
+
+/* T06/T07/T08 Home: quick jobs on one line that swipes; the range and
+   Customise on one line; the site filters on one aligned row. */
+.v2-quick { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; padding-bottom: 2px; }
+.v2-job { flex: none; }
+:root[data-shell="v2"] #view-dashboard .dash-toolbar { flex-wrap: nowrap; align-items: center; gap: 8px; }
+:root[data-shell="v2"] #view-dashboard .dash-toolbar .seg { flex: 1 1 auto; min-width: 0; }
+:root[data-shell="v2"] #view-dashboard .dash-customise { flex: none; margin-left: auto; }
+:root[data-shell="v2"] #site-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+:root[data-shell="v2"] #site-bar > * { margin: 0; }
+:root[data-shell="v2"] #site-bar :is(select, .btn, .chip) { min-height: 40px; height: 40px; box-sizing: border-box; }
+
+/* H1 Touch that answers, as on iOS: a press shrinks a touch and dims at once
+   and springs back; a held list row lifts. */
+:root[data-shell="v2"] :is(main .btn, .v2-btn, .v2-pill, .v2-job, .v2-tab, main .seg-btn, .v2-page, .v2-tile, .v2-set-tile, main .chip, main .ibtn, main .icon-btn, .v2-find-item) {
+  transition: transform .32s cubic-bezier(.34, 1.56, .64, 1), filter .2s ease, background-color .18s ease, color .18s ease, box-shadow .2s ease;
+  -webkit-tap-highlight-color: transparent;
+}
+:root[data-shell="v2"] .v2-pressed:not(tr) { transform: scale(.96); filter: brightness(.94); transition-duration: .08s; }
+:root[data-shell="v2"] main .table-cards tbody tr { transition: transform .3s cubic-bezier(.34, 1.56, .64, 1), box-shadow .25s ease; }
+:root[data-shell="v2"] main .table-cards tbody tr.v2-pressed { transform: scale(.985); transition-duration: .1s; }
+:root[data-shell="v2"] main .table-cards tbody tr.v2-held { transform: scale(1.015); box-shadow: 0 12px 30px rgba(11, 14, 10, .16); position: relative; z-index: 2; }
+/* Windows and sheets open from small, with a soft spring. */
+:root[data-shell="v2"] .modal-back:not(.v2-tip-back) > .modal { animation: v2-open .3s cubic-bezier(.32, .72, 0, 1) both; }
+@keyframes v2-open { from { opacity: 0; transform: translateY(12px) scale(.97); } to { opacity: 1; transform: none; } }
+@media (prefers-reduced-motion: reduce) {
+  :root[data-shell="v2"] .v2-pressed, :root[data-shell="v2"] main .table-cards tbody tr.v2-held { transform: none !important; }
+  :root[data-shell="v2"] .modal-back > .modal { animation: none; }
+}
+
+/* T26 The first-visit tour: the part being explained is lit, the rest dimmed;
+   the light glides from one part to the next. */
+.v2-tour { position: fixed; inset: 0; z-index: 250; animation: v2-fade .2s ease both; }
+.v2-tour.out { opacity: 0; transition: opacity .2s ease; }
+.v2-tour-hole {
+  position: fixed; left: 0; top: 0; border-radius: 14px; pointer-events: none;
+  box-shadow: 0 0 0 3px #A5C715, 0 0 0 9999px rgba(11, 14, 10, .58);
+  transition: transform .4s cubic-bezier(.32, .72, 0, 1), width .4s cubic-bezier(.32, .72, 0, 1), height .4s cubic-bezier(.32, .72, 0, 1);
+}
+.v2-tour-card {
+  position: fixed; left: 0; top: 0; box-sizing: border-box; padding: 18px 18px 16px; border-radius: 18px;
+  background: var(--card); color: var(--text); box-shadow: 0 20px 50px rgba(0, 0, 0, .3);
+  transition: transform .4s cubic-bezier(.32, .72, 0, 1);
+}
+.v2-tour-instant .v2-tour-hole, .v2-tour-instant .v2-tour-card { transition: none; }
+.v2-tour-top { display: flex; justify-content: space-between; align-items: center; margin-bottom: 6px; }
+.v2-tour-n { font-size: 12px; font-weight: 700; letter-spacing: .04em; color: var(--muted); text-transform: uppercase; }
+.v2-tour-skip { border: 0; background: none; color: var(--muted); font: inherit; font-size: 14px; font-weight: 600; min-height: 32px; padding: 0 4px; cursor: pointer; }
+.v2-tour-card h3 { margin: 0 0 6px; font-size: 18px; line-height: 24px; }
+.v2-tour-card p { margin: 0 0 14px; font-size: 15px; line-height: 22px; color: var(--text); }
+.v2-tour-dots { display: flex; gap: 6px; margin-bottom: 14px; }
+.v2-tour-dots span { width: 6px; height: 6px; border-radius: 999px; background: var(--line); transition: width .3s ease, background-color .3s ease; }
+.v2-tour-dots span.on { width: 18px; background: #A5C715; }
+.v2-tour-acts { display: flex; justify-content: flex-end; gap: 8px; }
+.v2-tour-acts .btn { min-height: 40px; padding: 0 20px; border-radius: 999px; font-weight: 600; }
+@keyframes v2-fade { from { opacity: 0; } to { opacity: 1; } }
+@media (prefers-reduced-motion: reduce) { .v2-tour-hole, .v2-tour-card { transition: none; } }
+
+/* T36 Settings, and the Guide: tiles and rows. */
+.v2-settings-home, .v2-guide { display: grid; gap: var(--sp-6); max-width: 1100px; }
+.v2-set-head { display: flex; align-items: center; gap: 10px; margin: 0 0 12px; font-size: 16px; }
+.v2-set-icon { width: 32px; height: 32px; border-radius: 10px; display: inline-grid; place-items: center; background: var(--v2-soft); color: var(--text); flex: none; }
+.v2-set-icon svg { fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.v2-set-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 10px; }
+.v2-set-tile {
+  display: grid; grid-template-columns: minmax(0, 1fr) auto; grid-template-rows: auto auto; column-gap: 10px; row-gap: 2px; align-items: center;
+  text-align: left; padding: 14px 16px; min-height: 72px; border: 1px solid var(--line); border-radius: 16px;
+  background: var(--card); color: var(--text); font: inherit; cursor: pointer;
+}
+.v2-set-tile b { font-size: 15px; font-weight: 650; }
+.v2-set-tile span { grid-column: 1; font-size: 13px; line-height: 18px; color: var(--muted); }
+.v2-set-tile svg { grid-column: 2; grid-row: 1 / span 2; fill: none; stroke: var(--muted); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.v2-set-tile:hover { border-color: rgba(165, 199, 21, .75); box-shadow: 0 0 0 3px rgba(165, 199, 21, .2); }
+.v2-settings-home .v2-dev { border: 1px solid var(--line); border-radius: 16px; background: var(--card); padding: 16px; }
+.v2-guide-start { display: flex; align-items: center; justify-content: space-between; gap: 16px; flex-wrap: wrap; }
+.v2-guide-start h3 { margin: 0 0 4px; }
+.v2-guide-start p { margin: 0; }
+.v2-guide-start-actions { display: flex; gap: 8px; flex-wrap: wrap; }
+.v2-guide-list { border: 1px solid var(--line); border-radius: 16px; background: var(--card); overflow: hidden; }
+.v2-guide-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 12px 16px; border-bottom: 1px solid var(--line); min-height: 56px; }
+.v2-guide-row:last-child { border-bottom: 0; }
+.v2-guide-words { display: grid; gap: 2px; min-width: 0; }
+.v2-guide-words b { font-size: 15px; font-weight: 650; }
+.v2-guide-words span { font-size: 13px; line-height: 18px; color: var(--muted); }
+.v2-guide-acts { display: flex; gap: 6px; flex: none; }
+
+/* H2 on narrow pages (phone, and through v2-narrow.css any narrow page):
+   buttons hug their words instead of stretching across the card. */
+@media (max-width: 760px) {
+  :root[data-shell="v2"] main .view > .page-head > .v2-head-actions:not(.v2-head-solo) {
+    display: flex; flex-wrap: wrap; justify-content: flex-start; width: auto; gap: 8px;
+  }
+  :root[data-shell="v2"] main .view > .page-head > .v2-head-actions > :is(.btn, .v2-find-btn) { width: auto; min-height: 44px; padding: 0 18px; flex: 0 0 auto; }
+  :root[data-shell="v2"] main .view > .page-head > .v2-head-actions.v2-head-solo { width: auto; }
+  :root[data-shell="v2"] .v2-head-solo .v2-find-btn { width: auto; }
+  :root[data-shell="v2"] main .table-cards td.row-actions-cell,
+  :root[data-shell="v2"] main .table-cards td:last-child:has(.ibtn, .icon-btn) {
+    display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px;
+  }
+  :root[data-shell="v2"] main .table-cards td.row-actions-cell :is(.ibtn, .icon-btn, .btn),
+  :root[data-shell="v2"] main .table-cards td:last-child :is(.ibtn, .icon-btn) { width: auto; min-width: 96px; height: 40px; min-height: 40px; padding: 0 16px; }
+  .v2-guide-row { flex-direction: column; align-items: stretch; }
+  .v2-guide-acts { justify-content: flex-start; }
+  .v2-set-grid { grid-template-columns: minmax(0, 1fr); }
+}
+
+/* T32 Devices, Needs a look: the sentence first, the technical part quietly under it. */
+:root[data-shell="v2"] .dv-list .dv-link { display: grid; gap: 2px; text-align: left; }
+:root[data-shell="v2"] .dv-list .dv-say { font-weight: 600; color: var(--text); }
+:root[data-shell="v2"] .dv-list .dv-detail { font-size: 12.5px; color: var(--muted); font-variant-numeric: tabular-nums; }
