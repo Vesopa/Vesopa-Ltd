@@ -69,7 +69,7 @@ check), `teya_sdk_provider.dart` (payments), `teya_receipt.dart` (receipts on th
 | T1 | Tip via ePOS | not built yet: the till sends `tip: 0` | - | open |
 | T2 | Tip via card machine | Tipping on in the machine, pay with no tip | Machine asks for a tip; the till records it as gratuity (`tip` from Teya) and prints it | to test |
 
-Tips via ePOS are not offered, so tell Teya the Tips flow is "card machine only", or build T1 before certifying it.
+Owner's choice 2026-12-14: **no tips in this certification.** Teya: if tips are claimed, T1 and T2 are both mandatory, and T1 is not built. Adding tips later needs a new certification.
 
 ## Receipts
 
@@ -88,6 +88,18 @@ Tips via ePOS are not offered, so tell Teya the Tips flow is "card machine only"
 For each case: a photo of the till screen and the card machine, the till's Teya logs
 (Settings › Teya › Teya logs, which zips the SDK app's logs) and the row in back office
 Card Payments › Teya.
+
+## How Teya certify an SDK integration (docs.teya.com/poslink/get-certified, read 2026-12-14)
+
+No meeting: email partnersupport@teya.com a **screen recording** of every flow claimed (Setup, Payment,
+Cancellation, Refund) and **Step 1 of the Integration Summary**. Teya review it and unlock production.
+Each platform is certified on its own, so Windows goes first and Android/iOS later on their SDKs.
+Our filled summary (Windows SDK only, no Direct API, no tips) is kept outside the public repo.
+
+Card machine receipt fix (2026-12-14): `teya_receipt.dart` sent `type` keys and wrapped table cells in
+`element`; Teya's printCustomTemplate reads `rowType`, `elementType`, and plain Text cells
+(`text`, `bold`, `align`). Fixed, with a shape test in `test/teya_pairing_test.dart`. Needs a till build
+before the Test receipt button can show it on a card machine.
 
 ## Not done yet
 

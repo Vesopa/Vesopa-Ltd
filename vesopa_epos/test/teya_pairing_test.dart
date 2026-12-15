@@ -81,16 +81,94 @@ void main() {
 
     Iterable<String> texts(List<Map<String, dynamic>> rows) sync* {
       for (final r in rows) {
-        if (r['type'] == 'item') {
+        if (r['rowType'] == 'item') {
           final e = r['item'] as Map;
-          if (e['type'] == 'text') yield e['text'] as String;
-        } else if (r['type'] == 'items') {
+          if (e['elementType'] == 'text') yield e['text'] as String;
+        } else if (r['rowType'] == 'items') {
           for (final e in r['items'] as List) {
             yield (e as Map)['text'] as String;
+          }
+        } else if (r['rowType'] == 'table') {
+          for (final row in r['rows'] as List) {
+            for (final c in (row as Map)['cells'] as List) {
+              yield (c as Map)['text'] as String;
+            }
           }
         }
       }
     }
+
+    // Teya's printCustomTemplate shape (docs.teya.com/epos-sdk/poslink/windows/
+    // print-receipts and api-reference): rowType on rows, elementType on
+    // elements, plain Text (text, bold, align) in table cells and headers.
+    void expectTeyaShape(List<Map<String, dynamic>> rows) {
+      const rowTypes = {'item', 'items', 'spacer', 'divider', 'table'};
+      const textKeys = {'text', 'bold', 'align'};
+      void element(Object? e) {
+        final m = e as Map;
+        expect(m.containsKey('type'), isFalse, reason: 'Teya reads elementType, not type: $m');
+        switch (m['elementType']) {
+          case 'text':
+            expect(m['text'], isA<String>());
+            expect(m.keys.toSet().difference({'elementType', ...textKeys}), isEmpty, reason: '$m');
+          case 'image':
+            expect(m['imageFullPath'], isA<String>());
+          case 'qrCode':
+            expect(m['url'], isA<String>());
+          default:
+            fail('unknown elementType: $m');
+        }
+      }
+
+      void plainText(Object? t) {
+        final m = t as Map;
+        expect(m['text'], isA<String>());
+        expect(m.keys.toSet().difference(textKeys), isEmpty, reason: 'a table cell is plain Text: $m');
+      }
+
+      for (final r in rows) {
+        expect(r.containsKey('type'), isFalse, reason: 'Teya reads rowType, not type: $r');
+        expect(rowTypes, contains(r['rowType']), reason: '$r');
+        switch (r['rowType']) {
+          case 'item':
+            element(r['item']);
+          case 'items':
+            final items = r['items'] as List;
+            expect(items.length, inInclusiveRange(1, 10));
+            items.forEach(element);
+          case 'table':
+            final headers = r['headerCells'] as List;
+            expect(headers.length, inInclusiveRange(1, 10));
+            for (final h in headers) {
+              plainText((h as Map)['element']);
+              expect(h['weight'], isA<double>());
+            }
+            for (final row in r['rows'] as List) {
+              final cells = (row as Map)['cells'] as List;
+              expect(cells.length, headers.length);
+              cells.forEach(plainText);
+            }
+        }
+      }
+    }
+
+    test("matches Teya's printCustomTemplate JSON", () {
+      final rows = build(card: const TeyaReceiptInfo(cardType: 'visa', cardLast4: '4242', authCode: 'A1', lines: ['MID 1']));
+      expectTeyaShape(rows);
+      final withLogo = teyaReceiptRows(
+        venue: const TeyaReceiptVenue(name: 'V', logoPath: r'C:\logo.png'),
+        heading: 'REFUND',
+        at: DateTime(2026, 12, 14),
+        totalMinor: -500,
+      );
+      expectTeyaShape(withLogo);
+      expect(withLogo.first, {
+        'rowType': 'item',
+        'item': {'elementType': 'image', 'imageFullPath': r'C:\logo.png', 'align': 'CENTER'},
+      });
+      // Item names reach the table cells.
+      expect(texts(rows), containsAll(['Item 0', 'Item 1', '£2.50']));
+    });
 
     test('carries the venue, the sale, the card and Vesopa', () {
       final rows = build(card: const TeyaReceiptInfo(cardType: 'visa', cardLast4: '4242', authCode: 'A1', lines: ['MID 1', 'TID 2']));
@@ -102,7 +180,7 @@ void main() {
       // Teya: text is never empty.
       expect(t.every((x) => x.trim().isNotEmpty), isTrue);
       // The items table has as many cells per row as headers.
-      final table = rows.firstWhere((r) => r['type'] == 'table');
+      final table = rows.firstWhere((r) => r['rowType'] == 'table');
       final headers = (table['headerCells'] as List).length;
       for (final r in table['rows'] as List) {
         expect(((r as Map)['cells'] as List).length, headers);
@@ -113,7 +191,7 @@ void main() {
       final rows = build(items: 400, card: TeyaReceiptInfo(lines: [for (var i = 0; i < 100; i++) 'line $i']));
       expect(rows.length, lessThanOrEqualTo(150));
       expect(utf8.encode(jsonEncode({'rows': rows})).length, lessThan(250 * 1024));
-      final table = rows.firstWhere((r) => r['type'] == 'table');
+      final table = rows.firstWhere((r) => r['rowType'] == 'table');
       expect((table['rows'] as List).length, lessThanOrEqualTo(90));
     });
 

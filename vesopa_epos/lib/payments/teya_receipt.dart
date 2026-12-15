@@ -90,20 +90,29 @@ String _money(int minor) {
   return '${neg ? '-' : ''}£${v ~/ 100}.${(v % 100).toString().padLeft(2, '0')}';
 }
 
-Map<String, dynamic> _text(String text, {bool bold = false, String align = 'LEFT'}) => {
-  'type': 'text',
+// Teya's JSON (docs.teya.com/epos-sdk/poslink/windows/print-receipts): a row
+// names its kind in `rowType` (item, items, spacer, divider, table) and an
+// element in `elementType` (text, image, qrCode). Table cells are plain Text
+// objects with no `elementType`: {"text", "bold", "align"}.
+
+/// A Text object as Teya's table cells take it.
+Map<String, dynamic> _plain(String text, {bool bold = false, String align = 'LEFT'}) => {
   'text': text.trim().isEmpty ? '-' : text,
   if (bold) 'bold': true,
   'align': align,
 };
 
-Map<String, dynamic> _item(Map<String, dynamic> element) => {'type': 'item', 'item': element};
+/// A text element for an item or items row.
+Map<String, dynamic> _text(String text, {bool bold = false, String align = 'LEFT'}) =>
+    {'elementType': 'text', ..._plain(text, bold: bold, align: align)};
+
+Map<String, dynamic> _item(Map<String, dynamic> element) => {'rowType': 'item', 'item': element};
 Map<String, dynamic> _pair(String left, String right, {bool bold = false}) => {
-  'type': 'items',
+  'rowType': 'items',
   'items': [_text(left, bold: bold), _text(right, bold: bold, align: 'RIGHT')],
 };
-const Map<String, dynamic> _divider = {'type': 'divider'};
-const Map<String, dynamic> _spacer = {'type': 'spacer'};
+const Map<String, dynamic> _divider = {'rowType': 'divider'};
+const Map<String, dynamic> _spacer = {'rowType': 'spacer'};
 
 /// The rows for one receipt. [lines] empty prints a short card-only receipt
 /// (a test, or a refund). [heading] is e.g. "CUSTOMER RECEIPT" or "REFUND".
@@ -124,7 +133,7 @@ List<Map<String, dynamic>> teyaReceiptRows({
 }) {
   final rows = <Map<String, dynamic>>[];
   if (venue.logoPath != null) {
-    rows.add(_item({'type': 'image', 'imageFullPath': venue.logoPath, 'align': 'CENTER'}));
+    rows.add(_item({'elementType': 'image', 'imageFullPath': venue.logoPath, 'align': 'CENTER'}));
   }
   rows.add(_item(_text(venue.name, bold: true, align: 'CENTER')));
   for (final a in venue.addressLines) {
@@ -151,19 +160,19 @@ List<Map<String, dynamic>> teyaReceiptRows({
     // Room for the card part and the footer below: Teya prints 150 rows at most.
     final shown = lines.length > 90 ? lines.sublist(0, 90) : lines;
     rows.add({
-      'type': 'table',
+      'rowType': 'table',
       'headerCells': [
-        {'element': _text('Item', bold: true), 'weight': 6},
-        {'element': _text('Qty', bold: true, align: 'RIGHT'), 'weight': 1},
-        {'element': _text('Total', bold: true, align: 'RIGHT'), 'weight': 2},
+        {'element': _plain('Item', bold: true), 'weight': 6.0},
+        {'element': _plain('Qty', bold: true, align: 'RIGHT'), 'weight': 1.0},
+        {'element': _plain('Total', bold: true, align: 'RIGHT'), 'weight': 2.0},
       ],
       'rows': [
         for (final l in shown)
           {
             'cells': [
-              {'element': _text(l.name)},
-              {'element': _text(l.quantity == l.quantity.roundToDouble() ? '${l.quantity.round()}' : '${l.quantity}', align: 'RIGHT')},
-              {'element': _text(_money(l.totalMinor), align: 'RIGHT')},
+              _plain(l.name),
+              _plain(l.quantity == l.quantity.roundToDouble() ? '${l.quantity.round()}' : '${l.quantity}', align: 'RIGHT'),
+              _plain(_money(l.totalMinor), align: 'RIGHT'),
             ],
           },
       ],
