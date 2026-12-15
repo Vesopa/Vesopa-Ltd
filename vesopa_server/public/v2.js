@@ -45,6 +45,23 @@
   // are under More.
   const BAR = ['home', 'reports', 'menu', 'stock'];
   const phone = () => window.matchMedia('(max-width: 960px)').matches;
+  // Tablets and small laptops (owner's iPad recording, 2026-12-15: "either
+  // you hide the 'Menu & Products', you just give me a lot of space here"):
+  // the dark rail stays, the pages column folds away and slides over the page
+  // when an area is tapped; choosing a page closes it.
+  const fold = () => !phone() && (window.innerWidth <= 1280
+    || (window.matchMedia('(pointer: coarse)').matches && window.innerWidth <= 1400));
+  const paintFold = () => document.body.classList.toggle('v2-fold', fold());
+  // The page area is narrow (owner's iPad recording, 2026-12-15): a phone, or
+  // an iPad / tablet / small window whose page is 1000 px or less. The same
+  // width v2-narrow.css switches the phone's page layout on at.
+  const narrow = () => {
+    if (window.matchMedia('(max-width: 760px)').matches) return true;
+    const m = document.querySelector('#app > main');
+    if (!m || !m.clientWidth) return false;
+    const cs = getComputedStyle(m);
+    return m.clientWidth - parseFloat(cs.paddingLeft || 0) - parseFloat(cs.paddingRight || 0) <= 1000;
+  };
 
   // Every one of the classic menu's pages, in ten areas. test/backoffice-v2.test.js
   // checks that each data-view in index.html is here exactly once.
@@ -207,6 +224,11 @@
       const b = el('button', { type: 'button', class: 'v2-area', 'data-area': g.key, 'aria-label': g.name, title: g.name },
         el('span', { class: 'v2-area-icon' }, svg(ICONS[g.icon])), el('span', { class: 'v2-area-label', text: g.short }));
       b.addEventListener('click', () => {
+        if (fold()) {
+          // A tablet: the area's pages slide over the page; tapped again, they go.
+          if (sheetOpen() && openGroup === g.key) return closeSheet();
+          return openSheet('area', g.key, b);
+        }
         if (phone()) {
           // A phone: the tab opens its area where it was left; the tab already
           // open shows that area's pages in the sheet.
@@ -261,7 +283,15 @@
     });
     // Rows that scroll sideways fade at the edge only while there is more to see.
     document.addEventListener('scroll', (e) => { if (e.target && e.target.nodeType === 1) edgeFade(e.target); }, { passive: true, capture: true });
-    window.addEventListener('resize', () => { if (!phone()) closeSheet(); drawAreas(); fadeAll(); });
+    window.addEventListener('resize', () => { if (!phone() && !fold()) closeSheet(); paintFold(); drawAreas(); fadeAll(); });
+    paintFold();
+    // The bar's area name opens the area's pages on a tablet.
+    $('v2-crumb').addEventListener('click', (e) => {
+      const a = e.target.closest('.v2-crumb-area');
+      if (!a || !fold()) return;
+      const g = groupOf(current);
+      if (g) openSheet('area', g.key, a);
+    });
     // Each page keeps its place: scrolling is remembered per page.
     const scroller = () => (phone() ? main : document.scrollingElement);
     const remember = () => { if (!restoring) scrollAt[current] = scroller().scrollTop; };
@@ -309,6 +339,7 @@
   function closeSheet() {
     if (!sheetOpen()) return;
     document.body.classList.remove('v2-panel-open');
+    drawAreas();
     const panel = $('v2-panel');
     if (panel) { panel.style.transform = ''; panel.removeAttribute('role'); panel.setAttribute('aria-modal', 'false'); }
     if (sheetFrom && document.contains(sheetFrom) && phone()) sheetFrom.focus({ preventScroll: true });
@@ -499,7 +530,7 @@
       const area = GROUPS.find((x) => x.key === b.dataset.area);
       b.hidden = !areaVisible(area);
       b.toggleAttribute('data-bar', bar.has(area.key));
-      b.classList.toggle('active', b.dataset.area === openGroup && !phone());
+      b.classList.toggle('active', b.dataset.area === openGroup && !phone() && (!fold() || sheetOpen()));
       b.setAttribute('aria-current', b.dataset.area === here ? 'page' : 'false');
     });
   }
@@ -540,7 +571,7 @@
     const g = groupOf(current);
     const crumb = $('v2-crumb');
     crumb.replaceChildren(
-      el('span', { text: g ? g.name : 'More' }),
+      el('button', { type: 'button', class: 'v2-crumb-area', 'aria-label': `${g ? g.name : 'More'}: its pages`, text: g ? g.name : 'More' }),
       el('span', { class: 'v2-sep', 'aria-hidden': 'true', text: '›' }),
       el('b', { text: pageName(current) }));
   }
@@ -1626,7 +1657,7 @@
   const CHEVRON = 'M6 9l6 6 6-6';
   const reduceMotion = () => window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
   function compactCards(view) {
-    if (!window.matchMedia('(max-width: 760px)').matches) return;
+    if (!narrow()) return;
     const section = $(`view-${view}`);
     if (!section) return;
     section.querySelectorAll('table').forEach((table) => {
@@ -2384,7 +2415,7 @@
   // once tapped then it might open a new sheet from the bottom"). The tick
   // box keeps its own job.
   document.addEventListener('click', (e) => {
-    if (!window.matchMedia('(max-width: 760px)').matches && !touchList()) return;
+    if (!narrow() && !touchList()) return;
     const row = e.target.closest?.('#products > tr[data-product]');
     if (!row) return;
     // Choosing several (2026-12-11): the picture toggles, and once anything is
@@ -2435,7 +2466,7 @@
     edit.classList.add('v2-edit-only');
     // A tap anywhere on the card edits it.
     tr.addEventListener('click', (e) => {
-      if (!window.matchMedia('(max-width: 760px)').matches) return;
+      if (!narrow()) return;
       if (e.target.closest('button, a, input, select, label, .v2-sum-tog, .v2-sum-foot')) return;
       if (tr.classList.contains('v2-compact') && !tr.classList.contains('v2-flat')) return;
       edit.click();
