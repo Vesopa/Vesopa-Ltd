@@ -693,3 +693,26 @@ test('secure tags (NTAG 424 DNA): keys set in the back office, an identify tap c
     assert.equal((await call(userToken('other@x'), 'GET', '/api/backoffice/reader-sun-keys')).body.set, false);
   });
 });
+
+test('test cards: a test venue\'s reader lists its cards; a trading venue and a till token get nothing', async () => {
+  const testCards = async (office) => ({ prefixes: { gift: '9878' }, cards: [{ kind: 'gift', number: '98780001', balance_minor: 1250 }], office });
+  const isTestOffice = (office) => office === 'kitchen@x';
+  await withServer(async (call) => {
+    const kitchen = (await call(tillToken('kitchen@x'), 'POST', '/api/go/readers/pair', { reader_id: 'VR-SIM001', name: 'Sim' })).body.token;
+    const club = (await call(tillToken('club@x'), 'POST', '/api/go/readers/pair', { reader_id: 'VR-SIM002', name: 'Sim' })).body.token;
+    const ok = await call(kitchen, 'GET', '/api/reader/test-cards');
+    assert.equal(ok.status, 200);
+    assert.equal(ok.body.venue, 'kitchen@x');
+    assert.deepEqual(ok.body.cards, [{ kind: 'gift', number: '98780001', balance_minor: 1250 }]);
+    assert.equal((await call(club, 'GET', '/api/reader/test-cards')).status, 403);
+    assert.equal((await call(tillToken('kitchen@x'), 'GET', '/api/reader/test-cards')).status, 401);
+  }, undefined, { testCards, isTestOffice });
+});
+
+test('test cards: only the named test venues, The Vesopa Kitchen by default', () => {
+  const { isTestOffice } = require('../src/reader_test_cards');
+  assert.equal(isTestOffice('manager@vesopa.co.uk', {}), true);
+  assert.equal(isTestOffice('Manager@Vesopa.co.uk', {}), true);
+  assert.equal(isTestOffice('info@vesopa.com', {}), false);
+  assert.equal(isTestOffice('a@b', { READER_TEST_OFFICES: 'x@y, a@b' }), true);
+});

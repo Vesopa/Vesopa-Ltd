@@ -80,6 +80,7 @@ const creds = require('./reader_credentials');
 const staffCards = require('./reader_staff');
 const roles = require('./reader_roles');
 const { sunStore } = require('./reader_sun');
+const testCardList = require('./reader_test_cards');
 
 const ALIVE_MS = 30 * 1000;
 const JOB_MS = 5 * 60 * 1000;
@@ -245,7 +246,7 @@ async function customerOf(pool, office, id) {
   return !!row;
 }
 
-function vesopaReaderRoutes({ secret, pool = null, now = () => Date.now(), limit = {}, officeOf = (user) => officeOfUser(pool, user), store = readerStore(pool), stripeTest = require('./reader_stripe_test'), credentials = creds.credentialStore(pool, { now }), customerExists = (office, id) => customerOf(pool, office, id), staff = pool ? staffCards.readerStaff(pool) : staffCards.memoryStaff(), checkins = roles.checkinStore(pool), sun = sunStore(pool, secret, { now }) }) {
+function vesopaReaderRoutes({ secret, pool = null, now = () => Date.now(), limit = {}, officeOf = (user) => officeOfUser(pool, user), store = readerStore(pool), stripeTest = require('./reader_stripe_test'), credentials = creds.credentialStore(pool, { now }), customerExists = (office, id) => customerOf(pool, office, id), staff = pool ? staffCards.readerStaff(pool) : staffCards.memoryStaff(), checkins = roles.checkinStore(pool), sun = sunStore(pool, secret, { now }), testCards = pool ? testCardList.testCardsFrom(pool) : async () => ({ prefixes: {}, cards: [] }), isTestOffice = testCardList.isTestOffice }) {
   const router = express.Router();
   router.use(['/api/go/readers', '/api/reader', '/api/backoffice/readers', '/api/go/credentials', '/api/backoffice/credentials', '/api/go/audit', '/api/backoffice/reader-audit', '/api/backoffice/reader-checkins', '/api/backoffice/reader-sun-keys'], readerRateLimit(limit));
   const terminal = requireTerminal(secret);
@@ -775,6 +776,19 @@ function vesopaReaderRoutes({ secret, pool = null, now = () => Date.now(), limit
     const bad = takeResult(readerFor(req.office, req.readerId), req.params.job, req.body || {});
     if (bad) return res.status(bad[0]).json({ error: bad[1] });
     res.json({ ok: true });
+  });
+
+  // The Vesopa Reader Sim (an Android phone acting as a reader) lists a TEST venue's cards, so a
+  // tester can tap one without the plastic (reader_test_cards.js). A trading venue answers 403.
+  router.get('/api/reader/test-cards', requireReader, async (req, res, next) => {
+    try {
+      if (!isTestOffice(req.office)) return res.status(403).json({ error: 'Test cards are only for a test venue (The Vesopa Kitchen).' });
+      const list = await testCards(req.office);
+      res.set('Cache-Control', 'no-store');
+      res.json({ venue: req.office, ...list });
+    } catch (e) {
+      next(e);
+    }
   });
 
   router.post('/api/reader/logs', requireReader, json, (req, res) => {
