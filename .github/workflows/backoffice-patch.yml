@@ -29,6 +29,10 @@
 #   BOSHEBOSHE_API_SECRET      merchant key and secret, for Bangladesh venues' QR Pay
 #                              (src/bosheboshe.js). Without both, QR Pay in Bangladesh
 #                              stays in practice mode (no money moves)
+#   XERO_CLIENT_ID             for settings xero (2026-12-15): the Vesopa EPOS app's
+#   XERO_WEBHOOK_KEY           client id and webhooks key at developer.xero.com, and
+#   XERO_CLIENT_SECRET         its secret only if it is a Web app (a PKCE app has none).
+#                              The redirect is https://<target>/xero/oauth/callback
 #   PLAY_SERVICE_ACCOUNT_JSON  for settings google-wallet: the service account
 #                              that signs the cards (it must be added as a user
 #                              in the Wallet Console, and the Google Wallet API
@@ -51,7 +55,7 @@ on:
       settings:
         description: Also set in the server's .env
         type: choice
-        options: [none, google-wallet, apns-pontardawe, both, stripe-reader-test, bosheboshe, fcm, stripe-live, bosheboshe-validator]
+        options: [none, google-wallet, apns-pontardawe, both, stripe-reader-test, bosheboshe, fcm, stripe-live, bosheboshe-validator, xero]
         default: none
       reader_test_key:
         description: For settings stripe-reader-test when the STRIPE_READER_TEST_KEY secret is not set — a Stripe sk_test_ key only (owner, 2026-12-08)
@@ -288,6 +292,9 @@ jobs:
           BB_SECRET: ${{ secrets.BOSHEBOSHE_API_SECRET }}
           BB_STORE_ID: ${{ secrets.BB_SSLCZ_STORE_ID }}
           BB_STORE_PASSWD: ${{ secrets.BB_SSLCZ_STORE_PASSWD }}
+          XERO_ID: ${{ secrets.XERO_CLIENT_ID }}
+          XERO_WH: ${{ secrets.XERO_WEBHOOK_KEY }}
+          XERO_SECRET: ${{ secrets.XERO_CLIENT_SECRET }}
         run: |
           set -u
           ts=$(date -u +%Y%m%d%H%M%S)
@@ -338,6 +345,23 @@ jobs:
             setenv GOOGLE_WALLET_ISSUER_ID "$ISSUER"
             setenv GOOGLE_WALLET_SA_FILE "$sa"
             setenv GOOGLE_WALLET_ORIGINS "https://$DOMAIN,https://loyalty.vesopa.com"
+            ;;
+          esac
+          case "$SETTINGS" in xero)
+            # Xero accounting (src/xero.js). Values from secrets only, checked to
+            # hold nothing a shell or sed could read as code; never printed.
+            [ "$SRC" = vesopa_server ] || { echo "::error::settings xero is for the back office"; false; }
+            printf '%s' "$XERO_ID" | grep -qE '^[A-Za-z0-9]{16,64}$' || { echo "::error::XERO_CLIENT_ID is not set, or not a Xero client id"; false; }
+            setenv XERO_CLIENT_ID "$XERO_ID"
+            setenv XERO_REDIRECT_URI "https://$DOMAIN/xero/oauth/callback"
+            if [ -n "$XERO_WH" ]; then
+              printf '%s' "$XERO_WH" | grep -qE '^[A-Za-z0-9+/=]{20,200}$' || { echo "::error::XERO_WEBHOOK_KEY has unexpected characters"; false; }
+              setenv XERO_WEBHOOK_KEY "$XERO_WH"
+            fi
+            if [ -n "$XERO_SECRET" ]; then
+              printf '%s' "$XERO_SECRET" | grep -qE '^[A-Za-z0-9_-]{16,128}$' || { echo "::error::XERO_CLIENT_SECRET has unexpected characters"; false; }
+              setenv XERO_CLIENT_SECRET "$XERO_SECRET"
+            fi
             ;;
           esac
           case "$SETTINGS" in stripe-reader-test)
