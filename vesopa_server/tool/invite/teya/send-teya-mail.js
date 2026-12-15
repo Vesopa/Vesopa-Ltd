@@ -39,6 +39,13 @@ const MAILS = {
     eml: 'Vesopa-Teya-reply.eml',
     to: ['help@teya.com', 'partnersupport@teya.com', 'global.partnerships@teya.com', 'info@vesopasoftware.com', 'info@vesopa.com'],
   },
+  // 2026-12-15: Integration Summary (Word + PDF) and a Teams call request,
+  // reply to Teya's "[Teya] - Certification Request [GG03DE-JX9DW]". The .eml
+  // carries the PDF: built in develop/teya-certification/mail, never committed.
+  '--certification': {
+    eml: 'Vesopa-Teya-certification.eml',
+    to: ['partnersupport@teya.com', 'info@vesopasoftware.com', 'info@vesopa.com'],
+  },
   '--certify': {
     eml: 'Vesopa-Teya-certify.eml',
     to: ['partnersupport@teya.com', 'info@vesopasoftware.com', 'info@vesopa.com'],
