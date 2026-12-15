@@ -409,14 +409,12 @@ class TeyaSdk {
     );
     log('started Teya app, pid ${p.pid}');
     _process = p;
-    p.stdout
-        .transform(utf8.decoder)
-        .transform(const LineSplitter())
-        .listen(_onLine, onDone: _onExit);
-    p.stderr
-        .transform(utf8.decoder)
-        .transform(const LineSplitter())
-        .listen((l) {
+    // Line by line from the raw bytes, never `utf8.decoder` on the stream:
+    // Teya's Java app writes "£" and "·" (in receiptText) in the Windows code
+    // page, and one bad UTF-8 byte made the decoder drop the whole SUCCESSFUL
+    // answer, so the till never saw an approval (2026-12-14).
+    teyaLines(p.stdout).listen(_onLine, onDone: _onExit, onError: (Object e) => log('stdout: $e'));
+    teyaLines(p.stderr).listen((l) {
       if (l.trim().isEmpty) return;
       errorTail.add(l.length > 300 ? l.substring(0, 300) : l);
       if (errorTail.length > 40) errorTail.removeAt(0);
@@ -525,8 +523,10 @@ class TeyaSdk {
     final id = '${_nextId++}';
     final c = Completer<Map<String, dynamic>>();
     _pending[id] = c;
+    // ASCII only ("£" as £): the same bytes in any code page Teya's app
+    // reads its input with.
     p.stdin.writeln(
-      jsonEncode({
+      asciiJson({
         'jsonrpc': '2.0',
         'id': id,
         'method': method,
@@ -617,3 +617,61 @@ class TeyaSdk {
     }
   }
 }
+
+/// JSON with every character outside ASCII written as \uXXXX, so the bytes
+/// mean the same whatever code page the other side reads them in.
+String asciiJson(Object? value) {
+  final s = jsonEncode(value);
+  final b = StringBuffer();
+  for (final r in s.runes) {
+    if (r < 0x80) {
+      b.writeCharCode(r);
+    } else if (r <= 0xFFFF) {
+      b.write('\\u${r.toRadixString(16).padLeft(4, '0')}');
+    } else {
+      final v = r - 0x10000;
+      b.write('\\u${(0xD800 + (v >> 10)).toRadixString(16)}\\u${(0xDC00 + (v & 0x3FF)).toRadixString(16)}');
+    }
+  }
+  return b.toString();
+}
+
+/// Text lines from a process's raw output. Each line is read as UTF-8 and,
+/// when that fails, as Windows-1252 (what Teya's Java app uses for "£" and
+/// "·" on a UK Windows): a bad byte costs nothing, never the whole line.
+Stream<String> teyaLines(Stream<List<int>> bytes) async* {
+  var pending = <int>[];
+  await for (final chunk in bytes) {
+    var start = 0;
+    for (var i = 0; i < chunk.length; i++) {
+      if (chunk[i] == 10) {
+        pending.addAll(chunk.sublist(start, i));
+        yield decodeTeyaLine(pending);
+        pending = <int>[];
+        start = i + 1;
+      }
+    }
+    pending.addAll(chunk.sublist(start));
+  }
+  if (pending.isNotEmpty) yield decodeTeyaLine(pending);
+}
+
+/// One line's bytes: UTF-8, else Windows-1252. A trailing CR is dropped.
+String decodeTeyaLine(List<int> line) {
+  final bytes = line.isNotEmpty && line.last == 13 ? line.sublist(0, line.length - 1) : line;
+  try {
+    return utf8.decode(bytes);
+  } on FormatException {
+    return String.fromCharCodes(bytes.map((b) => _cp1252[b] ?? b));
+  }
+}
+
+// Windows-1252's characters in 0x80..0x9F; the rest match Latin-1.
+const _cp1252 = <int, int>{
+  0x80: 0x20AC, 0x82: 0x201A, 0x83: 0x0192, 0x84: 0x201E, 0x85: 0x2026,
+  0x86: 0x2020, 0x87: 0x2021, 0x88: 0x02C6, 0x89: 0x2030, 0x8A: 0x0160,
+  0x8B: 0x2039, 0x8C: 0x0152, 0x8E: 0x017D, 0x91: 0x2018, 0x92: 0x2019,
+  0x93: 0x201C, 0x94: 0x201D, 0x95: 0x2022, 0x96: 0x2013, 0x97: 0x2014,
+  0x98: 0x02DC, 0x99: 0x2122, 0x9A: 0x0161, 0x9B: 0x203A, 0x9C: 0x0153,
+  0x9E: 0x017E, 0x9F: 0x0178,
+};

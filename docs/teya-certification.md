@@ -106,6 +106,10 @@ subscribeToPayment and printCustom* again and again under the request's own id (
 SUCCESSFUL). The till only passed on the first answer, so an approved payment sat on the till until
 somebody cancelled and the till asked Teya again (log: SUCCESSFUL at 21:34:48, till's cancel at 21:35:52).
 `TeyaSdk._onLine` now passes every later answer to `notifications`; test `test/teya_sdk_lines_test.dart`.
+Second cause, found on the £5.00 sale (till 1.16.70): Teya's Java app writes "£" and "·" (in
+`metadata.receiptText`) in the Windows code page, and `utf8.decoder` dropped that whole SUCCESSFUL line.
+The till now reads Teya's output line by line from the bytes (UTF-8, else Windows-1252: `teyaLines`) and
+sends its own requests as ASCII-only JSON (`asciiJson`), so "£" in a receipt cannot be misread either.
 Teya's signature check (PowerShell, 10 s to minutes on a busy till or with a slow Google Drive G: drive)
 is remembered by the file's SHA-256 in `teya_sdk/verified.json`, so it runs once per SDK version.
 
