@@ -827,6 +827,33 @@ body.sp-popup .v2-rail, body.sp-popup .v2-panel, body.sp-popup .v2-bar { display
   :root[data-shell="v2"] #view-dashboard .dash-customise { flex: none; margin-left: 0; }
 }
 
+/* ---- Tablets and small laptops (owner's iPad recording, 2026-12-15) ----
+   "Either you hide the 'Menu & Products', you just give me a lot of space
+   here": the rail stays, the pages column folds away (v2.js sets v2-fold),
+   and slides over the page from the rail when an area, or the area's name in
+   the bar, is tapped. Choosing a page, the dimmed page or Esc closes it. */
+.v2-crumb-area { border: 0; background: none; font: inherit; color: inherit; padding: 0; cursor: default; }
+body.v2-fold .v2-rail { z-index: 60; }
+body.v2-fold .v2-panel {
+  position: fixed; left: 76px; top: 0; bottom: 0; height: 100dvh; width: 288px; z-index: 58;
+  transform: translateX(-100%); visibility: hidden; box-shadow: 16px 0 40px rgba(11, 14, 10, .18);
+  transition: transform .26s cubic-bezier(.32, .72, 0, 1), visibility 0s linear .26s;
+}
+body.v2-fold.v2-panel-open .v2-panel { transform: none; visibility: visible; transition: transform .26s cubic-bezier(.32, .72, 0, 1), visibility 0s; }
+body.v2-fold .v2-scrim {
+  display: block; position: fixed; inset: 0 0 0 76px; z-index: 55; background: rgba(11, 14, 10, .35);
+  opacity: 0; pointer-events: none; transition: opacity .26s ease;
+}
+body.v2-fold.v2-panel-open .v2-scrim { opacity: 1; pointer-events: auto; }
+body.v2-fold .v2-grab { display: none; }
+body.v2-fold .v2-crumb-area {
+  cursor: pointer; display: inline-flex; align-items: center; gap: 4px; min-height: 36px;
+  padding: 0 12px; margin-left: -12px; border-radius: 999px; color: var(--text); font-weight: 600;
+}
+body.v2-fold .v2-crumb-area::after { content: ''; width: 8px; height: 8px; margin: -3px 0 0 4px; border: solid currentColor; border-width: 0 2px 2px 0; transform: rotate(45deg); }
+body.v2-fold .v2-crumb-area:hover { background: var(--hover); }
+:root[data-shell="v2"] body.v2-fold:not(.v2-ready) #app > main { padding-left: var(--v2-pad); }
+
 @media (prefers-reduced-motion: reduce) {
   .v2-panel, body.v2-panel-open .v2-panel, .v2-scrim { transition: none !important; }
 }

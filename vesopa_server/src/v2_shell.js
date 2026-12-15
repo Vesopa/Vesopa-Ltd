@@ -61,7 +61,7 @@ function toV2(html) {
       + '    <meta name="apple-mobile-web-app-capable" content="yes" />\n'
       + '    <meta name="mobile-web-app-capable" content="yes" />\n'
       + '    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />')
-    .replace('</head>', '    <link rel="stylesheet" href="/v2.css" />\n</head>')
+    .replace('</head>', '    <link rel="stylesheet" href="/v2.css" />\n    <link rel="stylesheet" href="/v2-narrow.css" />\n</head>')
     .replace('<script src="/app.js"></script>', '<script src="/v2.js"></script>\n    <script src="/app.js"></script>');
 }
 
