@@ -72,8 +72,14 @@ flutter test
 flutter build apk --release
 ```
 
-On this PC set `JAVA_TOOL_OPTIONS` to a plain temp folder first (see the
-Gradle loopback note), and keep caches on E:.
+On Windows, **build from a short copy** (for example
+`robocopy <this folder> E:\work\rsim /MIR /XD build .dart_tool`, then build in
+`E:\work\rsim`): this folder's long name pushes the plugins' build paths past
+Windows' 260-character limit, and Gradle then fails with "Unable to delete
+directory" or "Could not close incremental caches". On the office PC, also set
+`JAVA_TOOL_OPTIONS` to a plain temp folder (the Gradle loopback note) and keep
+caches on E:. The Android SDK there is 36, so the app asks for Bluetooth
+permissions through ble_peripheral rather than permission_handler (which needs 37).
 
 Payments are tests, as on the real reader: no money moves, and only a scheme,
 last four and expiry ever leave the sim.

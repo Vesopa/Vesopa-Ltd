@@ -6,7 +6,7 @@ library;
 import 'dart:async';
 
 import 'package:material_ui/material_ui.dart';
-import 'package:permission_handler/permission_handler.dart';
+import 'package:ble_peripheral/ble_peripheral.dart';
 
 import 'sim/ble_setup.dart';
 import 'sim/cards.dart';
@@ -36,12 +36,11 @@ class Sim {
   static Future<void> start() async {
     await reader.load();
     await CardBook.load();
-    await [
-      Permission.bluetoothAdvertise,
-      Permission.bluetoothConnect,
-      Permission.bluetoothScan,
-      Permission.locationWhenInUse,
-    ].request();
+    // Bluetooth (advertise, connect, nearby devices): asked by the plugin itself.
+    try {
+      // ignore: deprecated_member_use (permission_handler needs Android SDK 37, not installed here)
+      await BlePeripheral.askBlePermission();
+    } catch (_) {}
     Future<void> part(String name, Future<String?> Function() run) async {
       final why = await run();
       if (why == null) {
