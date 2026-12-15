@@ -2,6 +2,8 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:crypto/crypto.dart' show sha256;
+import 'package:flutter/foundation.dart' show visibleForTesting;
 import 'package:path_provider/path_provider.dart';
 
 /// Teya's Windows ePOS SDK app, run by the till (2026-10-19).
@@ -84,7 +86,8 @@ class TeyaSdk {
   final _pending = <String, Completer<Map<String, dynamic>>>{};
   final _notifications = StreamController<Map<String, dynamic>>.broadcast();
 
-  /// Messages without an id: payment state changes.
+  /// State changes: messages without an id, and the later answers to a
+  /// subscription (Teya repeats the request's id on each of them).
   Stream<Map<String, dynamic>> get notifications => _notifications.stream;
 
   /// What the till's Settings shows about the SDK. Every change is also sent
@@ -146,7 +149,60 @@ class TeyaSdk {
   }
 
   /// The thumbprint of the certificate that signed [path], read by Windows.
+  ///
+  /// Windows' check runs in PowerShell, which took 10 seconds to several
+  /// minutes to start on a busy till or one with a slow network drive, and
+  /// every start of Teya's app paid it (2026-12-14). So the answer is kept per
+  /// file content: the SHA-256 of the exact bytes Windows checked, in memory
+  /// and in teya_sdk/verified.json. The same bytes skip PowerShell; a changed
+  /// file (any byte) is checked by Windows again.
+  static final _checked = <String, String>{};
+
   static Future<String> signerThumbprint(String path) async {
+    String? hash;
+    try {
+      hash = sha256.convert(await File(path).readAsBytes()).toString();
+      final known = _checked[hash] ?? (await _verifiedOnDisk())[hash];
+      if (known != null && known.isNotEmpty) {
+        _checked[hash] = known;
+        log('signature: $known (same file Windows checked before)');
+        return known;
+      }
+    } catch (_) {}
+    final thumb = await _readThumbprint(path);
+    if (hash != null && thumb.isNotEmpty) {
+      _checked[hash] = thumb;
+      await _saveVerified(hash, thumb);
+    }
+    return thumb;
+  }
+
+  static Future<File> _verifiedFile() async => File(
+      '${(await getApplicationSupportDirectory()).path}${Platform.pathSeparator}teya_sdk${Platform.pathSeparator}verified.json');
+
+  static Future<Map<String, String>> _verifiedOnDisk() async {
+    try {
+      final f = await _verifiedFile();
+      if (!await f.exists()) return const {};
+      final d = jsonDecode(await f.readAsString());
+      return d is Map ? d.map((k, v) => MapEntry('$k', '$v')) : const {};
+    } catch (_) {
+      return const {};
+    }
+  }
+
+  static Future<void> _saveVerified(String hash, String thumb) async {
+    try {
+      final f = await _verifiedFile();
+      await f.parent.create(recursive: true);
+      final all = {...await _verifiedOnDisk(), hash: thumb};
+      // A handful of SDK versions at most; keep the newest few.
+      final keep = all.entries.toList().reversed.take(5);
+      await f.writeAsString(jsonEncode(Map.fromEntries(keep)), flush: true);
+    } catch (_) {}
+  }
+
+  static Future<String> _readThumbprint(String path) async {
     final escaped = path.replaceAll("'", "''");
     log('signature check: $path');
     final r = await Process.run('powershell', [
@@ -396,13 +452,22 @@ class TeyaSdk {
       return; // a log line
     }
     final id = j['id'];
+    final result = j['result'];
     if (id == null) {
-      final result = j['result'];
       if (result is Map<String, dynamic>) _notifications.add(result);
       return;
     }
     final c = _pending.remove('$id');
-    if (c == null || c.isCompleted) return;
+    if (c == null || c.isCompleted) {
+      // Teya answers a subscription (makePaymentAndSubscribe,
+      // subscribeToPayment, printCustom*) again and again under the request's
+      // own id: the first answer completes the call, and every later one
+      // (IN_PROGRESS, SUCCESSFUL, PRINTED, ...) is a state change. Dropping
+      // them left the till waiting after the card machine had approved
+      // (2026-12-14: SUCCESSFUL at 21:34:48 never reached the payment screen).
+      if (result is Map<String, dynamic>) _notifications.add(result);
+      return;
+    }
     final err = j['error'];
     if (err is Map) {
       c.completeError(
@@ -412,9 +477,22 @@ class TeyaSdk {
         ),
       );
     } else {
-      final result = j['result'];
       c.complete(result is Map<String, dynamic> ? result : <String, dynamic>{});
     }
+  }
+
+  /// Tests: feed one line as if Teya's app had written it, after registering
+  /// [awaitingId] as a call in flight.
+  @visibleForTesting
+  Future<Map<String, dynamic>>? debugLine(String line, {String? awaitingId}) {
+    Future<Map<String, dynamic>>? f;
+    if (awaitingId != null) {
+      final c = Completer<Map<String, dynamic>>();
+      _pending[awaitingId] = c;
+      f = c.future;
+    }
+    _onLine(line);
+    return f;
   }
 
   void _onExit() {

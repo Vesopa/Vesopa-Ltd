@@ -101,6 +101,14 @@ Card machine receipt fix (2026-12-14): `teya_receipt.dart` sent `type` keys and 
 (`text`, `bold`, `align`). Fixed, with a shape test in `test/teya_pairing_test.dart`. Needs a till build
 before the Test receipt button can show it on a card machine.
 
+Slow payments fix (2026-12-14, till 1.16.69): Teya's SDK app answers makePaymentAndSubscribe,
+subscribeToPayment and printCustom* again and again under the request's own id (NEW, IN_PROGRESS ...,
+SUCCESSFUL). The till only passed on the first answer, so an approved payment sat on the till until
+somebody cancelled and the till asked Teya again (log: SUCCESSFUL at 21:34:48, till's cancel at 21:35:52).
+`TeyaSdk._onLine` now passes every later answer to `notifications`; test `test/teya_sdk_lines_test.dart`.
+Teya's signature check (PowerShell, 10 s to minutes on a busy till or with a slow Google Drive G: drive)
+is remembered by the file's SHA-256 in `teya_sdk/verified.json`, so it runs once per SDK version.
+
 ## Not done yet
 
 - Tip via ePOS (T1).
