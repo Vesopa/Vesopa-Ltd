@@ -15,10 +15,11 @@ library;
 
 import 'package:flutter/material.dart';
 
-/// A staff PIN is 1 to 8 digits (owner, 2026-12-16). A pad signs on the moment
-/// the digits are exactly somebody's PIN (StaffRepository.isWholePin; the back
-/// office refuses a PIN that starts another), and at eight digits it checks
-/// what was typed, so a wrong PIN is told, cleared and typed again.
+/// A staff PIN is 1 to 8 digits, unique per venue (owner, 2026-12-16). A pad
+/// signs on the moment the digits are exactly somebody's PIN
+/// (StaffRepository.isWholePin, which pauses briefly when another PIN starts
+/// with them), and at eight digits it checks what was typed, so a wrong PIN is
+/// told, cleared and typed again.
 const maxPinLength = 8;
 
 /// Dots shown before anything is typed, so a pad does not give away how long

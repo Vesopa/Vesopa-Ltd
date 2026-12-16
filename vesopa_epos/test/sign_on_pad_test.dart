@@ -144,6 +144,40 @@ void main() {
     expect(findKey('7'), findsNothing);
   });
 
+  testWidgets('1 and 12 at one venue: 12 is reachable, 1 signs on after a pause', (
+    tester,
+  ) async {
+    final roster = [
+      await addStaff('Aisha Khan', '1', 1),
+      await addStaff('Tom Reilly', '12', 2),
+    ];
+    await open(tester, roster);
+
+    // "1" is Aisha's PIN but also the start of Tom's: the pad waits.
+    await type(tester, '1');
+    expect(findKey('7'), findsOneWidget);
+    // No second digit: Aisha signs on once the pause is over.
+    await tester.pump(const Duration(milliseconds: 800));
+    for (var i = 0; i < 30; i++) {
+      await tester.pump(const Duration(milliseconds: 20));
+    }
+    expect(findKey('7'), findsNothing);
+  });
+
+  testWidgets('typing 1 then 2 quickly signs on the 12 PIN', (tester) async {
+    final roster = [
+      await addStaff('Aisha Khan', '1', 1),
+      await addStaff('Tom Reilly', '12', 2),
+    ];
+    await open(tester, roster);
+    await tester.tap(findKey('1'));
+    await tester.pump();
+    await type(tester, '2');
+    expect(findKey('7'), findsNothing);
+    // Let the first key's pause run out; its answer is ignored.
+    await tester.pump(const Duration(seconds: 2));
+  });
+
   testWidgets('a one-digit PIN signs on with one key', (tester) async {
     final roster = [
       await addStaff('Aisha Khan', '7', 1),

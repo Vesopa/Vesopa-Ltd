@@ -5,12 +5,10 @@
  * Add staff (/till/staff) so a person created in one can always sign on in
  * the other.
  *
- * A PIN is 1 to 8 digits. The till signs somebody on the moment the digits
- * typed are exactly their PIN, without an Enter key. That only works when no
- * PIN is the start of another: with "1" and "12" on one venue, typing 1 would
- * sign on the first person before the second could press 2. So, beside an
- * exact duplicate, a PIN that starts another person's PIN, or that another
- * person's PIN starts with, is refused too, naming who holds it.
+ * A PIN is 1 to 8 digits, and no two people at one venue may have the same
+ * PIN (owner, 2026-12-16). Different venues may use the same PINs. A PIN that
+ * starts another (1 and 12) is allowed: the till waits a moment for another
+ * digit before signing on in that case.
  */
 
 const MIN_PIN = 1;
@@ -38,9 +36,6 @@ async function pinClash(pool, office, pin, excludeId = null) {
     if (!theirs) continue;
     if (theirs === mine) {
       return `That PIN is already in use by ${r.clark_name}. Choose a different PIN.`;
-    }
-    if (theirs.startsWith(mine) || mine.startsWith(theirs)) {
-      return `That PIN overlaps ${r.clark_name}'s PIN (one starts with the other), so the till could not tell you apart. Choose a different PIN.`;
     }
   }
   return null;

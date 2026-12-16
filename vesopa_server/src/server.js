@@ -1623,9 +1623,7 @@ app.get('/till/permission-groups', requireTerminal(JWT_SECRET), async (req, res,
  * member of staff created here has to be able to sign on there:
  *
  *   * a PIN is 1 to 8 digits (staff_pin.js);
- *   * a PIN already in use, or one that starts another person's PIN (or that
- *     theirs starts), is refused, naming its holder: the till signs on the
- *     moment the digits match, so it must never be unsure whose PIN it is.
+ *   * a PIN already in use at this venue is refused, naming its holder.
  *
  * A PIN is optional here and is not in the back office, and that is the one
  * difference. It is the "or swipe a new staff card" half of the ask: the till

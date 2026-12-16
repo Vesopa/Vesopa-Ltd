@@ -3311,9 +3311,6 @@ function staffPinError(pin, { required, exceptId = null }) {
     const theirs = String(c.pin_code ?? '').trim();
     if (!theirs) continue;
     if (theirs === value) return `That PIN is already in use by ${c.clark_name}. Choose a different PIN.`;
-    if (theirs.startsWith(value) || value.startsWith(theirs)) {
-      return `That PIN overlaps ${c.clark_name}'s PIN (one starts with the other), so the till could not tell you apart. Choose a different PIN.`;
-    }
   }
   return null;
 }

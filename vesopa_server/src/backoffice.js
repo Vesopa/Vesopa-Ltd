@@ -1165,8 +1165,7 @@ function backofficeRoutes({ pool, broadcast, secret }) {
   const STAFF_PATHS = ['/staff', '/clerks'];
 
   /**
-   * 1 to 8 digits (staff_pin.js). The till signs on the moment the digits
-   * typed are exactly someone's PIN, so overlapping PINs are refused there too.
+   * 1 to 8 digits, unique within the venue (staff_pin.js).
    */
   const validPin = staffPin.validPin;
 
@@ -1331,8 +1330,8 @@ function backofficeRoutes({ pool, broadcast, secret }) {
     try {
       const email = await tenantEmail(req);
 
-      // Two people on one PIN (or one PIN starting another) means the till
-      // cannot tell them apart: refused, naming who holds it.
+      // Two people on one PIN means the till cannot tell them apart: refused,
+      // naming who holds it. Per venue: other venues may use the same PIN.
       const clash = await staffPin.pinClash(pool, email, String(pin_code).trim());
       if (clash) return res.status(409).json({ error: clash });
 

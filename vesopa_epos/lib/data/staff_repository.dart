@@ -305,19 +305,25 @@ class StaffRepository {
   /// Whether [typed] is exactly somebody's PIN, so a pad can sign on without
   /// an Enter key (owner, 2026-12-16: PINs are 1 to 8 digits, like Newbridge).
   ///
-  /// The back office refuses a PIN that starts another person's PIN, so an
-  /// exact match can only ever mean one person and nobody's longer PIN is cut
-  /// short. Local first and offline-safe. Only when no PIN on this till could
-  /// still become a match is the list pulled, at most every 20 s, for somebody
-  /// added in the back office moments ago.
+  /// PINs are unique per venue, so an exact match is one person. Where
+  /// somebody else's longer PIN starts with these digits (1 and 12), this
+  /// waits [pinPause] before saying yes; a pad that sees another digit typed
+  /// meanwhile ignores the answer, so both people can sign on. Local first and
+  /// offline-safe. Only when no PIN on this till could still become a match is
+  /// the list pulled, at most every 20 s, for somebody added in the back office
+  /// moments ago.
   Future<bool> isWholePin(String typed) async {
     final pin = typed.trim();
     if (pin.isEmpty || !RegExp(r'^\d+$').hasMatch(pin)) return false;
-    if (await _cachedByPin(pin) != null) return true;
+    final exact = await _cachedByPin(pin) != null;
     final longer = await (db.select(db.staff)
-          ..where((s) => s.pin.like('$pin%'))
+          ..where((s) => s.pin.like('$pin%') & s.pin.equals(pin).not())
           ..limit(1))
         .get();
+    if (exact) {
+      if (longer.isNotEmpty) await Future<void>.delayed(pinPause);
+      return true;
+    }
     if (longer.isNotEmpty) return false;
     if (terminalToken == null) return false;
     final last = _lastPinRefresh;
@@ -339,6 +345,10 @@ class StaffRepository {
   /// When [isWholePin] last pulled the list. Static: the repository can be
   /// rebuilt by its provider, and the throttle is per till, not per object.
   static DateTime? _lastPinRefresh;
+
+  /// How long a pad waits for another digit when a PIN is also the start of
+  /// a longer one.
+  static const pinPause = Duration(milliseconds: 1200);
 
   /// The local half of [byPin]. The back office refuses to issue two people the
   /// same PIN, which is what makes a single match the right answer here rather

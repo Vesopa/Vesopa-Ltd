@@ -40,8 +40,15 @@ class _ClerkLockPageState extends ConsumerState<ClerkLockPage> {
       _pin += d;
       _error = null;
     });
-    final clerk = ClerkAuth.byPin(ref.read(tapProvider).staff, _pin);
-    if (clerk != null) {
+    final staff = ref.read(tapProvider).staff;
+    final clerk = ClerkAuth.byPin(staff, _pin);
+    if (clerk != null && ClerkAuth.hasLonger(staff, _pin)) {
+      // Another PIN starts with these digits: wait a moment for another one.
+      final typed = _pin;
+      Future<void>.delayed(ClerkAuth.pinPause, () {
+        if (mounted && _pin == typed) ref.read(tapProvider.notifier).signOn(clerk);
+      });
+    } else if (clerk != null) {
       ref.read(tapProvider.notifier).signOn(clerk);
     } else if (_pin.length == 8) {
       HapticFeedback.heavyImpact();

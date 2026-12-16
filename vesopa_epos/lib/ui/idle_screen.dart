@@ -101,7 +101,8 @@ class _IdleScreenState extends ConsumerState<IdleScreen> {
     });
 
     // No Enter key: signs on the moment the digits are exactly somebody's PIN
-    // (1 to 8 digits; the back office refuses a PIN that starts another), and
+    // (1 to 8 digits, unique per venue; a short pause if a longer PIN starts
+    // with them), and
     // checks whatever was typed at eight, so a wrong PIN is always told.
     if (key != 'CL' && key != '<') _submitIfWhole();
   }

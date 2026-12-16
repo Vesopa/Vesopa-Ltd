@@ -355,8 +355,8 @@ class _AddStaffDialogState extends State<_AddStaffDialog> {
     final pin = _pin.text.trim();
     if (!_byCard && !RegExp(r'^[0-9]{1,8}$').hasMatch(pin)) {
       // The same rule the back office enforces (1 to 8 digits). A PIN already
-      // in use, or one that starts another person's, is refused by the server
-      // and its message shown here.
+      // in use at this venue is refused by the server and its message shown
+      // here.
       setState(() => _error = 'A PIN is 1 to 8 digits.');
       return;
     }
