@@ -90,6 +90,7 @@ const NAV_PERMISSION = {
   loyalty_app: 'commerce.loyalty',
   tender: 'commerce.tender',
   card_payments: 'commerce.tender',
+  accounting: 'accounting.xero',
   rules: 'commerce.rules',
   // The server already asks for these keys (src/tap.js, src/print_drive.js);
   // without them here a role was shown a page that could only fail

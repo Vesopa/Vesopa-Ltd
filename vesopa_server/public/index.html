@@ -404,6 +404,7 @@
           <button class="nav" data-view="loyalty_app">Loyalty App</button>
           <button class="nav" data-view="tender">Tender &amp; Gratuity</button>
           <button class="nav" data-view="card_payments">Card Payments</button>
+          <button class="nav" data-view="accounting">Accounting (Xero)</button>
           <button class="nav" data-view="rules">Automation Rules</button>
 
           <div id="admin-group" hidden>
@@ -5342,6 +5343,14 @@
         </section>
 
         <!-- Automation rules -->
+        <!-- Accounting (Xero), public/xero.js and src/xero.js (2026-12-15). -->
+        <section id="view-accounting" class="view" hidden>
+          <div class="page-head">
+            <div><h2>Accounting (Xero)</h2><p class="muted small">Each day's takings sent to Xero: sales by account and VAT, and a payment for each way people paid.</p></div>
+          </div>
+          <div id="xero-body"><div class="card rd-card"><p class="muted small">Loading…</p></div></div>
+        </section>
+
         <section id="view-rules" class="view" hidden>
           <div class="page-head">
             <div><h2>Automation Rules</h2><p class="muted small">If this happens, then that applies.</p></div>
@@ -5642,6 +5651,7 @@
     <script src="/lan.js"></script>
     <script src="/terminals.js"></script>
     <script src="/print_drive.js"></script>
+    <script src="/xero.js"></script>
     <script src="/app.js"></script>
   </body>
 </html>

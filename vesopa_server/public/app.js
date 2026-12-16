@@ -380,6 +380,7 @@ const ROUTES = {
   vouchers: '/vouchers',
   receipt_designer: '/receipt-designer',
   card_payments: '/card-payments',
+  accounting: '/accounting',
   promotions: '/promotions',
   gift_cards: '/gift-cards',
   deposits: '/deposits',
@@ -1587,6 +1588,7 @@ const VIEW_LOADERS = {
     vouchers: () => loadCrud('vouchers'),
     receipt_designer: loadReceiptDesigner,
     card_payments: loadCardPayments,
+    accounting: loadXero,
     promotions: loadPromotions,
     gift_cards: loadGiftCards,
     deposits: loadDeposits,
@@ -17293,8 +17295,10 @@ async function teyaLoadPairing() {
       + '<td class="teya-pair-actions"><button class="btn small' + (paired ? '' : ' primary') + '" type="button" data-teya-pair="' + esc(t.device_id) + '">' + (paired ? 'Pair again' : 'Pair on till') + '</button>'
       + (paired ? ' <button class="btn small" type="button" data-teya-unpair="' + esc(t.device_id) + '">Unpair</button>' : '') + '</td></tr>';
   }).join('');
+  // Asked in the back office's own dialog: iOS silently switches the
+  // browser's confirm() off after two in a row, and Unpair then did nothing.
   const send = async (deviceId, action, ask) => {
-    if (ask && !confirm(ask)) return;
+    if (ask && !(await confirmDialog(ask.text, { title: ask.title, confirmLabel: ask.label, danger: ask.danger }))) return;
     try {
       const r = await api('/teya/tills/' + encodeURIComponent(deviceId) + '/' + action, { method: 'POST', body: '{}' });
       teyaSay('teya-pair-msg', r.message, true);
@@ -17305,10 +17309,13 @@ async function teyaLoadPairing() {
     } catch (e) { teyaSay('teya-pair-msg', e.message, false); }
   };
   box.querySelectorAll('[data-teya-pair]').forEach((b) => {
-    b.onclick = () => send(b.dataset.teyaPair, 'pair', b.textContent === 'Pair again' ? 'Pair this till again? It forgets its card machine first, then shows a new code.' : null);
+    b.onclick = () => send(b.dataset.teyaPair, 'pair', b.textContent === 'Pair again'
+      ? { title: 'Pair this till again?', text: 'It forgets its card machine first, then shows a new code.', label: 'Pair again' }
+      : null);
   });
   box.querySelectorAll('[data-teya-unpair]').forEach((b) => {
-    b.onclick = () => send(b.dataset.teyaUnpair, 'unpair', 'Unpair this till? It stops taking Teya card payments until it is paired again.');
+    b.onclick = () => send(b.dataset.teyaUnpair, 'unpair',
+      { title: 'Unpair this till?', text: 'It stops taking Teya card payments until it is paired again.', label: 'Unpair', danger: true });
   });
   if (tills.some((t) => t.paired && t.paired.state === 'pairing') && !teyaPairTimer) {
     teyaPairTimer = setTimeout(teyaLoadPairing, 5000);

@@ -8814,3 +8814,17 @@ label.btn, .btn.small:has(> svg) { display: inline-flex; align-items: center; ju
 #import-customers, #add-customer { display: inline-flex; align-items: center; gap: 6px; }
 .qr-room-m { display: none; }
 .di-qr-table .qr-more { display: none; }
+
+/* Accounting (Xero), public/xero.js (2026-12-15). */
+#xero-body { display: flex; flex-direction: column; gap: var(--stack, 16px); }
+#view-accounting .pp-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; margin-bottom: 12px; }
+#view-accounting .card table { margin-top: 12px; }
+#view-accounting .pill-ok { background: #A5C715; color: #0B0E0A; }
+#view-accounting .pill-warn { background: #F5C451; color: #0B0E0A; }
+#view-accounting .pill-bad { background: #D64545; color: #fff; }
+#view-accounting .pill-muted { background: rgba(0, 0, 0, .08); }
+#view-accounting .xero-hero { text-align: center; padding: 32px 20px; }
+#view-accounting .xero-preview { border-top: 1px dashed rgba(0, 0, 0, .15); margin-top: 12px; padding-top: 8px; }
+#view-accounting .field small { display: block; margin-top: 4px; }
+#view-accounting h4 { margin: 18px 0 4px; }
+#view-accounting .grid2 { align-items: start; }

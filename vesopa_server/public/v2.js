@@ -68,7 +68,8 @@
       { label: 'Loyalty', views: ['loyalty_schemes', 'loyalty', 'loyalty_app', 'wallet', 'cards'] },
       { label: 'Memberships', views: ['memberships', 'events', 'gym'] }] },
     { key: 'payments', name: 'Payments', short: 'Pay', icon: 'card', sections: [
-      { views: ['card_payments', 'tender', 'features'] }] },
+      { views: ['card_payments', 'tender', 'features'] },
+      { label: 'Accounting', views: ['accounting'] }] },
     { key: 'devices', name: 'Devices & Apps', short: 'Devices', icon: 'chip', sections: [
       { views: ['devices', 'kitchen', 'virtual_printers'] },
       { label: 'Apps', views: ['tap', 'express'] },
@@ -1927,6 +1928,7 @@
     [['login', 'logins', 'password', 'user', 'users', 'manager', 'access'], ['users', 'user_roles']],
     [['printer', 'printers', 'print', 'printing'], ['idle', 'virtual_printers', 'printer_categories']],
     [['card', 'cardmachine', 'dojo', 'teya', 'terminal', 'reader', 'payment', 'payments'], ['card_payments', 'devices']],
+    [['xero', 'accounting', 'accounts', 'accountant', 'bookkeeping', 'books', 'ledger', 'invoice', 'vat'], ['accounting']],
     [['till', 'tills', 'device', 'devices', 'offline', 'wifi', 'tablet'], ['devices']],
     [['layout', 'buttons', 'button', 'screen', 'screens', 'keys'], ['screens']],
     [['table', 'tables', 'floor', 'floorplan', 'seating'], ['tables']],
