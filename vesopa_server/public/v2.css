@@ -3459,3 +3459,37 @@ a.tel-link:active { text-decoration: underline; }
 :root[data-shell="v2"] .dv-list .dv-link { display: grid; gap: 2px; text-align: left; }
 :root[data-shell="v2"] .dv-list .dv-say { font-weight: 600; color: var(--text); }
 :root[data-shell="v2"] .dv-list .dv-detail { font-size: 12.5px; color: var(--muted); font-variant-numeric: tabular-nums; }
+
+/* H2 Buttons the size test found stretched (2026-12-15). */
+:root[data-shell="v2"] #view-price_levels :is(#pl-all, #pl-none) { flex: none; width: auto; }
+:root[data-shell="v2"] #di-add-section { flex: none; width: auto; min-width: 96px; }
+:root[data-shell="v2"] .img-acts .btn { white-space: nowrap; }
+@media (max-width: 760px) {
+  :root[data-shell="v2"] .v2-pl .v2-pl-foot { align-items: center; }
+  :root[data-shell="v2"] .v2-pl .v2-pl-foot #pl-preview { width: auto; min-width: 220px; min-height: 48px; padding: 0 28px; }
+  :root[data-shell="v2"] #view-price_levels :is(#pl-all, #pl-none) { flex: none; width: auto; }
+}
+
+/* T23 Table Designer: the room's tools on one line that swipes; Save and Discard beside them. */
+:root[data-shell="v2"] #view-tables .fd-tools { display: flex; flex-wrap: nowrap; gap: 8px; overflow-x: auto; scrollbar-width: none; padding-bottom: 2px; }
+:root[data-shell="v2"] #view-tables .fd-tools > .btn { flex: none; width: auto; }
+:root[data-shell="v2"] #view-tables .fd-save { display: flex; justify-content: flex-end; gap: 8px; }
+:root[data-shell="v2"] #view-tables .fd-save > .btn { flex: none; width: auto; min-width: 110px; }
+
+/* The bar's search never breaks its words onto two lines. */
+.v2-find-open span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+
+/* T34 and every form: two columns of short fields whenever the page has room
+   for them (classic's .grid-2 went to one column below a 1100 px screen,
+   which put an iPad's Menu Page in one long column). */
+@container v2main (min-width: 640px) {
+  :root[data-shell="v2"] #app > main .grid-2 { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 16px 20px; }
+}
+
+/* T23 on a tablet: Save and Discard float at the right, clear of the rail, sized to their words. */
+@media (max-width: 760px) {
+  body.v2-fold #view-tables .fd-save { left: auto; right: 16px; bottom: 16px; padding: 8px; border-radius: 999px; background: var(--card); display: flex; gap: 8px; }
+  body.v2-fold #view-tables .fd-save > .btn { flex: none; width: auto; min-width: 120px; }
+  :root[data-shell="v2"] #view-tables .fd-tools { display: flex; flex-wrap: nowrap; overflow-x: auto; }
+  :root[data-shell="v2"] #view-tables .fd-tools > .btn { flex: none; width: auto; }
+}

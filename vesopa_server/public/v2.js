@@ -544,7 +544,7 @@
 
   // ---- Sideways rows: a fade at the edge while there is more to see ----------
 
-  const ROWS = '.seg, .v2-tabs, #vai-tabs, .v2-quick, .ex-chips, .chips, .act-chips';
+  const ROWS = '.seg, .v2-tabs, #vai-tabs, .v2-quick, .ex-chips, .chips, .act-chips, .fd-tools';
   function edgeFade(n) {
     if (!n.matches || !n.matches(ROWS)) return;
     const more = n.scrollWidth - n.clientWidth > 2;
@@ -1737,8 +1737,11 @@
     }
     tr.dataset.v2c = '1';
     const pick = (re) => filled.find((c) => re.test(lab(c)));
-    const title = pick(/^(item|product|name|customer|staff|member|title|description|supplier|who|user|device|what)/i)
-      || filled.find((c) => !/when|date|time/i.test(lab(c))) || filled[0];
+    // A title is words, never a bare count (Loyalty Schemes' "Customers 6"
+    // was its cards' title, owner's recording 2026-12-15: "this screen also broken").
+    const wordy = (c) => !/^[\d.,£%\s-]+$/.test(val(c));
+    const title = filled.find((c) => wordy(c) && /^(item|product|name|scheme|customer|staff|member|title|description|supplier|who|user|device|what)/i.test(lab(c)))
+      || filled.find((c) => wordy(c) && !/when|date|time/i.test(lab(c))) || filled[0];
     const money = filled.filter((c) => c !== title && /^[-−]?£/.test(val(c)));
     const amount = money.find((c) => /total|gross|amount|value|balance|price|paid/i.test(lab(c))) || money[money.length - 1];
     // A stock row leads with how many there are; its value sits under it
@@ -3651,6 +3654,7 @@
     'Add a member of staff': 'Add staff', 'Save layout': 'Save', 'Discard changes': 'Discard',
     'Size & colours': 'Sizes', 'Draw the room': 'Draw', 'Rename room': 'Rename', 'Delete room': 'Delete',
     'Send a test': 'Test', 'Bring window forward': 'Show window', 'Open in this tab instead': 'Open here',
+    'Choose a logo': 'Choose', 'Choose a photograph': 'Choose', 'Choose a background photograph': 'Choose', 'Choose a picture': 'Choose',
   };
   var wordNode = (b) => [...b.childNodes].find((n) => n.nodeType === 3 && n.textContent.trim())
     || [...b.children].find((c) => !c.children.length && c.tagName === 'SPAN' && c.textContent.trim() && !c.classList.contains('v2-fb-word'));

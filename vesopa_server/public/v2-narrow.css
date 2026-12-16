@@ -1887,3 +1887,18 @@
   .v2-guide-acts { justify-content: flex-start; }
   .v2-set-grid { grid-template-columns: minmax(0, 1fr); }
 }
+
+/* v2.css: @media (max-width: 760px) */
+@container v2main (max-width: 1000px) {
+  :root[data-shell="v2"] .v2-pl .v2-pl-foot { align-items: center; }
+  :root[data-shell="v2"] .v2-pl .v2-pl-foot #pl-preview { width: auto; min-width: 220px; min-height: 48px; padding: 0 28px; }
+  :root[data-shell="v2"] #view-price_levels :is(#pl-all, #pl-none) { flex: none; width: auto; }
+}
+
+/* v2.css: @media (max-width: 760px) */
+@container v2main (max-width: 1000px) {
+  body.v2-fold #view-tables .fd-save { left: auto; right: 16px; bottom: 16px; padding: 8px; border-radius: 999px; background: var(--card); display: flex; gap: 8px; }
+  body.v2-fold #view-tables .fd-save > .btn { flex: none; width: auto; min-width: 120px; }
+  :root[data-shell="v2"] #view-tables .fd-tools { display: flex; flex-wrap: nowrap; overflow-x: auto; }
+  :root[data-shell="v2"] #view-tables .fd-tools > .btn { flex: none; width: auto; }
+}
