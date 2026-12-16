@@ -268,7 +268,7 @@ class _LiteLockPageState extends ConsumerState<LiteLockPage> with SingleTickerPr
   }
 
   void _digit(String d) {
-    if (_pin.length >= 6) return;
+    if (_pin.length >= 8) return;
     HapticFeedback.selectionClick();
     setState(() {
       _pin += d;
@@ -277,7 +277,13 @@ class _LiteLockPageState extends ConsumerState<LiteLockPage> with SingleTickerPr
     final picked = _picked;
     final staff = picked == null ? ref.read(tapProvider).staff : [picked];
     final clerk = ClerkAuth.byPin(staff, _pin);
-    if (clerk != null) {
+    if (clerk != null && ClerkAuth.hasLonger(staff, _pin)) {
+      // Another PIN starts with these digits: wait a moment for another one.
+      final typed = _pin;
+      Future<void>.delayed(ClerkAuth.pinPause, () {
+        if (mounted && _pin == typed) _signOn(clerk);
+      });
+    } else if (clerk != null) {
       _signOn(clerk);
     } else if (_pin.length >= _pinLength(staff)) {
       // Wrong as soon as it is as long as the venue's PINs (4 digits at most
@@ -286,14 +292,14 @@ class _LiteLockPageState extends ConsumerState<LiteLockPage> with SingleTickerPr
     }
   }
 
-  /// The longest PIN on the staff list: a PIN that long and matching nobody
-  /// is wrong. 4 when nobody has one.
+  /// The longest PIN on the staff list (PINs are 1 to 8 digits): a PIN that
+  /// long and matching nobody is wrong. 4 when nobody has one.
   static int _pinLength(List<Clerk> staff) {
     var n = 0;
     for (final c in staff) {
       if (c.pin.length > n) n = c.pin.length;
     }
-    return n == 0 ? 4 : n.clamp(4, 6);
+    return n == 0 ? 4 : n.clamp(1, 8);
   }
 
   /// Cancel: what was typed goes, and the idle screen comes back when the

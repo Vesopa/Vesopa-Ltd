@@ -3237,8 +3237,12 @@ async function userRoleField(value) {
   };
 }
 
+// The staff list as last loaded, for the PIN check in the Add/Edit forms.
+let staffCache = [];
+
 async function loadStaff() {
   const rows = await api('/staff');
+  staffCache = Array.isArray(rows) ? rows : [];
   $('staff').innerHTML = rows
     .map((c) => {
       const active = Number(c.active ?? 1) === 1;
@@ -3254,10 +3258,9 @@ async function loadStaff() {
           training: c.training ? 1 : 0,
         })
       );
-      // A PIN that is not four digits cannot be used at the till — the pad
-      // submits on the fourth key — so any legacy row like that is called out
-      // here rather than leaving a member of staff who silently cannot sign on.
-      const badPin = !/^\d{4}$/.test(pin);
+      // A PIN that is not 1 to 8 digits cannot be typed on the till's pad, so
+      // any legacy row like that is called out rather than left silently broken.
+      const badPin = !/^\d{1,8}$/.test(pin);
       // "Every key" and not a blank: a clerk in no group is unrestricted, and a
       // permissions column that says nothing for the most permissive state is
       // the one way this table could mislead somebody.
@@ -3270,7 +3273,7 @@ async function loadStaff() {
         <td>${c.pluid}</td>
         <td class="staff-pin">${pin ? esc(pin) : '<span class="muted">not set</span>'}${
           badPin && pin
-            ? ' <span class="pin-warn" title="The till pad submits after four digits, so this PIN can never sign on. Edit it to a 4-digit PIN.">needs fixing</span>'
+            ? ' <span class="pin-warn" title="The till pad only takes 1 to 8 digits, so this PIN can never sign on. Edit it.">needs fixing</span>'
             : ''
         }</td>
         <td>${group}</td>
@@ -3297,11 +3300,19 @@ async function loadStaff() {
  * The server enforces the same two rules and is the authority — this only makes
  * the feedback immediate. Returns an error string, or null when the PIN is fine.
  */
-function staffPinError(pin, { required }) {
+function staffPinError(pin, { required, exceptId = null }) {
   const value = String(pin ?? '').trim();
   if (!value) return required ? 'A PIN is required.' : null;
-  if (!/^\d{4}$/.test(value)) {
-    return 'A PIN must be exactly 4 digits, numbers only — the till pad submits on the fourth key.';
+  if (!/^\d{1,8}$/.test(value)) {
+    return 'A PIN must be 1 to 8 digits, numbers only.';
+  }
+  // Checked against the staff already loaded, so a clash shows before saving.
+  // The server checks again and is the authority.
+  for (const c of staffCache) {
+    if (exceptId != null && String(c.id) === String(exceptId)) continue;
+    const theirs = String(c.pin_code ?? '').trim();
+    if (!theirs) continue;
+    if (theirs === value) return `That PIN is already in use by ${c.clark_name}. Choose a different PIN.`;
   }
   return null;
 }
@@ -8023,16 +8034,24 @@ document.addEventListener('click', async (e) => {
         value: 0,
         hint: m.summary,
       })),
-    ], (d) =>
-      api('/admin/offices', {
+    ], async (d) => {
+      const made = await api('/admin/offices', {
         method: 'POST',
         body: JSON.stringify({
           ...d,
           amount_minor: Math.round(parseFloat(d.amount || '0') * 100),
           modules: catalogue.filter((m) => Number(d[`module_${m.key}`])).map((m) => m.key),
         }),
-      })
-    );
+      });
+      // Back office sign-in needs auth.vesopa.com to let the owner in: say
+      // whether that worked, so a failure is not found by the venue first.
+      if (made?.access?.ok) {
+        toast(`Office created. ${d.contact_email} can sign in to the back office and every Vesopa app.`);
+      } else if (made?.access) {
+        toast(`Office created, but auth.vesopa.com did not let ${d.contact_email} into the back office (${made.access.message}). Press Let in on the venue in admin.vesopa.com.`, 'error');
+      }
+      return made;
+    });
   }
 
   if (t.dataset.officeModules) {
@@ -8735,7 +8754,7 @@ document.addEventListener('click', async (e) => {
   if (t.id === 'add-training-staff') {
     return modal('Add a training account', [
       { label: 'Name (shown on the till while practising)', name: 'clark_name', required: true, value: 'Training' },
-      { label: 'PIN (exactly 4 digits)', name: 'pin_code', required: true },
+      { label: 'PIN (1 to 8 digits)', name: 'pin_code', required: true },
       { label: 'Staff ID', name: 'pluid', type: 'number', value: '0' },
       await staffGroupField(''),
     ], (d) => {
@@ -8750,7 +8769,7 @@ document.addEventListener('click', async (e) => {
   if (t.id === 'add-staff') {
     return modal('Add staff', [
       { label: 'Staff name', name: 'clark_name', required: true },
-      { label: 'Staff PIN (exactly 4 digits)', name: 'pin_code', required: true },
+      { label: 'Staff PIN (1 to 8 digits)', name: 'pin_code', required: true },
       { label: 'Staff ID', name: 'pluid', type: 'number', value: '0' },
       await staffGroupField(''),
       await staffScreenField(''),
@@ -8770,7 +8789,7 @@ document.addEventListener('click', async (e) => {
       // Pre-filled now that the list shows PINs anyway: a manager editing a name
       // should not have to retype a PIN, and a blank box that silently means
       // "keep the old one" is a worse thing to explain than the PIN itself.
-      { label: 'Staff PIN (exactly 4 digits)', name: 'pin_code', value: c.pin_code ?? '' },
+      { label: 'Staff PIN (1 to 8 digits)', name: 'pin_code', value: c.pin_code ?? '' },
       { label: 'Staff ID', name: 'pluid', type: 'number', value: c.pluid },
       await staffGroupField(c.permission_group_id ?? ''),
       await staffScreenField(c.default_screen_id ?? ''),
@@ -8781,7 +8800,7 @@ document.addEventListener('click', async (e) => {
     ], (d) => {
       // Blank still means "leave it alone" server-side, so it is only validated
       // when something was actually typed.
-      const bad = staffPinError(d.pin_code, { required: false });
+      const bad = staffPinError(d.pin_code, { required: false, exceptId: c.id });
       if (bad) throw new Error(bad);
       return api(`/staff/${c.id}`, { method: 'PUT', body: JSON.stringify(d) });
     });

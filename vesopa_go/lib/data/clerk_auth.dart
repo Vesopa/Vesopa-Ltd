@@ -19,14 +19,23 @@ class ClerkAuth {
   final LocalAuthentication _local;
 
   /// The clerk whose PIN this is. The back office refuses two people the same
-  /// PIN, so a PIN is a lookup, never a guess.
+  /// PIN within a venue, so a PIN is a lookup, never a guess.
+  /// PINs are 1 to 8 digits (owner, 2026-12-16).
   static Clerk? byPin(List<Clerk> staff, String pin) {
-    if (pin.length < 4) return null;
+    if (pin.isEmpty) return null;
     for (final c in staff) {
       if (c.pin.isNotEmpty && c.pin == pin) return c;
     }
     return null;
   }
+
+  /// Whether somebody else's longer PIN starts with [pin] (1 and 12 may both
+  /// exist), so a pad should wait a moment for another digit before signing on.
+  static bool hasLonger(List<Clerk> staff, String pin) =>
+      pin.isNotEmpty && staff.any((c) => c.pin.length > pin.length && c.pin.startsWith(pin));
+
+  /// How long a pad waits in that case.
+  static const pinPause = Duration(milliseconds: 1200);
 
   /// The clerk whose staff card this is. Ids are compared as upper-case hex
   /// with any separators taken out ("04:a1:b2" == "04A1B2").

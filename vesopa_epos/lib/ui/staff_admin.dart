@@ -353,11 +353,11 @@ class _AddStaffDialogState extends State<_AddStaffDialog> {
       return;
     }
     final pin = _pin.text.trim();
-    if (!_byCard && !RegExp(r'^[0-9]{4}$').hasMatch(pin)) {
-      // The same rule the back office enforces, and the reason for it: the pad
-      // submits on the fourth key, so anything longer creates somebody who can
-      // never sign on.
-      setState(() => _error = 'A PIN is exactly four digits.');
+    if (!_byCard && !RegExp(r'^[0-9]{1,8}$').hasMatch(pin)) {
+      // The same rule the back office enforces (1 to 8 digits). A PIN already
+      // in use at this venue is refused by the server and its message shown
+      // here.
+      setState(() => _error = 'A PIN is 1 to 8 digits.');
       return;
     }
     Navigator.of(context).pop(
@@ -449,10 +449,10 @@ class _AddStaffDialogState extends State<_AddStaffDialog> {
                 mode: PosKeyboardMode.number,
                 inputFormatters: [
                   FilteringTextInputFormatter.digitsOnly,
-                  LengthLimitingTextInputFormatter(4),
+                  LengthLimitingTextInputFormatter(8),
                 ],
                 decoration: const InputDecoration(
-                  labelText: 'PIN — four digits',
+                  labelText: 'PIN — 1 to 8 digits',
                   border: OutlineInputBorder(),
                 ),
               ),

@@ -59,7 +59,7 @@ class ClerkChip extends ConsumerWidget {
             autofocus: true,
             obscureText: true,
             keyboardType: TextInputType.number,
-            maxLength: 6,
+            maxLength: 8,
             onSubmitted: (v) => Navigator.pop(c, v.trim()),
             decoration: const InputDecoration(labelText: 'Your PIN', counterText: ''),
           ),

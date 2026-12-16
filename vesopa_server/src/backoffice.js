@@ -5,6 +5,7 @@ const bcrypt = require('bcryptjs');
 const multer = require('multer');
 const { RECEIPT_ORDER_SELECT } = require('./till_guard');
 const { requireAuth } = require('./auth');
+const staffPin = require('./staff_pin');
 const {
   ensureMemberNumber,
   backfill: backfillMemberNumbers,
@@ -1164,16 +1165,9 @@ function backofficeRoutes({ pool, broadcast, secret }) {
   const STAFF_PATHS = ['/staff', '/clerks'];
 
   /**
-   * Exactly four digits.
-   *
-   * Not "four or more": the till's PIN pad submits as soon as the fourth digit
-   * lands, which is what makes signing on a one-second act. A five-digit PIN
-   * would be checked after four and fail, so allowing one only lets a manager
-   * create a staff member who can never sign in.
+   * 1 to 8 digits, unique within the venue (staff_pin.js).
    */
-  function validPin(pin) {
-    return /^\d{4}$/.test(String(pin || ''));
-  }
+  const validPin = staffPin.validPin;
 
   /**
    * The staff list, PIN included.
@@ -1331,23 +1325,15 @@ function backofficeRoutes({ pool, broadcast, secret }) {
     if (!validPin(pin_code)) {
       return res
         .status(400)
-        .json({ error: 'A PIN must be exactly 4 digits, numbers only.' });
+        .json({ error: staffPin.PIN_RULE });
     }
     try {
       const email = await tenantEmail(req);
 
-      // Two people on one PIN means the till cannot tell them apart, and every
-      // sale either of them rings up is attributed to whichever row was found
-      // first. Refused rather than silently mis-attributed.
-      const [[clash]] = await pool.query(
-        'SELECT clark_name FROM bo_clarks WHERE email = ? AND pin_code = ?',
-        [email, String(pin_code)]
-      );
-      if (clash) {
-        return res.status(409).json({
-          error: `That PIN is already in use by ${clash.clark_name}.`,
-        });
-      }
+      // Two people on one PIN means the till cannot tell them apart: refused,
+      // naming who holds it. Per venue: other venues may use the same PIN.
+      const clash = await staffPin.pinClash(pool, email, String(pin_code).trim());
+      if (clash) return res.status(409).json({ error: clash });
 
       const values = [email, pluid ?? 0, clark_name, pin_code, active === 0 ? 0 : 1];
 
@@ -1415,22 +1401,14 @@ function backofficeRoutes({ pool, broadcast, secret }) {
     if (pin_code && !validPin(pin_code)) {
       return res
         .status(400)
-        .json({ error: 'A PIN must be exactly 4 digits, numbers only.' });
+        .json({ error: staffPin.PIN_RULE });
     }
     try {
       const email = await tenantEmail(req);
 
       if (pin_code) {
-        const [[clash]] = await pool.query(
-          `SELECT clark_name FROM bo_clarks
-           WHERE email = ? AND pin_code = ? AND id <> ?`,
-          [email, String(pin_code), req.params.id]
-        );
-        if (clash) {
-          return res.status(409).json({
-            error: `That PIN is already in use by ${clash.clark_name}.`,
-          });
-        }
+        const clash = await staffPin.pinClash(pool, email, String(pin_code).trim(), req.params.id);
+        if (clash) return res.status(409).json({ error: clash });
       }
 
       const sets = ['clark_name = ?', 'pluid = ?'];

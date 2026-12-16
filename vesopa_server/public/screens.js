@@ -615,14 +615,18 @@ function spOpenPalette() {
       : entries;
     if (cursor >= shown.length) cursor = Math.max(0, shown.length - 1);
     const by = (g) => shown.filter((e) => e.group === g).length;
-    count.textContent = shown.length
-      ? `${by('Product')} products · ${by('Navigation')} navigations · ${by('Function')} functions`
+    // Colour-coded by kind (owner, 2026-12-16, like Newbridge's editor):
+    // products lime, navigation teal, functions amber, in the Vesopa palette.
+    count.innerHTML = shown.length
+      ? `<span class="sp-kind-chip k-product">${by('Product')} products</span>`
+        + `<span class="sp-kind-chip k-navigation">${by('Navigation')} navigations</span>`
+        + `<span class="sp-kind-chip k-function">${by('Function')} functions</span>`
       : '';
 
     list.innerHTML = shown.length
       ? shown
           .map(
-            (e, i) => `<li class="sp-palette-row${i === cursor ? ' on' : ''}" data-i="${i}">
+            (e, i) => `<li class="sp-palette-row k-${spEsc(String(e.group || '').toLowerCase())}${i === cursor ? ' on' : ''}" data-i="${i}">
               <span class="sp-palette-kind">${spEsc(e.group)}</span>
               <span class="sp-palette-label">${spEsc(e.label)}</span>
               <span class="sp-palette-note muted small">${spEsc(e.note || '')}</span>

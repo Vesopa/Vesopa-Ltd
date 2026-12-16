@@ -2,6 +2,7 @@ const express = require('express');
 const { setAllowed, moduleCharges } = require('./modules');
 const bcrypt = require('bcryptjs');
 const { requireAuth } = require('./auth');
+const { grantVenueApps } = require('./venue_provision');
 
 /** Platform admin only. An office user hitting these must be refused. */
 function requireAdmin(req, res, next) {
@@ -199,7 +200,18 @@ function adminRoutes({ pool, broadcast, secret }) {
 
       await conn.commit();
       broadcast({ type: 'offices.updated' });
-      res.status(201).json({ id: officeId });
+
+      // Let the owner in on auth.vesopa.com straight away (owner, 2026-12-16).
+      // Every venue app there lets anyone sign in except the back office, which
+      // needs this grant; without it a new venue's till worked and its back
+      // office said "not given access". The same grant Go registration and
+      // website trials make (venue_provision.js). The office stands either
+      // way: a failure is reported so the admin can press Let in on
+      // admin.vesopa.com, never a reason to undo the office.
+      const access = await grantVenueApps(contact_email, {
+        actor: `back office New office by ${req.user?.email || 'admin'}`,
+      });
+      res.status(201).json({ id: officeId, access: { ok: access.ok, message: access.message } });
     } catch (e) {
       await conn.rollback();
       if (e.code === 'ER_DUP_ENTRY') {

@@ -113,7 +113,10 @@ Future<ManagerApproval?> askAManagerToApprove(
   final answer = await showDialog<_Answer>(
     context: context,
     barrierDismissible: false,
-    builder: (_) => _ManagerPrompt(title: title),
+    builder: (_) => _ManagerPrompt(
+      title: title,
+      isWholePin: ref.read(staffRepositoryProvider).isWholePin,
+    ),
   );
   if (answer == null || !context.mounted) return null;
 
@@ -139,9 +142,10 @@ class _Answer {
 }
 
 class _ManagerPrompt extends StatefulWidget {
-  const _ManagerPrompt({required this.title});
+  const _ManagerPrompt({required this.title, required this.isWholePin});
 
   final String title;
+  final Future<bool> Function(String typed) isWholePin;
 
   @override
   State<_ManagerPrompt> createState() => _ManagerPromptState();
@@ -175,13 +179,22 @@ class _ManagerPromptState extends State<_ManagerPrompt> {
     setState(() {
       if (key == '<') {
         if (_pin.isNotEmpty) _pin = _pin.substring(0, _pin.length - 1);
-      } else if (_pin.length < pinLength) {
+      } else if (_pin.length < maxPinLength) {
         _pin += key;
       }
     });
-    if (_pin.length == pinLength) {
-      Navigator.of(context).pop(_Answer.pin(_pin));
-    }
+    if (key != '<') _answerIfWhole();
+  }
+
+  /// An exact PIN answers at once; eight digits answer whatever they are, and
+  /// the caller says when they named nobody.
+  Future<void> _answerIfWhole() async {
+    final typed = _pin;
+    if (typed.isEmpty) return;
+    final whole =
+        typed.length >= maxPinLength || await widget.isWholePin(typed);
+    if (!whole || !mounted || _pin != typed) return;
+    Navigator.of(context).pop(_Answer.pin(typed));
   }
 
   @override

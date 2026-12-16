@@ -3333,6 +3333,32 @@ select.cell-edit {
 .sp-palette-empty { padding: 14px; }
 .sp-palette-hint { margin: 0; padding: 8px 14px; border-top: 1px solid var(--line); }
 .sp-palette-count { margin: 0; padding: 6px 14px 0; }
+/* Kind colours in the search (owner, 2026-12-16): products lime, navigation
+   teal, functions amber, from the Vesopa palette. A bar on the row's edge and
+   a filled tag, so the kind reads at a glance in light and dark. */
+.sp-palette-row { --kind: transparent; border-left: 4px solid var(--kind); }
+.sp-palette-row.k-product { --kind: #a5c715; }
+.sp-palette-row.k-navigation { --kind: #2bb3a3; }
+.sp-palette-row.k-function { --kind: #e8a23a; }
+.sp-palette-row .sp-palette-kind { flex-basis: 92px; }
+.sp-palette-row[class*='k-'] .sp-palette-kind {
+  flex: 0 0 auto;
+  min-width: 82px;
+  text-align: center;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: var(--kind);
+  color: #0b0e0a;
+  font-weight: 700;
+  opacity: 1;
+}
+.sp-palette-row.k-product.on { background: rgba(165, 199, 21, 0.16); }
+.sp-palette-row.k-navigation.on { background: rgba(43, 179, 163, 0.16); }
+.sp-palette-row.k-function.on { background: rgba(232, 162, 58, 0.16); }
+.sp-kind-chip { display: inline-block; margin-right: 6px; padding: 1px 8px; border-radius: 999px; font-weight: 600; color: #0b0e0a; }
+.sp-kind-chip.k-product { background: #a5c715; }
+.sp-kind-chip.k-navigation { background: #2bb3a3; }
+.sp-kind-chip.k-function { background: #e8a23a; }
 
 /* ---------------------------------------------------------------------------
    The editor in a window of its own (?popup=1).

@@ -181,7 +181,11 @@ class _ClockSheetState extends ConsumerState<_ClockSheet> {
     // The PIN is the signature. Without it one person could clock a colleague
     // in from the car park, which is the whole reason a venue asks for a time
     // clock rather than a sheet of paper by the door.
-    final pin = await askForPin(context, 'Your PIN, ${who.name}');
+    final pin = await askForPin(
+      context,
+      'Your PIN, ${who.name}',
+      isWholePin: ref.read(staffRepositoryProvider).isWholePin,
+    );
     if (pin == null || !mounted) return;
 
     final matched = await ref.read(staffRepositoryProvider).byPin(pin);

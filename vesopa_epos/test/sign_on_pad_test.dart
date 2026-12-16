@@ -124,18 +124,67 @@ void main() {
   testWidgets('a wrong PIN keeps the pad up', (tester) async {
     final roster = [await addStaff('Aisha Khan', '1234', 1)];
     await open(tester, roster);
+    // PINs are 1 to 8 digits: nothing matches 9999, so the pad waits, and at
+    // eight digits it checks and says why.
+    await type(tester, '9999');
+    expect(
+      find.text('That PIN was not recognised. Type your PIN again.'),
+      findsNothing,
+    );
     await type(tester, '9999');
 
-    // Still open, and it says why. Dismissing on a miss is how four digits
-    // becomes a re-press and four more.
+    // Still open, it says why, and the field is cleared for the next try.
     expect(findKey('7'), findsOneWidget);
     expect(
-      find.text('That PIN was not recognised. Type it again, or correct it.'),
+      find.text('That PIN was not recognised. Type your PIN again.'),
       findsOneWidget,
     );
 
-    // The next digit starts a fresh attempt rather than being ignored.
     await type(tester, '1234');
+    expect(findKey('7'), findsNothing);
+  });
+
+  testWidgets('1 and 12 at one venue: 12 is reachable, 1 signs on after a pause', (
+    tester,
+  ) async {
+    final roster = [
+      await addStaff('Aisha Khan', '1', 1),
+      await addStaff('Tom Reilly', '12', 2),
+    ];
+    await open(tester, roster);
+
+    // "1" is Aisha's PIN but also the start of Tom's: the pad waits.
+    await type(tester, '1');
+    expect(findKey('7'), findsOneWidget);
+    // No second digit: Aisha signs on once the pause is over.
+    await tester.pump(const Duration(milliseconds: 800));
+    for (var i = 0; i < 30; i++) {
+      await tester.pump(const Duration(milliseconds: 20));
+    }
+    expect(findKey('7'), findsNothing);
+  });
+
+  testWidgets('typing 1 then 2 quickly signs on the 12 PIN', (tester) async {
+    final roster = [
+      await addStaff('Aisha Khan', '1', 1),
+      await addStaff('Tom Reilly', '12', 2),
+    ];
+    await open(tester, roster);
+    await tester.tap(findKey('1'));
+    await tester.pump();
+    await type(tester, '2');
+    expect(findKey('7'), findsNothing);
+    // Let the first key's pause run out; its answer is ignored.
+    await tester.pump(const Duration(seconds: 2));
+  });
+
+  testWidgets('a one-digit PIN signs on with one key', (tester) async {
+    final roster = [
+      await addStaff('Aisha Khan', '7', 1),
+      await addStaff('Tom Reilly', '5678', 2),
+    ];
+    await open(tester, roster);
+    await type(tester, '7');
     expect(findKey('7'), findsNothing);
   });
 
