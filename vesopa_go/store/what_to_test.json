@@ -1,6 +1,6 @@
 {
   "_comment": "One place for what testers read on each build: TestFlight's What to Test (tool/testflight.py) and Play's release notes (tool/play_upload.py). Change it with the version in pubspec.yaml; a build whose version is not this one says so in its notes instead of repeating an old release's.",
-  "version": "1.2.92",
-  "what_to_test": "Card terminal (Android phone with NFC, or an iPhone on the test build): 1. In the back office, Devices > Vesopa Go devices, set the phone to Card terminal. Under Card terminals choose Integrated, Standalone or Both, and tick the till that uses it. 2. Integrated: on the till charge 50p by card; the phone shows the amount, tap a card; the till shows paid with the card's last four. Try Cancel from the till, and a till on another network (it goes through the server). 3. Standalone: on the phone tap New payment, type 50p, tap a card; the sale is in the back office and on the Z. 4. Refund: Recent payments on the phone (manager PIN), or from the till's receipt. Payments are real money at live venues: refund them.",
-  "release_notes": "Vesopa Go 1.2.92: Card terminal for Vesopa EPOS tills, integrated (the till sends the amount, over the venue's Wi-Fi first) or standalone (type the amount on the terminal, saved as a card sale), set in the back office; Recent payments and refunds on the terminal."
+  "version": "1.2.93",
+  "what_to_test": "Staff PINs: in the back office give one member of staff a 1-digit PIN and another a PIN that starts with it (for example 1 and 12). On Go's PIN screen, 1 alone signs on the first after a moment; 1 then 2 signs on the second. A wrong PIN is refused once it is as long as the longest PIN.",
+  "release_notes": "Vesopa Go 1.2.93: staff PINs can be 1 to 8 digits, signing on as soon as the PIN is typed; where one PIN starts another (1 and 12) Go waits a moment for the next digit."
 }

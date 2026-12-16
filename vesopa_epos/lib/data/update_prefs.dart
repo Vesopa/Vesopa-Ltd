@@ -162,6 +162,11 @@ const whatsNewByVersion = <String, List<String>>{
     'The amount reaches the phone over the venue\'s Wi-Fi first, and through the internet when it cannot.',
     'The card\'s type and last four digits print on the receipt, and a terminal payment is refunded from the till.',
   ],
+  '1.16.75': [
+    'Staff PINs can be 1 to 8 digits. The till signs on as soon as the PIN is typed, with no Enter key.',
+    'Where one PIN starts another (1 and 12), the till waits a moment for the next digit.',
+    'A wrong PIN at 8 digits shows a warning and clears, ready to type again.',
+  ],
 };
 
 /// The notes to show once after an update to [VesopaBrand.appVersion], or
