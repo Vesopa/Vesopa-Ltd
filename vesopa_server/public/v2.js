@@ -4022,6 +4022,61 @@
   // For the tests.
   window.VESOPA_V2_HELP = { ABOUT, SETTINGS_TILES, tourSteps, startTour: (v) => startTour(v, true), endTour, sliders, fitButtonWords };
 
+  // ---- Screen Programming on a tablet or phone (owner, 2026-12-15: "create
+  // another Screen Programming page, so that we can access with the iPad and
+  // Android") -----------------------------------------------------------------
+  //
+  // The same editor, in the page (screens.js no longer sends a touch screen to
+  // a window of its own), arranged for a finger:
+  //   - the grid comes first; what every till opens with and the page highlight
+  //     follow it (v2.css, by order);
+  //   - the help speaks of taps and drags, not Ctrl and Shift;
+  //   - tapping a key slides its settings up from the bottom, with Done; the
+  //     key stays in view above them.
+  var spTouch = () => !!(window.matchMedia && window.matchMedia('(pointer: coarse)').matches);
+  var SP_TOUCH_HINT = 'Tap a key to change it: its settings slide up from the bottom. '
+    + 'To move a key, tap it, then drag it. Drag the handle in its corner to make it bigger or smaller. '
+    + 'Double-tap a key to search for what it should be. Drag across empty cells to choose several at once.';
+  function screensForTouch() {
+    const section = $('view-screens');
+    if (!section || !narrow()) { document.body.classList.remove('v2-sp-sheet'); return; }
+    section.classList.add('v2-sp-touch');
+    const hint = $('sp-hint');
+    if (hint && spTouch() && !hint.dataset.v2Touch) { hint.dataset.v2Touch = '1'; hint.textContent = SP_TOUCH_HINT; }
+    const selHint = $('sp-sel-hint');
+    if (selHint && spTouch() && /on the left/.test(selHint.textContent)) selHint.textContent = 'Tap a key above to change what it does.';
+    const ins = $('sp-inspector');
+    const card = ins && ins.closest('.card');
+    if (!ins || !card || card.dataset.v2Sheet) return;
+    card.dataset.v2Sheet = '1';
+    card.classList.add('v2-sp-selcard');
+    const done = el('button', { type: 'button', class: 'btn primary small v2-sp-done', text: 'Done' });
+    done.addEventListener('click', () => {
+      const grid = $('sp-grid');
+      if (grid) grid.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
+      document.body.classList.remove('v2-sp-sheet');
+    });
+    card.prepend(el('div', { class: 'v2-sp-grab', 'aria-hidden': 'true' }), done);
+    const paint = () => {
+      const open = current === 'screens' && narrow() && !ins.hidden;
+      const was = document.body.classList.contains('v2-sp-sheet');
+      document.body.classList.toggle('v2-sp-sheet', open);
+      if (open && !was) {
+        // The key being changed stays in sight, above the sheet.
+        const cell = document.querySelector('#sp-grid .selected');
+        if (cell && cell.scrollIntoView) setTimeout(() => cell.scrollIntoView({ block: 'start', behavior: 'smooth' }), 60);
+      }
+    };
+    new MutationObserver(paint).observe(ins, { attributes: true, attributeFilter: ['hidden'] });
+    paint();
+  }
+  if (document.addEventListener) {
+    document.addEventListener('vesopa:shown', (e) => {
+      if (e.detail.view === 'screens') { screensForTouch(); setTimeout(screensForTouch, 800); }
+      else document.body.classList.remove('v2-sp-sheet');
+    });
+  }
+
   // For the tests.
   window.VESOPA_V2 = { GROUPS, TABS, QUICK_JOBS, BAR, unplaced, visible };
 })();

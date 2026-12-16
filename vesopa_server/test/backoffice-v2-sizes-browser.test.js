@@ -19,49 +19,14 @@
  */
 const assert = require('assert');
 const fs = require('fs');
-const http = require('http');
 const path = require('path');
 
 const { launch, sleep } = require('./lib/chrome');
-const { toV2 } = require('../src/v2_shell');
-
-const PUBLIC = path.join(__dirname, '..', 'public');
-const FIXTURES = process.env.V2_FIXTURES || path.join(__dirname, 'fixtures', 'backoffice-v2-demo.json');
+const { startStub, FIXTURES } = require('./lib/v2-demo-stub');
 const WIDTHS = [[390, 844, 'phone'], [1024, 1366, 'ipad'], [1440, 900, 'desktop']];
 const HEIGHTS = [32, 34, 36, 40, 44, 48];
 // Pages whose own content is a drawing surface or a frame of its own.
 const SKIP_VIEWS = new Set(['screens', 'tables', 'receipt_designer', 'vesopa_ai', 'cards', 'loyalty_app']);
-
-function startStub(fixtures) {
-  const types = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.mjs': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.woff2': 'font/woff2', '.ttf': 'font/ttf', '.png': 'image/png', '.svg': 'image/svg+xml', '.jpg': 'image/jpeg', '.webp': 'image/webp' };
-  const index = () => fs.readFileSync(path.join(PUBLIC, 'index.html'), 'utf8');
-  const server = http.createServer((req, res) => {
-    const url = new URL(req.url, 'http://127.0.0.1');
-    if (url.pathname === '/e2e-boot') {
-      res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
-      const user = (fixtures.__user && fixtures.__user.body) || JSON.stringify({ id: 1, name: 'Store Manager', role: 'office', officeId: 9, officeName: 'The Vesopa Kitchen', email: 'manager@example.com' });
-      return res.end(`<!doctype html><meta charset="utf-8"><script>localStorage.clear();sessionStorage.clear();localStorage.setItem('vesopa_token','stub-token');localStorage.setItem('vesopa_user',${JSON.stringify(user)});localStorage.setItem('vesopa.theme','light');location.replace(${JSON.stringify(url.searchParams.get('to') || '/v2/')});</script>`);
-    }
-    if (url.pathname.startsWith('/api/')) {
-      res.setHeader('Content-Type', 'application/json');
-      if (req.method !== 'GET') return res.end('{"ok":true}');
-      const hit = fixtures[url.pathname + url.search] || fixtures[url.pathname]
-        || Object.entries(fixtures).find(([k]) => k.split('?')[0] === url.pathname)?.[1];
-      if (!hit) return res.end(/s$/.test(url.pathname) ? '[]' : '{}');
-      res.statusCode = hit.status || 200;
-      return res.end(hit.body);
-    }
-    if (url.pathname === '/' || url.pathname === '/v2' || url.pathname.startsWith('/v2/') || !path.extname(url.pathname)) {
-      res.writeHead(200, { 'Content-Type': types['.html'] });
-      return res.end(/^\/v2(\/|$)/.test(url.pathname) ? toV2(index()) : index());
-    }
-    const file = path.join(PUBLIC, decodeURIComponent(url.pathname));
-    if (!file.startsWith(PUBLIC) || !fs.existsSync(file) || fs.statSync(file).isDirectory()) { res.writeHead(404); return res.end(); }
-    res.writeHead(200, { 'Content-Type': types[path.extname(file)] || 'application/octet-stream' });
-    fs.createReadStream(file).pipe(res);
-  });
-  return new Promise((r) => server.listen(0, '127.0.0.1', () => r(server)));
-}
 
 // Measured in the page: what is wrong on the page now showing.
 const MEASURE = `

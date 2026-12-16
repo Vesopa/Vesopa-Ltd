@@ -1927,3 +1927,26 @@
 @container v2main (max-width: 1000px) {
   :root[data-shell="v2"] main .table-cards > tbody { grid-template-columns: minmax(0, 1fr); }
 }
+
+/* v2.css: @media (max-width: 760px) */
+@container v2main (max-width: 1000px) {
+  :root[data-shell="v2"] #view-screens.v2-sp-touch { display: flex; flex-direction: column; }
+  :root[data-shell="v2"] #view-screens.v2-sp-touch > .page-head { order: 0; }
+  :root[data-shell="v2"] #view-screens.v2-sp-touch > .sp-bar { order: 1; }
+  :root[data-shell="v2"] #view-screens.v2-sp-touch > .sp-layout { order: 2; }
+  :root[data-shell="v2"] #view-screens.v2-sp-touch > .sp-defaults { order: 3; margin-top: var(--sp-5); }
+  :root[data-shell="v2"] #view-screens.v2-sp-touch > .sp-here { order: 4; }
+  :root[data-shell="v2"] #view-screens.v2-sp-touch > * { order: 5; }
+  :root[data-shell="v2"] #view-screens.v2-sp-touch #sp-grid .selected { scroll-margin-top: 90px; }
+  :root[data-shell="v2"] #app main #view-screens .v2-sp-selcard > :is(.v2-sp-done, .v2-sp-grab) { display: none; }
+  body.v2-sp-sheet #view-screens .v2-sp-selcard {
+      position: fixed; left: 12px; right: 12px; bottom: calc(var(--v2-tabbar, 64px) + env(safe-area-inset-bottom, 0px) + 8px); z-index: 70;
+      max-height: 48dvh; overflow-y: auto; overscroll-behavior: contain; margin: 0;
+      border-radius: 22px; padding: 10px 16px 16px; box-shadow: 0 -10px 36px rgba(11, 14, 10, .22);
+      animation: v2-sp-up .3s cubic-bezier(.32, .72, 0, 1) both;
+    }
+  body.v2-sp-sheet.v2-fold #view-screens .v2-sp-selcard { left: 92px; right: 16px; bottom: 16px; max-height: 44dvh; }
+  :root[data-shell="v2"] body.v2-sp-sheet #app main #view-screens .v2-sp-selcard > .v2-sp-grab { display: block; width: 36px; height: 4px; border-radius: 999px; background: var(--line); margin: 0 auto 8px; }
+  :root[data-shell="v2"] body.v2-sp-sheet #app main #view-screens .v2-sp-selcard > .v2-sp-done { display: inline-flex; float: right; margin: 0 0 6px 12px; position: sticky; top: 0; z-index: 1; }
+  body.v2-sp-sheet #view-screens .sp-layout { padding-bottom: 48dvh; }
+}

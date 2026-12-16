@@ -465,8 +465,23 @@ function spSetWantsOwnWindow(want) {
  * Returns true when the editor has gone elsewhere and this tab should draw the
  * handover card instead of the grid.
  */
+/**
+ * A touch screen (iPad, Android tablet, phone) or a narrow window: the editor
+ * stays in the page (owner's iPad recording, 2026-12-15: "create another
+ * Screen Programming page, so that we can access with the iPad and Android").
+ * A tablet's "window" is only another tab, and the editor is laid out for the
+ * page there; the ⤢ key is hidden too.
+ */
+function spInPageOnly() {
+  try {
+    return !!(window.matchMedia && window.matchMedia('(pointer: coarse), (max-width: 1100px)').matches);
+  } catch {
+    return false;
+  }
+}
+
 function spAutoPopOut() {
-  if (spInPopup || !spWantsOwnWindow()) return false;
+  if (spInPopup || !spWantsOwnWindow() || spInPageOnly()) return false;
   // Unsaved work is never abandoned to a second window: two editors on one
   // layout is the one state neither of them can reconcile.
   if (spDirty()) return false;

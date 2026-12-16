@@ -18,7 +18,7 @@ private before-and-after page was given to the owner instead.
 | iPad layout | Keep the dark icon rail; the pages column folds away and slides over the page when an area is tapped. Lists turn into the phone's cards whenever the page area is narrow, on any device. |
 | First-time guide | A short tour on the first visit to each page (Next / Back / Skip), long page text behind an ⓘ button, and a **Guide** page that lists every page and replays any tour. |
 | Settings | Settings opens a hub of tiles (Card payments, Devices, Till & printers, Receipt, Tax, Tender, Logins, Modules, Accounting…). Pages also stay in their own areas. |
-| Screen Programming on iPad/Android | Next round. |
+| Screen Programming on iPad/Android | Next round at first; then "complete everything" (2026-12-16), so done in this round. |
 | Later, mid-build | iOS-style motion for touch, tabs, drag, hold and opening; every component on one size system; buttons sized to their words, short words when tight; tests that check all of it. |
 
 ## Root cause of most of the video
@@ -39,7 +39,7 @@ rule in `style.css` or `v2.css`, run `node tool/build-v2-narrow.js`.
 
 ## Task list
 
-☑ done · ⏭ next round
+☑ done
 
 ### A. Layout foundation
 - ☑ **A1 / T10** Pages column folds away on tablets; tapping an area (or the area's name in the bar) slides its pages over the page; choosing one closes it. — 01:44 — ![](after/T10.jpg)
@@ -74,7 +74,7 @@ rule in `style.css` or `v2.css`, run `node tool/build-v2-narrow.js`.
 - ☑ **T20** Import: buttons aligned, 40 px. — 04:42 — ![](after/T20.jpg)
 
 ### F. Till Setup
-- ⏭ **T21** Screen Programming editable inside the page on iPad/Android (next round; its tools now wrap so Save is never cut off). — 04:54
+- ☑ **T21** Screen Programming on iPad and Android, in the page: a touch screen never sends the editor to a window of its own (no handover card, no Own window key); the grid comes first and the venue-wide choices after it; the help speaks of taps; tapping a key slides its settings up from the bottom with Done, the key kept in view. Desktop unchanged. Test: `test/backoffice-v2-screens-touch-browser.test.js`. — 04:54 — ![](after/T21.jpg)
 - ☑ **T22** Receipt Designer: preview under the form when narrow. — 05:02 — ![](after/T22.jpg)
 - ☑ **T23** Table Designer: the room's tools on one line that swipes; Save and Discard float at the right. — 05:10 — ![](after/T23.jpg)
 - ☑ **T24** Finalise keys / Tax / Error reasons: one line per item, one Edit (Delete is in its sheet). — 05:20 — ![](after/T24.jpg)
