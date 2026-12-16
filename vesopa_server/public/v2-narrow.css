@@ -1883,9 +1883,6 @@
     }
   :root[data-shell="v2"] main .table-cards td.row-actions-cell :is(.ibtn, .icon-btn, .btn),
   :root[data-shell="v2"] main .table-cards td:last-child :is(.ibtn, .icon-btn) { width: auto; min-width: 96px; height: 40px; min-height: 40px; padding: 0 16px; }
-  .v2-guide-row { flex-direction: column; align-items: stretch; }
-  .v2-guide-acts { justify-content: flex-start; }
-  .v2-set-grid { grid-template-columns: minmax(0, 1fr); }
 }
 
 /* v2.css: @media (max-width: 760px) */
@@ -1901,4 +1898,32 @@
   body.v2-fold #view-tables .fd-save > .btn { flex: none; width: auto; min-width: 120px; }
   :root[data-shell="v2"] #view-tables .fd-tools { display: flex; flex-wrap: nowrap; overflow-x: auto; }
   :root[data-shell="v2"] #view-tables .fd-tools > .btn { flex: none; width: auto; }
+}
+
+/* v2.css: @media (max-width: 760px) */
+@container v2main (max-width: 1000px) {
+  :root[data-shell="v2"] #app main .table-cards .v2-del-hidden,
+  :root[data-shell="v2"] #app main .table-cards tbody > tr:not(#v2-none) > td > button.v2-del-hidden { display: none !important; }
+  :root[data-shell="v2"] #app main .table-cards tbody > tr:is(.v2-flat, .v2-open, :not(.v2-compact)):not(#v2-none) > td:is(.row-actions-cell, :has(> .ibtn, > .icon-btn)) {
+      display: flex !important; flex-wrap: wrap; justify-content: flex-end; align-items: center; gap: 8px !important; grid-template-columns: none !important;
+    }
+  :root[data-shell="v2"] #app main .table-cards tbody > tr:is(.v2-flat, .v2-open, :not(.v2-compact)):not(#v2-none) > td:is(.row-actions-cell, :has(> .ibtn, > .icon-btn)) > button:not(.v2-del-hidden) {
+      display: inline-flex !important; flex-direction: row !important; align-items: center; justify-content: center; gap: 6px !important;
+      width: auto !important; min-width: 0 !important; height: 40px !important; min-height: 40px !important; padding: 0 16px !important;
+      border-radius: 999px !important; font-size: 14px !important; font-weight: 600;
+    }
+  :root[data-shell="v2"] #app main .table-cards tbody > tr:is(.v2-flat, .v2-open, :not(.v2-compact)):not(#v2-none) > td:is(.row-actions-cell, :has(> .ibtn, > .icon-btn)) > button svg { width: 18px !important; height: 18px !important; }
+  :root[data-shell="v2"] #app main .table-cards tbody > tr:is(.v2-flat, .v2-open, :not(.v2-compact)):not(#v2-none) > td:is(.row-actions-cell, :has(> .ibtn, > .icon-btn)) > button::after { font-size: 14px !important; line-height: 1 !important; }
+  :root[data-shell="v2"] #app main .table-cards tbody > tr:is(.v2-flat, .v2-open, :not(.v2-compact)):not(#v2-none) > td:is(.row-actions-cell, :has(> .ibtn, > .icon-btn)) > button.v2-edit-only[title]::after { content: 'Edit' !important; position: static !important; opacity: 1 !important; background: none !important; color: inherit !important; padding: 0 !important; transform: none !important; }
+}
+
+/* v2.css: @media (max-width: 760px) */
+@container v2main (max-width: 1000px) {
+  :root[data-shell="v2"] .v2-tab { height: 40px; }
+  :root[data-shell="v2"] main :is(#rr-run, #di-print-all, #di-design-save, #dc-paper-light, #dc-paper-dark) { width: auto; flex: none; }
+}
+
+/* v2.css: @media (max-width: 760px) */
+@container v2main (max-width: 1000px) {
+  :root[data-shell="v2"] main .table-cards > tbody { grid-template-columns: minmax(0, 1fr); }
 }

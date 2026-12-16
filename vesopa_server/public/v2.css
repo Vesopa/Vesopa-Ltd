@@ -3450,6 +3450,9 @@ a.tel-link:active { text-decoration: underline; }
   }
   :root[data-shell="v2"] main .table-cards td.row-actions-cell :is(.ibtn, .icon-btn, .btn),
   :root[data-shell="v2"] main .table-cards td:last-child :is(.ibtn, .icon-btn) { width: auto; min-width: 96px; height: 40px; min-height: 40px; padding: 0 16px; }
+}
+/* The Guide's rows stack only where there is no room beside the words. */
+@container v2main (max-width: 560px) {
   .v2-guide-row { flex-direction: column; align-items: stretch; }
   .v2-guide-acts { justify-content: flex-start; }
   .v2-set-grid { grid-template-columns: minmax(0, 1fr); }
@@ -3493,3 +3496,62 @@ a.tel-link:active { text-decoration: underline; }
   :root[data-shell="v2"] #view-tables .fd-tools { display: flex; flex-wrap: nowrap; overflow-x: auto; }
   :root[data-shell="v2"] #view-tables .fd-tools > .btn { flex: none; width: auto; }
 }
+
+/* H2/T24/T27 Card buttons, one way everywhere (owner, 2026-12-15: "two edit
+   buttons, why?", "why the buttons are so extra in width"): Delete lives in
+   the edit sheet; the card keeps one Edit, a 40 px pill with its icon and
+   word side by side, at the right. (#v2-none: out-ranks the older tall
+   icon-over-word rule of 2026-12-11, which beat the hiding of Delete.) */
+@media (max-width: 760px) {
+  :root[data-shell="v2"] #app main .table-cards .v2-del-hidden,
+  :root[data-shell="v2"] #app main .table-cards tbody > tr:not(#v2-none) > td > button.v2-del-hidden { display: none !important; }
+  :root[data-shell="v2"] #app main .table-cards tbody > tr:is(.v2-flat, .v2-open, :not(.v2-compact)):not(#v2-none) > td:is(.row-actions-cell, :has(> .ibtn, > .icon-btn)) {
+    display: flex !important; flex-wrap: wrap; justify-content: flex-end; align-items: center; gap: 8px !important; grid-template-columns: none !important;
+  }
+  :root[data-shell="v2"] #app main .table-cards tbody > tr:is(.v2-flat, .v2-open, :not(.v2-compact)):not(#v2-none) > td:is(.row-actions-cell, :has(> .ibtn, > .icon-btn)) > button:not(.v2-del-hidden) {
+    display: inline-flex !important; flex-direction: row !important; align-items: center; justify-content: center; gap: 6px !important;
+    width: auto !important; min-width: 0 !important; height: 40px !important; min-height: 40px !important; padding: 0 16px !important;
+    border-radius: 999px !important; font-size: 14px !important; font-weight: 600;
+  }
+  :root[data-shell="v2"] #app main .table-cards tbody > tr:is(.v2-flat, .v2-open, :not(.v2-compact)):not(#v2-none) > td:is(.row-actions-cell, :has(> .ibtn, > .icon-btn)) > button svg { width: 18px !important; height: 18px !important; }
+  :root[data-shell="v2"] #app main .table-cards tbody > tr:is(.v2-flat, .v2-open, :not(.v2-compact)):not(#v2-none) > td:is(.row-actions-cell, :has(> .ibtn, > .icon-btn)) > button::after { font-size: 14px !important; line-height: 1 !important; }
+  :root[data-shell="v2"] #app main .table-cards tbody > tr:is(.v2-flat, .v2-open, :not(.v2-compact)):not(#v2-none) > td:is(.row-actions-cell, :has(> .ibtn, > .icon-btn)) > button.v2-edit-only[title]::after { content: 'Edit' !important; position: static !important; opacity: 1 !important; background: none !important; color: inherit !important; padding: 0 !important; transform: none !important; }
+}
+
+/* ---- Findings of test/backoffice-v2-sizes-browser.test.js (2026-12-16) ---- */
+/* Buttons sized to their words, never stretched across a card. */
+:root[data-shell="v2"] main :is(#rr-run, #di-print-all, #di-design-save, #dc-paper-light, #dc-paper-dark, #idle-image-clear, label[for="idle-image"]) { width: auto; flex: none; align-self: flex-start; }
+:root[data-shell="v2"] main #view-devices .dv-hero-tools > .btn { width: auto; flex: none; white-space: nowrap; }
+:root[data-shell="v2"] main #view-devices .dv-hero-tools { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+:root[data-shell="v2"] main #view-devices .dv-hero-tools > .dv-find { flex: 1 1 100%; }
+/* Filter bars: buttons keep their own height beside a labelled field. */
+:root[data-shell="v2"] main :is(#ts-run, #view-timesheets [data-print-report], #cimport-check, #cimport-run, #import-check, #import-run) { align-self: flex-end; min-height: 40px; height: 40px; }
+:root[data-shell="v2"] main #view-import .btn { min-height: 40px; height: 40px; }
+/* Card Payments: the providers as a row of tabs that swipes, never wider than the page. */
+:root[data-shell="v2"] main .seg-tabs { flex-wrap: nowrap !important; overflow-x: auto; scrollbar-width: none; max-width: 100%; }
+:root[data-shell="v2"] main .seg-tabs > .btn { flex: none; }
+/* Long codes and references break rather than push the page sideways. */
+:root[data-shell="v2"] main :is(td, .card) code { overflow-wrap: anywhere; word-break: break-word; }
+:root[data-shell="v2"] main .page-head { min-width: 0; flex-wrap: wrap; }
+:root[data-shell="v2"] main .page-head > div:first-child { min-width: 0; flex: 1 1 280px; }
+/* The QR card's preview fits the page. */
+:root[data-shell="v2"] main .dc-page { max-width: 100%; box-sizing: border-box; }
+/* Tabs: 40 px on every screen. */
+:root[data-shell="v2"] .v2-tab { height: 40px; }
+@media (max-width: 760px) {
+  :root[data-shell="v2"] .v2-tab { height: 40px; }
+  :root[data-shell="v2"] main :is(#rr-run, #di-print-all, #di-design-save, #dc-paper-light, #dc-paper-dark) { width: auto; flex: none; }
+}
+/* A list of cards is one column as wide as the page, whatever its longest name. */
+@media (max-width: 760px) {
+  :root[data-shell="v2"] main .table-cards > tbody { grid-template-columns: minmax(0, 1fr); }
+}
+/* Desktop: a table wider than its card scrolls inside the card, never the page. */
+:root[data-shell="v2"] main :is(.card, .panel):has(> table, > .ls-scroll > table) { overflow-x: auto; }
+/* Tabs: one height, 44 px, on every screen (a thumb's reach). */
+:root[data-shell="v2"] .v2-tabs > .v2-tab { height: 44px !important; min-height: 44px !important; flex-shrink: 0; }
+/* Desktop: wide tables scroll inside their own card. */
+@container v2main (min-width: 1001px) {
+  :root[data-shell="v2"] main :is(.card, .panel, .table-scroll, .table-wrap):has(table) { overflow-x: auto; }
+}
+:root[data-shell="v2"] main .table-scroll { overflow-x: auto; max-width: 100%; }

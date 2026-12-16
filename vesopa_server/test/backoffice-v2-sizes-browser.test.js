@@ -78,16 +78,29 @@ const MEASURE = `
     const culprit = [...view.querySelectorAll('*')].filter((n) => vis(n) && !n.closest(swipe)).map((n) => [n, n.getBoundingClientRect().right]).sort((a, b) => b[1] - a[1])[0];
     out.overflow = { by: Math.max(over, docOver), what: culprit ? (culprit[0].id || culprit[0].className || culprit[0].tagName) + ' "' + name(culprit[0]) + '"' : '?' };
   }
-  const buttons = [...view.querySelectorAll('.btn, .v2-pill, .chip, .seg-btn, .v2-tab'), ...document.querySelectorAll('#v2-bar .v2-btn')].filter(vis);
+  // Things pressed: buttons and button-like links or labels (a .chip that is only a tag is not one).
+  const pressable = (n) => n.matches('button, a, label, [role=button], [role=tab]');
+  const buttons = [...view.querySelectorAll('.btn, .v2-pill, .chip, .seg-btn, .v2-tab'), ...document.querySelectorAll('#v2-bar .v2-btn')].filter((n) => vis(n) && pressable(n));
   for (const b of buttons) {
     if (b.closest('.table-cards td.row-actions-cell, .modal-actions, .v2-set-tile, .sp-grid, .pad, .numpad, .kds-mode-seg, .denom-grid')) continue;
     const r = b.getBoundingClientRect();
     const h = Math.round(r.height);
     if (!${JSON.stringify(HEIGHTS)}.includes(h)) out.height.push(name(b) + ' ' + h + 'px');
-    const range = document.createRange(); range.selectNodeContents(b);
-    const lines = new Set([...range.getClientRects()].filter((q) => q.width > 1).map((q) => Math.round(q.top)));
+    // The words' own lines: only the text, not an icon beside it.
+    const texts = [];
+    const walk = document.createTreeWalker(b, NodeFilter.SHOW_TEXT);
+    for (let t = walk.nextNode(); t; t = walk.nextNode()) if (t.textContent.trim() && vis(t.parentElement)) texts.push(t);
+    const range = document.createRange();
+    const lines = new Set();
+    let words = 0;
+    for (const t of texts) {
+      range.selectNodeContents(t);
+      for (const q of range.getClientRects()) if (q.width > 1) lines.add(Math.round(q.top + q.height / 2));
+      words += range.getBoundingClientRect().width;
+    }
     if (lines.size > 1 && b.textContent.trim().split(/\\s+/).length > 1) out.wrapped.push(name(b));
-    const words = range.getBoundingClientRect().width;
+    const icon = b.querySelector('svg');
+    if (icon) words += icon.getBoundingClientRect().width + 8;
     const s = getComputedStyle(b);
     const need = words + parseFloat(s.paddingLeft) + parseFloat(s.paddingRight) + 2;
     if (r.width > Math.max(need * 2.2, need + 140) && words > 0) out.stretched.push(name(b) + ' ' + Math.round(r.width) + ' for ' + Math.round(need));
@@ -98,7 +111,8 @@ const MEASURE = `
     if (h < 40) out.field.push((f.id || f.name || f.placeholder || f.tagName) + ' ' + h + 'px');
   }
   out.panelOpen = (() => { const p = document.getElementById('v2-panel'); return !!p && getComputedStyle(p).position !== 'fixed' && p.getBoundingClientRect().width > 0; })();
-  out.sidewaysTables = [...view.querySelectorAll('table')].filter((t) => vis(t) && t.scrollWidth > t.parentElement.clientWidth + 2).length;
+  out.sidewaysTables = [...view.querySelectorAll('table')].filter((t) => vis(t) && t.scrollWidth > t.parentElement.clientWidth + 2)
+    .map((t) => (t.id || t.className || 'table') + ' (' + t.scrollWidth + ' in ' + t.parentElement.clientWidth + ')');
   return out;
 `;
 
@@ -138,7 +152,7 @@ async function main() {
         if (m.field.length) problems.push(`${at}: field shorter than 40px: ${m.field.slice(0, 5).join(', ')}`);
         if (m.stretched.length) problems.push(`${at}: button stretched: ${m.stretched.slice(0, 5).join(', ')}`);
         if (label === 'ipad' && m.panelOpen) problems.push(`${at}: the pages column takes room on an iPad`);
-        if (label !== 'desktop' && m.sidewaysTables) problems.push(`${at}: ${m.sidewaysTables} table(s) scroll sideways instead of cards`);
+        if (label !== 'desktop' && m.sidewaysTables.length) problems.push(`${at}: table scrolls sideways instead of cards: ${m.sidewaysTables.join(', ')}`);
         if (shots) {
           const s = await cdp.send('Page.captureScreenshot', { format: 'png' });
           fs.writeFileSync(path.join(shots, `${label}-${v}.png`), Buffer.from(s.data, 'base64'));

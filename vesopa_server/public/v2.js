@@ -1945,9 +1945,27 @@
   // other list; report tables (.rr-table) keep their columns, they are read
   // across. app.js's cardsOnPhone() does the work once the page has loaded.
   function phoneCards(view) {
-    if (!phone()) return;
+    if (!narrow()) return;
     const section = $(`view-${view}`);
     if (!section) return;
+    // Any other list too wide for the page becomes cards, as on a phone
+    // (owner, 2026-12-15: "Why I have to just swipe?"). A list that fits
+    // stays a table; one with no headings to label its cards keeps scrolling.
+    const tooWide = () => section.querySelectorAll('table:not(.table-cards):not(.rr-table):not(.pl-preview-table)').forEach((t) => {
+      if (!t.tHead || !t.offsetParent || t.closest('.modal, .receipt-paper, .v2-keep-table')) return;
+      const box = t.parentElement;
+      if (t.scrollWidth > box.clientWidth + 2 && typeof cardsOnPhone === 'function') cardsOnPhone(t);
+    });
+    tooWide();
+    // Lists drawn after the page opens (most load their rows) are checked as they land.
+    if (!section.dataset.v2Wide) {
+      section.dataset.v2Wide = '1';
+      let t = null;
+      const soon = () => { if (t) return; t = requestAnimationFrame(() => { t = null; if (current === view && narrow()) { tooWide(); compactCards(view); } }); };
+      new MutationObserver(soon).observe(section, { childList: true, subtree: true });
+      // A list can grow wider after its rows land (pictures, fonts): its page's size says so.
+      if (typeof ResizeObserver === 'function') new ResizeObserver(soon).observe(section);
+    }
     section.querySelectorAll('table[data-no-cards]:not(.rr-table)').forEach((t) => {
       t.removeAttribute('data-no-cards');
       t.dataset.v2Cards = '1';
@@ -2369,9 +2387,9 @@
     compactCards(view);
     tipify(view);
     sliders();
-    shortWords();
+    fitButtonWords();
     guideFor(view);
-    setTimeout(() => { if (current === view) { compactCards(view); tipify(view); headIcons(view); sliders(); shortWords(); } }, 600);
+    setTimeout(() => { if (current === view) { compactCards(view); tipify(view); headIcons(view); sliders(); fitButtonWords(); } }, 600);
     setTimeout(() => { if (current === view) tipify(view); }, 2000);
     clearTimeout(timer);
     timer = setTimeout(() => { if (current === view) maybeAsk('time'); }, 2 * 60 * 1000);
@@ -3658,7 +3676,7 @@
   };
   var wordNode = (b) => [...b.childNodes].find((n) => n.nodeType === 3 && n.textContent.trim())
     || [...b.children].find((c) => !c.children.length && c.tagName === 'SPAN' && c.textContent.trim() && !c.classList.contains('v2-fb-word'));
-  function shortWords() {
+  function fitButtonWords() {
     document.querySelectorAll('#v2-bar .v2-btn, main .btn, main .v2-pill, main .chip').forEach((b) => {
       const w = wordNode(b);
       if (!w) return;
@@ -3679,7 +3697,7 @@
     });
   }
   var shortTimer = null;
-  if (window.addEventListener) window.addEventListener('resize', () => { clearTimeout(shortTimer); shortTimer = setTimeout(shortWords, 120); });
+  if (window.addEventListener) window.addEventListener('resize', () => { clearTimeout(shortTimer); shortTimer = setTimeout(fitButtonWords, 120); });
 
   // ---- What each page is for (the Guide, the tours, Settings) ----------------
   //
@@ -4002,7 +4020,7 @@
   }
 
   // For the tests.
-  window.VESOPA_V2_HELP = { ABOUT, SETTINGS_TILES, tourSteps, startTour: (v) => startTour(v, true), endTour, sliders, shortWords };
+  window.VESOPA_V2_HELP = { ABOUT, SETTINGS_TILES, tourSteps, startTour: (v) => startTour(v, true), endTour, sliders, fitButtonWords };
 
   // For the tests.
   window.VESOPA_V2 = { GROUPS, TABS, QUICK_JOBS, BAR, unplaced, visible };
