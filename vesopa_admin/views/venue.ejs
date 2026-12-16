@@ -88,7 +88,7 @@
 
 <section class="card flush" id="access">
   <h2 class="pad">Who can sign in</h2>
-  <p class="muted pad">Back office, till, kitchen screen, customer display and kiosk, with Continue with Vesopa. The venue's own email is let in automatically. Nothing needs doing on auth.vesopa.com.</p>
+  <p class="muted pad">Back office, till, kitchen screen, customer display, kiosk and Vesopa Go, with Continue with Vesopa. The venue's own email is let in automatically. Nothing needs doing on auth.vesopa.com.</p>
   <% if (access.error) { %><p class="pad"><span class="pill red">Could not reach auth.vesopa.com</span> <small class="muted"><%= access.error %></small></p><% } %>
   <% if (!access.connected && !access.error) { %><p class="pad muted">admin.vesopa.com is not connected to auth.vesopa.com.</p><% } %>
   <% const sellAccess = can('licences.sell', 'epos'); %>

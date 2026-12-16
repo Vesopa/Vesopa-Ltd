@@ -19,9 +19,10 @@ class ClerkAuth {
   final LocalAuthentication _local;
 
   /// The clerk whose PIN this is. The back office refuses two people the same
-  /// PIN, so a PIN is a lookup, never a guess.
+  /// PIN, or one that starts another's, so a PIN is a lookup, never a guess.
+  /// PINs are 1 to 8 digits (owner, 2026-12-16).
   static Clerk? byPin(List<Clerk> staff, String pin) {
-    if (pin.length < 4) return null;
+    if (pin.isEmpty) return null;
     for (final c in staff) {
       if (c.pin.isNotEmpty && c.pin == pin) return c;
     }

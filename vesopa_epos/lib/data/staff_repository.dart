@@ -302,6 +302,44 @@ class StaffRepository {
     return _cachedByPin(trimmed);
   }
 
+  /// Whether [typed] is exactly somebody's PIN, so a pad can sign on without
+  /// an Enter key (owner, 2026-12-16: PINs are 1 to 8 digits, like Newbridge).
+  ///
+  /// The back office refuses a PIN that starts another person's PIN, so an
+  /// exact match can only ever mean one person and nobody's longer PIN is cut
+  /// short. Local first and offline-safe. Only when no PIN on this till could
+  /// still become a match is the list pulled, at most every 20 s, for somebody
+  /// added in the back office moments ago.
+  Future<bool> isWholePin(String typed) async {
+    final pin = typed.trim();
+    if (pin.isEmpty || !RegExp(r'^\d+$').hasMatch(pin)) return false;
+    if (await _cachedByPin(pin) != null) return true;
+    final longer = await (db.select(db.staff)
+          ..where((s) => s.pin.like('$pin%'))
+          ..limit(1))
+        .get();
+    if (longer.isNotEmpty) return false;
+    if (terminalToken == null) return false;
+    final last = _lastPinRefresh;
+    final now = DateTime.now();
+    if (last != null && now.difference(last) < const Duration(seconds: 20)) {
+      return false;
+    }
+    _lastPinRefresh = now;
+    try {
+      await sync(timeout: const Duration(seconds: 3));
+    } on StaffSyncFailed {
+      return false;
+    } catch (_) {
+      return false;
+    }
+    return await _cachedByPin(pin) != null;
+  }
+
+  /// When [isWholePin] last pulled the list. Static: the repository can be
+  /// rebuilt by its provider, and the throttle is per till, not per object.
+  static DateTime? _lastPinRefresh;
+
   /// The local half of [byPin]. The back office refuses to issue two people the
   /// same PIN, which is what makes a single match the right answer here rather
   /// than a guess between candidates.

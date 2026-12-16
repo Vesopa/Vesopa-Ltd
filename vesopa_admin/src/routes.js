@@ -918,7 +918,12 @@ router.get('/downloads', signedIn, async (req, res, next) => {
     if (!apps.length) return allow('releases.download')(req, res, next);
     const all = await releases.list({ withdrawn: roles.can(req.me, 'versions.manage') }).catch((e) => { req.listError = e.message; return []; });
     const byApp = Object.fromEntries(apps.map((a) => [a.key, all.filter((r) => r.app === a.key)]));
-    page(req, res, 'downloads', { title: 'Downloads', apps, byApp, error: req.listError || null, ready: !!config.RELEASES_SECRET });
+    // The online installer first: it always installs the newest version shown
+    // here, checks the PC, and reports each step to this server. Only the
+    // ones actually on the box are offered.
+    const onlineDir = require('path').join(config.RELEASES_DIR || '', 'online');
+    const online = Object.fromEntries(apps.map((a) => [a.key, a.online && config.RELEASES_DIR && require('fs').existsSync(require('path').join(onlineDir, a.online)) ? a.online : null]));
+    page(req, res, 'downloads', { title: 'Downloads', apps, byApp, online, error: req.listError || null, ready: !!config.RELEASES_SECRET });
   } catch (e) { next(e); }
 });
 

@@ -814,7 +814,7 @@ class TapSession extends Notifier<TapState> {
   /// till's rule: they hold the key, or they are a manager).
   Clerk? managerByPin(String pin, [TillPermission permission = TillPermission.isManager]) {
     for (final c in state.staff) {
-      if (c.pin == pin && pin.length >= 4 && c.canApprove(permission)) return c;
+      if (c.pin == pin && pin.isNotEmpty && c.canApprove(permission)) return c;
     }
     return null;
   }

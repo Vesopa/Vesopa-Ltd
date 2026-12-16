@@ -62,6 +62,10 @@ async function applications() {
       WHERE slug IN (${SLUGS.map(() => '?').join(',')}) AND deleted_at IS NULL`,
     SLUGS,
   );
+  const missing = SLUGS.filter((s) => !rows.some((r) => r.slug === s));
+  // Said out loud: a venue app missing here is a venue that cannot get into
+  // it, and the grant used to skip it without a word.
+  if (missing.length) console.warn(`[venue_access] no live application for: ${missing.join(', ')}`);
   return SLUGS.map((s) => rows.find((r) => r.slug === s)).filter(Boolean);
 }
 

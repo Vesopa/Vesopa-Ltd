@@ -80,7 +80,7 @@ class _OrderPageState extends ConsumerState<OrderPage> {
                 controller: pin,
                 obscureText: true,
                 keyboardType: TextInputType.number,
-                maxLength: 6,
+                maxLength: 8,
                 decoration: InputDecoration(
                   labelText: 'Manager\'s PIN',
                   helperText: canTapStaff(ref) ? 'Or leave it empty and tap a manager card on the reader' : null,

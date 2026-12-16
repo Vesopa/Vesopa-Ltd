@@ -1,4 +1,5 @@
 require('dotenv').config();
+const staffPin = require('./staff_pin');
 
 const fs = require('fs');
 const path = require('path');
@@ -1621,11 +1622,10 @@ app.get('/till/permission-groups', requireTerminal(JWT_SECRET), async (req, res,
  * The rules are the back office's rules, enforced identically, because a
  * member of staff created here has to be able to sign on there:
  *
- *   * a PIN is exactly four digits — the pad submits on the fourth key, so a
- *     five-digit PIN creates somebody who can never sign on at all;
- *   * a PIN already in use is refused, naming its holder, because two people
- *     on one PIN means every sale either of them rings up is recorded against
- *     whichever row was found first.
+ *   * a PIN is 1 to 8 digits (staff_pin.js);
+ *   * a PIN already in use, or one that starts another person's PIN (or that
+ *     theirs starts), is refused, naming its holder: the till signs on the
+ *     moment the digits match, so it must never be unsure whose PIN it is.
  *
  * A PIN is optional here and is not in the back office, and that is the one
  * difference. It is the "or swipe a new staff card" half of the ask: the till
@@ -1639,22 +1639,13 @@ app.post('/till/staff', requireTerminal(JWT_SECRET), async (req, res, next) => {
     if (!name) return res.status(400).json({ error: 'A name is required.' });
 
     const pin = req.body?.pin == null ? '' : String(req.body.pin).trim();
-    if (pin && !/^\d{4}$/.test(pin)) {
-      return res.status(400).json({
-        error: 'A PIN must be exactly 4 digits, numbers only.',
-      });
+    if (pin && !staffPin.validPin(pin)) {
+      return res.status(400).json({ error: staffPin.PIN_RULE });
     }
 
     if (pin) {
-      const [[clash]] = await pool.query(
-        'SELECT clark_name FROM bo_clarks WHERE email = ? AND pin_code = ?',
-        [office, pin]
-      );
-      if (clash) {
-        return res.status(409).json({
-          error: `That PIN is already in use by ${clash.clark_name}.`,
-        });
-      }
+      const clash = await staffPin.pinClash(pool, office, pin);
+      if (clash) return res.status(409).json({ error: clash });
     }
 
     // The role, checked against this venue's own groups. An id from another

@@ -175,7 +175,7 @@ Future<String?> askManager(BuildContext context, WidgetRef ref, {required String
           autofocus: true,
           obscureText: true,
           keyboardType: TextInputType.number,
-          maxLength: 6,
+          maxLength: 8,
           decoration: const InputDecoration(labelText: 'A manager\'s PIN', counterText: ''),
         ),
         actions: [

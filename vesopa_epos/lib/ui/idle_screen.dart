@@ -8,6 +8,7 @@ import '../data/local/database.dart';
 import '../data/staff_session.dart';
 import '../data/till_settings.dart';
 import '../main.dart';
+import 'pin_dialog.dart' show maxPinLength;
 import 'staff_handover.dart';
 import 'theme.dart';
 import 'widgets/staff_pin_pad.dart';
@@ -67,8 +68,6 @@ class _IdleScreenState extends ConsumerState<IdleScreen> {
     });
   }
 
-  /// A PIN is exactly this long — the back office enforces the same number.
-  static const _pinLength = 4;
 
   void _key(String key) {
     if (_checking) return;
@@ -97,17 +96,27 @@ class _IdleScreenState extends ConsumerState<IdleScreen> {
           _pin = '';
           _rejected = false;
         }
-        if (_pin.length < _pinLength) _pin += key;
+        if (_pin.length < maxPinLength) _pin += key;
       }
     });
 
-    // Submit on the last digit. Nobody reaches for an Enter key on a four-digit
-    // PIN, and the back office guarantees there is no longer one to wait for.
-    if (_pin.length == _pinLength) _submit();
+    // No Enter key: signs on the moment the digits are exactly somebody's PIN
+    // (1 to 8 digits; the back office refuses a PIN that starts another), and
+    // checks whatever was typed at eight, so a wrong PIN is always told.
+    if (key != 'CL' && key != '<') _submitIfWhole();
+  }
+
+  Future<void> _submitIfWhole() async {
+    final typed = _pin;
+    if (typed.isEmpty || _checking) return;
+    final whole = typed.length >= maxPinLength ||
+        await ref.read(staffRepositoryProvider).isWholePin(typed);
+    if (!whole || !mounted || _pin != typed) return;
+    _submit();
   }
 
   Future<void> _submit() async {
-    if (_checking || _pin.length < _pinLength) return;
+    if (_checking || _pin.isEmpty) return;
     setState(() => _checking = true);
 
     final repo = ref.read(staffRepositoryProvider);
@@ -140,9 +149,11 @@ class _IdleScreenState extends ConsumerState<IdleScreen> {
     // previously blocked from doing until they found Clear.
     setState(() {
       _checking = false;
-      _error = 'That PIN was not recognised. Type it again, or correct it.';
-      // The next digit starts a new attempt. See `_key`.
-      _rejected = true;
+      _error = 'That PIN was not recognised. Type your PIN again.';
+      // Cleared with the warning (owner, 2026-12-16), so the next digit starts
+      // a fresh attempt.
+      _pin = '';
+      _rejected = false;
       // Counts rejections rather than flagging one, so a second wrong PIN shakes
       // again. A bool would have set true and stayed true, leaving the till
       // silent on exactly the attempt the clerk is most likely to doubt.

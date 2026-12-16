@@ -61,6 +61,9 @@ const VENUE_APPLICATIONS = new Set([
   'vesopa-kitchen',
   'vesopa-display',
   'vesopa-express',
+  // Vesopa Go (owner, 2026-12-16: back office plus Kitchen Display, Customer
+  // Display, EPOS, Go and Kiosk for every new venue).
+  'vesopa-go',
 ]);
 const VENUE_PRODUCTS = new Set(['epos', 'kitchen', 'display', 'express']);
 const ORG_ROLES = ['viewer', 'developer', 'admin', 'owner']; // lowest to highest
