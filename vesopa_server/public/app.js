@@ -10098,8 +10098,13 @@ function homeVersus(data) {
   return data.window_days === 1 ? 'vs all of yesterday' : `vs the ${data.window_days} days before`;
 }
 
-/** A small line under the big figure: by hour for a day, by day for longer. */
-function homeSpark(points) {
+/**
+ * A small line under the big figure: by hour for a day, by day for longer.
+ * Touch it, or slide a finger along it, and the hour or day and its takings
+ * show (owner's recording, 2026-12-15: "why touching the graph is not
+ * working?"): one strip per point carries charts.js's data-tip.
+ */
+function homeSpark(points, labels = []) {
   const vals = points.map((p) => Number(p) || 0);
   if (vals.length < 2 || !vals.some((v) => v > 0)) return '';
   const w = 300;
@@ -10108,9 +10113,17 @@ function homeSpark(points) {
   const step = w / (vals.length - 1);
   const xy = vals.map((v, i) => [Math.round(i * step * 10) / 10, Math.round((h - 4 - (v / max) * (h - 8)) * 10) / 10]);
   const line = xy.map(([x, y], i) => `${i ? 'L' : 'M'}${x} ${y}`).join(' ');
-  return `<svg class="home-spark" viewBox="0 0 ${w} ${h}" preserveAspectRatio="none" aria-hidden="true">
+  const strips = xy.map(([x], i) => {
+    const from = Math.max(0, x - step / 2);
+    const to = Math.min(w, x + step / 2);
+    return `<rect class="chart-hit home-spark-hit" data-i="${i}" x="${from}" y="0" width="${Math.max(1, to - from)}" height="${h}"
+      data-tip="${esc(labels[i] || '')}&#10;£${homeMoney(vals[i])}"/>`;
+  }).join('');
+  return `<svg class="home-spark" viewBox="0 0 ${w} ${h}" preserveAspectRatio="none" role="img" aria-label="Takings over the period">
       <path class="home-spark-area" d="${line} L${w} ${h} L0 ${h} Z"/>
       <path class="home-spark-line" d="${line}"/>
+      ${xy.map(([x, y], i) => `<line class="home-spark-mark" data-i="${i}" x1="${x}" x2="${x}" y1="0" y2="${h}"/>`).join('')}
+      ${strips}
     </svg>`;
 }
 
@@ -10131,9 +10144,13 @@ function homeToday(data) {
   // The window is the title; beside it only which site or till, if one is picked.
   const win = $('dash-window') ? $('dash-window').textContent : '';
   $('home-today-window').textContent = win.includes(' · ') ? win.split(' · ').slice(1).join(' · ') : '';
-  const series = data.window_days === 1 && data.window_kind !== 'custom'
-    ? (data.hourly || []).map((x) => x.gross_minor)
-    : (data.daily || []).map((x) => x.gross_minor);
+  const byHour = data.window_days === 1 && data.window_kind !== 'custom';
+  const rows = byHour ? (data.hourly || []) : (data.daily || []);
+  const series = rows.map((x) => x.gross_minor);
+  const pad = (n) => String(n).padStart(2, '0');
+  const seriesLabels = rows.map((x) => (byHour
+    ? `${pad(Number(x.hour))}:00 to ${pad((Number(x.hour) + 1) % 24)}:00`
+    : (() => { const d = new Date(String(x.day).slice(0, 10) + 'T12:00:00'); return isNaN(d) ? String(x.day) : d.toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short' }); })()));
   body.dataset.filled = '1';
   body.innerHTML = `
     <div class="home-overline">Takings</div>
@@ -10141,7 +10158,7 @@ function homeToday(data) {
     ${change === null
       ? `<div class="home-trend">Nothing to compare with yet</div>`
       : `<div class="home-trend ${change >= 0 ? 'up' : 'down'}">${change >= 0 ? '▲' : '▼'} ${Math.abs(change).toFixed(1)}% <span>${esc(homeVersus(data))}</span></div>`}
-    ${homeSpark(series)}
+    ${homeSpark(series, seriesLabels)}
     <div class="home-mini">
       <div><span>Sales</span><b>${Number(t.sales || 0).toLocaleString('en-GB')}</b></div>
       <div><span>Average sale</span><b>£${homeMoney(t.average_minor)}</b></div>

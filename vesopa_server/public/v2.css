@@ -3505,17 +3505,17 @@ a.tel-link:active { text-decoration: underline; }
 @media (max-width: 760px) {
   :root[data-shell="v2"] #app main .table-cards .v2-del-hidden,
   :root[data-shell="v2"] #app main .table-cards tbody > tr:not(#v2-none) > td > button.v2-del-hidden { display: none !important; }
-  :root[data-shell="v2"] #app main .table-cards tbody > tr:is(.v2-flat, .v2-open, :not(.v2-compact)):not(#v2-none) > td:is(.row-actions-cell, :has(> .ibtn, > .icon-btn)) {
+  :root[data-shell="v2"] #app main .table-cards tbody:not(#products) > tr:is(.v2-flat, .v2-open, :not(.v2-compact)):not(#v2-none) > td:is(.row-actions-cell, :has(> .ibtn, > .icon-btn)) {
     display: flex !important; flex-wrap: wrap; justify-content: flex-end; align-items: center; gap: 8px !important; grid-template-columns: none !important;
   }
-  :root[data-shell="v2"] #app main .table-cards tbody > tr:is(.v2-flat, .v2-open, :not(.v2-compact)):not(#v2-none) > td:is(.row-actions-cell, :has(> .ibtn, > .icon-btn)) > button:not(.v2-del-hidden) {
+  :root[data-shell="v2"] #app main .table-cards tbody:not(#products) > tr:is(.v2-flat, .v2-open, :not(.v2-compact)):not(#v2-none) > td:is(.row-actions-cell, :has(> .ibtn, > .icon-btn)) > button:not(.v2-del-hidden) {
     display: inline-flex !important; flex-direction: row !important; align-items: center; justify-content: center; gap: 6px !important;
     width: auto !important; min-width: 0 !important; height: 40px !important; min-height: 40px !important; padding: 0 16px !important;
     border-radius: 999px !important; font-size: 14px !important; font-weight: 600;
   }
-  :root[data-shell="v2"] #app main .table-cards tbody > tr:is(.v2-flat, .v2-open, :not(.v2-compact)):not(#v2-none) > td:is(.row-actions-cell, :has(> .ibtn, > .icon-btn)) > button svg { width: 18px !important; height: 18px !important; }
-  :root[data-shell="v2"] #app main .table-cards tbody > tr:is(.v2-flat, .v2-open, :not(.v2-compact)):not(#v2-none) > td:is(.row-actions-cell, :has(> .ibtn, > .icon-btn)) > button::after { font-size: 14px !important; line-height: 1 !important; }
-  :root[data-shell="v2"] #app main .table-cards tbody > tr:is(.v2-flat, .v2-open, :not(.v2-compact)):not(#v2-none) > td:is(.row-actions-cell, :has(> .ibtn, > .icon-btn)) > button.v2-edit-only[title]::after { content: 'Edit' !important; position: static !important; opacity: 1 !important; background: none !important; color: inherit !important; padding: 0 !important; transform: none !important; }
+  :root[data-shell="v2"] #app main .table-cards tbody:not(#products) > tr:is(.v2-flat, .v2-open, :not(.v2-compact)):not(#v2-none) > td:is(.row-actions-cell, :has(> .ibtn, > .icon-btn)) > button svg { width: 18px !important; height: 18px !important; }
+  :root[data-shell="v2"] #app main .table-cards tbody:not(#products) > tr:is(.v2-flat, .v2-open, :not(.v2-compact)):not(#v2-none) > td:is(.row-actions-cell, :has(> .ibtn, > .icon-btn)) > button::after { font-size: 14px !important; line-height: 1 !important; }
+  :root[data-shell="v2"] #app main .table-cards tbody:not(#products) > tr:is(.v2-flat, .v2-open, :not(.v2-compact)):not(#v2-none) > td:is(.row-actions-cell, :has(> .ibtn, > .icon-btn)) > button.v2-edit-only[title]::after { content: 'Edit' !important; position: static !important; opacity: 1 !important; background: none !important; color: inherit !important; padding: 0 !important; transform: none !important; }
 }
 
 /* ---- Findings of test/backoffice-v2-sizes-browser.test.js (2026-12-16) ---- */
@@ -3533,7 +3533,7 @@ a.tel-link:active { text-decoration: underline; }
 /* Long codes and references break rather than push the page sideways. */
 :root[data-shell="v2"] main :is(td, .card) code { overflow-wrap: anywhere; word-break: break-word; }
 :root[data-shell="v2"] main .page-head { min-width: 0; flex-wrap: wrap; }
-:root[data-shell="v2"] main .page-head > div:first-child { min-width: 0; flex: 1 1 280px; }
+:root[data-shell="v2"] main .page-head > div:first-child { min-width: 0; flex: 1 1 auto; }
 /* The QR card's preview fits the page. */
 :root[data-shell="v2"] main .dc-page { max-width: 100%; box-sizing: border-box; }
 /* Tabs: 40 px on every screen. */
@@ -3555,3 +3555,27 @@ a.tel-link:active { text-decoration: underline; }
   :root[data-shell="v2"] main :is(.card, .panel, .table-scroll, .table-wrap):has(table) { overflow-x: auto; }
 }
 :root[data-shell="v2"] main .table-scroll { overflow-x: auto; max-width: 100%; }
+
+/* T09 The takings line answers a touch: a strip per hour or day, a thin mark where the finger is. */
+.home-spark { touch-action: pan-y; cursor: crosshair; }
+.home-spark-hit { fill: transparent; }
+.home-spark-mark { stroke: #5E7A0E; stroke-width: 1.5; stroke-dasharray: 3 3; vector-effect: non-scaling-stroke; opacity: 0; transition: opacity .15s ease; }
+.home-spark-mark.is-on { opacity: 1; }
+/* Screen Programming: its tools wrap rather than push Save off the page. */
+:root[data-shell="v2"] #app main #view-screens > .page-head { flex-wrap: wrap; }
+:root[data-shell="v2"] #app main #view-screens > .page-head > .denom-actions { display: flex; flex-wrap: wrap; gap: 8px; max-width: 100%; }
+:root[data-shell="v2"] #app main #view-screens > .page-head > .denom-actions > .btn { flex: none; }
+
+/* T12 Sales Explorer: where the page has room (an iPad), its filters sit in
+   one tidy row (From, To, Department, Search); a phone keeps the sheet. */
+@container v2main (min-width: 600px) {
+  :root[data-shell="v2"] #app main #view-sales_explorer > .tbl-bar.v2-sheeted {
+    display: flex !important; flex-wrap: wrap; align-items: flex-end; gap: 12px; padding: 14px 16px;
+    background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); margin: 0 0 var(--sp-4);
+  }
+  :root[data-shell="v2"] #app main #view-sales_explorer > .tbl-bar.v2-sheeted > :is(.sp-pick, .btn.primary) { display: grid !important; }
+  :root[data-shell="v2"] #app main #view-sales_explorer > .tbl-bar.v2-sheeted > .sp-pick { flex: 1 1 160px; gap: 6px; margin: 0; font-size: 13px; font-weight: 600; color: var(--muted); }
+  :root[data-shell="v2"] #app main #view-sales_explorer > .tbl-bar.v2-sheeted > .sp-pick :is(input, select) { width: 100%; height: 44px; }
+  :root[data-shell="v2"] #app main #view-sales_explorer > .tbl-bar.v2-sheeted > .btn.primary { display: inline-flex !important; flex: none; height: 44px; min-height: 44px; }
+  :root[data-shell="v2"] #app main #view-sales_explorer > .page-head .v2-head-solo { display: none !important; }
+}

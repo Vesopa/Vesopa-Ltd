@@ -159,6 +159,17 @@ const Charts = (() => {
       tipShow(hit.t, hit.x, hit.y);
       tipTimer = setTimeout(tipHide, 3000);
     }, { passive: true });
+    // A finger sliding along a chart: the figure under it follows (a touch
+    // keeps its first target, so ask what is under the finger now).
+    document.addEventListener('pointermove', (e) => {
+      if (e.pointerType === 'mouse' || !e.buttons) return;
+      const under = document.elementFromPoint(e.clientX, e.clientY);
+      const t = under && under.closest && under.closest('svg [data-tip]');
+      if (!t || !t.closest('.home-spark, .chart')) return;
+      clearTimeout(tipTimer);
+      tipShow(t, e.clientX, Math.min(e.clientY, t.getBoundingClientRect().top + 4));
+      tipTimer = setTimeout(tipHide, 3000);
+    }, { passive: true });
     window.addEventListener('scroll', () => { if (tipEl && tipEl.classList.contains('show')) tipHide(); }, { passive: true, capture: true });
   }
 

@@ -220,7 +220,7 @@
       el('button', { type: 'button', id: 'v2-find-open', class: 'v2-find-open', 'aria-haspopup': 'dialog' },
         svg('M11 18a7 7 0 1 0 0-14 7 7 0 0 0 0 14z M20 20l-3.5-3.5', 18),
         el('span', { text: 'Find anything: a page or a setting' }),
-        el('kbd', { text: 'Ctrl K' })),
+        el('kbd', { text: /Mac|iPhone|iPad/.test(navigator.platform || '') ? '⌘ K' : 'Ctrl K' })),
       el('div', { class: 'v2-bar-end' },
         el('a', { href: '/', class: 'v2-btn ghost', id: 'v2-classic' , text: 'Classic back office' }),
         el('button', { type: 'button', class: 'v2-btn lime', id: 'v2-feedback-open', 'aria-label': 'Feedback' },
@@ -1740,7 +1740,7 @@
     // A title is words, never a bare count (Loyalty Schemes' "Customers 6"
     // was its cards' title, owner's recording 2026-12-15: "this screen also broken").
     const wordy = (c) => !/^[\d.,£%\s-]+$/.test(val(c));
-    const title = filled.find((c) => wordy(c) && /^(item|product|name|scheme|customer|staff|member|title|description|supplier|who|user|device|what)/i.test(lab(c)))
+    const title = filled.find((c) => wordy(c) && /^(item|product|name|scheme|department|customer|staff|member|title|description|supplier|who|user|device|what|reason|deal|group)\b/i.test(lab(c)))
       || filled.find((c) => wordy(c) && !/when|date|time/i.test(lab(c))) || filled[0];
     const money = filled.filter((c) => c !== title && /^[-−]?£/.test(val(c)));
     const amount = money.find((c) => /total|gross|amount|value|balance|price|paid/i.test(lab(c))) || money[money.length - 1];
