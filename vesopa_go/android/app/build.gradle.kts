@@ -84,4 +84,10 @@ dependencies {
     // (owner, 2026-12-17): Teya on Android through Teya's own SDK, as the
     // certified Windows till does. Callback API; bridge in TeyaBridge.kt.
     implementation("com.teya.epos:unified-sdk:1.10.0")
+    // Teya's SDK brings OkHttp 5.3.2 (through Ktor's OkHttp engine), which
+    // raises OkHttp for the whole app; an older okhttp-tls (4.x, used by the
+    // Stripe Terminal SDK) then points at okhttp3.internal.Util, gone in 5,
+    // and R8 stops the release build. okhttp-tls in step with OkHttp: same
+    // public API (HandshakeCertificates, HeldCertificate).
+    implementation("com.squareup.okhttp3:okhttp-tls:5.3.2")
 }
