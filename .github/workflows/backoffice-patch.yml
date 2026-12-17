@@ -261,6 +261,14 @@ jobs:
                 a=$(diff "$RUNNER_TEMP/g" "$RUNNER_TEMP/srv" | grep -c '^>' || true); b=$(diff "$RUNNER_TEMP/g" "$RUNNER_TEMP/srv" | grep -c '^<' || true)
                 echo "$((a+b)) ${c:0:8} +$a -$b"; done | sort -n | head -3 | tr '\n' ';')
               echo "$f: NOT a version in git; nearest (lines differing, commit, server has +extra -missing): $best" >> "$out"
+              # Where it differs from the nearest: diff's line-number headers,
+              # and for each line only the server has, a short hash of it (to
+              # find that line elsewhere in git), never the line itself.
+              near=$(echo "$best" | cut -d' ' -f2)
+              git show "$near:$SRC/$f" | tr -d '\r' > "$RUNNER_TEMP/g"
+              diff "$RUNNER_TEMP/g" "$RUNNER_TEMP/srv" | while IFS= read -r l; do
+                case "$l" in [0-9]*) echo "  @ $l";; ">"*) echo "  > $(printf '%s' "${l#> }" | sha1sum | cut -c1-12)";; esac
+              done >> "$out" || true
               rm -f "$RUNNER_TEMP/srv" "$RUNNER_TEMP/g"
             fi
           done
