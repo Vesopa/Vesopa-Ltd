@@ -54,10 +54,10 @@ async function main() {
   for (const v of classic) assert.ok(html.includes(`<section id="view-${v}"`), `no section for ${v}`);
   ok(`all ${classic.length} pages of the classic menu have one place in the new menu`);
 
-  assert.strictEqual(v2.GROUPS.length, 10);
+  assert.strictEqual(v2.GROUPS.length, 11);
   for (const [, view] of v2.QUICK_JOBS) assert.ok(classic.includes(view), view);
   for (const view of Object.keys(v2.TABS)) assert.ok(classic.includes(view), view);
-  ok('ten areas; quick jobs and tabbed pages are real pages');
+  ok('eleven areas; quick jobs and tabbed pages are real pages');
 
   const page = toV2(html);
   assert.ok(page.includes('<html data-shell="v2"'));

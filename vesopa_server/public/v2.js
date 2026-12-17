@@ -38,6 +38,15 @@
     more: 'M5 12h.01 M12 12h.01 M19 12h.01',
     back: 'M15 18l-6-6 6-6',
     chat: 'M21 12a8 8 0 0 1-11.6 7.1L4 20l1-4.6A8 8 0 1 1 21 12z',
+    // Drawn for the renamed areas (owner, 2026-12-17: "perfect icons to show
+    // the menu visually"). Discounts: a sale badge with a % in it.
+    percent: 'M12 2.5l2.3 1.7 2.9-.3 1.1 2.7 2.6 1.4-.6 2.8 1.2 2.6-2.2 1.9-.4 2.9-2.9.5L12 21.5l-2.3-1.7-2.9.3-1.1-2.7-2.6-1.4.6-2.8L2.5 10.6l2.2-1.9.4-2.9 2.9-.5z M9.2 14.8l5.6-5.6 M9.5 9.5h.01 M14.5 14.5h.01',
+    // Screens: a till screen with its grid of keys.
+    screens: 'M3 4h18v12H3z M8 20h8 M12 16v4 M6 7h3v2H6z M10.5 7h3v2h-3z M15 7h3v2h-3z M6 11h3v2H6z M10.5 11h3v2h-3z M15 11h3v2h-3z',
+    // Customers: a person and a heart (loyalty).
+    customer: 'M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8z M2 21c0-4 3-6 7-6 1.4 0 2.7.3 3.7.8 M18 21s-4-2.3-4-5.1a2.1 2.1 0 0 1 4-1 2.1 2.1 0 0 1 4 1C22 18.7 18 21 18 21z',
+    // Staff: a staff ID badge.
+    badge: 'M5 4h14a1 1 0 0 1 1 1v15a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1z M10 4V2h4v2 M12 12a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5z M7.5 18c.7-1.8 2.3-2.8 4.5-2.8s3.8 1 4.5 2.8',
   };
 
   // A phone's bar (owner, 2026-12-10): four areas and More, never a row that
@@ -63,27 +72,32 @@
     return m.clientWidth - parseFloat(cs.paddingLeft || 0) - parseFloat(cs.paddingRight || 0) <= 1000;
   };
 
-  // Every one of the classic menu's pages, in ten areas. test/backoffice-v2.test.js
+  // Every one of the classic menu's pages, in eleven areas. Names from Nicky's
+  // list (2026-12-17): Products, Screen Editor, Customers & Loyalty, Staff, and
+  // a Discounts & Promotions area holding the offers that were under Guests.
+  // The rail says one short word each (owner, 2026-12-17); the full name is
+  // the area's title and its tooltip. test/backoffice-v2.test.js
   // checks that each data-view in index.html is here exactly once.
   const GROUPS = [
     { key: 'home', name: 'Home', short: 'Home', icon: 'home', sections: [
       { views: ['dashboard', 'vesopa_ai', 'activity_log', 'guide'] }] },
     { key: 'reports', name: 'Sales & Reports', short: 'Reports', icon: 'chart', sections: [
       { views: ['run_report', 'report', 'sales_explorer', 'till_report', 'bill_report', 'report_schedules'] }] },
-    { key: 'menu', name: 'Menu & Products', short: 'Menu', icon: 'tag', sections: [
+    { key: 'menu', name: 'Products', short: 'Products', icon: 'tag', sections: [
       { views: ['products', 'program_departments', 'program_groups', 'modifiers', 'mix_match', 'price_levels', 'import'] }] },
-    { key: 'till', name: 'Till Setup', short: 'Till', icon: 'till', sections: [
+    { key: 'till', name: 'Screen Editor', short: 'Screens', icon: 'screens', sections: [
       { views: ['screens', 'idle', 'receipt_designer', 'tables'] },
       { label: 'Keys and lists', views: ['finalise_keys', 'tax', 'error_reasons', 'printer_categories'] }] },
     { key: 'stock', name: 'Stock', short: 'Stock', icon: 'box', sections: [
       { views: ['stock', 'stock_orders'] },
       { label: 'Record', views: ['stock_wastage', 'stock_adjustments', 'stock_takes', 'stock_spot_checks'] },
       { label: 'Set up', views: ['stock_recipes', 'stock_suppliers', 'stock_pack_sizes'] }] },
-    { key: 'guests', name: 'Customers & Loyalty', short: 'Guests', icon: 'heart', sections: [
+    { key: 'guests', name: 'Customers & Loyalty', short: 'Customers', icon: 'customer', sections: [
       { views: ['customers'] },
-      { label: 'Offers', views: ['promotions', 'vouchers', 'gift_cards', 'deposits', 'rules'] },
       { label: 'Loyalty', views: ['loyalty_schemes', 'loyalty', 'loyalty_app', 'wallet', 'cards'] },
       { label: 'Memberships', views: ['memberships', 'events', 'gym'] }] },
+    { key: 'offers', name: 'Discounts & Promotions', short: 'Discounts', icon: 'percent', sections: [
+      { views: ['promotions', 'vouchers', 'gift_cards', 'deposits', 'rules'] }] },
     { key: 'payments', name: 'Payments', short: 'Pay', icon: 'card', sections: [
       { views: ['card_payments', 'tender', 'features'] },
       { label: 'Accounting', views: ['accounting'] }] },
@@ -91,7 +105,7 @@
       { views: ['devices', 'kitchen', 'virtual_printers'] },
       { label: 'Apps', views: ['tap', 'express'] },
       { label: 'Online & QR', views: ['dinein', 'dinein_menu', 'dinein_qr', 'dinein_orders'] }] },
-    { key: 'team', name: 'Team', short: 'Team', icon: 'team', sections: [
+    { key: 'team', name: 'Staff', short: 'Staff', icon: 'badge', sections: [
       { views: ['staff', 'permission_groups', 'timesheets', 'staff_drinks'] },
       { label: 'Back office logins', views: ['users', 'user_roles'] }] },
     { key: 'settings', name: 'Settings & Admin', short: 'Settings', icon: 'gear', sections: [
@@ -203,14 +217,9 @@
     }
     panel.append(pages);
     const foot = rail.querySelector('.rail-foot');
-    // A plain row at the foot of More, and it asks first (owner's recording,
-    // 2026-12-10: a card reading like information, tapped, and the classic
-    // back office came up with no way to tell why).
-    const classic = el('a', { class: 'v2-classic-card', href: '/', id: 'v2-to-classic' },
-      el('span', { text: 'Use the classic back office' }),
-      svg('M9 6l6 6-6 6', 16));
+    // No way back to the classic back office: it is retired and its addresses
+    // redirect here (owner, 2026-12-17).
     if (foot) panel.append(foot);
-    panel.append(classic);
     app.insertBefore(panel, rail);
     app.insertBefore(v2rail, panel);
 
@@ -222,7 +231,6 @@
         el('span', { text: 'Find anything: a page or a setting' }),
         el('kbd', { text: /Mac|iPhone|iPad/.test(navigator.platform || '') ? '⌘ K' : 'Ctrl K' })),
       el('div', { class: 'v2-bar-end' },
-        el('a', { href: '/', class: 'v2-btn ghost', id: 'v2-classic' , text: 'Classic back office' }),
         el('button', { type: 'button', class: 'v2-btn lime', id: 'v2-feedback-open', 'aria-label': 'Feedback' },
           svg(ICONS.chat, 18), el('span', { class: 'v2-fb-word', text: 'Feedback' }))));
     main.prepend(bar);
@@ -289,8 +297,6 @@
     panel.setAttribute('aria-modal', 'false');
     dragToClose(panel);
 
-    $('v2-classic').addEventListener('click', toClassic);
-    classic.addEventListener('click', (e) => { e.preventDefault(); askClassic(); });
     $('v2-find-open').addEventListener('click', openFind);
     $('v2-feedback-open').addEventListener('click', () => openFeedback('button'));
     document.addEventListener('keydown', (e) => {
@@ -325,12 +331,6 @@
     main.addEventListener('scroll', remember, { passive: true });
     window.addEventListener('scroll', remember, { passive: true });
     v2scroller = scroller;
-  }
-
-  function toClassic(e) {
-    e.preventDefault();
-    try { localStorage.setItem('vesopa.shell', 'classic'); } catch { /* private mode */ }
-    location.href = location.pathname.replace(/^\/v2(?=\/|$)/, '') || '/';
   }
 
   /** Pages nobody placed in GROUPS: shown rather than lost. */
@@ -1920,23 +1920,6 @@
     const form = e.target.closest?.('#modal-root form');
     if (form && e.target.matches(FIELD)) markEnterKeys(form);
   });
-  /** Going to the classic back office is asked, not done on a stray tap. */
-  function askClassic() {
-    const back = el('div', { class: 'modal-back v2-howto-back' });
-    const stay = el('button', { type: 'button', class: 'btn ghost', text: 'Stay here' });
-    const go = el('a', { class: 'btn primary', href: '/', text: 'Switch' });
-    go.addEventListener('click', toClassic);
-    back.append(el('div', { class: 'modal v2-ask', role: 'dialog', 'aria-modal': 'true', 'aria-labelledby': 'v2-ask-title' },
-      el('h3', { id: 'v2-ask-title', text: 'Switch to the classic back office?' }),
-      el('p', { class: 'muted', text: 'Same pages and settings, the older layout. You can come back from its menu: Try the new back office.' }),
-      el('div', { class: 'modal-actions' }, stay, go)));
-    const close = () => { back.remove(); document.body.classList.remove('v2-sheet-open'); };
-    stay.onclick = close;
-    back.addEventListener('click', (e) => { if (e.target === back) close(); });
-    document.body.append(back);
-    document.body.classList.add('v2-sheet-open');
-  }
-
   /** The steps for a phone with no install button, as a sheet from the bottom. */
   function howToInstall(kind) {
     const share = 'M12 3v12 M8 7l4-4 4 4 M6 11H5a1 1 0 0 0-1 1v8a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-8a1 1 0 0 0-1-1h-1';
@@ -2373,7 +2356,8 @@
   const signedIn = () => typeof token !== 'undefined' && !!token && $('app') && !$('app').hidden;
 
   function maybeAsk(trigger) {
-    if (!signedIn() || askedThisVisit() || askedRecently(current) || $('v2-fb') || $('v2-find')) return;
+    // Never on top of a page tour (owner, 2026-12-17: both were up at once).
+    if (!signedIn() || askedThisVisit() || askedRecently(current) || $('v2-fb') || $('v2-find') || document.querySelector('.v2-tour')) return;
     if (document.querySelector('.modal-backdrop:not([hidden]), #modal-root > *')) return; // never over a form
     openFeedback(trigger);
   }
@@ -3946,7 +3930,7 @@
     const head = section.querySelector(':scope > .page-head h2') || (view === 'dashboard' ? $('v2-greet') : null);
     add(head && (head.closest('.page-head') || head), pageName(view), ABOUT[view] || 'What this page is for.');
     if (view === 'dashboard') {
-      add($('v2-rail'), 'The areas', 'Everything is in ten areas. Tap one to see its pages.');
+      add($('v2-rail'), 'The areas', 'Everything is in eleven areas. Tap one to see its pages.');
       add($('v2-find-open'), 'Find anything', 'Type a page or a setting, like "VAT" or "printer", and go straight there.');
       add($('v2-quick'), 'Quick jobs', 'The jobs managers do most, one tap away.');
       add(section.querySelector('.dash-toolbar'), 'Pick the days', 'Today, yesterday, a week, or your own dates. Everything below follows.');
@@ -3960,9 +3944,19 @@
     if (main) add(main, (main.dataset.v2Full || main.textContent).trim(), 'The main thing you do here starts with this button.');
     const search = [...section.querySelectorAll('input[type=search], input[placeholder*="earch" i], .v2-find-btn')].find(shownBox);
     add(search, 'Search and filter', 'Narrow the list down: type, or pick a filter.');
-    const list = [...section.querySelectorAll('table tbody tr, .rd-card, .card')].find((n) => shownBox(n) && n !== head);
-    if (list && list.tagName === 'TR') add(list, 'Your list', 'Each row is one item. Tap it to see or change it.');
-    else if (list) add(list, 'Settings', 'Change what you need here; nothing is saved until you press Save.');
+    // A list's rows first (owner, 2026-12-17: on Wastage the card holding the
+    // empty list was lit up and called "Settings"). An empty list says so;
+    // "Settings" is only a card that really has settings in it.
+    const row = [...section.querySelectorAll('table tbody tr, .rd-card')].find((n) => shownBox(n) && n !== head);
+    const empty = row && (row.querySelector('td.empty, .empty') || row.classList.contains('empty'));
+    if (row && empty) add(row.closest('table') || row, 'Your list', 'Nothing here yet. What you add shows up here, one row each.');
+    else if (row) add(row, 'Your list', 'Each row is one item. Tap it to see or change it.');
+    else {
+      const form = [...section.querySelectorAll('.card')].find((n) => shownBox(n) && n !== head
+        && n.getBoundingClientRect().height > 40
+        && n.querySelector('input:not([type=search]):not([type=hidden]), select, textarea'));
+      if (form) add(form, 'Settings', 'Change what you need here; nothing is saved until you press Save.');
+    }
     add(section.querySelector('.v2-tip'), 'More about this', 'Tap ⓘ to read more about any part, whenever you need it.');
     return steps;
   }
@@ -3975,7 +3969,7 @@
     const asked = Date.now();
     loadTours().then(() => setTimeout(() => {
       if (toured()[view]) return;
-      if (current !== view || tour || document.querySelector('.modal-back, .v2-find, body.v2-panel-open')) return;
+      if (current !== view || tour || document.querySelector('.modal-back, .v2-find, body.v2-panel-open, #v2-fb')) return;
       const section = $(`view-${view}`);
       if (section && section.classList.contains('is-loading')) { setTimeout(() => guideFor(view), 600); return; }
       startTour(view, false);

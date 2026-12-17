@@ -128,10 +128,10 @@ async function main() {
     const ready = await cdp.until(`return !!document.getElementById('v2-rail') && !document.getElementById('app').hidden;`, { tries: 100, every: 200 });
     assert.ok(ready, `the new back office never drew${cdp.thrown.length ? ` — ${cdp.thrown.join(' ; ')}` : ''}`);
 
-    await check('the new menu replaces the old one: ten areas, the classic menu hidden', async () => {
+    await check('the new menu replaces the old one: eleven areas, the classic menu hidden', async () => {
       assert.strictEqual(await cdp.eval(`return getComputedStyle(document.getElementById('rail')).display;`), 'none');
       const areas = await cdp.eval(`return [...document.querySelectorAll('.v2-area')].filter((b) => !b.hidden).map((b) => b.getAttribute('aria-label'));`);
-      assert.deepStrictEqual(areas.slice(0, 9), ['Home', 'Sales & Reports', 'Menu & Products', 'Till Setup', 'Stock', 'Customers & Loyalty', 'Payments', 'Devices & Apps', 'Team']);
+      assert.deepStrictEqual(areas.slice(0, 9), ['Home', 'Sales & Reports', 'Products', 'Screen Editor', 'Stock', 'Customers & Loyalty', 'Discounts & Promotions', 'Payments', 'Devices & Apps']);
       assert.strictEqual(await cdp.eval(`return document.querySelector('#v2-crumb b').textContent;`), 'Dashboard');
       assert.ok(await cdp.eval(`return !!document.querySelector('#v2-quick .v2-job[data-view="products"]');`), 'quick jobs');
       assert.ok(await cdp.eval(`return !!document.querySelector('#v2-panel #site-switch') && !!document.querySelector('#v2-panel #logout');`), 'site switch and sign out moved over');
@@ -234,21 +234,12 @@ async function main() {
       state.role = null;
     });
 
-    await check('Classic back office opens the same page in the classic one, and stays there', async () => {
+    await check('no way back to classic: no Classic button, and a classic address opens the same page in the new one', async () => {
       await go('/v2/products');
-      await cdp.clickOn('#v2-classic');
-      await cdp.until(`return location.pathname === '/products' && !document.getElementById('app').hidden;`, { tries: 100, every: 150 });
-      assert.strictEqual(await cdp.eval(`return document.documentElement.dataset.shell || '';`), '');
-      assert.strictEqual(await cdp.eval(`return localStorage.getItem('vesopa.shell');`), 'classic');
-      assert.strictEqual(await cdp.eval(`return getComputedStyle(document.getElementById('try-v2')).display !== 'none';`), true);
-    });
-    await shot('classic-with-try');
-
-    await check('Try the new back office opens the same page at /v2/, and is remembered', async () => {
-      await cdp.clickOn('#try-v2');
-      await cdp.until(`return location.pathname === '/v2/products' && !!document.getElementById('v2-rail');`, { tries: 100, every: 150 });
+      assert.strictEqual(await cdp.eval(`return !!document.getElementById('v2-classic') || !!document.getElementById('v2-to-classic');`), false);
+      await cdp.eval(`localStorage.removeItem('vesopa.shell'); return true;`);
       await cdp.send('Page.navigate', { url: `${base}/stock` });
-      await cdp.until(`return location.pathname === '/v2/stock';`, { tries: 100, every: 150 });
+      await cdp.until(`return location.pathname === '/v2/stock' && !!document.getElementById('v2-rail');`, { tries: 100, every: 150 });
     });
 
     await check('Night: the new back office follows the Day / Night switch', async () => {
@@ -386,13 +377,6 @@ async function main() {
       await sleep(1500);
       assert.strictEqual(await cdp.eval(`return location.pathname;`), '/screen-programming');
       assert.strictEqual(await cdp.eval(`return !!document.getElementById('v2-rail');`), false);
-    });
-
-    await check('opening a /v2/ link does not change where the classic address goes', async () => {
-      await go('/v2/');
-      await cdp.eval(`localStorage.removeItem('vesopa.shell'); return true;`);
-      await go('/v2/products');
-      assert.strictEqual(await cdp.eval(`return localStorage.getItem('vesopa.shell');`), null);
     });
 
     await check('nothing in the new back office threw', async () => {

@@ -329,11 +329,8 @@ try {
   sessionStorage.removeItem('vesopa_token');
   sessionStorage.removeItem('vesopa_user');
 } catch (e) {}
-// Straight to the back office this person uses: no stop on the classic page
-// on the way (owner, 2026-12-11: "too many redirecting ... screen flashing").
-var shell = '';
-try { shell = localStorage.getItem('vesopa.shell') || ''; } catch (e) {}
-location.replace(shell === 'v2' ? '/v2/' : '/');
+// Straight to the back office: the classic one is retired (owner, 2026-12-17).
+location.replace('/v2/');
 </script>
 </body>`;
 }

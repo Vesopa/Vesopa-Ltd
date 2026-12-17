@@ -2375,7 +2375,24 @@ function sendShellV2(_req, res) {
   res.type('html').send(shellV2);
 }
 
-function sendShell(_req, res) {
+/*
+ * The classic back office is retired (owner, 2026-12-17: "if anyone tries to
+ * go back to the old office they should shortly be redirected to the exact
+ * links of new back office"). Every classic page address answers with the same
+ * page in the new one: /stock/orders?x=1 -> /v2/stock/orders?x=1. Kept on the
+ * classic page, because only it handles them: password and sign-in links, a
+ * Vesopa AI invitation, and the screen editor's own window (?popup=1).
+ */
+const CLASSIC_ONLY = /^\/(reset|auth|vesopa-ai\/invite)(\/|$)/;
+
+function sendShell(req, res) {
+  const p = req.path || '/';
+  if (!CLASSIC_ONLY.test(p) && req.query?.popup !== '1') {
+    const q = req.originalUrl.indexOf('?');
+    const search = q >= 0 ? req.originalUrl.slice(q) : '';
+    res.setHeader('Cache-Control', 'no-store, must-revalidate');
+    return res.redirect(302, `/v2${p === '/' || p === '/index.html' ? '/' : p}${search}`);
+  }
   // `no-store`, not `no-cache`. This document is a few kilobytes and it is the
   // thing that names every other URL — a stale copy of it points at the old
   // stylesheet by name, and versioning the stylesheet achieves nothing.

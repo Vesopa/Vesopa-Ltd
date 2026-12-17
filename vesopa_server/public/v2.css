@@ -217,6 +217,8 @@
 .v2-area:hover { background: rgba(165, 199, 21, .14); color: #F2EFE6; }
 .v2-area.active, .v2-area[aria-current="page"] { background: #A5C715; color: #0B0E0A; }
 .v2-area:focus-visible { outline: 2px solid #A5C715; outline-offset: 2px; }
+/* One short word per area on the rail (owner, 2026-12-17); never wraps. */
+.v2-area-label { text-align: center; white-space: nowrap; }
 
 /* The area's pages */
 .v2-panel {
@@ -1187,6 +1189,10 @@ body.v2-fold .v2-crumb-area:hover { background: var(--hover); }
   /* ---- Rows that swipe: say so, with a fade at the edge ---- */
   :root[data-shell="v2"] :is(.v2-quick, #vai-tabs, #view-dashboard .dash-toolbar .seg, .dv-tabs) {
     scroll-snap-type: x proximity; scrollbar-width: none;
+  }
+  /* The fade only while something is really hidden past the edge (owner,
+     2026-12-17: the AI tabs all fitted and the last one faded to white). */
+  :root[data-shell="v2"] :is(.v2-quick, #vai-tabs, #view-dashboard .dash-toolbar .seg, .dv-tabs).v2-overflow:not(.v2-at-end) {
     -webkit-mask-image: linear-gradient(90deg, #000 calc(100% - 32px), transparent);
     mask-image: linear-gradient(90deg, #000 calc(100% - 32px), transparent);
   }
@@ -2433,6 +2439,8 @@ tr.v2-arrive > td { animation: v2-arrive-glow 2.6s ease both; }
   /* Site and Invite: one row, the same height, half the width each. */
   :root[data-shell="v2"] main .view .vai-head > .vai-head-actions { display: grid !important; grid-template-columns: 1fr 1fr !important; flex-direction: row !important; gap: 10px !important; width: 100% !important; }
   :root[data-shell="v2"] .vai-head-actions > :only-child:not([hidden]) { grid-column: 1 / -1; }
+  /* Invite alone (no site picker) takes the whole row, not half of it. */
+  :root[data-shell="v2"] .vai-head-actions:not(:has(> #vai-site:not([hidden]))) > #vai-invite { grid-column: 1 / -1; }
   :root[data-shell="v2"] .vai-head-actions > :is(#vai-site, #vai-invite) { width: 100%; min-width: 0; height: var(--v2-h) !important; min-height: var(--v2-h) !important; margin: 0; box-sizing: border-box; border-radius: 14px; font-size: 15px; }
   :root[data-shell="v2"] .vai-head-actions > #vai-invite { display: inline-flex; align-items: center; justify-content: center; padding: 0 12px; }
   :root[data-shell="v2"] .vai-head-actions > [hidden] { display: none !important; }
@@ -2647,9 +2655,10 @@ tr.v2-arrive > td { animation: v2-arrive-glow 2.6s ease both; }
   :root[data-shell="v2"] #vai-tabs {
     display: flex !important; flex-wrap: nowrap !important; gap: 4px; overflow-x: auto !important; overflow-y: hidden; width: auto; max-width: 100%;
     padding: 3px !important; border-radius: 999px !important; scrollbar-width: none; touch-action: pan-x; overscroll-behavior-x: contain;
-    -webkit-mask-image: linear-gradient(90deg, #000 calc(100% - 28px), transparent) !important; mask-image: linear-gradient(90deg, #000 calc(100% - 28px), transparent) !important;
+    -webkit-mask-image: none !important; mask-image: none !important;
   }
-  :root[data-shell="v2"] #vai-tabs.at-end { -webkit-mask-image: none !important; mask-image: none !important; }
+  /* Faded at the right only while a tab is really past the edge. */
+  :root[data-shell="v2"] #vai-tabs.v2-overflow:not(.v2-at-end):not(.at-end) { -webkit-mask-image: linear-gradient(90deg, #000 calc(100% - 28px), transparent) !important; mask-image: linear-gradient(90deg, #000 calc(100% - 28px), transparent) !important; }
   :root[data-shell="v2"] #vai-tabs::-webkit-scrollbar { display: none; }
   :root[data-shell="v2"] #vai-tabs .seg-btn { flex: none; min-height: 36px !important; height: 36px; padding: 0 14px !important; border-radius: 999px !important; font-size: 14px; overflow: visible; }
   /* The ask box as on Home: + , the words, a round spark. */

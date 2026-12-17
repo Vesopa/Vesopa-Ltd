@@ -457,15 +457,14 @@ const pathInShell = (path) =>
     ? path.slice(SHELL_BASE.length) || '/'
     : path);
 
-// Somebody who chose the new back office goes back to it (v2.js remembers the
-// choice; its "Classic back office" button forgets it). Not for sign-in and
+// The classic back office is retired (owner, 2026-12-17): every page goes to
+// the same page in the new one (the server redirects too). Not for sign-in and
 // password links, which only the classic address handles.
 // The screen editor's own window (?popup=1) stays classic: it has no frame.
 let SHELL_LEAVING = false;
 if (!SHELL_BASE) {
   try {
-    if (localStorage.getItem('vesopa.shell') === 'v2'
-      && /^\/[a-z0-9/-]*$/.test(location.pathname)
+    if (/^\/[a-z0-9/-]*$/.test(location.pathname)
       && !/[?&]popup=1(&|$)/.test(location.search)
       && !/^\/(reset|auth|vesopa-ai\/invite)(\/|$)/.test(location.pathname)) {
       SHELL_LEAVING = true; // nothing loads for a page that is about to go
