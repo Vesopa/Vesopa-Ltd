@@ -124,7 +124,7 @@ void main() {
     expect(find.text('00042'), findsOneWidget);
     expect(find.text('Ann (pays)\nBen'), findsOneWidget);
     expect(find.text('Renew for £30.00'), findsOneWidget);
-    expect(find.textContaining('£20.00 for 12 months + £10.00 joining fee'), findsOneWidget);
+    expect(find.textContaining('£20.00 a year + £10.00 to join'), findsOneWidget);
     expect(find.text('Join'), findsOneWidget);
   });
 }

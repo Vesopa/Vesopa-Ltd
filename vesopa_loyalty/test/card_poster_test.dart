@@ -1,0 +1,90 @@
+// The poster card (lib/ui/card_page.dart, lib/data/card_poster.dart): where
+// the build carries the pictures the card is the poster, front and back,
+// without overflowing on a small phone; where it does not, it is the card it
+// always was.
+
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:vesopa_loyalty/data/brand.dart';
+import 'package:vesopa_loyalty/data/card_poster.dart';
+import 'package:vesopa_loyalty/data/session.dart';
+import 'package:vesopa_loyalty/ui/card_page.dart';
+
+const _brand = Brand(
+  slug: 'pontardawe-rfc',
+  name: 'Pontardawe RFC',
+  venue: 'Pontardawe RFC',
+  welcome: '',
+  primary: Color(0xFF8F0000),
+  accent: Color(0xFFC41414),
+  background: Colors.white,
+  text: Colors.black,
+  minRedeem: 500,
+);
+
+final _me = <String, dynamic>{
+  'name': 'Alex Example',
+  'qr': '188100427316',
+  'card_number': '188100427316',
+  'member_number': '00042',
+  'points': 1240,
+  'points_value_minor': 1240,
+  'tier': 'Full member',
+  'member_since': '2019-08-01',
+  'visits': 37,
+  'scheme': {'name': 'Members', 'summary': 'A point for every pound spent at the bar and in the kitchen.'},
+};
+
+Future<void> _pump(WidgetTester tester, Size size) async {
+  tester.view.physicalSize = size;
+  tester.view.devicePixelRatio = 1;
+  addTearDown(tester.view.reset);
+  await tester.pumpWidget(ProviderScope(
+    overrides: [
+      brandProvider.overrideWith((ref) async => _brand),
+      meProvider.overrideWith((ref) async => _me),
+    ],
+    // As the app: the card page opens once the venue has loaded.
+    child: MaterialApp(
+      home: Scaffold(
+        body: Consumer(builder: (context, ref, _) => ref.watch(brandProvider).hasValue ? const CardPage() : const SizedBox()),
+      ),
+    ),
+  ));
+  // The venue, then the member, then the cards' entrances.
+  for (var i = 0; i < 8; i++) {
+    await tester.pump(const Duration(milliseconds: 250));
+  }
+}
+
+void main() {
+  tearDown(CardPoster.reset);
+
+  for (final size in const [Size(320, 640), Size(390, 844), Size(800, 1100), Size(1300, 900)]) {
+    testWidgets('with the pictures, the poster front and back at ${size.width.toInt()} wide', (tester) async {
+      CardPoster.reset(known: true);
+      await _pump(tester, size);
+      expect(find.text('POINTS'), findsOneWidget);
+      expect(find.text('1240'), findsWidgets);
+      expect(find.text('Alex Example'), findsOneWidget);
+      expect(find.textContaining('Since 2019'), findsOneWidget);
+      expect(find.text('Tap the card to turn it over'), findsNothing);
+      // The back.
+      await tester.tap(find.text('POINTS'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 300));
+      await tester.pump(const Duration(milliseconds: 300));
+      expect(find.text('Your card'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    });
+  }
+
+  testWidgets('without the pictures, the card it always was', (tester) async {
+    CardPoster.reset(known: false);
+    await _pump(tester, const Size(390, 844));
+    expect(find.text('POINTS'), findsNothing);
+    expect(find.text('Tap the card to turn it over'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+}

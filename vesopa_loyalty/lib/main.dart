@@ -9,6 +9,7 @@ import 'package:http/http.dart' as http;
 import 'data/activity_log.dart';
 import 'data/app_update.dart';
 import 'data/api.dart';
+import 'data/card_poster.dart';
 import 'data/preferences.dart';
 import 'data/session.dart';
 import 'data/venue_style.dart';
@@ -46,6 +47,9 @@ Future<void> main() async {
   // A venue's own build opens on its crest (ui/venue_intro.dart), which
   // decodes the crest before the first frame is let through.
   if (VenueIntro.enabled) VenueIntro.holdFirstFrame();
+  // Whether the build carries the poster card's pictures (data/card_poster.dart),
+  // asked now so the card page opens already knowing.
+  CardPoster.preload();
   // "iPad" rather than "iPhone or iPad" under Where you're signed in.
   await loadDeviceLabel();
   // No automatic retries. Riverpod 3 retries a failed provider up to ten
@@ -92,9 +96,10 @@ class LoyaltyApp extends ConsumerWidget {
       );
     }
     if ((venue.value ?? '').isEmpty) {
-      return const MaterialApp(
+      return MaterialApp(
         debugShowCheckedModeBanner: false,
-        home: VenuePickerPage(),
+        builder: (context, child) => clampTextScale(child ?? const SizedBox.shrink()),
+        home: const VenuePickerPage(),
       );
     }
     final brand = ref.watch(brandProvider);
@@ -128,13 +133,24 @@ class LoyaltyApp extends ConsumerWidget {
           darkTheme: VenueStyle.enabled ? VenueStyle.forBrightness(b, Brightness.dark).theme() : null,
           themeMode: VenueStyle.enabled ? ref.watch(appearanceProvider) : ThemeMode.light,
           navigatorObservers: [ActivityLog.instance.observer],
-          builder: (context, child) => ActivityLog.instance.wrap(child ?? const SizedBox.shrink()),
+          builder: (context, child) => clampTextScale(ActivityLog.instance.wrap(child ?? const SizedBox.shrink())),
           home: const _Gate(),
         );
       },
     );
   }
 }
+
+/// The phone's text size, up to 1.3 times the app's own.
+///
+/// Smaller text and anything up to 1.3 are honoured as the member set them.
+/// Past that, a 320-point-wide phone's settings rows broke word by word
+/// ("Aut/om/atic"; owner, 2026-12-17), and the venue's own font scale
+/// (Brand.fontScale) already comes on top of this. Every page is checked at
+/// 1.3 on a 320-point screen (test/layout_check_test.dart).
+const maxTextScale = 1.3;
+
+Widget clampTextScale(Widget child) => MediaQuery.withClampedTextScaling(maxScaleFactor: maxTextScale, child: child);
 
 /// The version every member's copy is set to on admin.vesopa.com (Versions),
 /// when it is not this one. Loyalty has no venue credential, so it asks the

@@ -68,51 +68,48 @@ class MembershipSection extends ConsumerWidget {
         if (header)
           _StatusHeader(membership: m, plan: plan, icon: stateIcon)
         else
-          ListTile(
-            contentPadding: EdgeInsets.zero,
-            leading: Icon(stateIcon, color: bad ? theme.colorScheme.error : null),
-            title: Text(plan != null ? planName : 'No membership'),
-            subtitle: Text(membershipStateText(m)),
+          SettingRow(
+            icon: stateIcon,
+            color: bad ? theme.colorScheme.error : null,
+            // "Not a member yet" says it all; a plan has its state under it.
+            title: plan != null ? planName : membershipStateText(m),
+            subtitle: plan != null ? membershipStateText(m) : null,
           ),
         if (renewalDue(m) && payer && pending == null) _RenewalReminder(daysLeft: (m['days_left'] as num).toInt()),
         if (state == 'active' && frozenFrom != null && m['frozen_until'] != null)
-          ListTile(
-            contentPadding: EdgeInsets.zero,
-            leading: const Icon(Icons.ac_unit),
-            title: const Text('Freeze booked'),
-            subtitle: Text('${dayText(frozenFrom)} to ${dayText(m['frozen_until'])}'),
+          SettingRow(
+            icon: Icons.ac_unit,
+            title: 'Freeze booked',
+            subtitle: '${shortDate(frozenFrom)} to ${shortDate(m['frozen_until'])}',
           ),
         if (m['member_number'] != null)
-          ListTile(
-            contentPadding: EdgeInsets.zero,
-            leading: const Icon(Icons.badge_outlined),
-            title: const Text('Member number'),
-            subtitle: Text('${m['member_number']}'),
+          SettingRow(
+            icon: Icons.tag,
+            title: '${m['member_number']}',
+            subtitle: 'Member number',
           ),
         if (m['joined_on'] != null && state != 'none' && !header)
-          ListTile(
-            contentPadding: EdgeInsets.zero,
-            leading: const Icon(Icons.event_note_outlined),
-            title: const Text('Joined'),
-            subtitle: Text(dayText(m['joined_on'])),
+          SettingRow(
+            icon: Icons.event_note_outlined,
+            title: 'Joined',
+            value: shortDate(m['joined_on']),
           ),
         if (family.length > 1)
-          ListTile(
-            contentPadding: EdgeInsets.zero,
-            leading: const Icon(Icons.family_restroom),
-            title: const Text('Family on this membership'),
-            subtitle: Text([
+          SettingRow(
+            icon: Icons.family_restroom,
+            title: 'Family',
+            subtitle: [
               for (final f in family)
                 '${f['name'] ?? 'Member'}${f['payer'] == true ? ' (pays)' : ''}'
                     '${f['state'] != null && f['state'] != state ? ' - ${f['state']}' : ''}',
-            ].join('\n')),
+            ].join('\n'),
+            subtitleMaxLines: family.length,
           ),
         if (benefits.isNotEmpty) _Benefits(lines: benefits),
         if (!payer && state != 'none')
-          const ListTile(
-            contentPadding: EdgeInsets.zero,
-            leading: Icon(Icons.info_outline),
-            title: Text('Paid by the head of your family plan'),
+          const SettingRow(
+            icon: Icons.info_outline,
+            title: 'Paid by your family plan',
           ),
         if (pending != null) _PendingPayment(paymentId: pending),
         if (canRenew && pending == null) ...[
@@ -131,7 +128,7 @@ class MembershipSection extends ConsumerWidget {
               child: FilledButton.tonalIcon(
                 onPressed: () => tillRenew(context),
                 icon: const Icon(Icons.autorenew),
-                label: Text(state == 'expired' ? 'Renew my membership' : 'How to renew'),
+                label: Text(state == 'expired' ? 'Renew' : 'How to renew'),
               ),
             ),
         ],
@@ -149,7 +146,7 @@ class MembershipSection extends ConsumerWidget {
           if (!online)
             Padding(
               padding: const EdgeInsets.only(top: 4),
-              child: Text('Ask at the venue to join.', style: theme.textTheme.bodySmall),
+              child: Text('Ask at the club to join.', style: theme.textTheme.bodySmall),
             ),
         ],
       ],
@@ -179,8 +176,7 @@ class MembershipSection extends ConsumerWidget {
       builder: (dialog) => AlertDialog.adaptive(
         title: Text(kind == 'join' ? 'Join $planName' : 'Renew $planName'),
         content: Text(
-          '$breakdown.\n\nYou pay on Dojo\'s secure payment page, which opens in your browser. '
-          'Come back to the app when you have paid and your membership will update.',
+          '$breakdown.\n\nPay on Dojo\'s secure page in your browser, then come back here.',
         ),
         actions: [
           DialogAction(onPressed: () => Navigator.pop(dialog, false), child: const Text('Cancel')),
@@ -232,7 +228,7 @@ List<(IconData, String)> planBenefits(Map<String, dynamic> plan, {int? freezeUse
   final description = '${plan['description'] ?? ''}'.trim();
   return [
     if (description.isNotEmpty) (Icons.star_outline, description),
-    if (term != null && term > 0) (Icons.event_repeat, 'Runs for $term month${term == 1 ? '' : 's'} at a time'),
+    if (term != null && term > 0) (Icons.event_repeat, '$term month${term == 1 ? '' : 's'} at a time'),
     if (plan['includes_gym'] == true) (Icons.fitness_center, 'Gym included'),
     if (plan['includes_classes'] == true)
       (Icons.event_available, credits != null && credits > 0 ? '$credits class${credits == 1 ? '' : 'es'} a month' : 'Classes included'),
@@ -242,7 +238,7 @@ List<(IconData, String)> planBenefits(Map<String, dynamic> plan, {int? freezeUse
         Icons.ac_unit,
         freezeUsed != null
             ? '${math.max(0, freeze - freezeUsed)} of $freeze freeze days left this year'
-            : 'Up to $freeze days a year to freeze it',
+            : '$freeze freeze days a year',
       ),
   ];
 }
@@ -281,8 +277,8 @@ class _StatusHeader extends StatelessWidget {
           Semantics(
             label: daysLeft == null ? null : expired ? 'Expired' : '$daysLeft days left',
             child: SizedBox(
-              width: 76,
-              height: 76,
+              width: 64,
+              height: 64,
               child: Stack(
                 alignment: Alignment.center,
                 children: [
@@ -290,7 +286,7 @@ class _StatusHeader extends StatelessWidget {
                     child: CircularProgressIndicator(
                       // What is left, so the ring empties as the term runs out.
                       value: progress == null ? 1 : expired ? 0 : 1 - progress,
-                      strokeWidth: 7,
+                      strokeWidth: 6,
                       strokeCap: StrokeCap.round,
                       color: colour,
                       backgroundColor: colour.withValues(alpha: 0.15),
@@ -312,17 +308,27 @@ class _StatusHeader extends StatelessWidget {
               ),
             ),
           ),
-          const SizedBox(width: 16),
+          const SizedBox(width: 14),
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text('${plan?['name'] ?? ''}', style: theme.textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w800)),
+                FitText(
+                  '${plan?['name'] ?? ''}',
+                  smallest: 0.8,
+                  style: theme.textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w800),
+                ),
                 const SizedBox(height: 2),
-                Text(membershipStateText(m)),
+                // The ring has the days; the line has the date.
+                FitText(
+                  state == 'active' && m['expiry'] != null ? 'Until ${shortDate(m['expiry'])}' : membershipStateText(m),
+                  style: theme.textTheme.bodyMedium,
+                ),
                 if (joined != null)
                   Text(
-                    'Member since ${dayText(joined)}',
+                    'Since ${shortDate(joined)}',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
                     style: theme.textTheme.bodySmall?.copyWith(color: theme.colorScheme.onSurfaceVariant),
                   ),
               ],
@@ -356,9 +362,8 @@ class _RenewalReminder extends StatelessWidget {
           Expanded(
             child: Text(
               daysLeft == 0
-                  ? 'Your membership ends today. Renew to keep your card working.'
-                  : 'Your membership ends in $daysLeft day${daysLeft == 1 ? '' : 's'}. '
-                      'Renew early and you lose nothing: the new term starts when this one ends.',
+                  ? 'Ends today. Renew to keep your card working.'
+                  : 'Ends in $daysLeft day${daysLeft == 1 ? '' : 's'}. Renew early: you lose no days.',
             ),
           ),
         ],
@@ -381,7 +386,7 @@ class _Benefits extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text('What your membership includes', style: theme.textTheme.titleSmall?.copyWith(fontWeight: FontWeight.w700)),
+          Text('Included', style: theme.textTheme.titleSmall?.copyWith(fontWeight: FontWeight.w700)),
           const SizedBox(height: 6),
           for (final (icon, text) in lines)
             Padding(
@@ -428,8 +433,18 @@ class _History extends StatelessWidget {
         tilePadding: EdgeInsets.zero,
         childrenPadding: EdgeInsets.zero,
         leading: const Icon(Icons.history),
-        title: const Text('Membership history'),
-        subtitle: Text('${events.length} update${events.length == 1 ? '' : 's'}'),
+        minTileHeight: 52,
+        title: Text(
+          'History',
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          style: theme.textTheme.bodyLarge?.copyWith(fontWeight: FontWeight.w600),
+        ),
+        subtitle: Text(
+          '${events.length} update${events.length == 1 ? '' : 's'}',
+          maxLines: 1,
+          style: theme.textTheme.bodySmall?.copyWith(color: theme.colorScheme.onSurfaceVariant),
+        ),
         children: [
           for (final e in events) _row(theme, e),
         ],
@@ -441,20 +456,16 @@ class _History extends StatelessWidget {
     final (icon, label) = _what(e['kind']);
     final amount = (e['amount_minor'] as num?)?.toInt();
     final details = [
-      when(e['at'], time: false),
+      shortDate(e['at']),
       if (e['expiry_after'] != null && const ['join', 'renew', 'plan'].contains(e['kind']))
-        'runs to ${dayText(e['expiry_after'])}',
-      if (e['via'] == 'online') 'paid online',
+        'to ${shortDate(e['expiry_after'])}',
+      if (e['via'] == 'online') 'online',
     ];
-    return ListTile(
-      contentPadding: EdgeInsets.zero,
-      dense: true,
-      leading: Icon(icon, size: 20),
-      title: Text(label),
-      subtitle: Text(details.join(' · ')),
-      trailing: amount != null && amount > 0
-          ? Text(money(amount), style: theme.textTheme.titleSmall?.copyWith(fontWeight: FontWeight.w700))
-          : null,
+    return SettingRow(
+      icon: icon,
+      title: label,
+      subtitle: details.join(' · '),
+      value: amount != null && amount > 0 ? money(amount) : null,
     );
   }
 }
@@ -474,17 +485,16 @@ class _PlanTile extends StatelessWidget {
     final amount = (plan['join_minor'] as num?)?.toInt() ?? fee + joining;
     final term = (plan['term_months'] as num?)?.toInt();
     final lines = [
-      '${money(fee)}${term != null && term > 0 ? ' for $term month${term == 1 ? '' : 's'}' : ''}'
-          '${joining > 0 ? ' + ${money(joining)} joining fee' : ''}',
-      if (plan['includes_classes'] == true) 'Includes classes',
+      '${money(fee)}${term == 12 ? ' a year' : term != null && term > 0 ? ' for $term month${term == 1 ? '' : 's'}' : ''}'
+          '${joining > 0 ? ' + ${money(joining)} to join' : ''}',
+      if (plan['includes_classes'] == true) 'Classes included',
       if ((plan['description'] as String?)?.isNotEmpty == true) '${plan['description']}',
     ];
-    return ListTile(
-      contentPadding: EdgeInsets.zero,
-      leading: const Icon(Icons.card_membership),
-      title: Text('${plan['name']}'),
-      subtitle: Text(lines.join('\n')),
-      isThreeLine: lines.length > 1,
+    return SettingRow(
+      icon: Icons.card_membership,
+      title: '${plan['name']}',
+      subtitle: lines.join('\n'),
+      subtitleMaxLines: 3,
       trailing: online && amount >= 50
           ? FilledButton(onPressed: () => onJoin(amount), child: const Text('Join'))
           : null,
@@ -505,11 +515,10 @@ class _PendingPayment extends ConsumerWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          const ListTile(
-            contentPadding: EdgeInsets.zero,
-            leading: Icon(Icons.hourglass_bottom),
-            title: Text('Payment started'),
-            subtitle: Text('Paid already? Check it to update your membership.'),
+          const SettingRow(
+            icon: Icons.hourglass_bottom,
+            title: 'Payment started',
+            subtitle: 'Paid? Check to update',
           ),
           Wrap(
             spacing: 8,
@@ -520,7 +529,7 @@ class _PendingPayment extends ConsumerWidget {
               ),
               TextButton(
                 onPressed: () => ref.read(pendingPaymentProvider.notifier).set(null),
-                child: const Text('I did not pay'),
+                child: const Text('I didn\'t pay'),
               ),
             ],
           ),

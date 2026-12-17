@@ -10,6 +10,7 @@ import 'package:url_launcher/url_launcher.dart';
 
 import '../data/brand.dart';
 import '../data/api.dart';
+import '../data/card_poster.dart';
 import '../data/session.dart';
 import '../platform/native_auth.dart';
 import '../platform/wallet.dart';
@@ -38,27 +39,27 @@ class CardPage extends ConsumerWidget {
       error: (e, _) => LoadFailed(error: e, onRetry: () => ref.invalidate(meProvider)),
       data: (m) => RefreshIndicator.adaptive(
         onRefresh: () => ref.refresh(meProvider.future),
-        child: LayoutBuilder(
-          builder: (context, box) {
-            /*
-             * WIDE SCREENS PUT THE CARD BESIDE THE FACTS, not under them.
-             *
-             * On a laptop the old single column left the card marooned in the
-             * middle of a very wide page with everything below the fold. The
-             * break is at 900: below it a phone or a narrow window, above it
-             * there is genuinely room for two columns.
-             */
-            final wide = box.maxWidth >= 900;
-            final card = _FlipCard(brand: brand, me: m);
-            // A tablet held upright: one column, but with the summary tiles.
-            final roomy = box.maxWidth >= 600;
-            final facts = _Facts(brand: brand, me: m, tiles: wide || roomy);
-            if (!wide) {
-              return ListView(
-                padding: const EdgeInsets.all(20),
-                children: [
-                  Entrance(child: Center(child: ConstrainedBox(constraints: BoxConstraints(maxWidth: box.maxWidth >= 600 ? 520 : 440), child: card))),
-                  Entrance(delay: const Duration(milliseconds: 120), child: _AddToWallet(maxWidth: box.maxWidth >= 600 ? 520 : 440)),
+        child: _PosterPhase(
+          builder: (context, look) => LayoutBuilder(
+            builder: (context, box) {
+              /*
+               * WIDE SCREENS PUT THE CARD BESIDE THE FACTS, not under them.
+               *
+               * On a laptop the old single column left the card marooned in the
+               * middle of a very wide page with everything below the fold. The
+               * break is at 900: below it a phone or a narrow window, above it
+               * there is genuinely room for two columns.
+               */
+              final wide = box.maxWidth >= 900;
+              final card = _FlipCard(brand: brand, me: m, look: look);
+              // A tablet held upright: one column, but with the summary tiles.
+              final roomy = box.maxWidth >= 600;
+              final facts = _Facts(brand: brand, me: m, tiles: wide || roomy);
+              if (!wide) {
+                final cardWidth = box.maxWidth >= 600 ? 520.0 : 440.0;
+                final placed = Entrance(child: Center(child: ConstrainedBox(constraints: BoxConstraints(maxWidth: cardWidth), child: card)));
+                final rest = <Widget>[
+                  Entrance(delay: const Duration(milliseconds: 120), child: _AddToWallet(maxWidth: cardWidth)),
                   const SizedBox(height: 18),
                   if (roomy) ...[
                     Entrance(
@@ -69,63 +70,167 @@ class CardPage extends ConsumerWidget {
                   ],
                   Entrance(
                     delay: const Duration(milliseconds: 220),
-                    child: Center(child: ConstrainedBox(constraints: BoxConstraints(maxWidth: box.maxWidth >= 600 ? 520 : 440), child: facts)),
+                    child: Center(child: ConstrainedBox(constraints: BoxConstraints(maxWidth: cardWidth), child: facts)),
                   ),
-                ],
-              );
-            }
-            /*
-             * AN IPAD (or a laptop) IS NOT A BIG PHONE. The card takes the
-             * left, as large as it reads well, and the right is the member's
-             * own summary: who they are, their numbers as tiles, then the
-             * facts. Both columns sit in the middle of the screen's height
-             * rather than leaving a page of empty space under them.
-             */
-            return SingleChildScrollView(
-              physics: const AlwaysScrollableScrollPhysics(),
-              padding: const EdgeInsets.symmetric(horizontal: 40, vertical: 32),
-              child: ConstrainedBox(
-                constraints: BoxConstraints(minHeight: box.maxHeight - 64),
-                child: Center(
-                  child: ConstrainedBox(
-                    constraints: const BoxConstraints(maxWidth: 1180),
-                    child: Row(
-                      crossAxisAlignment: CrossAxisAlignment.center,
-                      children: [
-                        Expanded(
-                          flex: 11,
-                          child: Column(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              Entrance(child: ConstrainedBox(constraints: const BoxConstraints(maxWidth: 540), child: card)),
-                              const Entrance(delay: Duration(milliseconds: 120), child: _AddToWallet(maxWidth: 540)),
-                            ],
-                          ),
+                ];
+                if (look == null) {
+                  return ListView(padding: const EdgeInsets.all(20), children: [placed, ...rest]);
+                }
+                /*
+                 * THE POSTER CARD STANDS ON ITS OWN COLOUR. The picture's top
+                 * and bottom are the card's colour (black at night, paper white
+                 * by day), and so is the band it sits in, edge to edge, fading
+                 * into the page under it: the card reads as part of the page,
+                 * as the pass does in Wallet. The buttons and the facts stay on
+                 * the page's own colour, where their words were made to read.
+                 */
+                return ListView(
+                  padding: const EdgeInsets.only(bottom: 20),
+                  children: [
+                    AnimatedContainer(
+                      duration: const Duration(milliseconds: 600),
+                      color: look.background,
+                      padding: const EdgeInsets.fromLTRB(20, 20, 20, 8),
+                      child: placed,
+                    ),
+                    AnimatedContainer(
+                      duration: const Duration(milliseconds: 600),
+                      height: 28,
+                      decoration: BoxDecoration(
+                        gradient: LinearGradient(
+                          begin: Alignment.topCenter,
+                          end: Alignment.bottomCenter,
+                          colors: [look.background, look.background.withValues(alpha: 0)],
                         ),
-                        const SizedBox(width: 40),
-                        Expanded(
-                          flex: 10,
-                          child: Column(
-                            mainAxisSize: MainAxisSize.min,
-                            crossAxisAlignment: CrossAxisAlignment.stretch,
-                            children: [
-                              Entrance(delay: const Duration(milliseconds: 140), child: _Summary(brand: brand, me: m)),
-                              const SizedBox(height: 20),
-                              Entrance(delay: const Duration(milliseconds: 240), child: facts),
-                            ],
+                      ),
+                    ),
+                    Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 20),
+                      child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: rest),
+                    ),
+                  ],
+                );
+              }
+              /*
+               * AN IPAD (or a laptop) IS NOT A BIG PHONE. The card takes the
+               * left, as large as it reads well, and the right is the member's
+               * own summary: who they are, their numbers as tiles, then the
+               * facts. Both columns sit in the middle of the screen's height
+               * rather than leaving a page of empty space under them.
+               */
+              return SingleChildScrollView(
+                physics: const AlwaysScrollableScrollPhysics(),
+                padding: const EdgeInsets.symmetric(horizontal: 40, vertical: 32),
+                child: ConstrainedBox(
+                  constraints: BoxConstraints(minHeight: box.maxHeight - 64),
+                  child: Center(
+                    child: ConstrainedBox(
+                      constraints: const BoxConstraints(maxWidth: 1180),
+                      child: Row(
+                        crossAxisAlignment: CrossAxisAlignment.center,
+                        children: [
+                          Expanded(
+                            flex: 11,
+                            child: Column(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Entrance(child: ConstrainedBox(constraints: const BoxConstraints(maxWidth: 540), child: card)),
+                                const Entrance(delay: Duration(milliseconds: 120), child: _AddToWallet(maxWidth: 540)),
+                              ],
+                            ),
                           ),
-                        ),
-                      ],
+                          const SizedBox(width: 40),
+                          Expanded(
+                            flex: 10,
+                            child: Column(
+                              mainAxisSize: MainAxisSize.min,
+                              crossAxisAlignment: CrossAxisAlignment.stretch,
+                              children: [
+                                Entrance(delay: const Duration(milliseconds: 140), child: _Summary(brand: brand, me: m)),
+                                const SizedBox(height: 20),
+                                Entrance(delay: const Duration(milliseconds: 240), child: facts),
+                              ],
+                            ),
+                          ),
+                        ],
+                      ),
                     ),
                   ),
                 ),
-              ),
-            );
-          },
+              );
+            },
+          ),
         ),
       ),
     );
   }
+}
+
+/// Which look the poster card is in, kept in step with the sun.
+///
+/// [builder] gets null where the build has no poster pictures (the Kitchen,
+/// the Store app, the browser, most venues): the card is then exactly what
+/// it always was. Otherwise it gets the night or the day look, worked out
+/// when the page opens, again at the next sunrise or sunset (checked at least
+/// every quarter of an hour, so a clock change or a sleeping phone cannot
+/// leave it out for long), and again whenever the app comes back to the front.
+class _PosterPhase extends StatefulWidget {
+  const _PosterPhase({required this.builder});
+
+  final Widget Function(BuildContext context, PosterLook? look) builder;
+
+  @override
+  State<_PosterPhase> createState() => _PosterPhaseState();
+}
+
+class _PosterPhaseState extends State<_PosterPhase> with WidgetsBindingObserver {
+  bool _available = CardPoster.known ?? false;
+  PosterLook _look = CardPoster.lookAt();
+  Timer? _timer;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+    if (CardPoster.known == null) {
+      CardPoster.available.then((ok) {
+        if (!mounted || !ok) return;
+        setState(() => _available = true);
+        _arm();
+      });
+    } else if (_available) {
+      _arm();
+    }
+  }
+
+  @override
+  void dispose() {
+    _timer?.cancel();
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed && _available) _arm();
+  }
+
+  void _arm() {
+    _timer?.cancel();
+    final now = CardPoster.clock();
+    final look = CardPoster.lookAt(now);
+    if (look.phase != _look.phase) setState(() => _look = look);
+    // A few seconds past the change, so the sum on the far side of it
+    // already says the new phase; never more than fifteen minutes ahead.
+    var wait = CardPoster.nextChange(now).difference(now) + const Duration(seconds: 5);
+    if (wait > const Duration(minutes: 15)) wait = const Duration(minutes: 15);
+    _timer = Timer(wait, () {
+      if (mounted) _arm();
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) => widget.builder(context, _available ? _look : null);
 }
 
 /// The card, and the turn.
@@ -136,10 +241,13 @@ class CardPage extends ConsumerWidget {
 /// the halfway point, where the card is edge-on and neither is visible, and to
 /// flip the back's matrix so its text is not mirrored.
 class _FlipCard extends StatefulWidget {
-  const _FlipCard({required this.brand, required this.me});
+  const _FlipCard({required this.brand, required this.me, this.look});
 
   final Brand brand;
   final Map<String, dynamic> me;
+
+  /// The poster card's look, where the build has one.
+  final PosterLook? look;
 
   @override
   State<_FlipCard> createState() => _FlipCardState();
@@ -194,9 +302,11 @@ class _FlipCardState extends State<_FlipCard> with SingleTickerProviderStateMixi
                   ? Transform(
                       alignment: Alignment.center,
                       transform: Matrix4.identity()..rotateY(math.pi),
-                      child: _Back(brand: widget.brand, me: widget.me),
+                      child: _Back(brand: widget.brand, me: widget.me, look: widget.look),
                     )
-                  : _Front(brand: widget.brand, me: widget.me),
+                  : widget.look != null
+                      ? _PosterFront(brand: widget.brand, me: widget.me, look: widget.look!)
+                      : _Front(brand: widget.brand, me: widget.me),
             );
           },
         ),
@@ -207,13 +317,19 @@ class _FlipCardState extends State<_FlipCard> with SingleTickerProviderStateMixi
 
 /// Shared skin, so the two faces are unmistakably the same card.
 class _Face extends StatelessWidget {
-  const _Face({required this.brand, required this.child});
+  const _Face({required this.brand, required this.child, this.look});
 
   final Brand brand;
   final Widget child;
 
+  /// The poster card's look: the back is then the same size as the poster,
+  /// in the phase's own colour.
+  final PosterLook? look;
+
   @override
   Widget build(BuildContext context) {
+    final look = this.look;
+    if (look != null) return _poster(look);
     if (!VenueStyle.enabled) return _plain();
     // A venue app's card is its club colour, moving, with a fine light edge.
     return DecoratedBox(
@@ -235,6 +351,30 @@ class _Face extends StatelessWidget {
       ),
     );
   }
+
+  /// The back of the poster card: the picture's own colour, the poster's
+  /// shape. It scrolls only if a long scheme description will not fit.
+  Widget _poster(PosterLook look) => AspectRatio(
+    aspectRatio: 4 / 5,
+    child: AnimatedContainer(
+      duration: const Duration(milliseconds: 600),
+      padding: const EdgeInsets.fromLTRB(22, 22, 22, 18),
+      decoration: BoxDecoration(
+        color: look.background,
+        borderRadius: BorderRadius.circular(22),
+        border: Border.all(color: look.text.withValues(alpha: 0.12)),
+        boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: look.dark ? 0.5 : 0.08), blurRadius: 28, offset: const Offset(0, 6))],
+      ),
+      child: LayoutBuilder(
+        builder: (context, box) => SingleChildScrollView(
+          child: ConstrainedBox(
+            constraints: BoxConstraints(minHeight: box.maxHeight),
+            child: IntrinsicHeight(child: child),
+          ),
+        ),
+      ),
+    ),
+  );
 
   Widget _plain() => Container(
     padding: const EdgeInsets.fromLTRB(22, 22, 22, 18),
@@ -367,13 +507,203 @@ class _Front extends StatelessWidget {
   }
 }
 
-/// The back: what the points are worth, how far to the next thing, and the
-/// number written so somebody can read it down a telephone.
-class _Back extends StatelessWidget {
-  const _Back({required this.brand, required this.me});
+/// The front of the poster card: the picture of the ground filling the card,
+/// the crest and the club's name at the top left and the points at the top
+/// right in the calm band above the floodlights, the code on white over the
+/// pitch, and the member's name large in the plain band at the bottom with a
+/// line under it, like Apple's poster passes.
+///
+/// Everything is placed as a share of the card's size, because the picture's
+/// bands are: the top ~14% and the bottom ~20% are the card's own colour, and
+/// the pitch is about 52%–76% of the way down.
+class _PosterFront extends StatelessWidget {
+  const _PosterFront({required this.brand, required this.me, required this.look});
 
   final Brand brand;
   final Map<String, dynamic> me;
+  final PosterLook look;
+
+  @override
+  Widget build(BuildContext context) {
+    final base = Theme.of(context).textTheme.bodyMedium ?? const TextStyle();
+    final points = (me['points'] as num?)?.toInt() ?? 0;
+    final name = ((me['name'] as String?) ?? '').trim();
+    final memberNumber = me['member_number'] as String?;
+    final scheme = (me['scheme'] as Map?)?.cast<String, dynamic>();
+    final since = DateTime.tryParse('${me['member_since'] ?? ''}');
+    final footer = [
+      if (memberNumber != null && memberNumber.isNotEmpty)
+        'Member $memberNumber'
+      else if ((me['card_number'] as String?)?.isNotEmpty ?? false)
+        '${me['card_number']}',
+      if (me['tier'] != null) '${me['tier']}' else if ((scheme?['name'] as String?)?.isNotEmpty ?? false) '${scheme!['name']}',
+      if (since != null) 'Since ${since.year}',
+    ].join(' · ');
+    return AspectRatio(
+      aspectRatio: 4 / 5,
+      child: LayoutBuilder(
+        builder: (context, box) {
+          final w = box.maxWidth;
+          final h = box.maxHeight;
+          // Type is sized against a card 340 wide, the size on most phones.
+          final s = w / 340;
+          final qrSide = w * 0.42;
+          final radius = BorderRadius.circular(22);
+          return DecoratedBox(
+            decoration: BoxDecoration(
+              borderRadius: radius,
+              boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: look.dark ? 0.5 : 0.08), blurRadius: 28, offset: const Offset(0, 6))],
+            ),
+            child: ClipRRect(
+              borderRadius: radius,
+              child: Stack(
+                fit: StackFit.expand,
+                children: [
+                  AnimatedContainer(duration: const Duration(milliseconds: 600), color: look.background),
+                  AnimatedSwitcher(
+                    duration: const Duration(milliseconds: 600),
+                    child: Image.asset(
+                      look.asset,
+                      key: ValueKey(look.asset),
+                      fit: BoxFit.cover,
+                      width: w,
+                      height: h,
+                      gaplessPlayback: true,
+                      excludeFromSemantics: true,
+                      errorBuilder: (_, _, _) => const SizedBox.shrink(),
+                    ),
+                  ),
+                  // A fine edge, so the card holds its shape on a band of its
+                  // own colour.
+                  DecoratedBox(
+                    decoration: BoxDecoration(
+                      borderRadius: radius,
+                      border: Border.all(color: look.text.withValues(alpha: 0.12)),
+                    ),
+                  ),
+                  Positioned(
+                    left: w * 0.06,
+                    right: w * 0.06,
+                    top: h * 0.035,
+                    child: Row(
+                      children: [
+                        Image.asset(
+                          'assets/venue/crest.png',
+                          width: 34 * s,
+                          height: 34 * s,
+                          fit: BoxFit.contain,
+                          excludeFromSemantics: true,
+                          errorBuilder: (_, _, _) => const SizedBox.shrink(),
+                        ),
+                        SizedBox(width: 9 * s),
+                        Expanded(
+                          child: Text(
+                            brand.name,
+                            maxLines: 2,
+                            overflow: TextOverflow.ellipsis,
+                            style: base.copyWith(color: look.text, fontSize: 16 * s, fontWeight: FontWeight.w800, height: 1.1),
+                          ),
+                        ),
+                        SizedBox(width: 8 * s),
+                        Semantics(
+                          label: '$points ${points == 1 ? 'point' : 'points'}',
+                          excludeSemantics: true,
+                          child: Column(
+                            mainAxisSize: MainAxisSize.min,
+                            crossAxisAlignment: CrossAxisAlignment.end,
+                            children: [
+                              Text(
+                                'POINTS',
+                                style: base.copyWith(color: look.label, fontSize: 10 * s, fontWeight: FontWeight.w700, letterSpacing: 1.4, height: 1.2),
+                              ),
+                              Text(
+                                '$points',
+                                style: base.copyWith(
+                                  color: look.text,
+                                  fontSize: 24 * s,
+                                  fontWeight: FontWeight.w900,
+                                  height: 1.1,
+                                  fontFeatures: const [FontFeature.tabularFigures()],
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  Positioned(
+                    left: (w - qrSide) / 2,
+                    top: h * 0.62 - qrSide / 2,
+                    width: qrSide,
+                    height: qrSide,
+                    child: Container(
+                      padding: EdgeInsets.all(qrSide * 0.06),
+                      decoration: BoxDecoration(
+                        color: Colors.white,
+                        borderRadius: BorderRadius.circular(qrSide * 0.09),
+                        boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: 0.28), blurRadius: 14, offset: const Offset(0, 4))],
+                      ),
+                      child: Semantics(
+                        label: 'Your membership QR code',
+                        child: QrImageView(
+                          data: '${me['qr']}',
+                          padding: EdgeInsets.zero,
+                          backgroundColor: Colors.white,
+                          errorCorrectionLevel: QrErrorCorrectLevel.M,
+                        ),
+                      ),
+                    ),
+                  ),
+                  Positioned(
+                    left: w * 0.07,
+                    right: w * 0.07,
+                    bottom: h * 0.04,
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          name,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: base.copyWith(color: look.text, fontSize: 24 * s, fontWeight: FontWeight.w800, height: 1.15),
+                        ),
+                        SizedBox(height: 4 * s),
+                        Row(
+                          children: [
+                            Expanded(
+                              child: Text(
+                                footer,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: base.copyWith(color: look.label, fontSize: 11.5 * s, fontWeight: FontWeight.w600, letterSpacing: 0.3),
+                              ),
+                            ),
+                            Icon(Icons.flip_camera_android, size: 15 * s, color: look.label.withValues(alpha: 0.85)),
+                          ],
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          );
+        },
+      ),
+    );
+  }
+}
+
+/// The back: what the points are worth, how far to the next thing, and the
+/// number written so somebody can read it down a telephone.
+class _Back extends StatelessWidget {
+  const _Back({required this.brand, required this.me, this.look});
+
+  final Brand brand;
+  final Map<String, dynamic> me;
+  final PosterLook? look;
 
   /// The card number in fours. A long run of digits read aloud goes wrong at
   /// about the sixth one; in groups it does not.
@@ -389,7 +719,9 @@ class _Back extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final on = Brand.onColour(brand.primary);
+    final on = look?.text ?? Brand.onColour(brand.primary);
+    // The small words: the phase's label colour on the poster card.
+    final label = look?.label;
     final theme = Theme.of(context);
     final points = (me['points'] as num?)?.toInt() ?? 0;
     final worth = (me['points_value_minor'] as num?)?.toInt() ?? 0;
@@ -401,13 +733,14 @@ class _Back extends StatelessWidget {
 
     return _Face(
       brand: brand,
+      look: look,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Text('Your card', style: theme.textTheme.titleLarge?.copyWith(color: on, fontWeight: FontWeight.w800)),
           const SizedBox(height: 18),
           if (number.isNotEmpty) ...[
-            Text('Card number', style: theme.textTheme.bodySmall?.copyWith(color: on.withValues(alpha: 0.75))),
+            Text('Card number', style: theme.textTheme.bodySmall?.copyWith(color: label ?? on.withValues(alpha: 0.75))),
             SelectableText(
               _grouped(number),
               style: theme.textTheme.titleMedium?.copyWith(
@@ -419,16 +752,17 @@ class _Back extends StatelessWidget {
             const SizedBox(height: 14),
           ],
           if (memberNumber != null && memberNumber.isNotEmpty)
-            _BackRow(on: on, label: 'Member number', value: memberNumber),
+            _BackRow(on: on, labelColour: label, label: 'Member number', value: memberNumber),
           if (scheme?['name'] != null)
-            _BackRow(on: on, label: 'Scheme', value: '${scheme!['name']}'),
+            _BackRow(on: on, labelColour: label, label: 'Scheme', value: '${scheme!['name']}'),
           if ((scheme?['summary'] as String?)?.isNotEmpty ?? false)
-            _BackRow(on: on, label: 'Your rewards', value: '${scheme!['summary']}'),
-          _BackRow(on: on, label: 'Points', value: '$points'),
-          _BackRow(on: on, label: 'Worth', value: money(worth)),
+            _BackRow(on: on, labelColour: label, label: 'Your rewards', value: '${scheme!['summary']}'),
+          _BackRow(on: on, labelColour: label, label: 'Points', value: '$points'),
+          _BackRow(on: on, labelColour: label, label: 'Worth', value: money(worth)),
           if (minRedeem > 0)
             _BackRow(
               on: on,
+              labelColour: label,
               label: 'Spend from',
               value: '$minRedeem point${minRedeem == 1 ? '' : 's'}',
             ),
@@ -474,7 +808,7 @@ class _Back extends StatelessWidget {
               child: Text(
                 'Member since ${when(me['member_since'], time: false)}',
                 textAlign: TextAlign.center,
-                style: theme.textTheme.bodySmall?.copyWith(color: on.withValues(alpha: 0.75)),
+                style: theme.textTheme.bodySmall?.copyWith(color: label ?? on.withValues(alpha: 0.75)),
               ),
             ),
           const SizedBox(height: 10),
@@ -775,11 +1109,14 @@ class _AddToWalletState extends ConsumerState<_AddToWallet> with WidgetsBindingO
 }
 
 class _BackRow extends StatelessWidget {
-  const _BackRow({required this.on, required this.label, required this.value});
+  const _BackRow({required this.on, required this.label, required this.value, this.labelColour});
 
   final Color on;
   final String label;
   final String value;
+
+  /// The label's own colour (the poster card's), else [on] a little faded.
+  final Color? labelColour;
 
   @override
   Widget build(BuildContext context) {
@@ -789,7 +1126,7 @@ class _BackRow extends StatelessWidget {
       child: Row(
         mainAxisAlignment: MainAxisAlignment.spaceBetween,
         children: [
-          Text(label, style: theme.textTheme.bodyMedium?.copyWith(color: on.withValues(alpha: 0.8))),
+          Text(label, style: theme.textTheme.bodyMedium?.copyWith(color: labelColour ?? on.withValues(alpha: 0.8))),
           const SizedBox(width: 12),
           // Flexible, because a scheme's rewards are a sentence, not a number.
           Flexible(
@@ -818,9 +1155,11 @@ class _Hint extends StatelessWidget {
     children: [
       Icon(icon, size: 15, color: on.withValues(alpha: 0.7)),
       const SizedBox(width: 6),
-      Text(
-        text,
-        style: Theme.of(context).textTheme.bodySmall?.copyWith(color: on.withValues(alpha: 0.7)),
+      Flexible(
+        child: Text(
+          text,
+          style: Theme.of(context).textTheme.bodySmall?.copyWith(color: on.withValues(alpha: 0.7)),
+        ),
       ),
     ],
   );

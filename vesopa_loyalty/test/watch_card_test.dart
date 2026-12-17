@@ -38,7 +38,8 @@ void main() {
         ],
       },
     );
-    expect(card['title'], 'Kitchen');
+    // In full up to 16 letters (watchTitle): "The Vesopa Kitchen" loses only "The".
+    expect(card['title'], 'Vesopa Kitchen');
     expect(card['number'], '9998 0012 2');
     expect(card['worth'], 'worth £20.14');
     expect(card['canSpend'], true);

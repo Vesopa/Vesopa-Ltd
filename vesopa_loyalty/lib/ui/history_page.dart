@@ -200,8 +200,8 @@ class _HistoryPageState extends ConsumerState<HistoryPage> {
               backgroundColor: tone.withValues(alpha: 0.12),
               child: Icon(negative ? Icons.remove : Icons.add, color: tone),
             ),
-            title: Text(_label(kind)),
-            subtitle: Text(detail),
+            title: Text(_label(kind), maxLines: 1, overflow: TextOverflow.ellipsis),
+            subtitle: Text(detail, maxLines: 2, overflow: TextOverflow.ellipsis),
             trailing: Row(
               mainAxisSize: MainAxisSize.min,
               children: [

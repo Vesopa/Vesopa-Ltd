@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -22,13 +23,18 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.FilterQuality
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.colorResource
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.contentDescription
@@ -44,6 +50,7 @@ import androidx.wear.compose.material3.MaterialTheme
 import androidx.wear.compose.material3.Text
 import androidx.wear.compose.material3.TimeText
 import androidx.wear.compose.material3.VerticalPageIndicator
+import kotlinx.coroutines.delay
 
 /*
  * The watch's four pages, one swipe apart, as the Apple Watch app has them
@@ -117,9 +124,108 @@ private fun Page(title: String, centred: Boolean = false, content: @Composable C
     }
 }
 
-/** The code the till scans, as big as the screen allows, on white. */
+/**
+ * The code the till scans, as big as the screen allows, on white; or, where
+ * the build carries the poster card's pictures (Poster.kt), the poster.
+ */
 @Composable
 fun CardPage(card: WatchCard) {
+    val context = LocalContext.current
+    val drawables = remember { WearPoster.drawables(context) }
+    if (drawables != null) {
+        PosterCardPage(card, drawables)
+    } else {
+        PlainCardPage(card)
+    }
+}
+
+/**
+ * The poster card: the night or day picture filling the screen, the venue and
+ * the points in the band at the top, the code on white over the pitch and
+ * the card number in the plain band under it, as on the phone. Placed as
+ * shares of the screen, because the picture's bands are (top ~14% and bottom
+ * ~20% the card's own colour, the pitch about 52%-76% of the way down). The
+ * look is worked out again every five minutes, so it turns to night within
+ * minutes of sunset at the club.
+ */
+@Composable
+private fun PosterCardPage(card: WatchCard, drawables: Pair<Int, Int>) {
+    var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
+    LaunchedEffect(Unit) {
+        while (true) {
+            delay(5 * 60_000L)
+            now = System.currentTimeMillis()
+        }
+    }
+    val look = WearPoster.look(now, drawables)
+    val qr = remember(card.qr) { qrBitmap(card.qr)?.asImageBitmap() }
+    val round = LocalConfiguration.current.isScreenRound
+    BoxWithConstraints(Modifier.fillMaxSize().background(look.background)) {
+        val h = maxHeight
+        // The panel's corners have to stay inside the circle.
+        val side = maxWidth * (if (round) 0.46f else 0.52f)
+        Image(
+            painterResource(look.drawable),
+            contentDescription = null,
+            contentScale = ContentScale.Crop,
+            modifier = Modifier.fillMaxSize(),
+        )
+        Column(
+            Modifier.align(Alignment.TopCenter).padding(top = h * 0.12f),
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Image(painterResource(R.drawable.crest), contentDescription = null, modifier = Modifier.size(15.dp))
+                Spacer(Modifier.width(4.dp))
+                Text(card.title, color = look.text, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+            Row(
+                verticalAlignment = Alignment.Bottom,
+                modifier = Modifier.semantics { contentDescription = "${card.points} points" },
+            ) {
+                Text("${card.points}", color = look.text, fontSize = 16.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+                Spacer(Modifier.width(3.dp))
+                Text(
+                    if (card.points == 1) "POINT" else "POINTS",
+                    color = look.label,
+                    fontSize = 9.sp,
+                    fontWeight = FontWeight.Bold,
+                    letterSpacing = 1.sp,
+                    modifier = Modifier.padding(bottom = 2.dp),
+                )
+            }
+        }
+        Box(
+            Modifier
+                .align(Alignment.TopCenter)
+                .offset(y = h * 0.6f - side / 2)
+                .size(side)
+                .background(Color.White, RoundedCornerShape(12.dp))
+                .padding(6.dp)
+                .semantics { contentDescription = "Your membership QR code" },
+            contentAlignment = Alignment.Center,
+        ) {
+            if (qr != null) {
+                Image(qr, contentDescription = null, filterQuality = FilterQuality.None, modifier = Modifier.fillMaxSize())
+            }
+        }
+        if (card.number.isNotEmpty()) {
+            Text(
+                card.number,
+                color = look.text,
+                fontSize = 12.sp,
+                fontWeight = FontWeight.SemiBold,
+                letterSpacing = 1.sp,
+                maxLines = 1,
+                modifier = Modifier.align(Alignment.TopCenter).offset(y = h * 0.6f + side / 2 + 3.dp),
+            )
+        }
+    }
+}
+
+/** The card as every build without the poster pictures has it. */
+@Composable
+private fun PlainCardPage(card: WatchCard) {
     val qr = remember(card.qr) { qrBitmap(card.qr)?.asImageBitmap() }
     val round = LocalConfiguration.current.isScreenRound
     BoxWithConstraints(Modifier.fillMaxSize()) {
