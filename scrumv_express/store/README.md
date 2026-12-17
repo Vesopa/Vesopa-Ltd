@@ -11,7 +11,7 @@ anything goes to a store.
 | Version | 1.0.0 (build number set when the signed build is run) |
 | Developer | Vesopa Ltd (Apple team G238FR2ZC9; the Vesopa Google Play account) |
 | Category | Food & Drink |
-| Privacy policy | https://scrumvcafe.site/privacy (page in `allsportcatering_website/app/privacy.html`; **not live until the café site is deployed**) |
+| Privacy policy | https://scrumvcafe.site/privacy (page in `allsportcatering_website/app/privacy.html`; live since 2026-12-17) |
 | Support | hello@scrumvcafe.site, https://scrumvcafe.site |
 | Android | minSdk / targetSdk from Flutter 3.47 (Android 15 target, as Play requires) |
 | iOS | iOS 15.0 or later, iPhone and iPad |
@@ -115,19 +115,18 @@ using the account below. Card payment opens the café's payment provider's page
 
 ## Before any upload: what must be live first
 
-1. **Server** (needs the owner's OK; Vesopa back office deploy): `vesopa_server`
-   with `src/delivery.js`, `src/dinein_groups.js`, `src/public_limits.js`,
-   `src/diner_live.js` and the dine-in changes, plus schema files
-   `schema_menu_dinein_delivery.sql` and `schema_menu_dinein_groups.sql`.
-   Live's `server.js` and `permissions.js` are not main (see OWNER-REQUESTS,
-   Xero, 2026-12-15): the Scrum V Express blocks must be added to live's copies.
-   Today on https://menu.vesopa.com the delivery, Restaurant sign-in, saved
-   addresses, account deletion and group routes answer **404**.
-2. **Vesopa Auth**: run `vesopa_auth/schema/schema_031_scrumv_express_client.sql`
-   and set `VESOPA_AUTH_DELIVERY_CLIENT_ID` on the back office.
-3. **Restaurant mode settings**: venue postcode, delivery fee product, area and
-   minimum, switched on.
-4. **Café site**: deploy so https://scrumvcafe.site/privacy answers.
+All live since 2026-12-17 (back office run 50124252809, café site run
+50122341761; details in docs/OWNER-REQUESTS.md):
+
+1. **Server**: delivery, Restaurant sign-in, saved addresses, account deletion,
+   groups and rate limits answer on https://menu.vesopa.com. Done.
+2. **Vesopa Auth**: Scrum V Express client made, `VESOPA_AUTH_DELIVERY_CLIENT_ID`
+   set. Done.
+3. **Restaurant mode settings**: launch is **collection only** (owner,
+   2026-12-17). Delivery stays off (the app says "Delivery is not available
+   just now" and uses Collection) until the café sets postcode, fee, area and
+   minimum and switches it on; no new build needed for that.
+4. **Café site**: https://scrumvcafe.site/privacy answers. Done.
 
 ## Building the signed release (CI)
 
