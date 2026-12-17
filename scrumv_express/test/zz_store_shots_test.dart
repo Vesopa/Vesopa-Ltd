@@ -72,6 +72,8 @@ const devices = {
   'iphone-6.7': (name: 'iphone-6.7', w: 1290.0, h: 2796.0, dpr: 3.0),
   'ipad-13': (name: 'ipad-13', w: 2048.0, h: 2732.0, dpr: 2.0),
   'play-phone': (name: 'play-phone', w: 1080.0, h: 1920.0, dpr: 2.5),
+  'ipad-landscape': (name: 'ipad-landscape', w: 2732.0, h: 2048.0, dpr: 2.0),
+  'iphone-se': (name: 'iphone-se', w: 750.0, h: 1334.0, dpr: 2.0),
 };
 final device = devices[Platform.environment['SHOT_DEVICE'] ?? 'iphone-6.7']!;
 final skip = Platform.environment['SHOT_DEVICE'] == null;
