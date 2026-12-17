@@ -2,6 +2,29 @@
 
 Started 2026-12-11. EPOS 1.16.67. Sandbox only (partner.teya.xyz). Test venue: The Vesopa Kitchen.
 
+## Certified (2026-12-16)
+
+Teya's Certificate of Integration for **Vesopa Software**: type **POSLink SDK**, flows tested
+**Sale, Refund, Void**, certified 16 December 2026, renewal **16 December 2027**. Online payments
+were not part of it, so live Teya online checkout stays closed until Teya issues Vesopa's
+production plugin type (`TEYA_LIVE_PLUGIN_TYPE`); the menu keeps Dojo.
+
+Live apps (production, issued 2026-12-17), kept in the gitignored `.env.teya` and installed on the
+back office `.env` with `tool/install_teya_env.py` (never in this repository):
+
+| App on Teya | Server setting | Used for |
+|---|---|---|
+| ePosLink Production API | `TEYA_LIVE_PAIRING_CLIENT_ID/SECRET` | the till's Teya SDK pairing code |
+| Device Code API | `TEYA_LIVE_DEVICE_CLIENT_ID/SECRET` | "Use a QR code" sign-in, token refresh |
+| Web app "VesopaBackoffice" | `TEYA_LIVE_WEB_CLIENT_ID/SECRET` | "Sign in with Teya" in Card Payments |
+
+The web app's addresses as registered with Teya: redirect `https://backoffice.vesopaepos.com/auth/teya`
+(Teya's return, code swapped with PKCE in `src/teya.js` `finishWebSignIn`), post-logout
+`/v2/card-payments?teya`, back-channel logout `POST /v2/card-payments?teya_backchannel` (answered
+200; Vesopa holds no browser session with Teya, so it ends nothing and is not trusted to disconnect
+a venue). A venue switches to Live in Card Payments, Teya; The Vesopa Kitchen was the first
+(2026-12-17).
+
 Teya's test list is at https://docs.teya.xyz/poslink/test. It is written for the POSLink **API**:
 pairing with an `Idempotency-Key`, the pairing event stream, `client_credentials` tokens.
 Vesopa's Windows till uses Teya's **SDK app** (TeyaEposIntegrationsApp.exe 1.10.0, JSON-RPC over

@@ -130,6 +130,7 @@ async function assignedTerminal(db, office, env, terminal) {
  * else uses it.
  */
 const refreshing = new Map();
+const WEB_MARK = 'web:';
 async function userToken(db, office, env) {
   const conn = await connectionFor(db, office, env);
   if (!conn || !conn.user_refresh_enc) {
@@ -149,10 +150,14 @@ async function userToken(db, office, env) {
         const t = unseal(fresh.user_access_enc);
         if (t) return t;
       }
-      const rt = unseal(fresh.user_refresh_enc);
+      // A sign-in from the web app ("Sign in with Teya") is kept marked
+      // "web:", and is refreshed with the web app that issued it.
+      const kept = unseal(fresh.user_refresh_enc) || '';
+      const web = kept.startsWith(WEB_MARK);
+      const rt = web ? kept.slice(WEB_MARK.length) : kept;
       let tok;
       try {
-        tok = await teya.refreshUser(env, rt, await ownApp(db, office, env));
+        tok = await teya.refreshUser(env, rt, await ownApp(db, office, env), { web });
       } catch (e) {
         if (e.status === 400 || e.status === 401) {
           throw new teya.TeyaError(409, 'RECONNECT', 'Teya has signed this venue out. Use Connect Teya again to approve Vesopa.');
@@ -164,7 +169,7 @@ async function userToken(db, office, env) {
       await saveConnection(db, office, env, {
         user_access_enc: sealOrThrow(tok.access_token),
         user_access_until: mysqlTime(Date.now() + life * 800),
-        ...(tok.refresh_token ? { user_refresh_enc: sealOrThrow(tok.refresh_token) } : {}),
+        ...(tok.refresh_token ? { user_refresh_enc: sealOrThrow((web ? WEB_MARK : '') + tok.refresh_token) } : {}),
       });
       return tok.access_token;
     } finally {
@@ -418,6 +423,10 @@ function teyaRoutes({ pool, broadcast, secret, onOnlinePayment }) {
         sandbox: !!teya.partner('sandbox').pairingId,
         live: !!teya.partner('live').pairingId,
       },
+      // "Sign in with Teya" (the web app), per environment.
+      web_signin: { sandbox: teya.webAvailable('sandbox'), live: teya.webAvailable('live') },
+      // Live online payments wait for Teya's production plugin type.
+      live_online_ready: !!teya.partner('live', ownL).pluginType,
       live_available: teya.available('live', ownL),
       live_note: teya.available('live', ownL) ? null
         : 'Live needs Teya\'s live app credentials. Add them under App credentials below when Teya gives them to you.',
@@ -560,6 +569,26 @@ function teyaRoutes({ pool, broadcast, secret, onOnlinePayment }) {
     }
   });
 
+  // "Sign in with Teya" (owner, 2026-12-17): the manager logs in on Teya's
+  // page and comes back to Card Payments, signed in, to choose the store.
+  router.post('/teya/connect/web/start', guard('commerce.edit'), async (req, res, next) => {
+    try {
+      const office = await tenantEmail(req);
+      const env = teya.cleanEnv((req.body && req.body.environment) || (await settingsFor(pool, office)).environment);
+      if (!teya.webAvailable(env)) {
+        return res.status(409).json({ error: env === 'live' ? 'Sign in with Teya is not set up for Teya Live on this server.' : 'Sign in with Teya is not set up for the Teya sandbox. Use the QR code.' });
+      }
+      const back = ['/v2/card-payments', '/card-payments'].includes(req.body && req.body.back) ? req.body.back : '/v2/card-payments';
+      const verifier = crypto.randomBytes(48).toString('base64url');
+      const challenge = crypto.createHash('sha256').update(verifier).digest('base64url');
+      const state = crypto.randomBytes(24).toString('base64url');
+      const redirectUri = webRedirectUri(env, publicBase(req));
+      for (const [k, v] of webPending) if (v.until < Date.now()) webPending.delete(k);
+      webPending.set(state, { office, env, verifier, redirectUri, back, by: req.user.email || null, until: Date.now() + 10 * 60 * 1000 });
+      res.json({ url: teya.webAuthorizeUrl(env, { redirectUri, state, challenge, nonce: crypto.randomBytes(12).toString('base64url') }), environment: env });
+    } catch (e) { sendError(res, e, next); }
+  });
+
   router.get('/teya/stores', guard('commerce.tender'), async (req, res, next) => {
     try {
       const office = await tenantEmail(req);
@@ -651,6 +680,13 @@ function teyaRoutes({ pool, broadcast, secret, onOnlinePayment }) {
         await pool.execute("UPDATE epos_teya_settings SET online_provider = 'dojo' WHERE office = ? AND environment = ?", [office, env]);
       } else {
         if (conn && conn.m2m_client_id) teya.forgetToken(env, conn.m2m_client_id);
+        // Teya asks partners to revoke the manager's tokens on signing out.
+        if (conn && conn.user_refresh_enc) {
+          const kept = unseal(conn.user_refresh_enc) || '';
+          const web = kept.startsWith(WEB_MARK);
+          await teya.revokeUserToken(env, web ? kept.slice(WEB_MARK.length) : kept, 'refresh_token', { web });
+          if (conn.user_access_enc) await teya.revokeUserToken(env, unseal(conn.user_access_enc), 'access_token', { web });
+        }
         await saveConnection(pool, office, env, {
           user_refresh_enc: null, user_access_enc: null, user_access_until: null, user_name: null,
           store_id: null, store_name: null, m2m_client_id: null, m2m_secret_enc: null, default_terminal_id: null,
@@ -784,6 +820,9 @@ function teyaRoutes({ pool, broadcast, secret, onOnlinePayment }) {
       const own = await ownApp(pool, office, env);
       if (!teya.available(env, own)) {
         return res.status(409).json({ error: env === 'live' ? 'Teya Live needs the live app credentials first (App credentials, below).' : 'Teya is not set up yet: add the app credentials under App credentials.' });
+      }
+      if (env === 'live' && !teya.partner('live', own).pluginType) {
+        return res.status(409).json({ error: 'Teya Live online payments are not open yet: Vesopa is certified for Teya card machines, and Teya has still to give us the plugin type for live online payments. The online menu keeps taking payments with Dojo.' });
       }
       const state = crypto.randomBytes(24).toString('hex');
       await saveConnection(pool, office, env, { online_state: state, online_state_until: mysqlTime(Date.now() + 60 * 60 * 1000) });
@@ -974,7 +1013,8 @@ function teyaRoutes({ pool, broadcast, secret, onOnlinePayment }) {
   });
 
   /** The web app's OAuth addresses on partner.teya.xyz. Sign-in is by QR code, so these only say so. */
-  router.get('/teya/oauth/callback', (_req, res) => {
+  router.get('/teya/oauth/callback', (req, res) => {
+    if (req.query.state) return finishWebSignIn(pool, req, res);
     res.type('html').send(brandedPage('Teya connected', 'You can close this window and carry on in the Vesopa back office.'));
   });
   router.all('/teya/oauth/logout', (_req, res) => res.status(200).json({ ok: true }));
@@ -1234,8 +1274,79 @@ h1{font-size:22px;margin:0 0 8px}p{margin:0;color:#aab0bd}</style></head>
 <body><div class="card"><div class="mark">V</div><h1>${esc(title)}</h1><p>${esc(text)}</p></div></body></html>`;
 }
 
+// ---- Sign in with Teya: Teya's return and logout calls (not under /api) -------------
+
+/** Sign-ins on their way to Teya and back: state -> { office, env, verifier, ... }. */
+const webPending = new Map();
+
+/**
+ * Where Teya sends the manager back. Exactly as registered on Teya's web app:
+ * live "VesopaBackoffice" is https://backoffice.vesopaepos.com/auth/teya
+ * (2026-12-17); the sandbox app was registered with /api/teya/oauth/callback.
+ */
+function webRedirectUri(env, base) {
+  const live = teya.cleanEnv(env) === 'live';
+  const own = String(process.env[live ? 'TEYA_LIVE_WEB_REDIRECT_URI' : 'TEYA_WEB_REDIRECT_URI'] || '').trim();
+  return own || `${base}${live ? '/auth/teya' : '/api/teya/oauth/callback'}`;
+}
+
+/** Teya's return: the code swapped for the manager's tokens, kept like a QR sign-in. */
+async function finishWebSignIn(pool, req, res) {
+  const state = String(req.query.state || '');
+  const p = webPending.get(state);
+  if (p) webPending.delete(state);
+  const back = (p && p.back) || '/v2/card-payments';
+  const fail = (msg) => res.redirect(303, `${back}?teya_error=${encodeURIComponent(msg)}`);
+  try {
+    if (!p) return fail('That Teya sign-in has finished or expired. Press Sign in with Teya again.');
+    if (req.query.error) return fail(String(req.query.error_description || 'The Teya sign-in was cancelled.').slice(0, 200));
+    if (p.until < Date.now()) return fail('The Teya sign-in took too long. Press Sign in with Teya again.');
+    if (!req.query.code) return fail('Teya did not send the sign-in back. Press Sign in with Teya again.');
+    const r = await teya.exchangeWebCode(p.env, { code: String(req.query.code), verifier: p.verifier, redirectUri: p.redirectUri });
+    if (!r.access_token || !r.refresh_token) return fail('Teya did not complete the sign-in. Press Sign in with Teya again.');
+    let name = null;
+    try {
+      const claims = JSON.parse(Buffer.from(String(r.id_token || r.access_token).split('.')[1], 'base64url').toString('utf8'));
+      name = claims.email || claims.name || claims.preferred_username || null;
+    } catch { /* not a JWT we can read */ }
+    const life = Math.max(120, Number(r.expires_in) || 900);
+    await saveConnection(pool, p.office, p.env, {
+      user_refresh_enc: sealOrThrow(WEB_MARK + r.refresh_token),
+      user_access_enc: sealOrThrow(r.access_token),
+      user_access_until: mysqlTime(Date.now() + life * 800),
+      user_name: name ? String(name).slice(0, 255) : null,
+      connected_by: p.by,
+      connected_at: mysqlTime(Date.now()),
+    });
+    res.redirect(303, `${back}?teya=connected&env=${p.env}`);
+  } catch (e) {
+    console.error('[teya] web sign-in:', e.message);
+    fail(e instanceof teya.TeyaError ? e.message : 'The Teya sign-in could not be finished. Please try again.');
+  }
+}
+
+/**
+ * Routes outside /api for Teya's web app: its return address (/auth/teya) and
+ * its back-channel logout (POST /v2/card-payments?teya_backchannel). Vesopa
+ * holds no browser session with Teya (the tokens live on the server, per
+ * venue), so a back-channel logout has nothing to end: it is answered 200 and
+ * changes nothing. It is not trusted to disconnect a venue: it is not
+ * verified, and a venue is signed out only from Card Payments.
+ */
+function teyaAuthRoutes({ pool }) {
+  const router = express.Router();
+  router.get('/auth/teya', (req, res) => finishWebSignIn(pool, req, res));
+  router.post('/v2/card-payments', express.urlencoded({ extended: false, limit: '32kb' }), (req, res, next) => {
+    if (!('teya_backchannel' in req.query)) return next();
+    console.log('[teya] back-channel logout received (no browser session to end)');
+    res.status(200).end();
+  });
+  return router;
+}
+
 module.exports = {
   teyaRoutes,
+  teyaAuthRoutes,
   settingsFor,
   connectionFor,
   onlineFor,

@@ -12,7 +12,7 @@ process.env.TEYA_DEVICE_CLIENT_SECRET = 'dev-secret';
 delete process.env.TEYA_LIVE_DEVICE_CLIENT_ID;
 
 const teya = require('../src/teya_client');
-const { paymentView, messageFor } = require('../src/teya');
+const { paymentView, messageFor, teyaAuthRoutes } = require('../src/teya');
 
 let passed = 0;
 async function check(name, fn) {
@@ -121,6 +121,77 @@ async function check(name, fn) {
     const own = teya.partner('sandbox', { deviceId: 'venue-id', deviceSecret: 'venue-secret' });
     assert.strictEqual(own.pairingId, 'pair-id');
     assert.strictEqual(teya.partner('live').pairingId, '');
+  });
+
+  // ---- Sign in with Teya (web app, code flow with PKCE), 2026-12-17 ----
+  process.env.TEYA_LIVE_WEB_CLIENT_ID = 'web-live-id';
+  process.env.TEYA_LIVE_WEB_CLIENT_SECRET = 'web-live-secret';
+  process.env.TEYA_LIVE_DEVICE_CLIENT_ID = 'dev-live-id';
+  process.env.TEYA_LIVE_DEVICE_CLIENT_SECRET = 'dev-live-secret';
+
+  await check("Sign in with Teya: Teya's live login, Vesopa's web app, PKCE S256, the registered return address", () => {
+    assert.strictEqual(teya.webAvailable('live'), true);
+    const url = new URL(teya.webAuthorizeUrl('live', { redirectUri: 'https://backoffice.vesopaepos.com/auth/teya', state: 'st8', challenge: 'chal' }));
+    assert.strictEqual(url.origin + url.pathname, 'https://id.teya.com/oauth/v2/oauth-authorize');
+    const q = url.searchParams;
+    assert.strictEqual(q.get('response_type'), 'code');
+    assert.strictEqual(q.get('client_id'), 'web-live-id');
+    assert.strictEqual(q.get('redirect_uri'), 'https://backoffice.vesopaepos.com/auth/teya');
+    assert.strictEqual(q.get('code_challenge_method'), 'S256');
+    assert.strictEqual(q.get('state'), 'st8');
+    assert.ok(!q.has('client_secret'), 'the secret is never in the address');
+  });
+
+  await check("the code is swapped with the web app's credentials and the verifier; its refresh uses the web app too", async () => {
+    const realFetch = global.fetch;
+    const seen = [];
+    global.fetch = async (url, init) => { seen.push({ url, auth: init.headers.Authorization, body: new URLSearchParams(init.body) }); return new Response(JSON.stringify({ access_token: 'a', refresh_token: 'r', expires_in: 900 }), { status: 200 }); };
+    try {
+      await teya.exchangeWebCode('live', { code: 'c0de', verifier: 'v3r', redirectUri: 'https://backoffice.vesopaepos.com/auth/teya' });
+      await teya.refreshUser('live', 'r', null, { web: true });
+      await teya.refreshUser('live', 'r2', null);
+    } finally { global.fetch = realFetch; }
+    const basic = (id, secret) => 'Basic ' + Buffer.from(`${id}:${secret}`).toString('base64');
+    assert.strictEqual(seen[0].url, 'https://id.teya.com/oauth/v2/oauth-token');
+    assert.strictEqual(seen[0].auth, basic('web-live-id', 'web-live-secret'));
+    assert.strictEqual(seen[0].body.get('grant_type'), 'authorization_code');
+    assert.strictEqual(seen[0].body.get('code_verifier'), 'v3r');
+    assert.strictEqual(seen[0].body.get('redirect_uri'), 'https://backoffice.vesopaepos.com/auth/teya');
+    assert.strictEqual(seen[1].auth, basic('web-live-id', 'web-live-secret'), 'a web sign-in is refreshed by the web app');
+    assert.strictEqual(seen[2].auth, basic('dev-live-id', 'dev-live-secret'), 'a QR sign-in is still refreshed by the device app');
+  });
+
+  await check('live online registration never sends the sandbox plugin type', () => {
+    delete process.env.TEYA_LIVE_PLUGIN_TYPE;
+    const url = new URL(teya.registrationUrl('live', { registrationWebhook: 'https://x/r', paymentsWebhook: 'https://x/p', state: 's' }));
+    assert.notStrictEqual(url.searchParams.get('pluginType'), 'TESTING');
+  });
+
+  await check("Teya's return with an unknown sign-in goes back to Card Payments with a sentence; back-channel logout is answered and changes nothing", async () => {
+    const express = require('express');
+    const http = require('http');
+    const app = express();
+    const touched = [];
+    const pool = { query: async () => { touched.push('query'); return [[]]; }, execute: async () => { touched.push('execute'); return [{}]; } };
+    app.use(teyaAuthRoutes({ pool }));
+    app.use((_req, res) => res.status(404).end());
+    const srv = await new Promise((r) => { const x = app.listen(0, '127.0.0.1', () => r(x)); });
+    const call = (method, path, body) => new Promise((resolve, reject) => {
+      const req = http.request({ host: '127.0.0.1', port: srv.address().port, method, path, headers: body ? { 'Content-Type': 'application/x-www-form-urlencoded' } : {} },
+        (res) => { res.resume(); res.on('end', () => resolve({ code: res.statusCode, where: res.headers.location })); });
+      req.on('error', reject);
+      req.end(body);
+    });
+    try {
+      const back = await call('GET', '/auth/teya?code=abc&state=nobody-started-this');
+      assert.strictEqual(back.code, 303);
+      assert.ok(/^\/v2\/card-payments\?teya_error=/.test(back.where), back.where);
+      const bc = await call('POST', '/v2/card-payments?teya_backchannel', 'logout_token=x.y.z');
+      assert.strictEqual(bc.code, 200);
+      const other = await call('POST', '/v2/card-payments', 'a=1');
+      assert.strictEqual(other.code, 404, 'only the back-channel address is answered');
+      assert.deepStrictEqual(touched, [], 'nothing was read or written');
+    } finally { srv.close(); }
   });
 
   console.log(`\nteya: ${passed} checks passed`);

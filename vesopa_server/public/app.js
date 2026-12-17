@@ -17283,7 +17283,12 @@ function teyaRender(s) {
     ? 'Connected to <b>' + esc(c.store_name || c.store_id) + '</b> on ' + envName + (c.user ? ', approved by ' + esc(c.user) : '') + '.'
       + (s.card_provider === 'teya' && s.environment === env && s.enabled ? ' <span class="pill on">tills use Teya</span>' : ' <span class="pill">tills use Dojo</span>')
     : c.approved ? 'Approved on ' + envName + '. Choose the store below.' : 'Not connected on ' + envName + '.';
-  $('teya-connect').textContent = c.approved ? 'Connect again' : 'Connect Teya card machines';
+  $('teya-connect').textContent = c.approved ? 'Use a QR code again' : 'Use a QR code instead';
+  const web = !!(s.web_signin && s.web_signin[env]);
+  $('teya-web-signin').hidden = !web;
+  $('teya-web-signin').textContent = c.approved ? 'Sign in with Teya again' : 'Sign in with Teya';
+  $('teya-connect').classList.toggle('primary', !web);
+  $('teya-connect').classList.toggle('ghost', web);
   $('teya-disconnect-card').hidden = !c.approved;
   $('teya-terminal-box').hidden = !c.ready;
   $('teya-store-name').textContent = c.store_name || '';
@@ -17305,6 +17310,12 @@ function teyaRender(s) {
       + (s.online_provider === 'teya' && s.environment === env && s.enabled ? ' <span class="pill on">menu uses Teya</span>' : ' <span class="pill">menu uses Dojo</span>')
     : 'Not connected on ' + envName + '.';
   $('teya-online-connect').textContent = o.ready ? 'Connect again' : 'Connect Teya online payments';
+  // Live online payments wait for Teya's production plugin type (Vesopa is
+  // certified for card machines, 2026-12-16): say so instead of a button
+  // that can only refuse.
+  const onlineWaits = env === 'live' && !s.live_online_ready && !o.ready;
+  $('teya-online-connect').hidden = onlineWaits;
+  if (onlineWaits) $('teya-online-state').textContent = 'Not open on Teya Live yet: Vesopa is certified for Teya card machines, and online payments follow when Teya issues them. The online menu keeps taking payments with Dojo.';
   $('teya-disconnect-online').hidden = !o.ready;
   if (c.ready) teyaLoadTerminals(env);
 }
@@ -17494,6 +17505,30 @@ async function loadTeya() {
       toast('Teya settings saved');
     } catch (e) { teyaSay('teya-msg', e.message + ' Nothing was changed.', false); }
   };
+
+  // "Sign in with Teya" (2026-12-17): Teya's own login page, then back here.
+  $('teya-web-signin').onclick = async () => {
+    const env = teyaPicked('teya-env');
+    teyaSay('teya-card-msg', 'Opening Teya…', true);
+    try {
+      const d = await api('/teya/connect/web/start', { method: 'POST', body: JSON.stringify({
+        environment: env, back: location.pathname.startsWith('/v2') ? '/v2/card-payments' : '/card-payments' }) });
+      location.href = d.url;
+    } catch (e) { teyaSay('teya-card-msg', e.message, false); }
+  };
+  // Back from Teya's login: say how it went, list the stores, tidy the address.
+  const back = new URLSearchParams(location.search);
+  if (back.has('teya') || back.has('teya_error')) {
+    history.replaceState(history.state, '', location.pathname);
+    if (back.get('teya_error')) teyaSay('teya-card-msg', back.get('teya_error'), false);
+    else if (back.get('teya') === 'connected') {
+      const env = back.get('env') === 'live' ? 'live' : (teyaPicked('teya-env') || s.environment);
+      teyaSay('teya-card-msg', 'Signed in to Teya. Asking Teya for the stores…', true);
+      api('/teya/stores?environment=' + encodeURIComponent(env))
+        .then((list) => { if (teyaShowStoresRef) teyaShowStoresRef(list, env); })
+        .catch((e) => teyaSay('teya-card-msg', e.message, false));
+    }
+  }
 
   $('teya-connect').onclick = async () => {
     const env = teyaPicked('teya-env');
@@ -17701,7 +17736,9 @@ async function loadCardPayments() {
   $('dojo-tab-teya-btn').onclick = () => { dojoTabs('teya'); loadTeya(); };
   $('dojo-tab-barclays-btn').onclick = () => { dojoTabs('barclays'); loadBarclays(); };
   $('dojo-tab-stripe-btn').onclick = () => { dojoTabs('stripe'); loadStripe(); };
-  dojoTabs('counter');
+  // Back from "Sign in with Teya" (?teya=connected or ?teya_error=...): the Teya tab.
+  const back = new URLSearchParams(location.search);
+  if (back.has('teya') || back.has('teya_error')) { dojoTabs('teya'); loadTeya(); } else dojoTabs('counter');
   dojoState = await api('/dojo-settings');
   $('dojo-key-state').innerHTML = dojoKeyState(dojoState);
   $('dojo-key').value = '';

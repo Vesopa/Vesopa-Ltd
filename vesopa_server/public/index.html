@@ -5095,9 +5095,12 @@
               </div>
 
               <div class="teya-cols">
-                <div class="card rd-card teya-legacy">
-                  <h3>Card machines</h3>
-                  <p class="small muted">Windows tills use Teya's own app, as Teya require: the first card payment (or Settings › Teya on the till) opens Teya's window to sign in and pick the store and card machine. Connecting here as well lists the store's machines, so you can choose each till's machine below and send a test payment.</p>
+                <!-- The venue's Teya account (2026-12-17): "Sign in with Teya"
+                     (Teya's own login page, then back here), or the QR code.
+                     Shown in /v2/ again since Teya Live. -->
+                <div class="card rd-card" id="teya-account-card">
+                  <h3>Teya account</h3>
+                  <p class="small muted">Sign in to the venue's Teya account to list its stores and card machines, choose each till's machine and send a test payment. Tills that pair with a code (above) need no sign-in.</p>
                   <p class="small" id="teya-card-state"></p>
                   <div id="teya-connect-box" class="teya-connect" hidden>
                     <img id="teya-qr" alt="QR code to approve Vesopa on Teya" width="180" height="180">
@@ -5134,7 +5137,8 @@
                     </div>
                   </div>
                   <div class="row" style="gap:8px;margin-top:10px">
-                    <button class="btn" type="button" id="teya-connect">Connect Teya card machines</button>
+                    <button class="btn primary" type="button" id="teya-web-signin">Sign in with Teya</button>
+                    <button class="btn ghost" type="button" id="teya-connect">Use a QR code instead</button>
                     <button class="btn small" type="button" id="teya-disconnect-card" hidden>Disconnect</button>
                   </div>
                   <p class="small" id="teya-card-msg" role="status"></p>

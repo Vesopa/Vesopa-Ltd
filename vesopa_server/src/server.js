@@ -58,7 +58,7 @@ const { assetVersions, staticCache } = require('./assets');
 const { modifierRoutes, tillModifierRoutes } = require('./modifiers');
 const { dojoWebhookRoutes, webhookStatus } = require('./dojo');
 const { dojoSettingsRoutes } = require('./dojo_settings');
-const { teyaRoutes } = require('./teya');
+const { teyaRoutes, teyaAuthRoutes } = require('./teya');
 const { stripeRoutes } = require('./stripe');
 const { barclaycardRoutes } = require('./barclaycard');
 const { terminalRoutes, timesheetRoutes } = require('./terminals');
@@ -486,6 +486,9 @@ const teyaPaymentHooks = [];
 app.use('/api', teyaRoutes({ pool, broadcast, secret: JWT_SECRET, onOnlinePayment: async (orderId, data) => {
   for (const hook of teyaPaymentHooks) await hook(orderId, data);
 } }));
+// "Sign in with Teya": Teya's return address /auth/teya and its back-channel
+// logout, outside /api because that is where Teya's web app sends them.
+app.use(teyaAuthRoutes({ pool }));
 // Barclaycard Smartpay Fuse for the menu's online payments (src/barclaycard.js):
 // off for every venue until a manager saves keys and turns it on.
 app.use('/api', barclaycardRoutes({ pool, broadcast, secret: JWT_SECRET }));
