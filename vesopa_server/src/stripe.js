@@ -224,6 +224,14 @@ function stripeRoutes({ pool, broadcast = () => {}, secret, client = stripe, cap
     } catch (_) { return office; }
   }
 
+  /**
+   * Card payments on a device (Tap to Pay, Stripe readers): owner, 2026-12-17,
+   * "make Tap to Pay work with charges enabled only". Payouts may still be off:
+   * the money waits in the Stripe balance until they are switched on. The
+   * back office still shows both (view().ready).
+   */
+  const chargesReady = (v) => v.card_payments === 'active';
+
   async function tapReady(req, res) {
     const row = await settingsFor(req.office);
     const v = view(row);
@@ -231,7 +239,7 @@ function stripeRoutes({ pool, broadcast = () => {}, secret, client = stripe, cap
       res.status(409).json({ error: 'This venue does not take Tap to Pay through Stripe.' });
       return null;
     }
-    if (!v.ready) {
+    if (!chargesReady(v)) {
       res.status(409).json({ error: 'The venue\'s Stripe account is not ready to take cards yet. Finish it in the back office (Payments).' });
       return null;
     }
@@ -253,7 +261,11 @@ function stripeRoutes({ pool, broadcast = () => {}, secret, client = stripe, cap
   }
 
   router.get('/till/stripe/config', terminal, async (req, res, next) => {
-    try { res.json(view(await settingsFor(req.office))); } catch (e) { fail(res, e, next); }
+    try {
+      // Tills and Go: ready once Stripe lets the account charge cards.
+      const v = view(await settingsFor(req.office));
+      res.json({ ...v, ready: chargesReady(v), payouts_ready: v.ready });
+    } catch (e) { fail(res, e, next); }
   });
 
   router.post('/till/stripe/connection-token', terminal, async (req, res, next) => {
