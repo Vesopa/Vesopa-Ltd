@@ -713,7 +713,7 @@ function dineinRoutes({ pool, broadcast, secret }) {
         const host = String(body.custom_domain || '')
           .trim().toLowerCase()
           .replace(/^https?:\/\//, '')
-          .replace(/[/?#].*$/, '')
+          .split(/[/?#]/)[0]
           .replace(/:\d+$/, '')
           .replace(/\.$/, '');
         if (host && !/^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)+$/.test(host)) {
