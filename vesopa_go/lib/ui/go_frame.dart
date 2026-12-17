@@ -55,7 +55,7 @@ class StatusChips extends ConsumerWidget {
     // The gateway that really takes the card, never an assumption of Dojo.
     final stripe = ref.watch(cardGatewayProvider) == CardGateway.stripe;
     final stripeStatus = ref.watch(stripeStatusProvider).value;
-    final teya = !stripe && s.config.teya.enabled;
+    final teya = !stripe && s.config.teya.any;
     final sandbox = stripe ? stripeStatus?.live != true : (teya ? s.config.teya.environment : s.config.environment) != 'live';
     final cardName = teya
         ? 'Teya card machine'

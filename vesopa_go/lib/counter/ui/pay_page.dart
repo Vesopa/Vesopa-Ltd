@@ -954,7 +954,7 @@ class _PayPageState extends ConsumerState<PayPage> {
     if (bill == null) {
       return Scaffold(appBar: AppBar(), body: const Center(child: Text('This sale is closed.')));
     }
-    final teya = config.teya.enabled;
+    final teya = config.teya.any;
     // Apple (review 5.1, 5.2; HIG): on an iPhone, Tap to Pay on iPhone is the
     // first payment option, named so, whether or not it is set up yet (the
     // button sets it up); the card machine is the second.

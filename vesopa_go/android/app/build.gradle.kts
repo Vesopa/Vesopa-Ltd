@@ -78,3 +78,10 @@ flutter {
     source = "../.."
 }
 
+
+dependencies {
+    // Teya's official Unified ePOS SDK, POSLink with pairing credentials
+    // (owner, 2026-12-17): Teya on Android through Teya's own SDK, as the
+    // certified Windows till does. Callback API; bridge in TeyaBridge.kt.
+    implementation("com.teya.epos:unified-sdk:1.10.0")
+}

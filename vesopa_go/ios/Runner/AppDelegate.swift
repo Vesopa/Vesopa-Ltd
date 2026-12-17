@@ -4,6 +4,7 @@ import UIKit
 @main
 @objc class AppDelegate: FlutterAppDelegate, FlutterImplicitEngineDelegate {
   private var nsd: GoNsd?
+  private var teya: TeyaBridge?
 
   override func application(
     _ application: UIApplication,
@@ -17,6 +18,10 @@ import UIKit
     // The venue's TVs found on the Wi-Fi by Bonjour (GoNsd below).
     if let registrar = engineBridge.pluginRegistry.registrar(forPlugin: "GoNsd") {
       nsd = GoNsd(messenger: registrar.messenger())
+    }
+    // Teya card machines through Teya's own SDK, pairing code (TeyaBridge.swift).
+    if let registrar = engineBridge.pluginRegistry.registrar(forPlugin: "TeyaBridge") {
+      teya = TeyaBridge(messenger: registrar.messenger())
     }
   }
 }

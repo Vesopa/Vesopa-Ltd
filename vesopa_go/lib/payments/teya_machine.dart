@@ -15,6 +15,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import '../data/api.dart';
 import 'payment_service.dart';
+import 'teya_sdk_mobile.dart' show TeyaSdkConfig, TeyaMobileSdk;
 
 const _teyaMachineKey = 'go_teya_machine';
 
@@ -41,7 +42,16 @@ Future<void> setDeviceTeyaMachine(String? id) async {
 
 /// The venue's Teya settings, from /api/till/teya/config.
 class TeyaSettings {
-  const TeyaSettings({this.enabled = false, this.environment = 'sandbox', this.storeName, this.machineId, this.terminals = const []});
+  const TeyaSettings({
+    this.enabled = false,
+    this.environment = 'sandbox',
+    this.storeName,
+    this.machineId,
+    this.terminals = const [],
+    this.sdk,
+    this.sdkLink,
+    this.deviceId,
+  });
 
   factory TeyaSettings.fromJson(Object? j) {
     if (j is! Map) return const TeyaSettings();
@@ -51,8 +61,29 @@ class TeyaSettings {
       storeName: j['store_name'] as String?,
       machineId: (j['assigned_terminal_id'] ?? j['default_terminal_id']) as String?,
       terminals: [for (final t in (j['terminals'] as List? ?? const [])) if (t is Map) Map<String, dynamic>.from(t)],
+      sdk: TeyaSdkConfig.fromJson(j['sdk']),
+      sdkLink: j['sdk_link'] is Map ? Map<String, dynamic>.from(j['sdk_link'] as Map) : null,
+      deviceId: j['device_id'] as String?,
     );
   }
+
+  /// Vesopa's Teya app credentials, when this device is set to Teya
+  /// (2026-12-17): the SDK on this phone or tablet pairs its own machine.
+  final TeyaSdkConfig? sdk;
+
+  /// The machine the back office has on record for this device's pairing.
+  final Map<String, dynamic>? sdkLink;
+
+  /// This device as the back office knows it (its seat): the id the back
+  /// office's Pair and Unpair buttons name.
+  final String? deviceId;
+
+  /// Teya's own SDK on this device: pairing credentials, allowed for the
+  /// venue (sandbox, or live where certified), on Android or iOS.
+  bool get mobileSdk => sdk != null && sdk!.usable && TeyaMobileSdk.platformOk;
+
+  /// Teya at all on this device: the back office's machine, or the SDK.
+  bool get any => enabled || mobileSdk;
 
   final bool enabled;
   final String environment;

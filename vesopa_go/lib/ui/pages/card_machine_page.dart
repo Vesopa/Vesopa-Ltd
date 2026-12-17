@@ -10,7 +10,9 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../data/api.dart';
 import '../../data/session.dart';
+import '../../payments/payment_service.dart';
 import '../../payments/teya_machine.dart';
+import '../../payments/teya_sdk_mobile.dart';
 import '../theme.dart';
 
 const _machineKey = 'go_card_machine';
@@ -84,7 +86,7 @@ class _CardMachinePageState extends ConsumerState<CardMachinePage> {
     final t = Theme.of(context).textTheme;
     final config = ref.watch(tapProvider.select((s) => s.config));
     // A Teya venue's machines are Teya's (back office, Card Payments).
-    if (config.teya.enabled) return const TeyaMachinesPage();
+    if (config.teya.any || config.teya.sdk != null) return const TeyaMachinesPage();
     final terms = [for (final x in (_list?['terminals'] as List? ?? const [])) Map<String, dynamic>.from(x as Map)];
     final venueDefault = _list?['default_terminal_id'] as String?;
     final current = _mine ?? venueDefault;
@@ -219,9 +221,27 @@ class _TeyaMachinesPageState extends ConsumerState<TeyaMachinesPage> {
     final t = Theme.of(context).textTheme;
     final TeyaSettings teya = _teya ?? ref.watch(tapProvider.select<TeyaSettings>((s) => s.config.teya));
     final current = _mine ?? teya.machineId;
+    // Teya's own SDK on this device: paired by a code, no machine list.
+    if (teya.mobileSdk) {
+      return RefreshIndicator(
+        onRefresh: _load,
+        child: ListView(padding: const EdgeInsets.all(16), children: [TeyaPairingCard(teya: teya)]),
+      );
+    }
     return RefreshIndicator(
       onRefresh: _load,
       child: ListView(padding: const EdgeInsets.all(16), children: [
+        // Set to Teya, but Teya's SDK on phones is not certified for this
+        // venue's live account yet: the back office's machine is used.
+        if (teya.sdk != null && !teya.sdk!.mobile)
+          Card(
+            child: ListTile(
+              leading: const Icon(Icons.info_outline_rounded),
+              title: const Text('Pairing on this device is coming'),
+              subtitle: const Text('Teya is certifying Vesopa Go on Android and iPhone. Until then this device takes Teya '
+                  'payments on the machine the back office chose below.'),
+            ),
+          ),
         Card(
           child: Padding(
             padding: const EdgeInsets.all(16),
@@ -287,6 +307,168 @@ class _TeyaMachinesPageState extends ConsumerState<TeyaMachinesPage> {
         if (!_busy && teya.terminals.isEmpty && _error == null)
           Padding(padding: const EdgeInsets.all(16), child: Text('The Teya store has no card machines yet. Add one in Teya, then pick it here.', style: t.bodyMedium)),
       ]),
+    );
+  }
+}
+
+
+/// Teya's own SDK on this phone or tablet (2026-12-17): which machine it is
+/// paired with, Pair (Teya shows a code to type on the card machine), Unpair,
+/// a test payment in the sandbox, and Teya's log for support.
+class TeyaPairingCard extends ConsumerStatefulWidget {
+  const TeyaPairingCard({super.key, required this.teya});
+  final TeyaSettings teya;
+  @override
+  ConsumerState<TeyaPairingCard> createState() => _TeyaPairingCardState();
+}
+
+class _TeyaPairingCardState extends ConsumerState<TeyaPairingCard> {
+  TeyaPairing? _pairing;
+  String? _error;
+  bool _busy = true;
+  String? _testResult;
+
+  @override
+  void initState() {
+    super.initState();
+    _load();
+  }
+
+  Future<void> _load() async {
+    setState(() => _busy = true);
+    try {
+      final p = await ref.read(tapProvider.notifier).teyaStart();
+      if (mounted) {
+        setState(() {
+          _pairing = p;
+          _error = null;
+        });
+      }
+    } catch (e) {
+      if (mounted) setState(() => _error = 'Teya could not start on this device: $e');
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  Future<void> _pair() async {
+    setState(() {
+      _busy = true;
+      _error = null;
+    });
+    try {
+      final r = await ref.read(tapProvider.notifier).teyaPair();
+      if (!mounted) return;
+      setState(() {
+        if (r != null && r.ok) _pairing = r.pairing;
+        _error = r == null || r.ok ? null : (r.reason == 'UserCanceled' ? 'Pairing was cancelled.' : 'Pairing failed: ${r.message ?? r.reason}');
+      });
+    } catch (e) {
+      if (mounted) setState(() => _error = 'Pairing failed: $e');
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  Future<void> _unpair() async {
+    final yes = await showDialog<bool>(
+      context: context,
+      builder: (c) => AlertDialog(
+        title: const Text('Unpair the card machine?'),
+        content: const Text('This device stops taking Teya payments until it is paired again with a new code.'),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(c, false), child: const Text('Keep it')),
+          FilledButton(onPressed: () => Navigator.pop(c, true), child: const Text('Unpair')),
+        ],
+      ),
+    );
+    if (yes != true || !mounted) return;
+    setState(() => _busy = true);
+    await ref.read(tapProvider.notifier).teyaUnpair();
+    await _load();
+  }
+
+  Future<void> _test() async {
+    setState(() {
+      _busy = true;
+      _testResult = 'Sent £1.00 to the card machine…';
+    });
+    final o = await TeyaMobileSdk.instance.take(amountMinor: 100, billRef: 'test');
+    if (!mounted) return;
+    setState(() {
+      _busy = false;
+      _testResult = switch (o.result) {
+        PayResult.paid => 'Approved (${o.paymentId}). Sandbox: no money moved.',
+        _ => '${o.result.name}: ${o.message ?? ''}',
+      };
+    });
+  }
+
+  Future<void> _logs() async {
+    final text = await TeyaMobileSdk.instance.logs();
+    if (!mounted) return;
+    await showDialog<void>(
+      context: context,
+      builder: (c) => AlertDialog(
+        title: const Text('Teya log'),
+        content: SizedBox(width: 520, child: SingleChildScrollView(child: SelectableText(text.isEmpty ? 'Nothing yet.' : text))),
+        actions: [TextButton(onPressed: () => Navigator.pop(c), child: const Text('Close'))],
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final t = Theme.of(context).textTheme;
+    final teya = widget.teya;
+    final live = teya.sdk?.production ?? teya.environment == 'live';
+    final p = _pairing;
+    final paired = p?.paired ?? false;
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.all(16),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Row(children: [
+            Icon(Icons.verified_user_rounded, color: context.goLimeInk),
+            const SizedBox(width: 10),
+            Text('Teya', style: t.titleLarge?.copyWith(fontWeight: FontWeight.w800)),
+            const Spacer(),
+            Chip(
+              label: Text(live ? 'Live' : 'Sandbox'),
+              backgroundColor: live ? Tp.green.withValues(alpha: 0.25) : Tp.amber.withValues(alpha: 0.25),
+            ),
+          ]),
+          const SizedBox(height: 8),
+          _Fact('Connection', 'Teya SDK on this device (pairing code)'),
+          _Fact('Card machine', paired ? (p!.terminalName ?? p.terminalId ?? '') : 'Not paired'),
+          if (paired && (p!.serialNumber ?? '').isNotEmpty) _Fact('Serial', p.serialNumber!),
+          if (paired && (p!.storeName ?? '').isNotEmpty) _Fact('Teya store', p.storeName!),
+          const SizedBox(height: 10),
+          Text(
+            paired
+                ? 'Card payments on this device go to this machine. The customer taps or inserts the card on it.'
+                : 'Tap Pair: Teya shows a code. On the card machine go to Menu, POS integrations, turn on Integrated mode, '
+                    'then Enter pairing code and type it. Pairing finishes by itself.',
+            style: t.bodyMedium,
+          ),
+          if (_error != null) Padding(padding: const EdgeInsets.only(top: 8), child: Text(_error!, style: t.bodyMedium?.copyWith(color: Tp.danger))),
+          if (_testResult != null) Padding(padding: const EdgeInsets.only(top: 8), child: Text(_testResult!, style: t.bodyMedium)),
+          const SizedBox(height: 12),
+          Wrap(spacing: 10, runSpacing: 8, children: [
+            FilledButton.icon(
+              onPressed: _busy ? null : _pair,
+              icon: const Icon(Icons.link_rounded),
+              label: Text(paired ? 'Pair again' : 'Pair'),
+            ),
+            if (paired)
+              OutlinedButton.icon(onPressed: _busy ? null : _unpair, icon: const Icon(Icons.link_off_rounded), label: const Text('Unpair')),
+            if (paired && !live)
+              OutlinedButton.icon(onPressed: _busy ? null : _test, icon: const Icon(Icons.science_outlined), label: const Text('Test £1.00 (sandbox)')),
+            TextButton.icon(onPressed: _logs, icon: const Icon(Icons.article_outlined), label: const Text('Teya log')),
+            if (_busy) const Padding(padding: EdgeInsets.all(8), child: SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2))),
+          ]),
+        ]),
+      ),
     );
   }
 }

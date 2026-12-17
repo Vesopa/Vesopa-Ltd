@@ -125,6 +125,60 @@ function goModeRoutes({ pool, secret, auth }) {
     } catch (e) { next(e); }
   });
 
+  /**
+   * Settings, Licences, This device (2026-12-17): the venue's Vesopa Go
+   * licence as this device may read it. The key's prefix only, never the
+   * key (licences.stateFor), and only for the venue the token proves.
+   */
+  router.get('/api/go/licence', terminal, async (req, res, next) => {
+    try {
+      res.set('Cache-Control', 'no-store');
+      const [state, plan, device] = await Promise.all([
+        licences.stateFor(pool, req.office, 'go'),
+        goPlan.planOf(pool, req.office),
+        deviceOf(req),
+      ]);
+      const [[venue]] = await pool.query('SELECT name FROM offices WHERE contact_email = ?', [req.office]).catch(() => [[null]]);
+      let seat = null;
+      let inUse = null;
+      try {
+        const seatId = req.seatId || (req.terminal && req.terminal.jti);
+        if (seatId) {
+          const [[row]] = await pool.query(
+            'SELECT device_name, kind, signed_in_at, signed_in_by, last_seen_at FROM bo_till_seats WHERE id = ? AND office = ?',
+            [seatId, req.office]);
+          if (row) {
+            seat = {
+              device_name: row.device_name || null,
+              kind: row.kind || null,
+              signed_in_at: row.signed_in_at || null,
+              signed_in_by: row.signed_in_by || null,
+              last_seen_at: row.last_seen_at || null,
+            };
+          }
+        }
+        const [[count]] = await pool.query(
+          "SELECT COUNT(*) AS n FROM bo_till_seats WHERE office = ? AND released_at IS NULL AND kind = 'go'", [req.office]);
+        inUse = count ? Number(count.n) : null;
+      } catch (e) {
+        if (e.code !== 'ER_NO_SUCH_TABLE' && e.code !== 'ER_BAD_FIELD_ERROR') throw e;
+      }
+      res.json({
+        venue: (venue && venue.name) || null,
+        plan,
+        product: state.label || 'Vesopa Go',
+        status: state.status,
+        ends_at: state.endsAt,
+        renew_by: state.renewBy,
+        locked: !!state.locked,
+        seats: { limit: state.limit, in_use: inUse },
+        key_prefix: state.key && state.key.prefix ? state.key.prefix : null,
+        device_id: device ? device.id : null,
+        seat,
+      });
+    } catch (e) { next(e); }
+  });
+
   /** What the device is showing now, for the back office's list. */
   router.post('/api/go/mode/report', terminal, express.json(), async (req, res, next) => {
     try {

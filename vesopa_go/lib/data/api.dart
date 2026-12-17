@@ -823,7 +823,16 @@ class TapApi {
   Future<void> answerRefundSignature(String id, {required bool accepted}) =>
       _send('POST', '/api/tap/machine-refunds/$id/signature', {'accepted': accepted});
   Future<Map<String, dynamic>> cancelMachineRefund(String id) => _send('POST', '/api/tap/machine-refunds/$id/cancel');
+  /// A Teya payment taken through Teya's SDK on this device goes back through
+  /// that SDK (set by the session while it is in use, 2026-12-17).
+  static Future<Map<String, dynamic>> Function(String gatewayPaymentId, int amountMinor)? teyaSdkRefund;
+
   Future<Map<String, dynamic>> refund(String id, {int? amountMinor, required String approvedBy, required String reason}) async {
+    final viaSdk = teyaSdkRefund;
+    if (id.startsWith('teya:') && viaSdk != null) {
+      if (amountMinor == null || amountMinor <= 0) throw const TapApiError(400, 'Type the amount to refund.');
+      return viaSdk(id.substring(5), amountMinor);
+    }
     // A Teya payment goes back to its card through Teya, as on the till.
     if (id.startsWith('teya:')) {
       final r = await _send('POST', '/api/till/teya/refunds', {
@@ -875,6 +884,20 @@ class TapApi {
       _send('GET', '/api/till/teya/payments/${Uri.encodeComponent(id)}?wait=$wait');
 
   Future<void> teyaCancel(String id) => _send('POST', '/api/till/teya/payments/${Uri.encodeComponent(id)}/cancel');
+
+  /// Settings, Licences, This device: the venue's Vesopa Go licence
+  /// (vesopa_server go_modes.js GET /api/go/licence).
+  Future<Map<String, dynamic>> goLicence() => _send('GET', '/api/go/licence');
+
+  /// Tell the back office which machine Teya's SDK on this device is paired
+  /// with (Card Payments, Teya, card machines), or that it has none.
+  Future<void> teyaSdkLink({required String state, Map<String, Object?>? pairing, String? note, String? sdkVersion}) =>
+      _send('PUT', '/api/till/teya/sdk-link', {
+        'state': state,
+        ...?pairing,
+        'note': ?note,
+        'sdk_version': ?sdkVersion,
+      });
   Future<void> emailReceipt(String orderId, String email) => _send('POST', '/api/tap/receipts', {'order_id': orderId, 'email': email});
 
   // ---- Notifications (vesopa_server/src/bo_push.js) ---------------------------

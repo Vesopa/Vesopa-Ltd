@@ -35,6 +35,8 @@ import 'package:web_socket_channel/web_socket_channel.dart';
 
 import '../payments/payment_service.dart';
 import '../payments/teya_machine.dart';
+import '../payments/teya_sdk_mobile.dart';
+import '../ui/tv.dart' show GoDevice;
 import 'go_options.dart';
 import 'mix_match_types.dart';
 import 'lan/lan_link.dart' show LanMessage;
@@ -457,6 +459,15 @@ final paymentsProvider = Provider<PaymentService>((ref) {
   }
   // A Teya venue (back office, Card Payments) pays on its Teya machines.
   final teya = ref.watch(tapProvider.select((s) => s.config.teya));
+  // Teya's own SDK on this phone or tablet, paired with its machine by a code
+  // (teya_sdk_mobile.dart, 2026-12-17), where the venue may use it; the back
+  // office's machine otherwise.
+  if (teya.mobileSdk && !GoDevice.isTv) {
+    final session = ref.read(tapProvider.notifier);
+    // Started now, so a refund works before this device's first Teya sale.
+    unawaited(session.teyaStart().then((_) {}, onError: (Object _) {}));
+    return TeyaMobilePayments(teya.sdk!, instanceId: session.deviceId, currency: ref.read(tapProvider).config.currency);
+  }
   if (teya.enabled) return TeyaCardMachine(ref.watch(apiProvider), teya, tillName: ref.read(tapProvider.notifier).terminalName);
   return DojoCardMachine(ref.watch(apiProvider));
 });
@@ -680,6 +691,55 @@ class TapSession extends Notifier<TapState> {
   /// True while the venue's menu, staff and settings are being fetched: the
   /// PIN screen's sync mark (owner, 2026-10-31).
   final syncing = ValueNotifier<bool>(false);
+
+  // ---- Teya's SDK on this device (teya_sdk_mobile.dart, 2026-12-17) --------
+
+  /// Start Teya with the venue's credentials, and route Teya refunds through it.
+  Future<TeyaPairing?> teyaStart() async {
+    final teya = state.config.teya;
+    if (!teya.mobileSdk) {
+      TapApi.teyaSdkRefund = null;
+      return null;
+    }
+    final pairing = await TeyaMobileSdk.instance.start(teya.sdk!, instanceId: deviceId);
+    TapApi.teyaSdkRefund = (paymentId, amount) async {
+      final r = await TeyaMobileSdk.instance.refund(paymentId, amount, currency: state.config.currency);
+      if (!r.ok) throw TapApiError(409, r.message);
+      return {'ok': true, 'refund_id': r.refundId, 'message': r.message};
+    };
+    return pairing;
+  }
+
+  /// Teya's pairing screen (a code to type on the card machine), then tell
+  /// the back office which machine this device is now paired with.
+  Future<TeyaPairResult?> teyaPair() async {
+    if (await teyaStart() == null && !state.config.teya.mobileSdk) return null;
+    unawaited(_teyaReport('pairing'));
+    final r = await TeyaMobileSdk.instance.pair();
+    await _teyaReport(r.ok && (r.pairing?.paired ?? false) ? 'paired' : (r.reason == 'UserCanceled' ? 'unpaired' : 'error'),
+        pairing: r.pairing, note: r.ok ? null : (r.message ?? r.reason));
+    return r;
+  }
+
+  /// Forget the card machine; the next payment needs pairing again.
+  Future<void> teyaUnpair() async {
+    if (await teyaStart() == null && !state.config.teya.mobileSdk) return;
+    await TeyaMobileSdk.instance.unpair();
+    await _teyaReport('unpaired');
+  }
+
+  Future<void> _teyaReport(String linkState, {TeyaPairing? pairing, String? note}) async {
+    try {
+      await ref.read(apiProvider).teyaSdkLink(
+            state: linkState,
+            pairing: pairing?.toServer(),
+            note: note,
+            sdkVersion: 'teya-mobile 1.10.0 ${TeyaMobileSdk.platformName}',
+          );
+    } catch (_) {
+      // The back office catches up on the next pairing; the payment does not wait.
+    }
+  }
 
   Future<void> refresh() async {
     if (state.demo) return;
@@ -939,6 +999,14 @@ class TapSession extends Notifier<TapState> {
       if (msg['status'] == 'paid' && id.startsWith('bill-')) unawaited(_qrBillPaid(id));
     } else if (type == 'open-bills.updated') {
       unawaited(pullBills());
+    } else if (type == 'teya-pair' || type == 'teya-unpair') {
+      // The back office's Pair / Unpair for this device (Card Payments, Teya).
+      final mine = state.config.teya.deviceId;
+      if (mine != null && '${msg['device_id'] ?? ''}' == mine) {
+        unawaited(type == 'teya-pair' ? teyaPair() : teyaUnpair());
+      }
+    } else if (type == 'teya-settings') {
+      unawaited(refresh());
     } else if (type.startsWith('kitchen')) {
       unawaited(_checkKitchen());
     } else if (_menuNudges.contains(type)) {

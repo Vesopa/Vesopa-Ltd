@@ -350,6 +350,23 @@ function sendError(res, e, next) {
 
 // ---- Routes ------------------------------------------------------------------
 
+/**
+ * Whether a phone or tablet (Vesopa Go on Android or iOS) may take Teya
+ * through Teya's own mobile SDK (owner, 2026-12-17). Teya certifies each
+ * platform on its own: Windows is certified (POSLink SDK, 16 Dec 2026),
+ * Android and iOS are not yet. Until they are, the SDK runs in Teya's
+ * sandbox anywhere, and live only at the venues named in
+ * TEYA_MOBILE_LIVE_OFFICES (comma separated; default The Vesopa Kitchen,
+ * for the certification demo). Every other live venue keeps the server's
+ * store route on Go.
+ */
+function mobileSdkAllowed(env, office, list = process.env.TEYA_MOBILE_LIVE_OFFICES) {
+  if (env !== 'live') return true;
+  const allowed = String(list == null ? 'manager@vesopa.co.uk' : list)
+    .split(',').map((x) => x.trim().toLowerCase()).filter(Boolean);
+  return allowed.includes(String(office || '').trim().toLowerCase());
+}
+
 function teyaRoutes({ pool, broadcast, secret, onOnlinePayment }) {
   const router = express.Router();
   const auth = requireAuth(secret);
@@ -1077,7 +1094,15 @@ function teyaRoutes({ pool, broadcast, secret, onOnlinePayment }) {
       const p = teya.partner(env, await ownApp(pool, req.office, env));
       const windows = { version: SDK_WINDOWS.version, url: SDK_WINDOWS.url, thumbprint: SDK_WINDOWS.thumbprint };
       if (wanted && p.pairingId && p.pairingSecret) {
-        out.sdk = { mode: 'pairing', client_id: p.pairingId, client_secret: p.pairingSecret, production: env === 'live', windows };
+        out.sdk = {
+          mode: 'pairing',
+          client_id: p.pairingId,
+          client_secret: p.pairingSecret,
+          production: env === 'live',
+          windows,
+          // Vesopa Go on Android/iOS: Teya's mobile SDK allowed here (2026-12-17).
+          mobile: mobileSdkAllowed(env, req.office),
+        };
         const deviceId = await seatDevice(req);
         out.device_id = deviceId;
         out.sdk_link = deviceId ? linkView(await sdkLink(req.office, env, deviceId)) : null;
@@ -1346,6 +1371,7 @@ function teyaAuthRoutes({ pool }) {
 
 module.exports = {
   teyaRoutes,
+  mobileSdkAllowed,
   teyaAuthRoutes,
   settingsFor,
   connectionFor,

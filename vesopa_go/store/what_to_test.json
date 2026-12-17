@@ -1,6 +1,6 @@
 {
   "_comment": "One place for what testers read on each build: TestFlight's What to Test (tool/testflight.py) and Play's release notes (tool/play_upload.py). Change it with the version in pubspec.yaml; a build whose version is not this one says so in its notes instead of repeating an old release's.",
-  "version": "1.2.94",
-  "what_to_test": "PIN screen: before typing it says 1 to 8 digits; each digit adds one dot, no empty slots. A 1-digit PIN signs on with one key; where one PIN starts another (1 and 12) Go waits a moment for the next digit.",
-  "release_notes": "Vesopa Go 1.2.94: the PIN screen shows one dot per digit typed, with no empty slots, and says 1 to 8 digits before you start."
+  "version": "1.2.95",
+  "what_to_test": "Teya (venue set to Teya in the back office; sandbox, or The Vesopa Kitchen live): 1. Settings, Teya card machine, Pair: Teya shows a code. On the Teya machine: Menu, POS integrations, Integrated mode, Enter pairing code. The page then shows the machine. 2. Charge 50p by card: the customer pays on the Teya machine; try approved, declined, Cancel from Go and cancel on the machine. 3. Refund it from Sales (manager PIN). 4. In the back office, Card Payments, Teya: Pair and Unpair this device remotely. Licences: Settings, Licences: four tabs (Open source, This device, Certifications, Terms & privacy); links open.",
+  "release_notes": "Vesopa Go 1.2.95: Teya card machines through Teya's own SDK on Android and iPhone/iPad, paired by a code typed on the machine (Settings, Teya card machine); new Settings, Licences: open-source licences, this device's Vesopa licence, payment certifications, terms and privacy."
 }

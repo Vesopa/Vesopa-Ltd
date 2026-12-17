@@ -8,7 +8,7 @@
   "contact_website": "https://go.vesopa.com/",
   "video": "https://www.youtube.com/watch?v=RDr_LfkNrxw",
   "track": "internal",
-  "release_notes": "Vesopa Go 1.2.94: the PIN screen shows one dot per digit typed, with no empty slots, and says 1 to 8 digits before you start.",
+  "release_notes": "Vesopa Go 1.2.95: Teya card machines through Teya's own SDK on Android and iPhone/iPad, paired by a code typed on the machine (Settings, Teya card machine); new Settings, Licences: open-source licences, this device's Vesopa licence, payment certifications, terms and privacy.",
   "images": {
     "icon": [
       "play-icon-512.png"

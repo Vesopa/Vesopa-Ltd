@@ -24,6 +24,12 @@ const pool = {
       const row = seats.get(args[0]);
       return [row ? [row] : []];
     }
+    // Settings, Licences (GET /api/go/licence).
+    if (s.startsWith('SELECT device_name, kind, signed_in_at, signed_in_by, last_seen_at FROM bo_till_seats WHERE id = ?')) {
+      const row = seats.get(args[0]);
+      return [row ? [{ ...row, signed_in_at: new Date('2026-12-01T10:00:00Z'), signed_in_by: 'jo@venue.test', last_seen_at: null }] : []];
+    }
+    if (s.startsWith('SELECT COUNT(*) AS n FROM bo_till_seats')) return [[{ n: 2 }]];
     // requireTerminal's seat check.
     if (s.includes('FROM bo_till_seats') && s.includes('released_at')) {
       if (s.startsWith('SELECT device_id, device_name, signed_in_at')) {
@@ -57,7 +63,13 @@ const pool = {
 
 // The licences module, faked: a display seat is counted.
 require.cache[require.resolve('../src/licences')] = {
-  exports: { signInDevice: async (_p, d) => { displaySeats.push(d); return `dseat-${displaySeats.length}`; } },
+  exports: {
+    signInDevice: async (_p, d) => { displaySeats.push(d); return `dseat-${displaySeats.length}`; },
+    stateFor: async (_p, office, kind) => ({
+      kind, label: 'Vesopa Go', locked: false, status: 'active', endsAt: '2027-01-01T00:00:00.000Z', renewBy: null,
+      limit: 3, key: { prefix: 'VES-GO-AB12' }, device: 'Bar iPad', office,
+    }),
+  },
 };
 // Permissions, faked: a manager may, staff may not.
 require.cache[require.resolve('../src/permissions')] = {
@@ -131,6 +143,18 @@ async function main() {
     // A till-plan venue's devices list every mode, none locked.
     assert.ok(after.body.modes.every((x) => !x.locked));
     assert.strictEqual((await go('GET', '/api/go/mode')).body.locked.length, 0);
+
+    // Settings, Licences, This device (2026-12-17): the venue's Go licence,
+    // the key's prefix only, this seat and how many are in use.
+    const lic = await go('GET', '/api/go/licence');
+    assert.strictEqual(lic.status, 200);
+    assert.strictEqual(lic.body.venue, 'The Venue');
+    assert.strictEqual(lic.body.status, 'active');
+    assert.deepStrictEqual(lic.body.seats, { limit: 3, in_use: 2 });
+    assert.strictEqual(lic.body.key_prefix, 'VES-GO-AB12');
+    assert.strictEqual(lic.body.seat.signed_in_by, 'jo@venue.test');
+    assert.ok(!JSON.stringify(lic.body).includes('token'), 'no secret goes to the device');
+    assert.strictEqual((await go('GET', '/api/go/licence', { auth: manager })).status, 401, 'a device token only');
 
     // ---- A venue registered through Vesopa Go (plan 'tap', owner 2026-12-12):
     // Kitchen and Customer display are shown but locked, and refused here.

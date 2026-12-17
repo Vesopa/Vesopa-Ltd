@@ -194,5 +194,15 @@ async function check(name, fn) {
     } finally { srv.close(); }
   });
 
+  await check('Teya mobile SDK on Go: sandbox anywhere, live only where allowed (2026-12-17)', () => {
+    const { mobileSdkAllowed } = require('../src/teya');
+    assert.strictEqual(mobileSdkAllowed('sandbox', 'club@y', ''), true);
+    assert.strictEqual(mobileSdkAllowed('live', 'club@y', undefined), false);
+    assert.strictEqual(mobileSdkAllowed('live', 'Manager@Vesopa.co.uk', undefined), true);
+    assert.strictEqual(mobileSdkAllowed('live', 'club@y', 'a@b, club@y'), true);
+    assert.strictEqual(mobileSdkAllowed('live', 'manager@vesopa.co.uk', ''), false);
+  });
+
   console.log(`\nteya: ${passed} checks passed`);
 })();
+

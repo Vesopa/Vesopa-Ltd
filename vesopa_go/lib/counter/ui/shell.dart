@@ -29,6 +29,8 @@ import 'package:vesopa_go/ui/go_frame.dart';
 import 'package:vesopa_go/data/api.dart';
 import 'package:vesopa_go/ui/theme.dart';
 import 'package:vesopa_go/ui/pages/cards_page.dart';
+import 'package:vesopa_go/ui/pages/card_machine_page.dart' show TeyaMachinesPage;
+import 'package:vesopa_go/ui/pages/licences_page.dart';
 import 'package:vesopa_go/ui/pages/customers_page.dart';
 import 'package:vesopa_go/ui/pages/module_gates.dart';
 import 'package:vesopa_go/ui/product_photo.dart';
@@ -341,8 +343,17 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
             title: Text('Vesopa Pay · ${stripeStatus == null ? 'checking' : stripeStatus.live ? 'Live' : 'Test mode'}'),
             subtitle: Text(stripeStatus == null ? 'Chosen by the venue in the back office' : (stripeStatus.ready ? 'Account ready to take cards' : 'Account not ready to take cards')),
           ),
-        if (s.config.teya.enabled && !stripe)
-          const ListTile(leading: Icon(Icons.point_of_sale_rounded), title: Text('Teya card machine'), subtitle: Text('Chosen on the Card machine page'))
+        if (s.config.teya.any && !stripe)
+          ListTile(
+            leading: const Icon(Icons.point_of_sale_rounded),
+            title: const Text('Teya card machine'),
+            subtitle: Text(s.config.teya.mobileSdk
+                ? 'Paired with this device by a code. Pair, unpair, test'
+                : 'Chosen on the Card machine page'),
+            trailing: const Icon(Icons.chevron_right_rounded),
+            onTap: () => Navigator.of(context).push(MaterialPageRoute<void>(
+                builder: (_) => Scaffold(appBar: AppBar(title: const Text('Teya')), body: const TeyaMachinesPage()))),
+          )
         else
           RadioGroup<String>(
             groupValue: settings.cardVia,
@@ -366,7 +377,7 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
             subtitle: Text(_nfc!),
             trailing: android ? TextButton(onPressed: () => DevicePrefs.openNfcSettings().then((_) => _check()), child: const Text('NFC settings')) : null,
           ),
-        if (!stripe && !s.config.teya.enabled && s.config.softwareHouseId.isNotEmpty)
+        if (!stripe && !s.config.teya.any && s.config.softwareHouseId.isNotEmpty)
           ListTile(
             dense: true,
             title: Text('Dojo · ${s.config.environment == 'live' ? 'Live' : 'Sandbox'}'),
@@ -391,7 +402,7 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
             trailing: const Icon(Icons.chevron_right_rounded),
             onTap: () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const VesopaReaderPage())),
           ),
-        if (!stripe && !s.config.teya.enabled && (s.clerk?.can(TillPermission.refund) ?? false))
+        if (!stripe && !s.config.teya.any && (s.clerk?.can(TillPermission.refund) ?? false))
           ListTile(
             leading: const Icon(Icons.fact_check_rounded),
             title: const Text('Dojo checklist'),
@@ -585,6 +596,15 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
             trailing: Icon(_battery == true ? Icons.check_circle_rounded : Icons.chevron_right_rounded, color: _battery == true ? Tp.green : null),
             onTap: () => DevicePrefs.openBatterySettings().then((_) => _check()),
           ),
+      ]),
+      _group('About', [
+        ListTile(
+          leading: const Icon(Icons.gavel_rounded),
+          title: const Text('Licences'),
+          subtitle: const Text('Open-source licences, this device\'s Vesopa licence, payment certifications, terms and privacy'),
+          trailing: const Icon(Icons.chevron_right_rounded),
+          onTap: () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const LicencesPage())),
+        ),
       ]),
       _group('Venue', [
         // The venue's own logo (the club crest at Pontardawe RFC), Go's mark
