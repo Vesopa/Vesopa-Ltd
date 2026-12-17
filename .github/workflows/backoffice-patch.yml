@@ -55,7 +55,7 @@ on:
       settings:
         description: Also set in the server's .env
         type: choice
-        options: [none, google-wallet, apns-pontardawe, both, stripe-reader-test, bosheboshe, fcm, stripe-live, bosheboshe-validator, xero]
+        options: [none, google-wallet, apns-pontardawe, both, stripe-reader-test, bosheboshe, fcm, stripe-live, bosheboshe-validator, xero, scrumv-express]
         default: none
       reader_test_key:
         description: For settings stripe-reader-test when the STRIPE_READER_TEST_KEY secret is not set — a Stripe sk_test_ key only (owner, 2026-12-08)
@@ -335,6 +335,42 @@ jobs:
             fi
           done
 
+      # Scrum V Express go-live (owner, 2026-12-17: "Yes, put both live").
+      # After the file check, before any file is copied: a full backup of the back office database
+      # and of the auth server's application tables (kept on the server under
+      # /root/vesopa-backups, never downloaded), then the app's schema, which
+      # only adds tables, columns and one application row and is safe to run
+      # again: schema_menu_dinein_delivery.sql and schema_menu_dinein_groups.sql
+      # on the back office database, vesopa_auth's schema_031 on the auth one.
+      # The new client id (a public OAuth id, not a secret) goes to the step
+      # below, which writes it into .env as VESOPA_AUTH_DELIVERY_CLIENT_ID.
+      - name: Scrum V Express database (backs up first)
+        if: ${{ inputs.settings == 'scrumv-express' && !contains(fromJSON('["compare","grant-venue-apps","venue-login","grant-developer-all","venue-key-colours","venue-key-colours-check","venue-key-colours-undo","venue-card-check","recent-errors"]'), inputs.run) }}
+        env:
+          VESOPA_SSH_PASSWORD: ${{ secrets.VESOPA_SSH_PASSWORD }}
+        run: |
+          set -eu
+          [ "$SRC" = vesopa_server ] || { echo "::error::settings scrumv-express is for the back office"; exit 1; }
+          R() { ssh -n "$SERVER" "$@"; }
+          ts=$(date -u +%Y%m%d%H%M%S)
+          db=$(R "grep -m1 '^DB_NAME=' '$REMOTE_APP/.env'" | cut -d= -f2- | tr -d "\r\"'")
+          printf '%s' "$db" | grep -qE '^[A-Za-z0-9_]+$' || { echo "::error::DB_NAME not found in the back office .env"; exit 1; }
+          R "mkdir -p /root/vesopa-backups && chmod 700 /root/vesopa-backups"
+          R "set -o pipefail; mysqldump --single-transaction --routines '$db' | gzip > /root/vesopa-backups/$db-$ts.sql.gz"
+          R "set -o pipefail; mysqldump --single-transaction vesopasoftware_authdb applications application_redirect_uris application_grants application_scopes | gzip > /root/vesopa-backups/authdb-apps-$ts.sql.gz"
+          R "ls -l /root/vesopa-backups/$db-$ts.sql.gz /root/vesopa-backups/authdb-apps-$ts.sql.gz" | awk '{print "backup: " $5 " bytes " $NF}'
+          echo "To undo, restore from those two files (mysql DB < file)."
+          for f in schema_menu_dinein_delivery.sql schema_menu_dinein_groups.sql; do
+            ssh "$SERVER" "mysql '$db'" < "vesopa_server/schema/$f"
+            echo "applied $f to $db"
+          done
+          out=$(ssh "$SERVER" "mysql -N vesopasoftware_authdb" < vesopa_auth/schema/schema_031_scrumv_express_client.sql)
+          id=$(printf '%s\n' "$out" | sed -n 's/^scrumv-express client_id=//p' | tail -1)
+          printf '%s' "$id" | grep -qE '^[0-9a-f]{32}$' || { echo "::error::The Scrum V Express client was not made (is the 'Vesopa EPOS' native client on auth.vesopa.com?). The database tables are in; no file was copied."; exit 1; }
+          echo "applied schema_031 to vesopasoftware_authdb: scrumv-express client_id=$id"
+          echo "SX_CLIENT_ID=$id" >> "$GITHUB_ENV"
+          R "mysql -N '$db' -e \"SELECT CONCAT('tables now: ', COUNT(*)) FROM information_schema.tables WHERE table_schema='$db' AND table_name IN ('dinein_groups','dinein_group_members','dinein_diner_addresses'); SELECT CONCAT('dinein_orders delivery columns now: ', COUNT(*)) FROM information_schema.columns WHERE table_schema='$db' AND table_name='dinein_orders' AND column_name IN ('fulfilment','delivery_state','driver_user_id','cash_due_minor','cash_collected')\"" 2>/dev/null || true
+
       - name: Back up, copy, settings, restart, check (restores on failure)
         if: ${{ !contains(fromJSON('["compare","grant-venue-apps","venue-login","grant-developer-all","venue-key-colours","venue-key-colours-check","venue-key-colours-undo","venue-card-check","recent-errors"]'), inputs.run) }}
         env:
@@ -400,6 +436,13 @@ jobs:
             setenv GOOGLE_WALLET_ISSUER_ID "$ISSUER"
             setenv GOOGLE_WALLET_SA_FILE "$sa"
             setenv GOOGLE_WALLET_ORIGINS "https://$DOMAIN,https://loyalty.vesopa.com"
+            ;;
+          esac
+          case "$SETTINGS" in scrumv-express)
+            # From the database step above: the app's own client on auth.vesopa.com
+            # (src/terminal_vesopa.js), which turns on staff sign-in in Restaurant mode.
+            printf '%s' "${SX_CLIENT_ID:-}" | grep -qE '^[0-9a-f]{32}$' || { echo "::error::No Scrum V Express client id from the database step"; false; }
+            setenv VESOPA_AUTH_DELIVERY_CLIENT_ID "$SX_CLIENT_ID"
             ;;
           esac
           case "$SETTINGS" in xero)

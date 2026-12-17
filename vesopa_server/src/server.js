@@ -754,11 +754,37 @@ app.use('/api', customerImportRoutes({ pool, broadcast, secret: JWT_SECRET }));
 const dineinRouter = dineinRoutes({ pool, broadcast, secret: JWT_SECRET });
 if (typeof dineinRouter.settleIntent === 'function') dojoEventHooks.push((e) => dineinRouter.settleIntent(e.paymentIntentId));
 if (typeof dineinRouter.settleTeya === 'function') teyaPaymentHooks.push((orderId, data) => dineinRouter.settleTeya(orderId, data));
+// Rate limits on the public sign-in, sign-up and ordering routes
+// (src/public_limits.js), ahead of every router they guard.
+app.use(require('./public_limits').publicLimits());
+// Group baskets (src/dinein_groups.js). AHEAD of the dine-in and delivery
+// routers on purpose: its checkout step sits in front of their order routes
+// and only acts on a body that names a group.
+app.use(require('./dinein_groups').groupRoutes({
+  pool,
+  emailOf: dineinRouter.internals.emailOf,
+  cleanSlug: dineinRouter.internals.cleanSlug,
+}));
 app.use(dineinRouter);
 // Signing in to a menu with a code. Mounted at the root like the rest of
 // dine-in, and beside it rather than inside it because it is a self-contained
 // piece with its own outside dependency.
 app.use(dineinOtpRoutes({ pool, secret: JWT_SECRET }));
+// Delivery, and Restaurant mode of the Scrum V Express app (src/delivery.js):
+// built on dine-in's own order, payment and status code.
+{
+  const tv = require('./terminal_vesopa');
+  app.use(require('./delivery').deliveryRoutes({
+    pool,
+    broadcast,
+    secret: JWT_SECRET,
+    dinein: dineinRouter.internals,
+    verifyIdToken: (t) => tv.verifyTillToken(t, 'delivery'),
+    vesopa: { enabled: tv.ENABLED && !!tv.CLIENT_IDS.delivery, issuer: tv.ISSUER, clientId: tv.CLIENT_IDS.delivery },
+    issueToken,
+    sendFcm: require('./loyalty_push').sendFcm,
+  }));
+}
 
 /*
  * Signing in to a menu with a Vesopa account — the first product migration.
@@ -2878,6 +2904,9 @@ wss.on('connection', (ws, req) => {
    * reads the board over HTTP with a kitchen token that says which office it
    * may read. So the worst a forged subscribe can do is learn that somebody,
    * somewhere, placed an order — and then be refused the order itself.
+   * Anything more (an online order's public id, table, total) goes in
+   * broadcast()'s `secret`, to sockets that proved the office with a token
+   * (2026-12-17: the public id alone is enough to cancel an unaccepted order).
    *
    * Anything else on this socket is ignored rather than erroring: a client from
    * a future release saying something we do not understand yet must not have
