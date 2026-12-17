@@ -490,7 +490,7 @@ const server = http.createServer(async (req, res) => {
     if (p.startsWith('/api/admin/')) return await admin(req, res, p.slice('/api/admin/'.length));
     if (p === '/admin' || p === '/admin/') return serveFile(res, path.join(__dirname, 'admin', 'index.html'), 'no-store');
     if (req.method !== 'GET' && req.method !== 'HEAD') return send(res, 405, 'Method not allowed');
-    const rel = p === '/' ? 'index.html' : p.slice(1);
+    const rel = p === '/' ? 'index.html' : p === '/privacy' ? 'privacy.html' : p.slice(1);
     const full = path.normalize(path.join(PUBLIC, rel));
     if (!full.startsWith(PUBLIC + path.sep)) return send(res, 404, 'Not found');
     return serveFile(res, full, rel === 'index.html' ? 'no-cache' : 'public, max-age=86400');

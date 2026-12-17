@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 import '../../app/theme.dart';
 import '../../core/api.dart';
@@ -23,12 +24,14 @@ class AccountPage extends ConsumerWidget {
       appBar: AppBar(
         title: const Text('YOUR ACCOUNT'),
         actions: [
-          if (onSwitchMode != null)
-            PopupMenuButton<String>(
-              tooltip: 'More',
-              onSelected: (_) => onSwitchMode!(),
-              itemBuilder: (_) => const [PopupMenuItem(value: 'staff', child: Text('Café team sign-in'))],
-            ),
+          PopupMenuButton<String>(
+            tooltip: 'More',
+            onSelected: (v) => v == 'privacy' ? launchUrl(privacyPolicy, mode: LaunchMode.inAppBrowserView) : onSwitchMode?.call(),
+            itemBuilder: (_) => [
+              const PopupMenuItem(value: 'privacy', child: Text('Privacy policy')),
+              if (onSwitchMode != null) const PopupMenuItem(value: 'staff', child: Text('Café team sign-in')),
+            ],
+          ),
         ],
       ),
       body: acct.when(
@@ -271,6 +274,9 @@ class _SignedInState extends ConsumerState<_SignedIn> {
     },
   );
 }
+
+/// The café's privacy policy, which the store listings link to as well.
+final privacyPolicy = Uri.parse('https://scrumvcafe.site/privacy');
 
 String _statusWord(String s) => switch (s) {
   'awaiting_payment' => 'waiting for payment',
