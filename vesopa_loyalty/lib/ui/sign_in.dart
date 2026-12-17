@@ -47,8 +47,13 @@ class _SignInPageState extends ConsumerState<SignInPage> {
   /// Firebase check the code is typed against (lib/platform/firebase_phone.dart).
   Country _country = countries.first;
   String? _verification;
-  /// When the last text was asked for: a new one is offered a minute later.
+  /// When the last text was asked for: a new one is offered a minute later,
+  /// or at once when the Firebase check failed ([_phoneFailure]).
   DateTime? _textSentAt;
+  /// The number the last code went to: "Send a new code" texts it again.
+  String? _sentTo;
+  /// Why the last Firebase check of the code on screen failed.
+  PhoneCheckError? _phoneFailure;
 
   /// Which way in is on screen. Set from the venue's policy on first build.
   String? _method;
@@ -58,21 +63,40 @@ class _SignInPageState extends ConsumerState<SignInPage> {
   String? _error;
   String? _note;
 
-  StreamSubscription<String>? _proved;
+  StreamSubscription<PhoneProof>? _proved;
 
   @override
   void initState() {
     super.initState();
     // Coming back from Continue with Vesopa: the code is in the address.
     WidgetsBinding.instance.addPostFrameCallback((_) => _finishVesopa());
-    // Android read the text itself: in at once, nothing to type.
     if (firebasePhoneOnDevice) {
-      _proved = firebasePhoneProved.listen((token) {
-        if (mounted && _verification != null && _stage == _Stage.code && !_busy) {
-          _run(() => _signInProved(token));
-        }
-      });
+      // Android read the text itself: in at once, nothing to type.
+      _proved = firebasePhoneProofs.listen(_onProof);
+      // Back from reading the text in Messages to a page built afresh: the
+      // code that was sent is still the one to type.
+      final pending = pendingPhoneCheck;
+      if (pending != null && DateTime.now().difference(pending.sentAt) < const Duration(minutes: 10)) {
+        _method = 'code_sms';
+        _stage = _Stage.code;
+        _verification = pending.verification;
+        _sentTo = pending.phone;
+        _textSentAt = pending.sentAt;
+        _note = 'We sent a code to ${pending.phone}.';
+      }
     }
+  }
+
+  /// Android proved the number from the text by itself (PhoneBridge.kt).
+  void _onProof(PhoneProof proof) {
+    if (!mounted || _verification == null || _stage != _Stage.code) return;
+    if (proof.verification != null && proof.verification != _verification) return;
+    final code = proof.code;
+    if (code != null && RegExp(r'^\d{6}$').hasMatch(code)) _code.text = code;
+    // A Sign in already on its way gets this same proof (firebasePhoneConfirm
+    // keeps it), so it cannot fail on the code Android just spent.
+    if (_busy) return;
+    _run(() => _signInProved(proof.token));
   }
 
   @override
@@ -97,6 +121,21 @@ class _SignInPageState extends ConsumerState<SignInPage> {
       // Somebody changed their mind. Not an error, and nothing to say.
     } on NativeAuthError catch (e) {
       setState(() => _error = e.message);
+    } on PhoneCheckError catch (e) {
+      setState(() {
+        _error = e.message;
+        if (_stage != _Stage.code) return;
+        // A new code is offered at once, never after a countdown, and leads
+        // whenever it is what helps (firebase_phone.dart wantsNewCode).
+        _phoneFailure = e;
+        if (!e.wrongCode) _code.clear();
+        if (e.useAnotherWay) {
+          // No new code will work: back to where the other ways are drawn.
+          _stage = _Stage.start;
+          _verification = null;
+          pendingPhoneCheck = null;
+        }
+      });
     } on ApiError catch (e) {
       if (e.needsName) {
         setState(() {
@@ -120,6 +159,9 @@ class _SignInPageState extends ConsumerState<SignInPage> {
     _note = null;
     _code.clear();
     _password.clear();
+    _verification = null;
+    _phoneFailure = null;
+    pendingPhoneCheck = null;
   });
 
   bool _emailLooksRight(String v) => RegExp(r'^[^@\s]+@[^@\s]+\.[^@\s]+$').hasMatch(v);
@@ -165,6 +207,21 @@ class _SignInPageState extends ConsumerState<SignInPage> {
   Future<void> _sendTextCode() => _run(() async {
     final phone = toInternational(_country, _phone.text);
     if (phone == null) throw ApiError('Please enter your mobile number.');
+    await _textCode(phone);
+  });
+
+  /// A new code to the same number. Offered at once when a check failed.
+  Future<void> _sendNewCode() => _run(() async {
+    final phone = _sentTo ?? toInternational(_country, _phone.text);
+    if (phone == null) {
+      _choose('code_sms');
+      return;
+    }
+    _code.clear();
+    await _textCode(phone, again: true);
+  });
+
+  Future<void> _textCode(String phone, {bool again = false}) async {
     // The phone apps prove the number with Firebase, any country; a browser,
     // Windows, or a build without Firebase gets the code the server texts.
     final brand = ref.read(brandProvider).requireValue;
@@ -172,11 +229,17 @@ class _SignInPageState extends ConsumerState<SignInPage> {
       try {
         final check = await firebasePhoneStart(phone);
         if (check.token != null) return await _signInProved(check.token!);
+        final verification = check.verification!;
+        final now = DateTime.now();
+        pendingPhoneCheck = (phone: phone, verification: verification, sentAt: now);
         setState(() {
-          _verification = check.verification;
-          _textSentAt = DateTime.now();
+          _verification = verification;
+          _sentTo = phone;
+          _phoneFailure = null;
+          _error = null;
+          _textSentAt = now;
           _stage = _Stage.code;
-          _note = 'We sent a code to $phone.';
+          _note = again ? 'New code sent to $phone.' : 'We sent a code to $phone.';
         });
         return;
       } on FirebasePhoneUnavailable {
@@ -186,6 +249,8 @@ class _SignInPageState extends ConsumerState<SignInPage> {
     _verification = null;
     await ref.read(apiProvider).requestSmsCode(phone);
     setState(() {
+      _sentTo = phone;
+      _phoneFailure = null;
       _textSentAt = DateTime.now();
       _stage = _Stage.code;
       // Deliberately not "we texted you": the server only texts a number it
@@ -193,13 +258,29 @@ class _SignInPageState extends ConsumerState<SignInPage> {
       // whether a number is on the venue's books.
       _note = 'If that number is on your membership, a code is on its way.';
     });
-  });
+  }
 
   Future<void> _signInProved(String idToken) async {
-    final token = await ref.read(apiProvider).signInWithProvedPhone(
-      idToken: idToken,
-      platform: ref.read(configProvider).platform,
-    );
+    final String token;
+    try {
+      token = await ref.read(apiProvider).signInWithProvedPhone(
+        idToken: idToken,
+        platform: ref.read(configProvider).platform,
+      );
+    } on ApiError catch (e) {
+      // The number is proved but on no membership here: the other ways in,
+      // which the server's message points to, are drawn on the first step.
+      if (e.status == 404 && mounted) {
+        setState(() {
+          _stage = _Stage.start;
+          _verification = null;
+          _phoneFailure = null;
+        });
+        pendingPhoneCheck = null;
+      }
+      rethrow;
+    }
+    pendingPhoneCheck = null;
     await ref.read(sessionProvider.notifier).signedIn(token);
   }
 
@@ -463,13 +544,17 @@ class _SignInPageState extends ConsumerState<SignInPage> {
   }
   // ---- What the primary button does right now --------------------------------
 
+  /// What a full code in the box does: always signs in, whatever leads.
+  VoidCallback get _codeSignIn => (_method ?? _config.leads) == 'code_sms' ? _verifyTextCode : _verifyEmailCode;
+
   ({String label, VoidCallback action})? get _primary {
     final method = _method ?? _config.leads;
     if (_stage == _Stage.name) return (label: 'Join', action: _verifyEmailCode);
     if (_stage == _Stage.code) {
-      return method == 'code_sms'
-          ? (label: 'Sign in', action: _verifyTextCode)
-          : (label: 'Sign in', action: _verifyEmailCode);
+      if (method != 'code_sms') return (label: 'Sign in', action: _verifyEmailCode);
+      // The code is spent, ran out or the check broke: a new one leads.
+      if (_phoneFailure?.wantsNewCode ?? false) return (label: 'Send a new code', action: _sendNewCode);
+      return (label: 'Sign in', action: _verifyTextCode);
     }
     return switch (method) {
       'password' => (label: 'Sign in', action: _signInWithPassword),
@@ -538,11 +623,7 @@ class _SignInPageState extends ConsumerState<SignInPage> {
                     ..._fields(method, theme),
                     if (_error != null) ...[
                       const SizedBox(height: 12),
-                      Text(
-                        _error!,
-                        textAlign: TextAlign.center,
-                        style: TextStyle(color: theme.colorScheme.error, fontWeight: FontWeight.w600),
-                      ),
+                      _Problem(_error!),
                     ],
                     const SizedBox(height: 18),
                     FilledButton(
@@ -588,26 +669,25 @@ class _SignInPageState extends ConsumerState<SignInPage> {
             // The code the keyboard offers from the text or email goes in
             // with one tap and signs in by itself: no second tap on Sign in.
             onChanged: (v) {
-              if (v.length == 6 && !_busy) _primary!.action();
+              if (v.length == 6 && !_busy) _codeSignIn();
             },
-            onSubmitted: (_) => _primary!.action(),
+            onSubmitted: (_) => _busy ? null : _codeSignIn(),
           ),
         // A new text to the same number, a minute after the last (the
-        // server holds the same rule, so tapping early can never spam it).
-        if (_stage == _Stage.code && method == 'code_sms' && _textSentAt != null)
+        // server holds the same rule, so tapping early can never spam it),
+        // or at once when the check failed. When a new code is what helps
+        // it is the main button instead (_primary), so not here twice.
+        if (_stage == _Stage.code && method == 'code_sms' && _textSentAt != null && !(_phoneFailure?.wantsNewCode ?? false))
           StreamBuilder<int>(
             stream: Stream<int>.periodic(const Duration(seconds: 1), (i) => i),
             builder: (context, _) {
-              final left = 60 - DateTime.now().difference(_textSentAt!).inSeconds;
+              final now = _phoneFailure != null;
+              final left = now ? 0 : 60 - DateTime.now().difference(_textSentAt!).inSeconds;
               return Align(
-                child: TextButton(
-                  onPressed: left > 0 || _busy
-                      ? null
-                      : () {
-                          _code.clear();
-                          _sendTextCode();
-                        },
-                  child: Text(left > 0 ? 'Send a new code in ${left}s' : 'Send a new code'),
+                child: TextButton.icon(
+                  onPressed: left > 0 || _busy ? null : _sendNewCode,
+                  icon: const Icon(Icons.refresh_rounded, size: 20),
+                  label: Text(left > 0 ? 'New code in ${left}s' : 'Send a new code', maxLines: 1, softWrap: false),
                 ),
               );
             },
@@ -786,6 +866,35 @@ class _SignInPageState extends ConsumerState<SignInPage> {
           ],
         ),
     ];
+  }
+}
+
+/// What went wrong, short, with a mark so it reads at a glance.
+class _Problem extends StatelessWidget {
+  const _Problem(this.message);
+
+  final String message;
+
+  @override
+  Widget build(BuildContext context) {
+    final color = Theme.of(context).colorScheme.error;
+    return Row(
+      mainAxisAlignment: MainAxisAlignment.center,
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Padding(
+          padding: const EdgeInsets.only(top: 1),
+          child: Icon(Icons.error_outline_rounded, size: 20, color: color),
+        ),
+        const SizedBox(width: 8),
+        Flexible(
+          child: Text(
+            message,
+            style: TextStyle(color: color, fontWeight: FontWeight.w600),
+          ),
+        ),
+      ],
+    );
   }
 }
 

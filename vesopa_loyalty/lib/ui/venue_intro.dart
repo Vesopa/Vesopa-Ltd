@@ -4,6 +4,7 @@ import 'dart:math' as math;
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 /// A venue build's opening: the crest, alive, while the app gets its venue.
 ///
@@ -21,9 +22,14 @@ import 'package:flutter/services.dart';
 /// the opening has played AND the venue's branding is in, the crest lifts
 /// away and the app comes up from underneath.
 ///
-/// The opening plays once, about two seconds, and never holds anybody up on
-/// its own account: if the branding is slower than that, the crest keeps
-/// breathing until it arrives; if it fails, the app's own "try again" shows.
+/// The opening is short -- under a second, start to finish -- and never holds
+/// anybody up on its own account (owner, 2026-12-17: "the starting screen
+/// animation is taking too long"). The app is built underneath from the first
+/// frame, so its branding and sign-in check run while the crest plays. If the
+/// branding is slower, the crest keeps breathing until it arrives; if it
+/// fails, the app's own "try again" shows. A tap skips the rest of it, and an
+/// app opened again within [replayAfter] of the last opening skips it
+/// altogether: the crest only lifts away.
 class VenueIntro extends StatefulWidget {
   const VenueIntro({super.key, required this.ready, required this.child});
 
@@ -47,6 +53,32 @@ class VenueIntro extends StatefulWidget {
   static const enabled = !kIsWeb && _bg != '';
 
   static var _held = false;
+
+  /// How long after one opening the next one is skipped.
+  static const replayAfter = Duration(minutes: 30);
+  static const _playedKey = 'venue_intro_played_at';
+
+  /// Whether the opening played within [replayAfter]. False when storage
+  /// will not answer at once: better a short opening than a wait.
+  static Future<bool> _playedRecently() async {
+    try {
+      final prefs = await SharedPreferences.getInstance().timeout(const Duration(milliseconds: 200));
+      final at = prefs.getInt(_playedKey);
+      if (at == null) return false;
+      final ago = DateTime.now().difference(DateTime.fromMillisecondsSinceEpoch(at));
+      return !ago.isNegative && ago < replayAfter;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  static Future<void> _markPlayed() async {
+    try {
+      await (await SharedPreferences.getInstance()).setInt(_playedKey, DateTime.now().millisecondsSinceEpoch);
+    } catch (_) {
+      // Played again next time, which is the lesser harm.
+    }
+  }
 
   /// Holds the app's first frame back until the crest is decoded (main.dart).
   static void holdFirstFrame() {
@@ -76,16 +108,19 @@ class _VenueIntroState extends State<VenueIntro> with TickerProviderStateMixin {
   late final Color _glow = VenueIntro._colour(VenueIntro._glow, Color.lerp(_bg, Colors.white, 0.15)!);
 
   /// The opening itself.
-  late final AnimationController _play = AnimationController(vsync: this, duration: const Duration(milliseconds: 1900));
+  late final AnimationController _play = AnimationController(vsync: this, duration: const Duration(milliseconds: 650));
 
   /// The crest breathing, for as long as the branding keeps us waiting.
   late final AnimationController _wait = AnimationController(vsync: this, duration: const Duration(milliseconds: 1400));
 
   /// The crest lifting away and the app coming up.
-  late final AnimationController _exit = AnimationController(vsync: this, duration: const Duration(milliseconds: 650));
+  late final AnimationController _exit = AnimationController(vsync: this, duration: const Duration(milliseconds: 220));
 
   var _gone = false;
   var _firstFrameAllowed = false;
+
+  /// Whether the opening played a moment ago (VenueIntro.replayAfter).
+  var _recent = false;
 
   @override
   void initState() {
@@ -108,8 +143,11 @@ class _VenueIntroState extends State<VenueIntro> with TickerProviderStateMixin {
     // would be the one visible seam.
     // A crest that will not load costs the picture, never the app -- and a
     // crest that is slow to decode costs at most a moment, never the opening.
-    precacheImage(const AssetImage(VenueIntro.crestAsset), context, onError: (_, _) {}).whenComplete(_start);
-    _startAnyway = Timer(const Duration(milliseconds: 600), _start);
+    Future.wait<void>([
+      precacheImage(const AssetImage(VenueIntro.crestAsset), context, onError: (_, _) {}),
+      VenueIntro._playedRecently().then((r) => _recent = r),
+    ]).whenComplete(_start);
+    _startAnyway = Timer(const Duration(milliseconds: 250), _start);
   }
 
   Timer? _startAnyway;
@@ -118,9 +156,24 @@ class _VenueIntroState extends State<VenueIntro> with TickerProviderStateMixin {
     _startAnyway?.cancel();
     VenueIntro._releaseFirstFrame();
     if (!mounted || _play.isAnimating || _play.isCompleted) return;
+    if (_recent) {
+      // Seen a moment ago: straight to the crest lifting away.
+      _skip();
+      return;
+    }
+    unawaited(VenueIntro._markPlayed());
     final quiet = MediaQuery.maybeOf(context)?.disableAnimations ?? false;
-    if (quiet) _play.duration = const Duration(milliseconds: 500);
+    if (quiet) _play.duration = const Duration(milliseconds: 300);
     _play.forward();
+  }
+
+  /// The rest of the opening, skipped: a tap, or an app opened again.
+  void _skip() {
+    _startAnyway?.cancel();
+    VenueIntro._releaseFirstFrame();
+    if (!mounted || _play.isCompleted) return;
+    _play.value = 1;
+    _maybeLeave();
   }
 
   @override
@@ -182,9 +235,14 @@ class _VenueIntroState extends State<VenueIntro> with TickerProviderStateMixin {
               statusBarColor: Colors.transparent,
               systemNavigationBarColor: _bg,
             ),
-            child: AnimatedBuilder(
-              animation: Listenable.merge([_play, _wait, _exit]),
-              builder: (context, _) => _frame(context),
+            // A tap anywhere skips the rest of the opening.
+            child: GestureDetector(
+              behavior: HitTestBehavior.opaque,
+              onTap: _skip,
+              child: AnimatedBuilder(
+                animation: Listenable.merge([_play, _wait, _exit]),
+                builder: (context, _) => _frame(context),
+              ),
             ),
           ),
         ],

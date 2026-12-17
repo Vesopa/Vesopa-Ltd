@@ -70,12 +70,15 @@ class AccountPage extends ConsumerWidget {
                 Card(
                   elevation: 0,
                   color: Theme.of(context).colorScheme.surfaceContainerHighest.withValues(alpha: 0.45),
-                  child: ListTile(
-                    leading: const Icon(Icons.settings_outlined),
-                    title: const Text('Settings'),
-                    subtitle: const Text('Appearance, notifications, privacy and about'),
-                    trailing: const Icon(Icons.chevron_right),
-                    onTap: () => SettingsPage.open(context),
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
+                    child: SettingRow(
+                      icon: Icons.settings_outlined,
+                      title: 'Settings',
+                      subtitle: 'Look, alerts, privacy',
+                      trailing: const Icon(Icons.chevron_right),
+                      onTap: () => SettingsPage.open(context),
+                    ),
                   ),
                 ),
                 const SizedBox(height: 22),
@@ -92,6 +95,16 @@ class AccountPage extends ConsumerWidget {
 // ---------------------------------------------------------------------------
 // Who they are
 // ---------------------------------------------------------------------------
+
+/// The value, or a dash where there is none.
+String _orDash(Object? v) {
+  final s = '${v ?? ''}'.trim();
+  return s.isEmpty ? '—' : s;
+}
+
+/// A green that reads on the page, light or dark, for "confirmed".
+Color _good(BuildContext context) =>
+    Theme.of(context).brightness == Brightness.dark ? const Color(0xFF7BD88F) : const Color(0xFF1E7B34);
 
 class _You extends ConsumerWidget {
   const _You({required this.account});
@@ -138,35 +151,36 @@ class _You extends ConsumerWidget {
       title: 'You',
       children: [
         const _PhotoRow(),
-        ListTile(
-          contentPadding: EdgeInsets.zero,
-          leading: const Icon(Icons.badge_outlined),
-          title: const Text('Name'),
-          subtitle: Text('${account['name'] ?? ''}'),
-          trailing: canEdit ? const Icon(Icons.chevron_right) : null,
+        // The value first, what it is under it: the icon says the rest.
+        SettingRow(
+          icon: Icons.badge_outlined,
+          title: _orDash(account['name']),
+          subtitle: 'Name',
+          trailing: canEdit ? const Icon(Icons.edit_outlined, size: 20) : null,
           onTap: canEdit ? () => _rename(context, ref) : null,
         ),
-        ListTile(
-          contentPadding: EdgeInsets.zero,
-          leading: const Icon(Icons.alternate_email),
-          title: const Text('Email address'),
-          subtitle: Text('${account['email'] ?? ''}'),
+        SettingRow(
+          icon: Icons.alternate_email,
+          title: _orDash(account['email']),
+          shrinkTo: 0.7,
+          subtitle: 'Email',
           // Deliberately not editable here. An email address IS the way back
           // into this membership, so changing it is the venue's to do at the
           // till where somebody can be recognised — not a field on a phone
           // that has been left unlocked on a table.
           trailing: const Tooltip(
-            message: 'Ask at the venue to change this',
+            message: 'Ask at the club to change this',
             child: Icon(Icons.lock_outline, size: 18),
           ),
         ),
         _PhoneRow(account: account),
         if (account['vesopa_linked'] == true)
-          const ListTile(
-            contentPadding: EdgeInsets.zero,
-            leading: Icon(Icons.verified_user_outlined),
-            title: Text('Vesopa account'),
-            subtitle: Text('Connected'),
+          SettingRow(
+            icon: Icons.verified_user_outlined,
+            title: 'Vesopa account',
+            subtitle: 'Connected',
+            subtitleIcon: Icons.check_circle,
+            subtitleColor: _good(context),
           ),
       ],
     );
@@ -187,29 +201,36 @@ class _You extends ConsumerWidget {
 class _PhotoRow extends ConsumerWidget {
   const _PhotoRow();
 
-  Future<void> _change(BuildContext context, WidgetRef ref) async {
+  /// What the photo button offers: the camera and the photos on a phone,
+  /// the photos elsewhere, and taking it off when there is one. One choice
+  /// goes straight ahead.
+  Future<void> _change(BuildContext context, WidgetRef ref, {required bool has}) async {
     final phone = !kIsWeb && (defaultTargetPlatform == TargetPlatform.android || defaultTargetPlatform == TargetPlatform.iOS);
-    var source = ImageSource.gallery;
-    if (phone) {
+    const remove = 'remove';
+    final choices = <(Object, IconData, String)>[
+      if (phone) (ImageSource.camera, Icons.photo_camera_outlined, 'Take a photo'),
+      (ImageSource.gallery, Icons.photo_library_outlined, phone ? 'Choose a photo' : 'Choose a picture'),
+      if (has) (remove, Icons.delete_outline, 'Remove photo'),
+    ];
+    Object? chosen = choices.length == 1 ? choices.single.$1 : null;
+    if (chosen == null) {
       // The device's own chooser: an action sheet on an iPhone and iPad (a
       // popover-style sheet there, as Photos and Contacts use), the bottom
-      // sheet on Android.
-      final ios = defaultTargetPlatform == TargetPlatform.iOS;
-      final chosen = ios
-          ? await showCupertinoModalPopup<ImageSource>(
+      // sheet everywhere else.
+      final ios = !kIsWeb && defaultTargetPlatform == TargetPlatform.iOS;
+      chosen = ios
+          ? await showCupertinoModalPopup<Object>(
               context: context,
               builder: (sheet) => CupertinoActionSheet(
                 title: const Text('Your photo'),
-                message: const Text('Shown on your card at the till.'),
+                message: const Text('Shown at the till'),
                 actions: [
-                  CupertinoActionSheetAction(
-                    onPressed: () => Navigator.pop(sheet, ImageSource.camera),
-                    child: const Text('Take a photo'),
-                  ),
-                  CupertinoActionSheetAction(
-                    onPressed: () => Navigator.pop(sheet, ImageSource.gallery),
-                    child: const Text('Choose from your photos'),
-                  ),
+                  for (final (value, _, label) in choices)
+                    CupertinoActionSheetAction(
+                      isDestructiveAction: value == remove,
+                      onPressed: () => Navigator.pop(sheet, value),
+                      child: Text(label),
+                    ),
                 ],
                 cancelButton: CupertinoActionSheetAction(
                   isDefaultAction: true,
@@ -218,31 +239,31 @@ class _PhotoRow extends ConsumerWidget {
                 ),
               ),
             )
-          : await showModalBottomSheet<ImageSource>(
+          : await showModalBottomSheet<Object>(
               context: context,
               showDragHandle: true,
-              builder: (sheet) => SafeArea(
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    ListTile(
-                      leading: const Icon(Icons.photo_camera_outlined),
-                      title: const Text('Take a photo'),
-                      onTap: () => Navigator.pop(sheet, ImageSource.camera),
-                    ),
-                    ListTile(
-                      leading: const Icon(Icons.photo_library_outlined),
-                      title: const Text('Choose from your photos'),
-                      onTap: () => Navigator.pop(sheet, ImageSource.gallery),
-                    ),
-                    const SizedBox(height: 8),
-                  ],
-                ),
-              ),
+              builder: (sheet) {
+                final error = Theme.of(sheet).colorScheme.error;
+                return SafeArea(
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      for (final (value, icon, label) in choices)
+                        ListTile(
+                          leading: Icon(icon, color: value == remove ? error : null),
+                          title: Text(label, style: value == remove ? TextStyle(color: error) : null),
+                          onTap: () => Navigator.pop(sheet, value),
+                        ),
+                      const SizedBox(height: 8),
+                    ],
+                  ),
+                );
+              },
             );
-      if (chosen == null) return;
-      source = chosen;
     }
+    if (chosen == null || !context.mounted) return;
+    if (chosen == remove) return _remove(context, ref);
+    final source = chosen as ImageSource;
     final XFile? picked;
     try {
       picked = await ImagePicker().pickImage(
@@ -307,29 +328,27 @@ class _PhotoRow extends ConsumerWidget {
     final initials = name.isEmpty
         ? '?'
         : name.split(RegExp(r'\s+')).take(2).map((w) => w.isEmpty ? '' : w[0].toUpperCase()).join();
-    return ListTile(
-      contentPadding: EdgeInsets.zero,
-      leading: CircleAvatar(
-        radius: 26,
-        backgroundColor: brand?.iconColour.withValues(alpha: 0.2),
-        foregroundImage: url == null || url.isEmpty ? null : NetworkImage(api.resolve(url)),
-        child: Text(initials, style: TextStyle(fontWeight: FontWeight.w800, color: brand?.text)),
+    final has = url != null && url.isNotEmpty;
+    // One button: changing and removing are both in its sheet, so the row
+    // keeps its width for the words.
+    return Padding(
+      padding: const EdgeInsets.only(top: 4, bottom: 2),
+      child: SettingRow(
+        leading: CircleAvatar(
+          radius: 22,
+          backgroundColor: brand?.iconColour.withValues(alpha: 0.2),
+          foregroundImage: has ? NetworkImage(api.resolve(url)) : null,
+          child: Text(initials, style: TextStyle(fontWeight: FontWeight.w800, color: brand?.text)),
+        ),
+        title: 'Photo',
+        subtitle: has ? 'Shown at the till' : 'Add one for the till',
+        trailing: RowIconButton(
+          icon: has ? Icons.photo_camera_outlined : Icons.add_a_photo_outlined,
+          tooltip: has ? 'Change or remove photo' : 'Add a photo',
+          onPressed: () => _change(context, ref, has: has),
+        ),
+        onTap: () => _change(context, ref, has: has),
       ),
-      title: const Text('Your photo'),
-      subtitle: Text(url == null || url.isEmpty ? 'Add one so the venue knows it is you' : 'Shown on your card at the till'),
-      trailing: Wrap(
-        spacing: 4,
-        children: [
-          if (url != null && url.isNotEmpty)
-            IconButton(tooltip: 'Remove', icon: const Icon(Icons.delete_outline), onPressed: () => _remove(context, ref)),
-          IconButton(
-            tooltip: url == null || url.isEmpty ? 'Add a photo' : 'Change photo',
-            icon: const Icon(Icons.add_a_photo_outlined),
-            onPressed: () => _change(context, ref),
-          ),
-        ],
-      ),
-      onTap: () => _change(context, ref),
     );
   }
 }
@@ -377,8 +396,8 @@ class _Membership extends ConsumerWidget {
 
     final theme = Theme.of(context);
     String howLong() {
-      if (renewal != null) return 'Memberships run to ${when(renewal, time: false)} each year.';
-      if (term != null && term > 0) return 'A membership lasts $term month${term == 1 ? '' : 's'}.';
+      if (renewal != null) return 'Runs to ${shortDate(renewal)} each year';
+      if (term != null && term > 0) return '$term month${term == 1 ? '' : 's'} at a time';
       return '';
     }
 
@@ -386,24 +405,20 @@ class _Membership extends ConsumerWidget {
       title: 'Membership',
       children: [
         if (expiry != null)
-          ListTile(
-            contentPadding: EdgeInsets.zero,
-            leading: Icon(expired ? Icons.event_busy : Icons.event_available, color: expired ? theme.colorScheme.error : null),
-            title: Text(expired ? 'Ran out' : 'Runs until'),
-            subtitle: Text(when(expiry, time: false)),
+          SettingRow(
+            icon: expired ? Icons.event_busy : Icons.event_available,
+            color: expired ? theme.colorScheme.error : null,
+            title: expired ? 'Ended' : 'Runs until',
+            value: shortDate(expiry),
           )
         else
-          const ListTile(
-            contentPadding: EdgeInsets.zero,
-            leading: Icon(Icons.event_available),
-            title: Text('No end date on your membership'),
-          ),
+          const SettingRow(icon: Icons.event_available, title: 'No end date'),
         if (paid)
-          ListTile(
-            contentPadding: EdgeInsets.zero,
-            leading: const Icon(Icons.autorenew),
-            title: Text(fee > 0 ? 'Renewing costs ${money(fee)}' : 'Renewing'),
-            subtitle: howLong().isEmpty ? null : Text(howLong()),
+          SettingRow(
+            icon: Icons.autorenew,
+            title: 'Renewal',
+            subtitle: howLong().isEmpty ? null : howLong(),
+            value: fee > 0 ? money(fee) : null,
           ),
         if (paid || expiry != null)
           Padding(
@@ -411,7 +426,7 @@ class _Membership extends ConsumerWidget {
             child: FilledButton.tonalIcon(
               onPressed: () => _renew(context, fee: fee, term: term, renewal: renewal, expired: expired),
               icon: const Icon(Icons.autorenew),
-              label: Text(expired ? 'Renew my membership' : expiry != null ? 'Renew early' : 'How to renew'),
+              label: Text(expired ? 'Renew' : expiry != null ? 'Renew early' : 'How to renew'),
             ),
           ),
       ],
@@ -627,31 +642,40 @@ class _PhoneRow extends ConsumerWidget {
     final canEdit = account['can_edit'] != false;
     final phone = account['phone'] as String?;
     final verified = account['phone_verified'] == true;
-    return ListTile(
-      contentPadding: EdgeInsets.zero,
-      leading: const Icon(Icons.smartphone_outlined),
-      title: const Text('Mobile number'),
-      subtitle: Text(
-        phone == null || phone.isEmpty
-            ? 'Not added'
-            : verified
-                ? '$phone · confirmed'
-                // A number the till typed in is not one we may text a sign-in
-                // code to. Saying so is the difference between "it is broken"
-                // and "there is one more step".
-                : '$phone · not confirmed yet',
-      ),
-      trailing: canEdit
-          ? (verified
-              ? TextButton(
-                  onPressed: () => runWithFeedback(context, ref, () async {
-                    await ref.read(apiProvider).removePhone();
-                    ref.invalidate(accountProvider);
-                  }, done: 'Number removed.'),
-                  child: const Text('Remove'),
+    final none = phone == null || phone.isEmpty;
+    final scheme = Theme.of(context).colorScheme;
+    return SettingRow(
+      icon: Icons.smartphone_outlined,
+      title: none ? 'Add your mobile' : phone,
+      // A number is no use with its last digits cut off: it shrinks instead.
+      fitTitle: !none,
+      // A number the till typed in is not one we may text a sign-in code to.
+      // Saying so is the difference between "it is broken" and "there is one
+      // more step".
+      subtitle: none ? 'Mobile' : verified ? 'Confirmed' : 'Tap to confirm',
+      subtitleIcon: none ? null : verified ? Icons.check_circle : Icons.error_outline,
+      subtitleColor: none ? null : verified ? _good(context) : scheme.error,
+      trailing: !canEdit
+          ? null
+          : verified
+              ? RowIconButton(
+                  icon: Icons.delete_outline,
+                  tooltip: 'Remove number',
+                  onPressed: () async {
+                    final sure = await confirmAction(
+                      context,
+                      title: 'Remove $phone?',
+                      body: 'You can add a number again at any time.',
+                      action: 'Remove',
+                    );
+                    if (!sure || !context.mounted) return;
+                    await runWithFeedback(context, ref, () async {
+                      await ref.read(apiProvider).removePhone();
+                      ref.invalidate(accountProvider);
+                    }, done: 'Number removed.');
+                  },
                 )
-              : const Icon(Icons.chevron_right))
-          : null,
+              : const Icon(Icons.chevron_right),
       onTap: canEdit && !verified ? () => _add(context, ref) : null,
     );
   }
@@ -747,10 +771,8 @@ class _Security extends ConsumerWidget {
         title: const Text('Remove this passkey?'),
         content: Text(
           vesopa
-              ? 'It comes off your Vesopa account, so it stops working everywhere you use that account. '
-                  'You can still sign in another way.'
-              : 'You will not be able to sign in with it any more. You can still sign in another way, '
-                  'and add a new passkey whenever you like.',
+              ? 'It stops working everywhere you use your Vesopa account. You can still sign in another way.'
+              : 'You can still sign in another way, and add a new passkey any time.',
         ),
         actions: [
           DialogAction(onPressed: () => Navigator.pop(d, false), child: const Text('Cancel')),
@@ -781,11 +803,10 @@ class _Security extends ConsumerWidget {
       title: 'Signing in',
       children: [
         if (offersPassword)
-          ListTile(
-            contentPadding: EdgeInsets.zero,
-            leading: const Icon(Icons.password_outlined),
-            title: const Text('Password'),
-            subtitle: Text(hasPassword ? 'Set' : 'Not set — you sign in with a code'),
+          SettingRow(
+            icon: Icons.password_outlined,
+            title: 'Password',
+            value: hasPassword ? 'Set' : 'Not set',
             trailing: canEdit ? const Icon(Icons.chevron_right) : null,
             onTap: canEdit ? () => _password(context, ref, has: hasPassword) : null,
           ),
@@ -800,34 +821,32 @@ class _Security extends ConsumerWidget {
           ),
         if (offersPasskey && canEdit)
           passkeysSupported()
-              ? ListTile(
-                  contentPadding: EdgeInsets.zero,
-                  leading: const Icon(Icons.add_moderator_outlined),
-                  title: const Text('Add a passkey'),
-                  subtitle: const Text('Sign in with your face, fingerprint or device PIN.'),
-                  trailing: const Icon(Icons.chevron_right),
+              ? SettingRow(
+                  icon: Icons.add_moderator_outlined,
+                  title: 'Add a passkey',
+                  subtitle: 'Face, fingerprint or PIN',
+                  trailing: const Icon(Icons.add),
                   onTap: () => _addPasskey(context, ref),
                 )
-              : const ListTile(
-                  contentPadding: EdgeInsets.zero,
-                  leading: Icon(Icons.info_outline),
-                  title: Text('Passkeys'),
+              : const SettingRow(
+                  icon: Icons.info_outline,
+                  title: 'Passkeys',
                   // Said plainly rather than left as a button that does
                   // nothing: this app on this device genuinely cannot.
-                  subtitle: Text('Open your card in a web browser to add one.'),
+                  subtitle: 'Add one in a web browser',
                 ),
       ],
     );
   }
 }
 
-/// One passkey: what it is, where it lives, what it was added on, and when.
+/// One passkey: what it is, then where it was added and when last used.
 ///
 ///   iCloud Keychain
-///   Added 3 Oct · iPhone · last used 10 Oct
+///   iPad · used 10 Oct
 ///
 /// The server works out "iCloud Keychain" from the authenticator's id
-/// (vesopa_server/src/passkey_providers.js) and "iPhone" from the device the
+/// (vesopa_server/src/passkey_providers.js) and "iPad" from the device the
 /// member added it on; either can be missing for an older passkey, and the
 /// line simply says less.
 class _PasskeyTile extends StatelessWidget {
@@ -844,25 +863,23 @@ class _PasskeyTile extends StatelessWidget {
     final device = k['device'] as String?;
     final vesopa = k['kind'] == 'vesopa';
     final title = name != null && name.isNotEmpty ? name : (provider ?? 'Passkey');
-    final where = [
-      if (name != null && name.isNotEmpty && provider != null) provider,
-      if (vesopa) 'On your Vesopa account',
-    ].join(' · ');
-    final dates = [
-      'Added ${when(k['created_at'], time: false)}',
-      if (device != null && device.isNotEmpty) device,
-      if (k['last_used_at'] != null) 'last used ${when(k['last_used_at'], time: false)}',
-    ].join(' · ');
-    return ListTile(
-      contentPadding: EdgeInsets.zero,
-      leading: Icon(vesopa ? Icons.verified_user_outlined : Icons.fingerprint),
-      title: Text(title),
-      subtitle: Text(where.isEmpty ? dates : '$where\n$dates'),
-      isThreeLine: where.isNotEmpty,
-      trailing: onRemove == null ? null : TextButton(onPressed: onRemove, child: const Text('Remove')),
+    final line = [
+      if (vesopa) 'Vesopa account' else if (device != null && device.isNotEmpty) _shortDevice(device),
+      k['last_used_at'] != null ? 'used ${shortDate(k['last_used_at'])}' : 'added ${shortDate(k['created_at'])}',
+    ].where((w) => w.trim().isNotEmpty).join(' · ');
+    return SettingRow(
+      icon: vesopa ? Icons.verified_user_outlined : Icons.key_outlined,
+      title: title,
+      subtitle: line,
+      trailing: onRemove == null
+          ? null
+          : RowIconButton(icon: Icons.delete_outline, tooltip: 'Remove passkey', onPressed: onRemove),
     );
   }
 }
+
+/// "iPad" from "iPad · iOS 17.7": the device, without its system version.
+String _shortDevice(String label) => label.split(' · ').first.trim();
 
 // ---------------------------------------------------------------------------
 // Leaving
@@ -887,23 +904,20 @@ class _LeaveCardState extends ConsumerState<_LeaveCard> {
   var _busy = false;
 
   Future<void> _go({required bool remove}) async {
-    if (remove) {
-      final sure = await showDialog<bool>(
-        context: context,
-        builder: (d) => AlertDialog.adaptive(
-          title: const Text('Remove the app from your membership?'),
-          content: const Text(
-            'Every device you signed in on is signed out and notifications stop. '
-            'Your membership and points stay with the venue.',
-          ),
-          actions: [
-            DialogAction(onPressed: () => Navigator.pop(d, false), child: const Text('Cancel')),
-            DialogAction(primary: true, onPressed: () => Navigator.pop(d, true), child: const Text('Remove')),
-          ],
-        ),
-      );
-      if (sure != true) return;
-    }
+    final sure = remove
+        ? await confirmAction(
+            context,
+            title: 'Remove the app from your membership?',
+            body: 'Every device is signed out and notifications stop. Your membership and points stay with the club.',
+            action: 'Remove',
+          )
+        : await confirmAction(
+            context,
+            title: 'Sign out?',
+            body: 'Your membership and points stay with the club.',
+            action: 'Sign out',
+          );
+    if (!sure || !mounted) return;
     setState(() => _busy = true);
     await signOutHere(ref, remove: remove);
   }
@@ -914,19 +928,16 @@ class _LeaveCardState extends ConsumerState<_LeaveCard> {
     return SettingsCard(
       title: 'This device',
       children: [
-        ListTile(
-          contentPadding: EdgeInsets.zero,
-          leading: const Icon(Icons.logout),
-          title: const Text('Sign out'),
+        SettingRow(
+          icon: Icons.logout,
+          title: 'Sign out',
           onTap: _busy ? null : () => _go(remove: false),
         ),
-        ListTile(
-          contentPadding: EdgeInsets.zero,
-          leading: Icon(Icons.delete_outline, color: theme.colorScheme.error),
-          title: Text(
-            'Remove the app from my membership',
-            style: TextStyle(color: theme.colorScheme.error),
-          ),
+        SettingRow(
+          icon: Icons.phonelink_erase_outlined,
+          color: theme.colorScheme.error,
+          title: 'Remove app',
+          subtitle: 'Signs out every device',
           onTap: _busy ? null : () => _go(remove: true),
         ),
       ],
@@ -972,28 +983,27 @@ class _DeleteCard extends ConsumerWidget {
       title: 'Your data',
       children: [
         if (request != null)
-          ListTile(
-            contentPadding: EdgeInsets.zero,
-            leading: Icon(Icons.schedule, color: theme.colorScheme.error),
-            title: const Text('Deletion requested'),
-            subtitle: Text(
-              request['mode'] == 'review'
-                  ? 'Our team will delete your account and data soon, and email you when it is done.'
-                  : 'Your account and data will be deleted on ${when(request['due_at'], time: false)}. '
-                      'You can cancel until then from the email we sent you.',
-            ),
-            trailing: const Icon(Icons.open_in_new),
+          SettingRow(
+            icon: Icons.schedule,
+            color: theme.colorScheme.error,
+            title: 'Deletion requested',
+            subtitle: request['mode'] == 'review'
+                ? 'Soon. We will email you'
+                : 'On ${shortDate(request['due_at'])}. Cancel from our email',
+            subtitleMaxLines: 2,
+            trailing: const Icon(Icons.open_in_new, size: 18),
             onTap: () => launchUrl(
               request['manage_url'] is String ? Uri.parse(request['manage_url'] as String) : deletionPage(slug),
               mode: LaunchMode.externalApplication,
             ),
           )
         else
-          ListTile(
-            contentPadding: EdgeInsets.zero,
-            leading: Icon(Icons.delete_forever_outlined, color: theme.colorScheme.error),
-            title: Text('Delete my account and data', style: TextStyle(color: theme.colorScheme.error)),
-            subtitle: const Text('Your membership details, photo, card and sign-in.'),
+          SettingRow(
+            icon: Icons.delete_forever_outlined,
+            color: theme.colorScheme.error,
+            title: 'Delete account',
+            subtitle: 'Details, photo, card',
+            trailing: const Icon(Icons.chevron_right),
             onTap: pending.isLoading
                 ? null
                 : () => showModalBottomSheet<void>(
@@ -1066,9 +1076,11 @@ class _DeleteSheetState extends ConsumerState<_DeleteSheet> {
                 RadioListTile<String>(
                   contentPadding: EdgeInsets.zero,
                   value: 'scheduled',
-                  title: Row(
+                  title: Wrap(
+                    crossAxisAlignment: WrapCrossAlignment.center,
+                    spacing: 8,
                     children: [
-                      const Text('Automatically after '),
+                      const Text('After'),
                       DropdownButton<int>(
                         value: _days,
                         items: const [7, 15, 30]
@@ -1081,13 +1093,13 @@ class _DeleteSheetState extends ConsumerState<_DeleteSheet> {
                       ),
                     ],
                   ),
-                  subtitle: const Text('Nothing is deleted until then, and you can cancel.'),
+                  subtitle: const Text('You can cancel until then.'),
                 ),
                 RadioListTile<String>(
                   contentPadding: EdgeInsets.zero,
                   value: 'review',
                   title: const Text('As soon as possible'),
-                  subtitle: const Text('Our team deletes it, normally within two working days.'),
+                  subtitle: const Text('Within two working days.'),
                 ),
                 ],
               ),
@@ -1097,7 +1109,7 @@ class _DeleteSheetState extends ConsumerState<_DeleteSheet> {
               controlAffinity: ListTileControlAffinity.leading,
               value: _understood,
               onChanged: _busy ? null : (v) => setState(() => _understood = v ?? false),
-              title: const Text('I understand that once it is deleted it cannot be brought back.'),
+              title: const Text('I understand it cannot be undone.'),
             ),
             const SizedBox(height: 8),
             SizedBox(
@@ -1140,19 +1152,14 @@ class _Devices extends ConsumerWidget {
   };
 
   Future<void> _signOutOne(BuildContext context, WidgetRef ref, Map<String, dynamic> d) async {
-    final name = (d['label'] as String?)?.isNotEmpty == true ? d['label'] as String : _platform(d['platform']);
-    final sure = await showDialog<bool>(
-      context: context,
-      builder: (dialog) => AlertDialog.adaptive(
-        title: Text('Sign out $name?'),
-        content: const Text('It will need to sign in again to use your card.'),
-        actions: [
-          TextButton(onPressed: () => Navigator.pop(dialog, false), child: const Text('Cancel')),
-          FilledButton(onPressed: () => Navigator.pop(dialog, true), child: const Text('Sign out')),
-        ],
-      ),
+    final name = _name(d);
+    final sure = await confirmAction(
+      context,
+      title: 'Sign out $name?',
+      body: 'It will need to sign in again.',
+      action: 'Sign out',
     );
-    if (sure != true || !context.mounted) return;
+    if (!sure || !context.mounted) return;
     await runWithFeedback(context, ref, () async {
       await ref.read(apiProvider).signOutDevice('${d['id']}');
       ref.invalidate(accountProvider);
@@ -1164,40 +1171,71 @@ class _Devices extends ConsumerWidget {
     final devices = (account['devices'] as List? ?? const []).cast<Map<String, dynamic>>();
     if (devices.isEmpty) return const SizedBox.shrink();
     return SettingsCard(
-      title: 'Where you are signed in',
+      title: 'Signed in on',
       children: [
         for (final d in devices)
-          ListTile(
-            contentPadding: EdgeInsets.zero,
-            leading: Icon(d['current'] == true ? Icons.check_circle : Icons.devices_other),
-            title: Text((d['label'] as String?)?.isNotEmpty == true ? d['label'] as String : _platform(d['platform'])),
-            subtitle: Text(
-              d['current'] == true
-                  ? 'This device'
-                  : 'Last used ${when(d['last_seen_at'], time: false)}',
-            ),
+          SettingRow(
+            icon: _icon(d),
+            title: _name(d),
+            shrinkTo: 0.75,
+            subtitle: d['current'] == true ? 'This device' : 'Used ${shortDate(d['last_seen_at'])}',
+            subtitleIcon: d['current'] == true ? Icons.check_circle : null,
+            subtitleColor: d['current'] == true ? _good(context) : null,
             // One device at a time: a lost phone, an old tablet. This device
             // signs out from Sign out, not from here.
             trailing: d['current'] == true
                 ? null
-                : TextButton(
+                : RowIconButton(
+                    icon: Icons.logout,
+                    tooltip: 'Sign out ${_name(d)}',
                     onPressed: () => _signOutOne(context, ref, d),
-                    child: const Text('Sign out'),
                   ),
           ),
         if (devices.length > 1)
           Padding(
             padding: const EdgeInsets.only(top: 8),
             child: OutlinedButton.icon(
-              onPressed: () => runWithFeedback(context, ref, () async {
-                await ref.read(apiProvider).signOutOthers();
-                ref.invalidate(accountProvider);
-              }, done: 'Other devices signed out.'),
+              onPressed: () async {
+                final sure = await confirmAction(
+                  context,
+                  title: 'Sign out other devices?',
+                  body: 'Only this device stays signed in.',
+                  action: 'Sign out',
+                );
+                if (!sure || !context.mounted) return;
+                await runWithFeedback(context, ref, () async {
+                  await ref.read(apiProvider).signOutOthers();
+                  ref.invalidate(accountProvider);
+                }, done: 'Other devices signed out.');
+              },
               icon: const Icon(Icons.logout),
-              label: const Text('Sign out everywhere else'),
+              label: const Text('Sign out others'),
             ),
           ),
       ],
     );
+  }
+
+  /// "iPad" from "iPad · iOS 17.7", or the kind of device.
+  static String _name(Map<String, dynamic> d) {
+    final label = (d['label'] as String?)?.trim() ?? '';
+    return label.isNotEmpty ? _shortDevice(label) : _platform(d['platform']);
+  }
+
+  static IconData _icon(Map<String, dynamic> d) {
+    final label = '${d['label'] ?? ''}'.toLowerCase();
+    return switch (d['platform']) {
+      'ios' => label.contains('ipad') ? Icons.tablet_mac_outlined : Icons.phone_iphone,
+      'android' => Icons.phone_android,
+      'windows' => Icons.computer_outlined,
+      'web' => Icons.language,
+      _ => label.contains('ipad')
+          ? Icons.tablet_mac_outlined
+          : label.contains('iphone')
+              ? Icons.phone_iphone
+              : label.contains('windows')
+                  ? Icons.computer_outlined
+                  : Icons.smartphone_outlined,
+    };
   }
 }

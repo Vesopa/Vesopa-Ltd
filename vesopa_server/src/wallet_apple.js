@@ -72,6 +72,12 @@ function readConfig(env = process.env) {
   const featuredActions =
     String(env.APPLE_WALLET_FEATURED_ACTIONS ?? '').trim().toLowerCase() !== 'off';
 
+  // The iOS 27 poster card (posterGeneric) for venues whose look draws one.
+  // On unless APPLE_WALLET_POSTER=off, for the same reason as the tiles: its
+  // schema is from Apple's documentation, not yet from a device, and a pass
+  // Wallet dislikes is dropped silently. Off keeps the eventTicket card.
+  const poster = String(env.APPLE_WALLET_POSTER ?? '').trim().toLowerCase() !== 'off';
+
   // "Hold near reader" on the iPhone (owner, 2026-11-19): Apple Wallet's NFC
   // (Value Added Services). Off until Apple has issued an NFC-enabled pass
   // certificate: a pass carrying `nfc` signed with an ordinary certificate is
@@ -139,6 +145,7 @@ function readConfig(env = process.env) {
     passphrase,
     webServiceUrl,
     featuredActions,
+    poster,
     nfcKey,
     nfcKinds,
     openssl,
@@ -1079,6 +1086,31 @@ function buildPassJson({ kind, config, brand, subject, serial, authToken, link }
     .map((entry) => entry.field);
 
   pass[type.appleStyle] = body;
+
+  // The poster card (iOS and watchOS 27): the venue's picture across the
+  // whole card, with a header, a bold name and a footer over it. Only for a
+  // venue whose look draws one (venue_looks.js `card`, see applyLook in
+  // wallet.js), and only for the two cards a member carries. The style above
+  // stays as the fallback: Wallet shows `posterGeneric` where it can and the
+  // style it knows everywhere else ("Ensure backward compatibility",
+  // Creating a Poster Generic Pass, Apple Developer). The artwork itself is
+  // artwork.png, added by artworkFor().
+  if (config.poster !== false && brand.look_phase && (kind === 'loyalty' || kind === 'customer')) {
+    const poster = { headerFields: [], primaryFields: [], footerFields: [], backFields: body.backFields };
+    if (kind === 'loyalty') {
+      push(poster.headerFields, 'points', 'POINTS', Number(subject.points) || 0, {
+        changeMessage: '+%@ points. Show the card at the till to spend them.',
+      });
+      push(poster.primaryFields, 'member', '', subject.name);
+      push(poster.primaryFields, 'tier', 'TIER', tierLine(subject));
+    } else {
+      push(poster.headerFields, 'tier', 'TIER', subject.tier, { changeMessage: "You're now %@." });
+      push(poster.primaryFields, 'member', '', subject.name);
+      push(poster.primaryFields, 'discount', 'YOUR DISCOUNT', subject.discount);
+    }
+    push(poster.footerFields, 'number', 'MEMBER NO.', memberNumber(brand, subject));
+    pass.posterGeneric = poster;
+  }
   return pass;
 }
 
@@ -1177,17 +1209,37 @@ function artworkFor(kind, brand, assetsDir, progress = null, uploadsDir = null) 
   // it can only ever name a folder in there.
   let lookIcon = null;
   let lookStrip = null;
+  let lookPoster = {};
   if (brand.look_art && /^[a-z0-9-]{1,64}$/.test(String(brand.look_art))) {
-    const lookRead = (name) => read(path.join('looks', String(brand.look_art), name));
+    // A day/night look keeps each phase's art in its own folder
+    // (looks/<slug>/day/, looks/<slug>/night/); anything a phase lacks comes
+    // from the look's own folder.
+    const phase = brand.look_phase === 'day' || brand.look_phase === 'night' ? brand.look_phase : '';
+    const lookRead = (name) =>
+      (phase && read(path.join('looks', String(brand.look_art), phase, name))) ||
+      read(path.join('looks', String(brand.look_art), name));
     const pair = (name) => {
       const one = lookRead(name);
       const two = lookRead(`${name}@2x`);
       return one && two ? { '': one, '@2x': two } : null;
     };
     ownLogo = pair('logo') || ownLogo;
-    // Its band only where the venue has not uploaded one.
-    lookStrip = ownStrip ? null : pair('strip');
+    // Its band only where the venue has not uploaded one; a day/night band
+    // always, because the card's colours are drawn to meet it.
+    lookStrip = ownStrip && !phase ? null : pair('strip');
     lookIcon = pair('icon');
+    const three = lookRead('icon@3x');
+    if (lookIcon && three) lookIcon['@3x'] = three;
+    // The poster card's picture and logo (iOS 27 posterGeneric, see
+    // buildPassJson), @2x and @3x as Apple asks for them, @1x where drawn.
+    if (phase && (kind === 'loyalty' || kind === 'customer')) {
+      for (const name of ['artwork', 'primaryLogo']) {
+        for (const suffix of ['', '@2x', '@3x']) {
+          const art = lookRead(`${name}${suffix}`);
+          if (art) lookPoster[`${name}${suffix}.png`] = art;
+        }
+      }
+    }
   }
 
   // The progress bar, chosen rather than drawn.
@@ -1260,6 +1312,8 @@ function artworkFor(kind, brand, assetsDir, progress = null, uploadsDir = null) 
   const background = rgb(brand.hex_background, BRAND.background);
   files['icon.png'] = (lookIcon && lookIcon['']) || read('icon') || solidPng(29, 29, background);
   files['icon@2x.png'] = (lookIcon && lookIcon['@2x']) || read('icon@2x') || solidPng(58, 58, background);
+  if (lookIcon && lookIcon['@3x']) files['icon@3x.png'] = lookIcon['@3x'];
+  Object.assign(files, lookPoster);
 
   return files;
 }
@@ -1709,6 +1763,10 @@ function buildPkpass({
     'pass.json': Buffer.from(JSON.stringify(passJson, null, 2), 'utf8'),
     ...artworkFor(kind, art, assetsDir, progress, uploadsDir),
   };
+  // The poster pictures only travel with a poster card (APPLE_WALLET_POSTER).
+  if (!passJson.posterGeneric) {
+    for (const name of Object.keys(files)) if (/^(artwork|primaryLogo)(@[23]x)?\.png$/.test(name)) delete files[name];
+  }
 
   // SHA-1, and not because it is a good hash. It is what Apple specifies and
   // what iOS checks against; anything stronger is simply rejected.

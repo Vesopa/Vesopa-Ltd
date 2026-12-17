@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The poster card's pictures are found by name (Poster.kt), which the
+     release build's resource shrinker cannot see: keep them where a venue's
+     overlay brings them. Nothing happens where it does not. -->
+<resources xmlns:tools="http://schemas.android.com/tools"
+    tools:keep="@drawable/card_night,@drawable/card_day" />

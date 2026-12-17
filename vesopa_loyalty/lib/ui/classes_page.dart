@@ -105,11 +105,11 @@ class _ClassTileState extends ConsumerState<_ClassTile> {
 
     final String status;
     if (cancelled) {
-      status = 'Cancelled by the venue${(c['note'] as String?)?.isNotEmpty == true ? ': ${c['note']}' : ''}';
+      status = 'Cancelled${(c['note'] as String?)?.isNotEmpty == true ? ': ${c['note']}' : ''}';
     } else if (mine == 'booked' || mine == 'attended') {
-      status = mine == 'attended' ? 'You were here' : 'You are booked';
+      status = mine == 'attended' ? 'Attended' : 'Booked';
     } else if (mine == 'waitlist') {
-      status = 'You are on the waiting list';
+      status = 'On the waiting list';
     } else if (spaces > 0) {
       status = '$spaces place${spaces == 1 ? '' : 's'} left';
     } else {
@@ -155,12 +155,14 @@ class _ClassTileState extends ConsumerState<_ClassTile> {
         leading: Container(width: 6, height: 40, decoration: BoxDecoration(color: colour, borderRadius: BorderRadius.circular(3))),
         title: Text(
           '${c['name'] ?? 'Class'}',
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
           style: TextStyle(
             fontWeight: FontWeight.w700,
             decoration: cancelled ? TextDecoration.lineThrough : null,
           ),
         ),
-        subtitle: Text('$details\n$status'),
+        subtitle: Text('$details\n$status', maxLines: 2, overflow: TextOverflow.ellipsis),
         isThreeLine: true,
         trailing: action,
       ),

@@ -15,6 +15,7 @@ const { wantsApple } = require('./wallet_apple_service');
 const { ensureMemberNumber } = require('./member_numbers');
 const loyaltySchemes = require('./loyalty_schemes');
 const venueLooks = require('./venue_looks');
+const dayNight = require('./wallet_daynight');
 
 /**
  * Google Wallet passes: the back-office routes that configure and mint them,
@@ -35,9 +36,10 @@ const venueLooks = require('./venue_looks');
  * credentials gets a readable 503 from the wallet routes and a back office that
  * otherwise behaves exactly as before.
  */
-function walletCore({ pool, secret }) {
+function walletCore({ pool, secret, clock = () => new Date(), dayNightSchedule = !process.env.WALLET_NO_DAYNIGHT }) {
   const config = G.readConfig();
   const client = config.configured ? G.makeClient(config) : null;
+  const now = clock;
 
   const BRAND_DEFAULTS = {
     enabled: 0,
@@ -164,6 +166,82 @@ function walletCore({ pool, secret }) {
     // card still carried the Vesopa V and green band because a logo had been
     // uploaded on the Wallet screen, which used to switch the look off).
     brand.look_art = String(slug).toLowerCase();
+
+    // A card with a day look and a night look (venue_looks.js `card`,
+    // wallet_daynight.js): the phase's colours, Google pictures and Apple art
+    // folder, over everything above, Wallet screen included. The picture's
+    // edges are drawn in exactly these colours, so a colour typed on the
+    // Wallet screen would put a seam round it (the owner, 2026-12-17: "top
+    // and bottom section must match the colours blending the passes").
+    const phase = dayNight.phaseFor(look, now());
+    if (phase) {
+      const p = look.card[phase];
+      brand.look_phase = phase;
+      brand.hex_background = p.background;
+      brand.hex_foreground = p.foreground;
+      brand.hex_label = p.label;
+      if (p.google) {
+        if (p.google.logo) brand.logo_url = p.google.logo;
+        if (p.google.hero) brand.hero_url = p.google.hero;
+        if (p.google.banner && brand.google) {
+          brand.google = {
+            ...brand.google,
+            images: [{ uri: p.google.banner, description: `${look.name || 'Members'}' card` }],
+          };
+        }
+      }
+    }
+  }
+
+  /**
+   * At each sunrise and sunset, every card of a day/night venue already in
+   * somebody's wallet moves to the new look (wallet_daynight.js). Google: the
+   * class carries the colour and pictures, so rebuilding it moves every card
+   * at once. Apple: each pass is touched and its phones pushed, and Wallet
+   * fetches the card again, which applyLook() now builds in the new phase.
+   */
+  async function changePhase(slug) {
+    const [apps] = await pool.query('SELECT office FROM epos_loyalty_app WHERE slug = ?', [slug]);
+    const result = { offices: apps.length, google: 0, apple: 0, failed: 0 };
+    for (const { office } of apps) {
+      const [kinds] = await pool.query(
+        'SELECT DISTINCT kind FROM epos_wallet_passes WHERE office = ? AND object_id IS NOT NULL',
+        [office]
+      );
+      if (client) {
+        for (const { kind } of kinds) {
+          try {
+            const brand = await readProgramBrand(office, kind);
+            const built = G.buildPass({ kind, config, office, brand, subject: { id: 'template' } });
+            await client.upsertClass(kind, built.klass);
+            result.google++;
+          } catch (e) {
+            result.failed++;
+            console.error(`[wallet] ${slug} ${kind} class for the new phase:`, e.message);
+          }
+        }
+      }
+      const push = require('./wallet_apple_push');
+      const pushConfig = push.cachedPushConfig();
+      if (!pushConfig.pushEnabled) continue;
+      const [serials] = await pool.query(
+        'SELECT apple_serial FROM epos_wallet_passes WHERE office = ? AND apple_serial IS NOT NULL',
+        [office]
+      );
+      // A few at a time: a club's few hundred cards, not a burst at Apple.
+      for (let i = 0; i < serials.length; i += 10) {
+        const batch = serials.slice(i, i + 10);
+        const done = await Promise.all(
+          batch.map((s) => push.notifySerial({ pool, serial: s.apple_serial, config: pushConfig }).catch(() => null))
+        );
+        for (const r of done) {
+          if (r && r.pushed) result.apple += r.pushed;
+          if (!r || r.failed) result.failed++;
+        }
+      }
+    }
+    console.log(`[wallet] ${slug} cards now ${JSON.stringify(result)}`);
+    return result;
   }
 
   // ---- The sign-up code ---------------------------------------------------
@@ -294,6 +372,11 @@ function walletCore({ pool, secret }) {
       if (value !== null && value !== undefined && String(value).trim() !== '') {
         merged[field] = value;
       }
+    }
+    // A day/night card keeps its phase's colours: they are the picture's
+    // edges (applyLook), so a card's own colour would put a seam round it.
+    if (base.look_phase) {
+      for (const field of ['hex_background', 'hex_foreground', 'hex_label']) merged[field] = base[field];
     }
     merged.program_code = row.code || null;
     return merged;
@@ -954,9 +1037,17 @@ function walletCore({ pool, secret }) {
     return `${base}/wallet/s/${token}`;
   }
 
+  // Day/night cards follow the sun while the server runs. Off in tests that
+  // build a core without a database (WALLET_NO_DAYNIGHT, or the option).
+  const stopDayNight = dayNightSchedule
+    ? dayNight.startSchedule({ looks: venueLooks.LOOKS, onChange: (slug) => changePhase(slug) })
+    : () => {};
+
   return {
     config,
     client,
+    changePhase,
+    stopDayNight,
     BRAND_DEFAULTS,
     BRAND_FIELDS,
     readBrand,

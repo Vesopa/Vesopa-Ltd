@@ -108,50 +108,120 @@ final class PhoneBridge: NSObject, FlutterSceneLifeCycleDelegate {
     if !authDomain.isEmpty { Auth.auth().customAuthDomain = authDomain }
     PhoneAuthProvider.provider().verifyPhoneNumber(phone, uiDelegate: nil) { id, error in
       if let error {
-        // Firebase's own reason, said: there is no other texting service to
-        // fall back on (owner, 2026-10-25: codes by Firebase only).
-        NSLog("[PhoneBridge] verifyPhoneNumber failed: %@", (error as NSError).description)
-        result(FlutterError(code: "failed", message: PhoneBridge.friendly(error), details: nil))
-      } else if let id {
+        // Firebase's own reason, as a short reason code: there is no other
+        // texting service to fall back on (owner, 2026-10-25).
+        result(PhoneBridge.failure(error, step: "verifyPhoneNumber"))
+      } else if let id, !id.isEmpty {
         result(["verification": id])
       } else {
-        result(FlutterError(code: "failed", message: "That number could not be checked. Please try again.", details: nil))
+        result(PhoneBridge.failed())
       }
     }
   }
 
+  /// Proofs already made, by verification id: a second confirm of the same
+  /// check (a double tap, the venue's server not answering the first time)
+  /// answers the proof again instead of failing on the spent code.
+  private var proofs: [String: (token: String, at: Date)] = [:]
+
+  /// Firebase ID tokens last an hour; well inside that.
+  private static let keepFor: TimeInterval = 50 * 60
+
+  private func kept(_ verification: String) -> String? {
+    guard let proof = proofs[verification] else { return nil }
+    if Date().timeIntervalSince(proof.at) > PhoneBridge.keepFor {
+      proofs[verification] = nil
+      return nil
+    }
+    return proof.token
+  }
+
+  private func keep(_ verification: String, _ token: String) {
+    let now = Date()
+    proofs = proofs.filter { now.timeIntervalSince($0.value.at) <= PhoneBridge.keepFor }
+    proofs[verification] = (token: token, at: now)
+  }
+
   private func confirm(verification: String, code: String, result: @escaping FlutterResult) {
-    guard PhoneBridge.configured(), !verification.isEmpty, !code.isEmpty else {
-      result(FlutterError(code: "failed", message: "Enter the code from the text message.", details: nil))
+    guard PhoneBridge.configured(), !verification.isEmpty else {
+      result(FlutterError(code: "expired", message: "That code has expired. Send a new one.", details: nil))
+      return
+    }
+    if let token = kept(verification) {
+      result(token)
+      return
+    }
+    guard !code.isEmpty else {
+      result(FlutterError(code: "wrong_code", message: "Wrong code. Check it and try again.", details: nil))
       return
     }
     let credential = PhoneAuthProvider.provider().credential(withVerificationID: verification, verificationCode: code)
-    Auth.auth().signIn(with: credential) { signedIn, error in
+    Auth.auth().signIn(with: credential) { [weak self] signedIn, error in
       if let error {
-        result(FlutterError(code: "failed", message: PhoneBridge.friendly(error), details: nil))
+        result(PhoneBridge.failure(error, step: "signIn"))
         return
       }
-      signedIn?.user.getIDTokenForcingRefresh(true) { token, error in
+      guard let user = signedIn?.user else {
+        result(PhoneBridge.failed())
+        return
+      }
+      user.getIDTokenForcingRefresh(true) { token, error in
         // Firebase is only the proof; the venue's own session signs them in.
         try? Auth.auth().signOut()
-        if let token {
+        if let token, !token.isEmpty {
+          self?.keep(verification, token)
           result(token)
+        } else if let error {
+          result(PhoneBridge.failure(error, step: "getIDToken"))
         } else {
-          result(FlutterError(code: "failed", message: error.map(PhoneBridge.friendly) ?? "That code is not right. Please try again.", details: nil))
+          result(PhoneBridge.failed())
         }
       }
     }
   }
 
-  private static func friendly(_ error: Error) -> String {
-    let code = AuthErrorCode(rawValue: (error as NSError).code)
-    switch code {
-    case .invalidVerificationCode, .sessionExpired: return "That code is not right. Please try again."
-    case .invalidPhoneNumber, .missingPhoneNumber: return "That does not look like a mobile number. Check the country and the number."
-    case .quotaExceeded, .tooManyRequests: return "Too many codes asked for. Please try again later."
-    case .operationNotAllowed: return "Phone sign-in is not switched on for this app yet."
-    case .webContextCancelled: return "The check was cancelled."
-    default: return "That number could not be checked just now (error \((error as NSError).code)). Please try again."
+  private static func failed() -> FlutterError {
+    FlutterError(code: "failed", message: "That code did not work. Send a new one.", details: nil)
+  }
+
+  /*
+   * FIREBASE'S FAILURE AS A SHORT REASON (2026-12-17), the same codes
+   * PhoneBridge.kt answers (lib/platform/firebase_phone.dart PhoneReason).
+   * Members were shown "could not be checked just now (error 17051)", a
+   * number that tells them nothing; the number now goes to the device log
+   * and the details, and Dart says what to do next.
+   */
+  private static func failure(_ error: Error, step: String) -> FlutterError {
+    let ns = error as NSError
+    NSLog("[PhoneBridge] Firebase phone check failed at %@: %@", step, ns.description)
+    let detail = "\(ns.domain) \(ns.code)"
+    func answer(_ reason: String, _ message: String) -> FlutterError {
+      FlutterError(code: reason, message: message, details: detail)
+    }
+    if ns.domain == NSURLErrorDomain {
+      return answer("network", "No connection. Check your signal.")
+    }
+    guard ns.domain == "FIRAuthErrorDomain" else {
+      return FlutterError(code: "failed", message: "That code did not work. Send a new one.", details: detail)
+    }
+    switch AuthErrorCode(rawValue: ns.code) {
+    case .invalidVerificationCode, .missingVerificationCode:
+      return answer("wrong_code", "Wrong code. Check it and try again.")
+    case .sessionExpired, .invalidVerificationID, .missingVerificationID:
+      return answer("expired", "That code has expired. Send a new one.")
+    case .tooManyRequests, .quotaExceeded:
+      return answer("too_many", "Too many tries. Wait a few minutes.")
+    case .invalidPhoneNumber, .missingPhoneNumber:
+      return answer("bad_number", "Check the country and the number.")
+    case .networkError, .webNetworkRequestFailed:
+      return answer("network", "No connection. Check your signal.")
+    case .webContextCancelled:
+      return answer("cancelled", "The check was stopped. Try again.")
+    case .operationNotAllowed, .appNotAuthorized, .missingAppToken, .notificationNotForwarded,
+      .appNotVerified, .missingAppCredential, .invalidAppCredential, .invalidClientID:
+      return answer("not_allowed", "Text codes are not working just now. Sign in another way below.")
+    default:
+      return FlutterError(code: "failed", message: "That code did not work. Send a new one.", details: detail)
     }
   }
 }
