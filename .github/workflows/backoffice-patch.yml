@@ -55,7 +55,7 @@ on:
       settings:
         description: Also set in the server's .env
         type: choice
-        options: [none, google-wallet, apns-pontardawe, both, stripe-reader-test, bosheboshe, fcm, stripe-live, bosheboshe-validator, xero]
+        options: [none, google-wallet, apns-pontardawe, both, stripe-reader-test, bosheboshe, fcm, stripe-live, bosheboshe-validator, xero, scrumv-express]
         default: none
       reader_test_key:
         description: For settings stripe-reader-test when the STRIPE_READER_TEST_KEY secret is not set — a Stripe sk_test_ key only (owner, 2026-12-08)
@@ -64,7 +64,7 @@ on:
       run:
         description: After the deploy, run one of the server's set-up tools (back office targets only)
         type: choice
-        options: [none, kitchen-display-adverts, pontardawe-force-update, pontardawe-till-soft-update, pontardawe-soft-update, go-stripe-live, reader-code, grant-venue-apps, venue-login, grant-developer-all, venue-key-colours, venue-key-colours-check, venue-key-colours-undo, venue-card-check, recent-errors]
+        options: [none, compare, kitchen-display-adverts, pontardawe-force-update, pontardawe-till-soft-update, pontardawe-soft-update, go-stripe-live, reader-code, grant-venue-apps, venue-login, grant-developer-all, venue-key-colours, venue-key-colours-check, venue-key-colours-undo, venue-card-check, recent-errors]
         default: none
       email:
         description: For runs grant-venue-apps, venue-login and grant-developer-all — the Vesopa account (as shown on the "not been given access" page) to let into the back office, till, kitchen, display and kiosk
@@ -113,7 +113,7 @@ jobs:
           CONFIRM: ${{ inputs.confirm }}
           SSHPW: ${{ secrets.VESOPA_SSH_PASSWORD }}
         run: |
-          if [ "$TARGET" != staging ] && [ "$CONFIRM" != deploy ]; then
+          if [ "$TARGET" != staging ] && [ "$CONFIRM" != deploy ] && [ "${{ inputs.run }}" != compare ]; then
             echo "::error::The live server needs 'deploy' typed in the confirm box."; exit 1
           fi
           [ -n "$SSHPW" ] || { echo "::error::VESOPA_SSH_PASSWORD is not set in the 'App Store Connect API' environment."; exit 1; }
@@ -230,8 +230,63 @@ jobs:
           esac
           { echo "### $RUN_TOOL"; echo '```'; cat "$RUNNER_TEMP/out"; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
 
+      # Read only (2026-12-17, Scrum V Express go-live): which version in git
+      # each named file on the server is, and whether the database already
+      # has the tables and columns named below. Prints commit ids, counts and
+      # names only, never file contents, settings values or data.
+      - name: Compare the server with git (read only)
+        if: ${{ inputs.run == 'compare' }}
+        env:
+          VESOPA_SSH_PASSWORD: ${{ secrets.VESOPA_SSH_PASSWORD }}
+        run: |
+          set -u
+          R() { ssh -n "$SERVER" "$@"; }
+          R true || { echo "::error::Could not sign in to $SERVER over SSH."; exit 1; }
+          out="$RUNNER_TEMP/out"; : > "$out"
+          for f in $FILES; do
+            case "$f" in *..*|/*) echo "::error::Not a path inside $SRC: $f"; exit 1;; esac
+            if [ "$(R "test -e '$REMOTE_APP/$f' && echo yes || echo no")" = no ]; then echo "$f: not on the server" >> "$out"; continue; fi
+            remote=$( { R "cat '$REMOTE_APP/$f'" || true; } | tr -d '\r' | git hash-object --stdin)
+            # Each version in git, line endings aside (older ones were CRLF).
+            known=$(git log --format='%H' -- "$SRC/$f" | while read c; do [ "$(git show "$c:$SRC/$f" 2>/dev/null | tr -d '\r' | git hash-object --stdin)" = "$remote" ] && { echo "$c"; break; }; done || true)
+            if [ -n "$known" ]; then
+              n=$(git rev-list --count "$known..HEAD" -- "$SRC/$f")
+              echo "$f: git ${known:0:8} ($(git log -1 --format=%cs "$known")), $n change(s) behind this branch" >> "$out"
+            else
+              # The nearest version in git and how many lines differ from it
+              # (counts only; the server's file is never printed).
+              R "cat '$REMOTE_APP/$f'" | tr -d '\r' > "$RUNNER_TEMP/srv"
+              best=$(git log --format='%H' -- "$SRC/$f" | head -40 | while read c; do
+                git show "$c:$SRC/$f" 2>/dev/null | tr -d '\r' > "$RUNNER_TEMP/g"
+                a=$(diff "$RUNNER_TEMP/g" "$RUNNER_TEMP/srv" | grep -c '^>' || true); b=$(diff "$RUNNER_TEMP/g" "$RUNNER_TEMP/srv" | grep -c '^<' || true)
+                echo "$((a+b)) ${c:0:8} +$a -$b"; done | sort -n | head -3 | tr '\n' ';')
+              echo "$f: NOT a version in git; nearest (lines differing, commit, server has +extra -missing): $best" >> "$out"
+              # Where it differs from the nearest: diff's line-number headers,
+              # and for each line only the server has, a short hash of it (to
+              # find that line elsewhere in git), never the line itself.
+              near=$(echo "$best" | cut -d' ' -f2)
+              git show "$near:$SRC/$f" | tr -d '\r' > "$RUNNER_TEMP/g"
+              diff "$RUNNER_TEMP/g" "$RUNNER_TEMP/srv" | while IFS= read -r l; do
+                case "$l" in [0-9]*) echo "  @ $l";; ">"*) echo "  > $(printf '%s' "${l#> }" | sha1sum | cut -c1-12)";; esac
+              done >> "$out" || true
+              rm -f "$RUNNER_TEMP/srv" "$RUNNER_TEMP/g"
+            fi
+          done
+          if [ "$SRC" = vesopa_server ]; then
+            db=$(R "grep -m1 '^DB_NAME=' '$REMOTE_APP/.env'" | cut -d= -f2- | tr -d "\r\"'")
+            printf '%s' "$db" | grep -qE '^[A-Za-z0-9_]+$' || { echo "::error::DB_NAME not found in .env"; exit 1; }
+            echo "database: $db" >> "$out"
+            R "mysql -N '$db' -e \"SELECT CONCAT('table ', table_name) FROM information_schema.tables WHERE table_schema='$db' AND table_name IN ('dinein_groups','dinein_group_members','dinein_diner_addresses') ORDER BY 1; SELECT CONCAT('column dinein_orders.', column_name) FROM information_schema.columns WHERE table_schema='$db' AND table_name='dinein_orders' AND column_name IN ('fulfilment','delivery_state','driver_user_id','cash_due_minor','cash_collected') ORDER BY 1; SELECT CONCAT('column dinein_venue.', column_name) FROM information_schema.columns WHERE table_schema='$db' AND table_name='dinein_venue' AND column_name LIKE 'delivery%' ORDER BY 1;\"" >> "$out" 2>&1 || echo "(database check failed)" >> "$out"
+            for k in VESOPA_AUTH_TILL_ENABLED VESOPA_AUTH_DELIVERY_CLIENT_ID VESOPA_AUTH_ISSUER; do
+              echo "setting $k: $(R "grep -q '^$k=.' '$REMOTE_APP/.env' && echo set || echo 'not set'")" >> "$out"
+            done
+            echo "auth client scrumv-express: $(R "mysql -N vesopasoftware_authdb -e \"SELECT COUNT(*) FROM applications WHERE slug='scrumv-express'\"" 2>/dev/null || echo 'check failed')" >> "$out"
+          fi
+          cat "$out"
+          { echo "### compare ($TARGET)"; echo '```'; cat "$out"; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+
       - name: The server's files match git (nothing is changed if not)
-        if: ${{ !contains(fromJSON('["grant-venue-apps","venue-login","grant-developer-all","venue-key-colours","venue-key-colours-check","venue-key-colours-undo","venue-card-check","recent-errors"]'), inputs.run) }}
+        if: ${{ !contains(fromJSON('["compare","grant-venue-apps","venue-login","grant-developer-all","venue-key-colours","venue-key-colours-check","venue-key-colours-undo","venue-card-check","recent-errors"]'), inputs.run) }}
         env:
           VESOPA_SSH_PASSWORD: ${{ secrets.VESOPA_SSH_PASSWORD }}
         run: |
@@ -280,8 +335,44 @@ jobs:
             fi
           done
 
+      # Scrum V Express go-live (owner, 2026-12-17: "Yes, put both live").
+      # After the file check, before any file is copied: a full backup of the back office database
+      # and of the auth server's application tables (kept on the server under
+      # /root/vesopa-backups, never downloaded), then the app's schema, which
+      # only adds tables, columns and one application row and is safe to run
+      # again: schema_menu_dinein_delivery.sql and schema_menu_dinein_groups.sql
+      # on the back office database, vesopa_auth's schema_031 on the auth one.
+      # The new client id (a public OAuth id, not a secret) goes to the step
+      # below, which writes it into .env as VESOPA_AUTH_DELIVERY_CLIENT_ID.
+      - name: Scrum V Express database (backs up first)
+        if: ${{ inputs.settings == 'scrumv-express' && !contains(fromJSON('["compare","grant-venue-apps","venue-login","grant-developer-all","venue-key-colours","venue-key-colours-check","venue-key-colours-undo","venue-card-check","recent-errors"]'), inputs.run) }}
+        env:
+          VESOPA_SSH_PASSWORD: ${{ secrets.VESOPA_SSH_PASSWORD }}
+        run: |
+          set -eu
+          [ "$SRC" = vesopa_server ] || { echo "::error::settings scrumv-express is for the back office"; exit 1; }
+          R() { ssh -n "$SERVER" "$@"; }
+          ts=$(date -u +%Y%m%d%H%M%S)
+          db=$(R "grep -m1 '^DB_NAME=' '$REMOTE_APP/.env'" | cut -d= -f2- | tr -d "\r\"'")
+          printf '%s' "$db" | grep -qE '^[A-Za-z0-9_]+$' || { echo "::error::DB_NAME not found in the back office .env"; exit 1; }
+          R "mkdir -p /root/vesopa-backups && chmod 700 /root/vesopa-backups"
+          R "set -o pipefail; mysqldump --single-transaction --routines '$db' | gzip > /root/vesopa-backups/$db-$ts.sql.gz"
+          R "set -o pipefail; mysqldump --single-transaction vesopasoftware_authdb applications application_redirect_uris application_grants application_scopes | gzip > /root/vesopa-backups/authdb-apps-$ts.sql.gz"
+          R "ls -l /root/vesopa-backups/$db-$ts.sql.gz /root/vesopa-backups/authdb-apps-$ts.sql.gz" | awk '{print "backup: " $5 " bytes " $NF}'
+          echo "To undo, restore from those two files (mysql DB < file)."
+          for f in schema_menu_dinein_delivery.sql schema_menu_dinein_groups.sql; do
+            ssh "$SERVER" "mysql '$db'" < "vesopa_server/schema/$f"
+            echo "applied $f to $db"
+          done
+          out=$(ssh "$SERVER" "mysql -N vesopasoftware_authdb" < vesopa_auth/schema/schema_031_scrumv_express_client.sql)
+          id=$(printf '%s\n' "$out" | sed -n 's/^scrumv-express client_id=//p' | tail -1)
+          printf '%s' "$id" | grep -qE '^[0-9a-f]{32}$' || { echo "::error::The Scrum V Express client was not made (is the 'Vesopa EPOS' native client on auth.vesopa.com?). The database tables are in; no file was copied."; exit 1; }
+          echo "applied schema_031 to vesopasoftware_authdb: scrumv-express client_id=$id"
+          echo "SX_CLIENT_ID=$id" >> "$GITHUB_ENV"
+          R "mysql -N '$db' -e \"SELECT CONCAT('tables now: ', COUNT(*)) FROM information_schema.tables WHERE table_schema='$db' AND table_name IN ('dinein_groups','dinein_group_members','dinein_diner_addresses'); SELECT CONCAT('dinein_orders delivery columns now: ', COUNT(*)) FROM information_schema.columns WHERE table_schema='$db' AND table_name='dinein_orders' AND column_name IN ('fulfilment','delivery_state','driver_user_id','cash_due_minor','cash_collected')\"" 2>/dev/null || true
+
       - name: Back up, copy, settings, restart, check (restores on failure)
-        if: ${{ !contains(fromJSON('["grant-venue-apps","venue-login","grant-developer-all","venue-key-colours","venue-key-colours-check","venue-key-colours-undo","venue-card-check","recent-errors"]'), inputs.run) }}
+        if: ${{ !contains(fromJSON('["compare","grant-venue-apps","venue-login","grant-developer-all","venue-key-colours","venue-key-colours-check","venue-key-colours-undo","venue-card-check","recent-errors"]'), inputs.run) }}
         env:
           VESOPA_SSH_PASSWORD: ${{ secrets.VESOPA_SSH_PASSWORD }}
           ISSUER: ${{ secrets.GOOGLE_WALLET_ISSUER_ID }}
@@ -345,6 +436,13 @@ jobs:
             setenv GOOGLE_WALLET_ISSUER_ID "$ISSUER"
             setenv GOOGLE_WALLET_SA_FILE "$sa"
             setenv GOOGLE_WALLET_ORIGINS "https://$DOMAIN,https://loyalty.vesopa.com"
+            ;;
+          esac
+          case "$SETTINGS" in scrumv-express)
+            # From the database step above: the app's own client on auth.vesopa.com
+            # (src/terminal_vesopa.js), which turns on staff sign-in in Restaurant mode.
+            printf '%s' "${SX_CLIENT_ID:-}" | grep -qE '^[0-9a-f]{32}$' || { echo "::error::No Scrum V Express client id from the database step"; false; }
+            setenv VESOPA_AUTH_DELIVERY_CLIENT_ID "$SX_CLIENT_ID"
             ;;
           esac
           case "$SETTINGS" in xero)

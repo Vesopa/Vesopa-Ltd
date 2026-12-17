@@ -72,6 +72,8 @@ const devices = {
   'iphone-6.7': (name: 'iphone-6.7', w: 1290.0, h: 2796.0, dpr: 3.0),
   'ipad-13': (name: 'ipad-13', w: 2048.0, h: 2732.0, dpr: 2.0),
   'play-phone': (name: 'play-phone', w: 1080.0, h: 1920.0, dpr: 2.5),
+  'ipad-landscape': (name: 'ipad-landscape', w: 2732.0, h: 2048.0, dpr: 2.0),
+  'iphone-se': (name: 'iphone-se', w: 750.0, h: 1334.0, dpr: 2.0),
 };
 final device = devices[Platform.environment['SHOT_DEVICE'] ?? 'iphone-6.7']!;
 final skip = Platform.environment['SHOT_DEVICE'] == null;
@@ -89,10 +91,9 @@ void main() {
     });
     final s = FakeServer();
     s.on('GET $venue', liveMenu());
-    s.on('GET $venue/delivery', {
-      'available': true, 'radius_miles': 5, 'fee_minor': 250, 'free_over_minor': 3000, 'min_order_minor': 1000, 'minutes': 40,
-      'pay': {'card': true, 'cash': true},
-    });
+    // Launch is collection only (owner, 2026-12-17): the screenshots show
+    // what the live server answers while delivery is off.
+    s.on('GET $venue/delivery', {'available': false, 'reason': 'Delivery is not available just now. Please call the café.'});
     s.on('GET /api/public/dinein/order/pub123', {
       'public_id': 'pub123', 'number': 142, 'status': 'accepted', 'total_minor': 3590, 'eta_minutes': 20,
       'lines': [{'name': 'The Front Row', 'qty': 2, 'unit_price_minor': 1795}],
@@ -110,10 +111,14 @@ void main() {
       {'kind': 'redeem', 'points': -100, 'note': 'At the till', 'created_at': '2026-11-29T12:05:00Z'},
     ]});
     s.on('GET /api/delivery/staff/me', r.me());
+    Map<String, dynamic> collect(int id, String status, String name, List<Map<String, dynamic>> lines, int total, {int paid = 0}) => {
+          ...r.order(id: id, status: status), 'kind': 'collection', 'delivery': null, 'label': 'Collect $name', 'name': name,
+          'paid_minor': paid, 'total_minor': total, 'lines': lines,
+        };
     s.on('GET /api/delivery/staff/orders', {'orders': [
-      {...r.order(id: 143), 'label': 'Deliver Sam', 'lines': [{'name': 'The Front Row', 'qty': 2, 'unit_price_minor': 1795}, {'name': 'Delivery', 'qty': 1, 'unit_price_minor': 250}], 'total_minor': 3840},
-      {...r.order(id: 141, status: 'accepted', state: 'assigned', driver: 8), 'name': 'Rhys', 'label': 'Deliver Rhys'},
-      {...r.order(id: 140, status: 'ready'), 'kind': 'collection', 'delivery': null, 'label': 'Collect Ffion', 'name': 'Ffion', 'paid_minor': 1250, 'total_minor': 1250, 'lines': [{'name': 'Carvery', 'qty': 1, 'unit_price_minor': 1250}]},
+      collect(143, 'placed', 'Sam', [{'name': 'The Front Row', 'qty': 2, 'unit_price_minor': 1795}], 3590),
+      collect(141, 'accepted', 'Rhys', [{'name': 'Full breakfast', 'qty': 2, 'unit_price_minor': 950}], 1900, paid: 1900),
+      collect(140, 'ready', 'Ffion', [{'name': 'Carvery', 'qty': 1, 'unit_price_minor': 1250}], 1250, paid: 1250),
     ]});
     s.on('GET /api/delivery/staff/menu', {'sections': [
       for (final sec in (liveMenu()['sections'] as List).take(3))

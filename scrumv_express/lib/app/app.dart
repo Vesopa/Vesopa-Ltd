@@ -11,7 +11,35 @@ class ScrumVExpressApp extends StatelessWidget {
   const ScrumVExpressApp({super.key});
 
   @override
-  Widget build(BuildContext context) => MaterialApp(title: 'Scrum V Express', debugShowCheckedModeBanner: false, theme: buildTheme(), home: const ModeGate());
+  Widget build(BuildContext context) =>
+      MaterialApp(title: 'Scrum V Express', debugShowCheckedModeBanner: false, theme: buildTheme(), builder: (context, child) => PhoneColumn(child: child!), home: const ModeGate());
+}
+
+/// On a wide screen (an iPad) the app is a phone-width column in the middle,
+/// as it was designed, rather than stretched edge to edge (owner, 2026-12-17).
+/// Every page, sheet and dialog is inside it, and is told the column's size.
+class PhoneColumn extends StatelessWidget {
+  const PhoneColumn({super.key, required this.child});
+  final Widget child;
+  static const maxWidth = 600.0;
+
+  @override
+  Widget build(BuildContext context) {
+    final mq = MediaQuery.of(context);
+    if (mq.size.width <= maxWidth + 80) return child;
+    return ColoredBox(
+      color: Brand.black,
+      child: Center(
+        child: SizedBox(
+          width: maxWidth,
+          child: MediaQuery(
+            data: mq.copyWith(size: Size(maxWidth, mq.size.height)),
+            child: ClipRect(child: child),
+          ),
+        ),
+      ),
+    );
+  }
 }
 
 /// The first screen asks who this is; after that the app opens where it was.
