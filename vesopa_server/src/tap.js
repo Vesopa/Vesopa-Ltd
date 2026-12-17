@@ -864,6 +864,10 @@ function tapRoutes({ pool, secret, fetchImpl, verifyIdToken, signInDevice }) {
     // This device's own choice first (Devices, Terminals).
     const own = await require('./terminal_licences').deviceProvider(pool, office, seatId);
     if (own === 'stripe' || own === 'dojo') return own;
+    // A device given Teya of its own (2026-12-17, iPad 0B63 at The Vesopa
+    // Kitchen): not the venue's Stripe Tap to Pay, so Go pays on Teya (its
+    // /till/teya/config says so). Go only tells 'stripe' from anything else.
+    if (own === 'teya') return 'teya';
     try {
       const [[row]] = await pool.query(
         'SELECT enabled, use_tap FROM epos_stripe_settings WHERE office = ?', [office]);
