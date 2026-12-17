@@ -58,8 +58,8 @@ class ApiClient {
     throw last!;
   }
 
-  Future<Map<String, dynamic>> post(String path, {String? token, Object? body}) =>
-      _send(() => _client.post(uri(path), headers: _headers(token, body: true), body: jsonEncode(body ?? const {})));
+  Future<Map<String, dynamic>> post(String path, {String? token, Object? body, Map<String, String>? headers}) =>
+      _send(() => _client.post(uri(path), headers: {..._headers(token, body: true), ...?headers}, body: jsonEncode(body ?? const {})));
 
   Future<Map<String, dynamic>> put(String path, {String? token, Object? body}) =>
       _send(() => _client.put(uri(path), headers: _headers(token, body: true), body: jsonEncode(body ?? const {})));

@@ -40,6 +40,7 @@
 'use strict';
 
 const express = require('express');
+const { liveDiner } = require('./diner_live');
 const jwt = require('jsonwebtoken');
 const bcrypt = require('bcryptjs');
 
@@ -72,6 +73,14 @@ const missing = (e) => e && (e.code === 'ER_BAD_FIELD_ERROR' || e.code === 'ER_N
  * @param {Function} deps.issueToken  auth.js issueToken (back-office session)
  * @param {Function} [deps.sendFcm]   push to one phone; loyalty_push.sendFcm
  */
+/**
+ * A driver's first name for a note the CUSTOMER can read on their tracking
+ * page: enough to know who is coming, not the member of staff's full name.
+ */
+function firstName(name) {
+  return String(name || '').trim().split(/\s+/)[0].slice(0, 40) || 'the driver';
+}
+
 function deliveryRoutes({ pool, broadcast, secret, dinein, verifyIdToken, vesopa, issueToken, sendFcm }) {
   const router = express.Router();
   const json = express.json({ limit: '64kb' });
@@ -298,7 +307,7 @@ function deliveryRoutes({ pool, broadcast, secret, dinein, verifyIdToken, vesopa
         }
       }
 
-      const who = dinein.dinerOf(req);
+      const who = await liveDiner(pool, dinein.dinerOf(req));
       const dinerId = who && who.office === venue.office_id ? who.id : null;
       const address = [line1, line2, town].filter(Boolean).join(', ');
       const pounds = (total / 100).toFixed(2);
@@ -371,7 +380,7 @@ function deliveryRoutes({ pool, broadcast, secret, dinein, verifyIdToken, vesopa
   // =========================================================================
 
   async function dinerRow(req) {
-    const who = dinein.dinerOf(req);
+    const who = await liveDiner(pool, dinein.dinerOf(req));
     if (!who) return null;
     const [[d]] = await pool.query(
       'SELECT id, office_id, pass_hash FROM dinein_diners WHERE id = ? AND office_id = ?',
@@ -931,7 +940,8 @@ function deliveryRoutes({ pool, broadcast, secret, dinein, verifyIdToken, vesopa
         return res.status(409).json({ error: 'That order is not ready to go out.' });
       }
       const [r] = await pool.execute(
-        "UPDATE dinein_orders SET delivery_state = 'out', out_at = NOW() WHERE id = ? AND delivery_state = 'assigned'",
+        "UPDATE dinein_orders SET delivery_state = 'out', out_at = NOW() WHERE id = ? AND delivery_state = 'assigned'" +
+          " AND status NOT IN ('rejected', 'cancelled')",
         [o.id]
       );
       if (!r.affectedRows) {
@@ -957,11 +967,15 @@ function deliveryRoutes({ pool, broadcast, secret, dinein, verifyIdToken, vesopa
       }
       const [r] = await pool.execute(
         "UPDATE dinein_orders SET delivery_state = 'delivered', delivered_at = NOW(), cash_collected = ?" +
-          " WHERE id = ? AND delivery_state = 'out'",
+          " WHERE id = ? AND delivery_state = 'out'" +
+          // Not an order that was turned down or cancelled after it went out.
+          " AND status NOT IN ('rejected', 'cancelled')",
         [due > 0 ? 1 : 0, o.id]
       );
       if (!r.affectedRows) {
-        return res.status(409).json({ error: o.delivery_state === 'delivered' ? 'Already delivered.' : 'Tap Picked up first.' });
+        return res.status(409).json({ error: o.delivery_state === 'delivered' ? 'Already delivered.'
+          : ['rejected', 'cancelled'].includes(o.status) ? 'That order was cancelled. Bring it back to the restaurant.'
+          : 'Tap Picked up first.' });
       }
       // Already on a till bill: the till's order is finished too. Not on one
       // yet: it stays on the tills, "accepted, not on a bill", to be rung up.
@@ -971,7 +985,7 @@ function deliveryRoutes({ pool, broadcast, secret, dinein, verifyIdToken, vesopa
       if (due > 0) {
         await pool.execute(
           'UPDATE dinein_orders SET status_note = ? WHERE id = ?',
-          [`Delivered. £${(due / 100).toFixed(2)} cash is with ${String(req.staff.name).slice(0, 60)}.`, o.id]
+          [`Delivered. £${(due / 100).toFixed(2)} cash is with ${firstName(req.staff.name)}.`, o.id]
         );
       }
       changed(req.staff, o.id, { delivery_state: 'delivered' });

@@ -79,6 +79,8 @@ APP_FILES = {"server.js": HERE / "app" / "server.js",
              "menu.json": HERE / "app" / "menu.json",
              "admin/index.html": HERE / "app" / "admin" / "index.html",
              "public/index.html": HERE / "index.html",
+             # The privacy policy the Scrum V Express app's store listings link to.
+             "public/privacy.html": HERE / "app" / "privacy.html",
              # dish photos (make_photos.py), served at /img/<id>.webp
              **{f"public/img/{p.name}": p for p in sorted((HERE / "app" / "public-img").glob("*.webp"))}}
 MODEL = "/home/vesopasoftware/conf/web/auth.vesopa.com/nodeapp.conf"  # as PontardaweRFC/website/scripts/remote-install.sh

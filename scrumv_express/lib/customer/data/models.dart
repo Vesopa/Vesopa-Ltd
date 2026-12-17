@@ -17,6 +17,7 @@ class Venue {
     this.todayOpen,
     this.todayClose,
     this.hoursEnforced = false,
+    this.offer,
   });
 
   final String slug;
@@ -36,6 +37,10 @@ class Venue {
   final String? todayOpen;
   final String? todayClose;
   final bool hoursEnforced;
+
+  /// The venue's percentage off, when it runs one: the server takes it off
+  /// every order, so the basket and checkout must show the same figure.
+  final Offer? offer;
 
   factory Venue.fromJson(Map<String, dynamic> j) {
     final schedule = asMap(j['schedule']);
@@ -59,8 +64,29 @@ class Venue {
       todayOpen: todayShut ? null : asStringOrNull(today['open']),
       todayClose: todayShut ? null : asStringOrNull(today['close']),
       hoursEnforced: enforced,
+      offer: Offer.fromJson(asMap(j['offer'])),
     );
   }
+}
+
+/// A percentage off a basket over a minimum spend
+/// (vesopa_server/src/dinein.js offerOf / discountFor).
+class Offer {
+  const Offer({required this.percent, required this.minSpendMinor, this.label});
+  final int percent;
+  final int minSpendMinor;
+  final String? label;
+
+  /// Null when there is no offer: no percent, or nothing sent.
+  static Offer? fromJson(Map<String, dynamic> j) {
+    final percent = asInt(j['percent']).clamp(0, 90);
+    if (percent == 0) return null;
+    return Offer(percent: percent, minSpendMinor: asInt(j['min_spend_minor']).clamp(0, 1 << 31), label: asStringOrNull(j['label']));
+  }
+
+  /// Exactly the server's sum: rounded down to the penny, and nothing below
+  /// the minimum spend.
+  int discountFor(int subtotalMinor) => subtotalMinor < minSpendMinor ? 0 : (subtotalMinor * percent) ~/ 100;
 }
 
 class AddOnOption {

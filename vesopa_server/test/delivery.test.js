@@ -16,6 +16,7 @@ const assert = require('assert');
 const fs = require('fs');
 const path = require('path');
 const http = require('http');
+const crypto = require('crypto');
 
 const express = require('express');
 const mysql = require('mysql2/promise');
@@ -24,6 +25,8 @@ const jwt = require('jsonwebtoken');
 const { dineinRoutes } = require('../src/dinein');
 const { deliveryRoutes } = require('../src/delivery');
 const { groupRoutes } = require('../src/dinein_groups');
+const { publicLimits } = require('../src/public_limits');
+const { dineinOtpRoutes, hashCode } = require('../src/dinein_otp');
 const postcodes = require('../src/postcodes');
 
 const DB = process.env.DELIVERY_TEST_DB || 'vesopa_delivery_selftest';
@@ -234,8 +237,11 @@ async function main() {
   const app = express();
   app.use(express.json());
   const dineinRouter = dineinRoutes({ pool, broadcast, secret: SECRET });
+  // As server.js mounts them: the limits ahead of every router they guard.
+  app.use(publicLimits());
   app.use(groupRoutes({ pool, emailOf: dineinRouter.internals.emailOf, cleanSlug: dineinRouter.internals.cleanSlug }));
   app.use(dineinRouter);
+  app.use(dineinOtpRoutes({ pool, secret: SECRET }));
   // Card payments: off unless a test turns the fake checkout on. The real
   // providers are dinein's own code and its own suites.
   let fakeCard = false;
@@ -534,7 +540,7 @@ async function main() {
       assert.strictEqual(row.status, 'accepted');
       assert.strictEqual(row.delivery_state, 'delivered');
       assert.strictEqual(row.cash_collected, 1);
-      assert.match(row.status_note, /£12\.00 cash is with Dai Jones/);
+      assert.match(row.status_note, /£12\.00 cash is with Dai\./);
       const t = await call(base, 'GET', '/api/public/dinein/order/' + cash.public_id);
       assert.strictEqual(t.body.delivery.state, 'delivered');
       assert.strictEqual(t.body.delivery.driver, 'Dai', 'the customer sees the first name only');
@@ -854,6 +860,79 @@ async function main() {
       const item = menu.body.sections.flatMap((s) => s.items).find((i) => i.id === latte);
       assert.strictEqual(item.price_minor, 350);
       await pool.query('UPDATE bo_products SET price = 3.2 WHERE email = ? AND pluid = 11', [CAFE.email]);
+    });
+
+    // ------------------------------------- launch review (2026-12-17) fixes
+    await check('a password sign-in to an account made with a code is a plain no, not a crash', async () => {
+      await pool.execute("INSERT INTO dinein_diners (office_id, email, pass_hash, email_verified_at, last_seen) VALUES (?, 'codeonly@example.test', NULL, NOW(), NOW())", [CAFE.id]);
+      const r = await call(base, 'POST', '/api/public/dinein/account/login', { body: { slug: 'scrum-v', email: 'codeonly@example.test', password: 'anything-at-all' } });
+      assert.strictEqual(r.status, 401, JSON.stringify(r.body));
+    });
+
+    const proveEmail = async (email) => {
+      const code = '424242';
+      const salt = crypto.randomBytes(16).toString('hex');
+      const pub = crypto.randomBytes(16).toString('hex');
+      await pool.execute(
+        "INSERT INTO dinein_otp (public_id, office_id, channel, destination, code_hash, code_salt, expires_at) VALUES (?, ?, 'email', ?, ?, ?, NOW() + INTERVAL 10 MINUTE)",
+        [pub, CAFE.id, email, hashCode(code, salt), salt]
+      );
+      return call(base, 'POST', '/api/public/dinein/otp/verify', { body: { challenge: pub, code } });
+    };
+
+    await check('somebody who registers an address that is not theirs loses it when the owner proves it', async () => {
+      const squat = await call(base, 'POST', '/api/public/dinein/account/register', { body: { slug: 'scrum-v', email: 'owner@example.test', password: 'squatters-password' } });
+      assert.strictEqual(squat.status, 200, JSON.stringify(squat.body));
+      // Make sure the squatter's token is from an earlier second than the proof.
+      await new Promise((r) => setTimeout(r, 1100));
+      const proved = await proveEmail('owner@example.test');
+      assert.strictEqual(proved.status, 200, JSON.stringify(proved.body));
+      assert.strictEqual(proved.body.account.has_password, false, 'the squatter\'s password is gone');
+      const login = await call(base, 'POST', '/api/public/dinein/account/login', { body: { slug: 'scrum-v', email: 'owner@example.test', password: 'squatters-password' } });
+      assert.strictEqual(login.status, 401);
+      const old = await call(base, 'GET', '/api/public/dinein/account/orders', { token: squat.body.token });
+      assert.strictEqual(old.status, 401, 'the token from before the proof no longer opens the account');
+      const steal = await call(base, 'POST', '/api/public/dinein/account/password', { token: squat.body.token, body: { password: 'a-new-password' } });
+      assert.strictEqual(steal.status, 401, 'nor sets a password on it');
+      const mine = await call(base, 'GET', '/api/public/dinein/account/orders', { token: proved.body.token });
+      assert.strictEqual(mine.status, 200);
+      // Proving it again does not sign the owner out of their other phones.
+      await new Promise((r) => setTimeout(r, 1100));
+      const again = await proveEmail('owner@example.test');
+      assert.strictEqual(again.status, 200);
+      const still = await call(base, 'GET', '/api/public/dinein/account/orders', { token: proved.body.token });
+      assert.strictEqual(still.status, 200);
+    });
+
+    await check('a fraction of a dish is not sold at a fraction of the price', async () => {
+      const r = await call(base, 'POST', '/api/public/dinein/venue/scrum-v/delivery/order', { body: order({ lines: [{ item_id: order().lines[0].item_id, qty: 1.5 }] }) });
+      assert.strictEqual(r.status, 201, JSON.stringify(r.body));
+      const [lines] = await pool.query('SELECT l.qty FROM dinein_order_lines l JOIN dinein_orders o ON o.id = l.dinein_order_id WHERE o.public_id = ?', [r.body.public_id]);
+      assert.strictEqual(Number(lines[0].qty), 1, 'one and a half is one, at the price of one');
+    });
+
+    await check('the same order sent twice with one Idempotency-Key is placed once', async () => {
+      const headers = { 'Idempotency-Key': 'launch-test-' + Date.now() };
+      const [a, b] = await Promise.all([
+        callWith(base, 'POST', '/api/public/dinein/venue/scrum-v/delivery/order', { headers, body: order() }),
+        callWith(base, 'POST', '/api/public/dinein/venue/scrum-v/delivery/order', { headers, body: order() }),
+      ]);
+      assert.strictEqual(a.status, 201, JSON.stringify(a.body));
+      assert.strictEqual(b.status, 201, JSON.stringify(b.body));
+      assert.strictEqual(a.body.public_id, b.body.public_id);
+      const [[n]] = await pool.query('SELECT COUNT(*) AS n FROM dinein_orders WHERE public_id = ?', [a.body.public_id]);
+      assert.strictEqual(Number(n.n), 1);
+      const fresh = await callWith(base, 'POST', '/api/public/dinein/venue/scrum-v/delivery/order', { headers: { 'Idempotency-Key': 'another-' + Date.now() }, body: order() });
+      assert.notStrictEqual(fresh.body.public_id, a.body.public_id, 'a new key is a new order');
+    });
+
+    await check('password guessing is cut off', async () => {
+      let last;
+      for (let i = 0; i < 11; i++) {
+        last = await call(base, 'POST', '/api/public/dinein/account/login', { body: { slug: 'scrum-v', email: 'target@example.test', password: 'guess-' + i } });
+      }
+      assert.strictEqual(last.status, 429);
+      assert.match(last.body.error, /Too many tries/);
     });
 
     await check('the team list shows who may manage and who may drive', async () => {

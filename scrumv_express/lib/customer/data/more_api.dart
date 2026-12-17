@@ -102,6 +102,14 @@ class LoyaltyApi {
     }
   }
 
+  /// Ends this phone's session on the server, not just on the phone.
+  Future<void> signOut(String token) async => api.post('/loyalty/v1/me/signout', token: token);
+
+  /// Asks for the membership and its data to be deleted. Filed with Vesopa
+  /// Auth, which runs every deletion and emails the member to confirm
+  /// (vesopa_server/src/privacy_provider.js).
+  Future<void> requestDeletion(String token) async => api.post('/loyalty/v1/me/deletion', token: token, body: {'mode': 'scheduled'});
+
   Future<LoyaltyCard> me(String token) async => LoyaltyCard.fromJson(await api.get('/loyalty/v1/me', token: token));
 
   Future<List<LoyaltyTxn>> history(String token) async {

@@ -95,7 +95,12 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
     final v = s;
     final me = ref.watch(staffProvider).value?.me;
     return Scaffold(
-      appBar: AppBar(title: const Text('Settings'), bottom: saving ? const PreferredSize(preferredSize: Size.fromHeight(3), child: LinearProgressIndicator()) : null),
+      appBar: AppBar(
+        title: const Text('Settings'),
+        // Always here, even while the settings are loading or failed to.
+        actions: [TextButton(onPressed: () => ref.read(modeProvider.notifier).choose(AppMode.customer), child: const Text('Order food'))],
+        bottom: saving ? const PreferredSize(preferredSize: Size.fromHeight(3), child: LinearProgressIndicator()) : null,
+      ),
       body: v == null
           ? (error != null ? ErrorPanel(error: error!, onRetry: load) : const Center(child: CircularProgressIndicator()))
           : RefreshIndicator(

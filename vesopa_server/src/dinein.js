@@ -1,4 +1,5 @@
 const express = require('express');
+const { liveDiner } = require('./diner_live');
 const crypto = require('crypto');
 const bcrypt = require('bcryptjs');
 const jwt = require('jsonwebtoken');
@@ -1816,7 +1817,7 @@ function dineinRoutes({ pool, broadcast, secret }) {
       const offer = offerOf(venue);
 
       // Signed in or not. A guest order is the ordinary case and carries null.
-      const who = dinerOf(req);
+      const who = await liveDiner(pool, dinerOf(req));
       const dinerId = who && who.office === table.office_id ? who.id : null;
 
       const body = req.body || {};
@@ -2001,15 +2002,11 @@ function dineinRoutes({ pool, broadcast, secret }) {
     // The venue's people, when they asked to hear about orders (src/bo_push.js; once per order).
     require('./bo_push').orderPlaced(pool, email, { id: orderId, table: label, total, lines: lineCount });
     broadcast(
-      {
-        type: 'dinein.order',
-        order_id: orderId,
-        public_id: publicId,
-        table: label,
-        total_minor: total,
-        lines: lineCount,
-      },
-      { office: email }
+      // A bare subscribe is not a credential: it gets the nudge only. The
+      // order's private id (which opens and cancels the order), the customer's
+      // name and the total go only to sockets that proved the venue.
+      { type: 'dinein.order', order_id: orderId, lines: lineCount },
+      { office: email, secret: { public_id: publicId, table: label, total_minor: total } }
     );
   }
 
@@ -2443,7 +2440,7 @@ function dineinRoutes({ pool, broadcast, secret }) {
       const discount = discountFor(offerOf(venue), subtotal);
       const total = subtotal - discount;
 
-      const who = dinerOf(req);
+      const who = await liveDiner(pool, dinerOf(req));
       const dinerId = who && who.office === venue.office_id ? who.id : null;
       const when = String(body.collect_at || '').trim().slice(0, 40);
       const note = [
@@ -2542,7 +2539,7 @@ function dineinRoutes({ pool, broadcast, secret }) {
     try {
       const claims = jwt.verify(header.slice(7), secret);
       if (claims.scope !== 'diner') return null;
-      return { id: Number(claims.diner), office: Number(claims.office) };
+      return { id: Number(claims.diner), office: Number(claims.office), iat: Number(claims.iat) };
     } catch {
       return null;
     }
@@ -2622,7 +2619,9 @@ function dineinRoutes({ pool, broadcast, secret }) {
       // registered here tells anybody who asks which of a venue's customers
       // have accounts.
       const wrong = { error: 'That email and password do not match.' };
-      if (!diner) {
+      // An account made by signing in with a code has no password: the same
+      // answer as no account (bcrypt throws on a missing hash, which was a 500).
+      if (!diner || !diner.pass_hash) {
         // Still spend the time, so that a missing account is not detectably
         // faster than a wrong password.
         await bcrypt.compare(String(body.password || ''), '$2a$10$' + 'x'.repeat(53));
@@ -2645,7 +2644,7 @@ function dineinRoutes({ pool, broadcast, secret }) {
   /** Everything this account has ordered here, newest first. */
   router.get('/api/public/dinein/account/orders', async (req, res, next) => {
     try {
-      const who = dinerOf(req);
+      const who = await liveDiner(pool, dinerOf(req));
       if (!who) return res.status(401).json({ error: 'Sign in to see your orders.' });
       const [rows] = await pool.query(
         'SELECT id AS number, public_id, table_label, status, total_minor, placed_at' +

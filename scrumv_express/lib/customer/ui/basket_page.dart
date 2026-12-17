@@ -41,8 +41,12 @@ class BasketPage extends ConsumerWidget {
     var mode = ref.watch(fulfilmentProvider);
     if (mode == Fulfilment.delivery && !deliveryOk && collectionOk) mode = Fulfilment.collection;
     if (mode == Fulfilment.collection && !collectionOk && deliveryOk) mode = Fulfilment.delivery;
-    final fee = mode == Fulfilment.delivery && info != null ? info.feeFor(subtotal) : 0;
-    final belowMin = mode == Fulfilment.delivery && info != null && subtotal < info.minOrderMinor;
+    // The server's sums: the offer off the food, then the delivery charge and
+    // the minimum worked out on what is left.
+    final discount = menu?.venue.offer?.discountFor(subtotal) ?? 0;
+    final basket = subtotal - discount;
+    final fee = mode == Fulfilment.delivery && info != null ? info.feeFor(basket) : 0;
+    final belowMin = mode == Fulfilment.delivery && info != null && basket < info.minOrderMinor;
     final inGroupNotHost = !group && g != null && !g.host;
     final canGo = count > 0 && !inGroupNotHost && ((mode == Fulfilment.delivery && deliveryOk && !belowMin) || (mode == Fulfilment.collection && collectionOk));
     final empty = group ? count == 0 : lines.isEmpty;
@@ -145,19 +149,20 @@ class BasketPage extends ConsumerWidget {
                 _Card(
                   children: [
                     _Row('Subtotal', money(subtotal)),
+                    if (discount > 0) _Row(menu?.venue.offer?.label ?? '${menu?.venue.offer?.percent}% off', '-${money(discount)}'),
                     if (mode == Fulfilment.delivery && info != null) ...[
                       _Row('Delivery', fee == 0 ? 'Free' : money(fee)),
-                      if (fee > 0 && info.freeOverMinor != null) _FreeDelivery(subtotal: subtotal, freeOver: info.freeOverMinor!),
+                      if (fee > 0 && info.freeOverMinor != null) _FreeDelivery(subtotal: basket, freeOver: info.freeOverMinor!),
                     ],
                     const Divider(height: 22),
-                    _Row('Estimated total', money(subtotal + fee), bold: true),
+                    _Row('Estimated total', money(basket + fee), bold: true),
                     const SizedBox(height: 4),
                     const Text('Offers are taken off and the total confirmed by the café when you order.', style: TextStyle(color: Brand.grey, fontSize: 12.5)),
                     if (belowMin)
                       Padding(
                         padding: const EdgeInsets.only(top: 12),
                         child: Text(
-                          'The minimum order for delivery is ${money(info.minOrderMinor)}. Add ${money(info.minOrderMinor - subtotal)} more.',
+                          'The minimum order for delivery is ${money(info.minOrderMinor)}. Add ${money(info.minOrderMinor - basket)} more.',
                           style: const TextStyle(color: Brand.danger, fontWeight: FontWeight.w700),
                         ),
                       ),

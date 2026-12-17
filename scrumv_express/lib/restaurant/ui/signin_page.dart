@@ -26,6 +26,9 @@ class _StaffSignInPageState extends ConsumerState<StaffSignInPage> {
       if (mounted) showMessage(context, e.message, error: true);
     } on ApiException catch (e) {
       if (mounted) showMessage(context, e.message, error: true);
+    } catch (e) {
+      // Anything else (a plugin, the keychain): said, not swallowed or crashed on.
+      if (mounted) showMessage(context, 'Sign-in did not work: $e', error: true);
     } finally {
       if (mounted) setState(() => busy = false);
     }

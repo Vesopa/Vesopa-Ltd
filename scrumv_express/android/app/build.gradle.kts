@@ -1,7 +1,24 @@
+import java.util.Properties
+
 plugins {
     id("com.android.application")
     // The Flutter Gradle Plugin must be applied after the Android and Kotlin Gradle plugins.
     id("dev.flutter.flutter-gradle-plugin")
+}
+
+/*
+ * THE UPLOAD KEY, from android/key.properties (gitignored, written by the
+ * release workflow from the GitHub secrets). It is the one Vesopa upload key
+ * every Vesopa Android app is signed with (vesopa_loyalty/android/app/
+ * build.gradle.kts): Play keeps its own app-signing key per app and sees this
+ * one only as the upload identity.
+ *
+ * Without key.properties a release build is signed with the debug key: that is
+ * the test APK for testing phones (the pull-request build), never a Play build.
+ */
+val keyProperties = Properties().apply {
+    val f = rootProject.file("key.properties")
+    if (f.exists()) f.inputStream().use { load(it) }
 }
 
 android {
@@ -15,7 +32,6 @@ android {
     }
 
     defaultConfig {
-        // TODO: Specify your own unique Application ID (https://developer.android.com/studio/build/application-id.html).
         applicationId = "com.vesopaepos.scrumvexpress"
         // You can update the following values to match your application needs.
         // For more information, see: https://flutter.dev/to/review-gradle-config.
@@ -29,13 +45,22 @@ android {
         versionName = flutter.versionName
     }
 
+    signingConfigs {
+        create("release") {
+            if (keyProperties.isEmpty) return@create
+            keyAlias = keyProperties.getProperty("keyAlias")
+            keyPassword = keyProperties.getProperty("keyPassword")
+            storeFile = file(keyProperties.getProperty("storeFile"))
+            storePassword = keyProperties.getProperty("storePassword")
+        }
+    }
+
     buildTypes {
         release {
-            // Build only (owner, 2026-12-12): nothing goes to Play until the
-            // owner says so, so release builds are signed with the debug key
-            // and are for testing phones only. The Play upload key is added
-            // with the store workflow when a release is approved.
-            signingConfig = signingConfigs.getByName("debug")
+            signingConfig = signingConfigs.getByName(if (keyProperties.isEmpty) "debug" else "release")
+            // Native debug symbols in the bundle, so Play's crash reports have
+            // them and Play does not warn about native code without symbols.
+            ndk { debugSymbolLevel = "SYMBOL_TABLE" }
         }
     }
 }

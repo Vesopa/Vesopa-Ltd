@@ -783,7 +783,9 @@ async function main() {
     assert.match(row.note, /18:30/);
     const push = sent.filter((x) => x.message.type === 'dinein.order').pop();
     assert.strictEqual(push.options.office, ALPHA.email);
-    assert.strictEqual(push.message.table, 'Collect Rhys');
+    // The name goes only to sockets that proved the venue (options.secret).
+    assert.strictEqual(push.message.table, undefined);
+    assert.strictEqual(push.options.secret.table, 'Collect Rhys');
   });
 
   await check('the till gets it as a counter order, numbered as the customer was told', async () => {

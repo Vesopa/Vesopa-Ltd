@@ -40,6 +40,11 @@ Future<bool> staffDo(BuildContext context, WidgetRef ref, Future<void> Function(
 /// Reads [load] now and every [every] while on screen and the app is open.
 mixin Polling<T extends ConsumerStatefulWidget> on ConsumerState<T>, WidgetsBindingObserver {
   Timer? _timer;
+  // Which read is the latest. A pull-to-refresh or a resume while a read is
+  // still out used to leave two timers running, each re-arming itself: the
+  // screen then asked twice as often, and again for every overlap.
+  int _generation = 0;
+  bool _paused = false;
   Duration get every => const Duration(seconds: 10);
   Future<void> load();
 
@@ -50,8 +55,9 @@ mixin Polling<T extends ConsumerStatefulWidget> on ConsumerState<T>, WidgetsBind
 
   Future<void> _tick() async {
     _timer?.cancel();
+    final mine = ++_generation;
     await load();
-    if (mounted) _timer = Timer(every, _tick);
+    if (mounted && !_paused && mine == _generation) _timer = Timer(every, _tick);
   }
 
   Future<void> refreshNow() => _tick();
@@ -59,14 +65,17 @@ mixin Polling<T extends ConsumerStatefulWidget> on ConsumerState<T>, WidgetsBind
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.resumed) {
+      _paused = false;
       _tick();
     } else if (state == AppLifecycleState.paused) {
+      _paused = true;
       _timer?.cancel();
     }
   }
 
   void stopPolling() {
     WidgetsBinding.instance.removeObserver(this);
+    _generation++;
     _timer?.cancel();
   }
 }
