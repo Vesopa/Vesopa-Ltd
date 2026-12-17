@@ -201,6 +201,24 @@ class TapApi {
   Future<Map<String, dynamic>> terminalPay({required String deviceId, required int amountMinor, String? reference, required String from, String? clerk}) =>
       _send('POST', '/api/go/terminal/pay', {'device_id': deviceId, 'amount_minor': amountMinor, 'reference': ?reference, 'from': from, 'clerk': ?clerk});
 
+  // ---- Vesopa Reader pairing (vesopa_server/src/till_reader.js, 2026-12-17) --
+  // A till (this Go, by its device id) pairs with a Go card terminal by the
+  // code that terminal shows. Only where the server allows it.
+
+  /// Switched on here? This till's paired reader, and the readers awake.
+  Future<Map<String, dynamic>> tillReader(String tillId) =>
+      _send('GET', '/api/till/vesopa-reader?till_id=${Uri.encodeQueryComponent(tillId)}');
+
+  /// Ask [deviceId] (a Go card terminal) to show a pairing code.
+  Future<Map<String, dynamic>> tillReaderPair({required String tillId, required String tillName, required String deviceId}) =>
+      _send('POST', '/api/till/vesopa-reader/pair', {'till_id': tillId, 'till_name': tillName, 'kind': 'go', 'device_id': deviceId});
+
+  /// The code typed here: 400 wrong, 410 run out.
+  Future<Map<String, dynamic>> tillReaderConfirm({required String tillId, required String tillName, required String deviceId, required String code}) =>
+      _send('POST', '/api/till/vesopa-reader/pair/confirm', {'till_id': tillId, 'till_name': tillName, 'device_id': deviceId, 'code': code});
+
+  Future<Map<String, dynamic>> tillReaderUnpair(String tillId) => _send('DELETE', '/api/till/vesopa-reader', {'till_id': tillId});
+
   Future<Map<String, dynamic>> terminalRequest(String id) => _send('GET', '/api/go/terminal/requests/$id');
   Future<Map<String, dynamic>> terminalCancel(String id) => _send('POST', '/api/go/terminal/requests/$id/cancel');
 

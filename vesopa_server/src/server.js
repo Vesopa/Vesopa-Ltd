@@ -616,10 +616,11 @@ app.use(deviceRoutes({ pool, broadcast, secret: JWT_SECRET }));
 // What each Vesopa Go device runs as: EPOS, Kitchen or Customer display (src/go_modes.js).
 app.use(require('./go_modes').goModeRoutes({ pool, secret: JWT_SECRET, auth: requireAuth(JWT_SECRET) }));
 // Vesopa Go as a card terminal for the venue's tills (src/go_terminal.js).
+let goTerminal = null;
 {
   // 2026-12-15: pairings set in the back office, requests saved, pushed on the socket.
   const perms = require('./permissions');
-  app.use(require('./go_terminal').goTerminalRoutes({
+  app.use(goTerminal = require('./go_terminal').goTerminalRoutes({
     secret: JWT_SECRET,
     pool,
     broadcast,
@@ -632,6 +633,29 @@ app.use(require('./go_remote').goRemoteRoutes({ secret: JWT_SECRET, broadcast })
 // Vesopa Reader (ESP32 + PN532) paired to a Go device: test payments only (src/vesopa_reader.js).
 const vesopaReader = require('./vesopa_reader').vesopaReaderRoutes({ secret: JWT_SECRET, pool });
 app.use(vesopaReader);
+// The Windows till's third card option, Vesopa Reader: a Go phone (Tap to Pay)
+// or the reader hardware (tests), The Vesopa Kitchen only for now (src/till_reader.js).
+{
+  const licences = require('./terminal_licences');
+  app.use(require('./till_reader').tillReaderRoutes({
+    secret: JWT_SECRET,
+    pool,
+    goTerminal,
+    readers: vesopaReader,
+    broadcast,
+    auth: requireAuth(JWT_SECRET),
+    officeOf: async (req) => {
+      if (req.user.officeId) {
+        const [[o]] = await pool.query('SELECT contact_email FROM offices WHERE id = ?', [req.user.officeId]);
+        if (o) return o.contact_email;
+      }
+      return req.user.email;
+    },
+    setProvider: (req, provider, by) => licences.setDeviceProvider(pool, req.office, req.seatId, provider, by),
+    setTillProvider: (office, till, provider, by) => licences.setProviderForDevice(pool, office, till, provider, by),
+    getProvider: (req) => licences.deviceProvider(pool, req.office, req.seatId),
+  }));
+}
 // Pictures and films for customer displays, uploaded here (src/display_adverts.js).
 app.use(require('./display_adverts').displayAdvertRoutes({ pool, secret: JWT_SECRET, auth: requireAuth(JWT_SECRET) }));
 // DeepSeek's suggested layout for a till screen, for the back office and Go (src/layout_ai.js).

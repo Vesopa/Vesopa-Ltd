@@ -63,7 +63,9 @@ const SCOPE_KINDS = {
 const DEVICE_TOKEN_TTL = '3650d';
 
 /** Who takes this device's cards, where it differs from the venue. '' follows the venue. */
-const CARD_PROVIDERS = ['', 'dojo', 'teya', 'barclays', 'stripe'];
+// 'vesopa' (2026-12-17): a Vesopa Reader, either a Vesopa Go phone taking the
+// card with Tap to Pay or the Vesopa Reader hardware (src/till_reader.js).
+const CARD_PROVIDERS = ['', 'dojo', 'teya', 'barclays', 'stripe', 'vesopa'];
 const MAX_ROWS = 800;
 const MAX_VALUE = 8000;
 
@@ -161,6 +163,8 @@ function terminalView(row) {
     key_prefix: row.key_prefix,
     device_name: row.device_name,
     bound: Boolean(row.device_fingerprint || row.device_id),
+    // Which till it is, to match its Vesopa Reader pairing (src/till_reader.js).
+    device_id: row.device_id || null,
     version: row.app_version,
     card_provider: row.card_provider || '',
     licensed_at: row.licensed_at,
@@ -692,6 +696,9 @@ function pageRoutes(store, router, officeOf, { enforce, guard }) {
       if (!office) return;
       const provider = clamp((req.body || {}).provider, 16);
       if (!CARD_PROVIDERS.includes(provider)) return res.status(400).json({ error: 'That is not a card provider' });
+      if (provider === 'vesopa' && !require('./till_reader').vesopaReaderAllowed(office)) {
+        return res.status(403).json({ error: 'Vesopa Reader is not switched on for this venue yet.' });
+      }
       const row = await store.get(office, asInt(req.params.id));
       if (!row) return res.status(404).json({ error: 'No such terminal' });
       await store.writeSettings(row.id, [{
@@ -1296,8 +1303,24 @@ async function setDeviceProvider(pool, office, seatId, provider, by) {
   return true;
 }
 
+/**
+ * The same, by the till's device id (the back office unpairing a till's
+ * Vesopa Reader, src/till_reader.js). False when no terminal row has it.
+ */
+async function setProviderForDevice(pool, office, deviceId, provider, by) {
+  if (!deviceId || !CARD_PROVIDERS.includes(provider)) return false;
+  const [[row]] = await pool.query(
+    'SELECT id FROM bo_terminals WHERE office = ? AND device_id = ? AND revoked_at IS NULL LIMIT 1', [office, deviceId]);
+  if (!row) return false;
+  await terminalStore(pool).writeSettings(row.id, [{
+    category: 'Payment', name: 'card_provider', value: JSON.stringify(provider),
+  }], by || 'back office');
+  return true;
+}
+
 module.exports = {
   setDeviceProvider,
+  setProviderForDevice,
   terminalLicenceRoutes,
   requireDevice,
   deviceProvider,

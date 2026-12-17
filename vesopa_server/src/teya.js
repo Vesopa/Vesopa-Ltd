@@ -1160,7 +1160,11 @@ function teyaRoutes({ pool, broadcast, secret, onOnlinePayment }) {
   router.put('/till/card-provider', requireTerminal(secret), async (req, res, next) => {
     try {
       const provider = String((req.body && req.body.provider) || '');
-      if (!['dojo', 'teya', ''].includes(provider)) return res.status(400).json({ error: 'Choose Dojo or Teya.' });
+      if (!['dojo', 'teya', 'vesopa', ''].includes(provider)) return res.status(400).json({ error: 'Choose Dojo, Teya or Vesopa Reader.' });
+      // Vesopa Reader (2026-12-17): The Vesopa Kitchen only for now (src/till_reader.js).
+      if (provider === 'vesopa' && !require('./till_reader').vesopaReaderAllowed(req.office)) {
+        return res.status(403).json({ error: 'Vesopa Reader is not switched on for this venue yet.' });
+      }
       const done = await require('./terminal_licences').setDeviceProvider(pool, req.office, req.seatId, provider, `till:${tillName(req) || 'till'}`.slice(0, 128));
       if (!done) return res.status(409).json({ error: 'This till is not registered in the back office (Devices, Terminals) yet, so choose its card provider there.' });
       tellTills(req.office);

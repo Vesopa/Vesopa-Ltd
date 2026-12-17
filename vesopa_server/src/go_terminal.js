@@ -76,6 +76,19 @@ function goTerminalRoutes({ secret, now = () => Date.now(), pool = null, broadca
   const awake = new Map();
   /** id -> the request */
   const requests = new Map();
+  /**
+   * office -> device id -> { code, till, tillName, expires } (2026-12-17): a
+   * Windows till pairing this terminal as its Vesopa Reader. The terminal
+   * shows the code (it rides on its next hello); the till's clerk types it.
+   */
+  const pairings = new Map();
+  const PAIR_MS = 3 * 60 * 1000;
+  const pairingFor = (office, device) => {
+    const p = (pairings.get(office) || new Map()).get(device);
+    if (!p) return null;
+    if (now() > p.expires) { pairings.get(office).delete(device); return null; }
+    return p;
+  };
 
   // ---- the database (optional: the tests run without one) ----------------
 
@@ -278,7 +291,10 @@ function goTerminalRoutes({ secret, now = () => Date.now(), pool = null, broadca
     // phone within one hello.
     let config = null;
     try { config = await linkOf(req.office, device); } catch (_) { config = null; }
-    res.json({ request: waiting ? view(waiting) : null, config });
+    // A till asking to pair (2026-12-17): the code to show on this screen.
+    const p = pairingFor(req.office, device);
+    const pairing = p ? { code: p.code, till: p.tillName, expires_in: Math.max(0, Math.round((p.expires - now()) / 1000)) } : null;
+    res.json({ request: waiting ? view(waiting) : null, config, pairing });
   });
 
   router.post('/api/go/terminal/requests/:id/update', terminal, json, async (req, res) => {
@@ -576,6 +592,49 @@ function goTerminalRoutes({ secret, now = () => Date.now(), pool = null, broadca
       } catch (e) { next(e); }
     });
   }
+
+  /**
+   * For src/till_reader.js (a Windows till's Vesopa Reader tab, 2026-12-17):
+   * the terminals awake, pairing codes, and the same pairings as above.
+   */
+  router.api = {
+    awake(office) {
+      sweep();
+      const t = now();
+      return [...terminalsOf(office)]
+        .filter(([, d]) => t - d.seen <= ALIVE_MS)
+        .map(([id, d]) => ({ device_id: id, name: d.name, gateway: d.gateway, ready: d.ready, why: d.why, busy: !!activeFor(office, id) }));
+    },
+    startPairing(office, device, till, tillName) {
+      const code = String(crypto.randomInt(0, 1000000)).padStart(6, '0');
+      if (!pairings.has(office)) pairings.set(office, new Map());
+      pairings.get(office).set(device, { code, till, tillName: clamp(tillName, 80) || 'A till', expires: now() + PAIR_MS, tries: 0 });
+      // The terminal hears at its next hello (2 s); the socket makes it sooner.
+      try { broadcast({ type: 'go-terminal.pairing', device_id: device }, { office }); } catch (_) { /* ignore */ }
+      return { code, expires_in: PAIR_MS / 1000 };
+    },
+    /** 'ok', 'wrong' or 'expired'. Five wrong codes end the pairing. */
+    checkPairing(office, device, till, code) {
+      const p = pairingFor(office, device);
+      if (!p || p.till !== till) return 'expired';
+      const given = String(code || '').replace(/\D/g, '');
+      const a = Buffer.from(given.padEnd(6, ' ').slice(0, 6));
+      const b = Buffer.from(p.code);
+      if (given.length === 6 && crypto.timingSafeEqual(a, b)) {
+        pairings.get(office).delete(device);
+        return 'ok';
+      }
+      p.tries += 1;
+      if (p.tries >= 5) { pairings.get(office).delete(device); return 'expired'; }
+      return 'wrong';
+    },
+    clearPairing(office, device) {
+      if (pairings.has(office)) pairings.get(office).delete(device);
+    },
+    linksOf,
+    linkOf,
+    saveLink,
+  };
 
   return router;
 }

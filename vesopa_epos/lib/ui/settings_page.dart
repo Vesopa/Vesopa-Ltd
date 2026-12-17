@@ -18,7 +18,7 @@ import '../data/gym.dart';
 import '../data/terminal_identity.dart';
 import '../data/terminal_number.dart';
 import 'terminal_picker.dart';
-import '../payments/go_terminal_provider.dart';
+import '../payments/vesopa_reader_till.dart';
 import '../main.dart';
 import '../payments/teya_provider.dart';
 import '../payments/barclaycard_provider.dart';
@@ -346,7 +346,6 @@ class SettingsPage extends ConsumerWidget {
 
         const SizedBox(height: 28),
         const _SectionTitle('Card payments'),
-        const _GoTerminalCard(),
         const _BarclaycardCard(),
         const _CardProviderTabs(),
         const SizedBox(height: 8),
@@ -1444,125 +1443,6 @@ class _KeyboardSizeCard extends StatelessWidget {
   }
 }
 
-/// A Vesopa Go card terminal for this till (2026-11-16): a phone or tablet
-/// running Vesopa Go as a Card terminal takes the tap, and the sale stays
-/// here. Chosen on the till because it is this till's card machine.
-class _GoTerminalCard extends ConsumerStatefulWidget {
-  const _GoTerminalCard();
-
-  @override
-  ConsumerState<_GoTerminalCard> createState() => _GoTerminalCardState();
-}
-
-class _GoTerminalCardState extends ConsumerState<_GoTerminalCard> {
-  List<GoTerminalSeen> _found = const [];
-  bool _looked = false;
-  Timer? _again;
-
-  @override
-  void initState() {
-    super.initState();
-    unawaited(_look());
-    // The back office's pairing first: it decides (2026-12-15).
-    unawaited(ref.read(goTerminalChoiceProvider.notifier).refresh());
-    _again = Timer.periodic(const Duration(seconds: 6), (_) => unawaited(_look()));
-  }
-
-  @override
-  void dispose() {
-    _again?.cancel();
-    super.dispose();
-  }
-
-  Future<void> _look() async {
-    try {
-      final found = await goTerminalsAwake(
-        apiBase: ref.read(apiBaseProvider),
-        token: ref.read(sessionProvider).terminalToken,
-      );
-      if (mounted) {
-        setState(() {
-          _found = found;
-          _looked = true;
-        });
-      }
-    } catch (_) {
-      if (mounted) setState(() => _looked = true);
-    }
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final mine = ref.watch(goTerminalChoiceProvider).value;
-    // Nothing to offer and nothing chosen: the card stays out of the way.
-    if (mine == null && _found.isEmpty) return const SizedBox.shrink();
-    final listed = _found.any((f) => f.deviceId == mine?.deviceId);
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 8),
-      child: Card(
-        margin: EdgeInsets.zero,
-        child: Padding(
-          padding: const EdgeInsets.symmetric(vertical: 6),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              ListTile(
-                leading: Container(
-                  width: 34,
-                  height: 34,
-                  alignment: Alignment.center,
-                  decoration: BoxDecoration(color: Pos.brand, borderRadius: BorderRadius.circular(10)),
-                  child: const Icon(Icons.contactless_rounded, color: Pos.onBrand, size: 22),
-                ),
-                title: const Text('Vesopa Go card terminal', style: TextStyle(fontWeight: FontWeight.w700)),
-                subtitle: Text(
-                  mine == null
-                      ? 'A phone or tablet running Vesopa Go as a Card terminal can take this till\'s cards. '
-                          'Card sends it the amount; the customer taps there.'
-                      : 'Card payments on this till go to ${mine.name}.',
-                  style: const TextStyle(fontSize: 12.5),
-                ),
-              ),
-              if (mine != null && !listed)
-                ListTile(
-                  dense: true,
-                  leading: const Icon(Icons.bedtime_outlined),
-                  title: Text(mine.name),
-                  subtitle: Text(_looked ? 'Asleep or switched off just now. Open Vesopa Go on it.' : 'Looking for it…'),
-                  trailing: TextButton(
-                    onPressed: () => ref.read(goTerminalChoiceProvider.notifier).set(null),
-                    child: const Text('Stop using'),
-                  ),
-                ),
-              for (final f in _found)
-                ListTile(
-                  dense: true,
-                  leading: Icon(Icons.smartphone_rounded, color: f.ready ? Pos.green : Pos.amber),
-                  title: Text(f.name),
-                  subtitle: Text(
-                    !f.ready ? (f.why ?? 'Cannot take cards yet') : (f.busy ? 'Taking a payment' : 'Ready'),
-                    style: TextStyle(color: theme.hintColor),
-                  ),
-                  trailing: f.deviceId == mine?.deviceId
-                      ? TextButton(
-                          onPressed: () => ref.read(goTerminalChoiceProvider.notifier).set(null),
-                          child: const Text('Stop using'),
-                        )
-                      : FilledButton.tonal(
-                          onPressed: () =>
-                              ref.read(goTerminalChoiceProvider.notifier).set(GoTerminalChoice(f.deviceId, f.name)),
-                          child: const Text('Use on this till'),
-                        ),
-                ),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-}
-
 /// Barclaycard on this till (2026-10-21): no card machine; the customer pays
 /// on their phone from a QR code. Switched per venue in the back office.
 class _BarclaycardCard extends ConsumerWidget {
@@ -1748,16 +1628,28 @@ class _CardProviderTabsState extends ConsumerState<_CardProviderTabs> {
   String? _view;
   bool _saving = false;
 
+  static String _label(String provider) => switch (provider) {
+        'teya' => 'Teya',
+        'vesopa' => 'Vesopa Reader',
+        _ => 'Dojo',
+      };
+
   Future<void> _use(String provider) async {
-    final name = provider == 'teya' ? 'Teya' : 'Dojo';
+    final name = _label(provider);
+    if (provider == 'vesopa' && ref.read(vesopaReaderProvider).value?.paired == null) {
+      PosMessenger.error(context, 'Pair a Vesopa Go or a Vesopa Reader below first.');
+      return;
+    }
     final ok = await showDialog<bool>(
       context: context,
       builder: (c) => AlertDialog(
         title: Text('Take cards with $name on this till?'),
-        content: Text(provider == 'teya'
-            ? 'Card payments on this till go to its Teya card machine. The back office shows the change too. '
-                'The till pairs with the card machine once, with a code.'
-            : 'Card payments on this till go to Dojo again. The back office shows the change too.'),
+        content: Text(switch (provider) {
+          'teya' => 'Card payments on this till go to its Teya card machine. The back office shows the change too. '
+              'The till pairs with the card machine once, with a code.',
+          'vesopa' => 'Card payments on this till go to its paired Vesopa Reader. The back office shows the change too.',
+          _ => 'Card payments on this till go to Dojo again. The back office shows the change too.',
+        }),
         actions: [
           TextButton(onPressed: () => Navigator.pop(c, false), child: const Text('Cancel')),
           FilledButton(onPressed: () => Navigator.pop(c, true), child: Text('Use $name')),
@@ -1768,6 +1660,7 @@ class _CardProviderTabsState extends ConsumerState<_CardProviderTabs> {
     setState(() => _saving = true);
     try {
       await setTillCardProvider(ref.read, provider);
+      await ref.read(vesopaReaderProvider.notifier).refresh();
       if (mounted) PosMessenger.success(context, 'This till takes cards with $name now.');
     } catch (e) {
       if (mounted) PosMessenger.error(context, '$e');
@@ -1779,15 +1672,19 @@ class _CardProviderTabsState extends ConsumerState<_CardProviderTabs> {
   @override
   Widget build(BuildContext context) {
     final teya = ref.watch(teyaConfigProvider).value;
-    if (teya == null || (!teya.venueTeya && !teya.enabled)) {
-      return const _DojoOnly();
-    }
-    final active = teya.enabled ? 'teya' : 'dojo';
-    final view = _view ?? active;
+    final vesopa = ref.watch(vesopaReaderProvider).value;
+    final teyaTab = teya != null && (teya.venueTeya || teya.enabled);
+    // Vesopa Reader (2026-12-17): only where the server switched it on (The
+    // Vesopa Kitchen for now). Everywhere else this is the same as before.
+    final vesopaTab = vesopa?.allowed == true;
+    if (!teyaTab && !vesopaTab) return const _DojoOnly();
+    final active = vesopa?.active == true ? 'vesopa' : (teya?.enabled == true ? 'teya' : 'dojo');
+    var view = _view ?? active;
+    if (view == 'teya' && !teyaTab) view = active;
     Widget seg(String v, String label) => Row(mainAxisSize: MainAxisSize.min, children: [
           if (active == v) const Icon(Icons.check_circle, size: 16, color: Pos.green),
           if (active == v) const SizedBox(width: 6),
-          Text(label),
+          Flexible(child: Text(label, overflow: TextOverflow.ellipsis)),
         ]);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -1799,7 +1696,8 @@ class _CardProviderTabsState extends ConsumerState<_CardProviderTabs> {
                 showSelectedIcon: false,
                 segments: [
                   ButtonSegment(value: 'dojo', label: seg('dojo', 'Dojo')),
-                  ButtonSegment(value: 'teya', label: seg('teya', 'Teya')),
+                  if (teyaTab) ButtonSegment(value: 'teya', label: seg('teya', 'Teya')),
+                  if (vesopaTab) ButtonSegment(value: 'vesopa', label: seg('vesopa', 'Vesopa Reader')),
                 ],
                 selected: {view},
                 onSelectionChanged: (v) => setState(() => _view = v.first),
@@ -1808,24 +1706,289 @@ class _CardProviderTabsState extends ConsumerState<_CardProviderTabs> {
           ],
         ),
         const SizedBox(height: 8),
-        if (view != active)
+        if (view != active && (view != 'vesopa' || vesopa?.paired != null))
           Padding(
             padding: const EdgeInsets.only(bottom: 8),
             child: Card(
               margin: EdgeInsets.zero,
               child: ListTile(
                 leading: const Icon(Icons.swap_horiz, color: Pos.brandDeep),
-                title: Text('This till uses ${active == 'teya' ? 'Teya' : 'Dojo'} now'),
+                title: Text('This till uses ${_label(active)} now'),
                 subtitle: const Text('Saved in the back office too.', style: TextStyle(fontSize: 12.5)),
                 trailing: FilledButton(
                   onPressed: _saving ? null : () => _use(view),
-                  child: Text(_saving ? 'Saving…' : 'Use ${view == 'teya' ? 'Teya' : 'Dojo'}'),
+                  child: Text(_saving ? 'Saving…' : 'Use ${_label(view)}'),
                 ),
               ),
             ),
           ),
-        if (view == 'teya') const _TeyaCard() else _DojoCard(),
+        if (view == 'vesopa')
+          const _VesopaReaderPanel()
+        else if (view == 'teya')
+          const _TeyaCard()
+        else
+          _DojoCard(),
       ],
+    );
+  }
+}
+
+/// Vesopa Reader on this till (2026-12-17): pair a Vesopa Go (Tap to Pay, by
+/// the code on its screen) or the Vesopa Reader hardware (test payments, by a
+/// tap on it). Logic: payments/vesopa_reader_till.dart.
+class _VesopaReaderPanel extends ConsumerStatefulWidget {
+  const _VesopaReaderPanel();
+
+  @override
+  ConsumerState<_VesopaReaderPanel> createState() => _VesopaReaderPanelState();
+}
+
+class _VesopaReaderPanelState extends ConsumerState<_VesopaReaderPanel> {
+  Timer? _again;
+  String? _busy;
+
+  @override
+  void initState() {
+    super.initState();
+    // Readers come and go: the list follows them while this is open.
+    _again = Timer.periodic(const Duration(seconds: 5), (_) {
+      if (_busy == null) unawaited(ref.read(vesopaReaderProvider.notifier).refresh());
+    });
+    unawaited(ref.read(vesopaReaderProvider.notifier).refresh());
+  }
+
+  @override
+  void dispose() {
+    _again?.cancel();
+    super.dispose();
+  }
+
+  Future<void> _pair(VesopaReaderInfo r) async {
+    final notifier = ref.read(vesopaReaderProvider.notifier);
+    setState(() => _busy = r.deviceId);
+    try {
+      await notifier.startPairing(r);
+      if (!mounted) return;
+      final paired = r.isGo ? await _askCode(r) : await _waitForTap(r);
+      if (paired == true && mounted) {
+        PosMessenger.success(context, '${r.name} is this till\'s card reader now.');
+      }
+    } catch (e) {
+      if (mounted) PosMessenger.error(context, '$e');
+    } finally {
+      if (mounted) setState(() => _busy = null);
+    }
+  }
+
+  /// The 6-digit code from the Vesopa Go screen.
+  Future<bool?> _askCode(VesopaReaderInfo r) {
+    final notifier = ref.read(vesopaReaderProvider.notifier);
+    final code = TextEditingController();
+    String? error;
+    var sending = false;
+    return showDialog<bool>(
+      context: context,
+      barrierDismissible: false,
+      builder: (c) => StatefulBuilder(
+        builder: (c, set) {
+          Future<void> send() async {
+            set(() {
+              sending = true;
+              error = null;
+            });
+            try {
+              await notifier.confirmCode(r, code.text.trim());
+              if (c.mounted) Navigator.pop(c, true);
+            } on VesopaReaderException catch (e) {
+              set(() {
+                sending = false;
+                error = e.message;
+              });
+              if (e.status == 410 && c.mounted) Navigator.pop(c, false);
+            }
+          }
+
+          return AlertDialog(
+            title: Text('Pair ${r.name}'),
+            content: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text('${r.name} shows a 6-digit code now. Type it here.'),
+                const SizedBox(height: 12),
+                TextField(
+                  controller: code,
+                  autofocus: true,
+                  keyboardType: TextInputType.number,
+                  maxLength: 6,
+                  style: const TextStyle(fontSize: 28, letterSpacing: 8, fontWeight: FontWeight.w700),
+                  textAlign: TextAlign.center,
+                  decoration: InputDecoration(counterText: '', errorText: error, hintText: '000000'),
+                  onSubmitted: (_) => sending ? null : send(),
+                ),
+              ],
+            ),
+            actions: [
+              TextButton(onPressed: sending ? null : () => Navigator.pop(c, false), child: const Text('Cancel')),
+              FilledButton(onPressed: sending ? null : send, child: Text(sending ? 'Pairing…' : 'Pair')),
+            ],
+          );
+        },
+      ),
+    );
+  }
+
+  /// The hardware: wait for any card tapped on it (30 seconds).
+  Future<bool?> _waitForTap(VesopaReaderInfo r) {
+    final notifier = ref.read(vesopaReaderProvider.notifier);
+    var stopped = false;
+    return showDialog<bool>(
+      context: context,
+      barrierDismissible: false,
+      builder: (c) {
+        Future<void> poll() async {
+          while (!stopped && c.mounted) {
+            await Future<void>.delayed(const Duration(seconds: 1));
+            if (stopped || !c.mounted) return;
+            try {
+              final s = await notifier.tapStatus(r);
+              if (s.state == 'paired') {
+                if (c.mounted) Navigator.pop(c, true);
+                return;
+              }
+              if (s.state == 'expired') {
+                if (c.mounted) Navigator.pop(c, false);
+                if (mounted) PosMessenger.error(context, s.message ?? 'No card was tapped in time. Try again.');
+                return;
+              }
+            } catch (_) {
+              // A blip: ask again next second.
+            }
+          }
+        }
+
+        unawaited(poll());
+        return AlertDialog(
+          title: Text('Pair ${r.name}'),
+          content: Row(
+            children: [
+              const Icon(Icons.contactless_rounded, size: 40, color: Pos.brandDeep),
+              const SizedBox(width: 14),
+              Expanded(child: Text('Tap any card on ${r.name} within 30 seconds. Nothing is charged.')),
+            ],
+          ),
+          actions: [
+            TextButton(
+              onPressed: () {
+                stopped = true;
+                Navigator.pop(c, false);
+              },
+              child: const Text('Cancel'),
+            ),
+          ],
+        );
+      },
+    );
+  }
+
+  Future<void> _unpair(VesopaReaderInfo r) async {
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (c) => AlertDialog(
+        title: Text('Unpair ${r.name}?'),
+        content: const Text('Card payments on this till go back to the venue\'s card provider.'),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(c, false), child: const Text('Cancel')),
+          FilledButton(onPressed: () => Navigator.pop(c, true), child: const Text('Unpair')),
+        ],
+      ),
+    );
+    if (ok != true || !mounted) return;
+    setState(() => _busy = r.deviceId);
+    try {
+      await ref.read(vesopaReaderProvider.notifier).unpair();
+    } catch (e) {
+      if (mounted) PosMessenger.error(context, '$e');
+    } finally {
+      if (mounted) setState(() => _busy = null);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final s = ref.watch(vesopaReaderProvider).value ?? const VesopaReaderState();
+    final paired = s.paired;
+    final others = s.readers.where((r) => !(paired != null && r.kind == paired.kind && r.deviceId == paired.deviceId)).toList();
+    Widget icon(VesopaReaderInfo r, Color color) => Icon(r.isGo ? Icons.smartphone_rounded : Icons.contactless_rounded, color: color);
+    return Card(
+      margin: EdgeInsets.zero,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(vertical: 6),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            const ListTile(
+              title: Text('Vesopa Reader', style: TextStyle(fontWeight: FontWeight.w700)),
+              subtitle: Text(
+                'Pair a Vesopa Go phone or tablet (the customer taps it, Tap to Pay) or a Vesopa Reader '
+                'box (test payments only, no money is taken). The Card button then sends the amount to it.',
+                style: TextStyle(fontSize: 12.5),
+              ),
+            ),
+            if (s.offline)
+              const ListTile(
+                dense: true,
+                leading: Icon(Icons.cloud_off_rounded),
+                title: Text('The Vesopa server cannot be reached just now.'),
+              ),
+            if (paired != null)
+              ListTile(
+                leading: icon(paired, paired.online ? Pos.green : Pos.amber),
+                title: Text(paired.name, style: const TextStyle(fontWeight: FontWeight.w600)),
+                subtitle: Text(
+                  '${paired.kindLabel}\n${paired.online ? 'Paired with this till · ready' : 'Paired with this till · not reachable now'}'
+                  '${s.active ? '' : '\nThis till uses another card provider now: choose Use Vesopa Reader above.'}',
+                  style: TextStyle(color: theme.hintColor, fontSize: 12.5),
+                ),
+                isThreeLine: true,
+                trailing: TextButton(
+                  onPressed: _busy != null ? null : () => _unpair(paired),
+                  child: const Text('Unpair'),
+                ),
+              ),
+            if (others.isNotEmpty)
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 8, 16, 2),
+                child: Text(paired == null ? 'Readers switched on now' : 'Other readers', style: theme.textTheme.labelLarge),
+              ),
+            for (final r in others)
+              ListTile(
+                dense: true,
+                leading: icon(r, r.ready ? Pos.green : Pos.amber),
+                title: Text(r.name),
+                subtitle: Text(
+                  '${r.kindLabel} · ${!r.ready ? (r.why ?? 'cannot take cards yet') : (r.busy ? 'taking a payment' : 'ready')}',
+                  style: TextStyle(color: theme.hintColor),
+                ),
+                trailing: FilledButton.tonal(
+                  onPressed: _busy != null || !r.ready ? null : () => _pair(r),
+                  child: Text(_busy == r.deviceId ? 'Pairing…' : 'Pair'),
+                ),
+              ),
+            if (others.isEmpty && paired == null && !s.offline)
+              const ListTile(
+                dense: true,
+                leading: Icon(Icons.search_rounded),
+                title: Text('No reader switched on'),
+                subtitle: Text(
+                  'Open Vesopa Go in Card terminal mode on the phone or tablet, or plug in the Vesopa Reader box. '
+                  'It shows here within a few seconds.',
+                ),
+              ),
+          ],
+        ),
+      ),
     );
   }
 }

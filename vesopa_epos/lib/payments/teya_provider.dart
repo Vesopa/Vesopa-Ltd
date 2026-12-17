@@ -11,10 +11,10 @@ import '../config/constants.dart';
 import '../data/terminal_identity.dart';
 import '../main.dart';
 import 'barclaycard_provider.dart';
-import 'go_terminal_provider.dart';
 import 'payment_provider.dart';
 import 'teya_sdk.dart';
 import 'teya_sdk_provider.dart';
+import 'vesopa_reader_till.dart';
 
 /// Teya card machines, the second acquirer beside Dojo (2026-10-19).
 ///
@@ -707,12 +707,20 @@ class TeyaProvider implements CloudStatusCard {
 
 /// This till's Teya provider, or null when the venue's tills use Dojo.
 final teyaProvider = Provider<TeyaCard?>((ref) {
+  // Vesopa Reader (2026-12-17): the third card option, a paired Vesopa Go
+  // (Tap to Pay) or the Vesopa Reader hardware, when it is this till's card
+  // provider (payments/vesopa_reader_till.dart). It replaces the 2026-11-16
+  // "Vesopa Go card terminal" choice.
+  final vesopa = ref.watch(vesopaReaderCardProvider);
+  if (vesopa != null) return vesopa;
+  return ref.watch(teyaMachineProvider);
+});
+
+/// This till's Teya or Barclaycard route, leaving Vesopa Reader out: the card
+/// machine a clerk can use once when the paired Vesopa Reader is not reachable.
+final teyaMachineProvider = Provider<TeyaCard?>((ref) {
   // Barclaycard first, when the back office gave this venue's tills to it:
   // the customer pays on their phone from a QR code (barclaycard_provider.dart).
-  // A Vesopa Go card terminal this till was pointed at in Settings comes
-  // before everything: it was chosen on this till, for this till (2026-11-16).
-  final goTerminal = ref.watch(goTerminalTillProvider);
-  if (goTerminal != null) return goTerminal;
   final barclays = ref.watch(barclaycardTillProvider);
   if (barclays != null) return barclays;
   final config = ref.watch(teyaConfigProvider).value;

@@ -977,6 +977,10 @@ class TapSession extends Notifier<TapState> {
   int liveHeard = 0;
   DateTime? liveHeardAt;
 
+  /// Told of the card terminal's messages (go-terminal.*) while this device
+  /// is a card terminal: it says hello at once instead of at the next beat.
+  void Function(Map<String, dynamic> msg)? terminalNudge;
+
   void _onLive(dynamic raw) {
     liveHeard++;
     liveHeardAt = DateTime.now();
@@ -987,6 +991,12 @@ class TapSession extends Notifier<TapState> {
       return;
     }
     final type = '${msg['type'] ?? ''}';
+    if (type == 'go-terminal.pairing' || type == 'go-terminal.request' || type == 'go-terminal.links') {
+      // The card terminal page (lib/modes/terminal_mode_page.dart): a till
+      // pairing with it, or sending it an amount. It checks the device id.
+      terminalNudge?.call(msg);
+      return;
+    }
     if (type == 'go.remote') {
       // A key pressed on this screen from Vesopa Go on a phone or tablet.
       // The same key may come over the venue's own network first (go_remote.dart).

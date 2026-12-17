@@ -144,6 +144,15 @@ class OrderRepository {
         .write(OrdersCompanion(training: Value(training)));
   }
 
+  /// A sale paid on the Vesopa Reader hardware (2026-12-17): a TEST payment,
+  /// no money taken, so the bill becomes a training sale whatever is on it.
+  /// From here it is treated as practice: it leaves the shared bills, prints
+  /// TRAINING, is never sent as a sale and stays out of the X and Z.
+  Future<void> markTrainingSale(String orderId) async {
+    await (_db.update(_db.orders)..where((o) => o.id.equals(orderId)))
+        .write(const OrdersCompanion(training: Value(true)));
+  }
+
   /// Throw a practice bill away, lines and all.
   ///
   /// Only ever a practice bill -- a real one is voided, with a reason, through

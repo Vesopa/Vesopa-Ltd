@@ -30,6 +30,7 @@ import '../payments/payment_provider.dart';
 import '../payments/teya_provider.dart';
 import '../payments/teya_receipt.dart';
 import '../payments/teya_sdk.dart';
+import '../payments/vesopa_reader_till.dart';
 import '../data/kitchen_printing.dart';
 import '../printing/print_service.dart';
 import '../printing/print_targets.dart';
@@ -458,10 +459,59 @@ class _PaymentPageState extends ConsumerState<PaymentPage> {
     bool manual = false,
     int cashbackMinor = 0,
   }) async {
+    // Vesopa Reader (2026-12-17): a paired reader that is not reachable is
+    // said before the card screen opens, with the card machine offered once.
+    PaymentProvider? once;
+    if (!manual && ref.read(vesopaReaderCardProvider) != null) {
+      final choice = await _checkVesopaReader();
+      if (choice == null) return null;
+      once = choice.provider;
+    }
     while (mounted) {
-      final attempt = await _takeCardOnce(amountMinor, manual: manual, cashbackMinor: cashbackMinor);
+      final attempt = await _takeCardOnce(amountMinor, manual: manual, cashbackMinor: cashbackMinor, provider: once);
       if (attempt.retry) continue;
-      return attempt.result;
+      final r = attempt.result;
+      // A test payment on the Vesopa Reader hardware took no money: the sale
+      // is kept as a training sale (TRAINING on the receipt, not in takings).
+      if (r != null && r.approved && isVesopaTestReference(r.reference)) {
+        await ref.read(orderRepositoryProvider).markTrainingSale(widget.orderId);
+      }
+      return r;
+    }
+    return null;
+  }
+
+  /// Whether this till's Vesopa Reader is awake. Null: the clerk stopped.
+  /// Otherwise the provider to use: null for the Vesopa Reader itself, or the
+  /// card machine for this one payment.
+  Future<({PaymentProvider? provider})?> _checkVesopaReader() async {
+    while (mounted) {
+      final notifier = ref.read(vesopaReaderProvider.notifier);
+      await notifier.refresh().timeout(const Duration(seconds: 6), onTimeout: () {});
+      final s = ref.read(vesopaReaderProvider).value;
+      final paired = s?.paired;
+      // The server could not be asked: a Go terminal may still answer over
+      // the local link, so try it.
+      if (s == null || s.offline || paired == null || paired.online) return (provider: null);
+      if (!mounted) return null;
+      final machine = ref.read(cardMachineFallbackProvider);
+      final pick = await showDialog<String>(
+        context: context,
+        builder: (c) => AlertDialog(
+          title: Text('${paired.name} is not reachable'),
+          content: Text(paired.isGo
+              ? 'Open Vesopa Go on ${paired.name} in Card terminal mode, and check its Wi-Fi or mobile data.'
+              : 'Check ${paired.name} is plugged in and on the Wi-Fi.'),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(c, 'cancel'), child: const Text('Cancel')),
+            if (machine != null)
+              TextButton(onPressed: () => Navigator.pop(c, 'machine'), child: const Text('Use the card machine this once')),
+            FilledButton(onPressed: () => Navigator.pop(c, 'again'), child: const Text('Try again')),
+          ],
+        ),
+      );
+      if (pick == 'machine' && machine != null) return (provider: machine);
+      if (pick != 'again') return null;
     }
     return null;
   }
@@ -470,8 +520,9 @@ class _PaymentPageState extends ConsumerState<PaymentPage> {
     int amountMinor, {
     bool manual = false,
     int cashbackMinor = 0,
+    PaymentProvider? provider,
   }) async {
-    final provider = manual
+    provider ??= manual
         ? ref.read(manualCardProvider)
         : ref.read(dojoProvider);
     if (provider == null) {

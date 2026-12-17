@@ -1101,6 +1101,42 @@ function vesopaReaderRoutes({ secret, pool = null, now = () => Date.now(), limit
     sockets.handleUpgrade(req, socket, head, (ws) => onReaderSocket(ws, who));
     return true;
   };
+  /**
+   * For src/till_reader.js (2026-12-17): a Windows till pairs a reader by
+   * tapping a card on it, then sends it payments through the routes above.
+   */
+  router.api = {
+    online(office) {
+      const t = now();
+      return [...readersOf(office)]
+        .filter(([, r]) => t - r.seen <= ALIVE_MS)
+        .map(([id, r]) => ({ reader_id: id, name: r.name, live: socketOpen(r) }));
+    },
+    /** A `read` job (tap any card): the job id, or null when the reader is not online. */
+    startRead(office, id) {
+      const reader = readersOf(office).get(id);
+      if (!reader || now() - reader.seen > ALIVE_MS) return null;
+      prune(reader);
+      const jid = crypto.randomUUID().replace(/-/g, '').slice(0, 24);
+      reader.jobs.set(jid, { id: jid, kind: 'read', amount_minor: 0, currency: 'GBP', state: 'pending', at: now() });
+      wake(reader);
+      return jid;
+    },
+    job(office, id, jid) {
+      const reader = readersOf(office).get(id);
+      const job = reader && reader.jobs.get(jid);
+      return job ? publicJob(job) : null;
+    },
+    cancel(office, id, jid) {
+      const reader = readersOf(office).get(id);
+      const job = reader && reader.jobs.get(jid);
+      if (job) cancelJob(reader, job);
+    },
+    nameOf(office, id) {
+      const r = readersOf(office).get(id);
+      return (r && r.name) || (store.get(office, id) || {}).name || null;
+    },
+  };
   router.close = () => {
     clearInterval(heartbeat);
     for (const ws of sockets.clients) ws.terminate();

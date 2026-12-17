@@ -60,6 +60,7 @@ import 'payments/dojo_config.dart';
 import 'payments/dojo_desktop.dart';
 import 'payments/teya_provider.dart';
 import 'payments/go_terminal_provider.dart';
+import 'payments/vesopa_reader_till.dart';
 import 'payments/dojo_office_sync.dart';
 import 'payments/dojo_native.dart';
 import 'payments/payment_provider.dart';
@@ -478,6 +479,26 @@ final dojoProvider = Provider<PaymentProvider?>((ref) {
 ///     checkout, rendered inside the till by `CardCheckoutPage` rather than
 ///     handed to a browser.
 final manualCardProvider = Provider<PaymentProvider?>((ref) {
+  return _manualCard(ref);
+});
+
+/// The card machine this till would use without its Vesopa Reader (Dojo, or
+/// Teya/Barclaycard where set): offered once when the paired Vesopa Reader
+/// cannot be reached (2026-12-17). Null when there is none.
+final cardMachineFallbackProvider = Provider<PaymentProvider?>((ref) {
+  final teya = ref.watch(teyaMachineProvider);
+  if (teya != null) return teya;
+  final config = ref.watch(dojoConfigProvider).value;
+  final clients = _cardClients(config, keyed: false);
+  if (clients == null) return null;
+  final connect = clients.connect;
+  if (connect != null) return connect;
+  final rest = clients.dojo!;
+  // Only a real card machine: the keyed fallback is not "the card machine".
+  return rest.canUseTerminal ? rest : null;
+});
+
+PaymentProvider? _manualCard(Ref ref) {
   // Teya keys a card on the machine itself.
   final teya = ref.watch(teyaProvider);
   if (teya != null) return teya;
@@ -489,7 +510,7 @@ final manualCardProvider = Provider<PaymentProvider?>((ref) {
   if (connect != null) return connect;
 
   return _keyedFallback(clients.dojo!, config!);
-});
+}
 
 /// Card entry with no reader involved: the native drop-in on Android, the
 /// hosted checkout on desktop. Plain REST polling is deliberately not an
@@ -1009,6 +1030,10 @@ final billSyncRunnerProvider = Provider<void>((ref) {
     if (next.value?.type == 'lan.command') unawaited(LanService.instance.pollCommands());
     // The back office moved a till to (or off) a Vesopa Go card terminal.
     if (next.value?.type == 'go-terminal.links') unawaited(ref.read(goTerminalChoiceProvider.notifier).refresh());
+    // This till's Vesopa Reader paired or unpaired (here, or in the back office).
+    if (next.value?.type == 'vesopa-reader.till' || next.value?.type == 'go-terminal.links') {
+      unawaited(ref.read(vesopaReaderProvider.notifier).refresh());
+    }
   });
   sync.start();
 });

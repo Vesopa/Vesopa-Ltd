@@ -7,9 +7,15 @@
 /// amount, and it takes the card with its own Tap to Pay and tells the till
 /// how it went. The wire is vesopa_server src/go_terminal.js.
 ///
-/// The payment itself is the same one a tap on this device has always been:
-/// the venue's gateway, this device's reader, the same record in the back
-/// office. The till that asked records the tender.
+/// An amount from a till (the Windows till's "Vesopa Reader", or another Go
+/// device) is taken by Vesopa Tap to Pay (Stripe) on this device only: the
+/// owner, 2026-12-17, "Stripe Tap to Pay only". Live or test follows the
+/// venue's Stripe account, as every other Tap to Pay in Go. The terminal's own
+/// keypad (standalone) keeps the venue's card setting (Dojo, Teya or Stripe).
+/// The till that asked records the tender.
+///
+/// A Windows till pairs with this device by a six-digit code it shows here
+/// (src/till_reader.js, src/go_terminal.js: the hello's `pairing`).
 library;
 
 import 'dart:async';
@@ -27,6 +33,7 @@ import '../data/api.dart';
 import '../data/lan/lan_service.dart';
 import '../data/session.dart';
 import '../payments/payment_service.dart';
+import '../payments/stripe_tap.dart';
 import '../ui/theme.dart';
 import 'mode_settings.dart';
 
@@ -113,6 +120,39 @@ class TerminalConfig {
   }
 }
 
+/// A Windows till asking to pair with this terminal as its Vesopa Reader
+/// (2026-12-17): the code the clerk types on that till, as the hello answers
+/// it (`pairing`: null, or code, till and expires_in seconds).
+@immutable
+class TerminalPairing {
+  const TerminalPairing({required this.code, required this.till, required this.expiresIn});
+  final String code;
+  final String till;
+  final int expiresIn;
+
+  /// Read in two groups: "123 456".
+  String get grouped => code.length == 6 ? '${code.substring(0, 3)} ${code.substring(3)}' : code;
+
+  static TerminalPairing? fromJson(Object? j) {
+    if (j is! Map) return null;
+    final code = '${j['code'] ?? ''}'.trim();
+    if (!RegExp(r'^\d{4,8}$').hasMatch(code)) return null;
+    final till = '${j['till'] ?? ''}'.trim();
+    final left = (j['expires_in'] as num?)?.toInt() ?? 0;
+    if (left <= 0) return null;
+    return TerminalPairing(code: code, till: till.isEmpty ? 'the till' : till, expiresIn: left);
+  }
+}
+
+/// What takes an amount a till sends: Vesopa Tap to Pay (Stripe) on this
+/// device, never the venue's Dojo or Teya machine (owner, 2026-12-17). Live or
+/// test is the venue's Stripe account's, as everywhere in Go.
+PaymentService tillPayments(TapApi api) => StripeTapToPay(api);
+
+/// What the till is told while this device cannot take its amounts by Tap to Pay.
+String tillRefusal(String why) =>
+    why.toLowerCase().contains('tap to pay') ? why : 'Vesopa Tap to Pay is not ready on this device: $why';
+
 class TerminalModePage extends ConsumerStatefulWidget {
   const TerminalModePage({super.key});
 
@@ -124,7 +164,22 @@ class _TerminalModePageState extends ConsumerState<TerminalModePage> {
   Timer? _beat;
   bool _calling = false;
   bool _online = true;
+
+  /// Why the terminal's own keypad cannot take a card (the venue's setting).
   String? _why;
+
+  /// Why amounts from tills cannot be taken: Vesopa Tap to Pay not ready here.
+  String? _tillWhy = 'Checking Vesopa Tap to Pay on this device.';
+  DateTime _checkedAt = DateTime.now();
+  bool _checking = false;
+
+  /// A till asking to pair, while the server holds its code.
+  TerminalPairing? _pairing;
+  DateTime? _pairingUntil;
+  Timer? _pairingTick;
+
+  late final PaymentService _tillPay = tillPayments(ref.read(apiProvider));
+  late final TapSession _session;
 
   TerminalAsk? _ask;
   PayStep? _step;
@@ -144,6 +199,9 @@ class _TerminalModePageState extends ConsumerState<TerminalModePage> {
   @override
   void initState() {
     super.initState();
+    // The venue's live connection: a till asking to pair, or a new amount,
+    // heard at once instead of at the next hello.
+    _session = ref.read(tapProvider.notifier)..terminalNudge = _nudged;
     WakelockPlus.enable().catchError((Object _) {});
     unawaited(_ready());
     _listenLocally();
@@ -151,9 +209,17 @@ class _TerminalModePageState extends ConsumerState<TerminalModePage> {
     unawaited(_hello());
   }
 
+  void _nudged(Map<String, dynamic> msg) {
+    if (!mounted) return;
+    if ('${msg['device_id'] ?? ''}' != _session.deviceId) return;
+    unawaited(_hello());
+  }
+
   @override
   void dispose() {
     _beat?.cancel();
+    _pairingTick?.cancel();
+    if (_session.terminalNudge == _nudged) _session.terminalNudge = null;
     _stopListeningLocally();
     WakelockPlus.disable().catchError((Object _) {});
     super.dispose();
@@ -180,8 +246,10 @@ class _TerminalModePageState extends ConsumerState<TerminalModePage> {
     lan.onCall('term.cancel', gone);
   }
 
-  String? get _refusal => _why ??
-      (!_config.takesTills ? 'Set to standalone: it takes no amounts from tills.' : (_ownSale ? 'Taking a payment on the terminal.' : null));
+  /// Why a till's amount is refused now, or null when it can be taken.
+  String? get _refusal => !_config.takesTills
+      ? 'Set to standalone: it takes no amounts from tills.'
+      : (_tillWhy != null ? tillRefusal(_tillWhy!) : (_ownSale ? 'Taking a payment on the terminal.' : null));
 
   Map<String, Object?> _stateOf(String id) {
     final done = _done[id];
@@ -220,15 +288,65 @@ class _TerminalModePageState extends ConsumerState<TerminalModePage> {
     return _stateOf(id);
   }
 
-  /// Whether this device can take a card at all, said once and on return.
+  /// Whether this device can take a card at all: its own keypad (the venue's
+  /// card setting) and tills' amounts (Vesopa Tap to Pay). Said at the start,
+  /// on Check again, and every half minute while tills cannot pay here.
   Future<void> _ready() async {
+    if (_checking) return;
+    _checking = true;
+    _checkedAt = DateTime.now();
     String? why;
+    String? tillWhy;
     try {
       why = await ref.read(paymentsProvider).whyUnavailable();
     } catch (_) {
       why = null;
     }
-    if (mounted) setState(() => _why = why);
+    try {
+      tillWhy = await _tillPay.whyUnavailable();
+    } catch (e) {
+      tillWhy = 'Vesopa Tap to Pay could not be checked ($e).';
+    }
+    _checking = false;
+    if (!mounted) return;
+    setState(() {
+      _why = why;
+      _tillWhy = tillWhy;
+    });
+    // Ready Tap to Pay now (Apple's guide: prepare early; the first time on an
+    // iPhone, Apple's terms), so the first amount from a till is not kept waiting.
+    final pay = _tillPay;
+    if (tillWhy == null && _config.takesTills && pay is StripeTapToPay) unawaited(pay.prepare());
+    if (mounted) unawaited(_hello());
+  }
+
+  void _showPairing(TerminalPairing? p) {
+    if (p == null) {
+      if (_pairing == null) return;
+      _pairingTick?.cancel();
+      _pairingTick = null;
+      setState(() {
+        _pairing = null;
+        _pairingUntil = null;
+      });
+      return;
+    }
+    final until = DateTime.now().add(Duration(seconds: p.expiresIn));
+    final same = _pairing?.code == p.code && _pairing?.till == p.till;
+    if (same && _pairingUntil != null && (until.difference(_pairingUntil!).inSeconds).abs() < 3) return;
+    _pairingTick ??= Timer.periodic(const Duration(seconds: 1), (_) {
+      if (!mounted) return;
+      final end = _pairingUntil;
+      if (end != null && DateTime.now().isAfter(end)) {
+        _showPairing(null);
+      } else {
+        setState(() {});
+      }
+    });
+    setState(() {
+      _pairing = p;
+      _pairingUntil = until;
+    });
   }
 
   Future<void> _hello() async {
@@ -241,7 +359,9 @@ class _TerminalModePageState extends ConsumerState<TerminalModePage> {
       final r = await ref.read(apiProvider).terminalHello(
             deviceId: session.deviceId,
             name: session.terminalName,
-            gateway: ref.read(tapProvider).config.tapProvider,
+            // Tills' amounts go through Vesopa Tap to Pay; a standalone
+            // terminal's own keypad through the venue's card setting.
+            gateway: _config.takesTills ? 'stripe' : ref.read(tapProvider).config.tapProvider,
             ready: refuse == null,
             why: refuse,
           );
@@ -249,6 +369,10 @@ class _TerminalModePageState extends ConsumerState<TerminalModePage> {
       if (!_online) setState(() => _online = true);
       final config = TerminalConfig.fromJson(r['config']);
       if (config.mode != _config.mode || config.tips != _config.tips) setState(() => _config = config);
+      _showPairing(TerminalPairing.fromJson(r['pairing']));
+      // Tap to Pay was not ready: looked at again now and then, so a venue
+      // that finishes its account checks needs no Check again here.
+      if (_tillWhy != null && DateTime.now().difference(_checkedAt).inSeconds >= 30) unawaited(_ready());
       final ask = TerminalAsk.fromJson(r['request']);
       if (ask == null) return;
       // Picked up already by the server before this device said it was busy.
@@ -288,7 +412,8 @@ class _TerminalModePageState extends ConsumerState<TerminalModePage> {
               paymentId: outcome?.paymentId,
               message: outcome?.message,
               uncertain: uncertain,
-              gateway: ref.read(tapProvider).config.tapProvider,
+              // A till's amount is always taken by Vesopa Tap to Pay (Stripe).
+              gateway: 'stripe',
               create: ask.lan ? ask.registration : null,
             );
         return;
@@ -327,7 +452,8 @@ class _TerminalModePageState extends ConsumerState<TerminalModePage> {
     }
     PaymentOutcome outcome;
     try {
-      outcome = await ref.read(paymentsProvider).take(
+      // Vesopa Tap to Pay only, whatever card machine the venue uses.
+      outcome = await _tillPay.take(
             amountMinor: ask.amountMinor,
             billRef: ask.reference,
             clerk: ask.clerk ?? ask.from,
@@ -424,15 +550,29 @@ class _TerminalModePageState extends ConsumerState<TerminalModePage> {
       );
     }
     final t = Theme.of(context).textTheme;
-    final ready = _why == null && _online;
+    // Tills' amounts need Vesopa Tap to Pay here; the keypad the venue's setting.
+    final tillsOk = _config.takesTills && _tillWhy == null;
+    final keypadOk = _config.keypad && _why == null;
+    final ready = _online && (tillsOk || keypadOk);
+    final notReady = switch (_config.mode) {
+      'standalone' => _why,
+      'both' => _tillWhy ?? _why,
+      _ => _tillWhy,
+    };
     final name = ref.read(tapProvider.notifier).terminalName;
+    final pairing = _pairing;
     return Scaffold(
       body: SafeArea(
         child: Stack(children: [
           Center(
             child: Padding(
               padding: const EdgeInsets.all(28),
-              child: Column(mainAxisSize: MainAxisSize.min, children: [
+              child: pairing != null
+                  ? _PairingCode(
+                      pairing: pairing,
+                      secondsLeft: _pairingUntil?.difference(DateTime.now()).inSeconds.clamp(0, 9999),
+                    )
+                  : Column(mainAxisSize: MainAxisSize.min, children: [
                 _ReadyMark(live: ready),
                 const SizedBox(height: 28),
                 Text(
@@ -447,19 +587,21 @@ class _TerminalModePageState extends ConsumerState<TerminalModePage> {
                     ready
                         ? switch (_config.mode) {
                             'standalone' => 'Tap New payment and type the amount.',
+                            'both' when !tillsOk => 'Tap New payment here. Tills cannot send amounts yet: ${_tillWhy ?? ''}',
+                            'both' when !keypadOk => 'Send the amount from a till. On the till, choose $name as the Vesopa Reader.',
                             'both' => 'Send the amount from a till, or tap New payment here.',
-                            _ => 'Send the amount from a till. On the till, choose $name as the card machine.',
+                            _ => 'Send the amount from a till. On the till, choose $name as the Vesopa Reader.',
                           }
-                        : (!_online ? 'Reaching the back office. Check the Wi-Fi or mobile data.' : _why!),
+                        : (!_online ? 'Reaching the back office. Check the Wi-Fi or mobile data.' : (notReady ?? 'Checking this device.')),
                     textAlign: TextAlign.center,
                     style: t.titleMedium?.copyWith(color: context.goMuted, height: 1.35),
                   ),
                 ),
-                if (!ready && _online) ...[
+                if (_online && (!ready || (_config.takesTills && !tillsOk))) ...[
                   const SizedBox(height: 18),
                   OutlinedButton.icon(onPressed: _ready, icon: const Icon(Icons.refresh_rounded), label: const Text('Check again')),
                 ],
-                if (ready && _config.keypad) ...[
+                if (ready && keypadOk) ...[
                   const SizedBox(height: 24),
                   FilledButton.icon(
                     key: const ValueKey('term-new-payment'),
@@ -499,6 +641,65 @@ class _TerminalModePageState extends ConsumerState<TerminalModePage> {
           ),
         ]),
       ),
+    );
+  }
+}
+
+/// The code a Windows till is waiting for, while it pairs with this terminal.
+class _PairingCode extends StatelessWidget {
+  const _PairingCode({required this.pairing, this.secondsLeft});
+  final TerminalPairing pairing;
+  final int? secondsLeft;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = Theme.of(context).textTheme;
+    final left = secondsLeft;
+    return Column(
+      key: const ValueKey('term-pairing'),
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Icon(Icons.link_rounded, size: 56, color: context.goLimeInk),
+        const SizedBox(height: 16),
+        Text(
+          'Pair with ${pairing.till}',
+          textAlign: TextAlign.center,
+          style: t.headlineSmall?.copyWith(fontWeight: FontWeight.w900, letterSpacing: -0.4),
+        ),
+        const SizedBox(height: 20),
+        FittedBox(
+          fit: BoxFit.scaleDown,
+          child: Semantics(
+            label: 'Pairing code ${pairing.code.split('').join(' ')}',
+            child: ExcludeSemantics(
+              child: Text(
+                pairing.grouped,
+                style: t.displayLarge?.copyWith(
+                  fontWeight: FontWeight.w900,
+                  letterSpacing: 6,
+                  fontFeatures: const [FontFeature.tabularFigures()],
+                ),
+              ),
+            ),
+          ),
+        ),
+        const SizedBox(height: 20),
+        ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 460),
+          child: Text(
+            'Type this code on ${pairing.till} to pair it with this Vesopa Go. Its card payments will then come here.',
+            textAlign: TextAlign.center,
+            style: t.titleMedium?.copyWith(color: context.goMuted, height: 1.35),
+          ),
+        ),
+        if (left != null) ...[
+          const SizedBox(height: 14),
+          Text(
+            'The code ends in ${left ~/ 60}:${(left % 60).toString().padLeft(2, '0')}',
+            style: t.bodyMedium?.copyWith(color: context.goMuted, fontFeatures: const [FontFeature.tabularFigures()]),
+          ),
+        ],
+      ],
     );
   }
 }

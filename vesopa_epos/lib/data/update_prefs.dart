@@ -170,6 +170,12 @@ const whatsNewByVersion = <String, List<String>>{
   '1.16.76': [
     'The PIN pad shows one dot for each digit typed, with no empty slots, and says "1 to 8 digits" before you start.',
   ],
+  '1.16.77': [
+    'Card payments: a third choice beside Dojo and Teya, Vesopa Reader (The Vesopa Kitchen first).',
+    'Pair a Vesopa Go phone or tablet with the code on its screen: the customer taps it (Tap to Pay).',
+    'Or pair a Vesopa Reader box by tapping a card on it: test payments only, kept as training sales.',
+    'If the reader is not reachable, the till says so and offers the card machine once.',
+  ],
 };
 
 /// The notes to show once after an update to [VesopaBrand.appVersion], or
