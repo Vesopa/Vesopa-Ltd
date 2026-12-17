@@ -247,13 +247,21 @@ jobs:
             case "$f" in *..*|/*) echo "::error::Not a path inside $SRC: $f"; exit 1;; esac
             if [ "$(R "test -e '$REMOTE_APP/$f' && echo yes || echo no")" = no ]; then echo "$f: not on the server" >> "$out"; continue; fi
             remote=$( { R "cat '$REMOTE_APP/$f'" || true; } | tr -d '\r' | git hash-object --stdin)
-            known=$(git log --format='%H' -- "$SRC/$f" | while read c; do [ "$(git rev-parse "$c:$SRC/$f" 2>/dev/null)" = "$remote" ] && { echo "$c"; break; }; done || true)
+            # Each version in git, line endings aside (older ones were CRLF).
+            known=$(git log --format='%H' -- "$SRC/$f" | while read c; do [ "$(git show "$c:$SRC/$f" 2>/dev/null | tr -d '\r' | git hash-object --stdin)" = "$remote" ] && { echo "$c"; break; }; done || true)
             if [ -n "$known" ]; then
               n=$(git rev-list --count "$known..HEAD" -- "$SRC/$f")
               echo "$f: git ${known:0:8} ($(git log -1 --format=%cs "$known")), $n change(s) behind this branch" >> "$out"
             else
-              d=$( { R "cat '$REMOTE_APP/$f'" || true; } | tr -d '\r' | diff - "$SRC/$f" | grep -c '^[<>]' || true)
-              echo "$f: NOT a version in git ($d lines differ from this branch)" >> "$out"
+              # The nearest version in git and how many lines differ from it
+              # (counts only; the server's file is never printed).
+              R "cat '$REMOTE_APP/$f'" | tr -d '\r' > "$RUNNER_TEMP/srv"
+              best=$(git log --format='%H' -- "$SRC/$f" | head -40 | while read c; do
+                git show "$c:$SRC/$f" 2>/dev/null | tr -d '\r' > "$RUNNER_TEMP/g"
+                a=$(diff "$RUNNER_TEMP/g" "$RUNNER_TEMP/srv" | grep -c '^>' || true); b=$(diff "$RUNNER_TEMP/g" "$RUNNER_TEMP/srv" | grep -c '^<' || true)
+                echo "$((a+b)) ${c:0:8} +$a -$b"; done | sort -n | head -3 | tr '\n' ';')
+              echo "$f: NOT a version in git; nearest (lines differing, commit, server has +extra -missing): $best" >> "$out"
+              rm -f "$RUNNER_TEMP/srv" "$RUNNER_TEMP/g"
             fi
           done
           if [ "$SRC" = vesopa_server ]; then
