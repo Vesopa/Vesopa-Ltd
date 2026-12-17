@@ -1662,8 +1662,15 @@ function expressKioskRoutes({ pool, broadcast, secret }) {
       await conn.commit();
 
       broadcast(
-        { type: 'dinein.order', order_id: placed.insertId, lines: lines.length },
-        { office: order.office, secret: { public_id: publicId, table: label, total_minor: order.total_minor } }
+        {
+          type: 'dinein.order',
+          order_id: placed.insertId,
+          public_id: publicId,
+          table: label,
+          total_minor: order.total_minor,
+          lines: lines.length,
+        },
+        { office: order.office }
       );
     } catch (e) {
       await conn.rollback().catch(() => {});

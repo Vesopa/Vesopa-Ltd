@@ -500,9 +500,7 @@ async function priceBasket(db, { officeId, email, basket }) {
   const wanted = new Map();
   for (const line of Array.isArray(basket) ? basket : []) {
     const id = Number(line && line.item_id);
-    // Whole numbers only: qty is an INT column, so 1.5 was priced as 1.5 and
-    // kept (and made) as 2.
-    const qty = Math.max(1, Math.min(99, Math.trunc(Number(line && line.qty)) || 1));
+    const qty = Math.max(1, Math.min(99, Number(line && line.qty) || 1));
     if (!Number.isInteger(id) || id <= 0) continue;
     const note = String((line && line.note) || '').trim().slice(0, 300);
 

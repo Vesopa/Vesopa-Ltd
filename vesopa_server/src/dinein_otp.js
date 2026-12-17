@@ -37,7 +37,6 @@
  */
 
 const express = require('express');
-const { liveDiner } = require('./diner_live');
 const crypto = require('crypto');
 const bcrypt = require('bcryptjs');
 const jwt = require('jsonwebtoken');
@@ -483,7 +482,7 @@ function dineinOtpRoutes({ pool, secret }) {
    */
   router.post('/api/public/dinein/account/password', async (req, res, next) => {
     try {
-      const who = await liveDiner(pool, dinerOf(req, secret));
+      const who = dinerOf(req, secret);
       if (!who) return res.status(401).json({ error: 'Sign in first.' });
 
       const password = String((req.body || {}).password || '');
@@ -513,7 +512,7 @@ function dineinOtpRoutes({ pool, secret }) {
   /** Optional, and separate: a name is a courtesy, not a credential. */
   router.post('/api/public/dinein/account/name', async (req, res, next) => {
     try {
-      const who = await liveDiner(pool, dinerOf(req, secret));
+      const who = dinerOf(req, secret);
       if (!who) return res.status(401).json({ error: 'Sign in first.' });
       const name = String((req.body || {}).name || '').trim().slice(0, 120);
       await pool.execute(
@@ -556,20 +555,10 @@ function dineinOtpRoutes({ pool, secret }) {
     const stamp = channel === 'email' ? 'email_verified_at' : 'phone_verified_at';
 
     if (found) {
-      // Somebody can register an address they do not own, with a password of
-      // their choosing, and wait. When the real owner later proves the address
-      // with a code, that password must not keep working: whoever proved the
-      // address first owns the account. Only an address nobody had proved yet.
-      const unproved = channel === 'email' && !found.email_verified_at && found.pass_hash;
       await pool.execute(
-        // COALESCE: the FIRST proof stays recorded. diner_live.js refuses every
-        // token issued before it, so moving it on each sign-in would sign the
-        // customer out of their other phones every time.
-        `UPDATE dinein_diners SET last_seen = NOW(), ${stamp} = COALESCE(${stamp}, NOW())` +
-          (unproved ? ', pass_hash = NULL' : '') + ' WHERE id = ?',
+        `UPDATE dinein_diners SET last_seen = NOW(), ${stamp} = NOW() WHERE id = ?`,
         [found.id]
       );
-      if (unproved) found.pass_hash = null;
       return found;
     }
 
@@ -674,7 +663,7 @@ function dinerOf(req, secret) {
   try {
     const claims = jwt.verify(header.slice(7), secret);
     if (claims.scope !== 'diner') return null;
-    return { id: Number(claims.diner), office: Number(claims.office), iat: Number(claims.iat) };
+    return { id: Number(claims.diner), office: Number(claims.office) };
   } catch {
     return null;
   }
