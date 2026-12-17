@@ -1,6 +1,6 @@
 {
   "_comment": "One place for what testers read on each build: TestFlight's What to Test (tool/testflight.py) and Play's release notes (tool/play_upload.py). Change it with the version in pubspec.yaml; a build whose version is not this one says so in its notes instead of repeating an old release's.",
-  "version": "1.2.96",
-  "what_to_test": "Vesopa Reader (The Vesopa Kitchen, Android phone with NFC or an iPhone): 1. Set the phone to Card terminal (back office, Devices > Vesopa Go devices). 2. On the Windows till: Settings > Card payments > Vesopa Reader, tap Pair next to the phone; the phone shows a 6-digit code; type it on the till, then Use Vesopa Reader. 3. Charge 50p by card on the till; the phone shows the amount; tap a card (Tap to Pay). 4. Go till to Go: on another Go, Settings > Card terminal, Pair with the code. 5. Turn the phone off and press Card: the till says it is not reachable and offers the card machine once. Payments follow the venue's Stripe setting: if live, refund them.",
-  "release_notes": "Vesopa Go 1.2.96: a Card terminal is now a Vesopa Reader for Vesopa EPOS tills and other Go tills, paired with a code on its screen, taking the till's amount with Tap to Pay (The Vesopa Kitchen first)."
+  "version": "1.2.97",
+  "what_to_test": "Tap to Pay on Android (The Vesopa Kitchen, live): 1. On the Android phone in Card terminal mode, the screen should say ready; if not, tap Reset Tap to Pay. 2. From the Windows till (or a Go till) charge a small amount by card; tap a card on the phone. 3. If Tap to Pay fails before any card, the till says nothing was taken. 4. Settings > Card payments also has Reset Tap to Pay. Live payments: refund them.",
+  "release_notes": "Vesopa Go 1.2.97: Tap to Pay on Android fixed at start-up (Stripe's own process left alone), a Reset Tap to Pay button, and a till is told plainly when nothing was taken."
 }

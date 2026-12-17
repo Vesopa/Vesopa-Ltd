@@ -343,6 +343,22 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
             title: Text('Vesopa Pay · ${stripeStatus == null ? 'checking' : stripeStatus.live ? 'Live' : 'Test mode'}'),
             subtitle: Text(stripeStatus == null ? 'Chosen by the venue in the back office' : (stripeStatus.ready ? 'Account ready to take cards' : 'Account not ready to take cards')),
           ),
+        // Owner, 2026-12-17: start Tap to Pay again from nothing when it is stuck.
+        if (stripe)
+          ListTile(
+            leading: const Icon(Icons.restart_alt_rounded),
+            title: const Text('Reset Tap to Pay'),
+            subtitle: const Text('Sets Vesopa Tap to Pay up again on this device, if it keeps failing'),
+            onTap: () async {
+              final messenger = ScaffoldMessenger.of(context);
+              messenger.showSnackBar(const SnackBar(content: Text('Resetting Tap to Pay…')));
+              final why = await StripeTapToPay(ref.read(apiProvider)).reset();
+              messenger.hideCurrentSnackBar();
+              messenger.showSnackBar(SnackBar(
+                content: Text(why == null ? 'Tap to Pay is set up again and ready.' : 'Tap to Pay could not start: $why'),
+              ));
+            },
+          ),
         if (s.config.teya.any && !stripe)
           ListTile(
             leading: const Icon(Icons.point_of_sale_rounded),

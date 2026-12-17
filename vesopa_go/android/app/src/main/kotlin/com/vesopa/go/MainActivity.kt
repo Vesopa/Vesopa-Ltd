@@ -70,6 +70,12 @@ class MainActivity : FlutterFragmentActivity() {
                         android.provider.Settings.Global.getString(contentResolver, "device_name")
                     } catch (_: Exception) { null }),
                     "brand" to android.os.Build.BRAND,
+                    // For Tap to Pay problems (2026-12-17): Stripe needs a recent
+                    // security patch and refuses to run with developer options on.
+                    "securityPatch" to android.os.Build.VERSION.SECURITY_PATCH,
+                    "developerOptions" to (try {
+                        android.provider.Settings.Global.getInt(contentResolver, android.provider.Settings.Global.DEVELOPMENT_SETTINGS_ENABLED, 0) == 1
+                    } catch (_: Exception) { null }),
                 ))
                 "isIgnoringBatteryOptimizations" -> {
                     val power = getSystemService(Context.POWER_SERVICE) as android.os.PowerManager

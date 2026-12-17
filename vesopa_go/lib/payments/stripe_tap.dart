@@ -9,6 +9,7 @@ library;
 
 import 'dart:async';
 
+import 'package:flutter/services.dart' show MethodChannel;
 import 'package:mek_stripe_terminal/mek_stripe_terminal.dart';
 import 'package:permission_handler/permission_handler.dart';
 
@@ -25,8 +26,20 @@ PayResult stripeResult(String? status) => switch (status) {
   _ => PayResult.uncertain,
 };
 
+/// Stripe's detail behind an SDK error, for the server's log: its API error
+/// and the first lines of its native stack (where an "Unexpected failure"
+/// says what really went wrong). Never card data: the SDK puts none there.
+String tapErrorDetail(TerminalException e) {
+  final parts = <String>[
+    if (e.apiError != null) 'api: ${e.apiError}',
+    if ((e.stackTrace ?? '').trim().isNotEmpty) 'stack: ${e.stackTrace!.trim().split('\n').take(8).join(' | ')}',
+  ];
+  final s = parts.join(' ; ');
+  return s.length > 880 ? s.substring(0, 880) : s;
+}
+
 /// What an SDK error means for the sale.
-PaymentOutcome stripeFailure(TerminalException e, {String? paymentId}) {
+PaymentOutcome stripeFailure(TerminalException e, {String? paymentId, bool beforePayment = false}) {
   final declined =
       e.code == TerminalExceptionCode.declinedByStripeApi || e.code == TerminalExceptionCode.declinedByReader;
   if (declined) {
@@ -35,6 +48,10 @@ PaymentOutcome stripeFailure(TerminalException e, {String? paymentId}) {
   if (e.code == TerminalExceptionCode.canceled) {
     return PaymentOutcome(PayResult.cancelled, paymentId: paymentId);
   }
+  // Tap to Pay never got as far as a payment on Stripe (2026-12-17: 5BD3's
+  // "Unexpected failure" at connect): no card was read, nothing was taken, and
+  // a till must not be told "it may have gone through".
+  if (beforePayment) return PaymentOutcome(PayResult.unavailable, message: tapProblemWords(e));
   // Anything else may or may not have reached the card, so it is never "failed".
   return PaymentOutcome(PayResult.uncertain, paymentId: paymentId, message: tapProblemWords(e));
 }
@@ -145,8 +162,44 @@ class StripeTapToPay implements PaymentService {
 
   /// What happened, for the server's log: every step of a Tap to Pay try, so a
   /// payment that goes wrong on a phone can be followed afterwards. Never card data.
-  void _log(String step, {String? id, String? code, String? message}) {
-    unawaited(api.reportTap({'provider': 'stripe', 'step': step, 'payment': ?id, 'code': ?code, 'message': ?message}));
+  void _log(String step, {String? id, String? code, String? message, TerminalException? error}) {
+    unawaited(() async {
+      final device = await _device();
+      await api.reportTap({
+        'provider': 'stripe',
+        'step': step,
+        'payment': ?id,
+        'code': ?code,
+        'message': ?message,
+        // 2026-12-17: Stripe's own detail behind an "Unexpected failure", and
+        // what the phone is, so the log names the cause.
+        if (error != null) 'detail': tapErrorDetail(error),
+        ...device,
+      });
+    }());
+  }
+
+  static Map<String, Object?>? _deviceCache;
+
+  /// The phone, for the log: model, Android version and its security patch,
+  /// and whether developer options are on (Stripe refuses Tap to Pay then).
+  static Future<Map<String, Object?>> _device() async {
+    if (_deviceCache != null) return _deviceCache!;
+    try {
+      final i = await const MethodChannel('com.vesopa.go/device').invokeMapMethod<String, Object?>('deviceInfo') ?? const {};
+      _deviceCache = {
+        'platform': 'android',
+        'model': i['model'],
+        'sdk': i['sdk'],
+        'nfc': i['nfc'],
+        'android': i['release'],
+        'patch': i['securityPatch'],
+        'devOptions': i['developerOptions'],
+      };
+    } catch (_) {
+      _deviceCache = const {};
+    }
+    return _deviceCache!;
   }
 
   /// Ready Tap to Pay before a sale (Apple's guide: prepare early). The first
@@ -157,7 +210,7 @@ class StripeTapToPay implements PaymentService {
       await _connect();
       return null;
     } on TerminalException catch (e) {
-      _log('prepare', code: e.code.name, message: e.message);
+      _log('prepare', code: e.code.name, message: e.message, error: e);
       return e.message;
     } on TapApiError catch (e) {
       return e.message;
@@ -171,7 +224,56 @@ class StripeTapToPay implements PaymentService {
     }
   }
 
+  /// Start Tap to Pay again from nothing (owner, 2026-12-17: "if Tap to Pay
+  /// needs re-initialisation then give a way in Vesopa Go"): let go of the
+  /// reader and Stripe's cached sign-in, then set it up afresh. Null when it is
+  /// ready again, else what went wrong, in words.
+  Future<String?> reset({void Function(PayStep step)? onStep}) async {
+    _log('reset');
+    await _forget();
+    return prepare(onStep: onStep);
+  }
+
+  static Future<void> _forget() async {
+    final old = _inFlight;
+    _inFlight = null;
+    if (old != null) {
+      try {
+        await old.cancel().timeout(const Duration(seconds: 3));
+      } catch (_) {}
+    }
+    _connectedFor = null;
+    if (!Terminal.isInitialized) return;
+    try {
+      if (await Terminal.instance.getConnectedReader() != null) {
+        await Terminal.instance.disconnectReader().timeout(const Duration(seconds: 10));
+      }
+    } catch (_) {}
+    try {
+      await Terminal.instance.clearCachedCredentials();
+    } catch (_) {}
+  }
+
+  /// [_connectOnce], and once more after a reset when Stripe's SDK fails in a
+  /// way a fresh start can cure (its "Unexpected failure", a stale sign-in).
   Future<void> _connect() async {
+    try {
+      await _connectOnce();
+    } on TerminalException catch (e) {
+      const curable = {
+        TerminalExceptionCode.unexpectedSdkError,
+        TerminalExceptionCode.connectionTokenProviderError,
+        TerminalExceptionCode.sessionExpired,
+        TerminalExceptionCode.notConnectedToReader,
+      };
+      if (!curable.contains(e.code)) rethrow;
+      _log('connect-retry', code: e.code.name, message: e.message, error: e);
+      await _forget();
+      await _connectOnce();
+    }
+  }
+
+  Future<void> _connectOnce() async {
     await _init();
     final terminal = Terminal.instance;
     final config = await api.stripeConfig();
@@ -277,9 +379,9 @@ class StripeTapToPay implements PaymentService {
       _log('cancelled', id: id);
       return id == null ? const PaymentOutcome(PayResult.cancelled) : await _callOff(id);
     } on TerminalException catch (e) {
-      _log('sdk-error', id: id, code: e.code.name, message: e.message);
+      _log('sdk-error', id: id, code: e.code.name, message: e.message, error: e);
       if (id != null) return await _settle(id, sdk: e, cancelledByClerk: cancelled());
-      return stripeFailure(e);
+      return stripeFailure(e, beforePayment: true);
     } on TimeoutException {
       _log('timeout', id: id);
       if (id != null) return await _callOff(id, message: 'Tap to Pay did not answer. Nothing was taken. Try again.');

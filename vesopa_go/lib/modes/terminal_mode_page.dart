@@ -288,6 +288,23 @@ class _TerminalModePageState extends ConsumerState<TerminalModePage> {
     return _stateOf(id);
   }
 
+  bool _resetting = false;
+
+  /// Reset Tap to Pay (owner, 2026-12-17): let go of Stripe's reader and its
+  /// cached sign-in, set it up again, then check the device as on start.
+  Future<void> _resetTap() async {
+    final pay = _tillPay;
+    if (pay is! StripeTapToPay || _resetting) return;
+    setState(() => _resetting = true);
+    final why = await pay.reset();
+    if (!mounted) return;
+    setState(() => _resetting = false);
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+      content: Text(why == null ? 'Tap to Pay is set up again and ready.' : 'Tap to Pay could not start: $why'),
+    ));
+    await _ready();
+  }
+
   /// Whether this device can take a card at all: its own keypad (the venue's
   /// card setting) and tills' amounts (Vesopa Tap to Pay). Said at the start,
   /// on Check again, and every half minute while tills cannot pay here.
@@ -600,6 +617,15 @@ class _TerminalModePageState extends ConsumerState<TerminalModePage> {
                 if (_online && (!ready || (_config.takesTills && !tillsOk))) ...[
                   const SizedBox(height: 18),
                   OutlinedButton.icon(onPressed: _ready, icon: const Icon(Icons.refresh_rounded), label: const Text('Check again')),
+                ],
+                // Owner, 2026-12-17: a way to start Tap to Pay again from nothing.
+                if (_online && _config.takesTills && _tillPay is StripeTapToPay) ...[
+                  const SizedBox(height: 10),
+                  TextButton.icon(
+                    onPressed: _resetting ? null : _resetTap,
+                    icon: const Icon(Icons.restart_alt_rounded),
+                    label: Text(_resetting ? 'Resetting Tap to Pay…' : 'Reset Tap to Pay'),
+                  ),
                 ],
                 if (ready && keypadOk) ...[
                   const SizedBox(height: 24),

@@ -90,4 +90,8 @@ dependencies {
     // and R8 stops the release build. okhttp-tls in step with OkHttp: same
     // public API (HandshakeCertificates, HeldCertificate).
     implementation("com.squareup.okhttp3:okhttp-tls:5.3.2")
+    // Stripe Terminal for VesopaGoApplication: skip the Tap to Pay process and
+    // nothing more (Stripe's Tap to Pay on Android guide).
+    // Same version the build pins for the plugin (android/build.gradle.kts).
+    implementation("com.stripe:stripeterminal-taptopay:5.8.2")
 }

@@ -53,7 +53,7 @@
     <application
         android:label="Vesopa Go"
         android:usesCleartextTraffic="true"
-        android:name="${applicationName}"
+        android:name=".VesopaGoApplication"
         android:icon="@mipmap/ic_launcher"
         android:banner="@drawable/tv_banner">
         <activity
