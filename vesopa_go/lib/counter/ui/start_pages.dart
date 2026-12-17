@@ -357,8 +357,12 @@ class _LiteLockPageState extends ConsumerState<LiteLockPage> with SingleTickerPr
           AnimatedBuilder(
             animation: _shake,
             builder: (_, child) => Transform.translate(offset: Offset(12 * math.sin(_shake.value * math.pi * 6) * (1 - _shake.value), 0), child: child),
-            child: Row(mainAxisAlignment: MainAxisAlignment.center, children: [
-              for (var i = 0; i < _pinLength(picked == null ? s.staff : [picked]); i++)
+            // One dot per digit typed, no empty slots: PINs are 1 to 8 digits
+            // (owner, 2026-12-17).
+            child: _pin.isEmpty
+                ? SizedBox(height: 32, child: Center(child: Text('1 to 8 digits', style: t.bodySmall?.copyWith(color: dim))))
+                : Row(mainAxisAlignment: MainAxisAlignment.center, children: [
+              for (var i = 0; i < _pin.length; i++)
                 AnimatedContainer(
                   duration: const Duration(milliseconds: 120),
                   margin: const EdgeInsets.all(8),

@@ -1,6 +1,6 @@
 {
   "_comment": "One place for what testers read on each build: TestFlight's What to Test (tool/testflight.py) and Play's release notes (tool/play_upload.py). Change it with the version in pubspec.yaml; a build whose version is not this one says so in its notes instead of repeating an old release's.",
-  "version": "1.2.93",
-  "what_to_test": "Staff PINs: in the back office give one member of staff a 1-digit PIN and another a PIN that starts with it (for example 1 and 12). On Go's PIN screen, 1 alone signs on the first after a moment; 1 then 2 signs on the second. A wrong PIN is refused once it is as long as the longest PIN.",
-  "release_notes": "Vesopa Go 1.2.93: staff PINs can be 1 to 8 digits, signing on as soon as the PIN is typed; where one PIN starts another (1 and 12) Go waits a moment for the next digit."
+  "version": "1.2.94",
+  "what_to_test": "PIN screen: before typing it says 1 to 8 digits; each digit adds one dot, no empty slots. A 1-digit PIN signs on with one key; where one PIN starts another (1 and 12) Go waits a moment for the next digit.",
+  "release_notes": "Vesopa Go 1.2.94: the PIN screen shows one dot per digit typed, with no empty slots, and says 1 to 8 digits before you start."
 }

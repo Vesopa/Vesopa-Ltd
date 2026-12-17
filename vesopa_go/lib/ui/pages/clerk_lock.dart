@@ -102,8 +102,11 @@ class _ClerkLockPageState extends ConsumerState<ClerkLockPage> {
             const Spacer(),
             Text('Enter your PIN', style: t.headlineSmall?.copyWith(fontWeight: FontWeight.w800)),
             const SizedBox(height: 18),
-            Row(mainAxisAlignment: MainAxisAlignment.center, children: [
-              for (var i = 0; i < 4; i++)
+            // One dot per digit typed, no empty slots: PINs are 1 to 8 digits.
+            if (_pin.isEmpty)
+              SizedBox(height: 32, child: Center(child: Text('1 to 8 digits', style: t.bodySmall?.copyWith(color: dim))))
+            else Row(mainAxisAlignment: MainAxisAlignment.center, children: [
+              for (var i = 0; i < _pin.length; i++)
                 AnimatedContainer(
                   duration: const Duration(milliseconds: 120),
                   margin: const EdgeInsets.all(8),

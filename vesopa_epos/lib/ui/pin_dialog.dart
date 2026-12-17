@@ -22,9 +22,8 @@ import 'package:flutter/material.dart';
 /// told, cleared and typed again.
 const maxPinLength = 8;
 
-/// Dots shown before anything is typed, so a pad does not give away how long
-/// anybody's PIN is. More appear as digits are typed, up to [maxPinLength].
-const pinDots = 4;
+/// No empty slots: one dot per digit typed (owner, 2026-12-17).
+const pinDots = 0;
 
 /// Ask for a PIN. Resolves to the digits typed, or null if it was dismissed.
 ///
@@ -81,6 +80,14 @@ class PinPad extends StatelessWidget {
       children: [
         // Dots, not the digits. Somebody types this at a counter with a queue
         // behind them.
+        if (pin.isEmpty)
+          SizedBox(
+            height: 14,
+            child: Text(
+              '1 to 8 digits',
+              style: TextStyle(fontSize: 12, color: scheme.onSurfaceVariant),
+            ),
+          ),
         Row(
           mainAxisAlignment: MainAxisAlignment.center,
           children: [

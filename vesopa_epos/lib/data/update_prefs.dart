@@ -167,6 +167,9 @@ const whatsNewByVersion = <String, List<String>>{
     'Where one PIN starts another (1 and 12), the till waits a moment for the next digit.',
     'A wrong PIN at 8 digits shows a warning and clears, ready to type again.',
   ],
+  '1.16.76': [
+    'The PIN pad shows one dot for each digit typed, with no empty slots, and says "1 to 8 digits" before you start.',
+  ],
 };
 
 /// The notes to show once after an update to [VesopaBrand.appVersion], or

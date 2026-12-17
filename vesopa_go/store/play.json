@@ -8,7 +8,7 @@
   "contact_website": "https://go.vesopa.com/",
   "video": "https://www.youtube.com/watch?v=RDr_LfkNrxw",
   "track": "internal",
-  "release_notes": "Vesopa Go 1.2.93: staff PINs can be 1 to 8 digits, signing on as soon as the PIN is typed; where one PIN starts another (1 and 12) Go waits a moment for the next digit.",
+  "release_notes": "Vesopa Go 1.2.94: the PIN screen shows one dot per digit typed, with no empty slots, and says 1 to 8 digits before you start.",
   "images": {
     "icon": [
       "play-icon-512.png"

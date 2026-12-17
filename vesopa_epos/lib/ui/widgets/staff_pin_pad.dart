@@ -243,15 +243,27 @@ class _Dots extends StatelessWidget {
   }
 
   Widget _slots() {
-    // Four slots for the common case, growing for a longer PIN so the display
-    // never disagrees with what has been typed.
-    final slots = length > 4 ? length : 4;
+    // One dot per digit typed and no empty slots (owner, 2026-12-17): a PIN is
+    // 1 to 8 digits, so four empty slots read as "type four". Nothing typed
+    // says how long a PIN may be instead.
+    if (length == 0) {
+      return const SizedBox(
+        key: ValueKey('empty'),
+        height: 22,
+        child: Center(
+          child: Text(
+            '1 to 8 digits',
+            style: TextStyle(fontSize: 13, color: Color(0x99FFFFFF)),
+          ),
+        ),
+      );
+    }
     return SizedBox(
       key: const ValueKey('dots'),
       height: 22,
       child: Row(
         mainAxisAlignment: MainAxisAlignment.center,
-        children: [for (var i = 0; i < slots; i++) _Dot(filled: i < length)],
+        children: [for (var i = 0; i < length; i++) const _Dot(filled: true)],
       ),
     );
   }
