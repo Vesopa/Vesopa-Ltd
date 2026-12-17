@@ -64,7 +64,7 @@ on:
       run:
         description: After the deploy, run one of the server's set-up tools (back office targets only)
         type: choice
-        options: [none, kitchen-display-adverts, pontardawe-force-update, pontardawe-till-soft-update, pontardawe-soft-update, go-stripe-live, reader-code, grant-venue-apps, venue-login, grant-developer-all, venue-key-colours, venue-key-colours-check, venue-key-colours-undo, venue-card-check, recent-errors]
+        options: [none, compare, kitchen-display-adverts, pontardawe-force-update, pontardawe-till-soft-update, pontardawe-soft-update, go-stripe-live, reader-code, grant-venue-apps, venue-login, grant-developer-all, venue-key-colours, venue-key-colours-check, venue-key-colours-undo, venue-card-check, recent-errors]
         default: none
       email:
         description: For runs grant-venue-apps, venue-login and grant-developer-all — the Vesopa account (as shown on the "not been given access" page) to let into the back office, till, kitchen, display and kiosk
@@ -113,7 +113,7 @@ jobs:
           CONFIRM: ${{ inputs.confirm }}
           SSHPW: ${{ secrets.VESOPA_SSH_PASSWORD }}
         run: |
-          if [ "$TARGET" != staging ] && [ "$CONFIRM" != deploy ]; then
+          if [ "$TARGET" != staging ] && [ "$CONFIRM" != deploy ] && [ "${{ inputs.run }}" != compare ]; then
             echo "::error::The live server needs 'deploy' typed in the confirm box."; exit 1
           fi
           [ -n "$SSHPW" ] || { echo "::error::VESOPA_SSH_PASSWORD is not set in the 'App Store Connect API' environment."; exit 1; }
@@ -230,8 +230,47 @@ jobs:
           esac
           { echo "### $RUN_TOOL"; echo '```'; cat "$RUNNER_TEMP/out"; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
 
+      # Read only (2026-12-17, Scrum V Express go-live): which version in git
+      # each named file on the server is, and whether the database already
+      # has the tables and columns named below. Prints commit ids, counts and
+      # names only, never file contents, settings values or data.
+      - name: Compare the server with git (read only)
+        if: ${{ inputs.run == 'compare' }}
+        env:
+          VESOPA_SSH_PASSWORD: ${{ secrets.VESOPA_SSH_PASSWORD }}
+        run: |
+          set -u
+          R() { ssh -n "$SERVER" "$@"; }
+          R true || { echo "::error::Could not sign in to $SERVER over SSH."; exit 1; }
+          out="$RUNNER_TEMP/out"; : > "$out"
+          for f in $FILES; do
+            case "$f" in *..*|/*) echo "::error::Not a path inside $SRC: $f"; exit 1;; esac
+            if [ "$(R "test -e '$REMOTE_APP/$f' && echo yes || echo no")" = no ]; then echo "$f: not on the server" >> "$out"; continue; fi
+            remote=$( { R "cat '$REMOTE_APP/$f'" || true; } | tr -d '\r' | git hash-object --stdin)
+            known=$(git log --format='%H' -- "$SRC/$f" | while read c; do [ "$(git rev-parse "$c:$SRC/$f" 2>/dev/null)" = "$remote" ] && { echo "$c"; break; }; done || true)
+            if [ -n "$known" ]; then
+              n=$(git rev-list --count "$known..HEAD" -- "$SRC/$f")
+              echo "$f: git ${known:0:8} ($(git log -1 --format=%cs "$known")), $n change(s) behind this branch" >> "$out"
+            else
+              d=$( { R "cat '$REMOTE_APP/$f'" || true; } | tr -d '\r' | diff - "$SRC/$f" | grep -c '^[<>]' || true)
+              echo "$f: NOT a version in git ($d lines differ from this branch)" >> "$out"
+            fi
+          done
+          if [ "$SRC" = vesopa_server ]; then
+            db=$(R "grep -m1 '^DB_NAME=' '$REMOTE_APP/.env'" | cut -d= -f2- | tr -d "\r\"'")
+            printf '%s' "$db" | grep -qE '^[A-Za-z0-9_]+$' || { echo "::error::DB_NAME not found in .env"; exit 1; }
+            echo "database: $db" >> "$out"
+            R "mysql -N '$db' -e \"SELECT CONCAT('table ', table_name) FROM information_schema.tables WHERE table_schema='$db' AND table_name IN ('dinein_groups','dinein_group_members','dinein_diner_addresses') ORDER BY 1; SELECT CONCAT('column dinein_orders.', column_name) FROM information_schema.columns WHERE table_schema='$db' AND table_name='dinein_orders' AND column_name IN ('fulfilment','delivery_state','driver_user_id','cash_due_minor','cash_collected') ORDER BY 1; SELECT CONCAT('column dinein_venue.', column_name) FROM information_schema.columns WHERE table_schema='$db' AND table_name='dinein_venue' AND column_name LIKE 'delivery%' ORDER BY 1;\"" >> "$out" 2>&1 || echo "(database check failed)" >> "$out"
+            for k in VESOPA_AUTH_TILL_ENABLED VESOPA_AUTH_DELIVERY_CLIENT_ID VESOPA_AUTH_ISSUER; do
+              echo "setting $k: $(R "grep -q '^$k=.' '$REMOTE_APP/.env' && echo set || echo 'not set'")" >> "$out"
+            done
+            echo "auth client scrumv-express: $(R "mysql -N vesopasoftware_authdb -e \"SELECT COUNT(*) FROM applications WHERE slug='scrumv-express'\"" 2>/dev/null || echo 'check failed')" >> "$out"
+          fi
+          cat "$out"
+          { echo "### compare ($TARGET)"; echo '```'; cat "$out"; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+
       - name: The server's files match git (nothing is changed if not)
-        if: ${{ !contains(fromJSON('["grant-venue-apps","venue-login","grant-developer-all","venue-key-colours","venue-key-colours-check","venue-key-colours-undo","venue-card-check","recent-errors"]'), inputs.run) }}
+        if: ${{ !contains(fromJSON('["compare","grant-venue-apps","venue-login","grant-developer-all","venue-key-colours","venue-key-colours-check","venue-key-colours-undo","venue-card-check","recent-errors"]'), inputs.run) }}
         env:
           VESOPA_SSH_PASSWORD: ${{ secrets.VESOPA_SSH_PASSWORD }}
         run: |
@@ -281,7 +320,7 @@ jobs:
           done
 
       - name: Back up, copy, settings, restart, check (restores on failure)
-        if: ${{ !contains(fromJSON('["grant-venue-apps","venue-login","grant-developer-all","venue-key-colours","venue-key-colours-check","venue-key-colours-undo","venue-card-check","recent-errors"]'), inputs.run) }}
+        if: ${{ !contains(fromJSON('["compare","grant-venue-apps","venue-login","grant-developer-all","venue-key-colours","venue-key-colours-check","venue-key-colours-undo","venue-card-check","recent-errors"]'), inputs.run) }}
         env:
           VESOPA_SSH_PASSWORD: ${{ secrets.VESOPA_SSH_PASSWORD }}
           ISSUER: ${{ secrets.GOOGLE_WALLET_ISSUER_ID }}
