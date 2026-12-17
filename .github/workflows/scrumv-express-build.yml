@@ -1,7 +1,10 @@
 # Scrum V Express (scrumv_express/): the café's delivery app.
 #
 # NOTHING IS PUBLISHED. The owner: nothing goes to Google Play or the App
-# Store until they say so. This workflow never uploads to either store.
+# Store until they say so. The one exception is the "testflight" box (owner,
+# 2026-12-17: "You upload it for me"): with it ticked, on main, the signed iPhone
+# build is also sent to App Store Connect for TestFlight. It is never submitted
+# for review and no store listing is changed.
 #
 # Pull requests that change the app: analyse, test, and build both phones
 # (an Android APK signed with the debug key for testing phones; an unsigned
@@ -43,6 +46,10 @@ on:
       build_number:
         description: Build number (Android versionCode / iOS build). Empty = the one in pubspec.yaml
         default: ''
+      testflight:
+        description: Also send the signed iPhone build to App Store Connect (TestFlight). Needs "signed". Never submits for review.
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -54,6 +61,7 @@ concurrency:
 env:
   SIGNED: ${{ inputs.signed == true }}
   BUILD_NUMBER: ${{ inputs.build_number }}
+  TESTFLIGHT: ${{ inputs.signed == true && inputs.testflight == true }}
   DEFINES: >-
     --dart-define=SCRUMV_API=${{ inputs.api || 'https://menu.vesopa.com' }}
     --dart-define=SCRUMV_SLUG=${{ inputs.slug || 'pontardawe-rfc' }}
@@ -273,6 +281,23 @@ jobs:
           (cd "$RUNNER_TEMP/ScrumV.xcarchive" && zip -qr "$GITHUB_WORKSPACE/scrumv_express/build/release-ios/dSYMs.zip" dSYMs) || true
           ls -l build/release-ios
           echo "### iOS: Scrum V Express.ipa ($(du -h "$ipa" | cut -f1)), signed for the App Store, not uploaded" >> "$GITHUB_STEP_SUMMARY"
+      - name: Send to App Store Connect for TestFlight (only with "testflight")
+        if: env.TESTFLIGHT == 'true'
+        working-directory: scrumv_express
+        env:
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+          ASC_KEY_PATH: ${{ runner.temp }}/keys/AuthKey.p8
+        run: |
+          "$RUNNER_TEMP/asc/bin/python" tool/ios_release.py upload-options "$RUNNER_TEMP/signing"
+          xcodebuild -exportArchive \
+            -archivePath "$RUNNER_TEMP/ScrumV.xcarchive" \
+            -exportOptionsPlist "$RUNNER_TEMP/signing/UploadOptions.plist" \
+            -exportPath "$RUNNER_TEMP/upload" \
+            -authenticationKeyPath "$RUNNER_TEMP/keys/AuthKey.p8" \
+            -authenticationKeyID "$ASC_KEY_ID" \
+            -authenticationKeyIssuerID "$ASC_ISSUER_ID"
+          echo "### iOS: sent to App Store Connect for TestFlight (build ${BUILD_NUMBER:-from pubspec}); Apple processes it in about 10-30 minutes. Not submitted for review." >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@v4
         if: env.SIGNED == 'true'
         with:

@@ -12,8 +12,11 @@ the same API key, and the same long-lived CI distribution certificate
                      (destination "export"): nothing is uploaded to Apple
   sign-project PBX   manual signing with that profile in the Xcode project
   status             whether App Store Connect has an app record yet
+  upload-options OUT UploadOptions.plist (destination "upload") for a TestFlight
+                     run the owner asked for; refuses without an app record
 
-It never uploads a build, never changes a store listing and never submits.
+It never changes a store listing and never submits for review. A build goes to
+App Store Connect (TestFlight) only on a run with "testflight" ticked.
 """
 import importlib.util
 import json
@@ -45,6 +48,22 @@ def status():
     else:
         asc.note(f"  No App Store Connect app record for {BUNDLE} yet. Make it once by hand before the first upload: "
                  f"Apps > + > New App, iOS, name \"{NAME}\", English (U.K.), bundle ID {BUNDLE}, SKU {BUNDLE}.")
+    return app
+
+
+def upload_options(out_dir):
+    """For a TestFlight run only (the owner ticks "testflight"): a copy of
+    ExportOptions.plist that UPLOADS the signed build to App Store Connect,
+    keeping this run's version and build number. Refuses when there is no app
+    record, so nothing is sent anywhere Apple cannot file it."""
+    if not status():
+        sys.exit("No App Store Connect app record: nothing uploaded.")
+    out = Path(out_dir)
+    with open(out / "ExportOptions.plist", "rb") as f:
+        opts = plistlib.load(f)
+    opts.update({"destination": "upload", "uploadSymbols": True, "manageAppVersionAndBuildNumber": False})
+    with open(out / "UploadOptions.plist", "wb") as f:
+        plistlib.dump(opts, f)
 
 
 def signing(out_dir):
@@ -114,6 +133,8 @@ if __name__ == "__main__":
         prepare()
     elif cmd == "status":
         status()
+    elif cmd == "upload-options" and len(sys.argv) == 3:
+        upload_options(sys.argv[2])
     elif cmd == "signing" and len(sys.argv) == 3:
         signing(sys.argv[2])
     elif cmd == "sign-project" and len(sys.argv) == 4:
