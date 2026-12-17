@@ -251,3 +251,6 @@ pontardawe_rfc_x_com_posts/
 PontardaweRFC/FirebaseAndKeys/
 *.p8
 LoughorRFC/store/LoughorRFC-play-assets.zip
+# Card art renders (vesopa_loyalty/tool/card_art/render.js): drawn again in a
+# minute from designs.js; the chosen ones are installed by install_looks.py.
+*/store/wallet/designs/

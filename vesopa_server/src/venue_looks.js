@@ -97,6 +97,33 @@ const LOOKS = {
       callbackUrl: 'https://backoffice.vesopaepos.com/wallet/google/callback',
       smartTap: true,
     },
+    // The members' card by day and by night (owner, 2026-12-17: "choose A3
+    // for night and A4 for day"): the Floodlights match drawn by
+    // vesopa_loyalty/tool/card_art, black from sunset to sunrise at the
+    // ground, white in daylight (src/wallet_daynight.js). Each phase's Apple
+    // art is in assets/wallet/looks/pontardawe-rfc/<phase>/ (strip for older
+    // iPhones, poster artwork for iOS 27), its Google art in
+    // public/assets/venues/pontardawe-rfc/<phase>/. The colours are the
+    // picture's own edges, so card and picture run together.
+    card: {
+      lat: 51.7205, lon: -3.8547,
+      night: {
+        background: '#0E0D0F', foreground: '#FFFFFF', label: '#E8A3A3',
+        google: {
+          logo: 'https://backoffice.vesopaepos.com/assets/venues/pontardawe-rfc/night/wallet-logo.png?v=1',
+          hero: 'https://backoffice.vesopaepos.com/assets/venues/pontardawe-rfc/night/wallet-hero.png?v=1',
+          banner: 'https://backoffice.vesopaepos.com/assets/venues/pontardawe-rfc/night/wallet-banner.png?v=1',
+        },
+      },
+      day: {
+        background: '#F5F2ED', foreground: '#3F0000', label: '#8F0000',
+        google: {
+          logo: 'https://backoffice.vesopaepos.com/assets/venues/pontardawe-rfc/day/wallet-logo.png?v=1',
+          hero: 'https://backoffice.vesopaepos.com/assets/venues/pontardawe-rfc/day/wallet-hero.png?v=1',
+          banner: 'https://backoffice.vesopaepos.com/assets/venues/pontardawe-rfc/day/wallet-banner.png?v=1',
+        },
+      },
+    },
   },
   'loughor-rfc': {
     // Loughor RFC, the Blues (owner, 2026-11-18/19): royal blue and gold from

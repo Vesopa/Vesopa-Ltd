@@ -9,3 +9,9 @@
 # The tool still makes them, so shipping them later is a one-line change in
 # wallet_apple.js rather than a re-render.
 *@3x.png
+
+# Poster artwork, primary logo and icon for a look are shipped at @3x
+# (Apple asks for @2x and @3x of the iOS 27 poster images).
+!looks/**/artwork@3x.png
+!looks/**/primaryLogo@3x.png
+!looks/**/icon@3x.png
