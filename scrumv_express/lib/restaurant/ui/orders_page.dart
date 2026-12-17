@@ -37,9 +37,12 @@ class _OrdersPageState extends ConsumerState<OrdersPage> with WidgetsBindingObse
 
   @override
   Future<void> load() async {
+    // Live or Today, as it was when this read was sent: a switch while it was
+    // out must not have the old list land under the new heading.
+    final asked = history;
     try {
-      final list = await ref.read(staffApiProvider).orders(await staffTokenNow(ref), history: history);
-      if (!mounted) return;
+      final list = await ref.read(staffApiProvider).orders(await staffTokenNow(ref), history: asked);
+      if (!mounted || asked != history) return;
       // A new order arriving while the page is open: a buzz for the counter.
       final fresh = list.where((o) => o.status == 'placed').map((o) => o.id).toSet();
       if (orders != null && !history && fresh.difference(seenNew).isNotEmpty) {
@@ -56,7 +59,7 @@ class _OrdersPageState extends ConsumerState<OrdersPage> with WidgetsBindingObse
         await ref.read(staffProvider.notifier).expired();
         return;
       }
-      if (mounted) setState(() => error = e);
+      if (mounted && asked == history) setState(() => error = e);
     }
   }
 

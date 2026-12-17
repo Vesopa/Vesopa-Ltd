@@ -62,6 +62,9 @@ class AccountNotifier extends AsyncNotifier<AccountState> {
     if (token == null) return;
     await ref.read(customerApiProvider).deleteAccount(token, password);
     await signOut();
+    // Deleted means deleted on this phone too: the name, number and order
+    // list kept for the next checkout go with the account.
+    await ContactMemory.forget();
   }
 }
 
@@ -89,6 +92,13 @@ class ContactMemory {
   static Future<List<String>> recentOrders() async {
     final p = await SharedPreferences.getInstance();
     return p.getStringList(_recent) ?? const [];
+  }
+
+  static Future<void> forget() async {
+    final p = await SharedPreferences.getInstance();
+    for (final k in [_name, _phone, _recent]) {
+      await p.remove(k);
+    }
   }
 
   static Future<void> rememberOrder(String publicId) async {

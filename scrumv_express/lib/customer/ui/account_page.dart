@@ -140,7 +140,7 @@ class _SignInState extends ConsumerState<_SignIn> {
             ListTile(
               contentPadding: EdgeInsets.zero,
               leading: const Icon(Icons.receipt_long_rounded),
-              title: Text('Order ${id.substring(0, 6).toUpperCase()}…'),
+              title: Text('Order ${id.substring(0, id.length < 6 ? id.length : 6).toUpperCase()}…'),
               trailing: const Icon(Icons.chevron_right_rounded),
               onTap: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => TrackPage(publicId: id))),
             ),

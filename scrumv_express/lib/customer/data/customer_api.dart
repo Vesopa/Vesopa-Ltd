@@ -28,10 +28,12 @@ class CustomerApi {
     String? note,
     String? token,
     ({String code, String key})? group,
+    String? idempotencyKey,
   }) async => PlacedOrder.fromJson(
     await api.post(
       '$_venue/delivery/order',
       token: token,
+      headers: {'Idempotency-Key': ?idempotencyKey},
       body: {
         if (group != null) 'group_code': group.code,
         if (group != null) 'group_key': group.key,
@@ -54,10 +56,12 @@ class CustomerApi {
     String? note,
     String? token,
     ({String code, String key})? group,
+    String? idempotencyKey,
   }) async => PlacedOrder.fromJson(
     await api.post(
       '$_venue/order',
       token: token,
+      headers: {'Idempotency-Key': ?idempotencyKey},
       body: {
         if (group != null) 'group_code': group.code,
         if (group != null) 'group_key': group.key,

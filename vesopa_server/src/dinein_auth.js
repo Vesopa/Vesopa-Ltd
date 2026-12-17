@@ -538,14 +538,21 @@ async function findOrCreateFromVesopa(pool, officeId, claims) {
     // Only ever reached with a real, verified address — `email` is '' above
     // when the provider did not assert one, and this branch is skipped.
     if (byEmail) {
+      // An address nobody had proved before may carry a password somebody set
+      // without owning it: the person who has now proved it takes the account
+      // and that password stops working (as in dinein_otp.js findOrCreate).
+      // The first proof time is kept; diner_live.js refuses older tokens.
+      const unproved = !byEmail.email_verified_at && byEmail.pass_hash;
       await pool.execute(
         `UPDATE dinein_diners
             SET vesopa_sub = ?, last_seen = NOW(),
-                email_verified_at = NOW(), name = COALESCE(name, ?)
-          WHERE id = ?`,
+                email_verified_at = COALESCE(email_verified_at, NOW()), name = COALESCE(name, ?)` +
+          (unproved ? ', pass_hash = NULL' : '') +
+          ' WHERE id = ?',
         [sub, name, byEmail.id],
       );
       byEmail.vesopa_sub = sub;
+      if (unproved) byEmail.pass_hash = null;
       return byEmail;
     }
   }

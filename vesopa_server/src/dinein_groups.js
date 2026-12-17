@@ -62,7 +62,7 @@ function cleanLines(raw) {
     if (!Number.isInteger(id) || id <= 0) continue;
     const line = {
       item_id: id,
-      qty: Math.max(1, Math.min(20, Number(l.qty) || 1)),
+      qty: Math.max(1, Math.min(20, Math.trunc(Number(l.qty)) || 1)),
     };
     const note = text(l.note, 200);
     if (note) line.note = note;
@@ -341,6 +341,9 @@ function groupRoutes({ pool, emailOf, cleanSlug }) {
       const me = await memberOf(group, keyOf(req));
       if (!me) return res.json({ ok: true });
       if (me.is_host) return res.status(409).json({ error: 'You started this basket. Close it instead.' });
+      // A group that is over (cancelled by the host, or ordered) has nothing to
+      // leave: the phone may forget it.
+      if (group.status === 'closed' || group.status === 'ordered' || group.expired) return res.json({ ok: true });
       if (group.status !== 'open') return res.status(409).json({ error: why(group.status), status: group.status });
       await pool.execute('DELETE FROM dinein_group_members WHERE id = ?', [me.id]);
       res.json({ ok: true });
@@ -378,14 +381,9 @@ function groupRoutes({ pool, emailOf, cleanSlug }) {
       }
       if (group.expired) return res.status(410).json({ error: 'That group basket has expired. Start a new one.' });
 
-      const [members] = await pool.query(
-        'SELECT * FROM dinein_group_members WHERE group_id = ? ORDER BY is_host DESC, id',
-        [group.id]
-      );
-      const lines = members.flatMap(forKitchen);
-      if (!lines.length) return res.status(400).json({ error: 'There is nothing in the group basket yet.' });
-
-      // The claim: one request, ever.
+      // The claim: one request, ever. Made BEFORE the lines are read, so a
+      // member who saves a change now is refused (the group is no longer open)
+      // rather than accepted and then left out of the order.
       const [claim] = await pool.query(
         "UPDATE dinein_groups SET status = 'ordering' WHERE id = ? AND status IN ('open', 'locked')",
         [group.id]
@@ -395,6 +393,16 @@ function groupRoutes({ pool, emailOf, cleanSlug }) {
         return res.status(409).json({ error: why(fresh.status), status: fresh.status, public_id: fresh.order_public_id || undefined });
       }
       const before = group.status;
+
+      const [members] = await pool.query(
+        'SELECT * FROM dinein_group_members WHERE group_id = ? ORDER BY is_host DESC, id',
+        [group.id]
+      );
+      const lines = members.flatMap(forKitchen);
+      if (!lines.length) {
+        await pool.query("UPDATE dinein_groups SET status = ? WHERE id = ? AND status = 'ordering'", [before, group.id]);
+        return res.status(400).json({ error: 'There is nothing in the group basket yet.' });
+      }
 
       // The group's state is settled BEFORE the answer leaves, so the host's
       // phone never sees 'ordering' after being told the order is in.
@@ -415,8 +423,13 @@ function groupRoutes({ pool, emailOf, cleanSlug }) {
         settle(payload).then(() => send(payload));
         return res;
       };
-      // Anything that ends without a JSON answer gives the claim back.
-      res.on('close', () => settle(null));
+      // An answer that was not JSON (a redirect, say) gives the claim back once
+      // it has been sent. NOT on 'close': a phone that drops off mid-checkout
+      // closes the connection while the order is still being written, and
+      // giving the claim back then let a retry place the order twice. A route
+      // that dies without answering leaves the group 'ordering', and the host
+      // is told after two minutes to check with the café.
+      res.on('finish', () => settle(null));
 
       req.body = { ...body, lines };
       delete req.body.group_key;

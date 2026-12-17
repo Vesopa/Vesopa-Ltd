@@ -53,11 +53,16 @@ class _TrackPageState extends ConsumerState<TrackPage> with WidgetsBindingObserv
     if (state == AppLifecycleState.resumed) load();
   }
 
+  // Which read is the latest: a resume during a read must not leave two
+  // timers re-arming themselves.
+  int generation = 0;
+
   Future<void> load() async {
     timer?.cancel();
+    final mine = ++generation;
     try {
       final o = await ref.read(customerApiProvider).track(widget.publicId);
-      if (!mounted) return;
+      if (!mounted || mine != generation) return;
       ref.read(orderWatchProvider.notifier).seen(o);
       setState(() {
         order = o;
@@ -65,10 +70,10 @@ class _TrackPageState extends ConsumerState<TrackPage> with WidgetsBindingObserv
       });
       if (o.finished) return;
     } on ApiException catch (e) {
-      if (!mounted) return;
+      if (!mounted || mine != generation) return;
       setState(() => error = e);
     }
-    if (mounted) timer = Timer(widget.every, load);
+    if (mounted && mine == generation) timer = Timer(widget.every, load);
   }
 
   Future<void> payNow() async {

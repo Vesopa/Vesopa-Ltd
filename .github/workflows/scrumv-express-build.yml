@@ -1,12 +1,25 @@
 # Scrum V Express (scrumv_express/): the café's delivery app.
 #
-# BUILD ONLY. The owner, 2026-12-12: nothing goes to Google Play or the App
-# Store until they say so. This checks and builds the app on both phones and
-# keeps the Android APK as a download for testing phones. Nothing is signed for
-# a store or uploaded anywhere, and no secret is used.
+# NOTHING IS PUBLISHED. The owner: nothing goes to Google Play or the App
+# Store until they say so. This workflow never uploads to either store.
 #
-# Runs on every pull request that changes the app, and from the Actions tab
-# (where another server or venue can be chosen for a test build).
+# Pull requests that change the app: analyse, test, and build both phones
+# (an Android APK signed with the debug key for testing phones; an unsigned
+# iPhone build that proves it compiles). No secret is used.
+#
+# Actions > "Scrum V Express - build" > Run workflow, on main, with
+# "signed" ticked (owner, 2026-12-17: "Prepare signed Android AAB and iOS
+# release builds"): the STORE builds, kept as downloads on the run:
+#   scrumv-express-android-release  app-release.aab signed with the Vesopa
+#        upload key (ANDROID_UPLOAD_KEYSTORE_B64, ANDROID_KEYSTORE_PASSWORD,
+#        ANDROID_KEY_ALIAS, ANDROID_KEY_PASSWORD), plus the R8 mapping and
+#        native symbols for Play
+#   scrumv-express-ios-release      Scrum V Express.ipa signed for the App
+#        Store (ASC_KEY_ID, ASC_ISSUER_ID, ASC_KEY_P8, ASC_DIST_KEY_PEM via
+#        scrumv_express/tool/ios_release.py, which registers the App ID if it
+#        is missing and makes this run's App Store profile; nothing uploaded)
+# Both secrets sets live in the "App Store Connect API" environment, which
+# runs on main only.
 
 name: Scrum V Express - build
 
@@ -23,6 +36,13 @@ on:
       slug:
         description: Vesopa online-menu venue (slug)
         default: pontardawe-rfc
+      signed:
+        description: Signed store builds (AAB and IPA as downloads; nothing is uploaded to a store)
+        type: boolean
+        default: false
+      build_number:
+        description: Build number (Android versionCode / iOS build). Empty = the one in pubspec.yaml
+        default: ''
 
 permissions:
   contents: read
@@ -32,6 +52,8 @@ concurrency:
   cancel-in-progress: true
 
 env:
+  SIGNED: ${{ inputs.signed == true }}
+  BUILD_NUMBER: ${{ inputs.build_number }}
   DEFINES: >-
     --dart-define=SCRUMV_API=${{ inputs.api || 'https://menu.vesopa.com' }}
     --dart-define=SCRUMV_SLUG=${{ inputs.slug || 'pontardawe-rfc' }}
@@ -58,6 +80,7 @@ jobs:
     needs: test
     runs-on: ubuntu-latest
     timeout-minutes: 60
+    environment: ${{ inputs.signed == true && 'App Store Connect API' || '' }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-java@v4
@@ -73,6 +96,7 @@ jobs:
           flutter-version: 3.47.8
           cache: true
       - name: Android app (testing phones only, not for Play)
+        if: env.SIGNED != 'true'
         working-directory: scrumv_express
         run: |
           grep -q '^org.gradle.caching=' android/gradle.properties || echo 'org.gradle.caching=true' >> android/gradle.properties
@@ -80,16 +104,70 @@ jobs:
           flutter build apk --release $DEFINES
           mv build/app/outputs/flutter-apk/app-release.apk build/scrumv-express-test.apk
       - uses: actions/upload-artifact@v4
+        if: env.SIGNED != 'true'
         with:
           name: scrumv-express-android-test
           path: scrumv_express/build/scrumv-express-test.apk
           retention-days: 14
 
+      - name: Upload key
+        if: env.SIGNED == 'true'
+        env:
+          KS: ${{ secrets.ANDROID_UPLOAD_KEYSTORE_B64 }}
+          KSP: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          KA: ${{ secrets.ANDROID_KEY_ALIAS }}
+          KP: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          missing=""
+          [ -n "$KS" ] || missing="$missing ANDROID_UPLOAD_KEYSTORE_B64"
+          [ -n "$KSP" ] || missing="$missing ANDROID_KEYSTORE_PASSWORD"
+          [ -n "$KA" ] || missing="$missing ANDROID_KEY_ALIAS"
+          [ -z "$missing" ] || { echo "::error::Not set in the 'App Store Connect API' environment:$missing"; exit 1; }
+          mkdir -p "$RUNNER_TEMP/keys"
+          KP="${KP:-$KSP}"
+          printf '%s\n' "$KS" | tr -d '\r' | grep -v '^-----' | tr -d ' \n' | base64 -d > "$RUNNER_TEMP/keys/upload.jks"
+          keytool -list -keystore "$RUNNER_TEMP/keys/upload.jks" -storepass "$KSP" -alias "$KA" > /dev/null \
+            || { echo "::error::The upload key did not open with ANDROID_KEYSTORE_PASSWORD and ANDROID_KEY_ALIAS."; exit 1; }
+          {
+            echo "storeFile=$RUNNER_TEMP/keys/upload.jks"
+            echo "storePassword=$KSP"
+            echo "keyAlias=$KA"
+            echo "keyPassword=$KP"
+          } > scrumv_express/android/key.properties
+
+      - name: Android App Bundle for Play (signed with the upload key; not uploaded)
+        if: env.SIGNED == 'true'
+        working-directory: scrumv_express
+        run: |
+          flutter pub get
+          flutter build appbundle --release $DEFINES ${BUILD_NUMBER:+--build-number=$BUILD_NUMBER}
+          aab=build/app/outputs/bundle/release/app-release.aab
+          # Proves it is signed with the upload key and not the debug key.
+          jarsigner -verify -certs "$aab" > "$RUNNER_TEMP/verify.txt" 2>&1 || { tail -20 "$RUNNER_TEMP/verify.txt"; exit 1; }
+          grep -q "jar verified" "$RUNNER_TEMP/verify.txt"
+          if keytool -printcert -jarfile "$aab" | grep -q "CN=Android Debug"; then echo "::error::Signed with the debug key"; exit 1; fi
+          keytool -printcert -jarfile "$aab" | grep -E "Owner:|SHA256:" | head -2
+          mkdir -p build/release
+          cp "$aab" build/release/scrumv-express.aab
+          cp build/app/outputs/mapping/release/mapping.txt build/release/ 2>/dev/null || true
+          ls -l build/release
+          echo "### Android: scrumv-express.aab ($(du -h "$aab" | cut -f1)), signed with the upload key, not uploaded" >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        if: env.SIGNED == 'true'
+        with:
+          name: scrumv-express-android-release
+          path: scrumv_express/build/release/
+          retention-days: 30
+      - name: Remove the key
+        if: always()
+        run: rm -rf "$RUNNER_TEMP/keys" scrumv_express/android/key.properties
+
   ios:
     needs: test
     # Owner rule: iOS builds on the xcode-27 runner, never with a beta Xcode.
     runs-on: xcode-27
-    timeout-minutes: 60
+    timeout-minutes: 90
+    environment: ${{ inputs.signed == true && 'App Store Connect API' || '' }}
     steps:
       - uses: actions/checkout@v4
       - name: Newest stable Xcode (never a beta)
@@ -115,4 +193,94 @@ jobs:
         working-directory: scrumv_express
         run: |
           flutter pub get
-          flutter build ios --release --no-codesign $DEFINES
+          flutter build ios --release --no-codesign $DEFINES ${BUILD_NUMBER:+--build-number=$BUILD_NUMBER}
+
+      # ---- signed App Store build (only with "signed"; nothing uploaded) ----
+      - name: App Store Connect key
+        if: env.SIGNED == 'true'
+        env:
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+          ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
+        run: |
+          [ -n "$ASC_KEY_ID" ] && [ -n "$ASC_ISSUER_ID" ] && [ -n "$ASC_KEY_P8" ] \
+            || { echo "::error::ASC_KEY_ID, ASC_ISSUER_ID and ASC_KEY_P8 are needed in the 'App Store Connect API' environment."; exit 1; }
+          mkdir -p "$RUNNER_TEMP/keys"
+          printf '%s\n' "$ASC_KEY_P8" > "$RUNNER_TEMP/keys/AuthKey.p8"
+          python3 -m venv "$RUNNER_TEMP/asc"
+          "$RUNNER_TEMP/asc/bin/pip" install --quiet "pyjwt[crypto]"
+
+      - name: App ID and App Store profile
+        if: env.SIGNED == 'true'
+        env:
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+          ASC_KEY_PATH: ${{ runner.temp }}/keys/AuthKey.p8
+          ASC_DIST_KEY_PEM: ${{ secrets.ASC_DIST_KEY_PEM }}
+        run: |
+          PY="$RUNNER_TEMP/asc/bin/python"
+          "$PY" scrumv_express/tool/ios_release.py prepare
+          "$PY" scrumv_express/tool/ios_release.py status
+          S="$RUNNER_TEMP/signing"
+          "$PY" scrumv_express/tool/ios_release.py signing "$S"
+          pass="$(uuidgen)"
+          /usr/bin/openssl x509 -inform DER -in "$S/dist.cer" -out "$S/dist.pem"
+          /usr/bin/openssl pkcs12 -export -inkey "$S/dist.key.pem" -in "$S/dist.pem" -out "$S/dist.p12" -passout "pass:$pass"
+          KC="$RUNNER_TEMP/signing.keychain-db"
+          security create-keychain -p "$pass" "$KC"
+          security set-keychain-settings -lut 21600 "$KC"
+          security unlock-keychain -p "$pass" "$KC"
+          curl -fsSL -o "$S/AppleWWDRCAG3.cer" https://www.apple.com/certificateauthority/AppleWWDRCAG3.cer
+          security import "$S/AppleWWDRCAG3.cer" -k "$KC" -A || true
+          security import "$S/dist.p12" -k "$KC" -P "$pass" -A -T /usr/bin/codesign -T /usr/bin/security
+          security set-key-partition-list -S apple-tool:,apple:,codesign: -s -k "$pass" "$KC" >/dev/null
+          security list-keychains -d user -s "$KC" $(security list-keychains -d user | tr -d '"')
+          for d in "$HOME/Library/MobileDevice/Provisioning Profiles" "$HOME/Library/Developer/Xcode/UserData/Provisioning Profiles"; do
+            mkdir -p "$d"; cp "$S"/*.mobileprovision "$d/"
+          done
+          rm -f "$S/dist.key.pem" "$S/dist.p12"
+          "$PY" scrumv_express/tool/ios_release.py sign-project scrumv_express/ios/Runner.xcodeproj/project.pbxproj "$(cat "$S/profile_name.txt")"
+
+      - name: Archive and export the signed .ipa (not uploaded)
+        if: env.SIGNED == 'true'
+        working-directory: scrumv_express
+        env:
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+        run: |
+          xcodebuild archive \
+            -workspace ios/Runner.xcworkspace \
+            -scheme Runner \
+            -configuration Release \
+            -destination 'generic/platform=iOS' \
+            -archivePath "$RUNNER_TEMP/ScrumV.xcarchive" | tail -40
+          xcodebuild -exportArchive \
+            -archivePath "$RUNNER_TEMP/ScrumV.xcarchive" \
+            -exportOptionsPlist "$RUNNER_TEMP/signing/ExportOptions.plist" \
+            -exportPath "$RUNNER_TEMP/export" \
+            -authenticationKeyPath "$RUNNER_TEMP/keys/AuthKey.p8" \
+            -authenticationKeyID "$ASC_KEY_ID" \
+            -authenticationKeyIssuerID "$ASC_ISSUER_ID"
+          ipa=$(ls "$RUNNER_TEMP"/export/*.ipa | head -1)
+          [ -f "$ipa" ] || { echo "::error::No .ipa was exported"; exit 1; }
+          # Proves it is signed for distribution.
+          mkdir -p "$RUNNER_TEMP/check" && unzip -q "$ipa" -d "$RUNNER_TEMP/check"
+          codesign -dv --verbose=2 "$RUNNER_TEMP"/check/Payload/*.app 2>&1 | grep -E "Authority=Apple Distribution|TeamIdentifier|Identifier=" | head -3
+          codesign -dv --verbose=2 "$RUNNER_TEMP"/check/Payload/*.app 2>&1 | grep -q "Authority=Apple Distribution" || { echo "::error::Not signed with an Apple Distribution certificate"; exit 1; }
+          /usr/libexec/PlistBuddy -c "Print :CFBundleShortVersionString" -c "Print :CFBundleVersion" "$RUNNER_TEMP"/check/Payload/*.app/Info.plist
+          mkdir -p build/release-ios
+          cp "$ipa" "build/release-ios/Scrum V Express.ipa"
+          (cd "$RUNNER_TEMP/ScrumV.xcarchive" && zip -qr "$GITHUB_WORKSPACE/scrumv_express/build/release-ios/dSYMs.zip" dSYMs) || true
+          ls -l build/release-ios
+          echo "### iOS: Scrum V Express.ipa ($(du -h "$ipa" | cut -f1)), signed for the App Store, not uploaded" >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        if: env.SIGNED == 'true'
+        with:
+          name: scrumv-express-ios-release
+          path: scrumv_express/build/release-ios/
+          retention-days: 30
+      - name: Remove the key and the signing keychain
+        if: always()
+        run: |
+          rm -rf "$RUNNER_TEMP/keys" "$RUNNER_TEMP/signing" "$RUNNER_TEMP/check"
+          security delete-keychain "$RUNNER_TEMP/signing.keychain-db" 2>/dev/null || true

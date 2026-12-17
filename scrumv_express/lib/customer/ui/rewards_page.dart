@@ -17,6 +17,30 @@ import 'parts.dart';
 class RewardsPage extends ConsumerWidget {
   const RewardsPage({super.key});
 
+  Future<void> _delete(BuildContext context, WidgetRef ref) async {
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (c) => AlertDialog(
+        title: const Text('Delete your rewards membership?'),
+        content: const Text(
+          'Your membership, points and history will be deleted. We will email you to confirm, '
+          'and you can change your mind until it is done.',
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(c, false), child: const Text('Keep it')),
+          FilledButton(onPressed: () => Navigator.pop(c, true), child: const Text('Delete')),
+        ],
+      ),
+    );
+    if (ok != true || !context.mounted) return;
+    try {
+      await ref.read(loyaltyProvider.notifier).deleteMembership();
+      if (context.mounted) showMessage(context, 'Request sent. Check your email to confirm.');
+    } catch (e) {
+      if (context.mounted) showMessage(context, e.toString(), error: true);
+    }
+  }
+
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final loyalty = ref.watch(loyaltyProvider);
@@ -27,8 +51,11 @@ class RewardsPage extends ConsumerWidget {
           if (loyalty.value?.signedIn ?? false)
             PopupMenuButton<String>(
               tooltip: 'More',
-              onSelected: (_) => ref.read(loyaltyProvider.notifier).signOut(),
-              itemBuilder: (_) => const [PopupMenuItem(value: 'out', child: Text('Sign out of rewards'))],
+              onSelected: (v) => v == 'delete' ? _delete(context, ref) : ref.read(loyaltyProvider.notifier).signOut(),
+              itemBuilder: (_) => const [
+                PopupMenuItem(value: 'out', child: Text('Sign out of rewards')),
+                PopupMenuItem(value: 'delete', child: Text('Delete my rewards membership')),
+              ],
             ),
         ],
       ),

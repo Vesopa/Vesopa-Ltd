@@ -242,8 +242,25 @@ class LoyaltyNotifier extends AsyncNotifier<LoyaltyState> {
   }
 
   Future<void> signOut() async {
+    final token = state.value?.token ?? await ref.read(secretStoreProvider).read(_key);
+    if (token != null) {
+      try {
+        await ref.read(loyaltyApiProvider).signOut(token);
+      } catch (_) {
+        // Off this phone regardless: the session lapses on the server anyway.
+      }
+    }
     await ref.read(secretStoreProvider).write(_key, null);
     state = const AsyncData(LoyaltyState());
+  }
+
+  /// Ask for the membership to be deleted, then sign out. Throws what the
+  /// server said if it could not be filed, and stays signed in.
+  Future<void> deleteMembership() async {
+    final token = state.value?.token;
+    if (token == null) return;
+    await ref.read(loyaltyApiProvider).requestDeletion(token);
+    await signOut();
   }
 }
 
@@ -318,7 +335,7 @@ class GroupNotifier extends Notifier<GroupState?> {
     try {
       final v = await ref.read(groupApiProvider).view(s.code, s.key);
       state = s.copyWith(view: v, clearError: true);
-      if (rebuildBasket) _rebuild(v);
+      if (rebuildBasket) await _rebuild(v);
     } on ApiException catch (e) {
       if (e.status == 403 || e.status == 404 || e.status == 410) {
         await forget();
@@ -329,11 +346,18 @@ class GroupNotifier extends Notifier<GroupState?> {
   }
 
   /// After a restart: your basket is what you had put in the group.
-  void _rebuild(GroupView v) {
+  Future<void> _rebuild(GroupView v) async {
     final mine = v.me?.items ?? const [];
     if (mine.isEmpty || ref.read(basketProvider).isNotEmpty) return;
-    final menu = ref.read(menuProvider).value;
-    if (menu == null) return;
+    // Straight after a restart the menu may still be on its way: wait for it
+    // rather than losing the person's part of the group.
+    final Menu menu;
+    try {
+      menu = ref.read(menuProvider).value ?? await ref.read(menuProvider.future);
+    } catch (_) {
+      return;
+    }
+    if (ref.read(basketProvider).isNotEmpty) return;
     _restoring = true;
     try {
       final basket = ref.read(basketProvider.notifier);
@@ -385,10 +409,19 @@ class GroupNotifier extends Notifier<GroupState?> {
     if (action == 'close') await forget();
   }
 
+  /// Off this phone whatever the server says: a guest whose host has
+  /// cancelled, or whose group has gone, must still be able to get out.
   Future<void> leave() async {
     final s = state;
     if (s == null) return;
-    if (!s.host) await ref.read(groupApiProvider).leave(s.code, s.key);
+    try {
+      if (!s.host && (s.view?.open ?? true)) await ref.read(groupApiProvider).leave(s.code, s.key);
+    } on ApiException catch (e) {
+      // No signal: say so and stay, so the person can try again. Anything
+      // the server said (gone, closed, not a member) means there is nothing
+      // left to leave.
+      if (e.offline) rethrow;
+    }
     await forget();
   }
 

@@ -1,3 +1,5 @@
+import 'dart:math';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -24,6 +26,14 @@ class CheckoutPage extends ConsumerStatefulWidget {
   /// lines from the group, not this phone's.
   final bool group;
 
+  /// Card or cash, from what the café takes. Collection is paid at the counter.
+  static String payFor(String? choice, DeliveryInfo? info) {
+    if (info == null) return choice ?? 'cash';
+    if (info.payCard && !info.payCash) return 'card';
+    if (info.payCash && !info.payCard) return 'cash';
+    return choice ?? (info.payCash ? 'cash' : 'card');
+  }
+
   @override
   ConsumerState<CheckoutPage> createState() => _CheckoutPageState();
 }
@@ -39,7 +49,16 @@ class _CheckoutPageState extends ConsumerState<CheckoutPage> {
   final instructions = TextEditingController();
   final note = TextEditingController();
   String? collectAt;
-  String pay = 'cash';
+
+  /// What the customer picked; null until they pick. [payFor] turns it into
+  /// what is actually sent, from what the café takes.
+  String? payChoice;
+
+  /// One key per attempt to place THIS order. Kept when the answer was lost
+  /// (no signal, a timeout), so pressing again cannot place it twice: the
+  /// server answers a repeated key with the first order. Dropped once the
+  /// server has actually said no, so a corrected retry is a new attempt.
+  String? attemptKey;
   bool busy = false;
   bool checking = false;
   PostcodeCheck? checked;
@@ -47,6 +66,11 @@ class _CheckoutPageState extends ConsumerState<CheckoutPage> {
   List<Address> saved = const [];
 
   bool get delivery => widget.fulfilment == Fulfilment.delivery;
+
+  static String _newKey() {
+    final r = Random.secure();
+    return List.generate(24, (_) => r.nextInt(256).toRadixString(16).padLeft(2, '0')).join();
+  }
 
   @override
   void initState() {
@@ -114,6 +138,13 @@ class _CheckoutPageState extends ConsumerState<CheckoutPage> {
 
   Future<void> place() async {
     if (!(form.currentState?.validate() ?? false)) return;
+    // Delivery: not until the café's delivery settings are in, so the payment
+    // sent is one it takes.
+    final info = delivery ? ref.read(deliveryInfoProvider).value : null;
+    if (delivery && info == null) {
+      showMessage(context, 'Still loading the delivery details. Try again in a moment.', error: true);
+      return;
+    }
     if (delivery && (checked == null || !checked!.within)) {
       await checkPostcode();
       if (checked == null || !checked!.within) return;
@@ -122,6 +153,7 @@ class _CheckoutPageState extends ConsumerState<CheckoutPage> {
     final groupState = widget.group ? ref.read(groupProvider) : null;
     if (lines.isEmpty && groupState == null) return;
     setState(() => busy = true);
+    final key = attemptKey ??= _newKey();
     try {
       ({String code, String key})? group;
       if (groupState != null) {
@@ -143,11 +175,12 @@ class _CheckoutPageState extends ConsumerState<CheckoutPage> {
             postcode: postcode.text.trim(),
             instructions: instructions.text.trim().isEmpty ? null : instructions.text.trim(),
           ),
-          pay: pay,
+          pay: CheckoutPage.payFor(payChoice, info),
           lines: body,
           note: note.text.trim(),
           token: acct.token,
           group: group,
+          idempotencyKey: key,
         );
       } else {
         placed = await api.placeCollection(
@@ -158,8 +191,10 @@ class _CheckoutPageState extends ConsumerState<CheckoutPage> {
           note: note.text.trim(),
           token: acct.token,
           group: group,
+          idempotencyKey: key,
         );
       }
+      attemptKey = null;
       HapticFeedback.heavyImpact();
       await ContactMemory.write(name.text.trim(), phone.text.trim());
       await ContactMemory.rememberOrder(placed.publicId);
@@ -174,6 +209,7 @@ class _CheckoutPageState extends ConsumerState<CheckoutPage> {
       Navigator.of(context)
           .pushAndRemoveUntil(MaterialPageRoute(builder: (_) => TrackPage(publicId: placed.publicId, justPlaced: true)), (route) => route.isFirst);
     } on ApiException catch (e) {
+      if (!e.offline) attemptKey = null;
       if (!mounted) return;
       if (e.status == 409 && e.body['closed'] != true) {
         // The menu changed under the basket (a dish sold out, a price moved).
@@ -193,11 +229,15 @@ class _CheckoutPageState extends ConsumerState<CheckoutPage> {
     final groupView = widget.group ? ref.watch(groupProvider)?.view : null;
     final int subtotal = groupView?.totalMinor ?? ref.watch(basketTotalProvider);
     final venue = ref.watch(menuProvider).value?.venue;
-    final fee = delivery && info != null ? info.feeFor(subtotal) : 0;
+    // The same sums as the server: the offer comes off the food, and the
+    // delivery charge is worked out on what is left.
+    final discount = venue?.offer?.discountFor(subtotal) ?? 0;
+    final basket = subtotal - discount;
+    final fee = delivery && info != null ? info.feeFor(basket) : 0;
+    final total = basket + fee;
     final payCard = delivery && info != null && info.payCard;
     final payCash = delivery && info != null && info.payCash;
-    if (delivery && !payCash && payCard) pay = 'card';
-    if (delivery && !payCard && payCash) pay = 'cash';
+    final pay = CheckoutPage.payFor(payChoice, info);
 
     return Scaffold(
       appBar: AppBar(title: Text(delivery ? 'Delivery details' : 'Collection details')),
@@ -294,7 +334,7 @@ class _CheckoutPageState extends ConsumerState<CheckoutPage> {
               Text('Payment', style: Theme.of(context).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w800)),
               RadioGroup<String>(
                 groupValue: pay,
-                onChanged: (v) => setState(() => pay = v ?? pay),
+                onChanged: (v) => setState(() => payChoice = v ?? payChoice),
                 child: Column(
                   children: [
                     if (payCard)
@@ -307,7 +347,7 @@ class _CheckoutPageState extends ConsumerState<CheckoutPage> {
                       RadioListTile<String>(
                         value: 'cash',
                         title: const Text('Cash on delivery'),
-                        subtitle: Text('Have ${money(subtotal + fee)} ready for the driver'),
+                        subtitle: Text('Have ${money(total)} ready for the driver'),
                       ),
                   ],
                 ),
@@ -342,6 +382,13 @@ class _CheckoutPageState extends ConsumerState<CheckoutPage> {
                       Text(money(subtotal)),
                     ],
                   ),
+                  if (discount > 0)
+                    Row(
+                      children: [
+                        Expanded(child: Text(venue?.offer?.label ?? '${venue?.offer?.percent}% off')),
+                        Text('-${money(discount)}'),
+                      ],
+                    ),
                   if (delivery)
                     Row(
                       children: [
@@ -355,7 +402,7 @@ class _CheckoutPageState extends ConsumerState<CheckoutPage> {
                       const Expanded(
                         child: Text('Total', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 17)),
                       ),
-                      Text(money(subtotal + fee), style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 17)),
+                      Text(money(total), style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 17)),
                     ],
                   ),
                 ],
@@ -370,11 +417,11 @@ class _CheckoutPageState extends ConsumerState<CheckoutPage> {
         child: Padding(
           padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),
           child: BusyButton(
-            busy: busy,
+            busy: busy || (delivery && info == null),
             onPressed: place,
             icon: delivery && pay == 'card' ? Icons.lock_rounded : null,
             label: delivery
-                ? (pay == 'card' ? 'Pay ${money(subtotal + fee)} and order' : 'Place order · ${money(subtotal + fee)}')
+                ? (pay == 'card' ? 'Pay ${money(total)} and order' : 'Place order · ${money(total)}')
                 : 'Place order for collection',
           ),
         ),

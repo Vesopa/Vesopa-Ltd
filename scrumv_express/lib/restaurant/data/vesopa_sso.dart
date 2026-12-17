@@ -142,15 +142,31 @@ class VesopaSso {
     if (q['error'] != null) throw SsoFailed(q['error_description'] ?? 'Sign-in was cancelled.');
     final code = q['code'];
     if (code == null) throw const SsoFailed('Vesopa sent no sign-in code.');
-    final res = await _client.post(Uri.parse('$issuer/oauth/token'), body: {
-      'grant_type': 'authorization_code',
-      'code': code,
-      'redirect_uri': appleRedirect,
-      'client_id': clientId,
-      'code_verifier': verifier,
-    }).timeout(const Duration(seconds: 20));
+    // No signal, a slow answer or a page that is not JSON: a sentence the
+    // person can act on, not an uncaught error.
+    final http.Response res;
+    try {
+      res = await _client
+          .post(
+            Uri.parse('$issuer/oauth/token'),
+            body: {'grant_type': 'authorization_code', 'code': code, 'redirect_uri': appleRedirect, 'client_id': clientId, 'code_verifier': verifier},
+          )
+          .timeout(const Duration(seconds: 20));
+    } on TimeoutException {
+      throw const SsoFailed('Vesopa took too long to answer. Check your connection and try again.');
+    } on SocketException {
+      throw const SsoFailed('No internet connection. Check your connection and try again.');
+    } on http.ClientException {
+      throw const SsoFailed('No internet connection. Check your connection and try again.');
+    }
     if (res.statusCode != 200) throw SsoFailed('Vesopa refused the sign-in (${res.statusCode}).');
-    final idToken = (jsonDecode(res.body) as Map<String, dynamic>)['id_token'] as String?;
+    final Object? decoded;
+    try {
+      decoded = jsonDecode(res.body);
+    } on FormatException {
+      throw const SsoFailed('Vesopa sent an answer the app could not read. Try again.');
+    }
+    final idToken = decoded is Map<String, dynamic> ? decoded['id_token'] as String? : null;
     if (idToken == null) throw const SsoFailed('Vesopa sent no ID token.');
     return idToken;
   }
