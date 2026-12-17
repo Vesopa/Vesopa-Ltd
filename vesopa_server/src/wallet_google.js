@@ -193,7 +193,13 @@ function idSuffix(...parts) {
     .map((p) => String(p == null ? '' : p))
     .join('-')
     .toLowerCase();
-  const cleaned = raw.replace(/[^a-z0-9._-]+/g, '-').replace(/^-+|-+$/g, '');
+  // Dashes trimmed with a loop: /^-+|-+$/ is slow on a long run of dashes.
+  let cleaned = raw.replace(/[^a-z0-9._-]+/g, '-');
+  let a = 0;
+  let b = cleaned.length;
+  while (a < b && cleaned[a] === '-') a++;
+  while (b > a && cleaned[b - 1] === '-') b--;
+  cleaned = cleaned.slice(a, b);
   if (cleaned.length <= 80) return cleaned || 'x';
 
   let hash = 0;
