@@ -12,7 +12,8 @@ anything goes to a store.
 | Developer | Vesopa Ltd (Apple team G238FR2ZC9; the Vesopa Google Play account) |
 | Category | Food & Drink |
 | Privacy policy | https://scrumvcafe.site/privacy (page in `allsportcatering_website/app/privacy.html`; live since 2026-12-17) |
-| Support | hello@scrumvcafe.site, https://scrumvcafe.site |
+| Support URL | https://scrumvcafe.site (owner, 2026-12-17); email hello@scrumvcafe.site |
+| Price | Free (owner, 2026-12-17); food is paid for per order, no in-app purchases |
 | Android | minSdk / targetSdk from Flutter 3.47 (Android 15 target, as Play requires) |
 | iOS | iOS 15.0 or later, iPhone and iPad |
 
@@ -35,30 +36,34 @@ To redraw them: see the top of `test/zz_store_shots_test.dart`, then
 
 ## Listing text
 
-**Short description (Play, 80 max):**
-Order from Scrum V Café & Bistro at Pontardawe RFC: delivery or collection.
+Launch is **collection only** (owner, 2026-12-17), so the text promises no
+delivery. When the café switches delivery on, add it back in the next
+version's text and redraw the screenshots (`test/zz_store_shots_test.dart`).
 
-**Subtitle (App Store, 30 max):** Café food, delivered or ready
+**Short description (Play, 80 max):**
+Order ahead from Scrum V Café & Bistro at Pontardawe RFC and collect.
+
+**Subtitle (App Store, 30 max):** Order ahead, collect hot
 
 **Full description:**
 
 > Order breakfasts, burgers, wraps, jackets, loaded fries and coffee from
 > Scrum V Café & Bistro, the clubhouse café at Pontardawe RFC.
 >
-> • Delivery to your door, or collect as soon as it is ready or at a time you pick
-> • Follow your order live, from accepted to on its way
+> • Order ahead and collect as soon as it is ready, or at a time you pick
+> • Follow your order live, from accepted to ready to collect
 > • Order together: start a group, share the code, everyone adds their own food, one order
 > • Favourites and order again
-> • Pay by card on a secure payment page, or cash on delivery
+> • Pay by card on a secure payment page, or at the counter
 > • Club rewards: show your card at the till to earn and spend points
 > • Allergen information on each dish
 >
-> For the café team, Restaurant mode handles live orders, drivers, stock,
-> prices and sales, signed in with a Vesopa staff account.
+> For the café team, Restaurant mode handles live orders, stock, prices
+> and sales, signed in with a Vesopa staff account.
 >
 > Powered by Vesopa EPOS.
 
-**Keywords (App Store, 100 max):** cafe,food,delivery,collection,takeaway,breakfast,Pontardawe,rugby,coffee,order
+**Keywords (App Store, 100 max):** cafe,food,collection,takeaway,click and collect,breakfast,Pontardawe,rugby,coffee,order
 
 **What's new (1.0.0):** First release.
 
