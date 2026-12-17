@@ -1646,6 +1646,66 @@ function paintSkeleton(view) {
   else section.appendChild(sk);
 }
 
+/**
+ * Long lists a part at a time (owner, 2026-12-17: "the products and other
+ * pages where too many data is there, load few first and load lazy on scroll
+ * before the scroll ends and skeleton first while loading").
+ *
+ * The first rows are drawn at once; grey rows in the list's own shape stand
+ * at its end, and well before they scroll into sight (1500px early) the next
+ * rows take their place. Drawing a thousand products with their dropdowns
+ * took the iPad a long moment; drawing forty does not. Everything else about
+ * the list (filters, counts, select-all) still works on all the rows: only
+ * the drawing waits. `tbody.growAll()` draws the rest at once, for code that
+ * needs every row in the page.
+ */
+const GROW_FIRST = 40;
+const GROW_STEP = 60;
+function growRows(tbody, rows, toHtml, empty = '', { first = GROW_FIRST, step = GROW_STEP } = {}) {
+  if (!tbody) return;
+  if (tbody.growStop) tbody.growStop();
+  tbody.growStop = null;
+  tbody.growAll = () => {};
+  // Drawn again (a price changed on a till, a filter typed): as many rows as
+  // were already there, so a manager far down the list keeps their place.
+  let shown = Math.min(rows.length, Math.max(first, tbody.growShown || 0));
+  tbody.growShown = shown;
+  tbody.innerHTML = rows.slice(0, shown).map(toHtml).join('') || empty;
+  if (shown >= rows.length || typeof IntersectionObserver !== 'function') {
+    if (shown < rows.length) tbody.insertAdjacentHTML('beforeend', rows.slice(shown).map(toHtml).join(''));
+    return;
+  }
+  const cols = Math.max(1, (tbody.closest('table')?.querySelector('thead tr')?.cells.length) || 1);
+  const more = document.createElement('tr');
+  more.className = 'grow-more';
+  more.setAttribute('aria-hidden', 'true');
+  more.innerHTML = `<td colspan="${cols}"><span class="grow-sk"></span><span class="grow-sk"></span><span class="grow-sk"></span></td>`;
+  tbody.append(more);
+  const add = (n) => {
+    const next = rows.slice(shown, shown + n);
+    shown += next.length;
+    tbody.growShown = shown;
+    more.insertAdjacentHTML('beforebegin', next.map(toHtml).join(''));
+    if (shown >= rows.length) stop();
+    tbody.dispatchEvent(new CustomEvent('rows-grown', { bubbles: true }));
+  };
+  // A phone's page scrolls in <main>, not the window: watch the right one.
+  const main = tbody.closest('main');
+  const root = main && /(auto|scroll)/.test(getComputedStyle(main).overflowY) ? main : null;
+  const io = new IntersectionObserver((seen) => {
+    if (seen.some((e) => e.isIntersecting)) add(step);
+  }, { root, rootMargin: '0px 0px 1500px 0px' });
+  io.observe(more);
+  function stop() {
+    io.disconnect();
+    more.remove();
+    tbody.growStop = null;
+    tbody.growAll = () => {};
+  }
+  tbody.growStop = stop;
+  tbody.growAll = () => { if (shown < rows.length) add(rows.length - shown); };
+}
+
 function clearSkeleton(view) {
   const section = $(`view-${view}`);
   if (!section) return;
@@ -3090,8 +3150,7 @@ function renderProducts() {
       : '';
   });
 
-  $('products').innerHTML = rows
-    .map(
+  growRows($('products'), rows,
       (p) => `<tr data-product="${p.id}">
         <td class="pick-col"><input type="checkbox" data-pick="${p.id}"${
           productPicks.has(String(p.id)) ? ' checked' : ''
@@ -3117,12 +3176,10 @@ function renderProducts() {
           ${iconBtn('copy', 'Duplicate', `data-dup-product="${p.id}"`)}
           ${iconBtn('del', 'Delete', `data-del-product="${p.id}"`, 'danger')}
         </td>
-      </tr>`
-    )
-    .join('') ||
+      </tr>`,
     `<tr><td colspan="10" class="empty">${
       productRows.length ? 'No products match that search.' : 'No products.'
-    }</td></tr>`;
+    }</td></tr>`);
 }
 
 async function loadUsers() {
@@ -3582,8 +3639,8 @@ function renderCustomers() {
       : `${rows.length} of ${customerRows.length} customers`;
   }
 
-  $('customers').innerHTML = rows
-    .map((c) => {
+  growRows($('customers'), rows,
+    (c) => {
       const expiry = c.membership_expiry ? String(c.membership_expiry).slice(0, 10) : null;
       const lapsed = expiry && expiry < today;
       return `<tr data-customer="${esc(String(c.id))}">
@@ -3614,10 +3671,10 @@ function renderCustomers() {
           ${iconBtn('del', 'Delete', `data-del-customer="${c.id}"`, 'danger')}
         </td>
       </tr>`;
-    })
-    .join('') || `<tr><td colspan="11" class="empty">${
+    },
+    `<tr><td colspan="11" class="empty">${
       customerRows.length ? 'No customers match that.' : 'No customers yet.'
-    }</td></tr>`;
+    }</td></tr>`);
 }
 
 /**

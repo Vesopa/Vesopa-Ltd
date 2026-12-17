@@ -6730,13 +6730,23 @@ button {
 .sk-stat { height: 92px; border-radius: var(--radius); }
 .sk-row { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 16px; }
 
+/* The grey rows at the end of a long list while its next rows are drawn
+   (growRows in app.js, 2026-12-17). */
+.grow-more td { padding: 6px 0 !important; border: 0 !important; background: transparent !important; }
+.grow-sk {
+  display: block; height: 44px; margin: 6px 0; border-radius: 10px;
+  background: linear-gradient(90deg, var(--track) 0%, var(--hover) 40%, var(--track) 80%);
+  background-size: 300% 100%; animation: sk-sweep 1.25s ease-in-out infinite;
+}
+.grow-sk:nth-child(2) { opacity: .7; } .grow-sk:nth-child(3) { opacity: .45; }
+
 @keyframes sk-sweep {
   from { background-position: 130% 0; }
   to   { background-position: -30% 0; }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .sk-line, .sk-card, .sk-stat { animation: none; }
+  .sk-line, .sk-card, .sk-stat, .grow-sk { animation: none; }
   #loadbar { transition: opacity .25s ease; }
 }
 

@@ -95,6 +95,23 @@ rule in `style.css` or `v2.css`, run `node tool/build-v2-narrow.js`.
 - ☑ **H2** One size system: buttons 32 / 40 / 44 (tabs 44, fields ≥ 40), sized to their words, never stretched across a card; short words when tight.
 - ☑ **H3** `test/backoffice-v2-sizes-browser.test.js`: every page at phone (390), iPad (1024) and desktop (1440) with made-up demo data (`test/fixtures/backoffice-v2-demo.json`). Fails on sideways scrolling, broken button words, off-system heights, stretched buttons, the pages column taking room on an iPad, and tables that scroll instead of cards. 186 page views pass.
 
+## Round 2 — the owner's iPad and Android notes (2026-12-17)
+
+From two iPad screenshots and messages after the first round went live. Same
+made-up demo data for the pictures (`after/Rxx.jpg`).
+
+- ☑ **R01** iPad: the pages column "hangs" when closed by tapping outside it. Safari turned a touch that moved a little into a scroll of the page under the dim, and sent no click. Now the dim takes no scrolling and closes the column as the finger lifts; the click Safari sends after it is swallowed, so nothing under the dim is pressed; a swipe left closes it too.
+- ☑ **R02** Android top bar: the page's name only, Find, Feedback and Full screen as round buttons. Two iPad rules from round 1 were also reaching phones and squeezed the name to "Das…". — ![](after/R02.jpg)
+- ☑ **R03** Long lists (Products, Customers): the first 40 drawn at once, grey rows at the end, the next 60 drawn 1500 px before the end is reached. Filters, counts and "All" still act on every row. Other lists get the page skeleton while loading.
+- ☑ **R04** One height for every control: 44 px on a touch screen, 40 px with a mouse, for buttons, dropdowns, text boxes, toggle chips and round icon buttons alike; small buttons (36 / 32) only inside lists and cards. Screen Programming's bar in three tidy rows. — ![](after/R04.jpg)
+- ☑ **R05** Devices: Live is a chip of the row's height with a small switch, no ring of its own; no gap between the title and the tools. Toolbar switches everywhere (Preview, Tills open on this, opening hours' Closed) the same. — ![](after/R05.jpg)
+- ☑ **R06** Devices, Latest changes: the date said once (the page read the phone card's summary cell as the date).
+- ☑ **R07** Customers on a wide screen: one face per row (the cards' copy of the face showed in the tick column too). — ![](after/R07.jpg)
+- ☑ **R08** Tours: a tour seen on one device is not shown on the person's other devices (kept with them on the server, `GET/PUT /api/dashboard/tours`); the Guide drops its "New here?" card once they have been shown round, and pages already seen say "Again".
+- ☑ **R09** The tour's light follows its part when a phone's page scrolls, and finds it again if the list is redrawn.
+- ☑ **R10** Every page checked at iPad (1080 × 810, touch) and Android phone (360 × 780): Activity Log's Live, Bill Report's Export beside Filter, loyalty tiers and menu sections' icon buttons, event check-in, the QR page's tools on a small phone. Phones show figures two to a row; Gym's tabs swipe on one line. — ![](after/R10.jpg)
+- ☑ **R11** Tests: `test/backoffice-v2-round2-browser.test.js` (all of the above in a browser), the size test now fails any row whose controls are not one height, and `home-summary.test.js` checks the tours store.
+
 ## How to check
 
 On the iPad, open https://backoffice.vesopaepos.com/v2/ (once deployed) and go

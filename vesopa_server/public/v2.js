@@ -263,7 +263,27 @@
     v2rail.append(more);
     // The sheet's backdrop and grab handle (phones).
     const scrim = el('div', { id: 'v2-scrim', class: 'v2-scrim', 'aria-hidden': 'true' });
+    // Tapping the dimmed page closes the pages (owner's iPad, 2026-12-17:
+    // "the side menu hangs once I try to close it clicking the outside").
+    // Safari turns a touch that moves a little into a scroll of the page
+    // under the dim, and no click comes: so the dim takes no scrolling
+    // (touch-action: none in v2.css), it closes as the finger lifts, and the
+    // click Safari sends after it is swallowed, so it cannot press whatever
+    // was under the dim.
+    let scrimDown = null;
+    scrim.addEventListener('pointerdown', (e) => { scrimDown = { x: e.clientX, y: e.clientY, id: e.pointerId }; });
+    scrim.addEventListener('pointerup', (e) => {
+      const d = scrimDown;
+      scrimDown = null;
+      if (!d || d.id !== e.pointerId || !sheetOpen()) return;
+      if (Math.hypot(e.clientX - d.x, e.clientY - d.y) > 24) return;
+      closeSheet();
+      swallowClick();
+    });
+    scrim.addEventListener('pointercancel', () => { scrimDown = null; });
     scrim.addEventListener('click', () => closeSheet());
+    // A swipe left on the pages closes them too, as on iPadOS.
+    swipeToClose(panel);
     app.append(scrim);
     panel.prepend(el('div', { class: 'v2-grab', 'aria-hidden': 'true' }));
     panel.setAttribute('aria-modal', 'false');
@@ -359,6 +379,30 @@
       const first = document.querySelector('#v2-panel .v2-sheet-back, #v2-panel .v2-tile, #v2-panel .v2-page.active, #v2-panel .v2-page');
       if (first) first.focus({ preventScroll: true });
     });
+  }
+
+  /** The click a browser sends after a finger lifts, eaten once (450 ms). */
+  function swallowClick() {
+    const eat = (e) => { e.preventDefault(); e.stopPropagation(); };
+    document.addEventListener('click', eat, { capture: true, once: true });
+    setTimeout(() => document.removeEventListener('click', eat, { capture: true }), 450);
+  }
+
+  /** On a tablet the pages slide in from the left: a swipe left puts them away. */
+  function swipeToClose(panel) {
+    let s = null;
+    panel.addEventListener('pointerdown', (e) => {
+      if (!fold() || !sheetOpen() || e.pointerType === 'mouse') return;
+      s = { x: e.clientX, y: e.clientY, id: e.pointerId, t: performance.now() };
+    });
+    panel.addEventListener('pointerup', (e) => {
+      if (!s || e.pointerId !== s.id) return;
+      const dx = e.clientX - s.x, dy = e.clientY - s.y;
+      const fast = performance.now() - s.t < 450;
+      s = null;
+      if (dx < -60 && Math.abs(dy) < Math.abs(dx) * 0.6 && fast) closeSheet();
+    });
+    panel.addEventListener('pointercancel', () => { s = null; });
   }
 
   /** Pull the sheet down to close it: past 80 px, or a quick flick. */
@@ -2652,10 +2696,16 @@
       const shut = el('button', { type: 'button', class: 'v2-selbar-x', 'aria-label': 'Clear the choice' }, svg('M6 6l12 12M18 6L6 18', 18));
       shut.onclick = () => { $('prod-bulk-clear')?.click(); setTimeout(markPicks, 0); };
       const all = el('button', { type: 'button', class: 'v2-selbar-all', text: 'All' });
-      all.onclick = () => list.querySelectorAll(':scope > tr[data-product]').forEach((r) => pickRow(r, true));
+      // Every product shown, drawn yet or not (a long list draws a part at a time).
+      all.onclick = () => {
+        const box = $('prod-pick-all');
+        if (box) { box.checked = true; box.dispatchEvent(new Event('change', { bubbles: true })); setTimeout(markPicks, 0); }
+        else list.querySelectorAll(':scope > tr[data-product]').forEach((r) => pickRow(r, true));
+      };
       const go = el('button', { type: 'button', class: 'v2-selbar-go' }, svg('M4 20h4l10-10-4-4L4 16v4z M13 7l4 4', 18), el('span', { text: 'Edit' }));
       go.onclick = () => $('prod-bulk-edit')?.click();
-      bar.replaceChildren(shut, el('b', { class: 'v2-selbar-n', text: `${n} selected` }), all, go);
+      const total = typeof productPicks !== 'undefined' && productPicks.size > n ? productPicks.size : n;
+      bar.replaceChildren(shut, el('b', { class: 'v2-selbar-n', text: `${total} selected` }), all, go);
       bar.classList.add('show');
     } else bar.classList.remove('show');
   }
@@ -3805,7 +3855,15 @@
   function drawGuide() {
     const box = $('v2-guide');
     if (!box) return;
-    const intro = el('div', { class: 'card panel v2-guide-start' },
+    // Someone who has been shown round is not offered it again on any of
+    // their devices (owner, 2026-12-17): the start card goes, and a page whose
+    // tour they have seen says so; its tour is still there, as "Again".
+    if (!drawGuide.waited) { drawGuide.waited = true; loadTours().then(() => { if (current === 'guide') drawGuide(); }); }
+    const seen = toured();
+    const intro = seen.dashboard ? el('div', { class: 'v2-guide-seen' },
+      el('span', { class: 'muted', text: `You have seen ${Object.keys(seen).length} ${Object.keys(seen).length === 1 ? 'tour' : 'tours'}. Tap ? on any page to see its tour again.` }),
+      el('button', { type: 'button', class: 'btn small ghost', 'data-guide-reset': '1', text: 'Show every tour again' }))
+      : el('div', { class: 'card panel v2-guide-start' },
       el('div', {},
         el('h3', { text: 'New here? Start with a tour' }),
         el('p', { class: 'muted', text: 'Each page shows you round the first time you open it. Tap ? at the top of any page to see its tour again.' })),
@@ -3821,7 +3879,8 @@
           el('div', { class: 'v2-guide-words' }, el('b', { text: pageName(v) }), el('span', { text: ABOUT[v] || '' })),
           el('div', { class: 'v2-guide-acts' },
             el('button', { type: 'button', class: 'btn small ghost', 'data-view': v, text: 'Open' }),
-            el('button', { type: 'button', class: 'btn small', 'data-guide-tour': v, text: 'Show me' }))))));
+            seen[v] ? el('button', { type: 'button', class: 'btn small ghost v2-guide-again', 'data-guide-tour': v, 'aria-label': `${pageName(v)}: tour again`, text: 'Again' })
+              : el('button', { type: 'button', class: 'btn small', 'data-guide-tour': v, text: 'Show me' }))))));
     }).filter(Boolean);
     box.replaceChildren(intro, ...areas);
   }
@@ -3836,7 +3895,7 @@
       return;
     }
     if (e.target.closest && e.target.closest('[data-guide-reset]')) {
-      try { localStorage.removeItem(TOUR_KEY); } catch { /* private mode */ }
+      resetTours();
       e.target.closest('[data-guide-reset]').textContent = 'Done: tours will show again';
     }
   });
@@ -3850,8 +3909,33 @@
   // Next, Back, Skip. Built from what is on the page (its heading, its main
   // button, its search, its tabs, its list, its ⓘ), so every page has one.
   var TOUR_KEY = 'vesopa.v2.toured';
-  var toured = () => { try { return JSON.parse(localStorage.getItem(TOUR_KEY) || '{}') || {}; } catch { return {}; } };
-  var markToured = (v) => { try { const t = toured(); t[v] = 1; localStorage.setItem(TOUR_KEY, JSON.stringify(t)); } catch { /* private mode */ } };
+  var localTours = () => { try { return JSON.parse(localStorage.getItem(TOUR_KEY) || '{}') || {}; } catch { return {}; } };
+  // Tours seen are kept with the person too (owner, 2026-12-17: once done,
+  // "do not show that person on different devices"): GET/PUT
+  // /dashboard/tours. This device's own list stays as well, for when the
+  // server cannot be reached.
+  var serverTours = {};
+  var toursLoaded = null;
+  var loadTours = () => {
+    if (!toursLoaded) {
+      toursLoaded = (typeof api === 'function' ? api('/dashboard/tours') : Promise.resolve(null))
+        .then((r) => { for (const v of (r && r.tours) || []) serverTours[v] = 1; })
+        .catch(() => { toursLoaded = null; });
+    }
+    return toursLoaded || Promise.resolve();
+  };
+  var toured = () => Object.assign({}, serverTours, localTours());
+  var markToured = (v) => {
+    try { const t = localTours(); t[v] = 1; localStorage.setItem(TOUR_KEY, JSON.stringify(t)); } catch { /* private mode */ }
+    if (serverTours[v]) return;
+    serverTours[v] = 1;
+    if (typeof api === 'function') api('/dashboard/tours', { method: 'PUT', body: JSON.stringify({ tours: [v] }) }).catch(() => {});
+  };
+  var resetTours = () => {
+    try { localStorage.removeItem(TOUR_KEY); } catch { /* private mode */ }
+    serverTours = {};
+    if (typeof api === 'function') api('/dashboard/tours', { method: 'PUT', body: JSON.stringify({ reset: true }) }).catch(() => {});
+  };
   var shownBox = (n) => n && n.offsetParent !== null && n.getBoundingClientRect().width > 0;
 
   function tourSteps(view) {
@@ -3888,12 +3972,14 @@
     if (tour) endTour(false);
     if (navigator.webdriver && !localStorage.getItem('vesopa.v2.tourInTests')) return;
     if (toured()[view] || view === 'guide') return;
-    setTimeout(() => {
+    const asked = Date.now();
+    loadTours().then(() => setTimeout(() => {
+      if (toured()[view]) return;
       if (current !== view || tour || document.querySelector('.modal-back, .v2-find, body.v2-panel-open')) return;
       const section = $(`view-${view}`);
       if (section && section.classList.contains('is-loading')) { setTimeout(() => guideFor(view), 600); return; }
       startTour(view, false);
-    }, 1200);
+    }, Math.max(0, 1200 - (Date.now() - asked))));
   }
 
   function startTour(view, asked) {
@@ -3909,6 +3995,10 @@
     layer.addEventListener('click', (e) => { if (e.target === layer) nextStep(1); });
     drawStep(true);
     window.addEventListener('resize', placeStep);
+    // The light follows its part as the page scrolls (owner, 2026-12-17: "I
+    // scrolled on mobile and it showed me the wrong element"): a phone scrolls
+    // the page's own area, not the window, so every scroll counts.
+    document.addEventListener('scroll', tourScrolled, { capture: true, passive: true });
     document.addEventListener('keydown', tourKeys);
   }
   function tourKeys(e) {
@@ -3944,12 +4034,28 @@
     if (s.node.scrollIntoView) s.node.scrollIntoView({ block: 'center', inline: 'nearest', behavior: first ? 'auto' : 'smooth' });
     tour.layer.classList.toggle('v2-tour-instant', !!first);
     placeStep();
-    setTimeout(placeStep, 320);
+    followStep(900);
     requestAnimationFrame(() => next.focus({ preventScroll: true }));
+  }
+  var tourFrame = 0;
+  function tourScrolled() {
+    if (!tour || tourFrame) return;
+    tourFrame = requestAnimationFrame(() => { tourFrame = 0; placeStep(); });
+  }
+  /** Follow the part while a smooth scroll to it is still moving. */
+  function followStep(ms) {
+    const until = performance.now() + ms;
+    const tick = () => { if (!tour) return; placeStep(); if (performance.now() < until) requestAnimationFrame(tick); };
+    requestAnimationFrame(tick);
   }
   function placeStep() {
     if (!tour) return;
     const s = tour.steps[tour.i];
+    // A list drawn again (more rows, cards) replaces the part: find it anew.
+    if (!s.node.isConnected || !shownBox(s.node)) {
+      const again = tourSteps(tour.view).find((n) => n.title === s.title);
+      if (again) s.node = again.node;
+    }
     const r = s.node.getBoundingClientRect();
     const pad = 8;
     const vw = window.innerWidth, vh = window.innerHeight;
@@ -3971,6 +4077,7 @@
     const { layer } = tour;
     tour = null;
     window.removeEventListener('resize', placeStep);
+    document.removeEventListener('scroll', tourScrolled, { capture: true });
     document.removeEventListener('keydown', tourKeys);
     layer.classList.add('out');
     setTimeout(() => layer.remove(), 220);

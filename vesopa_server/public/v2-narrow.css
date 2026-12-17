@@ -520,9 +520,9 @@
 /* v2.css: @media (max-width: 760px) */
 @container v2main (max-width: 1000px) {
   :root[data-shell="v2"] .view .v2-head-actions:not(.v2-head-solo) { width: 100%; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
-  :root[data-shell="v2"] .view .v2-head-actions > .btn { width: 100%; min-height: 48px; justify-content: center; }
+  :root[data-shell="v2"] .view .v2-head-actions > .btn { width: 100%; min-height: var(--v2-h); justify-content: center; }
   :root[data-shell="v2"] .v2-find-btn {
-      display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-width: 0; min-height: 48px; padding: 0 18px;
+      display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-width: 0; min-height: var(--v2-h); padding: 0 18px;
       border-radius: 999px; border: 1.5px solid color-mix(in srgb, var(--text) 28%, transparent); background: var(--card); color: var(--text);
       font: inherit; font-size: 16px; font-weight: 650; cursor: pointer; -webkit-tap-highlight-color: transparent;
       transition: background-color .18s ease, border-color .18s ease, box-shadow .18s ease, transform .12s ease;
@@ -804,7 +804,7 @@
   :root[data-shell="v2"] main .view > .page-head > .v2-head-actions:not(.v2-head-solo) {
       display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 10px; width: 100%;
     }
-  :root[data-shell="v2"] main .view > .page-head > .v2-head-actions > :is(.btn, .v2-find-btn) { width: 100%; min-height: 48px; margin: 0; justify-content: center; }
+  :root[data-shell="v2"] main .view > .page-head > .v2-head-actions > :is(.btn, .v2-find-btn) { width: 100%; min-height: var(--v2-h); margin: 0; justify-content: center; }
   :root[data-shell="v2"] main .view > .page-head > .v2-head-actions.v2-head-solo { display: flex; width: 100%; }
 }
 
@@ -1102,22 +1102,22 @@
   :root[data-shell="v2"] .v2-tabs { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; gap: 0; margin-left: calc(-1 * var(--v2-pad, 16px)); margin-right: calc(-1 * var(--v2-pad, 16px)); padding: 0 var(--v2-pad, 16px); scroll-snap-type: x proximity; }
   :root[data-shell="v2"] .v2-tabs::-webkit-scrollbar { display: none; }
   :root[data-shell="v2"] .v2-tab { flex: none; white-space: nowrap; min-height: 44px; padding: 0 14px; scroll-snap-align: start; }
-  :root[data-shell="v2"] :is(main .view, #modal-root) label:has(> input[type=checkbox]):not(:is(td *, .pick-col, .tick-tiles *, .station-grid *, .allergen-field *, .v2-push-kind, .wiz-check, .sm-field)) {
+  :root[data-shell="v2"] :is(main .view, #modal-root) label:has(> input[type=checkbox]):not(:is(td *, .pick-col, .tick-tiles *, .station-grid *, .allergen-field *, .v2-push-kind, .wiz-check, .sm-field, .dv-hero-tools *, .sp-bar *, .tbl-bar *, .dash-toolbar *, .page-head *, .di-hour-row *)) {
       display: flex; flex-direction: row; justify-content: space-between; align-items: center; gap: 14px;
       min-height: 52px; padding: 6px 0; font-size: 15.5px; font-weight: 500; color: var(--text); cursor: pointer;
     }
-  :root[data-shell="v2"] :is(main .view, #modal-root) label:has(> input[type=checkbox]):not(:is(td *, .pick-col, .tick-tiles *, .station-grid *, .allergen-field *, .v2-push-kind, .wiz-check, .sm-field)) + label:has(> input[type=checkbox]) { border-top: 1px solid var(--line); }
-  :root[data-shell="v2"] :is(main .view, #modal-root) label:has(> input[type=checkbox]):not(:is(td *, .pick-col, .tick-tiles *, .station-grid *, .allergen-field *, .v2-push-kind, .wiz-check, .sm-field)) > input[type=checkbox] {
+  :root[data-shell="v2"] :is(main .view, #modal-root) label:has(> input[type=checkbox]):not(:is(td *, .pick-col, .tick-tiles *, .station-grid *, .allergen-field *, .v2-push-kind, .wiz-check, .sm-field, .dv-hero-tools *, .sp-bar *, .tbl-bar *, .dash-toolbar *, .page-head *, .di-hour-row *)) + label:has(> input[type=checkbox]) { border-top: 1px solid var(--line); }
+  :root[data-shell="v2"] :is(main .view, #modal-root) label:has(> input[type=checkbox]):not(:is(td *, .pick-col, .tick-tiles *, .station-grid *, .allergen-field *, .v2-push-kind, .wiz-check, .sm-field, .dv-hero-tools *, .sp-bar *, .tbl-bar *, .dash-toolbar *, .page-head *, .di-hour-row *)) > input[type=checkbox] {
       -webkit-appearance: none; appearance: none; flex: none; order: 2; position: relative; box-sizing: border-box;
       width: 51px; min-width: 51px; max-width: 51px; height: 31px; min-height: 31px; max-height: 31px; margin: 0; padding: 0; border: 0; border-radius: 999px;
       background: color-mix(in srgb, var(--text) 16%, transparent); cursor: pointer; transition: background-color .2s ease;
     }
-  :root[data-shell="v2"] :is(main .view, #modal-root) label:has(> input[type=checkbox]):not(:is(td *, .pick-col, .tick-tiles *, .station-grid *, .allergen-field *, .v2-push-kind, .wiz-check, .sm-field)) > input[type=checkbox]::after {
+  :root[data-shell="v2"] :is(main .view, #modal-root) label:has(> input[type=checkbox]):not(:is(td *, .pick-col, .tick-tiles *, .station-grid *, .allergen-field *, .v2-push-kind, .wiz-check, .sm-field, .dv-hero-tools *, .sp-bar *, .tbl-bar *, .dash-toolbar *, .page-head *, .di-hour-row *)) > input[type=checkbox]::after {
       content: ''; position: absolute; top: 50%; left: 2px; width: 27px; height: 27px; border-radius: 50%; background: #fff;
       box-shadow: 0 2px 6px rgba(0, 0, 0, .2); transform: translateY(-50%); transition: transform .22s cubic-bezier(.32, .72, 0, 1);
     }
-  :root[data-shell="v2"] :is(main .view, #modal-root) label:has(> input[type=checkbox]):not(:is(td *, .pick-col, .tick-tiles *, .station-grid *, .allergen-field *, .v2-push-kind, .wiz-check, .sm-field)) > input[type=checkbox]:checked { background: #34C759; }
-  :root[data-shell="v2"] :is(main .view, #modal-root) label:has(> input[type=checkbox]):not(:is(td *, .pick-col, .tick-tiles *, .station-grid *, .allergen-field *, .v2-push-kind, .wiz-check, .sm-field)) > input[type=checkbox]:checked::after { transform: translate(20px, -50%); }
+  :root[data-shell="v2"] :is(main .view, #modal-root) label:has(> input[type=checkbox]):not(:is(td *, .pick-col, .tick-tiles *, .station-grid *, .allergen-field *, .v2-push-kind, .wiz-check, .sm-field, .dv-hero-tools *, .sp-bar *, .tbl-bar *, .dash-toolbar *, .page-head *, .di-hour-row *)) > input[type=checkbox]:checked { background: #34C759; }
+  :root[data-shell="v2"] :is(main .view, #modal-root) label:has(> input[type=checkbox]):not(:is(td *, .pick-col, .tick-tiles *, .station-grid *, .allergen-field *, .v2-push-kind, .wiz-check, .sm-field, .dv-hero-tools *, .sp-bar *, .tbl-bar *, .dash-toolbar *, .page-head *, .di-hour-row *)) > input[type=checkbox]:checked::after { transform: translate(20px, -50%); }
 }
 
 /* v2.css: @media (max-width: 760px) */
@@ -1218,7 +1218,7 @@
 /* v2.css: @media (max-width: 760px) */
 @container v2main (max-width: 1000px) {
   :root[data-shell="v2"] main .view > .page-head > .v2-head-actions > .btn.ghost {
-      display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 48px; padding: 0 18px;
+      display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: var(--v2-h); padding: 0 18px;
       border-radius: 999px; border: 1.5px solid color-mix(in srgb, var(--text) 28%, transparent); background: var(--card); color: var(--text);
       font-size: 16px; font-weight: 650;
     }
@@ -1306,7 +1306,7 @@
   :root[data-shell="v2"] .vai-head { flex-direction: column; align-items: stretch; gap: 14px; }
   :root[data-shell="v2"] main .view .vai-head > .vai-head-actions { display: grid !important; grid-template-columns: 1fr 1fr !important; flex-direction: row !important; gap: 10px !important; width: 100% !important; }
   :root[data-shell="v2"] .vai-head-actions > :only-child:not([hidden]) { grid-column: 1 / -1; }
-  :root[data-shell="v2"] .vai-head-actions > :is(#vai-site, #vai-invite) { width: 100%; min-width: 0; height: 48px !important; min-height: 48px !important; margin: 0; box-sizing: border-box; border-radius: 14px; font-size: 15px; }
+  :root[data-shell="v2"] .vai-head-actions > :is(#vai-site, #vai-invite) { width: 100%; min-width: 0; height: var(--v2-h) !important; min-height: var(--v2-h) !important; margin: 0; box-sizing: border-box; border-radius: 14px; font-size: 15px; }
   :root[data-shell="v2"] .vai-head-actions > #vai-invite { display: inline-flex; align-items: center; justify-content: center; padding: 0 12px; }
   :root[data-shell="v2"] .vai-head-actions > [hidden] { display: none !important; }
   :root[data-shell="v2"] #vai-tabs {
@@ -1526,7 +1526,7 @@
   :root[data-shell="v2"] #customers td.pick-col { position: relative; cursor: pointer; touch-action: none; width: 44px; min-width: 44px; }
   :root[data-shell="v2"] #customers td.pick-col::before { content: none !important; }
   :root[data-shell="v2"] #customers td.pick-col > input[data-cust-pick] { position: absolute; opacity: 0; width: 1px; height: 1px; pointer-events: none; }
-  :root[data-shell="v2"] #customers td.pick-col > .cust-face { width: 44px; height: 44px; font-size: 15px; transition: transform .2s ease, opacity .15s ease; }
+  :root[data-shell="v2"] #customers td.pick-col > .cust-face { display: grid; width: 44px; height: 44px; font-size: 15px; transition: transform .2s ease, opacity .15s ease; }
   :root[data-shell="v2"] #customers tr.v2-sel td.pick-col > .cust-face { opacity: 0; transform: scale(.6); }
   :root[data-shell="v2"] #customers tr.v2-sel td.pick-col::after {
       content: ''; position: absolute; left: 0; top: 50%; width: 44px; height: 44px; transform: translateY(-50%); border-radius: 50%;
@@ -1949,4 +1949,11 @@
   :root[data-shell="v2"] body.v2-sp-sheet #app main #view-screens .v2-sp-selcard > .v2-sp-grab { display: block; width: 36px; height: 4px; border-radius: 999px; background: var(--line); margin: 0 auto 8px; }
   :root[data-shell="v2"] body.v2-sp-sheet #app main #view-screens .v2-sp-selcard > .v2-sp-done { display: inline-flex; float: right; margin: 0 0 6px 12px; position: sticky; top: 0; z-index: 1; }
   body.v2-sp-sheet #view-screens .sp-layout { padding-bottom: 48dvh; }
+}
+
+/* v2.css: @media (max-width: 760px) */
+@container v2main (max-width: 1000px) {
+  :root[data-shell="v2"] main .gym-tabs { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; }
+  :root[data-shell="v2"] main .gym-tabs::-webkit-scrollbar { display: none; }
+  :root[data-shell="v2"] main .gym-tab { flex: none; white-space: nowrap; min-height: var(--v2-h); }
 }

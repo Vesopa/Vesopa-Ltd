@@ -845,6 +845,11 @@ body.v2-fold .v2-scrim {
   opacity: 0; pointer-events: none; transition: opacity .26s ease;
 }
 body.v2-fold.v2-panel-open .v2-scrim { opacity: 1; pointer-events: auto; }
+/* The dim takes taps, never scrolls (Safari would scroll the page under it
+   and send no click: the owner's "hangs"); the pages column scrolls on its
+   own without dragging the page behind. */
+.v2-scrim { touch-action: none; cursor: pointer; -webkit-tap-highlight-color: transparent; }
+body.v2-fold .v2-panel { overscroll-behavior: contain; touch-action: pan-y; }
 body.v2-fold .v2-grab { display: none; }
 body.v2-fold .v2-crumb-area {
   cursor: pointer; display: inline-flex; align-items: center; gap: 4px; min-height: 36px;
@@ -1215,9 +1220,9 @@ body.v2-fold .v2-crumb-area:hover { background: var(--hover); }
 .v2-find-btn { display: none; }
 @media (max-width: 760px) {
   :root[data-shell="v2"] .view .v2-head-actions:not(.v2-head-solo) { width: 100%; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
-  :root[data-shell="v2"] .view .v2-head-actions > .btn { width: 100%; min-height: 48px; justify-content: center; }
+  :root[data-shell="v2"] .view .v2-head-actions > .btn { width: 100%; min-height: var(--v2-h); justify-content: center; }
   :root[data-shell="v2"] .v2-find-btn {
-    display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-width: 0; min-height: 48px; padding: 0 18px;
+    display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-width: 0; min-height: var(--v2-h); padding: 0 18px;
     border-radius: 999px; border: 1.5px solid color-mix(in srgb, var(--text) 28%, transparent); background: var(--card); color: var(--text);
     font: inherit; font-size: 16px; font-weight: 650; cursor: pointer; -webkit-tap-highlight-color: transparent;
     transition: background-color .18s ease, border-color .18s ease, box-shadow .18s ease, transform .12s ease;
@@ -1544,7 +1549,7 @@ body.v2-fold .v2-crumb-area:hover { background: var(--hover); }
   :root[data-shell="v2"] main .view > .page-head > .v2-head-actions:not(.v2-head-solo) {
     display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 10px; width: 100%;
   }
-  :root[data-shell="v2"] main .view > .page-head > .v2-head-actions > :is(.btn, .v2-find-btn) { width: 100%; min-height: 48px; margin: 0; justify-content: center; }
+  :root[data-shell="v2"] main .view > .page-head > .v2-head-actions > :is(.btn, .v2-find-btn) { width: 100%; min-height: var(--v2-h); margin: 0; justify-content: center; }
   :root[data-shell="v2"] main .view > .page-head > .v2-head-actions.v2-head-solo { display: flex; width: 100%; }
 }
 
@@ -2018,22 +2023,22 @@ body.crop-round .cropper .crop-stage:not([style*="height:180px"]) .crop-frame {
   :root[data-shell="v2"] .v2-tab { flex: none; white-space: nowrap; min-height: 44px; padding: 0 14px; scroll-snap-align: start; }
 
   /* Tick boxes in settings: a row with a switch on the right (iOS). */
-  :root[data-shell="v2"] :is(main .view, #modal-root) label:has(> input[type=checkbox]):not(:is(td *, .pick-col, .tick-tiles *, .station-grid *, .allergen-field *, .v2-push-kind, .wiz-check, .sm-field)) {
+  :root[data-shell="v2"] :is(main .view, #modal-root) label:has(> input[type=checkbox]):not(:is(td *, .pick-col, .tick-tiles *, .station-grid *, .allergen-field *, .v2-push-kind, .wiz-check, .sm-field, .dv-hero-tools *, .sp-bar *, .tbl-bar *, .dash-toolbar *, .page-head *, .di-hour-row *)) {
     display: flex; flex-direction: row; justify-content: space-between; align-items: center; gap: 14px;
     min-height: 52px; padding: 6px 0; font-size: 15.5px; font-weight: 500; color: var(--text); cursor: pointer;
   }
-  :root[data-shell="v2"] :is(main .view, #modal-root) label:has(> input[type=checkbox]):not(:is(td *, .pick-col, .tick-tiles *, .station-grid *, .allergen-field *, .v2-push-kind, .wiz-check, .sm-field)) + label:has(> input[type=checkbox]) { border-top: 1px solid var(--line); }
-  :root[data-shell="v2"] :is(main .view, #modal-root) label:has(> input[type=checkbox]):not(:is(td *, .pick-col, .tick-tiles *, .station-grid *, .allergen-field *, .v2-push-kind, .wiz-check, .sm-field)) > input[type=checkbox] {
+  :root[data-shell="v2"] :is(main .view, #modal-root) label:has(> input[type=checkbox]):not(:is(td *, .pick-col, .tick-tiles *, .station-grid *, .allergen-field *, .v2-push-kind, .wiz-check, .sm-field, .dv-hero-tools *, .sp-bar *, .tbl-bar *, .dash-toolbar *, .page-head *, .di-hour-row *)) + label:has(> input[type=checkbox]) { border-top: 1px solid var(--line); }
+  :root[data-shell="v2"] :is(main .view, #modal-root) label:has(> input[type=checkbox]):not(:is(td *, .pick-col, .tick-tiles *, .station-grid *, .allergen-field *, .v2-push-kind, .wiz-check, .sm-field, .dv-hero-tools *, .sp-bar *, .tbl-bar *, .dash-toolbar *, .page-head *, .di-hour-row *)) > input[type=checkbox] {
     -webkit-appearance: none; appearance: none; flex: none; order: 2; position: relative; box-sizing: border-box;
     width: 51px; min-width: 51px; max-width: 51px; height: 31px; min-height: 31px; max-height: 31px; margin: 0; padding: 0; border: 0; border-radius: 999px;
     background: color-mix(in srgb, var(--text) 16%, transparent); cursor: pointer; transition: background-color .2s ease;
   }
-  :root[data-shell="v2"] :is(main .view, #modal-root) label:has(> input[type=checkbox]):not(:is(td *, .pick-col, .tick-tiles *, .station-grid *, .allergen-field *, .v2-push-kind, .wiz-check, .sm-field)) > input[type=checkbox]::after {
+  :root[data-shell="v2"] :is(main .view, #modal-root) label:has(> input[type=checkbox]):not(:is(td *, .pick-col, .tick-tiles *, .station-grid *, .allergen-field *, .v2-push-kind, .wiz-check, .sm-field, .dv-hero-tools *, .sp-bar *, .tbl-bar *, .dash-toolbar *, .page-head *, .di-hour-row *)) > input[type=checkbox]::after {
     content: ''; position: absolute; top: 50%; left: 2px; width: 27px; height: 27px; border-radius: 50%; background: #fff;
     box-shadow: 0 2px 6px rgba(0, 0, 0, .2); transform: translateY(-50%); transition: transform .22s cubic-bezier(.32, .72, 0, 1);
   }
-  :root[data-shell="v2"] :is(main .view, #modal-root) label:has(> input[type=checkbox]):not(:is(td *, .pick-col, .tick-tiles *, .station-grid *, .allergen-field *, .v2-push-kind, .wiz-check, .sm-field)) > input[type=checkbox]:checked { background: #34C759; }
-  :root[data-shell="v2"] :is(main .view, #modal-root) label:has(> input[type=checkbox]):not(:is(td *, .pick-col, .tick-tiles *, .station-grid *, .allergen-field *, .v2-push-kind, .wiz-check, .sm-field)) > input[type=checkbox]:checked::after { transform: translate(20px, -50%); }
+  :root[data-shell="v2"] :is(main .view, #modal-root) label:has(> input[type=checkbox]):not(:is(td *, .pick-col, .tick-tiles *, .station-grid *, .allergen-field *, .v2-push-kind, .wiz-check, .sm-field, .dv-hero-tools *, .sp-bar *, .tbl-bar *, .dash-toolbar *, .page-head *, .di-hour-row *)) > input[type=checkbox]:checked { background: #34C759; }
+  :root[data-shell="v2"] :is(main .view, #modal-root) label:has(> input[type=checkbox]):not(:is(td *, .pick-col, .tick-tiles *, .station-grid *, .allergen-field *, .v2-push-kind, .wiz-check, .sm-field, .dv-hero-tools *, .sp-bar *, .tbl-bar *, .dash-toolbar *, .page-head *, .di-hour-row *)) > input[type=checkbox]:checked::after { transform: translate(20px, -50%); }
 }
 @media (max-width: 760px) {
   /* A card whose only fact is its name: one line under it, not two. */
@@ -2289,7 +2294,7 @@ html.v2-find-on, html.v2-find-on body { overflow: hidden; }
 /* A plain button beside Filter is its twin: same height, padding, border, white, type (owner, 2026-12-11). */
 @media (max-width: 760px) {
   :root[data-shell="v2"] main .view > .page-head > .v2-head-actions > .btn.ghost {
-    display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 48px; padding: 0 18px;
+    display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: var(--v2-h); padding: 0 18px;
     border-radius: 999px; border: 1.5px solid color-mix(in srgb, var(--text) 28%, transparent); background: var(--card); color: var(--text);
     font-size: 16px; font-weight: 650;
   }
@@ -2428,7 +2433,7 @@ tr.v2-arrive > td { animation: v2-arrive-glow 2.6s ease both; }
   /* Site and Invite: one row, the same height, half the width each. */
   :root[data-shell="v2"] main .view .vai-head > .vai-head-actions { display: grid !important; grid-template-columns: 1fr 1fr !important; flex-direction: row !important; gap: 10px !important; width: 100% !important; }
   :root[data-shell="v2"] .vai-head-actions > :only-child:not([hidden]) { grid-column: 1 / -1; }
-  :root[data-shell="v2"] .vai-head-actions > :is(#vai-site, #vai-invite) { width: 100%; min-width: 0; height: 48px !important; min-height: 48px !important; margin: 0; box-sizing: border-box; border-radius: 14px; font-size: 15px; }
+  :root[data-shell="v2"] .vai-head-actions > :is(#vai-site, #vai-invite) { width: 100%; min-width: 0; height: var(--v2-h) !important; min-height: var(--v2-h) !important; margin: 0; box-sizing: border-box; border-radius: 14px; font-size: 15px; }
   :root[data-shell="v2"] .vai-head-actions > #vai-invite { display: inline-flex; align-items: center; justify-content: center; padding: 0 12px; }
   :root[data-shell="v2"] .vai-head-actions > [hidden] { display: none !important; }
   /* Every tab in view, nothing to slide: three a row. */
@@ -2760,7 +2765,7 @@ tr.v2-arrive > td { animation: v2-arrive-glow 2.6s ease both; }
   :root[data-shell="v2"] #customers td.pick-col { position: relative; cursor: pointer; touch-action: none; width: 44px; min-width: 44px; }
   :root[data-shell="v2"] #customers td.pick-col::before { content: none !important; }
   :root[data-shell="v2"] #customers td.pick-col > input[data-cust-pick] { position: absolute; opacity: 0; width: 1px; height: 1px; pointer-events: none; }
-  :root[data-shell="v2"] #customers td.pick-col > .cust-face { width: 44px; height: 44px; font-size: 15px; transition: transform .2s ease, opacity .15s ease; }
+  :root[data-shell="v2"] #customers td.pick-col > .cust-face { display: grid; width: 44px; height: 44px; font-size: 15px; transition: transform .2s ease, opacity .15s ease; }
   :root[data-shell="v2"] #customers tr.v2-sel td.pick-col > .cust-face { opacity: 0; transform: scale(.6); }
   :root[data-shell="v2"] #customers tr.v2-sel td.pick-col::after {
     content: ''; position: absolute; left: 0; top: 50%; width: 44px; height: 44px; transform: translateY(-50%); border-radius: 50%;
@@ -3315,9 +3320,18 @@ a.tel-link:active { text-decoration: underline; }
 }
 
 /* T04/T05 The top bar on one line; the round corner button sits on its middle. */
-.v2-bar { flex-wrap: nowrap; min-height: 64px; padding-top: 10px; padding-bottom: 10px; }
-.v2-crumb { flex: 0 1 auto; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.v2-find-open { flex: 1 1 220px; min-width: 44px; }
+/* Round 2 (owner, 2026-12-17: "the topbar in android is not showing
+   properly"): these were meant for the iPad and the desktop only; on a phone
+   they brought back the wide Find box and the area's name, and the page's
+   name was squeezed to "Das...". The phone's bar is in its 960 block. */
+@media (min-width: 961px) {
+  .v2-bar { flex-wrap: nowrap; min-height: 64px; padding-top: 10px; padding-bottom: 10px; }
+  .v2-crumb { flex: 0 1 auto; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .v2-find-open { flex: 1 1 220px; min-width: 44px; }
+}
+@media (max-width: 960px) {
+  .v2-bar .v2-crumb-area, .v2-bar .v2-sep { display: none; }
+}
 .v2-bar-end { flex: none; }
 :root[data-shell="v2"] #theme-corner { top: 12px; }
 .v2-help { width: 40px; padding: 0; font-size: 17px; font-weight: 700; }
@@ -3611,3 +3625,129 @@ a.tel-link:active { text-decoration: underline; }
 }
 @keyframes v2-sp-up { from { transform: translateY(100%); opacity: .6; } to { transform: none; opacity: 1; } }
 @media (prefers-reduced-motion: reduce) { body.v2-sp-sheet #view-screens .v2-sp-selcard { animation: none; } }
+
+/* ==== Round 2 (owner's iPad and Android, 2026-12-17) ========================= */
+
+/* The Guide once someone has been shown round: one quiet line, not the card. */
+.v2-guide-seen { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 16px; margin: 0 0 var(--sp-5); }
+.v2-guide-seen .muted { font-size: 14px; }
+
+/* One height for every control (owner, 2026-12-17: "the dropdown selection
+   height not matching with the buttons ... everything maintaining a rule and
+   ratio"). A button, a dropdown, a text box, a date and a switch's chip in one
+   row stand exactly as tall: 44 px under a finger (Apple's smallest target),
+   40 px with a mouse. Small buttons, in lists and cards only, are 36 / 32.
+   Beside a field a small button takes the full height, so a row never steps. */
+:root[data-shell="v2"] { --v2-h: 40px; --v2-h-sm: 32px; }
+@media (pointer: coarse) { :root[data-shell="v2"] { --v2-h: 44px; --v2-h-sm: 36px; } }
+:root[data-shell="v2"] main :is(.btn, .v2-pill):not(.small):not(.btn-small):not(.v2-sum-view) { min-height: var(--v2-h); }
+:root[data-shell="v2"] main :is(.btn.small, .btn-small) { min-height: var(--v2-h-sm); }
+:root[data-shell="v2"] main :is(input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="color"]):not([type="file"]), select):not([multiple]):not([size]) {
+  min-height: var(--v2-h); height: var(--v2-h); box-sizing: border-box; padding-top: 0; padding-bottom: 0;
+}
+/* A small button sitting beside a field (a toolbar): the field's height. */
+:root[data-shell="v2"] main :is(div, span, label, header, form):has(> :is(select, input:not([type="checkbox"]):not([type="radio"])), > label > :is(select, input:not([type="checkbox"]):not([type="radio"])), > .sp-pick, > .field) > :is(.btn.small, .btn-small, .sp-order > .btn),
+:root[data-shell="v2"] main :is(div, span, label, header, form):has(> :is(select, input:not([type="checkbox"]):not([type="radio"])), > label > :is(select, input:not([type="checkbox"]):not([type="radio"])), > .sp-pick, > .field) > .sp-order > .btn {
+  min-height: var(--v2-h);
+}
+/* Screen Programming's bar on an iPad or phone: in three tidy rows, not
+   eleven controls wrapped wherever they fell (owner's screenshot,
+   2026-12-17). The kinds of layout on a row of their own; the screen and what
+   to do with it; its size and bars; Preview and "Tills open on this". */
+@container v2main (max-width: 1000px) {
+  :root[data-shell="v2"] main .sp-bar { gap: 12px 8px; align-items: flex-end; padding: 16px; }
+  :root[data-shell="v2"] main .sp-bar > .sp-surfaces { flex: 1 1 100%; align-self: auto; }
+  :root[data-shell="v2"] main .sp-bar > .sp-spacer { flex: 1 1 100%; height: 0; margin: -6px 0; }
+  :root[data-shell="v2"] main .sp-bar > .sp-pick:first-of-type { flex: 1 1 220px; }
+  :root[data-shell="v2"] main .sp-bar > .sp-pick:first-of-type select { width: 100%; }
+  :root[data-shell="v2"] main .sp-bar .sp-pick input[type="number"] { width: 96px; min-width: 0; }
+  :root[data-shell="v2"] main .sp-bar .sp-perscreen { display: contents; }
+  :root[data-shell="v2"] main .sp-bar .sp-perscreen[hidden] { display: none; }
+  :root[data-shell="v2"] main .sp-bar > .check { min-height: var(--v2-h); display: inline-flex; align-items: center; gap: 10px; }
+}
+
+/* Devices: Live is one of the row's chips, the same height, no ring of its own. */
+:root[data-shell="v2"] main #view-devices .dv-hero-tools .dv-live {
+  min-height: var(--v2-h); height: var(--v2-h); border: 0; padding: 0 6px 0 16px; gap: 10px;
+  background: var(--line); color: var(--text); font-size: 14.5px; font-weight: 600; box-sizing: border-box;
+}
+/* The toolbar switch: an iOS switch at 44 x 26, inside its chip. */
+:root[data-shell="v2"] main :is(.sp-bar, .tbl-bar, .dash-toolbar, .page-head, .dv-hero-tools, .di-hour-row) label > input[type="checkbox"] {
+  -webkit-appearance: none; appearance: none; flex: none; position: relative; box-sizing: border-box; order: 2;
+  width: 44px; min-width: 44px; height: 26px; min-height: 26px; margin: 0; padding: 0; border: 0; border-radius: 999px;
+  background: color-mix(in srgb, var(--text) 16%, transparent); cursor: pointer; transition: background-color .2s ease;
+}
+:root[data-shell="v2"] main :is(.sp-bar, .tbl-bar, .dash-toolbar, .page-head, .dv-hero-tools, .di-hour-row) label > input[type="checkbox"]::after {
+  content: ''; position: absolute; top: 2px; left: 2px; width: 22px; height: 22px; border-radius: 50%; background: #fff;
+  box-shadow: 0 1px 4px rgba(0, 0, 0, .22); transition: transform .22s cubic-bezier(.32, .72, 0, 1);
+}
+:root[data-shell="v2"] main :is(.sp-bar, .tbl-bar, .dash-toolbar, .page-head, .dv-hero-tools, .di-hour-row) label > input[type="checkbox"]:checked { background: #34C759; }
+:root[data-shell="v2"] main :is(.sp-bar, .tbl-bar, .dash-toolbar, .page-head, .dv-hero-tools, .di-hour-row) label > input[type="checkbox"]:checked::after { transform: translateX(18px); }
+:root[data-shell="v2"] main #view-devices .dv-hero-tools .dv-live .dv-dot { order: 0; }
+:root[data-shell="v2"] main #view-devices .dv-hero-tools > .btn { min-height: var(--v2-h); }
+:root[data-shell="v2"] main .sp-surface { min-height: var(--v2-h); box-sizing: border-box; padding: 0 16px; }
+/* A switch in a toolbar (Live, Preview, "Tills open on this") is a chip of
+   the row's height with a small switch, not a settings row. */
+:root[data-shell="v2"] main :is(.sp-bar, .tbl-bar, .dash-toolbar, .page-head, .di-hour-row) label:has(> input[type="checkbox"]) {
+  display: inline-flex; align-items: center; gap: 10px; min-height: var(--v2-h); margin: 0; font-size: 14.5px; font-weight: 600; white-space: nowrap;
+}
+
+/* A long list's grey rows (growRows): in a list of cards, three cards' shapes. */
+:root[data-shell="v2"] main table tbody > tr.grow-more,
+:root[data-shell="v2"] main table tbody > tr.grow-more:hover { background: transparent !important; box-shadow: none !important; border: 0 !important; padding: 0 !important; transform: none !important; }
+:root[data-shell="v2"] main .table-cards tbody > tr.grow-more { display: block; }
+:root[data-shell="v2"] main .table-cards tbody > tr.grow-more > td { display: block; }
+:root[data-shell="v2"] main .table-cards tbody > tr.grow-more > td::before { content: none !important; }
+:root[data-shell="v2"] main .table-cards tbody > tr.grow-more .grow-sk { height: 84px; border-radius: 16px; margin: 0 0 12px; }
+
+/* Customers on a wide list (owner's screenshot, 2026-12-17: "customer images
+   showing double"): the face is copied into the tick column only for the
+   cards, where it replaces the tick box. A table keeps its tick box and the
+   one face in its own column; the cards' rule (v2-narrow.css) shows the copy. */
+:root[data-shell="v2"] #customers td.pick-col > .cust-face { display: none; }
+
+/* What the page-by-page check found (round 2, 2026-12-17), each to the one
+   height: */
+/* Activity Log's Live; Bill Report's Export beside Filter. */
+:root[data-shell="v2"] main .act-live { min-height: var(--v2-h); box-sizing: border-box; }
+:root[data-shell="v2"] main .v2-head-actions > :is(.btn, .v2-find-btn, button):not(.ibtn) { height: var(--v2-h); min-height: var(--v2-h); box-sizing: border-box; }
+/* A round icon button beside fields (a loyalty tier's Remove, a menu
+   section's Save and Delete) is as tall as they are. In a list row it keeps
+   its own size. */
+:root[data-shell="v2"] main .ibtn:not(td *) { width: var(--v2-h); height: var(--v2-h); min-width: var(--v2-h); min-height: var(--v2-h); }
+/* Fields in a row sit on one line: the 6 px a field keeps above itself for
+   its label is not wanted beside other fields. */
+:root[data-shell="v2"] main :is(.tier-row, .di-hour-row, .di-sec-fields, .di-sec-acts, .ev-gate-form) > :is(input, select) { margin-top: 0; }
+:root[data-shell="v2"] main :is(.tier-row, .di-hour-row) { align-items: center; }
+/* Events: the ticket code and Check in, bottoms in line. */
+:root[data-shell="v2"] main .ev-gate-form { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; align-items: end; }
+:root[data-shell="v2"] main .ev-gate-form > label { display: grid; gap: 6px; margin: 0; padding: 0; }
+:root[data-shell="v2"] main .ev-gate-form > label > input { margin: 0; }
+/* Dine-in menu sections: the name, its line, Save and Delete on one line. */
+:root[data-shell="v2"] main .di-sec-fields { align-items: end; }
+:root[data-shell="v2"] main .di-sec-fields > label { display: grid; gap: 6px; margin: 0; padding: 0; }
+:root[data-shell="v2"] main .di-sec-fields > label > input { margin: 0; }
+:root[data-shell="v2"] main .di-sec-fields > .di-sec-acts { align-self: end; display: inline-flex; gap: 8px; }
+/* The QR page's tools wrap on a small phone instead of running off it. */
+:root[data-shell="v2"] main #di-card-editor .dc-tools, :root[data-shell="v2"] main #di-card-editor .dc-toolgroup.v2-dc-icons { flex-wrap: wrap; max-width: 100%; min-width: 0; }
+/* Devices: the header's title and its tools 14 px apart, not 50. */
+:root[data-shell="v2"] main #view-devices .dv-hero-tools { row-gap: 8px; }
+:root[data-shell="v2"] main #view-devices .dv-hero-tools .dv-find, :root[data-shell="v2"] main #view-devices .dv-hero-tools .dv-find input { margin: 0; }
+
+/* A phone-width page: the figures two to a row, not one each down a long
+   page (round 2, 2026-12-17: "mobile view needs more work"). By the page's
+   width, so an iPad's wider page keeps its row of four. */
+@container v2main (max-width: 560px) {
+  :root[data-shell="v2"] main .grid-cards { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+  :root[data-shell="v2"] main .grid-cards > .stat-card { padding: 14px; min-width: 0; }
+  :root[data-shell="v2"] main .grid-cards > .stat-card .stat-value { overflow-wrap: anywhere; }
+}
+@media (max-width: 760px) {
+  /* Gym's tabs in one row that swipes, as every other page's tabs. */
+  :root[data-shell="v2"] main .gym-tabs { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; }
+  :root[data-shell="v2"] main .gym-tabs::-webkit-scrollbar { display: none; }
+  :root[data-shell="v2"] main .gym-tab { flex: none; white-space: nowrap; min-height: var(--v2-h); }
+}
+/* Import: Check and Import side by side, level (a wrapper drawn as contents
+   left one aligned to the row's foot and the other to its top). */
+:root[data-shell="v2"] main .denom-actions > .btn { align-self: flex-end; }

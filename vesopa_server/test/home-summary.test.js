@@ -132,6 +132,18 @@ async function main() {
   assert.deepStrictEqual((await lcall('GET', '/dashboard/layout?shell=v2', user)).json.layout, [{ key: 'today', size: 'half', hidden: false }]);
   assert.ok(layouts.has('venue@x.test|7:v2') && layouts.has('venue@x.test|7'));
   ok('/v2/ keeps its own dashboard layout; classic\'s is left as it was');
+
+  // Tours seen are kept with the person, whichever venue or device (round 2,
+  // 2026-12-17: "do not show that person on different devices").
+  assert.deepStrictEqual((await lcall('GET', '/dashboard/tours', user)).json.tours, []);
+  await lcall('PUT', '/dashboard/tours', user, { tours: ['products', 'bad key!', 'products'] });
+  await lcall('PUT', '/dashboard/tours', user, { tours: ['customers'] });
+  assert.deepStrictEqual((await lcall('GET', '/dashboard/tours', user)).json.tours, ['products', 'customers']);
+  assert.ok([...layouts.keys()].some((k) => k.startsWith('_tours|')), 'kept under a venue key of its own');
+  await lcall('PUT', '/dashboard/tours', user, { reset: true });
+  assert.deepStrictEqual((await lcall('GET', '/dashboard/tours', user)).json.tours, []);
+  assert.strictEqual((await lcall('GET', '/dashboard/tours')).code, 401);
+  ok('tours seen are kept with the person, added to, reset, signed in only');
   lsrv.close();
 
   // The first-visit cards.

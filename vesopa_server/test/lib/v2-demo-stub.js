@@ -11,7 +11,11 @@ const { toV2 } = require('../../src/v2_shell');
 const PUBLIC = path.join(__dirname, '..', '..', 'public');
 const FIXTURES = process.env.V2_FIXTURES || path.join(__dirname, '..', 'fixtures', 'backoffice-v2-demo.json');
 
-function startStub(fixtures) {
+/**
+ * `routes` (optional): answers of the test's own, by "METHOD /api/path", each
+ * (body, url) -> a value sent as JSON; a body sent with it arrives parsed.
+ */
+function startStub(fixtures, routes = {}) {
   const types = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.mjs': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.woff2': 'font/woff2', '.ttf': 'font/ttf', '.png': 'image/png', '.svg': 'image/svg+xml', '.jpg': 'image/jpeg', '.webp': 'image/webp' };
   const index = () => fs.readFileSync(path.join(PUBLIC, 'index.html'), 'utf8');
   const server = http.createServer((req, res) => {
@@ -23,6 +27,16 @@ function startStub(fixtures) {
     }
     if (url.pathname.startsWith('/api/')) {
       res.setHeader('Content-Type', 'application/json');
+      const own = routes[`${req.method} ${url.pathname}`];
+      if (own) {
+        let raw = '';
+        req.on('data', (c) => { raw += c; });
+        return req.on('end', () => {
+          let body = null;
+          try { body = raw ? JSON.parse(raw) : null; } catch { body = raw; }
+          res.end(JSON.stringify(own(body, url)));
+        });
+      }
       if (req.method !== 'GET') return res.end('{"ok":true}');
       const hit = fixtures[url.pathname + url.search] || fixtures[url.pathname]
         || Object.entries(fixtures).find(([k]) => k.split('?')[0] === url.pathname)?.[1];

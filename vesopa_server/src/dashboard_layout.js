@@ -89,7 +89,64 @@ function dashboardLayoutRoutes({ pool, secret }) {
     }
   });
 
+  // The page tours a person has been through (owner, 2026-12-17: "if someone
+  // is done with the preview ... do not show that person on different devices
+  // the options of Guide"). Kept by the person, not the venue or the device:
+  // a tour seen on the iPad is not shown again on the phone. Same table, under
+  // a venue key no venue has ('_tours'), so no new table is needed.
+  //
+  //   GET /dashboard/tours  -> { tours: ['products', ...] }
+  //   PUT /dashboard/tours  <- { tours: [...] }     (added to what is kept)
+  //   PUT /dashboard/tours  <- { reset: true }      (all shown again)
+  const TOURS = '_tours';
+  const tourPerson = (req) => String(req.user.email || req.user.sub || req.user.id || '').toLowerCase().slice(0, 120);
+  async function keptTours(who) {
+    const [[row]] = await pool.query('SELECT layout FROM bo_dashboard_layouts WHERE office = ? AND person = ?', [TOURS, who]);
+    try { return row ? cleanTours(JSON.parse(row.layout)) : []; } catch { return []; }
+  }
+
+  router.get('/dashboard/tours', auth, async (req, res, next) => {
+    try {
+      const who = tourPerson(req);
+      res.json({ tours: who ? await keptTours(who) : [] });
+    } catch (e) {
+      if (e && (e.code === 'ER_NO_SUCH_TABLE' || e.errno === 1146)) return res.json({ tours: [] });
+      next(e);
+    }
+  });
+
+  router.put('/dashboard/tours', auth, async (req, res, next) => {
+    try {
+      const who = tourPerson(req);
+      if (!who) return res.json({ ok: true, tours: [] });
+      const reset = Boolean(req.body && req.body.reset);
+      const add = cleanTours(req.body && req.body.tours);
+      const tours = reset ? [] : cleanTours([...(await keptTours(who)), ...add]);
+      await pool.execute(
+        `INSERT INTO bo_dashboard_layouts (office, person, layout, updated_at)
+         VALUES (?, ?, ?, UTC_TIMESTAMP())
+         ON DUPLICATE KEY UPDATE layout = VALUES(layout), updated_at = VALUES(updated_at)`,
+        [TOURS, who, JSON.stringify(tours)]
+      );
+      res.json({ ok: true, tours });
+    } catch (e) {
+      next(e);
+    }
+  });
+
   return router;
 }
 
-module.exports = { dashboardLayoutRoutes, cleanLayout };
+/** Tours as kept: page keys only, each once, at most 200. */
+function cleanTours(raw) {
+  if (!Array.isArray(raw)) return [];
+  const out = [];
+  for (const v of raw) {
+    const key = String(v || '').trim();
+    if (/^[a-z0-9_-]{1,40}$/i.test(key) && !out.includes(key)) out.push(key);
+    if (out.length >= 200) break;
+  }
+  return out;
+}
+
+module.exports = { dashboardLayoutRoutes, cleanLayout, cleanTours };

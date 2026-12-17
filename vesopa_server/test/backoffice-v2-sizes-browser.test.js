@@ -13,6 +13,8 @@
  *     48 high, fields at least 40);
  *   - a button is stretched far wider than its words need (outside the few
  *     rows where equal buttons are the design: sheets' Save/Cancel, tiles);
+ *   - controls side by side in one row (a button, a dropdown, a text box, a
+ *     switch's chip) are not one height with their bottoms in line;
  *   - the pages column is still taking room on an iPad;
  *   - lists on an iPad are tables that scroll sideways instead of cards.
  * With SHOT=<folder> it saves a picture of each page at each width.
@@ -75,6 +77,28 @@ const MEASURE = `
     const h = Math.round(f.getBoundingClientRect().height);
     if (h < 40) out.field.push((f.id || f.name || f.placeholder || f.tagName) + ' ' + h + 'px');
   }
+  // One height per row (round 2, 2026-12-17: "the dropdown selection height
+  // not matching with the buttons"): controls side by side under one parent
+  // stand exactly as tall, with their bottoms in line.
+  const CTRL = 'button, a.btn, select, input:not([type=checkbox]):not([type=radio]):not([type=range]):not([type=hidden]):not([type=file]):not([type=color]), .v2-pill, label:has(> input[type=checkbox])';
+  const notRow = 'table, .v2-tabs, .seg, .sp-grid, #sp-grid, .modal-back, .v2-tour, .dv-tabs, .v2-sum, svg, [class*="chart"], [class*="hour"], [class*="spark"], [class*="v2-ai"], .v2-tip, .sp-surface, label:has(> input[type=checkbox])';
+  const ctrls = [...view.querySelectorAll(CTRL)].filter((n) => vis(n) && !n.closest(notRow) && !n.matches('.v2-tip'));
+  const byParent = new Map();
+  for (const n of ctrls) {
+    let p = n.parentElement;
+    if (p && p.matches('label, .sp-pick, .field, .sp-order, span')) p = p.parentElement;
+    if (!byParent.has(p)) byParent.set(p, []);
+    byParent.get(p).push(n);
+  }
+  out.steps = [];
+  for (const list of byParent.values()) {
+    const rs = list.map((n) => [n, n.getBoundingClientRect()]);
+    for (let i = 0; i < rs.length; i++) for (let j = i + 1; j < rs.length; j++) {
+      const [a, ra] = rs[i], [c, rc] = rs[j];
+      if (Math.min(ra.bottom, rc.bottom) - Math.max(ra.top, rc.top) < Math.min(ra.height, rc.height) * 0.5) continue;
+      if (Math.abs(ra.height - rc.height) > 2 || Math.abs(ra.bottom - rc.bottom) > 3) out.steps.push(name(a) + ' ' + Math.round(ra.height) + ' / ' + name(c) + ' ' + Math.round(rc.height));
+    }
+  }
   out.panelOpen = (() => { const p = document.getElementById('v2-panel'); return !!p && getComputedStyle(p).position !== 'fixed' && p.getBoundingClientRect().width > 0; })();
   out.sidewaysTables = [...view.querySelectorAll('table')].filter((t) => vis(t) && t.scrollWidth > t.parentElement.clientWidth + 2)
     .map((t) => (t.id || t.className || 'table') + ' (' + t.scrollWidth + ' in ' + t.parentElement.clientWidth + ')');
@@ -115,6 +139,7 @@ async function main() {
         if (m.wrapped.length) problems.push(`${at}: button words break: ${m.wrapped.join(', ')}`);
         if (m.height.length) problems.push(`${at}: button off the size system: ${m.height.slice(0, 5).join(', ')}`);
         if (m.field.length) problems.push(`${at}: field shorter than 40px: ${m.field.slice(0, 5).join(', ')}`);
+        if (m.steps.length) problems.push(`${at}: controls in one row are not one height: ${[...new Set(m.steps)].slice(0, 4).join('; ')}`);
         if (m.stretched.length) problems.push(`${at}: button stretched: ${m.stretched.slice(0, 5).join(', ')}`);
         if (label === 'ipad' && m.panelOpen) problems.push(`${at}: the pages column takes room on an iPad`);
         if (label !== 'desktop' && m.sidewaysTables.length) problems.push(`${at}: table scrolls sideways instead of cards: ${m.sidewaysTables.join(', ')}`);
