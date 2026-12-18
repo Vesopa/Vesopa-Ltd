@@ -680,6 +680,13 @@ class _PosterFront extends StatelessWidget {
                                 style: base.copyWith(color: look.label, fontSize: 11.5 * s, fontWeight: FontWeight.w600, letterSpacing: 0.3),
                               ),
                             ),
+                            // Contactless: the card can be held to the bar's reader as well as
+                            // scanned (owner, 2026-12-17: "add the NFC icon next to it").
+                            Semantics(
+                              label: 'Contactless card',
+                              child: Icon(Icons.contactless, size: 16 * s, color: look.label.withValues(alpha: 0.85)),
+                            ),
+                            SizedBox(width: 6 * s),
                             Icon(Icons.flip_camera_android, size: 15 * s, color: look.label.withValues(alpha: 0.85)),
                           ],
                         ),
