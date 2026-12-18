@@ -161,6 +161,11 @@ function walletCore({ pool, secret, clock = () => new Date(), dayNightSchedule =
     if (look.google && look.google.logo && !String((own && own.logo_url) || '').trim()) brand.logo_url = look.google.logo;
     if (look.google && look.google.hero && !String((own && own.hero_url) || '').trim()) brand.hero_url = look.google.hero;
     if (!brand.homepage_url && look.website) brand.homepage_url = look.website;
+    // The ground, for Apple's lock-screen card, when the Wallet screen has none.
+    if (look.location && !Number(brand.latitude) && !Number(brand.longitude)) {
+      brand.latitude = look.location.lat;
+      brand.longitude = look.location.lon;
+    }
     if (!brand.support_phone && look.phone) brand.support_phone = look.phone;
     // The club's crest, strip and icon, always (the owner, 2026-10-15: the
     // card still carried the Vesopa V and green band because a logo had been
@@ -187,6 +192,7 @@ function walletCore({ pool, secret, clock = () => new Date(), dayNightSchedule =
         // banner under the hero showed the same match twice (owner,
         // 2026-12-17).
         if (p.google.poster) brand.poster_url = p.google.poster;
+        if (p.google.howto) brand.howto_url = p.google.howto;
         // The club's name beside the crest, white at night and maroon by day,
         // so it reads on either card.
         if (p.google.wordmark && brand.google) brand.google = { ...brand.google, wordmark: p.google.wordmark };
@@ -331,6 +337,36 @@ function walletCore({ pool, secret, clock = () => new Date(), dayNightSchedule =
         if (e.googleStatus !== 404) console.warn(`[wallet] could not expire ${old}: ${e.message}`);
       }
       return;
+    }
+  }
+
+  /**
+   * A member's points just moved at the till: their Google card is brought
+   * up to date at once, as Apple's is pushed (commerce.js), with the change
+   * as a phone notification on a poster card ("+12 points"). Before this a
+   * Google card only changed when it was rebuilt, up to half a day later.
+   * Never throws: a sale must not wait on Google.
+   */
+  async function googlePassChanged({ office, kind, subjectId, words }) {
+    if (!client) return { skipped: true };
+    try {
+      const [[row]] = await pool.query(
+        'SELECT object_id FROM epos_wallet_passes WHERE office = ? AND kind = ? AND subject_id = ? AND object_id IS NOT NULL',
+        [office, kind, String(subjectId)]
+      );
+      if (!row) return { skipped: true };
+      const brand = await readProgramBrand(office, kind);
+      const subject = await loadSubject(office, kind, subjectId);
+      if (!subject) return { skipped: true };
+      subject.rewards_url = rewardsUrl(office, kind, subjectId);
+      if (words) subject.points_message = { id: `points-${Date.now()}`, header: words.title, body: words.body };
+      const built = G.buildPass({ kind, config, office, brand, subject });
+      if (row.object_id !== built.objectId) return { skipped: true };
+      await client.upsertObject(built.resource || kind, built.object);
+      return { updated: true };
+    } catch (e) {
+      if (e.googleStatus !== 404) console.warn(`[wallet] Google card for ${kind} ${subjectId} not updated: ${e.message}`);
+      return { failed: true };
     }
   }
 
@@ -1133,6 +1169,9 @@ function walletCore({ pool, secret, clock = () => new Date(), dayNightSchedule =
 
   // Day/night cards follow the sun while the server runs. Off in tests that
   // build a core without a database (WALLET_NO_DAYNIGHT, or the option).
+  // The running server's instance answers the till's points hook below.
+  if (dayNightSchedule) liveGooglePassChanged = googlePassChanged;
+
   const stopDayNight = dayNightSchedule
     ? dayNight.startSchedule({ looks: venueLooks.LOOKS, onChange: (slug) => changePhase(slug) })
     : () => {};
@@ -1156,6 +1195,7 @@ function walletCore({ pool, secret, clock = () => new Date(), dayNightSchedule =
     client,
     changePhase,
     retireOldCard,
+    googlePassChanged,
     stopDayNight,
     BRAND_DEFAULTS,
     BRAND_FIELDS,
@@ -1828,6 +1868,16 @@ function walletPublicRoutes({ pool, secret, core, fetchImpl = fetch }) {
     }
   });
 
+  /*
+   * Google's update request address (callbackOptions.updateRequestUrl).
+   * Google has retired it and no longer calls it; it is set at the owner's
+   * word (2026-12-17) and answered so a call, if one comes, is not a 404.
+   */
+  router.all('/wallet/google/update', express.text({ type: '*/*', limit: '64kb' }), (req, res) => {
+    console.log(`[wallet] Google update request (${req.method}, ${String(req.body || '').length} bytes)`);
+    res.status(200).json({ ok: true });
+  });
+
   /**
    * The QR target: verify the signed token, build the pass, redirect to Google.
    *
@@ -2285,4 +2335,14 @@ function escapeHtml(value) {
   );
 }
 
-module.exports = { walletCore, walletRoutes, walletPublicRoutes };
+/**
+ * For commerce.js: a member's points moved, so their Google card should too.
+ * Answered by the server's own wallet core; a no-op before it starts and in
+ * tests.
+ */
+let liveGooglePassChanged = null;
+function googlePassChanged(args) {
+  return liveGooglePassChanged ? liveGooglePassChanged(args) : Promise.resolve({ skipped: true });
+}
+
+module.exports = { walletCore, walletRoutes, walletPublicRoutes, googlePassChanged };

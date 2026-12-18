@@ -180,6 +180,20 @@ test("Pontardawe RFC's card always has a programme logo, its art, Smart Tap and 
   // The four option tiles; the rewards one is the member's own page.
   assert.deepEqual(object.valueAddedModuleData.map((t) => t.header.defaultValue.value), ['Offers and rewards', 'Directions', 'Call the club', 'Club website']);
   assert.equal(object.valueAddedModuleData[0].uri, 'https://backoffice.vesopaepos.com/wallet/rewards/t');
+  // Owner, 2026-12-17: the ground's location, the retired update address,
+  // points history, the latest change as a notification, the how-to banner.
+  assert.deepEqual(klass.merchantLocations, [{ latitude: 51.7163325, longitude: -3.8521699 }]);
+  assert.equal(klass.callbackOptions.updateRequestUrl, 'https://backoffice.vesopaepos.com/wallet/google/update');
+  const withHistory = G.buildPass({ kind: 'loyalty', config, office: 'info@vesopa.com',
+    brand: { ...b, howto_url: 'https://backoffice.vesopaepos.com/assets/venues/pontardawe-rfc/night/wallet-howto.png?v=1' },
+    subject: { id: 'm2', name: 'Alex', points: 117, card_number: '999800002',
+      points_message: { id: 'points-1', header: '+12 points', body: 'Thanks for coming in. You now have 117 points.' },
+      history: [{ kind: 'earn', points: 12, balance_after: 117, at: '2026-12-17T20:00:00Z' }, { kind: 'redeem', points: -50, balance_after: 105, at: '2026-12-10T20:00:00Z' }] } });
+  const recent = withHistory.object.textModulesData.find((m) => m.id === 'recent');
+  assert.equal(recent.header, 'Recent Points');
+  assert.deepEqual(recent.body.split('\n'), ['+12  →  117   17 Dec', '−50  →  105   10 Dec']);
+  assert.deepEqual(withHistory.object.messages, [{ id: 'points-1', header: '+12 points', body: 'Thanks for coming in. You now have 117 points.', messageType: 'TEXT_AND_NOTIFY' }]);
+  assert.match(withHistory.klass.imageModulesData[0].mainImage.sourceUri.uri, /wallet-howto\.png/);
   assert.match(object.valueAddedModuleData[1].uri, /^https:\/\/maps\.google\.com\//);
   assert.equal(klass.enableSmartTap, true);
   assert.equal(object.smartTapRedemptionValue, '999800002');
@@ -193,6 +207,8 @@ test("Pontardawe RFC's card always has a programme logo, its art, Smart Tap and 
     ...object.textModulesData.map((m) => `object.textModulesData['${m.id}']`),
     ...klass.linksModuleData.uris.map((l) => `class.linksModuleData.uris['${l.id}']`)]);
   for (const d of klass.classTemplateInfo.detailsTemplateOverride.detailsItemInfos) {
-    assert.ok(ids.has(d.item.firstValue.fields[0].fieldPath), d.item.firstValue.fields[0].fieldPath);
+    const path = d.item.firstValue.fields[0].fieldPath;
+    // Recent Points only exists once a member has points history; Google hides a missing item.
+    if (path !== "object.textModulesData['recent']") assert.ok(ids.has(path), path);
   }
 });

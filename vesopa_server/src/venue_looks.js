@@ -121,8 +121,15 @@ const LOOKS = {
       },
       loyalty: { accountNameLabel: 'Member', accountIdLabel: 'Card number', rewardsTierLabel: 'Tier', rewardsTier: 'Member' },
       callbackUrl: 'https://backoffice.vesopaepos.com/wallet/google/callback',
+      // Google has retired this one and no longer calls it; set at the
+      // owner's word (2026-12-17), answered by wallet.js.
+      updateUrl: 'https://backoffice.vesopaepos.com/wallet/google/update',
       smartTap: true,
+      // The ground, for the lock-screen card nearby (owner, 2026-12-17).
+      merchantLocations: [{ latitude: 51.7163325, longitude: -3.8521699 }],
     },
+    // The ground (owner, 2026-12-17): Apple's lock-screen card nearby.
+    location: { lat: 51.7163325, lon: -3.8521699 },
     // The members' card by day and by night (owner, 2026-12-17: "choose A3
     // for night and A4 for day"): the Floodlights match drawn by
     // vesopa_loyalty/tool/card_art, black from sunset to sunrise at the
@@ -132,14 +139,15 @@ const LOOKS = {
     // public/assets/venues/pontardawe-rfc/<phase>/. The colours are the
     // picture's own edges, so card and picture run together.
     card: {
-      lat: 51.7205, lon: -3.8547,
+      lat: 51.7163325, lon: -3.8521699,
       night: {
         background: '#0E0D0F', foreground: '#FFFFFF', label: '#E8A3A3',
         google: {
           logo: 'https://backoffice.vesopaepos.com/assets/venues/pontardawe-rfc/night/wallet-logo.png?v=1',
           hero: 'https://backoffice.vesopaepos.com/assets/venues/pontardawe-rfc/night/wallet-hero.png?v=1',
           banner: 'https://backoffice.vesopaepos.com/assets/venues/pontardawe-rfc/night/wallet-banner.png?v=1',
-          poster: 'https://backoffice.vesopaepos.com/assets/venues/pontardawe-rfc/night/wallet-poster.png?v=2',
+          poster: 'https://backoffice.vesopaepos.com/assets/venues/pontardawe-rfc/night/wallet-poster.png?v=3',
+          howto: 'https://backoffice.vesopaepos.com/assets/venues/pontardawe-rfc/night/wallet-howto.png?v=1',
           wordmark: 'https://backoffice.vesopaepos.com/assets/venues/pontardawe-rfc/night/wallet-wordmark.png?v=1',
         },
       },
@@ -149,7 +157,8 @@ const LOOKS = {
           logo: 'https://backoffice.vesopaepos.com/assets/venues/pontardawe-rfc/day/wallet-logo.png?v=1',
           hero: 'https://backoffice.vesopaepos.com/assets/venues/pontardawe-rfc/day/wallet-hero.png?v=1',
           banner: 'https://backoffice.vesopaepos.com/assets/venues/pontardawe-rfc/day/wallet-banner.png?v=1',
-          poster: 'https://backoffice.vesopaepos.com/assets/venues/pontardawe-rfc/day/wallet-poster.png?v=2',
+          poster: 'https://backoffice.vesopaepos.com/assets/venues/pontardawe-rfc/day/wallet-poster.png?v=3',
+          howto: 'https://backoffice.vesopaepos.com/assets/venues/pontardawe-rfc/day/wallet-howto.png?v=1',
           wordmark: 'https://backoffice.vesopaepos.com/assets/venues/pontardawe-rfc/day/wallet-wordmark.png?v=1',
         },
       },

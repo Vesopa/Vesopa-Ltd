@@ -2213,6 +2213,14 @@ function commerceRoutes({ pool, broadcast, secret }) {
       // And the member's phone, if they have the app: "+12 points". Skipped on
       // an iPhone whose Wallet card has just said the same (loyalty_push.js).
       const words = memberPush.pointsMessage({ kind, points: delta, balance: balanceAfter });
+      // Google cards too, at once, the loyalty card with the change as a
+      // notification (wallet.js googlePassChanged). Lazily required:
+      // wallet.js is a large module the till's other routes do not need.
+      for (const card of ['loyalty', 'customer']) {
+        require('./wallet')
+          .googlePassChanged({ office, kind: card, subjectId: customerId, words: card === 'loyalty' ? words : null })
+          .catch(() => {});
+      }
       if (words) {
         memberPush
           .notifyMember({ pool, office, customerId, ...words, walletCovers: true })
