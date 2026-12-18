@@ -308,6 +308,14 @@ function text(value) {
   return { defaultValue: { language: 'en-GB', value: String(value) } };
 }
 
+/** '2026-06-19' as 'June 2026'; anything else as it came. */
+function monthYear(value) {
+  const m = /^(\d{4})-(\d{2})/.exec(String(value || ''));
+  if (!m) return value ? String(value) : '';
+  const months = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+  return `${months[Number(m[2]) - 1] || m[2]} ${m[1]}`;
+}
+
 /** A row of "label / value" on the face of the card. Blanks are dropped. */
 function textModules(pairs) {
   return pairs
@@ -363,6 +371,7 @@ function buildPass({ kind, config, office, brand = {}, subject = {} }) {
   // "Details". A programme with no terms written is worse than a bland default.
   const terms =
     brand.terms ||
+    g.terms ||
     `Issued by ${issuerName}. This card is not a payment card and has no cash value. ` +
       `Points and offers are subject to the terms displayed in store.`;
 
@@ -375,10 +384,16 @@ function buildPass({ kind, config, office, brand = {}, subject = {} }) {
   }
   if (g.links) {
     // The venue's own links in place of the receipt's website (owner,
-    // 2026-11-19: the club's site and vesopaepos.com); the phone stays.
-    links.splice(0, links.length, ...g.links.map((l, i) => ({ uri: l.uri, description: l.description, id: l.id || `link${i}` })),
-      ...links.filter((l) => l.id === 'phone'));
+    // 2026-11-19: the club's site and vesopaepos.com); the phone stays,
+    // unless the venue's list has its own (owner, 2026-12-17: "call us
+    // showing twice").
+    const own = g.links.map((l, i) => ({ uri: l.uri, description: l.description, id: l.id || `link${i}` }));
+    const hasPhone = own.some((l) => /^tel:/i.test(l.uri));
+    links.splice(0, links.length, ...own, ...(hasPhone ? [] : links.filter((l) => l.id === 'phone')));
   }
+  // On the class only. Google shows a class's links and an object's links
+  // both, so the same list on each showed every link twice (owner,
+  // 2026-12-17, the Google card's links).
   const linksModuleData = links.length ? { uris: links } : undefined;
 
   // What the venue's profile adds to a class of either kind.
@@ -403,6 +418,10 @@ function buildPass({ kind, config, office, brand = {}, subject = {} }) {
   const classTexts = (terms) => textModules([...(g.texts || []), ['Terms', terms]]);
   const tapValue = smartTap ? String(subject.card_number || subject.id || '') || undefined : undefined;
   const wordmark = image(g.wordmark, `${issuerName}`);
+
+  if (kind === 'loyalty' && g.poster && g.poster.loyalty) {
+    return posterCard();
+  }
 
   if (kind === 'loyalty') {
     return {
@@ -470,7 +489,6 @@ function buildPass({ kind, config, office, brand = {}, subject = {} }) {
           ['Member since', subject.member_since],
           ['Phone', subject.phone],
         ]),
-        linksModuleData,
       },
     };
   }
@@ -523,7 +541,6 @@ function buildPass({ kind, config, office, brand = {}, subject = {} }) {
           ['Expires', subject.expires_on],
           ['For', subject.name],
         ]),
-        linksModuleData,
       },
     };
   }
@@ -564,8 +581,101 @@ function buildPass({ kind, config, office, brand = {}, subject = {} }) {
           ['Offer', subject.details],
           ['Valid until', subject.ends_on],
         ]),
+      },
+    };
+  }
+
+  /**
+   * The members' card as a Generic pass, laid out like the Apple poster card
+   * (owner, 2026-12-17: "why the pass is not designed like apple"): the
+   * club's name, the member's scheme over their name in large type, the
+   * match picture, then Points, Tier and Member No in one row and the QR.
+   * A loyalty card cannot do this: its large line is the programme's name,
+   * the same for everyone. Google Wallet's Generic template rules
+   * (developers.google.com/wallet/generic/resources/template): one card row
+   * puts the hero picture above it; the list line and the details are
+   * chosen here, so nothing shows twice.
+   *
+   * Its own class (venue_looks.js google.poster.loyalty), a Generic one, so
+   * a member adds it once; their old loyalty card is told so and expires
+   * when the new one is saved (wallet.js).
+   */
+  function posterCard() {
+    const posterClass = `${issuerId}.${g.poster.loyalty}`;
+    const posterObject = `${posterClass}.${idSuffix(subject.id)}`;
+    const T = (id, header, body) =>
+      body === undefined || body === null || String(body).trim() === ''
+        ? null
+        : { id, header: String(header), body: String(body) };
+    const points = Number(subject.points || 0);
+    const pointsText = Number.isInteger(points) ? String(points) : String(Math.round(points * 100) / 100);
+    const since = monthYear(subject.member_since);
+    const field = (path) => ({ firstValue: { fields: [{ fieldPath: path }] } });
+    const details = [
+      ...(g.texts || []).map((_, i) => `class.textModulesData['about${i}']`),
+      "object.textModulesData['since']",
+      "object.textModulesData['card']",
+      ...links.map((l) => `class.linksModuleData.uris['${l.id}']`),
+      "class.textModulesData['terms']",
+    ];
+    return {
+      classId: posterClass,
+      objectId: posterObject,
+      resource: 'customer',
+      klass: {
+        id: posterClass,
+        ...classExtras,
+        imageModulesData: undefined,
+        classTemplateInfo: {
+          cardTemplateOverride: {
+            cardRowTemplateInfos: [{
+              threeItems: {
+                startItem: field("object.textModulesData['points']"),
+                middleItem: field("object.textModulesData['tier']"),
+                endItem: field("object.textModulesData['memberno']"),
+              },
+            }],
+          },
+          listTemplateOverride: {
+            firstRowOption: { fieldOption: { fields: [{ fieldPath: "object.textModulesData['summary']" }] } },
+          },
+          detailsTemplateOverride: {
+            detailsItemInfos: details.map((path) => ({ item: field(path) })),
+          },
+        },
+        textModulesData: [
+          ...(g.texts || []).map(([header, body], i) => T(`about${i}`, header, body)),
+          T('terms', 'Terms', terms),
+        ].filter(Boolean),
         linksModuleData,
       },
+      object: {
+        id: posterObject,
+        classId: posterClass,
+        state: subject.state || 'ACTIVE',
+        cardTitle: text(issuerName),
+        subheader: text(subject.scheme || 'Member'),
+        header: text(subject.name || 'Member'),
+        logo,
+        wideLogo: wordmark,
+        heroImage: image(brand.poster_url || brand.hero_url, `${issuerName} members' card`),
+        hexBackgroundColor: hexBackgroundColor || '#0E0D0F',
+        barcode: barcode(subject.card_number || subject.id, subject.card_number),
+        smartTapRedemptionValue: tapValue,
+        textModulesData: [
+          T('points', 'Points', pointsText),
+          T('tier', 'Tier', subject.tier || 'Member'),
+          T('memberno', 'Member No', subject.member_no),
+          T('summary', 'Member', [subject.name, `${pointsText} points`].filter(Boolean).join(' · ')),
+          T('since', 'Member Since', since),
+          T('card', 'Card Number', subject.card_number),
+        ].filter(Boolean),
+      },
+      // The card it replaces, so wallet.js can tell it and, once this one is
+      // saved, expire it.
+      legacy: g.classIds && g.classIds.loyalty
+        ? { classId: `${issuerId}.${g.classIds.loyalty}`, objectId: `${issuerId}.${g.classIds.loyalty}.${idSuffix(subject.id)}` }
+        : undefined,
     };
   }
 
@@ -576,6 +686,7 @@ function buildPass({ kind, config, office, brand = {}, subject = {} }) {
   return {
     classId,
     objectId,
+    resource: kind,
     klass: {
       id: classId,
       issuerName,
@@ -613,7 +724,6 @@ function buildPass({ kind, config, office, brand = {}, subject = {} }) {
             ['Discount', subject.discount],
             ['Phone', subject.phone],
           ]),
-      linksModuleData,
     },
   };
 }
@@ -859,6 +969,12 @@ function makeClient(config, fetchImpl = fetch) {
         const { smartTapRedemptionValue, ...plain } = object; // eslint-disable-line no-unused-vars
         return send(plain);
       }
+    },
+
+    /** Changes the named fields of an object that exists; nothing else. */
+    async patchObject(kind, objectId, fields) {
+      const { objectResource } = KINDS[kind];
+      return call('PATCH', `/${objectResource}/${encodeURIComponent(objectId)}`, fields);
     },
 
     async getClass(kind, classId) {

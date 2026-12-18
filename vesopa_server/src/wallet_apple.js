@@ -859,7 +859,7 @@ function buildPassJson({ kind, config, brand, subject, serial, authToken, link }
   push(back, 'website', 'Website', brand.homepage_url);
   // Displaced from `logoText` by the venue's own name. Kept, because a customer
   // who signed up to "Crown Rewards" should still find that name somewhere.
-  push(back, 'programme', 'Programme', brand.program_name);
+  if (!brand.look_phase) push(back, 'programme', 'Programme', brand.program_name);
   push(back, 'terms', 'Terms', brand.terms ? String(brand.terms) : '');
 
   const body = {
@@ -911,6 +911,29 @@ function buildPassJson({ kind, config, brand, subject, serial, authToken, link }
 
   switch (kind) {
     case 'loyalty': {
+      // A venue with a drawn card (venue_looks.js `card`): the member's name
+      // large under their scheme, as on the poster card and the Google card
+      // (owner, 2026-12-17: the name big, Points, Tier and Member No; short
+      // words). Points in the header, so they show on the stacked card too.
+      if (brand.look_phase) {
+        push(body.headerFields, 'points', 'POINTS', Number(subject.points) || 0, {
+          changeMessage: '+%@ points. Show the card at the till to spend them.',
+        });
+        push(body.primaryFields, 'member', String(subject.scheme || 'Member').toUpperCase(), subject.name);
+        push(body.secondaryFields, 'tier', 'TIER', tierLine(subject));
+        push(body.secondaryFields, 'number', 'MEMBER NO.', memberNumber(brand, subject));
+        push(
+          body.auxiliaryFields,
+          'until',
+          subject.membership_frozen ? 'FROZEN, UNTIL' : 'MEMBER UNTIL',
+          dayMonthYear(subject.membership_until),
+          { changeMessage: 'Your membership now runs to %@.' }
+        );
+        push(back, 'since', 'Member since', subject.member_since);
+        const ledger = historyLines(subject.history);
+        if (ledger) push(back, 'history', 'Recent points', ledger, { textAlignment: 'PKTextAlignmentLeft' });
+        break;
+      }
       // How far off the next reward, from the venue's own redemption floor.
       //
       // The single most useful thing a loyalty card can say, and the hardest to
@@ -1101,7 +1124,7 @@ function buildPassJson({ kind, config, brand, subject, serial, authToken, link }
       push(poster.headerFields, 'points', 'POINTS', Number(subject.points) || 0, {
         changeMessage: '+%@ points. Show the card at the till to spend them.',
       });
-      push(poster.primaryFields, 'member', '', subject.name);
+      push(poster.primaryFields, 'member', String(subject.scheme || 'Member').toUpperCase(), subject.name);
       push(poster.primaryFields, 'tier', 'TIER', tierLine(subject));
     } else {
       push(poster.headerFields, 'tier', 'TIER', subject.tier, { changeMessage: "You're now %@." });

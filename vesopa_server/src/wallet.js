@@ -183,12 +183,13 @@ function walletCore({ pool, secret, clock = () => new Date(), dayNightSchedule =
       if (p.google) {
         if (p.google.logo) brand.logo_url = p.google.logo;
         if (p.google.hero) brand.hero_url = p.google.hero;
-        if (p.google.banner && brand.google) {
-          brand.google = {
-            ...brand.google,
-            images: [{ uri: p.google.banner, description: `${look.name || 'Members'}' card` }],
-          };
-        }
+        // The tall picture of the Generic poster card. One picture only: the
+        // banner under the hero showed the same match twice (owner,
+        // 2026-12-17).
+        if (p.google.poster) brand.poster_url = p.google.poster;
+        // The club's name beside the crest, white at night and maroon by day,
+        // so it reads on either card.
+        if (p.google.wordmark && brand.google) brand.google = { ...brand.google, wordmark: p.google.wordmark };
       }
     }
   }
@@ -213,8 +214,24 @@ function walletCore({ pool, secret, clock = () => new Date(), dayNightSchedule =
           try {
             const brand = await readProgramBrand(office, kind);
             const built = G.buildPass({ kind, config, office, brand, subject: { id: 'template' } });
-            await client.upsertClass(kind, built.klass);
+            const resource = built.resource || kind;
+            await client.upsertClass(resource, built.klass);
             result.google++;
+            // The old loyalty class too, while old cards are about: its
+            // colours and picture follow the sun as before.
+            if (built.legacy) {
+              const old = G.buildPass({ kind, config, office, brand: { ...brand, google: { ...brand.google, poster: null } }, subject: { id: 'template' } });
+              await client.upsertClass(kind, old.klass).catch((e) => console.warn(`[wallet] ${slug} old ${kind} class: ${e.message}`));
+            }
+            // A Generic card keeps its colour and picture on each card, not on
+            // the class, so each is changed (and its points brought up to
+            // date while it is). A card still on the old loyalty class is told
+            // the new one is ready.
+            if (G.KINDS[resource].objectResource === 'genericObject') {
+              const r = await refreshCards(office, kind, brand, built);
+              result.google += r.done;
+              result.failed += r.failed;
+            }
           } catch (e) {
             result.failed++;
             console.error(`[wallet] ${slug} ${kind} class for the new phase:`, e.message);
@@ -242,6 +259,68 @@ function walletCore({ pool, secret, clock = () => new Date(), dayNightSchedule =
     }
     console.log(`[wallet] ${slug} cards now ${JSON.stringify(result)}`);
     return result;
+  }
+
+  /**
+   * Every Google card of one kind at one venue, rebuilt (Generic cards keep
+   * their colour and picture on the card itself). A member whose row still
+   * names the old loyalty card is sent the venue's "new card" message on it,
+   * with the link that issues the new one. Five at a time.
+   */
+  async function refreshCards(office, kind, brand, template) {
+    const out = { done: 0, failed: 0 };
+    const [rows] = await pool.query(
+      'SELECT subject_id, object_id FROM epos_wallet_passes WHERE office = ? AND kind = ? AND object_id IS NOT NULL',
+      [office, kind]
+    );
+    const newCard = (brand.google && brand.google.newCard) || null;
+    const one = async (row) => {
+      const subject = await loadSubject(office, kind, row.subject_id);
+      if (!subject) return;
+      const built = G.buildPass({ kind, config, office, brand, subject });
+      const resource = built.resource || kind;
+      if (built.legacy && row.object_id === built.legacy.objectId) {
+        if (!newCard) return;
+        await client.patchObject(kind, built.legacy.objectId, {
+          messages: [{ id: 'newcard', header: newCard.header, body: newCard.body, messageType: 'TEXT' }],
+          linksModuleData: { uris: [{ uri: shortLink(office, kind, row.subject_id), description: newCard.link, id: 'newcard' }] },
+        });
+        return;
+      }
+      if (row.object_id !== built.objectId) return;
+      await client.upsertObject(resource, built.object);
+    };
+    for (let i = 0; i < rows.length; i += 5) {
+      const done = await Promise.all(rows.slice(i, i + 5).map((row) => one(row).then(() => true, (e) => {
+        if (e.googleStatus !== 404) console.warn(`[wallet] card ${row.object_id}: ${e.message}`);
+        return e.googleStatus === 404;
+      })));
+      for (const ok of done) ok ? out.done++ : out.failed++;
+    }
+    return out;
+  }
+
+  /**
+   * Google says a card was saved. When it is a venue's new Generic poster
+   * card, the member's old loyalty card is expired: it moves to Expired
+   * passes on the phone (owner, 2026-12-17: "message, then expire").
+   */
+  async function retireOldCard(message) {
+    if (!client || message.eventType !== 'save' || !message.objectId) return;
+    for (const look of Object.values(venueLooks.LOOKS || {})) {
+      const g = look && look.google;
+      if (!g || !g.poster || !g.poster.loyalty || !g.classIds || !g.classIds.loyalty) continue;
+      const prefix = `${config.issuerId}.${g.poster.loyalty}.`;
+      if (!String(message.objectId).startsWith(prefix)) continue;
+      const old = `${config.issuerId}.${g.classIds.loyalty}.${String(message.objectId).slice(prefix.length)}`;
+      try {
+        await client.patchObject('loyalty', old, { state: 'EXPIRED' });
+        console.log(`[wallet] old card ${old} expired: its member saved the new one`);
+      } catch (e) {
+        if (e.googleStatus !== 404) console.warn(`[wallet] could not expire ${old}: ${e.message}`);
+      }
+      return;
+    }
   }
 
   // ---- The sign-up code ---------------------------------------------------
@@ -943,16 +1022,19 @@ function walletCore({ pool, secret, clock = () => new Date(), dayNightSchedule =
     let link;
     let lastError = null;
 
+    // The Google type behind the card: a venue's poster card is a Generic
+    // pass whatever kind it is (wallet_google.js posterCard).
+    const resource = built.resource || kind;
     try {
-      await client.upsertClass(kind, built.klass);
-      await client.upsertObject(kind, built.object);
+      await client.upsertClass(resource, built.klass);
+      await client.upsertObject(resource, built.object);
       state = 'active';
       // Registered, so the link only has to name the object. This is what keeps
       // it comfortably under the length at which browsers start truncating.
-      link = G.saveUrl({ config, kind, ids: [built.objectId] });
+      link = G.saveUrl({ config, kind: resource, ids: [built.objectId] });
     } catch (e) {
       lastError = e.message.slice(0, 500);
-      link = G.saveUrl({ config, kind, klass: built.klass, object: built.object });
+      link = G.saveUrl({ config, kind: resource, klass: built.klass, object: built.object });
     }
 
     const [[existing]] = await pool.query(
@@ -1042,11 +1124,26 @@ function walletCore({ pool, secret, clock = () => new Date(), dayNightSchedule =
   const stopDayNight = dayNightSchedule
     ? dayNight.startSchedule({ looks: venueLooks.LOOKS, onChange: (slug) => changePhase(slug) })
     : () => {};
+  // Once, a minute and a half after the server starts: every card of a venue
+  // with a Generic poster card is brought up to the current design, and old
+  // loyalty cards are told the new card is ready (owner, 2026-12-17). The
+  // same sweep then runs at each sunrise and sunset.
+  if (dayNightSchedule && client) {
+    const t = setTimeout(() => {
+      for (const [slug, look] of Object.entries(venueLooks.LOOKS || {})) {
+        if (look && look.google && look.google.poster) {
+          changePhase(slug).catch((e) => console.error(`[wallet] ${slug} card sweep:`, e.message));
+        }
+      }
+    }, 90 * 1000);
+    if (t.unref) t.unref();
+  }
 
   return {
     config,
     client,
     changePhase,
+    retireOldCard,
     stopDayNight,
     BRAND_DEFAULTS,
     BRAND_FIELDS,
@@ -1686,7 +1783,7 @@ function walletRoutes({ pool, broadcast, secret, core }) {
  */
 function walletPublicRoutes({ pool, secret, core, fetchImpl = fetch }) {
   const router = express.Router();
-  const { mint, readBrand, officeForHandle } = core || walletCore({ pool, secret });
+  const { mint, readBrand, officeForHandle, retireOldCard } = core || walletCore({ pool, secret });
 
   /*
    * Google's call when a member saves or deletes a pass (the class's
@@ -1712,6 +1809,7 @@ function walletPublicRoutes({ pool, secret, core, fetchImpl = fetch }) {
       // Kept, so the club app shows "Added to Google Wallet" (and the button
       // again once the card is deleted). Google is answered whatever happens.
       await GoogleState.recordEvent(pool, message).catch((e) => console.warn(`[wallet] could not record the Google event: ${e.message}`));
+      if (retireOldCard) await retireOldCard(message).catch(() => {});
       res.status(200).json({ ok: true });
     } catch (e) {
       res.status(e.status && e.status < 500 ? e.status : 400).json({ error: e.message });

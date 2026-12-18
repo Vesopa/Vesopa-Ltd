@@ -711,8 +711,42 @@ function valley(ctx) {
   </svg>`;
 }
 
+// P2. The same poster for Google Wallet's hero picture: Google's 5:4 hero
+// (1032x812, "Google Wallet brand guidelines", Hero image) shows full width
+// under the member's name. Cut from the middle of the portrait poster, where
+// the posts, the ball and the floodlights are, with the top and bottom fading
+// into the card's colour so picture and card run together.
+function posterWide(ctx) {
+  const { w, h } = ctx;
+  const p = (FLOOD_STYLES[ctx.style] || FLOOD_STYLES.maroon).make(ctx.c);
+  const H = Math.round(w * 1.25);
+  const top = Math.round(0.105 * H);
+  const inner = poster({ ...ctx, h: H });
+  return `
+  <svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}" viewBox="0 0 ${w} ${h}">
+    <defs>
+      <linearGradient id="wideEdges" x1="0" x2="0" y1="0" y2="1">
+        <stop offset="0" stop-color="${p.bg}" stop-opacity="1"/>
+        <stop offset="0.1" stop-color="${p.bg}" stop-opacity="0"/>
+        <stop offset="0.86" stop-color="${p.bg}" stop-opacity="0"/>
+        <stop offset="1" stop-color="${p.bg}" stop-opacity="1"/>
+      </linearGradient>
+    </defs>
+    <rect width="${w}" height="${h}" fill="${p.bg}"/>
+    <g transform="translate(0,${-top})">${inner.replace(/^\s*<svg[^>]*>/, '<g>').replace(/<\/svg>\s*$/, '</g>')}</g>
+    <rect width="${w}" height="${h}" fill="url(#wideEdges)"/>
+  </svg>`;
+}
+
 const DESIGNS = {
   // Floodlights has colour styles; its pass colours come from the style.
+  // Google's tall hero for the poster card (Generic pass).
+  posterwide: {
+    name: 'Matchday poster, Google',
+    draw: posterWide,
+    styles: FLOOD_STYLES,
+    sizes: [['google', 'hero-poster.png', 1032, 812]],
+  },
   floodlights: { name: 'Floodlights', draw: floodlights, styles: FLOOD_STYLES },
   // The full-card poster, in the same colour styles, at its own sizes (3:4).
   poster: {
