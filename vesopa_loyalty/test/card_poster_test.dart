@@ -115,4 +115,17 @@ void main() {
       expect(tester.takeException(), isNull);
     });
   }
+  // Owner, 2026-12-18: "Tap to open the NFC there". The icon has its own tap
+  // (Wallet on an iPhone; here, Android's note), and the card does not flip.
+  testWidgets('tapping the contactless mark says how to tap, card stays put', (tester) async {
+    CardPoster.reset(known: true);
+    DeviceTap.debugSet(true);
+    await _pump(tester, const Size(390, 844));
+    await tester.tap(find.byIcon(Icons.contactless));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 600));
+    expect(find.text('Hold the back of your phone near the reader at the bar.'), findsOneWidget);
+    expect(find.text('Your card'), findsNothing);
+    expect(tester.takeException(), isNull);
+  });
 }
