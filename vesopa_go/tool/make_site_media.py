@@ -24,7 +24,7 @@ GO = Path(__file__).resolve().parents[1]
 SITE = GO / "web" / "site"
 SHOTS = GO / "store" / "screenshots"
 IOS = "https://testflight.apple.com/join/zgg5YSn8"
-ANDROID = "https://play.google.com/apps/testing/com.vesopa.go"
+ANDROID = "https://play.google.com/store/apps/details?id=com.vesopa.go"  # live on Google Play since 2026-12-18
 
 
 def shots():

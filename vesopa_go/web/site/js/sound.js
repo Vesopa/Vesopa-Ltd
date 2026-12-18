@@ -97,31 +97,45 @@
   });
 
   // The way in, as vesopasoftware.com does it: once a visit, a short welcome
-  // asks for sound, because only a click may start it. Either button lets the
-  // page in; the headline rises after, so it isn't spent behind the welcome.
+  // asks for sound, because only a click may start it. Since 2026-12-18 the
+  // Vesopa V draws itself first (the mark's three strokes: the left, the right,
+  // then the lime), and admin.vesopa.com > Websites can switch the whole way in
+  // off (js/switches.js). Either button lets the page in; the headline rises
+  // after, so it isn't spent behind the welcome.
   var asked = false;
   try { asked = sessionStorage.getItem('go-sound-asked') === '1'; } catch (e) {}
-  if (asked || !btn.closest('header')) return;
   var root = document.documentElement;
+  if (asked || !btn.closest('header') || root.classList.contains('no-intro')) return;
   var w = document.createElement('div');
   w.className = 'welcome';
   w.setAttribute('role', 'dialog');
   w.setAttribute('aria-label', 'Welcome to Vesopa Go');
   w.innerHTML = '<div class="welcome-in">'
-    + '<img src="/img/go-mark.png" alt="" width="84" height="84">'
+    + '<div class="v-mark" aria-hidden="true"><span class="v-ring"></span><span class="v-ring two"></span>'
+    + '<svg viewBox="10 14 44 36"><g fill-rule="evenodd">'
+    + '<path class="v-a" pathLength="1" d="M21.409,18.750L13.440,18.750L27.864,45.250L35.832,45.250Z"/>'
+    + '<path class="v-b" pathLength="1" d="M35.384,32.004L43.352,32.004L50.560,18.750L42.591,18.750Z"/>'
+    + '<path class="v-c" pathLength="1" d="M35.384,32.004L28.168,45.250L36.136,45.250L43.352,32.004Z"/>'
+    + '</g></svg></div>'
     + '<p class="welcome-name">Vesopa <b>Go</b></p>'
-    + '<p class="welcome-t">Best with sound.</p>'
+    + '<p class="welcome-tag">Now on Google Play</p>'
+    + '<div class="welcome-ask"><p class="welcome-t">Best with sound.</p>'
     + '<p class="welcome-s">Soft, calm music plays quietly under this page. Turn it off any time.</p>'
     + '<div class="welcome-go"><button type="button" class="btn primary" data-sound="1">Enter with sound</button>'
-    + '<button type="button" class="btn ghost" data-sound="0">Enter quietly</button></div></div>';
+    + '<button type="button" class="btn ghost" data-sound="0">Enter quietly</button></div></div></div>';
   document.body.appendChild(w);
   root.classList.add('welcoming');
   requestAnimationFrame(function () { w.classList.add('shown'); });
-  w.addEventListener('click', function (e) {
-    var b = e.target.closest('button[data-sound]');
-    if (!b) return;
-    try { sessionStorage.setItem('go-sound-asked', '1'); } catch (er) {}
-    if (b.getAttribute('data-sound') === '1') set(true);
+
+  function leave(withSound) {
+    if (w.classList.contains('gone')) return;
+    if (withSound) {
+      try { sessionStorage.setItem('go-sound-asked', '1'); } catch (er) {}
+      set(true);
+      chime();
+    } else if (withSound === false) {
+      try { sessionStorage.setItem('go-sound-asked', '1'); } catch (er) {}
+    }
     // replay the headline's rise for the visitor, now that they can see it
     root.classList.add('snap');
     root.classList.remove('ready');
@@ -131,6 +145,23 @@
     w.classList.add('gone');
     setTimeout(function () { root.classList.add('ready'); }, 120);
     setTimeout(function () { w.remove(); }, 900);
+  }
+
+  w.addEventListener('click', function (e) {
+    var b = e.target.closest('button[data-sound]');
+    if (b) leave(b.getAttribute('data-sound') === '1');
   });
-  w.querySelector('[data-sound="1"]').focus({ preventScroll: true });
+  document.addEventListener('keydown', function esc(e) {
+    if (e.key !== 'Escape') return;
+    document.removeEventListener('keydown', esc);
+    leave(false);
+  });
+
+  // The V draws while admin's answer comes; switched off, the page opens.
+  (window.goSwitches || Promise.resolve({ intro: true })).then(function (s) {
+    if (s && s.intro === false) { leave(null); return; }
+    w.classList.add('asking');
+    var first = w.querySelector('[data-sound="1"]');
+    setTimeout(function () { first.focus({ preventScroll: true }); }, 1700);
+  });
 })();
