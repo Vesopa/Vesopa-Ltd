@@ -781,7 +781,11 @@ function howto(ctx) {
   const font = "'Segoe UI', 'Helvetica Neue', Arial, sans-serif";
   const r = h * 0.17;
   const cy = h * 0.53;
-  const xs = [w * 0.2, w * 0.5, w * 0.8];
+  // Two steps, no tap: the same Google card shows on phones without NFC and
+  // in Google Wallet on iPhone, which cannot tap (owner, 2026-12-18: "No nfc
+  // enabled device then never show that tap icon"). Google draws its own
+  // contactless mark where a phone can tap.
+  const xs = [w * 0.3, w * 0.7];
   // A QR in outline: three finder squares and a few modules.
   const qrIcon = (cx) => {
     const s = r * 1.05;
@@ -815,15 +819,14 @@ function howto(ctx) {
   };
   const steps = [
     [qrIcon, 'Show the QR'],
-    [mark, 'Or tap your phone'],
     [star, 'Earn and spend points'],
   ];
   const label = p.light ? ctx.c.deep || '#3F0000' : '#ffffff';
   return `
   <svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}" viewBox="0 0 ${w} ${h}">
     <rect width="${w}" height="${h}" fill="${p.bg}"/>
-    <text x="${f(w / 2)}" y="${f(h * 0.2)}" text-anchor="middle" font-family="${font}" font-weight="800" font-size="${f(h * 0.13)}" fill="${label}">Scan or tap at the bar</text>
-    <path d="M${f(xs[0] + r * 1.3)},${f(cy)} H${f(xs[1] - r * 1.3)} M${f(xs[1] + r * 1.3)},${f(cy)} H${f(xs[2] - r * 1.3)}" stroke="${label}" stroke-opacity="0.25" stroke-width="${f(h * 0.008)}" stroke-dasharray="${f(h * 0.02)} ${f(h * 0.02)}" stroke-linecap="round"/>
+    <text x="${f(w / 2)}" y="${f(h * 0.2)}" text-anchor="middle" font-family="${font}" font-weight="800" font-size="${f(h * 0.13)}" fill="${label}">Your card at the bar</text>
+    <path d="M${f(xs[0] + r * 1.3)},${f(cy)} H${f(xs[1] - r * 1.3)}" stroke="${label}" stroke-opacity="0.25" stroke-width="${f(h * 0.008)}" stroke-dasharray="${f(h * 0.02)} ${f(h * 0.02)}" stroke-linecap="round"/>
     ${steps.map(([icon, text], i) => `
       <circle cx="${f(xs[i])}" cy="${f(cy)}" r="${f(r)}" fill="${disc}"/>
       ${icon(xs[i])}

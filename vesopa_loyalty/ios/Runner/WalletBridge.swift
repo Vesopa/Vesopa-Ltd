@@ -12,6 +12,7 @@ import UIKit
 ///
 /// `vesopa_loyalty/wallet`:
 ///   available      -> Bool
+///   nfc            -> Bool: an iPhone, whose Wallet card can tap a reader
 ///   add(bytes) or add({pass, key}) -> "added" | "cancelled" | "already"
 ///                  (Wallet is opened at the card)
 ///   contains(key)  -> Bool: the card added under [key] is still in Wallet
@@ -37,6 +38,9 @@ final class WalletBridge: NSObject, PKAddPassesViewControllerDelegate {
     switch call.method {
     case "available":
       result(PKPassLibrary.isPassLibraryAvailable() && PKAddPassesViewController.canAddPasses())
+    case "nfc":
+      // An iPhone's Wallet card can be held to a reader; an iPad has no NFC.
+      result(UIDevice.current.userInterfaceIdiom == .phone && PKPassLibrary.isPassLibraryAvailable())
     case "add":
       let args = call.arguments as? [String: Any]
       guard let bytes = (args?["pass"] ?? call.arguments) as? FlutterStandardTypedData else {
