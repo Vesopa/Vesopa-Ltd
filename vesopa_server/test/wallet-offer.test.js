@@ -37,9 +37,9 @@ const brandWith = (offer) => ({
 
 test('the offer runs from live to the end of its last day, London time', () => {
   assert.equal(offerState({ ...xmas, live: false }, at('2026-12-18T12:00:00Z')).active, false, 'not live: the slot only');
-  assert.equal(offerState({ ...xmas, live: true }, at('2026-12-18T12:00:00Z')).active, true);
-  assert.equal(offerState({ ...xmas, live: true }, at('2026-12-24T23:30:00Z')).active, true, 'all of Christmas Eve');
-  assert.equal(offerState({ ...xmas, live: true }, at('2026-12-25T00:01:00Z')).active, false, 'gone on Christmas Day');
+  assert.equal(offerState({ ...xmas, live: true, notify: false }, at('2026-12-18T12:00:00Z')).active, true);
+  assert.equal(offerState({ ...xmas, live: true, notify: false }, at('2026-12-24T23:30:00Z')).active, true, 'all of Christmas Eve');
+  assert.equal(offerState({ ...xmas, live: true, notify: false }, at('2026-12-25T00:01:00Z')).active, false, 'gone on Christmas Day');
   assert.equal(offerState({ ...xmas, live: '2026-12-20' }, at('2026-12-19T12:00:00Z')).active, false, 'a start date');
   assert.equal(offerState({ ...xmas, live: '2026-12-20' }, at('2026-12-20T09:00:00Z')).active, true);
 });
@@ -53,7 +53,7 @@ test("Pontardawe's Christmas offer is set up, banner C for day and night", () =>
 });
 
 test('Google: the banner in place of the how-to picture, a row, first in the details, and a message', () => {
-  const on = G.buildPass({ kind: 'loyalty', config, office: 'o', brand: brandWith(offerState({ ...xmas, live: true }, at('2026-12-18T12:00:00Z'))), subject });
+  const on = G.buildPass({ kind: 'loyalty', config, office: 'o', brand: brandWith(offerState({ ...xmas, live: true, notify: false }, at('2026-12-18T12:00:00Z'))), subject });
   assert.equal(on.klass.imageModulesData[0].id, 'offer');
   assert.match(on.klass.imageModulesData[0].mainImage.sourceUri.uri, /wallet-offer\.png/);
   const rows = on.klass.classTemplateInfo.cardTemplateOverride.cardRowTemplateInfos;
@@ -67,11 +67,11 @@ test('Google: the banner in place of the how-to picture, a row, first in the det
   });
   assert.deepEqual(on.object.messages.map((m) => m.id), ['xmas-2026'], 'the card carries it; the notification is added once by wallet.js');
   // With a points change at the till as well, both messages stay.
-  const both = G.buildPass({ kind: 'loyalty', config, office: 'o', brand: brandWith(offerState({ ...xmas, live: true }, at('2026-12-18T12:00:00Z'))),
+  const both = G.buildPass({ kind: 'loyalty', config, office: 'o', brand: brandWith(offerState({ ...xmas, live: true, notify: false }, at('2026-12-18T12:00:00Z'))),
     subject: { ...subject, points_message: { id: 'points-1', header: '+12 points', body: 'b' } } });
   assert.deepEqual(both.object.messages.map((m) => [m.id, m.messageType]), [['xmas-2026', 'TEXT'], ['points-1', 'TEXT_AND_NOTIFY']]);
 
-  const off = G.buildPass({ kind: 'loyalty', config, office: 'o', brand: brandWith(offerState(xmas, at('2026-12-18T12:00:00Z'))), subject });
+  const off = G.buildPass({ kind: 'loyalty', config, office: 'o', brand: brandWith(offerState({ ...xmas, live: false, notify: false }, at('2026-12-18T12:00:00Z'))), subject });
   assert.equal(off.klass.imageModulesData[0].id, 'howto');
   assert.equal(off.offerMessage, null);
   assert.equal(off.object.messages, undefined);
@@ -96,14 +96,14 @@ test('Apple: the offer on the back, notifying only when it is live and approved'
   const apple = (offer) => A.buildPassJson({ kind: 'loyalty', config: { teamId: 'T', webServiceUrl: '' }, brand: brandWith(offer), subject, serial: 's', authToken: 't' });
   const field = (pass) => pass.posterGeneric.backFields.find((f) => f.key === 'offer');
   // Before: the slot, silently, so the offer later is a change Apple shows.
-  const slot = field(apple(offerState(xmas, at('2026-12-18T12:00:00Z'))));
+  const slot = field(apple(offerState({ ...xmas, live: false, notify: false }, at('2026-12-18T12:00:00Z'))));
   assert.deepEqual(slot, { key: 'offer', label: 'Offers', value: 'No offers right now' });
-  const quiet = field(apple(offerState({ ...xmas, live: true }, at('2026-12-18T12:00:00Z'))));
+  const quiet = field(apple(offerState({ ...xmas, live: true, notify: false }, at('2026-12-18T12:00:00Z'))));
   assert.equal(quiet.value, xmas.body);
   assert.equal(quiet.changeMessage, undefined);
   const loud = field(apple(offerState({ ...xmas, live: true, notify: true }, at('2026-12-18T12:00:00Z'))));
   assert.equal(loud.changeMessage, xmas.appleMessage);
-  assert.equal(apple(offerState(xmas, at('2026-12-18T12:00:00Z'))).posterGeneric.backFields[0].key, 'offer', 'first on the back');
+  assert.equal(apple(offerState({ ...xmas, live: false, notify: false }, at('2026-12-18T12:00:00Z'))).posterGeneric.backFields[0].key, 'offer', 'first on the back');
   // A venue without an offer has no slot.
   const none = A.buildPassJson({ kind: 'loyalty', config: { teamId: 'T', webServiceUrl: '' }, brand: { ...brandWith(undefined) }, subject, serial: 's', authToken: 't' });
   assert.equal(field(none), undefined);
