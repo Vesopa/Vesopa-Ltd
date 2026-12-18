@@ -175,7 +175,15 @@ test("Pontardawe RFC's card always has a programme logo, its art, Smart Tap and 
   assert.equal(klass.imageModulesData, undefined, 'one picture only');
   assert.equal(object.linksModuleData, undefined);
   assert.equal(klass.linksModuleData.uris.length, 2);
-  assert.equal(object.wideLogo, undefined, 'the round crest at the top, not the wordmark');
+  // The crest and name across the top, always sent: a PATCHed object kept
+  // an old white one on the day card (owner, 2026-12-18).
+  assert.match(object.wideLogo.sourceUri.uri, /wallet-wordmark\.png/);
+  // Wallet home tile: the club's name, then the points under it.
+  const list = klass.classTemplateInfo.listTemplateOverride;
+  assert.equal(list.firstRowOption.fieldOption.fields[0].fieldPath, "object.textModulesData['club']");
+  assert.equal(list.secondRowOption.fields[0].fieldPath, "object.textModulesData['summary']");
+  assert.equal(object.textModulesData.find((m) => m.id === 'club').body, 'Pontardawe RFC');
+  assert.equal(object.textModulesData.find((m) => m.id === 'summary').body, '105 points');
   assert.deepEqual(klass.securityAnimation, { animationType: 'FOIL_SHIMMER' });
   // The four option tiles; the rewards one is the member's own page.
   assert.deepEqual(object.valueAddedModuleData.map((t) => t.header.defaultValue.value), ['Offers and rewards', 'Directions', 'Call the club', 'Club website']);
