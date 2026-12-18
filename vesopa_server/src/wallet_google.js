@@ -666,8 +666,12 @@ function buildPass({ kind, config, office, brand = {}, subject = {} }) {
               { twoItems: { startItem: field("object.textModulesData['memberno']"), endItem: field("object.textModulesData['since']") } },
             ],
           },
+          // Google Wallet's home tile: the club's name, then the points under
+          // it in plain text, as a stored-value card shows its balance (owner,
+          // 2026-12-18).
           listTemplateOverride: {
-            firstRowOption: { fieldOption: { fields: [{ fieldPath: "object.textModulesData['summary']" }] } },
+            firstRowOption: { fieldOption: { fields: [{ fieldPath: "object.textModulesData['club']" }] } },
+            secondRowOption: { fields: [{ fieldPath: "object.textModulesData['summary']" }] },
           },
           detailsTemplateOverride: {
             detailsItemInfos: details.map((path) => ({ item: field(path) })),
@@ -686,9 +690,12 @@ function buildPass({ kind, config, office, brand = {}, subject = {} }) {
         cardTitle: text(issuerName),
         subheader: text(subject.scheme || 'Member'),
         header: text(subject.name || 'Member'),
-        // The crest in Google's round logo at the top centre (2026 layout),
-        // not the wide wordmark.
         logo,
+        // The crest and the club's name across the top: dark by day, white at
+        // night. Sent every time, because an object is PATCHed and a wide
+        // logo left from an earlier card would otherwise stay (owner,
+        // 2026-12-18: white name on the day card).
+        wideLogo: wordmark,
         heroImage: image(brand.poster_url || brand.hero_url, `${issuerName} members' card`),
         hexBackgroundColor: hexBackgroundColor || '#0E0D0F',
         barcode: barcode(subject.card_number || subject.id, subject.card_number),
@@ -699,6 +706,7 @@ function buildPass({ kind, config, office, brand = {}, subject = {} }) {
           T('memberno', 'Member No', subject.member_no),
           // The line under the club's name on Google Wallet's home: the
           // points only (owner, 2026-12-18).
+          T('club', 'Club', issuerName),
           T('summary', 'Points', `${pointsText} ${pointsText === '1' ? 'point' : 'points'}`),
           T('since', 'Member Since', since),
           T('card', 'Card Number', subject.card_number),
