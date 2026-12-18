@@ -532,16 +532,19 @@ class _PosterFront extends StatelessWidget {
     final memberNumber = me['member_number'] as String?;
     final scheme = (me['scheme'] as Map?)?.cast<String, dynamic>();
     final since = DateTime.tryParse('${me['member_since'] ?? ''}');
-    final footer = [
+    // Under the name, as the wallet cards set it: small labels over the
+    // values in one row (owner, 2026-12-18, picked B of three layouts after
+    // the iPad cut the line short). The middle one, the longest, gives way.
+    final tier = (me['tier'] as String?)?.trim() ?? '';
+    final schemeName = (scheme?['name'] as String?)?.trim() ?? '';
+    final columns = <(String, String)>[
       if (memberNumber != null && memberNumber.isNotEmpty)
-        'Member $memberNumber'
+        ('MEMBER', memberNumber)
       else if ((me['card_number'] as String?)?.isNotEmpty ?? false)
-        '${me['card_number']}',
-      if (me['tier'] != null) '${me['tier']}' else if ((scheme?['name'] as String?)?.isNotEmpty ?? false) '${scheme!['name']}',
-      if (since != null) 'Since ${since.year}',
-      // A non-breaking space keeps each dot with the word before it, so a
-      // wrapped line never starts with one.
-    ].join('\u00A0· ');
+        ('CARD', '${me['card_number']}'),
+      if (tier.isNotEmpty) ('TIER', tier) else if (schemeName.isNotEmpty) ('SCHEME', schemeName),
+      if (since != null) ('SINCE', '${since.year}'),
+    ];
     return AspectRatio(
       aspectRatio: 4 / 5,
       child: LayoutBuilder(
@@ -672,21 +675,38 @@ class _PosterFront extends StatelessWidget {
                           overflow: TextOverflow.ellipsis,
                           style: base.copyWith(color: look.text, fontSize: 24 * s, fontWeight: FontWeight.w800, height: 1.15),
                         ),
-                        SizedBox(height: 4 * s),
+                        SizedBox(height: 5 * s),
                         Row(
                           crossAxisAlignment: CrossAxisAlignment.end,
                           children: [
-                            // Wraps to a second line rather than being cut off
-                            // (owner, 2026-12-18, iPad: "It cuts down below the card").
-                            Expanded(
-                              child: Text(
-                                footer,
-                                maxLines: 3,
-                                softWrap: true,
-                                overflow: TextOverflow.fade,
-                                style: base.copyWith(color: look.label, fontSize: 11.5 * s, fontWeight: FontWeight.w600, letterSpacing: 0.3, height: 1.3),
+                            for (final (i, (label, value)) in columns.indexed) ...[
+                              if (i > 0) SizedBox(width: 14 * s),
+                              Flexible(
+                                // The tier or scheme may be long; the number
+                                // and the year never are.
+                                flex: label == 'TIER' || label == 'SCHEME' ? 1 : 0,
+                                fit: FlexFit.loose,
+                                child: Column(
+                                  mainAxisSize: MainAxisSize.min,
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Text(
+                                      label,
+                                      maxLines: 1,
+                                      style: base.copyWith(color: look.label, fontSize: 8.5 * s, fontWeight: FontWeight.w700, letterSpacing: 1.1, height: 1.2),
+                                    ),
+                                    SizedBox(height: 2 * s),
+                                    Text(
+                                      value,
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: base.copyWith(color: look.text, fontSize: 12.5 * s, fontWeight: FontWeight.w700, height: 1.2),
+                                    ),
+                                  ],
+                                ),
                               ),
-                            ),
+                            ],
+                            const Spacer(),
                             SizedBox(width: 8 * s),
                             // Contactless: the card can be held to the bar's reader as well as
                             // scanned (owner, 2026-12-17), only on a device with NFC

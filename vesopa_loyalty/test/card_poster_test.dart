@@ -71,7 +71,8 @@ void main() {
       expect(find.text('POINTS'), findsOneWidget);
       expect(find.text('1240'), findsWidgets);
       expect(find.text('Alex Example'), findsOneWidget);
-      expect(find.textContaining('Since 2019'), findsOneWidget);
+      expect(find.text('SINCE'), findsOneWidget);
+      expect(find.text('2019'), findsOneWidget);
       expect(find.text('Tap the card to turn it over'), findsNothing);
       // The back.
       await tester.tap(find.text('POINTS'));
@@ -94,17 +95,23 @@ void main() {
   // Owner, 2026-12-18 (iPad): the line under the name was cut off, and the
   // contactless mark showed on an iPad, which has no NFC.
   for (final nfc in const [false, true]) {
-    testWidgets('the line under the name is whole, contactless mark ${nfc ? 'on an NFC phone' : 'hidden without NFC'}', (tester) async {
+    testWidgets('the columns under the name are whole, contactless mark ${nfc ? 'on an NFC phone' : 'hidden without NFC'}', (tester) async {
       CardPoster.reset(known: true);
       DeviceTap.debugSet(nfc);
       _me['tier'] = 'Vice President';
       addTearDown(() => _me['tier'] = 'Full member');
       await _pump(tester, const Size(1000, 750));
       expect(find.byIcon(Icons.contactless), nfc ? findsOneWidget : findsNothing);
-      final line = find.textContaining('Since 2019');
-      expect(line, findsOneWidget);
-      final paragraph = tester.renderObject<RenderParagraph>(find.descendant(of: line, matching: find.byType(RichText)));
-      expect(paragraph.didExceedMaxLines, isFalse);
+      // Wallet-style columns under the name (owner picked B). The number and
+      // the year are never shortened; the tier is the one that gives way, and
+      // only in the test font, whose every letter is a full square.
+      expect(find.text('Vice President'), findsOneWidget);
+      for (final t in ['MEMBER', '00042', 'TIER', 'SINCE', '2019']) {
+        final f = find.text(t);
+        expect(f, findsOneWidget, reason: t);
+        final paragraph = tester.renderObject<RenderParagraph>(find.descendant(of: f, matching: find.byType(RichText)));
+        expect(paragraph.didExceedMaxLines, isFalse, reason: t);
+      }
       expect(tester.takeException(), isNull);
     });
   }
