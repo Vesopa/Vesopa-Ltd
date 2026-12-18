@@ -714,10 +714,10 @@ class _PosterFront extends StatelessWidget {
                             FutureBuilder<bool>(
                               future: DeviceTap.can(),
                               builder: (context, nfc) => nfc.data == true
-                                  ? Padding(
-                                      padding: EdgeInsets.only(right: 6 * s),
-                                      child: Semantics(
-                                        label: 'Contactless card',
+                                  ? _TapIcon(
+                                      memberNumber: memberNumber ?? '',
+                                      child: Padding(
+                                        padding: EdgeInsets.only(right: 6 * s),
                                         child: Icon(Icons.contactless, size: 16 * s, color: look.label.withValues(alpha: 0.85)),
                                       ),
                                     )
@@ -741,6 +741,41 @@ class _PosterFront extends StatelessWidget {
 
 /// The back: what the points are worth, how far to the next thing, and the
 /// number written so somebody can read it down a telephone.
+/// The contactless icon, tappable (owner, 2026-12-18: "Tap to open the NFC
+/// there"). On an iPhone it opens Apple Wallet at this card, which is what the
+/// bar's reader reads; a card not yet in Wallet gets a note to add it first.
+/// On Android it says how to tap. Its own tap, so the card does not flip.
+class _TapIcon extends StatelessWidget {
+  const _TapIcon({required this.memberNumber, required this.child});
+
+  final String memberNumber;
+  final Widget child;
+
+  Future<void> _tap(BuildContext context) async {
+    final messenger = ScaffoldMessenger.of(context);
+    final iPhone = defaultTargetPlatform == TargetPlatform.iOS;
+    if (iPhone && await AppleWallet.open(memberNumber)) return;
+    messenger
+      ..hideCurrentSnackBar()
+      ..showSnackBar(SnackBar(
+        content: Text(iPhone
+            ? 'Add your card to Apple Wallet (below the card), then tap here to open it and hold your iPhone near the reader.'
+            : 'Hold the back of your phone near the reader at the bar.'),
+      ));
+  }
+
+  @override
+  Widget build(BuildContext context) => Semantics(
+        button: true,
+        label: 'Contactless card: open it to hold near the reader',
+        child: GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onTap: () => _tap(context),
+          child: child,
+        ),
+      );
+}
+
 class _Back extends StatelessWidget {
   const _Back({required this.brand, required this.me, this.look});
 
