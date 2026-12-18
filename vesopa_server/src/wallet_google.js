@@ -697,7 +697,9 @@ function buildPass({ kind, config, office, brand = {}, subject = {} }) {
           T('points', 'Points', pointsText),
           T('tier', 'Tier', subject.tier || 'Member'),
           T('memberno', 'Member No', subject.member_no),
-          T('summary', 'Member', [subject.name, `${pointsText} points`].filter(Boolean).join(' · ')),
+          // The line under the club's name on Google Wallet's home: the
+          // points only (owner, 2026-12-18).
+          T('summary', 'Points', `${pointsText} ${pointsText === '1' ? 'point' : 'points'}`),
           T('since', 'Member Since', since),
           T('card', 'Card Number', subject.card_number),
           // Points earned and spent, newest first (owner, 2026-12-17: "how

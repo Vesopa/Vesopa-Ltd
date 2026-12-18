@@ -201,7 +201,7 @@ test("Pontardawe RFC's card always has a programme logo, its art, Smart Tap and 
   assert.match(JSON.stringify(rows[0].twoItems), /points.*tier/);
   assert.match(JSON.stringify(rows[1].twoItems), /memberno.*since/);
   const t = Object.fromEntries(object.textModulesData.map((m) => [m.id, m.body]));
-  assert.deepEqual([t.points, t.tier, t.memberno, t.summary, t.since], ['105', 'Member', '00002', 'Alex · 105 points', 'June 2026']);
+  assert.deepEqual([t.points, t.tier, t.memberno, t.summary, t.since], ['105', 'Member', '00002', '105 points', 'June 2026']);
   // Everything the details name exists, so nothing is blank or shown twice.
   const ids = new Set([...klass.textModulesData.map((m) => `class.textModulesData['${m.id}']`),
     ...object.textModulesData.map((m) => `object.textModulesData['${m.id}']`),
