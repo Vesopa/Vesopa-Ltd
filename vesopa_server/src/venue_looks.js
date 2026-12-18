@@ -87,12 +87,16 @@ const LOOKS = {
       ],
       // Option tiles under the card, as on Apple's Boutique card (owner,
       // 2026-12-17: all four). Google shows each (valueAddedModuleData);
-      // Apple's poster card takes the first two with an `apple` action
+      // Apple's poster card takes the ones with an `apple` action
       // (featuredActions). '@rewards' is the member's own rewards page.
+      // Apple: membershipBenefits only. With viewOffersRewards and place
+      // (a maps link) every iPhone logged "Received invalid pass data" on
+      // each update, from the first card with them (2026-12-18); the
+      // membershipBenefits link before it was taken without a warning.
       tiles: [
-        { id: 'rewards', header: 'Offers and rewards', body: 'Your points and what they buy', uri: '@rewards', apple: 'viewOffersRewards',
+        { id: 'rewards', header: 'Offers and rewards', body: 'Your points and what they buy', uri: '@rewards', apple: 'membershipBenefits',
           image: 'https://backoffice.vesopaepos.com/assets/venues/pontardawe-rfc/tiles/rewards.png?v=1' },
-        { id: 'directions', header: 'Directions', body: 'Ynysderw Road, Pontardawe', apple: 'place',
+        { id: 'directions', header: 'Directions', body: 'Ynysderw Road, Pontardawe',
           uri: 'https://maps.google.com/?q=Pontardawe+RFC,+Ynysderw+Road,+Pontardawe+SA8+4EG',
           image: 'https://backoffice.vesopaepos.com/assets/venues/pontardawe-rfc/tiles/directions.png?v=1' },
         { id: 'call', header: 'Call the club', body: '01792 864811', uri: 'tel:01792864811',
