@@ -138,9 +138,10 @@ const LOOKS = {
       // till's discount is the Vice President scheme's, set in the back office.
       offer: {
         id: 'xmas-2026',
-        live: false,
+        // On from 2026-12-18 with its notification (owner: "then go ahead").
+        live: true,
         until: '2026-12-24',
-        notify: false,
+        notify: true,
         title: 'Christmas offer',
         headline: 'Merry Christmas from Pontardawe RFC \u{1F384}',
         body: 'Members get 10% off drinks at the bar until Christmas Eve. Just show your card.',
