@@ -316,6 +316,20 @@ function monthYear(value) {
   return `${months[Number(m[2]) - 1] || m[2]} ${m[1]}`;
 }
 
+/** Points history as short lines: "+12  →  117   17 Dec". Blank when none. */
+function recentLines(history) {
+  return (history || [])
+    .filter((h) => h && h.at && Number(h.points))
+    .slice(0, 5)
+    .map((h) => {
+      const when = new Date(h.at).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', timeZone: 'Europe/London' });
+      const n = Number(h.points);
+      const moved = `${n > 0 ? '+' : '−'}${Math.abs(Math.round(n * 100) / 100)}`;
+      return `${moved}  →  ${Math.round(Number(h.balance_after || 0) * 100) / 100}   ${when}`;
+    })
+    .join('\n');
+}
+
 /** A row of "label / value" on the face of the card. Blanks are dropped. */
 function textModules(pairs) {
   return pairs
@@ -408,7 +422,9 @@ function buildPass({ kind, config, office, brand = {}, subject = {} }) {
       : undefined,
     // Google's save and delete calls (wallet.js POST /wallet/google/callback).
     // updateRequestUrl is deprecated by Google and not sent.
-    callbackOptions: g.callbackUrl ? { url: g.callbackUrl } : undefined,
+    callbackOptions: g.callbackUrl ? { url: g.callbackUrl, updateRequestUrl: g.updateUrl || undefined } : undefined,
+    // Where the club is: Google offers the card on the lock screen nearby.
+    merchantLocations: g.merchantLocations || undefined,
     // Hold near reader: a Smart Tap reader set up with the redemption
     // issuer's collector ID reads the object's smartTapRedemptionValue, the
     // same code the QR carries, and types it into the till like a scan.
@@ -623,6 +639,7 @@ function buildPass({ kind, config, office, brand = {}, subject = {} }) {
       }));
     const details = [
       ...(g.texts || []).map((_, i) => `class.textModulesData['about${i}']`),
+      "object.textModulesData['recent']",
       "object.textModulesData['card']",
       ...links.map((l) => `class.linksModuleData.uris['${l.id}']`),
       "class.textModulesData['terms']",
@@ -634,7 +651,11 @@ function buildPass({ kind, config, office, brand = {}, subject = {} }) {
       klass: {
         id: posterClass,
         ...classExtras,
-        imageModulesData: undefined,
+        // One picture in the details: scan or tap at the bar, with the
+        // contactless mark (owner, 2026-12-17).
+        imageModulesData: brand.howto_url
+          ? [{ id: 'howto', mainImage: image(brand.howto_url, 'Scan the QR or tap your phone at the bar to earn and spend points') }]
+          : undefined,
         // The moving shine round the QR (Google's only animation).
         securityAnimation: g.shimmer ? { animationType: 'FOIL_SHIMMER' } : undefined,
         classTemplateInfo: {
@@ -679,7 +700,15 @@ function buildPass({ kind, config, office, brand = {}, subject = {} }) {
           T('summary', 'Member', [subject.name, `${pointsText} points`].filter(Boolean).join(' · ')),
           T('since', 'Member Since', since),
           T('card', 'Card Number', subject.card_number),
+          // Points earned and spent, newest first (owner, 2026-12-17: "how
+          // can I see the points received or redeemed").
+          T('recent', 'Recent Points', recentLines(subject.history)),
         ].filter(Boolean),
+        // The latest points change, as a notification on the phone. One at
+        // a time: each change replaces the last.
+        messages: subject.points_message
+          ? [{ id: subject.points_message.id, header: subject.points_message.header, body: subject.points_message.body, messageType: 'TEXT_AND_NOTIFY' }]
+          : undefined,
         // The option tiles; the rewards tile opens this member's own page.
         valueAddedModuleData: tiles.length ? tiles : undefined,
       },
@@ -866,7 +895,7 @@ function makeTokenSource(config, fetchImpl = fetch) {
  * without an issuer account; nothing else in here knows the difference.
  */
 /** Class fields a venue's profile adds that Google may refuse until set up. */
-const OPTIONAL_CLASS_FIELDS = ['enableSmartTap', 'redemptionIssuers', 'discoverableProgram', 'callbackOptions'];
+const OPTIONAL_CLASS_FIELDS = ['enableSmartTap', 'redemptionIssuers', 'discoverableProgram', 'callbackOptions', 'merchantLocations'];
 
 function makeClient(config, fetchImpl = fetch) {
   const accessToken = makeTokenSource(config, fetchImpl);

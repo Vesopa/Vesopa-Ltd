@@ -324,7 +324,7 @@ function nfcBadge(cx, cy, r, ring, ink) {
     })
     .join('');
   return `<g>
-    <circle cx="${f(cx)}" cy="${f(cy + r * 0.06)}" r="${f(r)}" fill="#000" opacity="0.28"/>
+    <circle cx="${f(cx)}" cy="${f(cy + r * 0.05)}" r="${f(r * 1.01)}" fill="#000" opacity="0.18"/>
     <circle cx="${f(cx)}" cy="${f(cy)}" r="${f(r)}" fill="${ring}"/>
     ${arcs}
   </g>`;
@@ -549,7 +549,7 @@ function poster(ctx) {
     ${confetti}
     <g mask="url(#middle)"><rect width="${w}" height="${h}" filter="url(#grain)" opacity="${p.light ? 0.5 : 1}"/></g>
     <rect width="${w}" height="${h}" fill="url(#edges)"/>
-    ${ctx.nfc ? nfcBadge(0.855 * w, 0.665 * h, 0.07 * w, '#ffffff', ctx.c.club || '#8F0000') : ''}
+    ${ctx.nfc ? nfcBadge(0.85 * w, 0.665 * h, 0.085 * w, '#ffffff', ctx.c.background || '#8F0000') : ''}
   </svg>`;
 }
 
@@ -765,17 +765,85 @@ function posterWide(ctx) {
     <rect width="${w}" height="${h}" fill="${p.bg}"/>
     <g transform="translate(0,${-top})">${inner.replace(/^\s*<svg[^>]*>/, '<g>').replace(/<\/svg>\s*$/, '</g>')}</g>
     <rect width="${w}" height="${h}" fill="url(#wideEdges)"/>
-    ${ctx.nfc ? nfcBadge(0.885 * w, 0.62 * h, 0.06 * w, '#ffffff', ctx.c.club || '#8F0000') : ''}
+  </svg>`;
+}
+
+// H. "Scan or tap at the bar": Google Wallet's image module, a full-width
+// picture in the card's details (1860 wide, Google brand guidelines). Shows
+// the three ways the card is used, with the contactless mark (owner,
+// 2026-12-17: a clear banner in place of the badge on the match picture).
+function howto(ctx) {
+  const { w, h } = ctx;
+  const p = (FLOOD_STYLES[ctx.style] || FLOOD_STYLES.maroon).make(ctx.c);
+  const red = ctx.c.background || '#8F0000';
+  const disc = p.light ? red : '#ffffff';
+  const glyph = p.light ? '#ffffff' : red;
+  const font = "'Segoe UI', 'Helvetica Neue', Arial, sans-serif";
+  const r = h * 0.17;
+  const cy = h * 0.53;
+  const xs = [w * 0.2, w * 0.5, w * 0.8];
+  // A QR in outline: three finder squares and a few modules.
+  const qrIcon = (cx) => {
+    const s = r * 1.05;
+    const x0 = cx - s / 2;
+    const y0 = cy - s / 2;
+    const u = s / 7;
+    const finder = (x, y) => `<rect x="${f(x)}" y="${f(y)}" width="${f(u * 2.6)}" height="${f(u * 2.6)}" rx="${f(u * 0.4)}" fill="none" stroke="${glyph}" stroke-width="${f(u * 0.55)}"/><rect x="${f(x + u * 0.85)}" y="${f(y + u * 0.85)}" width="${f(u * 0.9)}" height="${f(u * 0.9)}" fill="${glyph}"/>`;
+    const dots = [[4.3, 4.3], [5.7, 4.3], [4.3, 5.7], [5.7, 5.7], [3.0, 3.0]]
+      .map(([a, b]) => `<rect x="${f(x0 + a * u)}" y="${f(y0 + b * u)}" width="${f(u * 1.0)}" height="${f(u * 1.0)}" rx="${f(u * 0.2)}" fill="${glyph}"/>`)
+      .join('');
+    return finder(x0, y0) + finder(x0 + u * 4.4, y0) + finder(x0, y0 + u * 4.4) + dots;
+  };
+  const star = (cx) => {
+    const R = r * 0.55;
+    const pts = [];
+    for (let i = 0; i < 10; i++) {
+      const a = -Math.PI / 2 + (i * Math.PI) / 5;
+      const rr = i % 2 ? R * 0.45 : R;
+      pts.push(`${f(cx + rr * Math.cos(a))},${f(cy + rr * Math.sin(a))}`);
+    }
+    return `<polygon points="${pts.join(' ')}" fill="${glyph}" stroke="${glyph}" stroke-width="${f(R * 0.12)}" stroke-linejoin="round"/>`;
+  };
+  // The contactless mark alone (the same arcs as nfcBadge).
+  const mark = (cx) => {
+    const size = r * 0.74;
+    const sw = size * 0.135;
+    const half = (Math.PI / 180) * 50;
+    const radii = [0.25, 0.5, 0.75, 1.0].map((k) => k * size);
+    const ox = cx - (radii[0] * Math.cos(half) + radii[3]) / 2 - 0.02 * size;
+    return radii.map((rr) => `<path d="M${f(ox + rr * Math.cos(-half))},${f(cy + rr * Math.sin(-half))} A${f(rr)},${f(rr)} 0 0 1 ${f(ox + rr * Math.cos(half))},${f(cy + rr * Math.sin(half))}" fill="none" stroke="${glyph}" stroke-width="${f(sw)}" stroke-linecap="round"/>`).join('');
+  };
+  const steps = [
+    [qrIcon, 'Show the QR'],
+    [mark, 'Or tap your phone'],
+    [star, 'Earn and spend points'],
+  ];
+  const label = p.light ? ctx.c.deep || '#3F0000' : '#ffffff';
+  return `
+  <svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}" viewBox="0 0 ${w} ${h}">
+    <rect width="${w}" height="${h}" fill="${p.bg}"/>
+    <text x="${f(w / 2)}" y="${f(h * 0.2)}" text-anchor="middle" font-family="${font}" font-weight="800" font-size="${f(h * 0.13)}" fill="${label}">Scan or tap at the bar</text>
+    <path d="M${f(xs[0] + r * 1.3)},${f(cy)} H${f(xs[1] - r * 1.3)} M${f(xs[1] + r * 1.3)},${f(cy)} H${f(xs[2] - r * 1.3)}" stroke="${label}" stroke-opacity="0.25" stroke-width="${f(h * 0.008)}" stroke-dasharray="${f(h * 0.02)} ${f(h * 0.02)}" stroke-linecap="round"/>
+    ${steps.map(([icon, text], i) => `
+      <circle cx="${f(xs[i])}" cy="${f(cy)}" r="${f(r)}" fill="${disc}"/>
+      ${icon(xs[i])}
+      <text x="${f(xs[i])}" y="${f(h * 0.88)}" text-anchor="middle" font-family="${font}" font-weight="600" font-size="${f(h * 0.075)}" fill="${label}">${text}</text>`).join('')}
   </svg>`;
 }
 
 const DESIGNS = {
   // Floodlights has colour styles; its pass colours come from the style.
+  // Google's image module: how the card is used, with the contactless mark.
+  howto: {
+    name: 'Scan or tap',
+    draw: howto,
+    styles: FLOOD_STYLES,
+    sizes: [['google', 'howto.png', 1860, 620]],
+  },
   // Google's tall hero for the poster card (Generic pass).
   posterwide: {
     name: 'Matchday poster, Google',
     draw: posterWide,
-    nfc: true,
     styles: FLOOD_STYLES,
     sizes: [['google', 'hero-poster.png', 1032, 812]],
   },
