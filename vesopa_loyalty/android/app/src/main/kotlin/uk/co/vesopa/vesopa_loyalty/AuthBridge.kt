@@ -54,6 +54,9 @@ class AuthBridge(private val activity: Activity, messenger: BinaryMessenger) {
                         .joinToString(" ") { it.replaceFirstChar { c -> c.uppercase() } },
                     "system" to android.os.Build.VERSION.RELEASE,
                 ))
+                // Whether the phone has NFC, so the card shows the contactless
+                // mark only where it can be held to a reader.
+                "nfc" -> result.success(activity.packageManager.hasSystemFeature(android.content.pm.PackageManager.FEATURE_NFC))
                 "google" -> google(call.argument<String>("serverClientId"), result)
                 "passkeyGet" -> passkeyGet(call.arguments as? String, result)
                 "passkeyCreate" -> passkeyCreate(call.arguments as? String, result)

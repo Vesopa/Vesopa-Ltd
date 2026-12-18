@@ -4,11 +4,13 @@
 // always was.
 
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:vesopa_loyalty/data/brand.dart';
 import 'package:vesopa_loyalty/data/card_poster.dart';
 import 'package:vesopa_loyalty/data/session.dart';
+import 'package:vesopa_loyalty/platform/nfc.dart';
 import 'package:vesopa_loyalty/ui/card_page.dart';
 
 const _brand = Brand(
@@ -60,6 +62,7 @@ Future<void> _pump(WidgetTester tester, Size size) async {
 
 void main() {
   tearDown(CardPoster.reset);
+  tearDown(() => DeviceTap.debugSet(null));
 
   for (final size in const [Size(320, 640), Size(390, 844), Size(800, 1100), Size(1300, 900)]) {
     testWidgets('with the pictures, the poster front and back at ${size.width.toInt()} wide', (tester) async {
@@ -87,4 +90,22 @@ void main() {
     expect(find.text('Tap the card to turn it over'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
+
+  // Owner, 2026-12-18 (iPad): the line under the name was cut off, and the
+  // contactless mark showed on an iPad, which has no NFC.
+  for (final nfc in const [false, true]) {
+    testWidgets('the line under the name is whole, contactless mark ${nfc ? 'on an NFC phone' : 'hidden without NFC'}', (tester) async {
+      CardPoster.reset(known: true);
+      DeviceTap.debugSet(nfc);
+      _me['tier'] = 'Vice President';
+      addTearDown(() => _me['tier'] = 'Full member');
+      await _pump(tester, const Size(1000, 750));
+      expect(find.byIcon(Icons.contactless), nfc ? findsOneWidget : findsNothing);
+      final line = find.textContaining('Since 2019');
+      expect(line, findsOneWidget);
+      final paragraph = tester.renderObject<RenderParagraph>(find.descendant(of: line, matching: find.byType(RichText)));
+      expect(paragraph.didExceedMaxLines, isFalse);
+      expect(tester.takeException(), isNull);
+    });
+  }
 }

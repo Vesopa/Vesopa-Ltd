@@ -13,6 +13,7 @@ import '../data/api.dart';
 import '../data/card_poster.dart';
 import '../data/session.dart';
 import '../platform/native_auth.dart';
+import '../platform/nfc.dart';
 import '../platform/wallet.dart';
 import '../data/venue_style.dart';
 import 'widgets.dart';
@@ -538,7 +539,9 @@ class _PosterFront extends StatelessWidget {
         '${me['card_number']}',
       if (me['tier'] != null) '${me['tier']}' else if ((scheme?['name'] as String?)?.isNotEmpty ?? false) '${scheme!['name']}',
       if (since != null) 'Since ${since.year}',
-    ].join(' · ');
+      // A non-breaking space keeps each dot with the word before it, so a
+      // wrapped line never starts with one.
+    ].join('\u00A0· ');
     return AspectRatio(
       aspectRatio: 4 / 5,
       child: LayoutBuilder(
@@ -671,22 +674,35 @@ class _PosterFront extends StatelessWidget {
                         ),
                         SizedBox(height: 4 * s),
                         Row(
+                          crossAxisAlignment: CrossAxisAlignment.end,
                           children: [
+                            // Wraps to a second line rather than being cut off
+                            // (owner, 2026-12-18, iPad: "It cuts down below the card").
                             Expanded(
                               child: Text(
                                 footer,
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: base.copyWith(color: look.label, fontSize: 11.5 * s, fontWeight: FontWeight.w600, letterSpacing: 0.3),
+                                maxLines: 3,
+                                softWrap: true,
+                                overflow: TextOverflow.fade,
+                                style: base.copyWith(color: look.label, fontSize: 11.5 * s, fontWeight: FontWeight.w600, letterSpacing: 0.3, height: 1.3),
                               ),
                             ),
+                            SizedBox(width: 8 * s),
                             // Contactless: the card can be held to the bar's reader as well as
-                            // scanned (owner, 2026-12-17: "add the NFC icon next to it").
-                            Semantics(
-                              label: 'Contactless card',
-                              child: Icon(Icons.contactless, size: 16 * s, color: look.label.withValues(alpha: 0.85)),
+                            // scanned (owner, 2026-12-17), only on a device with NFC
+                            // (owner, 2026-12-18: not on an iPad).
+                            FutureBuilder<bool>(
+                              future: DeviceTap.can(),
+                              builder: (context, nfc) => nfc.data == true
+                                  ? Padding(
+                                      padding: EdgeInsets.only(right: 6 * s),
+                                      child: Semantics(
+                                        label: 'Contactless card',
+                                        child: Icon(Icons.contactless, size: 16 * s, color: look.label.withValues(alpha: 0.85)),
+                                      ),
+                                    )
+                                  : const SizedBox.shrink(),
                             ),
-                            SizedBox(width: 6 * s),
                             Icon(Icons.flip_camera_android, size: 15 * s, color: look.label.withValues(alpha: 0.85)),
                           ],
                         ),
