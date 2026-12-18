@@ -536,7 +536,7 @@ async function notifyMember({ pool, office, customerId, title, body, walletCover
       try {
         const [[w]] = await pool.query(
           `SELECT 1 AS yes FROM epos_wallet_passes p
-             JOIN epos_wallet_devices d ON d.serial_number = p.apple_serial
+             JOIN epos_wallet_devices d ON d.serial_number IN (p.apple_serial, CONCAT(p.apple_serial, '.nfc'))
             WHERE p.office = ? AND p.kind = 'loyalty' AND p.subject_id = ? LIMIT 1`,
           [office, String(customerId)]
         );

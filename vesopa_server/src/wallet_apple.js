@@ -88,6 +88,20 @@ function readConfig(env = process.env) {
   const nfcKey = String(env.APPLE_WALLET_NFC_KEY || '').replace(/\s+/g, '');
   const nfcKinds = String(env.APPLE_WALLET_NFC_KINDS || 'loyalty,customer')
     .split(/[,\s]+/).map((k) => k.trim()).filter(Boolean);
+  // Apple's NFC approval (2026-12-18) came as a new pass type ID with its own
+  // certificate, pass.com.vesopa.memberships, issued after the approval. The
+  // cards already in members' Wallets are pass.com.vesopa.membership/.loyalty
+  // and cannot change type, so the NFC card is a second edition of the same
+  // card under this type (serial + NFC_SERIAL_SUFFIX), and the old card keeps
+  // updating beside it. APPLE_WALLET_NFC_STYLE: Apple's Wallet guide puts
+  // `nfc` on storeCard passes only, so storeCard unless a test on a phone
+  // says otherwise. APPLE_WALLET_NFC_POSTER=on keeps the iOS 27 poster.
+  const nfcType = String(env.APPLE_WALLET_NFC_TYPE || '').trim();
+  const nfcCer = String(env.APPLE_WALLET_NFC_CER || 'memberships_pass.cer').trim();
+  const nfcStyle = ['storeCard', 'eventTicket', 'generic'].includes(String(env.APPLE_WALLET_NFC_STYLE || '').trim())
+    ? String(env.APPLE_WALLET_NFC_STYLE).trim()
+    : 'storeCard';
+  const nfcPoster = String(env.APPLE_WALLET_NFC_POSTER ?? '').trim().toLowerCase() === 'on';
 
   // Where the public certificates live. They are committed, so this defaults to
   // them and a deployment normally sets only the two secrets above.
@@ -148,6 +162,10 @@ function readConfig(env = process.env) {
     poster,
     nfcKey,
     nfcKinds,
+    nfcType,
+    nfcCer,
+    nfcStyle,
+    nfcPoster,
     openssl,
     teamId: String(env.APPLE_TEAM_ID || APPLE_TEAM_ID).trim(),
     configured: problems.length === 0,
@@ -339,6 +357,47 @@ const CER_FILES = {
   staff: 'staffcard_pass.cer',
   promo: 'promotion_pass.cer',
 };
+
+/**
+ * The NFC edition of a member's card ("Hold Near Reader", Apple VAS).
+ *
+ * Its serial is the card's own serial plus this suffix, so the two editions
+ * of one card can sit on the same iPhone (epos_wallet_devices is keyed by
+ * device and serial) and the web service can tell from the serial alone which
+ * edition a request is about. Serials are UUIDs, so the suffix never collides.
+ */
+const NFC_SERIAL_SUFFIX = '.nfc';
+
+/** `{ base, nfc }` for a serial as iOS sends it. */
+function splitSerial(serial) {
+  const s = String(serial || '');
+  return s.endsWith(NFC_SERIAL_SUFFIX)
+    ? { base: s.slice(0, -NFC_SERIAL_SUFFIX.length), nfc: true }
+    : { base: s, nfc: false };
+}
+
+/**
+ * Whether this kind of card is issued in its NFC edition: the reader's key,
+ * the NFC pass type and its certificate are all present, and the kind is one
+ * that carries NFC (the member's card).
+ */
+function nfcEdition(config, kind) {
+  return Boolean(
+    config && config.nfcKey && config.nfcType &&
+      (config.nfcKinds || []).includes(kind) &&
+      existsSafely(path.join(config.certDir, config.nfcCer || ''))
+  );
+}
+
+/** The pass type identifier a card is issued under. */
+function appleTypeFor(kind, config, nfc) {
+  return nfc ? config.nfcType : G.PASS_TYPES[kind].appleType;
+}
+
+/** The public certificate a card is signed with (and pushed under). */
+function cerFor(kind, config, nfc) {
+  return nfc ? config.nfcCer : CER_FILES[kind];
+}
 
 /**
  * The `.p12` for one kind of pass, and the one bundle that covers all five.
@@ -708,7 +767,7 @@ function groupingFor(brand) {
   return `venue:v.${digest}`;
 }
 
-function buildPassJson({ kind, config, brand, subject, serial, authToken, link }) {
+function buildPassJson({ kind, config, brand, subject, serial, authToken, link, nfc = false }) {
   const type = G.PASS_TYPES[kind];
   if (!type) throw new Error(`Unknown pass kind "${kind}"`);
 
@@ -720,7 +779,7 @@ function buildPassJson({ kind, config, brand, subject, serial, authToken, link }
 
   const pass = {
     formatVersion: 1,
-    passTypeIdentifier: type.appleType,
+    passTypeIdentifier: appleTypeFor(kind, config, nfc),
     teamIdentifier: config.teamId,
     serialNumber: serial,
     organizationName: organisation,
@@ -774,7 +833,7 @@ function buildPassJson({ kind, config, brand, subject, serial, authToken, link }
 
   // Hold near reader: a VAS reader with the matching private key reads the
   // card number, the same as the QR code, and types it into the till.
-  if (config.nfcKey && (config.nfcKinds || []).includes(kind)) {
+  if (nfc) {
     pass.nfc = {
       message: String(subject.card_number || subject.id).slice(0, 64),
       encryptionPublicKey: config.nfcKey,
@@ -1135,7 +1194,11 @@ function buildPassJson({ kind, config, brand, subject, serial, authToken, link }
     .sort((a, b) => rank(a.field) - rank(b.field) || a.index - b.index)
     .map((entry) => entry.field);
 
-  pass[type.appleStyle] = body;
+  // The NFC edition is a storeCard (Apple's Wallet guide: `nfc` is for
+  // storeCard passes), and a storeCard does not group, so it leaves the stack.
+  const style = nfc ? config.nfcStyle || 'storeCard' : type.appleStyle;
+  pass[style] = body;
+  if (style !== 'eventTicket' && style !== 'boardingPass') delete pass.groupingIdentifier;
 
   // The poster card (iOS and watchOS 27): the venue's picture across the
   // whole card, with a header, a bold name and a footer over it. Only for a
@@ -1145,7 +1208,7 @@ function buildPassJson({ kind, config, brand, subject, serial, authToken, link }
   // style it knows everywhere else ("Ensure backward compatibility",
   // Creating a Poster Generic Pass, Apple Developer). The artwork itself is
   // artwork.png, added by artworkFor().
-  if (config.poster !== false && brand.look_phase && (kind === 'loyalty' || kind === 'customer')) {
+  if (config.poster !== false && (!nfc || config.nfcPoster) && brand.look_phase && (kind === 'loyalty' || kind === 'customer')) {
     const poster = { headerFields: [], primaryFields: [], footerFields: [], backFields: body.backFields };
     if (kind === 'loyalty') {
       push(poster.headerFields, 'points', 'POINTS', Number(subject.points) || 0, {
@@ -1436,7 +1499,7 @@ function solidPng(width, height, cssRgb) {
  * The manifest goes to a temp file rather than stdin: `openssl smime` reads its
  * input by name, and the alternative is a pipe whose failure mode is a hang.
  */
-function sign(manifest, kind, config) {
+function sign(manifest, kind, config, nfc = false) {
   const chosen = signingBundle(kind, config);
 
   if (!chosen) {
@@ -1481,7 +1544,7 @@ function sign(manifest, kind, config) {
     // kinds with it — and a .pkpass whose passTypeIdentifier does not match its
     // signing certificate is rejected by Apple with an error that names no
     // field at all.
-    const cer = path.join(config.certDir, CER_FILES[kind]);
+    const cer = path.join(config.certDir, cerFor(kind, config, nfc));
     if (!existsSafely(cer)) {
       throw new Error(`No certificate for a ${kind} pass: expected ${cer}`);
     }
@@ -1595,7 +1658,7 @@ function assertKeyMatchesCert(keyPath, certPath, kind) {
  * The passphrase goes through the environment for the same reason it does in
  * [sign] — an argument is visible in `ps` to every account on the machine.
  */
-function pemForKind(kind, config) {
+function pemForKind(kind, config, nfc = false) {
   if (!CER_FILES[kind]) throw new Error(`Unknown pass kind "${kind}"`);
 
   const chosen = signingBundle(kind, config);
@@ -1608,7 +1671,7 @@ function pemForKind(kind, config) {
   }
   const bundle = chosen.path;
 
-  const cer = path.join(config.certDir, CER_FILES[kind]);
+  const cer = path.join(config.certDir, cerFor(kind, config, nfc));
   if (!existsSafely(cer)) {
     throw new Error(`No certificate for a ${kind} pass: expected ${cer}`);
   }
@@ -1782,7 +1845,7 @@ function zip(files) {
  * so the pass can be recognised and updated later.
  */
 function buildPkpass({
-  kind, config, brand, subject, assetsDir, serial, authToken, link, uploadsDir,
+  kind, config, brand, subject, assetsDir, serial, authToken, link, uploadsDir, nfc = false,
 }) {
   const useSerial = serial || crypto.randomUUID();
   const useToken = authToken || crypto.randomBytes(24).toString('hex');
@@ -1795,6 +1858,7 @@ function buildPkpass({
     serial: useSerial,
     authToken: useToken,
     link,
+    nfc,
   });
 
   // How far along the loyalty card's bar is. Only meaningful when the venue has
@@ -1827,13 +1891,13 @@ function buildPkpass({
   const manifestBytes = Buffer.from(JSON.stringify(manifest, null, 2), 'utf8');
 
   files['manifest.json'] = manifestBytes;
-  files.signature = sign(manifestBytes, kind, config);
+  files.signature = sign(manifestBytes, kind, config, nfc);
 
   return {
     bytes: zip(files),
     serial: useSerial,
     authToken: useToken,
-    passTypeIdentifier: G.PASS_TYPES[kind].appleType,
+    passTypeIdentifier: appleTypeFor(kind, config, nfc),
   };
 }
 
@@ -1849,6 +1913,11 @@ module.exports = {
   resetConfig,
   pemForKind,
   pemBlock,
+  NFC_SERIAL_SUFFIX,
+  splitSerial,
+  nfcEdition,
+  appleTypeFor,
+  cerFor,
   buildPassJson,
   buildPkpass,
   artworkFor,

@@ -34,6 +34,8 @@ FILES = {
     "giftcard_pass.cer": "giftcard_pass.cer",
     "staffcard_pass.cer": "staffcard_pass.cer",
     "promotion_pass.cer": "promotion_pass.cer",
+    # The NFC edition of the member card (pass.com.vesopa.memberships), 2026-12-18.
+    "memberships_pass.cer": "memberships_pass.cer",
     "wwdr.pem": "wwdr.pem",
 }
 WALLET = app.BACKOFFICE.replace("/private/nodeapp", "/private/wallet")

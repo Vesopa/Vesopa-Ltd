@@ -70,10 +70,12 @@ function makePool() {
         return [found ? [found] : []];
       }
       if (sql.includes('JOIN epos_wallet_passes')) {
+        // [suffix, device, pass type]: the NFC edition joins on serial + suffix.
+        const [, deviceId, typeId] = params.length === 3 ? params : [null, ...params];
         const rows = state.devices
-          .filter((d) => d.device_id === params[0] && d.pass_type_id === params[1])
-          .map(() => ({
-            serial: state.pass.apple_serial,
+          .filter((d) => d.device_id === deviceId && d.pass_type_id === typeId)
+          .map((d) => ({
+            serial: d.serial_number,
             tag: Math.floor(
               new Date(state.pass.apple_updated_at || state.pass.apple_issued_at).getTime() / 1000
             ),
@@ -105,14 +107,14 @@ function makePool() {
 }
 
 /** The router, on a real port, so the assertions are about HTTP and not calls. */
-async function withService(pool, fn) {
+async function withService(pool, fn, opts = {}) {
   const app = express();
   app.use(express.json());
   app.use(
     appleWebServiceRoutes({
       pool,
-      config: { teamId: 'G238FR2ZC9' },
-      build: async () => ({ bytes: Buffer.from('PK-not-a-real-pass') }),
+      config: opts.config || { teamId: 'G238FR2ZC9' },
+      build: opts.build || (async () => ({ bytes: Buffer.from('PK-not-a-real-pass') })),
     })
   );
 
@@ -476,6 +478,87 @@ const AUTH = { Authorization: 'ApplePass token-abcdefghijklmnop' };
     for (const line of calls) {
       assert.ok(!line.includes('await'), `a sale awaits a push: ${line.trim()}`);
     }
+  });
+
+  // ---------------------------------------------------------------------------
+  // The NFC edition ("Hold Near Reader", owner 2026-12-18): the same card under
+  // pass.com.vesopa.memberships, serial + '.nfc', beside the card members hold.
+  // ---------------------------------------------------------------------------
+  const NFC_TYPE = 'pass.com.vesopa.memberships';
+  const nfcDir = require('fs').mkdtempSync(require('path').join(require('os').tmpdir(), 'nfc-cer-'));
+  require('fs').writeFileSync(require('path').join(nfcDir, 'memberships_pass.cer'), 'not a real cer');
+  const NFC_CONFIG = {
+    teamId: 'G238FR2ZC9', certDir: nfcDir, nfcKey: 'MFkw', nfcType: NFC_TYPE,
+    nfcCer: 'memberships_pass.cer', nfcKinds: ['loyalty', 'customer'],
+  };
+
+  await check('the NFC edition registers under its own type and serial', async () => {
+    const pool = makePool();
+    await withService(pool, async (base) => {
+      const res = await fetch(`${base}/v1/devices/D1/registrations/${NFC_TYPE}/S1.nfc`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', ...AUTH },
+        body: JSON.stringify({ pushToken: 'tok-nfc' }),
+      });
+      assert.strictEqual(res.status, 201);
+      assert.deepStrictEqual(
+        pool.state.devices.map((d) => [d.serial_number, d.pass_type_id]),
+        [['S1.nfc', NFC_TYPE]]
+      );
+    }, { config: NFC_CONFIG });
+  });
+
+  await check('both editions sit on one phone, each listed with its own serial', async () => {
+    const pool = makePool();
+    await withService(pool, async (base) => {
+      for (const [type, serial] of [[LOYALTY, 'S1'], [NFC_TYPE, 'S1.nfc']]) {
+        const r = await fetch(`${base}/v1/devices/D1/registrations/${type}/${serial}`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', ...AUTH },
+          body: JSON.stringify({ pushToken: 'tok' }),
+        });
+        assert.strictEqual(r.status, 201, serial);
+      }
+      assert.strictEqual(pool.state.devices.length, 2, 'one registration overwrote the other');
+      const list = await fetch(`${base}/v1/devices/D1/registrations/${NFC_TYPE}?passesUpdatedSince=1`);
+      assert.deepStrictEqual((await list.json()).serialNumbers, ['S1.nfc']);
+    }, { config: NFC_CONFIG });
+  });
+
+  await check('the NFC edition is refused where it is not configured, or under the old type', async () => {
+    const pool = makePool();
+    await withService(pool, async (base) => {
+      const r = await fetch(`${base}/v1/devices/D1/registrations/${NFC_TYPE}/S1.nfc`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', ...AUTH },
+        body: JSON.stringify({ pushToken: 'tok' }),
+      });
+      assert.strictEqual(r.status, 401, 'no NFC set-up, no NFC card');
+    });
+    await withService(pool, async (base) => {
+      const r = await fetch(`${base}/v1/devices/D1/registrations/${LOYALTY}/S1.nfc`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', ...AUTH },
+        body: JSON.stringify({ pushToken: 'tok' }),
+      });
+      assert.strictEqual(r.status, 401, 'the NFC serial under the old type');
+    }, { config: NFC_CONFIG });
+  });
+
+  await check('the latest NFC card is built as the NFC edition, the old one as before', async () => {
+    const pool = makePool();
+    const asked = [];
+    const build = async (office, kind, subject, req, opts) => {
+      asked.push(Boolean(opts && opts.nfc));
+      return { bytes: Buffer.from('PK') };
+    };
+    await withService(pool, async (base) => {
+      for (const path of [`${NFC_TYPE}/S1.nfc`, `${LOYALTY}/S1`]) {
+        const r = await fetch(`${base}/v1/passes/${path}`, { headers: AUTH });
+        assert.strictEqual(r.status, 200, path);
+      }
+    }, { config: NFC_CONFIG, build });
+    assert.deepStrictEqual(asked, [true, false]);
   });
 
   console.log(`\n${passed} checks passed\n`);
