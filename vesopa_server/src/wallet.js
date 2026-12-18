@@ -277,6 +277,7 @@ function walletCore({ pool, secret, clock = () => new Date(), dayNightSchedule =
     const one = async (row) => {
       const subject = await loadSubject(office, kind, row.subject_id);
       if (!subject) return;
+      subject.rewards_url = rewardsUrl(office, kind, row.subject_id);
       const built = G.buildPass({ kind, config, office, brand, subject });
       const resource = built.resource || kind;
       if (built.legacy && row.object_id === built.legacy.objectId) {
@@ -298,6 +299,16 @@ function walletCore({ pool, secret, clock = () => new Date(), dayNightSchedule =
       for (const ok of done) ok ? out.done++ : out.failed++;
     }
     return out;
+  }
+
+  /** The member's own rewards page (wallet_pages.js), signed as the QR is. */
+  function rewardsUrl(office, kind, subjectId) {
+    try {
+      const { pageLink } = require('./wallet_pages');
+      return pageLink(kind, jwt.sign({ scope: 'wallet', office, kind, sub: String(subjectId) }, secret, { expiresIn: '365d' })) || undefined;
+    } catch {
+      return undefined;
+    }
   }
 
   /**
@@ -1017,6 +1028,7 @@ function walletCore({ pool, secret, clock = () => new Date(), dayNightSchedule =
     const subject = await loadSubject(office, kind, subjectId);
     if (!subject) throw new G.WalletError('No such customer, staff member or promotion', 404);
 
+    subject.rewards_url = rewardsUrl(office, kind, subjectId);
     const built = G.buildPass({ kind, config, office, brand, subject });
     let state = 'pending';
     let link;

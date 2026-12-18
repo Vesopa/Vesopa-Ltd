@@ -174,6 +174,7 @@ function main() {
         const ctx = {
           w,
           h,
+          nfc: !!d.nfc && (folder === 'apple' || folder === 'google'),
           c: colours,
           crest: crest.uri,
           crestRatio: crest.ratio,

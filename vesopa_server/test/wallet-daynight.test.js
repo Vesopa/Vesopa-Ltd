@@ -108,6 +108,11 @@ test('a day/night card is a poster card on iOS 27, with the old card kept for ol
   assert.equal(vp.eventTicket.primaryFields[0].label, 'VICE PRESIDENT');
   assert.equal(vp.eventTicket.headerFields[0].key, 'points');
   assert.deepEqual(vp.eventTicket.secondaryFields.map((f) => f.label), ['TIER', 'MEMBER NO.']);
+  // The venue's two tiles under the poster card (owner, 2026-12-17).
+  const withTiles = A.buildPassJson({ kind: 'loyalty', config, brand: { ...brandFor('night'), google: lookFor('pontardawe-rfc').google },
+    subject: member, serial: 's', authToken: 't', link: { url: 'https://example.com/wallet/rewards/t', type: 'membershipBenefits', label: 'Your rewards' } });
+  assert.deepEqual(withTiles.featuredActions.map((a) => a.type), ['viewOffersRewards', 'place']);
+  assert.equal(withTiles.featuredActions[0].url, 'https://example.com/wallet/rewards/t');
   // Not for a venue without one, and not for the other kinds of card.
   const plain = A.buildPassJson({ kind: 'loyalty', config, brand: { issuer_name: 'The Crown' }, subject: member, serial: 's', authToken: 't' });
   assert.equal(plain.posterGeneric, undefined);
