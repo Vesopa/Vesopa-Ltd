@@ -388,7 +388,7 @@ function buildPass({ kind, config, office, brand = {}, subject = {} }) {
     // unless the venue's list has its own (owner, 2026-12-17: "call us
     // showing twice").
     const own = g.links.map((l, i) => ({ uri: l.uri, description: l.description, id: l.id || `link${i}` }));
-    const hasPhone = own.some((l) => /^tel:/i.test(l.uri));
+    const hasPhone = own.some((l) => /^tel:/i.test(l.uri)) || (g.tiles || []).some((t) => /^tel:/i.test(String(t.uri)));
     links.splice(0, links.length, ...own, ...(hasPhone ? [] : links.filter((l) => l.id === 'phone')));
   }
   // On the class only. Google shows a class's links and an object's links
@@ -611,9 +611,18 @@ function buildPass({ kind, config, office, brand = {}, subject = {} }) {
     const pointsText = Number.isInteger(points) ? String(points) : String(Math.round(points * 100) / 100);
     const since = monthYear(subject.member_since);
     const field = (path) => ({ firstValue: { fields: [{ fieldPath: path }] } });
+    const tiles = (g.tiles || [])
+      .map((t, i) => ({ ...t, uri: t.uri === '@rewards' ? subject.rewards_url : t.uri, sortIndex: i + 1 }))
+      .filter((t) => t.uri)
+      .map((t) => ({
+        header: text(t.header),
+        body: t.body ? text(t.body) : undefined,
+        image: image(t.image, t.header),
+        uri: t.uri,
+        sortIndex: t.sortIndex,
+      }));
     const details = [
       ...(g.texts || []).map((_, i) => `class.textModulesData['about${i}']`),
-      "object.textModulesData['since']",
       "object.textModulesData['card']",
       ...links.map((l) => `class.linksModuleData.uris['${l.id}']`),
       "class.textModulesData['terms']",
@@ -626,15 +635,15 @@ function buildPass({ kind, config, office, brand = {}, subject = {} }) {
         id: posterClass,
         ...classExtras,
         imageModulesData: undefined,
+        // The moving shine round the QR (Google's only animation).
+        securityAnimation: g.shimmer ? { animationType: 'FOIL_SHIMMER' } : undefined,
         classTemplateInfo: {
           cardTemplateOverride: {
-            cardRowTemplateInfos: [{
-              threeItems: {
-                startItem: field("object.textModulesData['points']"),
-                middleItem: field("object.textModulesData['tier']"),
-                endItem: field("object.textModulesData['memberno']"),
-              },
-            }],
+            // Two to a row, as Google's 2026 layout sets them.
+            cardRowTemplateInfos: [
+              { twoItems: { startItem: field("object.textModulesData['points']"), endItem: field("object.textModulesData['tier']") } },
+              { twoItems: { startItem: field("object.textModulesData['memberno']"), endItem: field("object.textModulesData['since']") } },
+            ],
           },
           listTemplateOverride: {
             firstRowOption: { fieldOption: { fields: [{ fieldPath: "object.textModulesData['summary']" }] } },
@@ -656,8 +665,9 @@ function buildPass({ kind, config, office, brand = {}, subject = {} }) {
         cardTitle: text(issuerName),
         subheader: text(subject.scheme || 'Member'),
         header: text(subject.name || 'Member'),
+        // The crest in Google's round logo at the top centre (2026 layout),
+        // not the wide wordmark.
         logo,
-        wideLogo: wordmark,
         heroImage: image(brand.poster_url || brand.hero_url, `${issuerName} members' card`),
         hexBackgroundColor: hexBackgroundColor || '#0E0D0F',
         barcode: barcode(subject.card_number || subject.id, subject.card_number),
@@ -670,6 +680,8 @@ function buildPass({ kind, config, office, brand = {}, subject = {} }) {
           T('since', 'Member Since', since),
           T('card', 'Card Number', subject.card_number),
         ].filter(Boolean),
+        // The option tiles; the rewards tile opens this member's own page.
+        valueAddedModuleData: tiles.length ? tiles : undefined,
       },
       // The card it replaces, so wallet.js can tell it and, once this one is
       // saved, expire it.

@@ -160,12 +160,12 @@ test("Pontardawe RFC's card always has a programme logo, its art, Smart Tap and 
   // Each link once, on the class only (owner, 2026-12-17: "call us showing twice").
   assert.equal(old.object.linksModuleData, undefined);
   const oldUris = old.klass.linksModuleData.uris.map((l) => l.uri);
-  assert.deepEqual(oldUris, ['tel:01792864811', 'mailto:info@pontardawerfc.com', 'https://pontardawerfc.com', 'https://vesopasoftware.com']);
+  assert.deepEqual(oldUris, ['mailto:info@pontardawerfc.com', 'https://vesopasoftware.com']);
 
   // The new members' card: a Generic pass laid out like the Apple poster card.
   const { klass, object, classId, resource, legacy } = G.buildPass({ kind: 'loyalty', config, office: 'info@vesopa.com',
     brand: { ...b, poster_url: 'https://backoffice.vesopaepos.com/assets/venues/pontardawe-rfc/night/wallet-poster.png?v=1' },
-    subject: { id: 'm2', card_number: '999800002', member_no: '00002', name: 'Alex', scheme: 'Vice President', tier: 'Member', points: 105, member_since: '2026-06-19' } });
+    subject: { rewards_url: 'https://backoffice.vesopaepos.com/wallet/rewards/t', id: 'm2', card_number: '999800002', member_no: '00002', name: 'Alex', scheme: 'Vice President', tier: 'Member', points: 105, member_since: '2026-06-19' } });
   assert.equal(classId, '3388000000023197382.com.pontardawerfc.members');
   assert.equal(resource, 'customer', 'built as a Generic pass');
   assert.equal(legacy.objectId, '3388000000023197382.com.pontardawerfc.loyalty.m2');
@@ -174,11 +174,18 @@ test("Pontardawe RFC's card always has a programme logo, its art, Smart Tap and 
   assert.match(object.heroImage.sourceUri.uri, /night\/wallet-poster\.png/);
   assert.equal(klass.imageModulesData, undefined, 'one picture only');
   assert.equal(object.linksModuleData, undefined);
-  assert.equal(klass.linksModuleData.uris.length, 4);
+  assert.equal(klass.linksModuleData.uris.length, 2);
+  assert.equal(object.wideLogo, undefined, 'the round crest at the top, not the wordmark');
+  assert.deepEqual(klass.securityAnimation, { animationType: 'FOIL_SHIMMER' });
+  // The four option tiles; the rewards one is the member's own page.
+  assert.deepEqual(object.valueAddedModuleData.map((t) => t.header.defaultValue.value), ['Offers and rewards', 'Directions', 'Call the club', 'Club website']);
+  assert.equal(object.valueAddedModuleData[0].uri, 'https://backoffice.vesopaepos.com/wallet/rewards/t');
+  assert.match(object.valueAddedModuleData[1].uri, /^https:\/\/maps\.google\.com\//);
   assert.equal(klass.enableSmartTap, true);
   assert.equal(object.smartTapRedemptionValue, '999800002');
-  const row = klass.classTemplateInfo.cardTemplateOverride.cardRowTemplateInfos[0].threeItems;
-  assert.match(JSON.stringify(row), /points.*tier.*memberno/);
+  const rows = klass.classTemplateInfo.cardTemplateOverride.cardRowTemplateInfos;
+  assert.match(JSON.stringify(rows[0].twoItems), /points.*tier/);
+  assert.match(JSON.stringify(rows[1].twoItems), /memberno.*since/);
   const t = Object.fromEntries(object.textModulesData.map((m) => [m.id, m.body]));
   assert.deepEqual([t.points, t.tier, t.memberno, t.summary, t.since], ['105', 'Member', '00002', 'Alex · 105 points', 'June 2026']);
   // Everything the details name exists, so nothing is blank or shown twice.

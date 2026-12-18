@@ -815,6 +815,18 @@ function buildPassJson({ kind, config, brand, subject, serial, authToken, link }
       pass.featuredActions = [
         { identifier: `vesopa.${kind}`, type: link.type, url: link.url },
       ];
+      // A venue's own tiles on its drawn card, two at most (Apple; owner,
+      // 2026-12-17: offers and rewards, directions): the rewards tile is this
+      // card's own page.
+      const tiles = brand.look_phase && brand.google && brand.google.tiles;
+      if (tiles && (kind === 'loyalty' || kind === 'customer')) {
+        const own = tiles
+          .filter((t) => t.apple)
+          .map((t) => ({ identifier: `vesopa.${t.id}`, type: t.apple, url: t.uri === '@rewards' ? link.url : t.uri }))
+          .filter((t) => t.url)
+          .slice(0, 2);
+        if (own.length) pass.featuredActions = own;
+      }
     }
     push(back, 'more', link.label, link.url);
   }

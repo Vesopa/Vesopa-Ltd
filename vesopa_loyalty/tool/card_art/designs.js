@@ -301,6 +301,35 @@ function floodlights(ctx) {
   </svg>`;
 }
 
+/**
+ * The contactless symbol on a round badge: the wallet cards can be held to
+ * the bar's reader as well as scanned (owner, 2026-12-17: "the NFC wireless
+ * icon there so that people can understand"). Four arcs, as on a bank card.
+ */
+function nfcBadge(cx, cy, r, ring, ink) {
+  // The contactless mark (EMV style): four concentric arcs, evenly spaced,
+  // thick with round ends, centred in the badge.
+  const size = r * 0.71;
+  const sw = size * 0.135;
+  const half = (Math.PI / 180) * 50;
+  const radii = [0.25, 0.5, 0.75, 1.0].map((k) => k * size);
+  const ox = cx - (radii[0] * Math.cos(half) + radii[3]) / 2 - 0.02 * size;
+  const arcs = radii
+    .map((rr) => {
+      const x0 = ox + rr * Math.cos(-half);
+      const y0 = cy + rr * Math.sin(-half);
+      const x1 = ox + rr * Math.cos(half);
+      const y1 = cy + rr * Math.sin(half);
+      return `<path d="M${f(x0)},${f(y0)} A${f(rr)},${f(rr)} 0 0 1 ${f(x1)},${f(y1)}" fill="none" stroke="${ink}" stroke-width="${f(sw)}" stroke-linecap="round"/>`;
+    })
+    .join('');
+  return `<g>
+    <circle cx="${f(cx)}" cy="${f(cy + r * 0.06)}" r="${f(r)}" fill="#000" opacity="0.28"/>
+    <circle cx="${f(cx)}" cy="${f(cy)}" r="${f(r)}" fill="${ring}"/>
+    ${arcs}
+  </g>`;
+}
+
 // ---------------------------------------------------------------------------
 // P. Matchday poster: the full-card picture for Apple's poster passes
 // (iOS 27 `posterGeneric`), the in-app card and the watch cards. A bold flat
@@ -520,6 +549,7 @@ function poster(ctx) {
     ${confetti}
     <g mask="url(#middle)"><rect width="${w}" height="${h}" filter="url(#grain)" opacity="${p.light ? 0.5 : 1}"/></g>
     <rect width="${w}" height="${h}" fill="url(#edges)"/>
+    ${ctx.nfc ? nfcBadge(0.855 * w, 0.665 * h, 0.07 * w, '#ffffff', ctx.c.club || '#8F0000') : ''}
   </svg>`;
 }
 
@@ -721,7 +751,7 @@ function posterWide(ctx) {
   const p = (FLOOD_STYLES[ctx.style] || FLOOD_STYLES.maroon).make(ctx.c);
   const H = Math.round(w * 1.25);
   const top = Math.round(0.105 * H);
-  const inner = poster({ ...ctx, h: H });
+  const inner = poster({ ...ctx, h: H, nfc: false });
   return `
   <svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}" viewBox="0 0 ${w} ${h}">
     <defs>
@@ -735,6 +765,7 @@ function posterWide(ctx) {
     <rect width="${w}" height="${h}" fill="${p.bg}"/>
     <g transform="translate(0,${-top})">${inner.replace(/^\s*<svg[^>]*>/, '<g>').replace(/<\/svg>\s*$/, '</g>')}</g>
     <rect width="${w}" height="${h}" fill="url(#wideEdges)"/>
+    ${ctx.nfc ? nfcBadge(0.885 * w, 0.62 * h, 0.06 * w, '#ffffff', ctx.c.club || '#8F0000') : ''}
   </svg>`;
 }
 
@@ -744,6 +775,7 @@ const DESIGNS = {
   posterwide: {
     name: 'Matchday poster, Google',
     draw: posterWide,
+    nfc: true,
     styles: FLOOD_STYLES,
     sizes: [['google', 'hero-poster.png', 1032, 812]],
   },
@@ -752,6 +784,8 @@ const DESIGNS = {
   poster: {
     name: 'Matchday poster',
     draw: poster,
+    // The contactless badge on the wallet cards (apple, google), not the app's.
+    nfc: true,
     styles: FLOOD_STYLES,
     sizes: [
       // Apple poster pass artwork (iOS 27 posterGeneric): artwork.png,

@@ -79,14 +79,29 @@ const LOOKS = {
       logo: 'https://backoffice.vesopaepos.com/assets/venues/pontardawe-rfc/wallet-logo.png?v=1',
       hero: 'https://backoffice.vesopaepos.com/assets/venues/pontardawe-rfc/wallet-hero.png?v=1',
       wordmark: 'https://backoffice.vesopaepos.com/assets/venues/pontardawe-rfc/wallet-wordmark.png?v=1',
-      // Four at most (Google), each once (owner, 2026-12-17: call, email,
-      // the club's site and Vesopa Software in place of Vesopa EPOS).
+      // Each once (owner, 2026-12-17). Calling and the club's site are tiles
+      // below, so the links are what the tiles are not.
       links: [
-        { uri: 'tel:01792864811', description: 'Call the club', id: 'phone' },
         { uri: 'mailto:info@pontardawerfc.com', description: 'Email the club', id: 'email' },
-        { uri: 'https://pontardawerfc.com', description: 'Club website', id: 'club' },
         { uri: 'https://vesopasoftware.com', description: 'Powered by Vesopa', id: 'vesopa' },
       ],
+      // Option tiles under the card, as on Apple's Boutique card (owner,
+      // 2026-12-17: all four). Google shows each (valueAddedModuleData);
+      // Apple's poster card takes the first two with an `apple` action
+      // (featuredActions). '@rewards' is the member's own rewards page.
+      tiles: [
+        { id: 'rewards', header: 'Offers and rewards', body: 'Your points and what they buy', uri: '@rewards', apple: 'viewOffersRewards',
+          image: 'https://backoffice.vesopaepos.com/assets/venues/pontardawe-rfc/tiles/rewards.png?v=1' },
+        { id: 'directions', header: 'Directions', body: 'Ynysderw Road, Pontardawe', apple: 'place',
+          uri: 'https://maps.google.com/?q=Pontardawe+RFC,+Ynysderw+Road,+Pontardawe+SA8+4EG',
+          image: 'https://backoffice.vesopaepos.com/assets/venues/pontardawe-rfc/tiles/directions.png?v=1' },
+        { id: 'call', header: 'Call the club', body: '01792 864811', uri: 'tel:01792864811',
+          image: 'https://backoffice.vesopaepos.com/assets/venues/pontardawe-rfc/tiles/call.png?v=1' },
+        { id: 'web', header: 'Club website', body: 'Fixtures and news', uri: 'https://pontardawerfc.com',
+          image: 'https://backoffice.vesopaepos.com/assets/venues/pontardawe-rfc/tiles/web.png?v=1' },
+      ],
+      // Google's moving shine round the QR (owner, 2026-12-17).
+      shimmer: true,
       homepage: { uri: 'https://pontardawerfc.com', description: 'Pontardawe RFC' },
       // Short, so they read at a glance (owner, 2026-12-17).
       texts: [
