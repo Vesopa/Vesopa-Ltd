@@ -46,7 +46,7 @@ material connects as follows (all in `vesopa_server/src/`):
 | Wallet web service (register device, get latest pass, log) | `APPLE_WALLET_WEB_SERVICE_URL` + `/v1/...` (https://backoffice.vesopaepos.com) | iPhone Wallet to back office | the pass's own authentication token | `wallet_apple_webservice.js` |
 | Push a card update | Apple Push Notification service, production host `api.push.apple.com` | back office to Apple | the pass type certificate and key in the Pass Key `.p12` | `wallet_apple_push.js` |
 | Signing | none (local `openssl`, OpenSSL 3 with `-legacy`) | local on the server | `APPLE_WALLET_DIR`, `APPLE_WALLET_CERT_DIR`, `APPLE_WWDR_CERT`, `APPLE_WALLET_P12_PASSWORD` in the server's `.env` | `wallet_apple.js` |
-| NFC "hold near reader" (off) | an Apple VAS reader at the venue | reader to pass | `APPLE_WALLET_NFC_KEY` (the reader's public key), `APPLE_WALLET_NFC_KINDS` | `wallet_apple.js` |
+| NFC "hold near reader" | an Apple VAS reader at the venue | reader to pass | `APPLE_WALLET_NFC_KEY` (the reader's public key), `APPLE_WALLET_NFC_TYPE` (pass.com.vesopa.memberships, off when unset), `APPLE_WALLET_NFC_CER` (default memberships_pass.cer), `APPLE_WALLET_NFC_STYLE` (default storeCard), `APPLE_WALLET_NFC_POSTER`, `APPLE_WALLET_NFC_KINDS`. The NFC edition is a second card (serial + `.nfc`) beside the one members hold; both update | `wallet_apple.js` |
 | Apple Developer portal (renewal) | developer.apple.com | by hand | the owner's Apple account | not in code |
 
 ## Structure
@@ -57,6 +57,7 @@ passes_and_oauth/
   README.md                      this file
   loyalty_pass.cer               pass.com.vesopa.loyalty     (committed, public)
   membership_pass.cer            pass.com.vesopa.membership  (committed, public)
+  memberships_pass.cer           pass.com.vesopa.memberships (committed, public): the NFC edition of the member card ("Hold Near Reader"), issued 2026-12-18 after Apple approved NFC, same key; valid to 2028-01-17
   giftcard_pass.cer              pass.com.vesopa.giftcard    (committed, public)
   staffcard_pass.cer             pass.com.vesopa.staff       (committed, public)
   promotion_pass.cer             pass.com.vesopa.promotions  (committed, public)

@@ -84,7 +84,7 @@ function appleWalletRoutes({ pool, secret, core }) {
    * a second card and they end up with two. It is generated on the first issue
    * and read back on every one after that.
    */
-  async function build(office, kind, subjectId, req = null) {
+  async function build(office, kind, subjectId, req = null, opts = {}) {
     const startedAt = Date.now();
     if (!G.PASS_TYPES[kind]) {
       throw Object.assign(new Error(`Unknown pass kind "${kind}"`), { status: 400 });
@@ -124,7 +124,15 @@ function appleWalletRoutes({ pool, secret, core }) {
       [office, kind, String(subjectId)]
     );
 
-    const serial = (row && row.apple_serial) || crypto.randomUUID();
+    const baseSerial = (row && row.apple_serial) || crypto.randomUUID();
+    // The NFC edition ("Hold Near Reader") when this server can issue it: new
+    // cards get it, and the web service asks for whichever edition a phone
+    // holds (opts.nfc). See NFC_SERIAL_SUFFIX in wallet_apple.js.
+    const nfc = opts.nfc === undefined ? A.nfcEdition(config, kind) : Boolean(opts.nfc);
+    if (nfc && !A.nfcEdition(config, kind)) {
+      throw Object.assign(new Error('This card has no NFC edition on this server.'), { status: 404 });
+    }
+    const serial = nfc ? baseSerial + A.NFC_SERIAL_SUFFIX : baseSerial;
     const authToken =
       (row && row.apple_auth_token) || crypto.randomBytes(24).toString('hex');
 
@@ -160,6 +168,7 @@ function appleWalletRoutes({ pool, secret, core }) {
       serial,
       authToken,
       link: link && link.url ? link : null,
+      nfc,
     });
 
     // Recorded whether or not a Google object exists. A venue that only ever
@@ -194,7 +203,7 @@ function appleWalletRoutes({ pool, secret, core }) {
         kind,
         String(subjectId),
         String(subject.card_number || ''),
-        built.serial,
+        baseSerial,
         built.authToken,
       ]
     );
@@ -681,9 +690,9 @@ function appleWalletRoutes({ pool, secret, core }) {
       });
 
       const [devices] = await pool.query(
-        `SELECT device_id, last_push_at, last_error FROM epos_wallet_devices
-          WHERE serial_number = ?`,
-        [row.apple_serial]
+        `SELECT device_id, serial_number, last_push_at, last_error FROM epos_wallet_devices
+          WHERE serial_number IN (?, ?)`,
+        [row.apple_serial, row.apple_serial + A.NFC_SERIAL_SUFFIX]
       );
 
       res.json({ ...result, devices });
