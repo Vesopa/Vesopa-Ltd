@@ -41,7 +41,7 @@
 #include "lan_crypto.h"
 #include "ble_crypto.h"
 
-#define FW_VERSION "0.9.1"
+#define FW_VERSION "0.9.2"
 
 static const int PIN_SDA = 22;  // as wired on the bench (the reverse of the usual pins)
 static const int PIN_SCL = 21;
@@ -78,6 +78,13 @@ static volatile bool bleOffAsked = false;
 // Wi-Fi, so Vesopa Go can reconnect the reader: that restart leaves this mark, kept over a restart.
 static const uint32_t BLE_NEXT_BOOT = 0x56424C45;  // "VBLE"
 RTC_NOINIT_ATTR static uint32_t bleNextBoot;
+// 0.9.2 (owner, 2026-12-18: "enable the Bluetooth as well, so that Vesopa Go can find and connect
+// the terminal"; chose "Press BOOT: 3 minutes"): a short press of BOOT restarts the reader with
+// Bluetooth on for 3 minutes, so Vesopa Go can find it and connect. The server waits meanwhile
+// (Bluetooth and TLS do not fit in memory together); then the reader restarts without Bluetooth.
+static const uint32_t BLE_WINDOW_BOOT = 0x56424C57;  // "VBLW"
+static const uint32_t BLE_WINDOW_MS = 3 * 60 * 1000;
+static uint32_t bleWindowUntil = 0;  // millis() when the window ends; 0 = no window
 static volatile bool bleClient = false;    // a phone is connected over Bluetooth
 static volatile uint32_t bleHoldUntil = 0;  // keep Bluetooth up until then while a phone is connected
 // A phone has used Bluetooth, or Bluetooth was started again, in this boot. Then the ESP32 cannot
@@ -698,6 +705,7 @@ static int cloudCall(const char *method, const String &path, const String &body,
 // finishing a Bluetooth set-up): the caller tries again shortly.
 static bool bleOffForServer() {
   if (!bleOn) return true;
+  if (bleWindowUntil && (int32_t)(millis() - bleWindowUntil) < 0) return false;  // BOOT window: keep Bluetooth
   bleOffAsked = true;
   for (int i = 0; i < 100 && bleOn; i++) delay(20);
   return !bleOn;
@@ -1311,8 +1319,13 @@ void setup() {
   if (role != ROLE_TILL) rlog("role: %s, %u tap(s) waiting to be sent%s", ROLE_NAMES[role], (unsigned)tapN, buzzPin >= 0 ? ", buzzer on" : "");
   rlog("serial commands (one line of JSON, 115200 baud): {\"op\":\"wifi\",\"ssid\":\"...\",\"pass\":\"...\"}  {\"op\":\"claim\",\"code\":\"123456\"}  {\"op\":\"info\"}");
 
-  const bool bleAsked = bleNextBoot == BLE_NEXT_BOOT;
+  const bool bleWindow = bleNextBoot == BLE_WINDOW_BOOT;
+  const bool bleAsked = bleNextBoot == BLE_NEXT_BOOT || bleWindow;
   bleNextBoot = 0;
+  if (bleWindow) {
+    bleWindowUntil = (millis() + BLE_WINDOW_MS) | 1;
+    rlog("BOOT pressed: Bluetooth on for 3 minutes so Vesopa Go can find and connect the reader (the Vesopa server waits until then)");
+  }
   if (ssid.length() && cloudToken.length() && !bleAsked) {
     esp_bt_controller_mem_release(ESP_BT_MODE_BTDM);  // Bluetooth is not started in this boot: free its memory
     rlog("set up: Bluetooth stays off (hold BOOT 5 s to set up again)");
@@ -1371,13 +1384,33 @@ void loop() {
     }
   }
 
-  // BOOT held 5 seconds: back to the box.
+  // BOOT held 5 seconds: back to the box. A short press (0.9.2): Bluetooth on for 3 minutes.
   static uint32_t bootDown = 0;
   if (digitalRead(PIN_BOOT) == LOW) {
-    if (!bootDown) bootDown = millis();
+    if (!bootDown) bootDown = millis() | 1;
     else if (millis() - bootDown > 5000) { rlog("reset: Wi-Fi and pairing forgotten"); prefs.clear(); delay(200); ESP.restart(); }
   } else {
+    if (bootDown) {
+      const uint32_t held = millis() - bootDown;
+      if (held >= 50 && held < 2000) {
+        if (bleOn) {
+          if (bleWindowUntil) bleWindowUntil = (millis() + BLE_WINDOW_MS) | 1;
+          rlog("BOOT pressed: Bluetooth is already on%s", bleWindowUntil ? " (3 more minutes)" : "");
+        } else {
+          rlog("BOOT pressed: restarting with Bluetooth on for 3 minutes so Vesopa Go can find the reader");
+          bleNextBoot = BLE_WINDOW_BOOT;
+          Serial.flush();
+          delay(200);
+          ESP.restart();
+        }
+      }
+    }
     bootDown = 0;
+  }
+  // The BOOT window is over: back to the server (bleOffForServer now lets Bluetooth go).
+  if (bleWindowUntil && (int32_t)(millis() - bleWindowUntil) >= 0) {
+    bleWindowUntil = 0;
+    rlog("Bluetooth window over");
   }
 
   // Set-up typed into the serial monitor: one line of JSON.
