@@ -29,6 +29,7 @@
 #include <WebServer.h>
 #include <WiFi.h>
 #include <WiFiClientSecure.h>
+#include <esp_bt.h>
 #include <esp_mac.h>
 #include <esp_random.h>
 #include <time.h>
@@ -40,7 +41,7 @@
 #include "lan_crypto.h"
 #include "ble_crypto.h"
 
-#define FW_VERSION "0.9.0"
+#define FW_VERSION "0.9.1"
 
 static const int PIN_SDA = 22;  // as wired on the bench (the reverse of the usual pins)
 static const int PIN_SCL = 21;
@@ -70,6 +71,13 @@ static String pendingClaim;  // a pairing code from the back office, sent once t
 // switched off before the first call to the server. Hold BOOT 5 s (restart) to set up again.
 static volatile bool bleOn = false;
 static volatile bool bleOffAsked = false;
+// 0.9.1: a reader that is set up (Wi-Fi and a venue) boots without Bluetooth, because Bluetooth
+// started and stopped in a boot leaves the memory in pieces: the largest free block was 19 KB and
+// every TLS call failed with "SSL - Memory allocation failed" (bench 2026-12-18, back office showed
+// the reader offline). The one boot that still needs Bluetooth is the restart after 90 s off the
+// Wi-Fi, so Vesopa Go can reconnect the reader: that restart leaves this mark, kept over a restart.
+static const uint32_t BLE_NEXT_BOOT = 0x56424C45;  // "VBLE"
+RTC_NOINIT_ATTR static uint32_t bleNextBoot;
 static volatile bool bleClient = false;    // a phone is connected over Bluetooth
 static volatile uint32_t bleHoldUntil = 0;  // keep Bluetooth up until then while a phone is connected
 // A phone has used Bluetooth, or Bluetooth was started again, in this boot. Then the ESP32 cannot
@@ -870,6 +878,16 @@ static void cloudTask(void *) {
   uint32_t lastHello = 0;
   for (;;) {
     if (WiFi.status() != WL_CONNECTED) { cloudOk = false; delay(2000); continue; }
+    // 0.9.1: wait for the clock (NTP) before the first call, at most 15 s. Without Bluetooth the
+    // first call came while SNTP was still looking up its server, and lwIP's DNS ran SNTP's answer
+    // in this task without the core lock: "assert failed: udp_new_ip_type ... Required to lock
+    // TCPIP core functionality!" and a restart (bench 2026-12-18).
+    static bool clockWaited = false;
+    if (!clockWaited) {
+      const uint32_t since = millis();
+      while (time(nullptr) < 1700000000 && millis() - since < 15000) delay(250);
+      clockWaited = true;
+    }
     String reply;
     // A pairing code typed in over USB (or sent over Bluetooth): join that venue.
     if (pendingClaim.length()) {
@@ -1204,6 +1222,14 @@ static void bleTick() {
       delay(200);
       ESP.restart();
     }
+    if (ssid.length() && cloudToken.length()) {
+      // Set up: restart rather than switch Bluetooth off in this boot, so the next boot starts
+      // without it and TLS gets an unbroken block of memory (0.9.1).
+      rlog("back on the Wi-Fi: restarting without Bluetooth so the reader can reach the Vesopa server securely");
+      Serial.flush();
+      delay(200);
+      ESP.restart();
+    }
     BLEDevice::deinit(false);
     bleOn = false;
     bleOffAsked = false;
@@ -1285,7 +1311,14 @@ void setup() {
   if (role != ROLE_TILL) rlog("role: %s, %u tap(s) waiting to be sent%s", ROLE_NAMES[role], (unsigned)tapN, buzzPin >= 0 ? ", buzzer on" : "");
   rlog("serial commands (one line of JSON, 115200 baud): {\"op\":\"wifi\",\"ssid\":\"...\",\"pass\":\"...\"}  {\"op\":\"claim\",\"code\":\"123456\"}  {\"op\":\"info\"}");
 
-  setupBle();
+  const bool bleAsked = bleNextBoot == BLE_NEXT_BOOT;
+  bleNextBoot = 0;
+  if (ssid.length() && cloudToken.length() && !bleAsked) {
+    esp_bt_controller_mem_release(ESP_BT_MODE_BTDM);  // Bluetooth is not started in this boot: free its memory
+    rlog("set up: Bluetooth stays off (hold BOOT 5 s to set up again)");
+  } else {
+    setupBle();
+  }
   connectWifi();
   configTime(0, 0, "pool.ntp.org", "time.google.com");
   xTaskCreatePinnedToCore(cloudTask, "cloud", 12288, nullptr, 1, nullptr, 0);
@@ -1331,6 +1364,7 @@ void loop() {
       // (OBEX_Deinit in BTE_InitStack, bench 2026-12-08 on 0.6.1). A restart brings it up the
       // way every boot does, and it stays on while the Wi-Fi is away (0.6.2).
       rlog("Wi-Fi %s not reachable for 90 s: restarting with Bluetooth on, so Vesopa Go can reconnect the reader (still trying the Wi-Fi)", ssid.c_str());
+      bleNextBoot = BLE_NEXT_BOOT;
       Serial.flush();
       delay(200);
       ESP.restart();
