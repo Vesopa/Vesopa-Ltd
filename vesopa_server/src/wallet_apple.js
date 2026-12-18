@@ -436,6 +436,7 @@ const BRAND = {
  * field with a forgotten entry should look wrong, not disappear.
  */
 const BACK_ORDER = [
+  'offer',
   'more',
   'history',
   'spend_history',
@@ -864,6 +865,20 @@ function buildPassJson({ kind, config, brand, subject, serial, authToken, link }
     brand.scanfail_text ||
       'Read out the number under the QR. Staff can key it in and nothing is lost.'
   );
+
+  // A venue offer (venue_looks.js `google.offer`, wallet.js offerState). The
+  // field stays when no offer runs, because Apple notifies only when a field
+  // it already has changes: the next offer then reaches the lock screen
+  // (owner, 2026-12-18: Christmas offer "with the notifications").
+  if (brand.offer && brand.look_phase) {
+    const o = brand.offer;
+    if (o.active) {
+      push(back, 'offer', o.title || 'Offer', o.body,
+        o.notify ? { changeMessage: o.appleMessage || '%@' } : undefined);
+    } else {
+      push(back, 'offer', 'Offers', 'No offers right now');
+    }
+  }
 
   push(back, 'address', 'Where', brand.address_text);
   push(back, 'hours', 'Open', brand.hours_text);

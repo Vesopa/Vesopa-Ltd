@@ -127,6 +127,21 @@ const LOOKS = {
       smartTap: true,
       // The ground, for the lock-screen card nearby (owner, 2026-12-17).
       merchantLocations: [{ latitude: 51.7163325, longitude: -3.8521699 }],
+      // The Christmas offer (owner, 2026-12-18: 10% off drinks for members
+      // to Christmas Eve, banner C). `live` false keeps only the slot on the
+      // cards ("No offers right now"); true shows it, `notify` sends one
+      // notification per card (Google addMessage, Apple changeMessage). The
+      // till's discount is the Vice President scheme's, set in the back office.
+      offer: {
+        id: 'xmas-2026',
+        live: false,
+        until: '2026-12-24',
+        notify: false,
+        title: 'Christmas offer',
+        headline: 'Merry Christmas from Pontardawe RFC \u{1F384}',
+        body: 'Members get 10% off drinks at the bar until Christmas Eve. Just show your card.',
+        appleMessage: 'Merry Christmas \u{1F384} %@',
+      },
     },
     // The ground (owner, 2026-12-17): Apple's lock-screen card nearby.
     location: { lat: 51.7163325, lon: -3.8521699 },
@@ -148,6 +163,7 @@ const LOOKS = {
           banner: 'https://backoffice.vesopaepos.com/assets/venues/pontardawe-rfc/night/wallet-banner.png?v=1',
           poster: 'https://backoffice.vesopaepos.com/assets/venues/pontardawe-rfc/night/wallet-poster.png?v=3',
           howto: 'https://backoffice.vesopaepos.com/assets/venues/pontardawe-rfc/night/wallet-howto.png?v=2',
+          offer: 'https://backoffice.vesopaepos.com/assets/venues/pontardawe-rfc/night/wallet-offer.png?v=1',
           wordmark: 'https://backoffice.vesopaepos.com/assets/venues/pontardawe-rfc/night/wallet-wordmark.png?v=1',
         },
       },
@@ -159,6 +175,7 @@ const LOOKS = {
           banner: 'https://backoffice.vesopaepos.com/assets/venues/pontardawe-rfc/day/wallet-banner.png?v=1',
           poster: 'https://backoffice.vesopaepos.com/assets/venues/pontardawe-rfc/day/wallet-poster.png?v=3',
           howto: 'https://backoffice.vesopaepos.com/assets/venues/pontardawe-rfc/day/wallet-howto.png?v=2',
+          offer: 'https://backoffice.vesopaepos.com/assets/venues/pontardawe-rfc/day/wallet-offer.png?v=1',
           wordmark: 'https://backoffice.vesopaepos.com/assets/venues/pontardawe-rfc/day/wallet-wordmark.png?v=2',
         },
       },
