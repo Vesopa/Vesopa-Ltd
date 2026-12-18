@@ -637,7 +637,21 @@ function buildPass({ kind, config, office, brand = {}, subject = {} }) {
         uri: t.uri,
         sortIndex: t.sortIndex,
       }));
+    // A venue offer while it runs (owner, 2026-12-18: Christmas offer): a row
+    // on the front, first in the details, its own banner in place of the
+    // how-to picture and a message (wallet.js sends the notification once).
+    const offer = brand.offer && brand.offer.active ? brand.offer : null;
+    const offerMessage = offer
+      ? {
+          id: offer.id,
+          header: offer.headline || offer.title,
+          body: offer.body,
+          messageType: 'TEXT',
+          displayInterval: offer.until ? { end: { date: `${offer.until}T23:59:59Z` } } : undefined,
+        }
+      : null;
     const details = [
+      ...(offer ? ["object.textModulesData['offer']"] : []),
       ...(g.texts || []).map((_, i) => `class.textModulesData['about${i}']`),
       "object.textModulesData['recent']",
       "object.textModulesData['card']",
@@ -648,14 +662,17 @@ function buildPass({ kind, config, office, brand = {}, subject = {} }) {
       classId: posterClass,
       objectId: posterObject,
       resource: 'customer',
+      offerMessage,
       klass: {
         id: posterClass,
         ...classExtras,
         // One picture in the details: scan or tap at the bar, with the
         // contactless mark (owner, 2026-12-17).
-        imageModulesData: brand.howto_url
-          ? [{ id: 'howto', mainImage: image(brand.howto_url, 'Scan the QR or tap your phone at the bar to earn and spend points') }]
-          : undefined,
+        imageModulesData: offer && brand.offer_banner_url
+          ? [{ id: 'offer', mainImage: image(brand.offer_banner_url, `${offer.title}: ${offer.body}`) }]
+          : brand.howto_url
+            ? [{ id: 'howto', mainImage: image(brand.howto_url, 'Scan the QR or tap your phone at the bar to earn and spend points') }]
+            : undefined,
         // The moving shine round the QR (Google's only animation).
         securityAnimation: g.shimmer ? { animationType: 'FOIL_SHIMMER' } : undefined,
         classTemplateInfo: {
@@ -664,6 +681,7 @@ function buildPass({ kind, config, office, brand = {}, subject = {} }) {
             cardRowTemplateInfos: [
               { twoItems: { startItem: field("object.textModulesData['points']"), endItem: field("object.textModulesData['tier']") } },
               { twoItems: { startItem: field("object.textModulesData['memberno']"), endItem: field("object.textModulesData['since']") } },
+              ...(offer ? [{ oneItem: { item: field("object.textModulesData['offer']") } }] : []),
             ],
           },
           // Google Wallet's home tile: the club's name, then the points under
@@ -706,6 +724,7 @@ function buildPass({ kind, config, office, brand = {}, subject = {} }) {
           T('memberno', 'Member No', subject.member_no),
           // The line under the club's name on Google Wallet's home: the
           // points only (owner, 2026-12-18).
+          offer ? T('offer', offer.title, offer.body) : null,
           T('club', 'Club', issuerName),
           T('summary', 'Points', `${pointsText} ${pointsText === '1' ? 'point' : 'points'}`),
           T('since', 'Member Since', since),
@@ -716,8 +735,13 @@ function buildPass({ kind, config, office, brand = {}, subject = {} }) {
         ].filter(Boolean),
         // The latest points change, as a notification on the phone. One at
         // a time: each change replaces the last.
-        messages: subject.points_message
-          ? [{ id: subject.points_message.id, header: subject.points_message.header, body: subject.points_message.body, messageType: 'TEXT_AND_NOTIFY' }]
+        messages: offerMessage || subject.points_message
+          ? [
+              offerMessage,
+              subject.points_message
+                ? { id: subject.points_message.id, header: subject.points_message.header, body: subject.points_message.body, messageType: 'TEXT_AND_NOTIFY' }
+                : null,
+            ].filter(Boolean)
           : undefined,
         // The option tiles; the rewards tile opens this member's own page.
         valueAddedModuleData: tiles.length ? tiles : undefined,
@@ -1026,6 +1050,12 @@ function makeClient(config, fetchImpl = fetch) {
     async patchObject(kind, objectId, fields) {
       const { objectResource } = KINDS[kind];
       return call('PATCH', `/${objectResource}/${encodeURIComponent(objectId)}`, fields);
+    },
+
+    /** Adds a message to a card; TEXT_AND_NOTIFY also shows it on the phone. */
+    async addMessage(kind, objectId, message) {
+      const { objectResource } = KINDS[kind];
+      return call('POST', `/${objectResource}/${encodeURIComponent(objectId)}/addMessage`, { message });
     },
 
     async getClass(kind, classId) {

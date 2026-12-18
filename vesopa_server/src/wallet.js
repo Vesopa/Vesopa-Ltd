@@ -36,6 +36,17 @@ const dayNight = require('./wallet_daynight');
  * credentials gets a readable 503 from the wallet routes and a back office that
  * otherwise behaves exactly as before.
  */
+/**
+ * Where a venue offer stands on a given day (Europe/London dates).
+ * `live` is the first day (true = from now), `until` the last day, inclusive.
+ */
+function offerState(offer, at = new Date()) {
+  const today = new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/London' }).format(at);
+  const started = offer.live === true || (typeof offer.live === 'string' && offer.live <= today);
+  const ended = Boolean(offer.until) && today > offer.until;
+  return { ...offer, active: Boolean(started && !ended) };
+}
+
 function walletCore({ pool, secret, clock = () => new Date(), dayNightSchedule = !process.env.WALLET_NO_DAYNIGHT }) {
   const config = G.readConfig();
   const client = config.configured ? G.makeClient(config) : null;
@@ -153,6 +164,11 @@ function walletCore({ pool, secret, clock = () => new Date(), dayNightSchedule =
     // The club's own Google Wallet profile: class ids, modules, links, place,
     // callbacks, Smart Tap (venue_looks.js `google`; wallet_google buildPass).
     if (look.google) brand.google = look.google;
+    // A venue offer on the members' card (venue_looks.js `google.offer`): on
+    // from `live` until the end of `until`, venue time. Outside those dates
+    // the card keeps the slot ("No offers right now") so the next offer is a
+    // change Apple can notify about.
+    if (look.google && look.google.offer) brand.offer = offerState(look.google.offer, now());
     // Its Google card art when the Wallet screen has none: Google will not
     // create a loyalty class without a programme logo (Pontardawe RFC,
     // 2026-12-12: "LoyaltyClass cannot be created without a program logo").
@@ -193,6 +209,7 @@ function walletCore({ pool, secret, clock = () => new Date(), dayNightSchedule =
         // 2026-12-17).
         if (p.google.poster) brand.poster_url = p.google.poster;
         if (p.google.howto) brand.howto_url = p.google.howto;
+        if (p.google.offer) brand.offer_banner_url = p.google.offer;
         // The club's name beside the crest, white at night and maroon by day,
         // so it reads on either card.
         if (p.google.wordmark && brand.google) brand.google = { ...brand.google, wordmark: p.google.wordmark };
@@ -295,6 +312,16 @@ function walletCore({ pool, secret, clock = () => new Date(), dayNightSchedule =
         return;
       }
       if (row.object_id !== built.objectId) return;
+      // The offer's notification, once per card: Google sends one only for a
+      // message added with addMessage, and a card that already has the
+      // message is not told twice (each sunrise and sunset comes here).
+      const offer = brand.offer;
+      if (offer && offer.active && offer.notify && built.offerMessage) {
+        const card = await client.getObject(resource, built.objectId).catch(() => null);
+        if (card && !(card.messages || []).some((m) => m.id === built.offerMessage.id)) {
+          await client.addMessage(resource, built.objectId, { ...built.offerMessage, messageType: 'TEXT_AND_NOTIFY' });
+        }
+      }
       await client.upsertObject(resource, built.object);
     };
     for (let i = 0; i < rows.length; i += 5) {
@@ -2345,4 +2372,4 @@ function googlePassChanged(args) {
   return liveGooglePassChanged ? liveGooglePassChanged(args) : Promise.resolve({ skipped: true });
 }
 
-module.exports = { walletCore, walletRoutes, walletPublicRoutes, googlePassChanged };
+module.exports = { walletCore, walletRoutes, walletPublicRoutes, googlePassChanged, offerState };
