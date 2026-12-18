@@ -36,6 +36,8 @@ in the sketch match the wiring. PN532 DIP switch for I2C: 1 ON, 2 OFF
 
 Bluetooth is for set-up only: the reader switches it off before its first call to the Vesopa server (firmware 0.2.1), because with Bluetooth running the ESP32 has too little memory left to check the server's certificate ("X509 - Certificate verification failed"; seen on the bench 2026-12-08, the pairing code then failed with -1). To set it up again over Bluetooth, hold BOOT for 5 seconds.
 
+**Set-up readers boot without Bluetooth (firmware 0.9.1).** Starting Bluetooth and then switching it off in the same boot left the memory in pieces: 115 KB free but no block over 19 KB, so every TLS call failed with "SSL - Memory allocation failed" (-1) and the back office showed the reader offline (bench 2026-12-18, VR-68B340). A reader that has a Wi-Fi and a venue now boots with Bluetooth off and its memory freed (largest block 110 KB). Bluetooth still starts on a reader that is not set up, after BOOT is held 5 seconds, and on the restart after 90 s off the Wi-Fi (a mark kept in RTC memory over that restart), so **Reconnect over Bluetooth** still works. When Bluetooth was on and the reader is back online, it restarts without Bluetooth instead of switching it off in that boot. The server task also waits for the clock (NTP, at most 15 s) before its first call: without Bluetooth the first call came while SNTP was looking up its server, and lwIP asserted ("udp_new_ip_type ... Required to lock TCPIP core functionality!") and restarted the reader.
+
 The ESP32's blue LED (GPIO2): slow blink, not on Wi-Fi; fast blink, waiting
 for a tap; on, card read. Hold **BOOT** for 5 seconds to forget the Wi-Fi
 and the pairing.
