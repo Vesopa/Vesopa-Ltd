@@ -149,13 +149,43 @@ test("Pontardawe RFC's card always has a programme logo, its art, Smart Tap and 
   // As wallet.js applyLook fills an empty Wallet screen from the look.
   const b = { issuer_name: 'Pontardawe RFC', program_name: 'Pontardawe RFC Members', homepage_url: pont.website, support_phone: pont.phone,
     hex_background: pont.club, logo_url: pont.google.logo, hero_url: pont.google.hero, google: pont.google };
-  const { klass, object, classId } = G.buildPass({ kind: 'loyalty', config, office: 'info@vesopa.com', brand: b, subject: { id: 'm2', card_number: '00002', name: 'Alex', points: 105 } });
-  assert.equal(classId, '3388000000023197382.com.pontardawerfc.loyalty');
-  assert.match(klass.programLogo.sourceUri.uri, /^https:\/\/backoffice\.vesopaepos\.com\/assets\/venues\/pontardawe-rfc\/wallet-logo\.png/);
-  assert.match(klass.heroImage.sourceUri.uri, /wallet-hero\.png/);
+  // The old loyalty card, still built for the cards members already hold.
+  const old = G.buildPass({ kind: 'loyalty', config, office: 'info@vesopa.com', brand: { ...b, google: { ...pont.google, poster: null } }, subject: { id: 'm2', card_number: '00002', name: 'Alex', points: 105 } });
+  assert.equal(old.classId, '3388000000023197382.com.pontardawerfc.loyalty');
+  assert.match(old.klass.programLogo.sourceUri.uri, /^https:\/\/backoffice\.vesopaepos\.com\/assets\/venues\/pontardawe-rfc\/wallet-logo\.png/);
+  assert.match(old.klass.heroImage.sourceUri.uri, /wallet-hero\.png/);
+  assert.equal(old.klass.enableSmartTap, true);
+  assert.deepEqual(old.klass.redemptionIssuers, ['3388000000023197382']);
+  assert.equal(old.object.smartTapRedemptionValue, '00002');
+  // Each link once, on the class only (owner, 2026-12-17: "call us showing twice").
+  assert.equal(old.object.linksModuleData, undefined);
+  const oldUris = old.klass.linksModuleData.uris.map((l) => l.uri);
+  assert.deepEqual(oldUris, ['tel:01792864811', 'mailto:info@pontardawerfc.com', 'https://pontardawerfc.com', 'https://vesopasoftware.com']);
+
+  // The new members' card: a Generic pass laid out like the Apple poster card.
+  const { klass, object, classId, resource, legacy } = G.buildPass({ kind: 'loyalty', config, office: 'info@vesopa.com',
+    brand: { ...b, poster_url: 'https://backoffice.vesopaepos.com/assets/venues/pontardawe-rfc/night/wallet-poster.png?v=1' },
+    subject: { id: 'm2', card_number: '999800002', member_no: '00002', name: 'Alex', scheme: 'Vice President', tier: 'Member', points: 105, member_since: '2026-06-19' } });
+  assert.equal(classId, '3388000000023197382.com.pontardawerfc.members');
+  assert.equal(resource, 'customer', 'built as a Generic pass');
+  assert.equal(legacy.objectId, '3388000000023197382.com.pontardawerfc.loyalty.m2');
+  assert.equal(object.header.defaultValue.value, 'Alex');
+  assert.equal(object.subheader.defaultValue.value, 'Vice President');
+  assert.match(object.heroImage.sourceUri.uri, /night\/wallet-poster\.png/);
+  assert.equal(klass.imageModulesData, undefined, 'one picture only');
+  assert.equal(object.linksModuleData, undefined);
+  assert.equal(klass.linksModuleData.uris.length, 4);
   assert.equal(klass.enableSmartTap, true);
-  assert.deepEqual(klass.redemptionIssuers, ['3388000000023197382']);
-  assert.equal(object.smartTapRedemptionValue, '00002');
-  const uris = JSON.stringify(klass.linksModuleData || object.linksModuleData || {});
-  for (const u of ['https://pontardawerfc.com', 'https://member.pontardawerfc.com/', 'mailto:info@pontardawerfc.com', 'tel:01792 864811']) assert.ok(uris.includes(u), u);
+  assert.equal(object.smartTapRedemptionValue, '999800002');
+  const row = klass.classTemplateInfo.cardTemplateOverride.cardRowTemplateInfos[0].threeItems;
+  assert.match(JSON.stringify(row), /points.*tier.*memberno/);
+  const t = Object.fromEntries(object.textModulesData.map((m) => [m.id, m.body]));
+  assert.deepEqual([t.points, t.tier, t.memberno, t.summary, t.since], ['105', 'Member', '00002', 'Alex · 105 points', 'June 2026']);
+  // Everything the details name exists, so nothing is blank or shown twice.
+  const ids = new Set([...klass.textModulesData.map((m) => `class.textModulesData['${m.id}']`),
+    ...object.textModulesData.map((m) => `object.textModulesData['${m.id}']`),
+    ...klass.linksModuleData.uris.map((l) => `class.linksModuleData.uris['${l.id}']`)]);
+  for (const d of klass.classTemplateInfo.detailsTemplateOverride.detailsItemInfos) {
+    assert.ok(ids.has(d.item.firstValue.fields[0].fieldPath), d.item.firstValue.fields[0].fieldPath);
+  }
 });

@@ -70,29 +70,40 @@ const LOOKS = {
     // Read by wallet.js applyLook and wallet_google.js buildPass.
     google: {
       classIds: { loyalty: 'com.pontardawerfc.loyalty', customer: 'com.pontardawerfc.customers' },
+      // The members' card as a Generic pass laid out like the Apple poster
+      // card (owner, 2026-12-17: the member's name large, Points, Tier and
+      // Member No in a row, the tall match picture, each link once). Its own
+      // class: members add it once and the loyalty card above is told so,
+      // then expired when the new one is saved (wallet.js).
+      poster: { loyalty: 'com.pontardawerfc.members' },
       logo: 'https://backoffice.vesopaepos.com/assets/venues/pontardawe-rfc/wallet-logo.png?v=1',
       hero: 'https://backoffice.vesopaepos.com/assets/venues/pontardawe-rfc/wallet-hero.png?v=1',
       wordmark: 'https://backoffice.vesopaepos.com/assets/venues/pontardawe-rfc/wallet-wordmark.png?v=1',
-      images: [{
-        uri: 'https://backoffice.vesopaepos.com/assets/venues/pontardawe-rfc/wallet-banner.png?v=1',
-        description: "Pontardawe RFC members' card",
-      }],
+      // Four at most (Google), each once (owner, 2026-12-17: call, email,
+      // the club's site and Vesopa Software in place of Vesopa EPOS).
       links: [
-        { uri: 'https://pontardawerfc.com', description: 'Pontardawe RFC', id: 'club' },
-        { uri: 'https://member.pontardawerfc.com/', description: 'Members', id: 'members' },
+        { uri: 'tel:01792864811', description: 'Call the club', id: 'phone' },
         { uri: 'mailto:info@pontardawerfc.com', description: 'Email the club', id: 'email' },
-        { uri: 'https://vesopaepos.com', description: 'Vesopa EPOS', id: 'vesopa' },
+        { uri: 'https://pontardawerfc.com', description: 'Club website', id: 'club' },
+        { uri: 'https://vesopasoftware.com', description: 'Powered by Vesopa', id: 'vesopa' },
       ],
       homepage: { uri: 'https://pontardawerfc.com', description: 'Pontardawe RFC' },
+      // Short, so they read at a glance (owner, 2026-12-17).
       texts: [
-        ['The club', 'Pontardawe RFC, Ynysderw Road, Pontardawe, Neath Port Talbot, SA8 4EG.'],
-        ['Using your card', 'Show the QR code at the bar, or hold your phone near the reader where the bar has one.'],
-        ['Points', 'Your points balance shows on the front of the card and updates after each visit.'],
-        ['Contact', '01792 864811 · info@pontardawerfc.com'],
+        ['Using Your Card', 'Show the QR code at the bar, or hold your phone to the reader.'],
+        ['Points', 'Earn points every visit. Your balance updates here.'],
+        ['The Club', 'Ynysderw Road, Pontardawe, SA8 4EG'],
       ],
+      terms: 'Issued by Pontardawe RFC. Not a payment card and has no cash value. Points follow the club\'s terms.',
       messages: [
-        { id: 'welcome', header: 'Welcome to Pontardawe RFC', body: 'Thanks for joining. Show this card at the bar; your points balance updates here after each visit.' },
+        { id: 'welcome', header: 'Welcome to the club', body: 'Show this card at the bar to earn points.' },
       ],
+      // What an old loyalty card says once the new card exists.
+      newCard: {
+        header: 'Your new card is ready',
+        body: 'Tap Get the new card below. This card stops updating.',
+        link: 'Get the new card',
+      },
       loyalty: { accountNameLabel: 'Member', accountIdLabel: 'Card number', rewardsTierLabel: 'Tier', rewardsTier: 'Member' },
       callbackUrl: 'https://backoffice.vesopaepos.com/wallet/google/callback',
       smartTap: true,
@@ -113,6 +124,8 @@ const LOOKS = {
           logo: 'https://backoffice.vesopaepos.com/assets/venues/pontardawe-rfc/night/wallet-logo.png?v=1',
           hero: 'https://backoffice.vesopaepos.com/assets/venues/pontardawe-rfc/night/wallet-hero.png?v=1',
           banner: 'https://backoffice.vesopaepos.com/assets/venues/pontardawe-rfc/night/wallet-banner.png?v=1',
+          poster: 'https://backoffice.vesopaepos.com/assets/venues/pontardawe-rfc/night/wallet-poster.png?v=1',
+          wordmark: 'https://backoffice.vesopaepos.com/assets/venues/pontardawe-rfc/night/wallet-wordmark.png?v=1',
         },
       },
       day: {
@@ -121,6 +134,8 @@ const LOOKS = {
           logo: 'https://backoffice.vesopaepos.com/assets/venues/pontardawe-rfc/day/wallet-logo.png?v=1',
           hero: 'https://backoffice.vesopaepos.com/assets/venues/pontardawe-rfc/day/wallet-hero.png?v=1',
           banner: 'https://backoffice.vesopaepos.com/assets/venues/pontardawe-rfc/day/wallet-banner.png?v=1',
+          poster: 'https://backoffice.vesopaepos.com/assets/venues/pontardawe-rfc/day/wallet-poster.png?v=1',
+          wordmark: 'https://backoffice.vesopaepos.com/assets/venues/pontardawe-rfc/day/wallet-wordmark.png?v=1',
         },
       },
     },

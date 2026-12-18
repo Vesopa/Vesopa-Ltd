@@ -100,6 +100,14 @@ test('a day/night card is a poster card on iOS 27, with the old card kept for ol
   const loyalty = A.buildPassJson({ kind: 'loyalty', config, brand: brandFor('day'), subject: member, serial: 's', authToken: 't' });
   assert.equal(loyalty.posterGeneric.headerFields[0].value, 342);
   assert.equal(loyalty.foregroundColor, 'rgb(63, 0, 0)');
+  // The member's name large under their scheme, on the poster and on older
+  // iPhones alike; points in the header (owner, 2026-12-17).
+  const vp = A.buildPassJson({ kind: 'loyalty', config, brand: brandFor('night'), subject: { ...member, scheme: 'Vice President' }, serial: 's', authToken: 't' });
+  assert.equal(vp.posterGeneric.primaryFields[0].label, 'VICE PRESIDENT');
+  assert.equal(vp.eventTicket.primaryFields[0].value, 'Rhys Morgan');
+  assert.equal(vp.eventTicket.primaryFields[0].label, 'VICE PRESIDENT');
+  assert.equal(vp.eventTicket.headerFields[0].key, 'points');
+  assert.deepEqual(vp.eventTicket.secondaryFields.map((f) => f.label), ['TIER', 'MEMBER NO.']);
   // Not for a venue without one, and not for the other kinds of card.
   const plain = A.buildPassJson({ kind: 'loyalty', config, brand: { issuer_name: 'The Crown' }, subject: member, serial: 's', authToken: 't' });
   assert.equal(plain.posterGeneric, undefined);
@@ -122,4 +130,41 @@ test("each phase's art goes in the pass", () => {
   // A gift card gets the phase's strip and colours but no poster art.
   const gift = A.artworkFor('giftcard', brandFor('night'), assetsDir);
   assert.equal(gift['artwork@2x.png'], undefined);
+});
+
+test('saving the new Google card expires the member\'s old loyalty card (owner, 2026-12-17)', async () => {
+  const crypto = require('node:crypto');
+  const { privateKey } = crypto.generateKeyPairSync('rsa', { modulusLength: 2048 });
+  const env = {
+    GOOGLE_WALLET_ISSUER_ID: '3388000000023197382',
+    GOOGLE_WALLET_SA_EMAIL: 'wallet@test.iam.gserviceaccount.com',
+    GOOGLE_WALLET_SA_KEY: privateKey.export({ type: 'pkcs8', format: 'pem' }),
+    GOOGLE_WALLET_ORIGINS: 'https://example.com',
+  };
+  const saved = {};
+  for (const k of Object.keys(env)) { saved[k] = process.env[k]; process.env[k] = env[k]; }
+  const realFetch = global.fetch;
+  const calls = [];
+  global.fetch = async (url, opts = {}) => {
+    calls.push({ url: String(url), method: opts.method, body: opts.body });
+    const body = String(url).includes('oauth2') ? { access_token: 't', expires_in: 3600 } : {};
+    return { ok: true, status: 200, text: async () => JSON.stringify(body), json: async () => body };
+  };
+  try {
+    const { walletCore } = require('../src/wallet');
+    const core = walletCore({ pool: { query: async () => [[]] }, secret: 's', dayNightSchedule: false });
+    await core.retireOldCard({ eventType: 'save', objectId: '3388000000023197382.com.pontardawerfc.members.m2' });
+    const patch = calls.find((c) => c.method === 'PATCH');
+    assert.ok(patch, 'the old card was changed');
+    assert.match(patch.url, /\/loyaltyObject\/3388000000023197382\.com\.pontardawerfc\.loyalty\.m2$/);
+    assert.deepEqual(JSON.parse(patch.body), { state: 'EXPIRED' });
+    // A delete, or a card of any other class, changes nothing.
+    calls.length = 0;
+    await core.retireOldCard({ eventType: 'del', objectId: '3388000000023197382.com.pontardawerfc.members.m2' });
+    await core.retireOldCard({ eventType: 'save', objectId: '3388000000023197382.com.loughorrfc.loyalty.m9' });
+    assert.equal(calls.filter((c) => c.method === 'PATCH').length, 0);
+  } finally {
+    global.fetch = realFetch;
+    for (const k of Object.keys(env)) { if (saved[k] === undefined) delete process.env[k]; else process.env[k] = saved[k]; }
+  }
 });

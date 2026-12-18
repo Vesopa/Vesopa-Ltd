@@ -10,7 +10,7 @@ the `floodlights` and `poster` designs) and writes, for each phase:
     artwork.png @2x @3x    the poster artwork (iOS 27 posterGeneric)
     primaryLogo.png @2x @3x, logo.png @2x, icon.png @2x @3x
   vesopa_server/public/assets/venues/<slug>/<phase>/    Google Wallet images
-    wallet-hero.png, wallet-logo.png, wallet-banner.png
+    wallet-hero.png, wallet-logo.png, wallet-banner.png, wallet-poster.png (Google's tall hero for the Generic poster card)
   <Venue>/overlay/...                                    the app's own card
     assets/venue/card_<phase>.png                        phone (Flutter)
     ios/VesopaWatch/Assets.xcassets/Card<Phase>.imageset Apple Watch
@@ -53,9 +53,10 @@ def main():
         phase, style = pair.split("=", 1)
         flood = designs / "floodlights" / style
         poster = designs / "poster" / style
-        for d in (flood, poster):
+        wide = designs / "posterwide" / style
+        for d in (flood, poster, wide):
             if not d.is_dir():
-                sys.exit(f"missing {d}: run render.js for floodlights and poster first")
+                sys.exit(f"missing {d}: run render.js for floodlights, poster and posterwide first")
         apple = ROOT / "vesopa_server" / "assets" / "wallet" / "looks" / slug / phase
         google = ROOT / "vesopa_server" / "public" / "assets" / "venues" / slug / phase
         overlay = ROOT / venue / "overlay"
@@ -76,6 +77,7 @@ def main():
             (flood / "google" / "hero.png", google / "wallet-hero.png"),
             (flood / "google" / "logo.png", google / "wallet-logo.png"),
             (flood / "google" / "banner.png", google / "wallet-banner.png"),
+            (wide / "google" / "hero-poster.png", google / "wallet-poster.png"),
             (poster / "app" / "poster.png", overlay / "assets" / "venue" / f"card_{phase}.png"),
             (poster / "watch" / "poster.png", imageset / "card.png"),
             (poster / "wear" / "poster.png", overlay / "android" / "wear" / "src" / "main" / "res" / "drawable-nodpi" / f"card_{phase}.png"),
