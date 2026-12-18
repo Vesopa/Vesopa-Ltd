@@ -20,6 +20,7 @@ const catalogue = require('./catalogue');
 const licences = require('./licences');
 const venueAccess = require('./venue_access');
 const serverStats = require('./server_stats');
+const goSite = require('./go_site');
 const releases = require('./releases');
 const epos = require('./apps/epos');
 const hosting = require('./apps/hosting');
@@ -1202,6 +1203,19 @@ router.post('/server/alerts', signedIn, csrf, allow('versions.manage', 'epos'), 
     const levels = await serverStats.setAlertLevels(req.body || {});
     await audit.record({ actor: req.me.email, action: 'server.alerts', detail: JSON.stringify(levels) });
     res.redirect(303, '/server');
+  } catch (e) { next(e); }
+});
+
+// go.vesopa.com's switches (src/go_site.js): the V intro and the launch strip.
+router.get('/websites', signedIn, allow('versions.manage', 'epos'), async (req, res, next) => {
+  try { page(req, res, 'websites', { title: 'Websites', go: await goSite.read() }); } catch (e) { next(e); }
+});
+
+router.post('/websites/go', signedIn, csrf, allow('versions.manage', 'epos'), async (req, res, next) => {
+  try {
+    const values = await goSite.save(goSite.fromForm(req.body));
+    await audit.record({ actor: req.me.email, action: 'websites.go', detail: JSON.stringify(values) });
+    res.redirect(303, '/websites');
   } catch (e) { next(e); }
 });
 

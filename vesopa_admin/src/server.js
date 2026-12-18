@@ -37,6 +37,8 @@ function build() {
   app.use(express.static(path.join(__dirname, '..', 'public'), { maxAge: '1h' }));
   // The online installers' public API (src/online_install.js): JSON, no cookies.
   app.use(require('./online_install').router);
+  // go.vesopa.com reads its switches here (src/go_site.js): JSON, no cookies.
+  app.use(require('./go_site').router);
   app.use(express.urlencoded({ extended: true, limit: '100kb' }));
   app.use(cookieParser());
   app.use(router);

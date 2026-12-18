@@ -36,7 +36,7 @@
   if (qsCountry === 'BD' || qsCountry === 'GB') store.set('country', qsCountry);
   var state = { status: null, error: null, busy: null, signupToken: store.get('signup'), email: store.get('email'), country: store.get('country') || 'GB' };
   var TESTFLIGHT = 'https://testflight.apple.com/join/zgg5YSn8';
-  var PLAY_TEST = 'https://play.google.com/apps/testing/com.vesopa.go';
+  var PLAY = 'https://play.google.com/store/apps/details?id=com.vesopa.go';
   var BD_DISTRICTS = ['Bagerhat', 'Bandarban', 'Barguna', 'Barishal', 'Bhola', 'Bogura', 'Brahmanbaria', 'Chandpur', 'Chapai Nawabganj',
     'Chattogram', 'Chuadanga', "Cox's Bazar", 'Cumilla', 'Dhaka', 'Dinajpur', 'Faridpur', 'Feni', 'Gaibandha', 'Gazipur',
     'Gopalganj', 'Habiganj', 'Jamalpur', 'Jashore', 'Jhalokati', 'Jhenaidah', 'Joypurhat', 'Khagrachhari', 'Khulna',
@@ -599,7 +599,7 @@
       h += '<section class="su-done"><div class="burst" aria-hidden="true">' + new Array(28).join('<i></i>') + '</div>'
         + '<div class="tick" aria-hidden="true">✓</div><h2>You\'re all set!</h2><p>স্বাগতম! Your venue is on Vesopa Go.</p>'
         + '<p>' + (approved ? 'Approved: customers can pay by scanning the QR code Vesopa Go shows.' : 'Vesopa is checking your details. Until then QR payments are practice only and no money moves; we\'ll email you.') + '</p>'
-        + '<p><a class="btn primary" href="' + PLAY_TEST + '">Android test app</a> <a class="btn ghost" href="' + TESTFLIGHT + '">iPhone (TestFlight)</a></p>'
+        + '<p><a class="btn primary" href="' + PLAY + '">Get it on Google Play</a> <a class="btn ghost" href="' + TESTFLIGHT + '">iPhone (TestFlight)</a></p>'
         + '<p class="small">Vesopa Go is free for venues in Bangladesh while it is in testing.</p></section>';
     }
     var parts = [

@@ -1,0 +1,20 @@
+<%- include('_top') %>
+<div class="bar">
+  <span class="muted">Switches the public websites read. A change shows on the site within a minute.</span>
+  <a class="btn" href="https://go.vesopa.com/" rel="noopener" target="_blank">Open go.vesopa.com</a>
+</div>
+
+<form method="post" action="/websites/go" class="card">
+  <h3>go.vesopa.com</h3>
+  <input type="hidden" name="_csrf" value="<%= me.csrf %>">
+  <label class="tick">
+    <input type="checkbox" name="intro" value="1"<%= go.intro ? ' checked' : '' %>>
+    <span><b>Vesopa V intro with sound</b><br><small class="muted">The V draws itself on the first visit and asks: enter with sound, or quietly. Off: the page opens straight away; the Sound button in the header still works.</small></span>
+  </label>
+  <label class="tick">
+    <input type="checkbox" name="announce" value="1"<%= go.announce ? ' checked' : '' %>>
+    <span><b>"Now on Google Play" launch strip</b><br><small class="muted">The thin announcement at the very top of the page, linking to the launch story.</small></span>
+  </label>
+  <button class="btn primary">Save</button>
+</form>
+<%- include('_bottom') %>
