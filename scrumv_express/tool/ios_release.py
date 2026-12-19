@@ -20,6 +20,7 @@ App Store Connect (TestFlight) only on a run with "testflight" ticked.
 """
 import importlib.util
 import json
+import os
 import plistlib
 import re
 import sys
@@ -127,12 +128,126 @@ def sign_project(pbx_path, profile_name):
     asc.note(f"  manual signing on {changed} build configurations")
 
 
+
+# TestFlight for people outside the team (owner, 2026-12-19: "Create a
+# shareable link for my client, use info@vesopasoftware.com"). The same steps
+# as vesopa_go/tool/testflight.py: test information, the review contact, the
+# build in an external group with a public link, then Beta App Review, which
+# Apple needs before anyone outside the team can install it. Never submits to
+# the App Store, never changes the store listing.
+LOCALE = "en-GB"
+PUBLIC_GROUP = "Client testing"
+FEEDBACK = "info@vesopasoftware.com"
+PRIVACY = "https://scrumvcafe.site/privacy"
+MARKETING = "https://scrumvcafe.site"
+DESCRIPTION = ("Scrum V Express: order ahead from Scrum V Café & Bistro at Pontardawe RFC and collect. "
+               "Browse the menu, order together as a group, follow your order live, and pay by card or at the counter. "
+               "Restaurant mode is for the café team.")
+WHAT_TO_TEST = ("Order something for collection: browse the menu, add dishes, check out with your name and phone "
+                "and follow the order until it is ready. Try Order together with a friend, Rewards, and the Account "
+                "page (create an account, sign out, delete it). Tell us anything that looks wrong.")
+STORE = {"review": {
+    "contact_first_name": "Vesopa",
+    "contact_last_name": "Support",
+    "contact_email": FEEDBACK,
+    # The owner's number for Apple's reviewers (as in vesopa_go/tool/testflight.py).
+    "contact_phone": "+447848494341",
+    "notes": ("Customer mode needs no sign-in: browse the menu, add to the basket and order for collection "
+              "(choose Collection and pay at the counter; please name the order \"App Review\"). Card payment "
+              "opens the café's payment provider's secure page. Restaurant mode is only for the café's own staff, "
+              "who sign in with their Vesopa staff account. Orders go to the real café, Scrum V Café & Bistro."),
+}}
+
+
+def app_version():
+    m = re.search(r"^version:\s*([0-9.]+)", (repo / "scrumv_express" / "pubspec.yaml").read_text(), re.M)
+    return m.group(1)
+
+
+def public_group(c, app_id):
+    for g in c.all(f"/v1/apps/{app_id}/betaGroups"):
+        if not g["attributes"].get("isInternalGroup") and g["attributes"].get("name") == PUBLIC_GROUP:
+            if not g["attributes"].get("publicLinkEnabled"):
+                asc.patch_attributes(c, "betaGroups", g["id"], {"publicLinkEnabled": True}, "public link")
+                g = c.get(f"/v1/betaGroups/{g['id']}")["data"]
+            return g
+    made = c.post("/v1/betaGroups", {"data": {
+        "type": "betaGroups",
+        "attributes": {"name": PUBLIC_GROUP, "isInternalGroup": False, "publicLinkEnabled": True,
+                       "publicLinkLimitEnabled": False, "feedbackEnabled": True},
+        "relationships": {"app": {"data": {"type": "apps", "id": app_id}}},
+    }})["data"]
+    asc.note(f"  TestFlight group \"{PUBLIC_GROUP}\": made, with a public link")
+    return made
+
+
+def testflight(number):
+    c = asc.Client()
+    app = asc.find_app(c, BUNDLE)
+    if not app:
+        sys.exit(f"No App Store Connect app record for {BUNDLE}.")
+    build = asc.wait_for_build(c, app["id"], app_version(), number)
+    if build["attributes"].get("usesNonExemptEncryption") is None:
+        asc.patch_attributes(c, "builds", build["id"], {"usesNonExemptEncryption": False}, "export compliance")
+    try:
+        locs = c.all(f"/v1/builds/{build['id']}/betaBuildLocalizations")
+        if locs:
+            asc.patch_attributes(c, "betaBuildLocalizations", locs[0]["id"], {"whatsNew": WHAT_TO_TEST}, "What to Test")
+        else:
+            c.post("/v1/betaBuildLocalizations", {"data": {
+                "type": "betaBuildLocalizations", "attributes": {"locale": LOCALE, "whatsNew": WHAT_TO_TEST},
+                "relationships": {"build": {"data": {"type": "builds", "id": build["id"]}}}}})
+    except asc.AppleError as e:
+        asc.todo(f"What to Test: {e.detail()}")
+    attrs = {"description": DESCRIPTION, "feedbackEmail": FEEDBACK, "marketingUrl": MARKETING, "privacyPolicyUrl": PRIVACY}
+    try:
+        locs = c.all(f"/v1/apps/{app['id']}/betaAppLocalizations")
+        mine = next((x for x in locs if x["attributes"]["locale"] == LOCALE), locs[0] if locs else None)
+        if mine:
+            asc.patch_attributes(c, "betaAppLocalizations", mine["id"], attrs, "TestFlight test information")
+        else:
+            c.post("/v1/betaAppLocalizations", {"data": {
+                "type": "betaAppLocalizations", "attributes": {"locale": LOCALE, **attrs},
+                "relationships": {"app": {"data": {"type": "apps", "id": app["id"]}}}}})
+            asc.note("  TestFlight test information: done")
+    except asc.AppleError as e:
+        asc.todo(f"TestFlight test information: {e.detail()}")
+    asc.set_beta_review_details(c, app, STORE)
+
+    link = None
+    try:
+        group = public_group(c, app["id"])
+        c.post(f"/v1/betaGroups/{group['id']}/relationships/builds", {"data": [{"type": "builds", "id": build["id"]}]})
+        asc.note(f"  build added to \"{PUBLIC_GROUP}\"")
+        link = group["attributes"].get("publicLink")
+    except asc.AppleError as e:
+        asc.todo(f"The \"{PUBLIC_GROUP}\" group: {e.detail()}")
+    try:
+        c.post("/v1/betaAppReviewSubmissions", {"data": {
+            "type": "betaAppReviewSubmissions",
+            "relationships": {"build": {"data": {"type": "builds", "id": build["id"]}}}}})
+        asc.note("  build sent to Beta App Review (Apple, usually within a day)")
+    except asc.AppleError as e:
+        if e.status == 409:
+            asc.note(f"  Beta App Review: {e.detail()}")
+        else:
+            asc.todo(f"Send the build to Beta App Review: {e.detail()}")
+    if link:
+        print(f"\nPublic TestFlight link: {link}")
+        summary = os.environ.get("GITHUB_STEP_SUMMARY")
+        if summary:
+            with open(summary, "a") as f:
+                f.write(f"### Public TestFlight link\n\n{link}\n\nIt works for people outside the team once Apple's Beta App Review approves the build.\n\n")
+    asc.summary()
+
 if __name__ == "__main__":
     cmd = sys.argv[1] if len(sys.argv) > 1 else ""
     if cmd == "prepare":
         prepare()
     elif cmd == "status":
         status()
+    elif cmd == "testflight" and len(sys.argv) == 3:
+        testflight(sys.argv[2])
     elif cmd == "upload-options" and len(sys.argv) == 3:
         upload_options(sys.argv[2])
     elif cmd == "signing" and len(sys.argv) == 3:
