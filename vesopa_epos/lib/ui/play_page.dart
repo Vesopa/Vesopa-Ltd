@@ -385,9 +385,9 @@ class _PlayPageState extends ConsumerState<PlayPage> {
       subtitle: Text(!ready
           ? 'Not set up on this back office yet.'
           : am['connected'] == true
-              ? 'Connected. Apple Music plays where it is open: open the player on this till to play it here.'
-              : 'Open the player and sign in with the venue\'s Apple Music account.'),
-      trailing: ready && !Platform.isIOS ? FilledButton.tonal(onPressed: () => _connect(apple: true), child: const Text('Open player')) : null,
+              ? 'Connected. Apple Music plays on the device where it is open. On an iPhone or iPad, send it to speakers with AirPlay from Control Centre.'
+              : 'Connect the venue\'s Apple Music subscription on the device that plays: the till, an iPad, or a phone by the speakers.'),
+      trailing: ready && !Platform.isIOS ? FilledButton.tonal(onPressed: () => _connect(apple: true), child: const Text('Open Apple Music player')) : null,
     ));
   }
 }

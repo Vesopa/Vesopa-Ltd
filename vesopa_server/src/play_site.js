@@ -82,10 +82,10 @@ function connectPage(base, code, venue) {
 <div class="card"><h2><img src="/play-assets/spotify-logo-white.svg" alt="Spotify" onerror="this.replaceWith(document.createTextNode('Spotify'))"></h2>
 <p id="sp-state" class="muted">Checking…</p>
 <button class="btn spotify" id="sp-go" aria-label="Connect with Spotify"><span id="sp-go-text">Connect with</span><img src="/play-assets/spotify-logo-green.svg" alt="Spotify"></button></div>
-<div class="card"><h2><img src="/play-assets/apple-music-badge.svg" alt="Apple Music" onerror="this.replaceWith(document.createTextNode('Apple Music'))"></h2>
+<div class="card"><h2>Apple Music</h2>
 <p id="am-state" class="muted">Checking…</p>
-<button class="btn apple" id="am-go">Sign in with Apple Music</button>
-<p class="muted">Apple Music plays on the device where you sign in. To play it on the till, open <a class="ok" href="${base}/player?code=${esc(code)}">the Vesopa Play player</a> on the till.</p></div>
+<button class="btn apple" id="am-go">Connect Apple Music</button>
+<p class="muted">Apple Music plays on the device where you connect it. To play it on the till, open <a class="ok" href="${base}/player?code=${esc(code)}">the Vesopa Play player</a> on the till. On an iPhone or iPad, send it to speakers with AirPlay from Control Centre.</p><p class="muted">Apple Music is a trademark of Apple Inc. A subscription is needed.</p></div>
 <p id="msg" class="muted"></p>`, {
     head: `<script src="${MUSICKIT_JS}" data-web-components async></script>`,
     script: `<script>
@@ -124,6 +124,7 @@ function playerPage(base, code) {
 <input id="vol" type="range" min="0" max="100" value="80" style="flex:1;padding:0;height:6px"></div></div>
 <div class="card"><div class="row"><input id="q" placeholder="Search Apple Music" style="letter-spacing:0;text-transform:none;font-size:17px"><button class="btn main" id="search">Search</button></div>
 <ul class="list" id="results"></ul></div>
+<p class="muted">To play on other speakers: AirPlay from Control Centre on an iPhone, iPad or Mac, or the computer's own sound output on the till. Apple Music is a trademark of Apple Inc.</p>
 <p id="msg" class="muted"></p>`, {
     head: `<script src="${MUSICKIT_JS}" data-web-components async></script>`,
     script: `<script>
@@ -148,7 +149,8 @@ $('search').onclick=async()=>{if(!mk)return;try{const sf=mk.storefrontId||'gb';
   const res=r.data.results||{};const items=[].concat((res.songs||{}).data||[],(res.playlists||{}).data||[],(res.albums||{}).data||[]);
   $('results').innerHTML='';for(const x of items){const li=document.createElement('li');const at=x.attributes||{};
     const art=at.artwork?MusicKit.formatArtworkURL(at.artwork,104,104):'';
-    li.innerHTML=(art?'<img class="art" alt="">':'')+'<div class="t"><b></b><span class="muted"></span></div><button class="btn main">Play</button>';
+    li.innerHTML=(art?'<img class="art" alt="">':'')+'<div class="t"><b></b><span class="muted"></span>'+(at.url?'<br><a target="_blank" rel="noopener">Listen on Apple Music</a>':'')+'</div><button class="btn main">Play</button>';
+    if(at.url)li.querySelector('a').href=at.url;
     if(art)li.querySelector('img').src=art;li.querySelector('b').textContent=at.name||'';li.querySelector('span').textContent=(at.artistName||at.curatorName||'')+' · '+x.type.replace(/s$/,'');
     li.querySelector('button').onclick=async()=>{const k=x.type==='songs'?'song':x.type==='albums'?'album':'playlist';await mk.setQueue({[k]:x.id,startPlaying:true})};
     $('results').appendChild(li)}}catch(e){say(e.message,true)}};

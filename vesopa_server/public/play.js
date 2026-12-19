@@ -50,7 +50,9 @@ function playProviderCard(key, s, admin) {
   const p = s[key];
   const isSp = key === 'spotify';
   const name = isSp ? 'Spotify' : 'Apple Music';
-  const logo = isSp ? playLogo('spotify-logo-black.svg', 'Spotify', 28) : playLogo('apple-music-icon.svg', 'Apple Music', 30);
+  // Apple Music: the name in words, never a home-made mark (Apple's identity
+  // guidelines); Apple's own badge goes in /play-assets when it is supplied.
+  const logo = isSp ? playLogo('spotify-logo-black.svg', 'Spotify', 28) : '<span style="font-weight:700;font-size:20px">Apple Music</span>';
   if (!s.configured[key]) {
     return `<div class="card rd-card"><h3>${logo}</h3><p class="muted small">${name} is not set up on this server yet. Vesopa support adds its keys.</p></div>`;
   }
@@ -58,9 +60,9 @@ function playProviderCard(key, s, admin) {
     return `<div class="card rd-card xero-hero"><h3>${logo}</h3>
       <p class="muted">${isSp
         ? 'Sign in with the venue\'s Spotify Premium account. Then every till and Vesopa Go device can choose the music and send it to any speaker: a Spotify Connect speaker, a till, or a phone.'
-        : 'Sign in with the venue\'s Apple Music account. Apple Music plays on the device where it is signed in: the till, an iPad, or the Vesopa Play player page.'}</p>
+        : 'Connect the venue\'s Apple Music subscription. Apple Music plays on the device where it is connected: the till, an iPad, or the Vesopa Play player page. On an iPhone or iPad, use AirPlay from Control Centre to send it to speakers.'}</p>
       ${p.status === 'expired' ? `<p class="error small">${esc(p.last_error || `${name} asked to be connected again.`)}</p>` : ''}
-      ${admin ? (isSp ? playSpotifyButton('Connect with') : `<button class="btn primary" data-play-connect="${key}">Sign in with Apple Music</button>`) : `<p class="muted small">An admin connects ${name}.</p>`}</div>`;
+      ${admin ? (isSp ? playSpotifyButton('Connect with') : `<button class="btn primary" data-play-connect="${key}">Connect Apple Music</button>`) : `<p class="muted small">An admin connects ${name}.</p>`}</div>`;
   }
   return `<div class="card rd-card">
     <div class="pp-head"><h3 style="margin:0">${logo} <span style="margin-left:8px">Connected${p.account ? ` to ${esc(p.account)}` : ''}</span></h3>
