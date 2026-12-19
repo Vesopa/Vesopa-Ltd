@@ -17,6 +17,7 @@
  */
 'use strict';
 
+const path = require('path');
 const express = require('express');
 
 const PLAY_HOST = String(process.env.PLAY_HOST || 'play.vesopa.com').trim().toLowerCase();
@@ -28,18 +29,44 @@ const MUSICKIT_JS = 'https://js-cdn.music.apple.com/musickit/v3/musickit.js';
 const js = (v) => JSON.stringify(v).replace(/[<>&\u2028\u2029]/g, (c) => `\\u${c.charCodeAt(0).toString(16).padStart(4, '0')}`);
 const cleanCode = (c) => String(c || '').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 16);
 
-function shell(title, body, { script = '', head = '' } = {}) {
+const DESCRIPTION = 'Vesopa Play connects a venue\'s Spotify or Apple Music to Vesopa EPOS and Vesopa Go: choose the music and the speaker from the till or a phone.';
+const BRAND = path.join(__dirname, '..', 'public', 'play-assets', 'brand');
+
+function shell(title, body, { script = '', head = '', canonical = null } = {}) {
   return `<!doctype html><html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>${esc(title)}</title>
-<meta name="robots" content="noindex">
+<meta name="description" content="${esc(DESCRIPTION)}">
+${canonical ? `<link rel="canonical" href="https://${PLAY_HOST}${canonical}">` : '<meta name="robots" content="noindex">'}
+<meta name="theme-color" content="#0B0E0A">
+<meta name="application-name" content="Vesopa Play">
+<meta name="apple-mobile-web-app-title" content="Vesopa Play">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Vesopa">
+<meta property="og:title" content="Vesopa Play: the venue's music, from the till">
+<meta property="og:description" content="${esc(DESCRIPTION)}">
+<meta property="og:url" content="https://${PLAY_HOST}/">
+<meta property="og:image" content="https://${PLAY_HOST}/play-assets/brand/og-play.png">
+<meta property="og:image:width" content="1200"><meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="Vesopa Play: the venue's music, from the till and Vesopa Go.">
+<meta property="og:locale" content="en_GB">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="Vesopa Play: the venue's music, from the till">
+<meta name="twitter:description" content="${esc(DESCRIPTION)}">
+<meta name="twitter:image" content="https://${PLAY_HOST}/play-assets/brand/og-play.png">
+<link rel="icon" href="/play-assets/brand/logo.svg" type="image/svg+xml">
+<link rel="icon" href="/play-assets/brand/icon-32.png" sizes="32x32" type="image/png">
+<link rel="alternate icon" href="/favicon.ico" sizes="48x48 32x32 16x16">
+<link rel="apple-touch-icon" href="/play-assets/brand/apple-touch-icon.png">
+<link rel="manifest" href="/play-assets/brand/play.webmanifest">
 <link rel="preconnect" href="https://fonts.googleapis.com"><link href="https://fonts.googleapis.com/css2?family=Archivo:wght@400;600;800&display=swap" rel="stylesheet">
 <style>
 :root{--ink:#0B0E0A;--lime:#A5C715;--olive:#5E7A0E;--paper:#F2EFE6}
 *{box-sizing:border-box}body{margin:0;font-family:Archivo,system-ui,sans-serif;background:var(--ink);color:var(--paper);min-height:100vh}
 main{max-width:560px;margin:0 auto;padding:28px 20px 60px}
 .brand{display:flex;align-items:center;gap:10px;font-weight:800;letter-spacing:.02em;margin-bottom:26px}
-.brand b{background:var(--lime);color:var(--ink);border-radius:8px;width:34px;height:34px;display:grid;place-items:center}
+.brand{font-size:19px;text-decoration:none;color:var(--paper)}.brand img{height:28px}
+footer{max-width:560px;margin:0 auto;padding:0 20px 40px;color:#77756e;font-size:13px;line-height:1.6}footer a{color:#9c9a92}
 h1{font-size:30px;line-height:1.1;margin:0 0 10px}p{line-height:1.5;color:#d9d6cc}
 .card{background:#151a13;border:1px solid #273021;border-radius:16px;padding:18px;margin:14px 0}
 .card h2{margin:0 0 6px;font-size:19px;display:flex;align-items:center;gap:10px}
@@ -55,9 +82,12 @@ input{font:600 22px Archivo,system-ui;letter-spacing:.2em;text-transform:upperca
 .list img.art{width:52px;height:52px;border-radius:6px}.list .t{flex:1;min-width:0}.list .t b{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .list a{color:var(--lime);font-size:13px}
 </style>${head}</head><body><main>
-<div class="brand"><b>V</b> Vesopa Play</div>
+<a class="brand" href="/" aria-label="Vesopa Play home"><img src="/play-assets/brand/logo.svg" alt="Vesopa"> Vesopa Play</a>
 ${body}
-</main>${script}</body></html>`;
+</main>
+<footer>Vesopa Play is made by <a href="https://vesopasoftware.com/">Vesopa Software</a>. Spotify is a trademark of Spotify AB. Apple Music is a trademark of Apple Inc. Neither endorses Vesopa.
+· <a href="https://vesopasoftware.com/privacy">Privacy</a> · <a href="https://vesopasoftware.com/terms">Terms</a></footer>
+${script}</body></html>`;
 }
 
 function resultPage({ ok, title, text, back = null }) {
@@ -67,13 +97,13 @@ ${back ? `<p><a class="btn ghost" href="${esc(back)}">Back</a></p>` : '<p class=
 }
 
 function landing(base) {
-  return shell('Vesopa Play', `<h1>The venue's music, from the till.</h1>
+  return shell('Vesopa Play: the venue\'s music, from the till', `<h1>The venue's music, from the till.</h1>
 <p>Vesopa Play connects your Spotify or Apple Music account to Vesopa EPOS and Vesopa Go, so the team can choose the music and the speaker from the till or a phone.</p>
 <div class="card"><h2>Got a code from the till?</h2>
 <p class="muted">On the till or in Vesopa Go, open Vesopa Play and press Connect. Type the code it shows.</p>
 <form class="row" action="${base}/connect" method="get"><input name="code" maxlength="10" autocomplete="off" placeholder="ABCD2345" required>
 <button class="btn main" type="submit">Continue</button></form></div>
-<p class="muted">Spotify Premium or an Apple Music subscription is needed. Music is played under your own account.</p>`);
+<p class="muted">Spotify Premium or an Apple Music subscription is needed. Music is played under your own account.</p>`, { canonical: '/' });
 }
 
 function connectPage(base, code, venue) {
@@ -178,6 +208,8 @@ function siteRoutes({ svc }) {
         res.status(400).type('html').send(resultPage({ ok: false, title: 'That code did not work', text: e.message, back: base || '/' }));
       }
     });
+    r.get('/favicon.ico', (req, res) => res.set('Cache-Control', 'public, max-age=86400').sendFile(path.join(BRAND, 'favicon.ico')));
+    r.get('/robots.txt', (req, res) => res.type('text/plain').send('User-agent: *\nAllow: /$\nDisallow: /connect\nDisallow: /player\n'));
     r.get('/player', (req, res) => res.type('html').set('Cache-Control', 'no-store').send(playerPage(base, cleanCode(req.query.code))));
     r.get('/connect/status', async (req, res) => {
       try { res.json(await svc.status(await svc.officeForLink(req.query.code))); } catch (e) { fail(res, e); }
