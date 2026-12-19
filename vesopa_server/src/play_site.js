@@ -23,6 +23,10 @@ const PLAY_HOST = String(process.env.PLAY_HOST || 'play.vesopa.com').trim().toLo
 const hostOf = (req) => String(req.headers['x-forwarded-host'] || req.headers.host || '').split(',')[0].trim().toLowerCase().replace(/:\d+$/, '');
 const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 const MUSICKIT_JS = 'https://js-cdn.music.apple.com/musickit/v3/musickit.js';
+// A value put inside an inline <script>: JSON, with <, >, & and the line
+// separators escaped, so nothing in it can close the script (CodeQL).
+const js = (v) => JSON.stringify(v).replace(/[<>&\u2028\u2029]/g, (c) => `\\u${c.charCodeAt(0).toString(16).padStart(4, '0')}`);
+const cleanCode = (c) => String(c || '').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 16);
 
 function shell(title, body, { script = '', head = '' } = {}) {
   return `<!doctype html><html lang="en"><head><meta charset="utf-8">
@@ -85,7 +89,7 @@ function connectPage(base, code, venue) {
 <p id="msg" class="muted"></p>`, {
     head: `<script src="${MUSICKIT_JS}" data-web-components async></script>`,
     script: `<script>
-const CODE=${JSON.stringify(code)}, BASE=${JSON.stringify(base)};
+const CODE=${js(cleanCode(code))}, BASE=${js(base)};
 const say=(t,bad)=>{const m=document.getElementById('msg');m.textContent=t||'';m.className=bad?'bad':'muted'};
 async function j(path,opts){const r=await fetch(BASE+path,Object.assign({headers:{'Content-Type':'application/json'}},opts||{}));const b=await r.json().catch(()=>({}));if(!r.ok)throw new Error(b.error||('Error '+r.status));return b}
 function show(s){
@@ -123,7 +127,7 @@ function playerPage(base, code) {
 <p id="msg" class="muted"></p>`, {
     head: `<script src="${MUSICKIT_JS}" data-web-components async></script>`,
     script: `<script>
-const CODE=${JSON.stringify(code)}, BASE=${JSON.stringify(base)}; let mk=null;
+const CODE=${js(cleanCode(code))}, BASE=${js(base)}; let mk=null;
 const $=(id)=>document.getElementById(id); const say=(t,bad)=>{$('msg').textContent=t||'';$('msg').className=bad?'bad':'muted'};
 async function j(path){const r=await fetch(BASE+path);const b=await r.json().catch(()=>({}));if(!r.ok)throw new Error(b.error||('Error '+r.status));return b}
 async function start(){
@@ -161,7 +165,7 @@ function siteRoutes({ svc }) {
     const fail = (res, e) => res.status(e.status && e.status < 600 ? e.status : 500).json({ error: e.message || 'Something went wrong.' });
     r.get('/', (req, res) => res.type('html').set('Cache-Control', 'public, max-age=300').send(landing(base)));
     r.get('/connect', async (req, res) => {
-      const code = String(req.query.code || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
+      const code = cleanCode(req.query.code);
       if (!code) return res.redirect(base || '/');
       try {
         const office = await svc.officeForLink(code);
@@ -170,7 +174,7 @@ function siteRoutes({ svc }) {
         res.status(400).type('html').send(resultPage({ ok: false, title: 'That code did not work', text: e.message, back: base || '/' }));
       }
     });
-    r.get('/player', (req, res) => res.type('html').set('Cache-Control', 'no-store').send(playerPage(base, String(req.query.code || ''))));
+    r.get('/player', (req, res) => res.type('html').set('Cache-Control', 'no-store').send(playerPage(base, cleanCode(req.query.code))));
     r.get('/connect/status', async (req, res) => {
       try { res.json(await svc.status(await svc.officeForLink(req.query.code))); } catch (e) { fail(res, e); }
     });
