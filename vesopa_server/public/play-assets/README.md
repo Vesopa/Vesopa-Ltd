@@ -7,7 +7,8 @@ recolour, crop or redraw them.
 | --- | --- |
 | `spotify-logo-{green,black,white}.svg` | Spotify full logo, from https://developer.spotify.com/images/guidelines/design/2024-spotify-full-logo.zip (Design Guidelines, https://developer.spotify.com/documentation/design), downloaded 2026-12-19 |
 | `spotify-icon-{green,black,white}.svg` | Spotify icon, from https://developer.spotify.com/images/guidelines/design/2024-spotify-logo-icon.zip |
-| `apple-music-icon.svg`, `apple-music-badge.svg` | **To add:** from https://marketing.services.apple/apple-music-identity-guidelines (Apple sign-in needed to download). Until then the pages fall back to the words "Apple Music". |
+| `apple-music-badge.svg` | Apple's "Listen on Apple Music" badge, https://toolbox.marketingtools.apple.com/api/assets/featured-content/music/badges/badge-2/en-us.svg (Apple Services Marketing Tools), downloaded 2026-12-19 |
+| `apple-music-icon.svg` | Apple Music icon, https://toolbox.marketingtools.apple.com/api/assets/featured-content/music/badges/badge-1/en-us.svg; EPOS uses a 256 px PNG render of it |
 
 Spotify rules in short: green logo only on black or white; otherwise black on
 light, white on dark. Full logo at least 70 px wide, icon at least 21 px;

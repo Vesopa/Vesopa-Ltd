@@ -353,7 +353,8 @@ class _PlayPageState extends ConsumerState<PlayPage> {
     final am = Map<String, dynamic>.from((s['apple'] as Map?) ?? const {});
     final ready = (s['configured'] as Map?)?['apple'] == true;
     return Card(child: ListTile(
-      leading: const Icon(Icons.music_note_rounded),
+      // Apple's own Apple Music icon (Apple Services Marketing Tools), unaltered.
+      leading: ClipRRect(borderRadius: BorderRadius.circular(8), child: SvgPicture.asset('assets/play/apple-music-icon.svg', width: 36, height: 36)),
       title: const Text('Apple Music'),
       subtitle: Text(!ready
           ? 'Not set up on this back office yet.'

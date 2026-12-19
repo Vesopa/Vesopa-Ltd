@@ -52,7 +52,7 @@ function playProviderCard(key, s, admin) {
   const name = isSp ? 'Spotify' : 'Apple Music';
   // Apple Music: the name in words, never a home-made mark (Apple's identity
   // guidelines); Apple's own badge goes in /play-assets when it is supplied.
-  const logo = isSp ? playLogo('spotify-logo-black.svg', 'Spotify', 28) : '<span style="font-weight:700;font-size:20px">Apple Music</span>';
+  const logo = isSp ? playLogo('spotify-logo-black.svg', 'Spotify', 28) : '<span style="display:inline-flex;align-items:center;gap:10px;font-weight:700;font-size:20px"><img src="/play-assets/apple-music-icon.svg" alt="" style="height:30px;border-radius:7px">Apple Music</span>';
   if (!s.configured[key]) {
     return `<div class="card rd-card"><h3>${logo}</h3><p class="muted small">${name} is not set up on this server yet. Vesopa support adds its keys.</p></div>`;
   }

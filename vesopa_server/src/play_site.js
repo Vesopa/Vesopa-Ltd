@@ -82,7 +82,7 @@ function connectPage(base, code, venue) {
 <div class="card"><h2><img src="/play-assets/spotify-logo-white.svg" alt="Spotify" onerror="this.replaceWith(document.createTextNode('Spotify'))"></h2>
 <p id="sp-state" class="muted">Checking…</p>
 <button class="btn spotify" id="sp-go" aria-label="Connect with Spotify"><span id="sp-go-text">Connect with</span><img src="/play-assets/spotify-logo-green.svg" alt="Spotify"></button></div>
-<div class="card"><h2>Apple Music</h2>
+<div class="card"><h2><img src="/play-assets/apple-music-icon.svg" alt="" style="height:30px;border-radius:7px">Apple Music</h2>
 <p id="am-state" class="muted">Checking…</p>
 <button class="btn apple" id="am-go">Connect Apple Music</button>
 <p class="muted">Apple Music plays on the device where you connect it. To play it on the till, open <a class="ok" href="${base}/player?code=${esc(code)}">the Vesopa Play player</a> on the till. On an iPhone or iPad, send it to speakers with AirPlay from Control Centre.</p><p class="muted">Apple Music is a trademark of Apple Inc. A subscription is needed.</p></div>
@@ -117,13 +117,14 @@ document.getElementById('am-go').onclick=async()=>{
 // The Apple Music player: MusicKit JS plays here, in this browser (Apple Music
 // has no Spotify Connect). Open it on the till, or on any device by the speakers.
 function playerPage(base, code) {
-  return shell('Player · Vesopa Play', `<h1>Apple Music</h1>
+  return shell('Player · Vesopa Play', `<h1 style="display:flex;align-items:center;gap:12px"><img src="/play-assets/apple-music-icon.svg" alt="" style="height:40px;border-radius:9px">Apple Music</h1>
 <div class="card"><div class="row"><img id="np-art" class="art" style="width:72px;height:72px;border-radius:8px;display:none" alt="">
 <div class="t" style="flex:1"><b id="np-title">Nothing playing</b><span id="np-artist" class="muted"></span></div></div>
 <div class="row" style="margin-top:12px"><button class="btn ghost" id="prev">Back</button><button class="btn main" id="toggle">Play</button><button class="btn ghost" id="next">Next</button>
 <input id="vol" type="range" min="0" max="100" value="80" style="flex:1;padding:0;height:6px"></div></div>
 <div class="card"><div class="row"><input id="q" placeholder="Search Apple Music" style="letter-spacing:0;text-transform:none;font-size:17px"><button class="btn main" id="search">Search</button></div>
 <ul class="list" id="results"></ul></div>
+<p><a id="am-badge" href="https://music.apple.com/" target="_blank" rel="noopener"><img src="/play-assets/apple-music-badge.svg" alt="Listen on Apple Music" style="height:40px"></a></p>
 <p class="muted">To play on other speakers: AirPlay from Control Centre on an iPhone, iPad or Mac, or the computer's own sound output on the till. Apple Music is a trademark of Apple Inc.</p>
 <p id="msg" class="muted"></p>`, {
     head: `<script src="${MUSICKIT_JS}" data-web-components async></script>`,
@@ -141,7 +142,8 @@ async function start(){
 }
 function np(){const it=mk&&mk.nowPlayingItem;$('np-title').textContent=it?it.title:'Nothing playing';$('np-artist').textContent=it?it.artistName:'';
   const a=it&&it.artwork?MusicKit.formatArtworkURL(it.artwork,144,144):'';$('np-art').style.display=a?'block':'none';if(a)$('np-art').src=a;
-  $('toggle').textContent=mk&&mk.isPlaying?'Pause':'Play'}
+  $('toggle').textContent=mk&&mk.isPlaying?'Pause':'Play';
+  const u=it&&it.attributes&&it.attributes.url;$('am-badge').href=u||'https://music.apple.com/'}
 $('toggle').onclick=()=>mk&&(mk.isPlaying?mk.pause():mk.play());$('next').onclick=()=>mk&&mk.skipToNextItem();$('prev').onclick=()=>mk&&mk.skipToPreviousItem();
 $('vol').oninput=(e)=>{if(mk)mk.volume=Number(e.target.value)/100};
 $('search').onclick=async()=>{if(!mk)return;try{const sf=mk.storefrontId||'gb';
