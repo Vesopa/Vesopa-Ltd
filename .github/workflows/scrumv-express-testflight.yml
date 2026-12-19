@@ -6,6 +6,8 @@
 # the build in the "Client testing" group with a public link and sends it to
 # Beta App Review. Prints the public link in the run's summary. It works for
 # people outside the team once Apple approves the build (usually within a day).
+# Also adds everyone on the App Store Connect team who can see the app as an
+# internal tester (no Apple review needed; emails are never printed).
 # Never submits to the App Store and never changes the store listing.
 
 name: Scrum V Express - TestFlight link

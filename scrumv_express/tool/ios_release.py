@@ -181,6 +181,33 @@ def public_group(c, app_id):
     return made
 
 
+
+def add_team(c, group):
+    """Each App Store Connect user who can see this app, into the internal
+    group. Never prints an email address (the Actions logs are public)."""
+    try:
+        users = c.all("/v1/users", limit="200")
+        present = {t["attributes"].get("email", "").lower() for t in c.all(f"/v1/betaGroups/{group['id']}/betaTesters")}
+    except asc.AppleError as e:
+        asc.todo(f"Internal testers: could not list the team ({e.detail()})")
+        return
+    added = skipped = 0
+    for u in users:
+        a = u["attributes"]
+        email = (a.get("username") or a.get("email") or "").lower()
+        if not email or email in present:
+            continue
+        try:
+            c.post("/v1/betaTesters", {"data": {
+                "type": "betaTesters",
+                "attributes": {"email": email, "firstName": a.get("firstName", ""), "lastName": a.get("lastName", "")},
+                "relationships": {"betaGroups": {"data": [{"type": "betaGroups", "id": group["id"]}]}},
+            }})
+            added += 1
+        except asc.AppleError:
+            skipped += 1  # e.g. a user who cannot see this app
+    asc.note(f"  internal testers: {added} added, {len(present)} already there, {skipped} could not be added")
+
 def testflight(number):
     c = asc.Client()
     app = asc.find_app(c, BUNDLE)
@@ -213,6 +240,14 @@ def testflight(number):
     except asc.AppleError as e:
         asc.todo(f"TestFlight test information: {e.detail()}")
     asc.set_beta_review_details(c, app, STORE)
+
+    # Everyone on the App Store Connect team (owner, 2026-12-19: the client,
+    # invited by the owner by hand in Users and Access with access to this app
+    # only) as internal testers: no Beta App Review, so they can install today.
+    # Their emails stay in App Store Connect; this prints only counts.
+    team = asc.internal_group(c, app["id"], "Vesopa team")
+    if team:
+        add_team(c, team)
 
     link = None
     try:
