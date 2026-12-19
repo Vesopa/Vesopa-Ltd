@@ -46,14 +46,14 @@ ${canonical ? `<link rel="canonical" href="https://${PLAY_HOST}${canonical}">` :
 <meta property="og:title" content="Vesopa Play: the venue's music, from the till">
 <meta property="og:description" content="${esc(DESCRIPTION)}">
 <meta property="og:url" content="https://${PLAY_HOST}/">
-<meta property="og:image" content="https://${PLAY_HOST}/play-assets/brand/og-play.png">
+<meta property="og:image" content="https://${PLAY_HOST}/play-assets/brand/og-play.png?v=2">
 <meta property="og:image:width" content="1200"><meta property="og:image:height" content="630">
 <meta property="og:image:alt" content="Vesopa Play: the venue's music, from the till and Vesopa Go.">
 <meta property="og:locale" content="en_GB">
 <meta name="twitter:card" content="summary_large_image">
 <meta name="twitter:title" content="Vesopa Play: the venue's music, from the till">
 <meta name="twitter:description" content="${esc(DESCRIPTION)}">
-<meta name="twitter:image" content="https://${PLAY_HOST}/play-assets/brand/og-play.png">
+<meta name="twitter:image" content="https://${PLAY_HOST}/play-assets/brand/og-play.png?v=2">
 <link rel="icon" href="/play-assets/brand/logo.svg" type="image/svg+xml">
 <link rel="icon" href="/play-assets/brand/icon-32.png" sizes="32x32" type="image/png">
 <link rel="alternate icon" href="/favicon.ico" sizes="48x48 32x32 16x16">
@@ -65,7 +65,7 @@ ${canonical ? `<link rel="canonical" href="https://${PLAY_HOST}${canonical}">` :
 *{box-sizing:border-box}body{margin:0;font-family:Archivo,system-ui,sans-serif;background:var(--ink);color:var(--paper);min-height:100vh}
 main{max-width:560px;margin:0 auto;padding:28px 20px 60px}
 .brand{display:flex;align-items:center;gap:10px;font-weight:800;letter-spacing:.02em;margin-bottom:26px}
-.brand{font-size:19px;text-decoration:none;color:var(--paper)}.brand img{height:28px}
+.brand{display:inline-flex;align-items:flex-end;gap:9px;text-decoration:none;color:var(--lime);font-size:22px;line-height:.85}.brand img{height:21px;display:block}
 footer{max-width:560px;margin:0 auto;padding:0 20px 40px;color:#77756e;font-size:13px;line-height:1.6}footer a{color:#9c9a92}
 h1{font-size:30px;line-height:1.1;margin:0 0 10px}p{line-height:1.5;color:#d9d6cc}
 .card{background:#151a13;border:1px solid #273021;border-radius:16px;padding:18px;margin:14px 0}
@@ -82,7 +82,7 @@ input{font:600 22px Archivo,system-ui;letter-spacing:.2em;text-transform:upperca
 .list img.art{width:52px;height:52px;border-radius:6px}.list .t{flex:1;min-width:0}.list .t b{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .list a{color:var(--lime);font-size:13px}
 </style>${head}</head><body><main>
-<a class="brand" href="/" aria-label="Vesopa Play home"><img src="/play-assets/brand/logo.svg" alt="Vesopa"> Vesopa Play</a>
+<a class="brand" href="/" aria-label="Vesopa Play home"><img src="/play-assets/brand/vesopa-wordmark-on-dark.svg" alt="Vesopa"><span>Play</span></a>
 ${body}
 </main>
 <footer>Vesopa Play is made by <a href="https://vesopasoftware.com/">Vesopa Software</a>. Spotify is a trademark of Spotify AB. Apple Music is a trademark of Apple Inc. Neither endorses Vesopa.
