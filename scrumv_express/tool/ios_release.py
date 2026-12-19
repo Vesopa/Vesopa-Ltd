@@ -181,6 +181,33 @@ def public_group(c, app_id):
     return made
 
 
+
+def add_team(c, group):
+    """Each App Store Connect user who can see this app, into the internal
+    group. Never prints an email address (the Actions logs are public)."""
+    try:
+        users = c.all("/v1/users", limit="200")
+        present = {t["attributes"].get("email", "").lower() for t in c.all(f"/v1/betaGroups/{group['id']}/betaTesters")}
+    except asc.AppleError as e:
+        asc.todo(f"Internal testers: could not list the team ({e.detail()})")
+        return
+    added = skipped = 0
+    for u in users:
+        a = u["attributes"]
+        email = (a.get("username") or a.get("email") or "").lower()
+        if not email or email in present:
+            continue
+        try:
+            c.post("/v1/betaTesters", {"data": {
+                "type": "betaTesters",
+                "attributes": {"email": email, "firstName": a.get("firstName", ""), "lastName": a.get("lastName", "")},
+                "relationships": {"betaGroups": {"data": [{"type": "betaGroups", "id": group["id"]}]}},
+            }})
+            added += 1
+        except asc.AppleError:
+            skipped += 1  # e.g. a user who cannot see this app
+    asc.note(f"  internal testers: {added} added, {len(present)} already there, {skipped} could not be added")
+
 def testflight(number):
     c = asc.Client()
     app = asc.find_app(c, BUNDLE)
@@ -214,6 +241,14 @@ def testflight(number):
         asc.todo(f"TestFlight test information: {e.detail()}")
     asc.set_beta_review_details(c, app, STORE)
 
+    # Everyone on the App Store Connect team (owner, 2026-12-19: the client,
+    # invited by the owner by hand in Users and Access with access to this app
+    # only) as internal testers: no Beta App Review, so they can install today.
+    # Their emails stay in App Store Connect; this prints only counts.
+    team = asc.internal_group(c, app["id"], "Vesopa team")
+    if team:
+        add_team(c, team)
+
     link = None
     try:
         group = public_group(c, app["id"])
@@ -240,12 +275,47 @@ def testflight(number):
                 f.write(f"### Public TestFlight link\n\n{link}\n\nIt works for people outside the team once Apple's Beta App Review approves the build.\n\n")
     asc.summary()
 
+
+# Only Vesopa's own addresses may be invited from the public Actions logs
+# (owner, 2026-12-19: info@vesopasoftware.com for the client's testing).
+INVITABLE = {"info@vesopasoftware.com"}
+
+
+def invite(email):
+    """An App Store Connect invitation (Developer role, this app only, no
+    certificates) so the person can be an internal tester without Beta App
+    Review. Already on the team: nothing to do; the testflight step adds them."""
+    email = email.strip().lower()
+    if email not in INVITABLE:
+        sys.exit("Only Vesopa's own addresses are invited from here; invite others by hand in Users and Access.")
+    c = asc.Client()
+    app = asc.find_app(c, BUNDLE)
+    if not app:
+        sys.exit(f"No App Store Connect app record for {BUNDLE}.")
+    for u in c.all("/v1/users", limit="200"):
+        if (u["attributes"].get("username") or "").lower() == email:
+            asc.note(f"  {email} is already on the App Store Connect team")
+            return
+    for i in c.all("/v1/userInvitations", limit="200"):
+        if (i["attributes"].get("email") or "").lower() == email:
+            asc.note(f"  {email} already has an invitation waiting: accept it from Apple's email")
+            return
+    c.post("/v1/userInvitations", {"data": {
+        "type": "userInvitations",
+        "attributes": {"email": email, "firstName": "Vesopa", "lastName": "Testing", "roles": ["DEVELOPER"],
+                       "allAppsVisible": False, "provisioningAllowed": False},
+        "relationships": {"visibleApps": {"data": [{"type": "apps", "id": app["id"]}]}},
+    }})
+    asc.note(f"  invitation sent to {email} (App Store Connect, Developer, Scrum V Express only)")
+
 if __name__ == "__main__":
     cmd = sys.argv[1] if len(sys.argv) > 1 else ""
     if cmd == "prepare":
         prepare()
     elif cmd == "status":
         status()
+    elif cmd == "invite" and len(sys.argv) == 3:
+        invite(sys.argv[2])
     elif cmd == "testflight" and len(sys.argv) == 3:
         testflight(sys.argv[2])
     elif cmd == "upload-options" and len(sys.argv) == 3:
