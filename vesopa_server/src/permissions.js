@@ -221,6 +221,14 @@ const BACKOFFICE_PERMISSIONS = [
       { key: 'accounting.xero.connect', label: 'Xero: connect, disconnect and map accounts' },
     ],
   },
+  {
+    // Vesopa Play (2026-12-19): steer the music; connecting accounts is an admin's.
+    group: 'Vesopa Play',
+    keys: [
+      { key: 'play.music', label: 'Vesopa Play: choose music and speakers' },
+      { key: 'play.music.connect', label: 'Vesopa Play: connect Spotify / Apple Music and change settings' },
+    ],
+  },
 ];
 
 /** Every valid key, flat. Anything not in here is dropped on read. */

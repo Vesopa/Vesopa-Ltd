@@ -1,0 +1,443 @@
+// Vesopa Play on the till (owner, 2026-12-19): the venue's Spotify and Apple
+// Music. Now playing, play / pause / skip, volume, choose the speaker
+// (favourites first), search, playlists, and "Use this till as a speaker"
+// (Spotify Soloist, data/play_api.dart).
+//
+// Connecting happens on the manager's own phone: Connect shows a QR and a
+// code for play.vesopa.com, so no music password is typed into the till.
+//
+// Spotify's design guidelines: the official logo (assets/play), artwork
+// unchanged with rounded corners and nothing on top, and "PLAY ON SPOTIFY"
+// linking every song back.
+
+import 'dart:async';
+import 'dart:io';
+
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:url_launcher/url_launcher.dart';
+
+import '../data/play_api.dart';
+import '../data/session_controller.dart';
+import 'theme.dart';
+import 'widgets/wallet_qr.dart';
+
+class PlayPage extends ConsumerStatefulWidget {
+  const PlayPage({super.key});
+  @override
+  ConsumerState<PlayPage> createState() => _PlayPageState();
+}
+
+class _PlayPageState extends ConsumerState<PlayPage> {
+  Map<String, dynamic>? _status;
+  Map<String, dynamic>? _player;
+  List<Map<String, dynamic>> _devices = const [];
+  List<Map<String, dynamic>> _playlists = const [];
+  Map<String, dynamic>? _results;
+  String? _error;
+  bool _busy = false;
+  Timer? _timer;
+  final _search = TextEditingController();
+  bool _speakerOn = false;
+  String _speakerName = 'Vesopa Till';
+
+  PlayApi get _api => ref.read(playApiProvider);
+
+  @override
+  void initState() {
+    super.initState();
+    _load();
+    _timer = Timer.periodic(const Duration(seconds: 5), (_) => _refreshPlayer());
+    final s = ref.read(sessionControllerProvider).value;
+    final fallback = '${s?.officeName ?? 'Vesopa'} Till';
+    TillSpeakerPrefs.read(fallback).then((p) { if (mounted) setState(() { _speakerOn = p.on; _speakerName = p.name; }); });
+  }
+
+  @override
+  void dispose() {
+    _timer?.cancel();
+    _search.dispose();
+    super.dispose();
+  }
+
+  static List<Map<String, dynamic>> _list(Object? v) =>
+      [for (final x in (v as List?) ?? const []) if (x is Map) Map<String, dynamic>.from(x)];
+
+  bool get _spotifyOn => (_status?['spotify'] as Map?)?['connected'] == true;
+
+  void _toast(String text) => ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(text)));
+
+  Future<void> _load() async {
+    try {
+      final s = await _api.status();
+      setState(() { _status = s; _error = null; });
+      if (_spotifyOn) await Future.wait([_refreshPlayer(), _loadDevices(), _loadPlaylists()]);
+    } on PlayException catch (e) {
+      setState(() => _error = e.message);
+    }
+  }
+
+  Future<void> _refreshPlayer() async {
+    if (!_spotifyOn || !mounted) return;
+    try {
+      final p = await _api.get('/spotify/player');
+      if (mounted) setState(() => _player = p);
+    } on PlayException catch (_) {}
+  }
+
+  Future<void> _loadDevices() async {
+    try {
+      final d = await _api.get('/spotify/devices');
+      if (mounted) setState(() => _devices = _list(d['devices']));
+    } on PlayException catch (e) {
+      if (mounted) setState(() => _error = e.message);
+    }
+  }
+
+  Future<void> _loadPlaylists() async {
+    try {
+      final d = await _api.get('/spotify/playlists');
+      if (mounted) setState(() => _playlists = _list(d['items']));
+    } on PlayException catch (_) {}
+  }
+
+  Future<void> _act(String action, [Map<String, Object?> body = const {}]) async {
+    if (_busy) return;
+    setState(() => _busy = true);
+    try {
+      await _api.action(action, body);
+      await Future<void>.delayed(const Duration(milliseconds: 400));
+      await _refreshPlayer();
+      if (action == 'transfer') await _loadDevices();
+    } on PlayException catch (e) {
+      if (mounted) _toast(e.message);
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  Future<void> _runSearch() async {
+    final q = _search.text.trim();
+    if (q.isEmpty) return;
+    try {
+      final r = await _api.get('/spotify/search?q=${Uri.encodeQueryComponent(q)}');
+      setState(() => _results = r);
+    } on PlayException catch (e) {
+      if (mounted) _toast(e.message);
+    }
+  }
+
+  Future<void> _connect({bool apple = false}) async {
+    try {
+      final r = await _api.link();
+      if (!mounted) return;
+      final code = r['code'] as String;
+      final url = r['url'] as String;
+      if (apple) {
+        await launchUrl(Uri.parse(url.replaceFirst('/connect?', '/player?')), mode: LaunchMode.externalApplication);
+        return;
+      }
+      await showDialog<void>(
+        context: context,
+        builder: (ctx) => AlertDialog(
+          title: const Text('Connect music'),
+          content: Column(mainAxisSize: MainAxisSize.min, children: [
+            const Text('Scan with the phone that has the venue\'s Spotify or Apple Music account, or open play.vesopa.com and type the code.',
+                textAlign: TextAlign.center),
+            const SizedBox(height: 16),
+            WalletQr(data: url, size: 220),
+            const SizedBox(height: 12),
+            SelectableText(code, style: const TextStyle(fontSize: 34, fontWeight: FontWeight.w800, letterSpacing: 6)),
+            const Text('Valid for 15 minutes'),
+          ]),
+          actions: [TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Done'))],
+        ),
+      );
+      _load();
+    } on PlayException catch (e) {
+      if (mounted) _toast(e.message);
+    }
+  }
+
+  Future<void> _setSpeaker(bool on) async {
+    setState(() => _speakerOn = on);
+    await TillSpeakerPrefs.write(on: on, name: _speakerName);
+    final host = ref.read(soloistHostProvider.notifier);
+    if (on) {
+      await host.start(_api, _speakerName);
+      Future<void>.delayed(const Duration(seconds: 6), _loadDevices);
+    } else {
+      host.stop();
+    }
+  }
+
+  Widget _logo(BuildContext context, {double height = 26}) {
+    final dark = Theme.of(context).brightness == Brightness.dark;
+    return Image.asset(dark ? 'assets/play/spotify-logo-white.png' : 'assets/play/spotify-logo-black.png',
+        height: height, semanticLabel: 'Spotify');
+  }
+
+  Widget _art(String? url, double size) => url == null
+      ? SizedBox(width: size, height: size)
+      : ClipRRect(borderRadius: BorderRadius.circular(size > 120 ? 8 : 4), child: Image.network(url, width: size, height: size, fit: BoxFit.cover));
+
+  @override
+  Widget build(BuildContext context) {
+    final s = _status;
+    return Scaffold(
+      appBar: AppBar(title: const Text('Vesopa Play'), actions: [
+        IconButton(onPressed: _load, icon: const Icon(Icons.refresh), tooltip: 'Refresh'),
+      ]),
+      body: s == null
+          ? Center(child: _error == null ? const CircularProgressIndicator() : Padding(padding: const EdgeInsets.all(24), child: Text(_error!, textAlign: TextAlign.center)))
+          : LayoutBuilder(builder: (context, c) {
+              final wide = c.maxWidth > 900;
+              final left = <Widget>[
+                if (s['enabled'] == false)
+                  const Card(child: ListTile(leading: Icon(Icons.music_off), title: Text('Vesopa Play is switched off'), subtitle: Text('An admin switches it on in the back office, under Vesopa Play (Music).'))),
+                if (s['enabled'] != false) ...[
+                  _spotifyCard(context, s),
+                  if (_spotifyOn) _speakersCard(context),
+                  if (SoloistHost.supported) _tillSpeakerCard(context),
+                  _appleCard(context, s),
+                ],
+              ];
+              final right = <Widget>[
+                if (s['enabled'] != false && _spotifyOn) ...[
+                  _searchCard(context),
+                  if (_playlists.isNotEmpty) _playlistsCard(context),
+                ],
+              ];
+              if (!wide) return ListView(padding: const EdgeInsets.all(16), children: [...left, ...right]);
+              return Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Expanded(child: ListView(padding: const EdgeInsets.all(16), children: left)),
+                Expanded(child: ListView(padding: const EdgeInsets.all(16), children: right)),
+              ]);
+            }),
+    );
+  }
+
+  Widget _spotifyCard(BuildContext context, Map<String, dynamic> s) {
+    final sp = Map<String, dynamic>.from((s['spotify'] as Map?) ?? const {});
+    if ((s['configured'] as Map?)?['spotify'] != true) {
+      return Card(child: Padding(padding: const EdgeInsets.all(16), child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        _logo(context), const SizedBox(height: 8), const Text('Not set up on this back office yet.'),
+      ])));
+    }
+    if (!_spotifyOn) {
+      return Card(child: Padding(padding: const EdgeInsets.all(16), child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        _logo(context),
+        const SizedBox(height: 8),
+        Text(sp['status'] == 'expired' ? 'Spotify asked to be connected again.' : 'Connect the venue\'s Spotify Premium account to choose music and speakers from the till.'),
+        const SizedBox(height: 12),
+        SpotifyConnectButton(onPressed: () => _connect()),
+      ])));
+    }
+    final p = _player ?? const {};
+    final item = p['item'] is Map ? Map<String, dynamic>.from(p['item'] as Map) : null;
+    final device = p['device'] is Map ? Map<String, dynamic>.from(p['device'] as Map) : null;
+    final playing = p['playing'] == true;
+    return Card(child: Padding(padding: const EdgeInsets.all(16), child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+      Row(children: [_logo(context, height: 24), const Spacer(), if (sp['account'] != null) Text('${sp['account']}', style: const TextStyle(color: Pos.graphite))]),
+      if (sp['premium'] == false) const Padding(padding: EdgeInsets.only(top: 8), child: Text('This account is not Premium: Spotify does not let it be controlled.', style: TextStyle(color: Pos.red))),
+      if (sp['reconnect_soon'] == true) const Padding(padding: EdgeInsets.only(top: 8), child: Text('Spotify asks for a new sign-in every 180 days: connect again soon.', style: TextStyle(color: Pos.amber))),
+      const SizedBox(height: 12),
+      if (item != null)
+        Row(children: [
+          _art(item['image'] as String?, 120),
+          const SizedBox(width: 16),
+          Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Text('${item['name']}', style: Theme.of(context).textTheme.titleLarge, maxLines: 2, overflow: TextOverflow.ellipsis),
+            Text(((item['artists'] as List?) ?? const []).join(', '), maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(color: Pos.graphite)),
+            if (device != null) Text('On ${device['name']}', style: const TextStyle(color: Pos.graphite)),
+            if (item['link'] != null)
+              TextButton(
+                style: TextButton.styleFrom(padding: EdgeInsets.zero),
+                onPressed: () => launchUrl(Uri.parse(item['link'] as String), mode: LaunchMode.externalApplication),
+                child: const Text('PLAY ON SPOTIFY'),
+              ),
+          ])),
+        ])
+      else
+        Text(device == null ? 'Nothing playing. Choose a speaker.' : 'Nothing playing on ${device['name']}.'),
+      const SizedBox(height: 8),
+      Row(mainAxisAlignment: MainAxisAlignment.center, children: [
+        IconButton(iconSize: 44, onPressed: () => _act('previous'), icon: const Icon(Icons.skip_previous), tooltip: 'Back'),
+        const SizedBox(width: 12),
+        IconButton.filled(iconSize: 56, onPressed: () => _act(playing ? 'pause' : 'play', {if (device != null) 'device_id': device['id']}),
+            icon: Icon(playing ? Icons.pause : Icons.play_arrow), tooltip: playing ? 'Pause' : 'Play'),
+        const SizedBox(width: 12),
+        IconButton(iconSize: 44, onPressed: () => _act('next'), icon: const Icon(Icons.skip_next), tooltip: 'Next'),
+      ]),
+      if (device != null && device['supports_volume'] != false)
+        Row(children: [
+          const Icon(Icons.volume_down),
+          Expanded(child: _VolumeSlider(value: ((device['volume'] as num?) ?? 50).toDouble(), onDone: (v) => _act('volume', {'volume': v.round()}))),
+          const Icon(Icons.volume_up),
+        ]),
+    ])));
+  }
+
+  Widget _speakersCard(BuildContext context) => Card(
+        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          ListTile(title: const Text('Speakers'), subtitle: const Text('Tap a speaker to play there. Starred ones are the venue\'s own.'),
+              trailing: IconButton(onPressed: _loadDevices, icon: const Icon(Icons.refresh))),
+          if (_devices.isEmpty)
+            const Padding(padding: EdgeInsets.fromLTRB(16, 0, 16, 16), child: Text('No speakers are on. Switch a speaker on, or use this till as a speaker below.')),
+          for (final d in _devices)
+            ListTile(
+              leading: Icon(switch ('${d['type']}'.toLowerCase()) {
+                'computer' => Icons.computer, 'smartphone' => Icons.smartphone, 'tablet' => Icons.tablet, 'tv' => Icons.tv,
+                'castaudio' || 'castvideo' => Icons.cast, _ => Icons.speaker }),
+              title: Text('${d['name']}'),
+              subtitle: Text([if (d['active'] == true) 'Playing', if (d['favourite'] == true) 'Favourite', if (d['volume'] != null) '${d['volume']}%'].join(' · ')),
+              trailing: d['active'] == true ? const Icon(Icons.graphic_eq, color: Pos.brand) : (d['favourite'] == true ? const Icon(Icons.star) : null),
+              onTap: d['active'] == true || d['restricted'] == true ? null : () => _act('transfer', {'device_id': d['id']}),
+            ),
+        ]),
+      );
+
+  Widget _tillSpeakerCard(BuildContext context) {
+    final host = ref.watch(soloistHostProvider);
+    return Card(child: Column(children: [
+      SwitchListTile(
+        value: _speakerOn,
+        onChanged: (v) => _setSpeaker(v),
+        secondary: const Icon(Icons.speaker_group),
+        title: const Text('Use this till as a speaker'),
+        subtitle: Text(host.message ?? 'Plays Spotify through this till\'s own speakers or sound system, as "$_speakerName".'),
+      ),
+      if (_speakerOn && host.phase == 'running' && !host.loggedIn)
+        Padding(
+          padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
+          child: Row(children: [
+            const Expanded(child: Text('First time: choose this till in the speaker list above to link it.')),
+            TextButton(onPressed: () => ref.read(soloistHostProvider.notifier).command('activate'), child: const Text('Link now')),
+          ]),
+        ),
+    ]));
+  }
+
+  Widget _searchCard(BuildContext context) {
+    final r = _results;
+    final tracks = _list(r?['tracks']);
+    final playlists = _list(r?['playlists']);
+    final albums = _list(r?['albums']);
+    return Card(child: Padding(padding: const EdgeInsets.all(16), child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+      TextField(
+        controller: _search,
+        textInputAction: TextInputAction.search,
+        onSubmitted: (_) => _runSearch(),
+        decoration: InputDecoration(hintText: 'Search songs, albums, playlists', prefixIcon: const Icon(Icons.search),
+            suffixIcon: IconButton(onPressed: _runSearch, icon: const Icon(Icons.arrow_forward))),
+      ),
+      for (final t in [...playlists.take(4), ...albums.take(4), ...tracks])
+        ListTile(
+          contentPadding: EdgeInsets.zero,
+          leading: _art(t['image'] as String?, 52),
+          title: Text('${t['name']}', maxLines: 1, overflow: TextOverflow.ellipsis),
+          subtitle: Text(_kind(t), maxLines: 1, overflow: TextOverflow.ellipsis),
+          trailing: Row(mainAxisSize: MainAxisSize.min, children: [
+            if ('${t['uri']}'.startsWith('spotify:track:'))
+              IconButton(tooltip: 'Add to queue', onPressed: () => _queue('${t['uri']}'), icon: const Icon(Icons.queue_music)),
+            IconButton(tooltip: 'Play', onPressed: () => _act('play', {'uri': t['uri']}), icon: const Icon(Icons.play_circle)),
+          ]),
+        ),
+    ])));
+  }
+
+  String _kind(Map<String, dynamic> t) {
+    final parts = '${t['uri']}'.split(':');
+    final kind = parts.length > 1 && parts[1].isNotEmpty ? parts[1][0].toUpperCase() + parts[1].substring(1) : '';
+    final who = t['artists'] is List ? (t['artists'] as List).join(', ') : '${t['owner'] ?? ''}';
+    return [kind, if (who.isNotEmpty) who].join(' · ');
+  }
+
+  Future<void> _queue(String uri) async {
+    try {
+      await _api.queue(uri);
+      if (mounted) _toast('Added to the queue');
+    } on PlayException catch (e) {
+      if (mounted) _toast(e.message);
+    }
+  }
+
+  Widget _playlistsCard(BuildContext context) => Card(
+        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          const ListTile(title: Text('Playlists')),
+          for (final p in _playlists.take(30))
+            ListTile(
+              leading: _art(p['image'] as String?, 52),
+              title: Text('${p['name']}', maxLines: 1, overflow: TextOverflow.ellipsis),
+              subtitle: Text([if (p['owner'] != null) '${p['owner']}', if (p['tracks'] != null) '${p['tracks']} songs'].join(' · ')),
+              trailing: const Icon(Icons.play_circle),
+              onTap: () => _act('play', {'uri': p['uri']}),
+            ),
+        ]),
+      );
+
+  Widget _appleCard(BuildContext context, Map<String, dynamic> s) {
+    final am = Map<String, dynamic>.from((s['apple'] as Map?) ?? const {});
+    final ready = (s['configured'] as Map?)?['apple'] == true;
+    return Card(child: ListTile(
+      // Apple's own Apple Music icon (Apple Services Marketing Tools), unaltered.
+      leading: Image.asset('assets/play/apple-music-icon.png', width: 40, height: 40, semanticLabel: ''),
+      title: const Text('Apple Music'),
+      subtitle: Text(!ready
+          ? 'Not set up on this back office yet.'
+          : am['connected'] == true
+              ? 'Connected. Apple Music plays on the device where it is open. On an iPhone or iPad, send it to speakers with AirPlay from Control Centre.'
+              : 'Connect the venue\'s Apple Music subscription on the device that plays: the till, an iPad, or a phone by the speakers.'),
+      trailing: ready && !Platform.isIOS ? FilledButton.tonal(onPressed: () => _connect(apple: true), child: const Text('Open Apple Music player')) : null,
+    ));
+  }
+}
+
+/// "Connect with Spotify". Spotify's design guidelines give no sign-in button,
+/// so this is the official full logo, green on black (the green logo is only
+/// allowed on black or white), unaltered, after plain words.
+class SpotifyConnectButton extends StatelessWidget {
+  const SpotifyConnectButton({required this.onPressed, this.words = 'Connect with', super.key});
+  final VoidCallback onPressed;
+  final String words;
+  @override
+  Widget build(BuildContext context) => Semantics(
+        button: true,
+        label: '$words Spotify',
+        child: Material(
+          color: Colors.black,
+          shape: const StadiumBorder(side: BorderSide(color: Color(0xFF2A2A2A))),
+          child: InkWell(
+            customBorder: const StadiumBorder(),
+            onTap: onPressed,
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 14),
+              child: Row(mainAxisSize: MainAxisSize.min, children: [
+                Text(words, style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w600, fontSize: 17)),
+                const SizedBox(width: 12),
+                Image.asset('assets/play/spotify-logo-green.png', height: 30, semanticLabel: 'Spotify'),
+              ]),
+            ),
+          ),
+        ),
+      );
+}
+
+class _VolumeSlider extends StatefulWidget {
+  const _VolumeSlider({required this.value, required this.onDone});
+  final double value;
+  final ValueChanged<double> onDone;
+  @override
+  State<_VolumeSlider> createState() => _VolumeSliderState();
+}
+
+class _VolumeSliderState extends State<_VolumeSlider> {
+  double? _drag;
+  @override
+  Widget build(BuildContext context) => Slider(
+        value: (_drag ?? widget.value).clamp(0, 100),
+        max: 100,
+        onChanged: (v) => setState(() => _drag = v),
+        onChangeEnd: (v) { widget.onDone(v); setState(() => _drag = null); },
+      );
+}

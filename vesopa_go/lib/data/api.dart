@@ -71,6 +71,10 @@ class TapApi {
   /// Any POST, for the outbox.
   Future<Map<String, dynamic>> post(String path, Map<String, Object?> body) => _send('POST', path, body);
 
+  /// GET and PUT for features that use plain till endpoints (Vesopa Play).
+  Future<Map<String, dynamic>> getJson(String path) => _send('GET', path);
+  Future<Map<String, dynamic>> put(String path, Map<String, Object?> body) => _send('PUT', path, body);
+
   String get _o => Uri.encodeQueryComponent(office ?? '');
 
   // ---- Setting the phone up --------------------------------------------------

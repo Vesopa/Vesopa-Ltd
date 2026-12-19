@@ -4,7 +4,7 @@ publish_to: 'none'
 
 # The store version and build. The workflows give each upload the next build
 # number the store has not seen; this is the floor.
-version: 1.2.97+1
+version: 1.2.98+1
 
 environment:
   sdk: ^3.13.4
@@ -77,6 +77,7 @@ flutter:
   uses-material-design: true
   assets:
     - assets/brand/vesopa_v.png
+    - assets/play/
     - assets/brand/go_mark.png
     - assets/brand/vesopa_wordmark.png
     - assets/sounds/

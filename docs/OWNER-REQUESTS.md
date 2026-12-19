@@ -121,6 +121,42 @@ secrets only).
 | Faster workflows: cache tools between runs | done (Gradle, NDK, SwiftPM, Flutter caches) |
 | "Check go.vesopa.com is working completely and perfectly, fix it, and add more interesting and useful options" (owner, 2026-11-21) | Checked 2026-11-21 (Go - site, check): HTTPS on, every checked page 200. Fixed: the Legal page's Cookie policy link went nowhere (new /cookies/); the hero caption stuck half-shown over the page after a quick scroll (js/go.js); no menu on phones (the links are now a row under the brand on every page); the phone step list had no background (undefined --bg); payment text still said Tap to Pay "with Dojo" (removed in 1.2.68) on home, Get started and Support; a site upload put the /install page's old version labels back (go_site.py now keeps the server's). Added: One app, four jobs; On your TV (the TV screenshots, phone as remote); Pricing (14 days free, then £29 a month, Start free); FAQ (with FAQPage markup); a direct-download/TV card in Get it and the visitor's own device outlined; /whats-new/ (every release); /install/ with a header, help and the visitor's device outlined; sitemap.xml; the film from youtube-nocookie.com; go_site.py checks every page and prints the versions /install shows. Live 2026-11-21 (Go - site, live, from PR #72's branch; backup go-site-20261121-095518.tgz): all 36 pages and files 200; /install kept Android and TV 1.2.73 (75). The iPhone file on /install is still 1.2.61 (1) (ad-hoc build): TestFlight has 1.2.73. After main removed Vesopa AI (#24), the branch drops every Vesopa AI link (menu, FAQ, cookies, sitemap); preview https://claude.ai/artifact/J113wGVR3DdpEiG8Zf2YQD; waiting for the owner's approval before anything more is pushed or published. Note: go.vesopa.com/ai is still on the live server (it answered 200 on 2026-11-21) and today's live home page links to it until this branch goes live again |
 
+## Vesopa Play (Spotify + Apple Music), 2026-12-19
+
+Owner: "Integrate Spotify inside our apps … application name will be Vesopa
+Play. Let's first integrate to Vesopa Go and Vesopa EPOS and from EPOS and Go
+apps every other app's connection can be controlled. It will connect with
+Premium Account and can play." Then: Apple Music alongside Spotify; connect from
+Vesopa Go, Vesopa EPOS and play.vesopa.com; back office shown like the Xero
+connection; follow the official logo and design guidelines; multiple speakers
+and groups of speakers, maybe Alexa.
+
+- [x] Spotify app "Vesopa Play" (Personal tier, Business access applied for),
+  redirect URIs play.vesopa.com / backoffice / 127.0.0.1:8888. Keys in the
+  server `.env` only. (2026-12-19)
+- [x] Apple MusicKit key (Media ID media.com.vesopa.play); .p8 kept outside
+  git. (2026-12-19)
+- [x] Server `src/play.js` (+ play_spotify, play_apple, play_site), back
+  office page **Vesopa Play (Music)** at /music, till endpoints /till/play/...,
+  play.vesopa.com connect + Apple Music player, tests `test/play.test.js`.
+  (2026-12-19, branch feat/vesopa-play)
+- [x] EPOS: Functions › Vesopa Play, "Use this till as a speaker" (Spotify
+  Soloist). Go: More › Vesopa Play (Music). (2026-12-19, not released)
+- [ ] Live: keys into the live `.env`, MusicKit .p8 to /etc/vesopa/apple-music,
+  play.vesopa.com domain added as a panel user and proxied to the back office,
+  deploy. Waits on: owner says deploy.
+- [ ] Apple Music badge/icon files from Apple's identity guidelines into
+  `vesopa_server/public/play-assets/`. Waits on: owner (Apple sign-in).
+- [ ] Groups of speakers: Spotify plays to one device or group at a time
+  (groups made in the Spotify/Sonos/Google Home apps show as one device).
+  Real group control = Sonos Control API (needs a Sonos developer account) and
+  Google Cast in Go. Alexa has no API for this; an Echo appears as a Spotify
+  Connect speaker. Waits on: owner's choice.
+- Risk on record: Spotify's Developer Policy III.10 says Spotify can't be
+  played publicly from a business (bars, restaurants) and bans apps aimed at
+  businesses; Spotify may refuse the Business access. Owner decided to go
+  ahead. Per-venue off switch is in the back office.
+
 ## Vesopa Go card reader (ESP32 + PN532), 2026-12-07
 
 | Ask | Status |

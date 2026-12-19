@@ -9,6 +9,7 @@ import '../main.dart';
 import '../data/local/database.dart' show OrderLine;
 import '../data/till_permissions.dart';
 import 'card_machine_page.dart';
+import 'play_page.dart';
 import 'discount_dialog.dart';
 import 'permission_gate.dart';
 import 'sale_page.dart' show selectedLinesProvider;
@@ -227,6 +228,17 @@ class FunctionsPage extends ConsumerWidget {
         ),
       ]),
       _Group('Terminal', [
+        // Vesopa Play (2026-12-19): the venue's Spotify / Apple Music and the speakers.
+        _Function(
+          'Vesopa Play',
+          Icons.queue_music,
+          Pos.green,
+          'The venue\'s music: choose songs and playlists, and which speaker '
+              'plays them.',
+          () => Navigator.of(context).push(
+            MaterialPageRoute<void>(builder: (_) => const PlayPage()),
+          ),
+        ),
         // The same key as Settings › Refresh Data, put where staff actually
         // are. A manager who has just changed a price is standing at the till
         // asking why it has not changed, and Settings is three taps and a

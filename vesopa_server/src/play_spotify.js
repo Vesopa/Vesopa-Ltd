@@ -1,0 +1,114 @@
+/**
+ * Spotify's accounts service and Web API, for src/play.js (Vesopa Play,
+ * 2026-12-19).
+ *
+ * The "Vesopa Play" app at developer.spotify.com has a client secret, kept in
+ * the server's .env only (SPOTIFY_CLIENT_ID, SPOTIFY_CLIENT_SECRET). The
+ * server also sends a PKCE challenge, so a stolen code is no use on its own.
+ * Three redirect URIs are registered with Spotify and must match exactly:
+ *   SPOTIFY_REDIRECT_URI             https://play.vesopa.com/spotify/oauth/callback (main)
+ *   SPOTIFY_REDIRECT_URI_BACKOFFICE  https://backoffice.vesopaepos.com/spotify/oauth/callback
+ *   SPOTIFY_REDIRECT_URI_LOCAL       http://127.0.0.1:8888/spotify/callback (a developer's PC)
+ * Refresh tokens last 180 days (the app's setting), and Spotify may rotate one
+ * on any refresh: the new one is always stored.
+ */
+'use strict';
+
+const crypto = require('crypto');
+
+const ACCOUNTS = () => (process.env.SPOTIFY_ACCOUNTS_URL || 'https://accounts.spotify.com').replace(/\/+$/, '');
+const API = () => (process.env.SPOTIFY_API_URL || 'https://api.spotify.com').replace(/\/+$/, '');
+
+// What Vesopa Play does and nothing more: see and steer playback on the
+// account's devices, read its playlists and saved music to choose from, and
+// the account's name and plan (Premium is needed to control playback).
+const SCOPES = [
+  'user-read-playback-state', 'user-modify-playback-state', 'user-read-currently-playing',
+  'playlist-read-private', 'playlist-read-collaborative', 'user-library-read',
+  'user-read-recently-played', 'user-read-private',
+];
+
+const clientId = () => process.env.SPOTIFY_CLIENT_ID || '';
+const clientSecret = () => process.env.SPOTIFY_CLIENT_SECRET || '';
+const configured = () => Boolean(clientId() && clientSecret());
+
+/** The redirect URI for where the sign-in started. */
+function redirectUri(via) {
+  const bo = (process.env.BACKOFFICE_URL || 'https://backoffice.vesopaepos.com').replace(/\/+$/, '');
+  if (via === 'backoffice') return process.env.SPOTIFY_REDIRECT_URI_BACKOFFICE || `${bo}/spotify/oauth/callback`;
+  if (via === 'local') return process.env.SPOTIFY_REDIRECT_URI_LOCAL || 'http://127.0.0.1:8888/spotify/callback';
+  return process.env.SPOTIFY_REDIRECT_URI || 'https://play.vesopa.com/spotify/oauth/callback';
+}
+
+const b64url = (buf) => Buffer.from(buf).toString('base64').replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+
+function pkce() {
+  const verifier = b64url(crypto.randomBytes(48));
+  const challenge = b64url(crypto.createHash('sha256').update(verifier).digest());
+  return { verifier, challenge };
+}
+
+function authorizeUrl({ state, challenge, redirect }) {
+  const q = new URLSearchParams({
+    response_type: 'code',
+    client_id: clientId(),
+    redirect_uri: redirect,
+    scope: SCOPES.join(' '),
+    state,
+    code_challenge: challenge,
+    code_challenge_method: 'S256',
+    show_dialog: 'true', // a shared till: always show whose account is being connected
+  });
+  return `${ACCOUNTS()}/authorize?${q}`;
+}
+
+class SpotifyError extends Error {
+  constructor(message, status, body) { super(message); this.name = 'SpotifyError'; this.status = status; this.body = body; }
+}
+
+async function tokenCall(params, fetchImpl) {
+  const res = await fetchImpl(`${ACCOUNTS()}/api/token`, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/x-www-form-urlencoded',
+      Authorization: `Basic ${Buffer.from(`${clientId()}:${clientSecret()}`).toString('base64')}`,
+    },
+    body: new URLSearchParams(params).toString(),
+    signal: AbortSignal.timeout(15000),
+  });
+  let j = {};
+  try { j = await res.json(); } catch { j = {}; }
+  if (!res.ok) throw new SpotifyError(j.error_description || j.error || `Spotify answered ${res.status}`, res.status, j);
+  return j;
+}
+
+const exchangeCode = (code, verifier, redirect, fetchImpl = fetch) => tokenCall({
+  grant_type: 'authorization_code', code, redirect_uri: redirect, code_verifier: verifier,
+}, fetchImpl);
+
+const refresh = (refreshToken, fetchImpl = fetch) => tokenCall({ grant_type: 'refresh_token', refresh_token: refreshToken }, fetchImpl);
+
+/** One Web API call. 204 (most player commands) is returned as {}. */
+async function api({ accessToken, method = 'GET', path, query, body, fetchImpl = fetch }) {
+  const q = query ? `?${new URLSearchParams(Object.entries(query).filter(([, v]) => v != null && v !== ''))}` : '';
+  const res = await fetchImpl(`${API()}/v1${path}${q}`, {
+    method,
+    headers: { Authorization: `Bearer ${accessToken}`, ...(body !== undefined ? { 'Content-Type': 'application/json' } : {}) },
+    body: body !== undefined ? JSON.stringify(body) : undefined,
+    signal: AbortSignal.timeout(15000),
+  });
+  if (res.status === 204 || res.status === 202) return {};
+  const text = await res.text();
+  let j = {};
+  try { j = text ? JSON.parse(text) : {}; } catch { j = {}; }
+  if (!res.ok) {
+    const e = j.error || {};
+    let message = (typeof e === 'string' ? e : e.message) || `Spotify answered ${res.status}`;
+    if (e.reason === 'PREMIUM_REQUIRED' || /premium/i.test(message)) message = 'Spotify Premium is needed to control playback.';
+    else if (e.reason === 'NO_ACTIVE_DEVICE' || res.status === 404) message = 'No Spotify device is playing. Choose a speaker first.';
+    throw new SpotifyError(message, res.status, j);
+  }
+  return j;
+}
+
+module.exports = { SCOPES, configured, redirectUri, pkce, authorizeUrl, exchangeCode, refresh, api, SpotifyError };
