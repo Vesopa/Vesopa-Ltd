@@ -176,6 +176,11 @@ const whatsNewByVersion = <String, List<String>>{
     'Or pair a Vesopa Reader box by tapping a card on it: test payments only, kept as training sales.',
     'If the reader is not reachable, the till says so and offers the card machine once.',
   ],
+  '1.16.78': [
+    'Vesopa Play: the venue\'s Spotify and Apple Music. Functions > Vesopa Play chooses the music and the speaker.',
+    'Connect with Spotify by QR code on play.vesopa.com, so no music password is typed into the till.',
+    'Use this till as a speaker: the till plays Spotify through its own speakers or sound system.',
+  ],
 };
 
 /// The notes to show once after an update to [VesopaBrand.appVersion], or

@@ -8,7 +8,7 @@
   "contact_website": "https://go.vesopa.com/",
   "video": "https://www.youtube.com/watch?v=RDr_LfkNrxw",
   "track": "internal",
-  "release_notes": "Vesopa Go 1.2.97: Tap to Pay on Android fixed at start-up (Stripe's own process left alone), a Reset Tap to Pay button, and a till is told plainly when nothing was taken.",
+  "release_notes": "Vesopa Go 1.2.98: Vesopa Play. Choose the venue's Spotify music and the speaker from More > Vesopa Play (Music): now playing, play/pause/skip, volume, speakers, search and playlists. Connect with Spotify or Apple Music by QR code on play.vesopa.com.",
   "images": {
     "icon": [
       "play-icon-512.png"
