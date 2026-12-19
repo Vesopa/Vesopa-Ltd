@@ -23,6 +23,7 @@ import '../theme.dart';
 import '../../data/recent_venues.dart';
 import '../go_frame.dart' show VenueMark;
 import 'connection_page.dart';
+import 'play_page.dart';
 import '../gateway_mark.dart';
 import '../app_version.dart';
 import 'onboarding.dart';
@@ -247,6 +248,16 @@ class _MorePageState extends ConsumerState<MorePage> {
             if (s.pendingSync > 0) '${s.pendingSync} waiting to send',
           ].join(' · ')),
           onTap: () => ref.read(tapProvider.notifier).refresh(),
+        ),
+      ),
+      const SizedBox(height: 12),
+      Card(
+        child: ListTile(
+          leading: const Icon(Icons.queue_music_rounded),
+          title: const Text('Vesopa Play (Music)'),
+          subtitle: const Text('Spotify and Apple Music: choose the music and the speaker'),
+          trailing: const Icon(Icons.chevron_right_rounded),
+          onTap: () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const PlayPage())),
         ),
       ),
       const SizedBox(height: 12),

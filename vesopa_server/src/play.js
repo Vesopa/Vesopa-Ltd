@@ -1,0 +1,581 @@
+/**
+ * Vesopa Play (owner, 2026-12-19): the venue's music from the tills, Vesopa
+ * Go and play.vesopa.com, with Spotify and Apple Music side by side.
+ *
+ *   * Off until someone connects an account: no row, no music key anywhere.
+ *   * Spotify: the venue's manager signs in with Spotify (PKCE + secret,
+ *     src/play_spotify.js). Tokens are sealed at rest like Xero's; tills and
+ *     phones never hold one. Every till and Go device of the venue then
+ *     steers the same account: choose the speaker (any Spotify Connect device,
+ *     a till running Spotify Soloist, a phone), play, pause, skip, volume.
+ *   * Apple Music: the server signs the MusicKit developer token
+ *     (src/play_apple.js); the manager signs in with Apple on the device that
+ *     plays (play.vesopa.com/player, or the apps), and that Music User Token is
+ *     kept sealed for the venue. Apple Music plays where it was signed in.
+ *   * A till or Go device starts a sign-in with a short link code: the
+ *     manager opens play.vesopa.com/connect?code=… on any phone, so nobody
+ *     types a Spotify or Apple password into a shared till.
+ *   * One switch per venue (enabled) turns Vesopa Play off everywhere.
+ *
+ * Routes, under /api (back office) unless marked:
+ *   GET  /play/status                         both providers, settings
+ *   PUT  /play/settings                       { enabled, favourites, default_provider, soloist_key }
+ *   POST /play/spotify/connect                -> { url }
+ *   POST /play/link                           -> { code, url, expires_at } for play.vesopa.com
+ *   POST /play/apple/token                    { music_user_token }
+ *   GET  /play/apple/developer-token
+ *   POST /play/:provider/disconnect
+ *   GET  /play/spotify/{player,devices,playlists,search,queue,recent}
+ *   PUT  /play/spotify/{play,pause,next,previous,volume,shuffle,repeat,seek,transfer}
+ *   POST /play/spotify/queue                  { uri }
+ *   GET  /play/apple/{search,playlists}
+ *   The same set at /till/play/... (root, terminal token) for tills and Go.
+ *   GET  /spotify/oauth/callback, /spotify/callback   (root) Spotify returns here
+ *   play.vesopa.com (host PLAY_HOST): /, /connect, /player and their JSON.
+ */
+'use strict';
+
+const crypto = require('crypto');
+const express = require('express');
+
+const spotifyClient = require('./play_spotify');
+const appleClient = require('./play_apple');
+const { seal, unseal } = require('./express_kiosk');
+const { requireAuth, requireTerminal } = require('./auth');
+const { attachAccess, requirePermission } = require('./permissions');
+
+const PROVIDERS = ['spotify', 'apple'];
+const LINK_MINUTES = 15;
+const RECONNECT_WARN_DAYS = 14;
+const REFRESH_DAYS = 180; // the Spotify app's refresh-token lifetime
+
+const err = (message, status) => Object.assign(new Error(message), { status });
+const hash = (s) => crypto.createHash('sha256').update(String(s || '')).digest('hex');
+// Codes a person reads off a till: no 0/O or 1/I/L.
+const CODE_CHARS = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
+const newCode = () => Array.from(crypto.randomBytes(8), (b) => CODE_CHARS[b % CODE_CHARS.length]).join('');
+const normCode = (c) => String(c || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
+
+function createPlay({ pool, spotify = spotifyClient, apple = appleClient, fetchImpl = fetch, now = () => new Date(), broadcast = null, log = console }) {
+  let ready = null;
+  function ensure() {
+    const t = (sql) => pool.query(sql);
+    ready ||= Promise.all([
+      t(`CREATE TABLE IF NOT EXISTS epos_play_connections (
+          office VARCHAR(190) CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci NOT NULL,
+          provider VARCHAR(16) NOT NULL,
+          account_id VARCHAR(190) NULL,
+          account_name VARCHAR(255) NULL,
+          product VARCHAR(32) NULL,
+          country VARCHAR(8) NULL,
+          access_enc TEXT NULL,
+          refresh_enc TEXT NULL,
+          access_until DATETIME NULL,
+          connected_by VARCHAR(255) NULL,
+          connected_at DATETIME NULL,
+          status VARCHAR(16) NOT NULL DEFAULT 'connected',
+          last_error VARCHAR(500) NULL,
+          updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+          PRIMARY KEY (office, provider)
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci`),
+      t(`CREATE TABLE IF NOT EXISTS epos_play_pending (
+          state_hash CHAR(64) NOT NULL PRIMARY KEY,
+          office VARCHAR(190) NOT NULL,
+          user_email VARCHAR(255) NULL,
+          verifier_enc TEXT NOT NULL,
+          redirect_uri VARCHAR(255) NOT NULL,
+          return_to VARCHAR(255) NULL,
+          created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4`),
+      t(`CREATE TABLE IF NOT EXISTS epos_play_links (
+          code_hash CHAR(64) NOT NULL PRIMARY KEY,
+          office VARCHAR(190) NOT NULL,
+          created_by VARCHAR(255) NULL,
+          expires_at DATETIME NOT NULL,
+          created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4`),
+      t(`CREATE TABLE IF NOT EXISTS epos_play_settings (
+          office VARCHAR(190) CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci NOT NULL PRIMARY KEY,
+          enabled TINYINT(1) NOT NULL DEFAULT 1,
+          default_provider VARCHAR(16) NOT NULL DEFAULT 'spotify',
+          favourites TEXT NULL,
+          soloist_key_enc TEXT NULL,
+          updated_by VARCHAR(255) NULL,
+          updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci`),
+    ]).catch((e) => { ready = null; throw e; });
+    return ready;
+  }
+
+  async function connection(office, provider) {
+    await ensure();
+    const [[row]] = await pool.query('SELECT * FROM epos_play_connections WHERE office = ? AND provider = ?', [office, provider]);
+    return row || null;
+  }
+
+  async function settings(office) {
+    await ensure();
+    const [[row]] = await pool.query('SELECT * FROM epos_play_settings WHERE office = ?', [office]);
+    let favourites = [];
+    try { favourites = row && row.favourites ? JSON.parse(row.favourites) : []; } catch { favourites = []; }
+    return {
+      enabled: row ? Boolean(row.enabled) : true,
+      default_provider: row && PROVIDERS.includes(row.default_provider) ? row.default_provider : 'spotify',
+      favourites: Array.isArray(favourites) ? favourites : [],
+      soloist_key: row && row.soloist_key_enc ? unseal(row.soloist_key_enc) : null,
+    };
+  }
+
+  function providerView(c) {
+    if (!c || c.status === 'disconnected') return { connected: false, status: c ? c.status : 'none', last_error: null };
+    const since = c.connected_at ? new Date(c.connected_at).getTime() : null;
+    const days = since ? Math.floor((now().getTime() - since) / 86400000) : null;
+    return {
+      connected: c.status === 'connected',
+      status: c.status,
+      account: c.account_name || c.account_id || null,
+      product: c.product || null,
+      premium: c.product ? c.product === 'premium' : null,
+      connected_by: c.connected_by || null,
+      connected_at: c.connected_at || null,
+      last_error: c.last_error || null,
+      // Spotify's refresh token ends 180 days after sign-in: ask in time.
+      reconnect_soon: c.provider === 'spotify' && days != null && days >= REFRESH_DAYS - RECONNECT_WARN_DAYS,
+    };
+  }
+
+  async function status(office) {
+    const s = await settings(office);
+    const [sp, am] = await Promise.all([connection(office, 'spotify'), connection(office, 'apple')]);
+    return {
+      configured: { spotify: spotify.configured(), apple: apple.configured() },
+      enabled: s.enabled,
+      default_provider: s.default_provider,
+      favourites: s.favourites,
+      soloist_key_set: Boolean(s.soloist_key),
+      spotify: providerView(sp),
+      apple: providerView(am),
+    };
+  }
+
+  async function saveSettings(office, body, by) {
+    const cur = await settings(office);
+    const b = body || {};
+    const enabled = b.enabled === undefined ? cur.enabled : Boolean(b.enabled);
+    const provider = PROVIDERS.includes(b.default_provider) ? b.default_provider : cur.default_provider;
+    let favourites = cur.favourites;
+    if (Array.isArray(b.favourites)) {
+      favourites = b.favourites.slice(0, 30).map((f) => ({
+        id: String((f && f.id) || '').slice(0, 120),
+        name: String((f && f.name) || '').slice(0, 120),
+        type: String((f && f.type) || '').slice(0, 40),
+      })).filter((f) => f.id);
+    }
+    let keyEnc;
+    if (b.soloist_key !== undefined) keyEnc = b.soloist_key ? seal(String(b.soloist_key).trim()) : null;
+    await pool.query(
+      `INSERT INTO epos_play_settings (office, enabled, default_provider, favourites, soloist_key_enc, updated_by)
+       VALUES (?, ?, ?, ?, ?, ?)
+       ON DUPLICATE KEY UPDATE enabled = VALUES(enabled), default_provider = VALUES(default_provider),
+         favourites = VALUES(favourites), updated_by = VALUES(updated_by)${keyEnc !== undefined ? ', soloist_key_enc = VALUES(soloist_key_enc)' : ''}`,
+      [office, enabled ? 1 : 0, provider, JSON.stringify(favourites), keyEnc === undefined ? null : keyEnc, by || null]);
+    notify(office, 'settings');
+    return status(office);
+  }
+
+  function notify(office, what) {
+    try { if (broadcast) broadcast({ type: 'play:changed', what }, { office }); } catch { /* live update only */ }
+  }
+
+  async function assertEnabled(office) {
+    const s = await settings(office);
+    if (!s.enabled) throw err('Vesopa Play is switched off for this venue in the back office.', 403);
+  }
+
+  // ---- links from a till / Go to play.vesopa.com ---------------------------
+  async function createLink(office, by) {
+    await ensure();
+    const code = newCode();
+    const expires = new Date(now().getTime() + LINK_MINUTES * 60000);
+    await pool.query('DELETE FROM epos_play_links WHERE expires_at < ?', [now()]);
+    await pool.query('INSERT INTO epos_play_links (code_hash, office, created_by, expires_at) VALUES (?, ?, ?, ?)',
+      [hash(code), office, by || null, expires]);
+    const host = process.env.PLAY_URL || 'https://play.vesopa.com';
+    return { code, url: `${host.replace(/\/+$/, '')}/connect?code=${code}`, expires_at: expires.toISOString() };
+  }
+
+  async function officeForLink(code) {
+    await ensure();
+    const c = normCode(code);
+    if (c.length < 6) throw err('That code is not right. Make a new one on the till or Vesopa Go.', 400);
+    const [[row]] = await pool.query('SELECT office, created_by FROM epos_play_links WHERE code_hash = ? AND expires_at > ?', [hash(c), now()]);
+    if (!row) throw err('That code has expired. Make a new one on the till or Vesopa Go.', 400);
+    return row.office;
+  }
+
+  async function venueName(office) {
+    const [[o]] = await pool.query('SELECT name FROM offices WHERE contact_email = ? LIMIT 1', [office]).catch(() => [[null]]);
+    return (o && o.name) || null;
+  }
+
+  // ---- Spotify sign-in ------------------------------------------------------
+  const safeReturn = (r) => (typeof r === 'string' && /^\/[A-Za-z0-9/_\-?=&.]*$/.test(r) && !r.startsWith('//') ? r : null);
+
+  async function beginSpotify(office, userEmail, { via = 'play', returnTo = null } = {}) {
+    if (!spotify.configured()) throw err('Spotify is not set up on this server (SPOTIFY_CLIENT_ID).', 503);
+    await ensure();
+    const state = crypto.randomBytes(24).toString('hex');
+    const { verifier, challenge } = spotify.pkce();
+    const redirect = spotify.redirectUri(via);
+    await pool.query('DELETE FROM epos_play_pending WHERE created_at < NOW() - INTERVAL 1 HOUR');
+    await pool.query('INSERT INTO epos_play_pending (state_hash, office, user_email, verifier_enc, redirect_uri, return_to) VALUES (?, ?, ?, ?, ?, ?)',
+      [hash(state), office, userEmail || null, seal(verifier) || verifier, redirect, safeReturn(returnTo)]);
+    return spotify.authorizeUrl({ state, challenge, redirect });
+  }
+
+  async function finishSpotify(state, code) {
+    await ensure();
+    const h = hash(state);
+    const [[p]] = await pool.query('SELECT * FROM epos_play_pending WHERE state_hash = ? AND created_at > NOW() - INTERVAL 30 MINUTE', [h]);
+    if (!p) throw err('This Spotify sign-in has expired. Start again from the till, Vesopa Go or the back office.', 400);
+    await pool.query('DELETE FROM epos_play_pending WHERE state_hash = ?', [h]);
+    const t = await spotify.exchangeCode(code, unseal(p.verifier_enc) || p.verifier_enc, p.redirect_uri, fetchImpl);
+    const me = await spotify.api({ accessToken: t.access_token, path: '/me', fetchImpl }).catch(() => ({}));
+    await pool.query(
+      `INSERT INTO epos_play_connections (office, provider, account_id, account_name, product, country, access_enc, refresh_enc, access_until, connected_by, connected_at, status, last_error)
+       VALUES (?, 'spotify', ?, ?, ?, ?, ?, ?, ?, ?, ?, 'connected', NULL)
+       ON DUPLICATE KEY UPDATE account_id = VALUES(account_id), account_name = VALUES(account_name), product = VALUES(product),
+         country = VALUES(country), access_enc = VALUES(access_enc), refresh_enc = VALUES(refresh_enc), access_until = VALUES(access_until),
+         connected_by = VALUES(connected_by), connected_at = VALUES(connected_at), status = 'connected', last_error = NULL`,
+      [p.office, me.id || null, me.display_name || me.id || null, me.product || null, me.country || null,
+        seal(t.access_token), seal(t.refresh_token), new Date(now().getTime() + (Number(t.expires_in) || 3600) * 1000),
+        p.user_email, now()]);
+    notify(p.office, 'spotify');
+    return { office: p.office, returnTo: p.return_to, account: me.display_name || me.id || 'Spotify', premium: me.product ? me.product === 'premium' : null };
+  }
+
+  const locks = new Map();
+  async function spotifyAccess(office) {
+    const prior = locks.get(office) || Promise.resolve();
+    let release;
+    const mine = new Promise((r) => { release = r; });
+    const chain = prior.then(() => mine);
+    locks.set(office, chain);
+    await prior;
+    try {
+      const c = await connection(office, 'spotify');
+      if (!c || c.status === 'disconnected' || !c.refresh_enc) throw err('Spotify is not connected for this venue.', 409);
+      const until = c.access_until ? new Date(c.access_until).getTime() : 0;
+      const access = unseal(c.access_enc);
+      if (access && until - now().getTime() > 120000) return access;
+      const rt = unseal(c.refresh_enc);
+      if (!rt) throw err('The Spotify connection cannot be read: connect Spotify again.', 409);
+      let t;
+      try {
+        t = await spotify.refresh(rt, fetchImpl);
+      } catch (e) {
+        if (e.status === 400 || e.status === 401) {
+          await pool.query("UPDATE epos_play_connections SET status = 'expired', last_error = ? WHERE office = ? AND provider = 'spotify'",
+            ['Spotify asked for the venue to sign in again.', office]);
+          throw err('Spotify asked for the venue to sign in again. Connect Spotify again.', 409);
+        }
+        throw e;
+      }
+      await pool.query(
+        "UPDATE epos_play_connections SET access_enc = ?, refresh_enc = ?, access_until = ?, status = 'connected', last_error = NULL WHERE office = ? AND provider = 'spotify'",
+        [seal(t.access_token), seal(t.refresh_token || rt), new Date(now().getTime() + (Number(t.expires_in) || 3600) * 1000), office]);
+      return t.access_token;
+    } finally {
+      release();
+      if (locks.get(office) === chain) locks.delete(office);
+    }
+  }
+
+  async function spotifyCall(office, opts) {
+    await assertEnabled(office);
+    const token = await spotifyAccess(office);
+    try {
+      return await spotify.api({ accessToken: token, fetchImpl, ...opts });
+    } catch (e) {
+      if (e.status === 401) {
+        await pool.query("UPDATE epos_play_connections SET access_until = NULL WHERE office = ? AND provider = 'spotify'", [office]);
+        return spotify.api({ accessToken: await spotifyAccess(office), fetchImpl, ...opts });
+      }
+      throw e;
+    }
+  }
+
+  // The player, trimmed to what the screens show (and the attribution needs:
+  // every item keeps its Spotify link).
+  const image = (imgs) => (Array.isArray(imgs) && imgs.length ? imgs[0].url : null);
+  const trackView = (t) => (t ? {
+    uri: t.uri, id: t.id, name: t.name, duration_ms: t.duration_ms,
+    artists: (t.artists || t.show ? (t.artists || []).map((a) => a.name) : []).concat(t.show ? [t.show.name] : []),
+    album: t.album ? t.album.name : null,
+    image: image(t.album ? t.album.images : t.images),
+    link: t.external_urls ? t.external_urls.spotify : null,
+  } : null);
+  const deviceView = (d) => ({ id: d.id, name: d.name, type: d.type, active: Boolean(d.is_active), volume: d.volume_percent, restricted: Boolean(d.is_restricted), supports_volume: d.supports_volume !== false });
+
+  const spotifyGet = {
+    async player(office) {
+      const p = await spotifyCall(office, { path: '/me/player', query: { additional_types: 'episode' } });
+      if (!p || !p.device) return { playing: false, device: null, item: null };
+      return {
+        playing: Boolean(p.is_playing), progress_ms: p.progress_ms, shuffle: Boolean(p.shuffle_state), repeat: p.repeat_state,
+        device: deviceView(p.device), item: trackView(p.item),
+        context: p.context ? { uri: p.context.uri, type: p.context.type, link: p.context.external_urls ? p.context.external_urls.spotify : null } : null,
+      };
+    },
+    async devices(office) {
+      const [d, s] = await Promise.all([spotifyCall(office, { path: '/me/player/devices' }), settings(office)]);
+      const fav = new Set(s.favourites.map((f) => f.id));
+      const list = (d.devices || []).map((x) => ({ ...deviceView(x), favourite: fav.has(x.id) }));
+      list.sort((a, b) => Number(b.favourite) - Number(a.favourite) || Number(b.active) - Number(a.active) || a.name.localeCompare(b.name));
+      return { devices: list };
+    },
+    async playlists(office, q) {
+      const j = await spotifyCall(office, { path: '/me/playlists', query: { limit: Math.min(Number(q.limit) || 30, 50), offset: Number(q.offset) || 0 } });
+      return { items: (j.items || []).filter(Boolean).map((p) => ({ uri: p.uri, id: p.id, name: p.name, owner: p.owner && p.owner.display_name, image: image(p.images), tracks: p.tracks && p.tracks.total, link: p.external_urls && p.external_urls.spotify })), total: j.total };
+    },
+    async search(office, q) {
+      const text = String(q.q || '').trim().slice(0, 120);
+      if (!text) return { tracks: [], playlists: [], albums: [], artists: [] };
+      const j = await spotifyCall(office, { path: '/search', query: { q: text, type: 'track,playlist,album,artist', limit: 10 } });
+      const list = (x) => ((x && x.items) || []).filter(Boolean);
+      return {
+        tracks: list(j.tracks).map(trackView),
+        playlists: list(j.playlists).map((p) => ({ uri: p.uri, name: p.name, owner: p.owner && p.owner.display_name, image: image(p.images), link: p.external_urls && p.external_urls.spotify })),
+        albums: list(j.albums).map((a) => ({ uri: a.uri, name: a.name, artists: (a.artists || []).map((x) => x.name), image: image(a.images), link: a.external_urls && a.external_urls.spotify })),
+        artists: list(j.artists).map((a) => ({ uri: a.uri, name: a.name, image: image(a.images), link: a.external_urls && a.external_urls.spotify })),
+      };
+    },
+    async queue(office) {
+      const j = await spotifyCall(office, { path: '/me/player/queue' });
+      return { current: trackView(j.currently_playing), queue: (j.queue || []).slice(0, 20).map(trackView) };
+    },
+    async recent(office) {
+      const j = await spotifyCall(office, { path: '/me/player/recently-played', query: { limit: 20 } });
+      return { items: (j.items || []).map((i) => trackView(i.track)) };
+    },
+  };
+
+  const devQuery = (b) => (b && b.device_id ? { device_id: String(b.device_id) } : undefined);
+  async function spotifyAction(office, action, b = {}) {
+    const q = devQuery(b);
+    switch (action) {
+      case 'play': {
+        const body = {};
+        const uri = String(b.uri || '');
+        if (/^spotify:track:/.test(uri)) body.uris = [uri];
+        else if (Array.isArray(b.uris)) body.uris = b.uris.filter((u) => /^spotify:(track|episode):/.test(u)).slice(0, 50);
+        else if (/^spotify:(playlist|album|artist|show):/.test(uri)) body.context_uri = uri;
+        if (b.offset != null) body.offset = { position: Number(b.offset) };
+        await spotifyCall(office, { method: 'PUT', path: '/me/player/play', query: q, body: Object.keys(body).length ? body : undefined });
+        break;
+      }
+      case 'pause': await spotifyCall(office, { method: 'PUT', path: '/me/player/pause', query: q }); break;
+      case 'next': await spotifyCall(office, { method: 'POST', path: '/me/player/next', query: q }); break;
+      case 'previous': await spotifyCall(office, { method: 'POST', path: '/me/player/previous', query: q }); break;
+      case 'volume': {
+        const v = Math.max(0, Math.min(100, Math.round(Number(b.volume))));
+        if (!Number.isFinite(v)) throw err('Volume is 0 to 100.', 400);
+        await spotifyCall(office, { method: 'PUT', path: '/me/player/volume', query: { volume_percent: v, ...(q || {}) } });
+        break;
+      }
+      case 'shuffle': await spotifyCall(office, { method: 'PUT', path: '/me/player/shuffle', query: { state: Boolean(b.state), ...(q || {}) } }); break;
+      case 'repeat': {
+        const s = ['off', 'context', 'track'].includes(b.state) ? b.state : 'off';
+        await spotifyCall(office, { method: 'PUT', path: '/me/player/repeat', query: { state: s, ...(q || {}) } });
+        break;
+      }
+      case 'seek': await spotifyCall(office, { method: 'PUT', path: '/me/player/seek', query: { position_ms: Math.max(0, Math.round(Number(b.position_ms) || 0)), ...(q || {}) } }); break;
+      case 'transfer': {
+        if (!b.device_id) throw err('Choose a speaker.', 400);
+        await spotifyCall(office, { method: 'PUT', path: '/me/player', body: { device_ids: [String(b.device_id)], play: b.play !== false } });
+        break;
+      }
+      case 'queue': {
+        if (!/^spotify:(track|episode):/.test(String(b.uri || ''))) throw err('Only songs can be added to the queue.', 400);
+        await spotifyCall(office, { method: 'POST', path: '/me/player/queue', query: { uri: b.uri, ...(q || {}) } });
+        break;
+      }
+      default: throw err('Unknown player action.', 404);
+    }
+    notify(office, 'player');
+    return { ok: true };
+  }
+
+  // ---- Apple Music ----------------------------------------------------------
+  function appleDeveloperToken() {
+    if (!apple.configured()) throw err('Apple Music is not set up on this server (APPLE_MUSIC_* in .env).', 503);
+    return { token: apple.developerToken(), app_name: 'Vesopa Play', build: '1.0' };
+  }
+
+  async function saveApple(office, userToken, by) {
+    const tok = String(userToken || '').trim();
+    if (tok.length < 20 || tok.length > 4096) throw err('That Apple Music sign-in did not come through. Try again.', 400);
+    if (!apple.configured()) throw err('Apple Music is not set up on this server (APPLE_MUSIC_* in .env).', 503);
+    const sf = await apple.api({ userToken: tok, path: '/v1/me/storefront', fetchImpl });
+    const storefront = sf && Array.isArray(sf.data) && sf.data[0] ? sf.data[0].id : null;
+    await ensure();
+    await pool.query(
+      `INSERT INTO epos_play_connections (office, provider, account_name, country, access_enc, connected_by, connected_at, status, last_error)
+       VALUES (?, 'apple', ?, ?, ?, ?, ?, 'connected', NULL)
+       ON DUPLICATE KEY UPDATE account_name = VALUES(account_name), country = VALUES(country), access_enc = VALUES(access_enc),
+         connected_by = VALUES(connected_by), connected_at = VALUES(connected_at), status = 'connected', last_error = NULL`,
+      [office, by ? `Apple Music (${by})` : 'Apple Music', storefront, seal(tok), by || null, now()]);
+    notify(office, 'apple');
+    return status(office);
+  }
+
+  async function appleCall(office, opts) {
+    await assertEnabled(office);
+    const c = await connection(office, 'apple');
+    const tok = c && c.status === 'connected' ? unseal(c.access_enc) : null;
+    if (!tok) throw err('Apple Music is not connected for this venue.', 409);
+    try {
+      return await apple.api({ userToken: tok, fetchImpl, ...opts });
+    } catch (e) {
+      if (e.status === 401 || e.status === 403) {
+        await pool.query("UPDATE epos_play_connections SET status = 'expired', last_error = ? WHERE office = ? AND provider = 'apple'", [e.message, office]);
+      }
+      throw e;
+    }
+  }
+
+  const art = (a) => (a && a.url ? a.url.replace('{w}', '300').replace('{h}', '300') : null);
+  const appleItem = (x) => ({
+    id: x.id, type: x.type, name: x.attributes && x.attributes.name,
+    artists: x.attributes && x.attributes.artistName ? [x.attributes.artistName] : [],
+    album: x.attributes && x.attributes.albumName, image: art(x.attributes && x.attributes.artwork),
+    link: x.attributes && x.attributes.url, duration_ms: x.attributes && x.attributes.durationInMillis,
+  });
+  const appleGet = {
+    async search(office, q) {
+      const text = String(q.q || '').trim().slice(0, 120);
+      if (!text) return { songs: [], playlists: [], albums: [] };
+      const c = await connection(office, 'apple');
+      const sf = (c && c.country) || 'gb';
+      const j = await appleCall(office, { path: `/v1/catalog/${encodeURIComponent(sf)}/search`, query: { term: text, types: 'songs,playlists,albums', limit: 10 } });
+      const r = j.results || {};
+      const list = (k) => ((r[k] && r[k].data) || []).map(appleItem);
+      return { songs: list('songs'), playlists: list('playlists'), albums: list('albums') };
+    },
+    async playlists(office) {
+      const j = await appleCall(office, { path: '/v1/me/library/playlists', query: { limit: 50 } });
+      return { items: (j.data || []).map(appleItem) };
+    },
+  };
+
+  async function disconnect(office, provider) {
+    if (!PROVIDERS.includes(provider)) throw err('Unknown music service.', 404);
+    await ensure();
+    await pool.query("UPDATE epos_play_connections SET status = 'disconnected', access_enc = NULL, refresh_enc = NULL, access_until = NULL WHERE office = ? AND provider = ?", [office, provider]);
+    notify(office, provider);
+    return status(office);
+  }
+
+  /** What a till needs to run Spotify Soloist (its key stays sealed until then). */
+  async function soloist(office) {
+    await assertEnabled(office);
+    const s = await settings(office);
+    return {
+      key: s.soloist_key || null,
+      download: 'https://soloist-builds.spotifycdn.com/soloist_release_windows_x86_64.zip',
+    };
+  }
+
+  return {
+    ensure, status, settings, saveSettings, createLink, officeForLink, venueName,
+    beginSpotify, finishSpotify, spotifyGet, spotifyAction, appleDeveloperToken, saveApple, appleGet, disconnect, soloist,
+  };
+}
+
+/** The player + connect routes, shared by the back office and the tills. */
+function playerRouter(svc, officeOf, byOf, { admin = (req, res, next) => next(), view = (req, res, next) => next() } = {}) {
+  const router = express.Router();
+  const wrap = (fn) => async (req, res) => {
+    try {
+      res.json(await fn(req, await officeOf(req)));
+    } catch (e) {
+      const status = e && e.status && e.status < 600 ? e.status : 500;
+      if (status >= 500 && !(e && /^(Spotify|AppleMusic)Error$/.test(e.name))) console.error('[play]', e);
+      res.status(status === 500 && e && /^(Spotify|AppleMusic)Error$/.test(e.name) ? 502 : status).json({ error: (e && e.message) || 'Vesopa Play failed.' });
+    }
+  };
+  router.get('/play/status', view, wrap((req, o) => svc.status(o)));
+  router.put('/play/settings', admin, wrap((req, o) => svc.saveSettings(o, req.body, byOf(req))));
+  router.post('/play/link', admin, wrap((req, o) => svc.createLink(o, byOf(req))));
+  router.post('/play/spotify/connect', admin, wrap(async (req, o) => ({ url: await svc.beginSpotify(o, byOf(req), { via: (req.body && req.body.via) || 'play', returnTo: req.body && req.body.return_to }) })));
+  router.get('/play/apple/developer-token', view, wrap(() => svc.appleDeveloperToken()));
+  router.post('/play/apple/token', admin, wrap((req, o) => svc.saveApple(o, req.body && req.body.music_user_token, byOf(req))));
+  router.post('/play/:provider/disconnect', admin, wrap((req, o) => svc.disconnect(o, req.params.provider)));
+  for (const name of ['player', 'devices', 'playlists', 'search', 'queue', 'recent']) {
+    router.get(`/play/spotify/${name}`, view, wrap((req, o) => svc.spotifyGet[name](o, req.query || {})));
+  }
+  router.put('/play/spotify/:action', view, wrap((req, o) => svc.spotifyAction(o, req.params.action, req.body || {})));
+  router.post('/play/spotify/queue', view, wrap((req, o) => svc.spotifyAction(o, 'queue', req.body || {})));
+  for (const name of ['search', 'playlists']) {
+    router.get(`/play/apple/${name}`, view, wrap((req, o) => svc.appleGet[name](o, req.query || {})));
+  }
+  return router;
+}
+
+/** Back office: /api/play/... with the venue's permissions. */
+function playRoutes({ pool, secret, broadcast = null, service = null }) {
+  const svc = service || createPlay({ pool, broadcast });
+  const auth = requireAuth(secret);
+  const attach = attachAccess({ pool });
+  async function office(req) {
+    if (req.user.officeId) {
+      const [[o]] = await pool.query('SELECT contact_email FROM offices WHERE id = ?', [req.user.officeId]);
+      if (o) return o.contact_email;
+    }
+    return req.user.email;
+  }
+  const router = express.Router();
+  router.use('/play', auth, attach);
+  router.use(playerRouter(svc, office, (req) => req.user.email, {
+    view: requirePermission('play.music'),
+    admin: requirePermission('play.music.connect'),
+  }));
+  return { router, service: svc };
+}
+
+/** Tills and Go (terminal token), the Spotify callback, and play.vesopa.com. */
+function playPublicRoutes({ svc, secret }) {
+  const router = express.Router();
+  const terminal = requireTerminal(secret);
+  const tillBy = (req) => `till ${(req.terminal && (req.terminal.name || req.terminal.terminal)) || ''}`.trim();
+  const tills = express.Router();
+  tills.use('/play', terminal);
+  tills.use(playerRouter(svc, async (req) => req.office, tillBy));
+  tills.get('/play/soloist', terminal, async (req, res) => {
+    try { res.json(await svc.soloist(req.office)); } catch (e) { res.status(e.status || 500).json({ error: e.message }); }
+  });
+  router.use('/till', tills);
+
+  const site = require('./play_site');
+  const done = async (req, res) => {
+    if (req.query.error) {
+      return res.status(400).type('html').send(site.resultPage({ ok: false, title: 'Spotify was not connected', text: req.query.error === 'access_denied' ? 'The sign-in was cancelled.' : String(req.query.error) }));
+    }
+    try {
+      const r = await svc.finishSpotify(req.query.state, String(req.query.code || ''));
+      res.type('html').send(site.resultPage({
+        ok: true, provider: 'spotify', title: 'Spotify connected',
+        text: `${r.account} is now the venue's Spotify account.${r.premium === false ? ' This account is not Premium: Spotify only lets Premium accounts be controlled.' : ' Go back to the till or Vesopa Go and choose a speaker.'}`,
+        back: r.returnTo,
+      }));
+    } catch (e) {
+      res.status(400).type('html').send(site.resultPage({ ok: false, title: 'Spotify was not connected', text: e.message }));
+    }
+  };
+  router.get('/spotify/oauth/callback', done);
+  router.get('/spotify/callback', done);
+  router.use(site.siteRoutes({ svc }));
+  return router;
+}
+
+module.exports = { createPlay, playRoutes, playPublicRoutes, normCode };

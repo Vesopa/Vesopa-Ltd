@@ -103,7 +103,7 @@
       { label: 'Accounting', views: ['accounting'] }] },
     { key: 'devices', name: 'Devices & Apps', short: 'Devices', icon: 'chip', sections: [
       { views: ['devices', 'kitchen', 'virtual_printers'] },
-      { label: 'Apps', views: ['tap', 'express'] },
+      { label: 'Apps', views: ['tap', 'express', 'vesopa_play'] },
       { label: 'Online & QR', views: ['dinein', 'dinein_menu', 'dinein_qr', 'dinein_orders'] }] },
     { key: 'team', name: 'Staff', short: 'Staff', icon: 'badge', sections: [
       { views: ['staff', 'permission_groups', 'timesheets', 'staff_drinks'] },
@@ -2014,6 +2014,7 @@
     [['login', 'logins', 'password', 'user', 'users', 'manager', 'access'], ['users', 'user_roles']],
     [['printer', 'printers', 'print', 'printing'], ['idle', 'virtual_printers', 'printer_categories']],
     [['card', 'cardmachine', 'dojo', 'teya', 'terminal', 'reader', 'payment', 'payments'], ['card_payments', 'devices']],
+    [['music', 'spotify', 'apple', 'playlist', 'speaker', 'speakers', 'soloist', 'play'], ['vesopa_play']],
     [['xero', 'accounting', 'accounts', 'accountant', 'bookkeeping', 'books', 'ledger', 'invoice', 'vat'], ['accounting']],
     [['till', 'tills', 'device', 'devices', 'offline', 'wifi', 'tablet'], ['devices']],
     [['layout', 'buttons', 'button', 'screen', 'screens', 'keys'], ['screens']],
@@ -3789,6 +3790,7 @@
     card_payments: 'Card machines and taking card payments.',
     tender: 'Service charge, cash, note keys and splitting bills.',
     accounting: 'Send each day\'s takings to Xero.',
+    vesopa_play: 'Spotify and Apple Music from the tills and Vesopa Go.',
     features: 'Payment features switched on for this venue.',
     devices: 'Every till, screen and kiosk: health, versions, sign out.',
     kitchen: 'Kitchen screens: what each station sees and where it goes.',

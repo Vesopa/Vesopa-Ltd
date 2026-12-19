@@ -284,6 +284,7 @@ flutter:
 
   assets:
     - assets/brand/
+    - assets/play/
     # Receipt fonts. Listed file-by-file rather than as a directory so a stray
     # TTF dropped in later cannot quietly grow the bundle. These are read with
     # rootBundle.load() by ReceiptFonts, so they are assets, not a `fonts:`
