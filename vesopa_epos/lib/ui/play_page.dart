@@ -230,7 +230,7 @@ class _PlayPageState extends ConsumerState<PlayPage> {
         const SizedBox(height: 8),
         Text(sp['status'] == 'expired' ? 'Spotify asked to be connected again.' : 'Connect the venue\'s Spotify Premium account to choose music and speakers from the till.'),
         const SizedBox(height: 12),
-        FilledButton.icon(onPressed: () => _connect(), icon: const Icon(Icons.link), label: const Text('Connect')),
+        SpotifyConnectButton(onPressed: () => _connect()),
       ])));
     }
     final p = _player ?? const {};
@@ -390,6 +390,36 @@ class _PlayPageState extends ConsumerState<PlayPage> {
       trailing: ready && !Platform.isIOS ? FilledButton.tonal(onPressed: () => _connect(apple: true), child: const Text('Open player')) : null,
     ));
   }
+}
+
+/// "Connect with Spotify". Spotify's design guidelines give no sign-in button,
+/// so this is the official full logo, green on black (the green logo is only
+/// allowed on black or white), unaltered, after plain words.
+class SpotifyConnectButton extends StatelessWidget {
+  const SpotifyConnectButton({required this.onPressed, this.words = 'Connect with', super.key});
+  final VoidCallback onPressed;
+  final String words;
+  @override
+  Widget build(BuildContext context) => Semantics(
+        button: true,
+        label: '$words Spotify',
+        child: Material(
+          color: Colors.black,
+          shape: const StadiumBorder(side: BorderSide(color: Color(0xFF2A2A2A))),
+          child: InkWell(
+            customBorder: const StadiumBorder(),
+            onTap: onPressed,
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 14),
+              child: Row(mainAxisSize: MainAxisSize.min, children: [
+                Text(words, style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w600, fontSize: 17)),
+                const SizedBox(width: 12),
+                Image.asset('assets/play/spotify-logo-green.png', height: 30, semanticLabel: 'Spotify'),
+              ]),
+            ),
+          ),
+        ),
+      );
 }
 
 class _VolumeSlider extends StatefulWidget {

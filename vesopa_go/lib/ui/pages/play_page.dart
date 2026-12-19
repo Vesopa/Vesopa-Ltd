@@ -218,7 +218,7 @@ class _PlayPageState extends ConsumerState<PlayPage> {
         const SizedBox(height: 8),
         Text(sp['status'] == 'expired' ? 'Spotify asked to be connected again.' : 'Connect the venue\'s Spotify Premium account to choose music and speakers from here.'),
         const SizedBox(height: 12),
-        FilledButton.icon(onPressed: () => _connect(), icon: const Icon(Icons.link_rounded), label: const Text('Connect')),
+        SpotifyConnectButton(onPressed: () => _connect()),
       ])));
     }
     final p = _player ?? const {};
@@ -363,6 +363,36 @@ class _PlayPageState extends ConsumerState<PlayPage> {
       trailing: ready ? FilledButton.tonal(onPressed: () => _connect(apple: true), child: const Text('Open player')) : null,
     ));
   }
+}
+
+/// "Connect with Spotify". Spotify's design guidelines give no sign-in button,
+/// so this is the official full logo, green on black (the green logo is only
+/// allowed on black or white), unaltered, after plain words.
+class SpotifyConnectButton extends StatelessWidget {
+  const SpotifyConnectButton({required this.onPressed, this.words = 'Connect with', super.key});
+  final VoidCallback onPressed;
+  final String words;
+  @override
+  Widget build(BuildContext context) => Semantics(
+        button: true,
+        label: '$words Spotify',
+        child: Material(
+          color: Colors.black,
+          shape: const StadiumBorder(side: BorderSide(color: Color(0xFF2A2A2A))),
+          child: InkWell(
+            customBorder: const StadiumBorder(),
+            onTap: onPressed,
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 22, vertical: 12),
+              child: Row(mainAxisSize: MainAxisSize.min, children: [
+                Text(words, style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w600, fontSize: 16)),
+                const SizedBox(width: 10),
+                SvgPicture.asset('assets/play/spotify-logo-green.svg', height: 28, semanticsLabel: 'Spotify'),
+              ]),
+            ),
+          ),
+        ),
+      );
 }
 
 /// A volume slider that only sends when the finger lifts.

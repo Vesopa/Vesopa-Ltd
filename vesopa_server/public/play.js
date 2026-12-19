@@ -39,6 +39,13 @@ async function loadPlay() {
   playRender();
 }
 
+// "Connect with Spotify": Spotify's guidelines give no sign-in button, so it is
+// the official full logo in green on black (green only on black or white),
+// unaltered, after plain words: no other brand on it.
+const playSpotifyButton = (words) => `<button type="button" data-play-connect="spotify" aria-label="${words} Spotify"
+  style="display:inline-flex;align-items:center;gap:10px;background:#000;color:#fff;border:1px solid #2a2a2a;border-radius:999px;padding:10px 20px;font:600 15px system-ui,sans-serif;cursor:pointer">
+  <span>${words}</span><img src="/play-assets/spotify-logo-green.svg" alt="Spotify" style="height:26px"></button>`;
+
 function playProviderCard(key, s, admin) {
   const p = s[key];
   const isSp = key === 'spotify';
@@ -53,7 +60,7 @@ function playProviderCard(key, s, admin) {
         ? 'Sign in with the venue\'s Spotify Premium account. Then every till and Vesopa Go device can choose the music and send it to any speaker: a Spotify Connect speaker, a till, or a phone.'
         : 'Sign in with the venue\'s Apple Music account. Apple Music plays on the device where it is signed in: the till, an iPad, or the Vesopa Play player page.'}</p>
       ${p.status === 'expired' ? `<p class="error small">${esc(p.last_error || `${name} asked to be connected again.`)}</p>` : ''}
-      ${admin ? `<button class="btn primary" data-play-connect="${key}">Connect ${name}</button>` : `<p class="muted small">An admin connects ${name}.</p>`}</div>`;
+      ${admin ? (isSp ? playSpotifyButton('Connect with') : `<button class="btn primary" data-play-connect="${key}">Sign in with Apple Music</button>`) : `<p class="muted small">An admin connects ${name}.</p>`}</div>`;
   }
   return `<div class="card rd-card">
     <div class="pp-head"><h3 style="margin:0">${logo} <span style="margin-left:8px">Connected${p.account ? ` to ${esc(p.account)}` : ''}</span></h3>
@@ -62,7 +69,7 @@ function playProviderCard(key, s, admin) {
     ${p.reconnect_soon ? '<p class="error small">Spotify asks for a new sign-in every 180 days. Connect again soon so the music does not stop.</p>' : ''}
     ${p.last_error ? `<p class="error small">Last problem: ${esc(p.last_error)}</p>` : ''}
     <p class="muted small">Connected${p.connected_by ? ` by ${esc(p.connected_by)}` : ''}${p.connected_at ? ` on ${esc(new Date(p.connected_at).toLocaleDateString('en-GB'))}` : ''}.</p>
-    ${admin && isSp ? '<button class="btn" data-play-connect="spotify">Connect a different account</button>' : ''}</div>`;
+    ${admin && isSp ? playSpotifyButton('Connect a different account on') : ''}</div>`;
 }
 
 function playRender() {

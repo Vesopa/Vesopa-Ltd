@@ -42,7 +42,7 @@ h1{font-size:30px;line-height:1.1;margin:0 0 10px}p{line-height:1.5;color:#d9d6c
 .card h2 img{height:26px}
 .btn{display:inline-flex;align-items:center;gap:8px;border:0;border-radius:999px;padding:12px 20px;font:600 16px Archivo,system-ui;cursor:pointer;text-decoration:none}
 .btn.main{background:var(--lime);color:var(--ink)}.btn.ghost{background:transparent;color:var(--paper);border:1px solid #3a4532}
-.btn.spotify{background:#1ED760;color:#000}.btn.apple{background:#fff;color:#000}
+.btn.spotify{background:#000;color:#fff;border:1px solid #2a2a2a;padding:12px 22px}.btn.spotify img{height:28px}.btn.spotify span{font-weight:600}.btn.apple{background:#fff;color:#000}
 .btn img{height:20px}
 .ok{color:var(--lime)}.bad{color:#ff8a7a}.muted{color:#9c9a92;font-size:14px}
 input{font:600 22px Archivo,system-ui;letter-spacing:.2em;text-transform:uppercase;padding:12px 14px;border-radius:12px;border:1px solid #3a4532;background:#0f130d;color:var(--paper);width:100%}
@@ -77,7 +77,7 @@ function connectPage(base, code, venue) {
 <p>Sign in with the account the venue plays from. You can connect both.</p>
 <div class="card"><h2><img src="/play-assets/spotify-logo-white.svg" alt="Spotify" onerror="this.replaceWith(document.createTextNode('Spotify'))"></h2>
 <p id="sp-state" class="muted">Checking…</p>
-<button class="btn spotify" id="sp-go"><img src="/play-assets/spotify-icon-black.svg" alt="" onerror="this.remove()">Connect with Spotify</button></div>
+<button class="btn spotify" id="sp-go" aria-label="Connect with Spotify"><span id="sp-go-text">Connect with</span><img src="/play-assets/spotify-logo-green.svg" alt="Spotify"></button></div>
 <div class="card"><h2><img src="/play-assets/apple-music-badge.svg" alt="Apple Music" onerror="this.replaceWith(document.createTextNode('Apple Music'))"></h2>
 <p id="am-state" class="muted">Checking…</p>
 <button class="btn apple" id="am-go">Sign in with Apple Music</button>
@@ -92,7 +92,7 @@ function show(s){
   const sp=s.spotify||{},am=s.apple||{};
   document.getElementById('sp-state').innerHTML=!s.configured.spotify?'Not set up yet.':sp.connected?'<span class="ok">Connected: '+(sp.account||'Spotify')+'</span>'+(sp.premium===false?' <span class="bad">(not Premium)</span>':''):'Not connected.';
   document.getElementById('am-state').innerHTML=!s.configured.apple?'Not set up yet.':am.connected?'<span class="ok">Connected</span>':'Not connected.';
-  document.getElementById('sp-go').textContent=sp.connected?'Connect a different Spotify account':'Connect with Spotify';
+  document.getElementById('sp-go-text').textContent=sp.connected?'Connect a different account on':'Connect with';
 }
 j('/connect/status?code='+encodeURIComponent(CODE)).then(show).catch(e=>say(e.message,true));
 document.getElementById('sp-go').onclick=async()=>{try{const r=await j('/connect/spotify',{method:'POST',body:JSON.stringify({code:CODE})});location.href=r.url}catch(e){say(e.message,true)}};
