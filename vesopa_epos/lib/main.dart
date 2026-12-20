@@ -74,6 +74,7 @@ import 'ui/splash_page.dart';
 import 'ui/theme.dart';
 import 'ui/theme_controller.dart';
 import 'data/trusted_roots.dart';
+import 'ui/play_overlay.dart' show TillPlayOverlay;
 
 /// Where the server lives. Both resolve from [Api], which reads the single
 /// `useLiveServer` switch in `config/constants.dart` — see that file to move
@@ -1367,7 +1368,8 @@ class _VesopaEposAppState extends ConsumerState<VesopaEposApp> {
       navigatorObservers: [ActivityLog.instance.observer],
       // The till's own keyboard tells the pages it is there, as a phone's does,
       // so a dialog moves up above it (keyboard_dock.dart).
-      builder: (context, child) => KeyboardInsets(child: ActivityLog.instance.wrap(LanIdentifyBanner(child: child ?? const SizedBox.shrink()))),
+      // Vesopa Play's now-playing bar over every screen (ui/play_overlay.dart).
+      builder: (context, child) => KeyboardInsets(child: ActivityLog.instance.wrap(LanIdentifyBanner(child: TillPlayOverlay(navigator: _rootNavigator, child: child ?? const SizedBox.shrink())))),
       // The venue's font, if it has chosen one and this terminal has it on
       // disk. Null until the list has loaded, which is the honest answer: the
       // alternative is lettering the whole till in the app's own typeface and

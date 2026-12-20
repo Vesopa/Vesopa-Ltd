@@ -196,6 +196,7 @@ const whatsNewByVersion = <String, List<String>>{
   '1.16.82': [
     'Vesopa Play remembers every speaker the venue has used; asleep ones stay in the list.',
     'The speaker list keeps itself up to date.',
+    'A now-playing bar over every screen: drag it anywhere, shrink it to a round bubble, or open every control.',
   ],
 };
 
