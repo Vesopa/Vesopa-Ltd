@@ -8,7 +8,7 @@
   "contact_website": "https://go.vesopa.com/",
   "video": "https://www.youtube.com/watch?v=RDr_LfkNrxw",
   "track": "internal",
-  "release_notes": "Vesopa Go 1.3.6: Settings are the same on Android, iPhone and iPad; choose how each device takes a card with Tap to Pay | Card Machines | QR Pay tabs (Teya, Dojo or the Vesopa Reader); Vesopa Play finds Google TVs and Chromecasts on the Wi-Fi and shows the Kitchen Display, Customer Display or Now playing on them; choose a Bluetooth or AirPlay speaker and the volume for Apple Music; Apple Music errors in plain words; play with nothing playing goes to an awake speaker.",
+  "release_notes": "Vesopa Go 1.3.7: Android reads a member's Google Wallet card when it is held to the phone (Smart Tap), and iPhone reads the members' card from the club app on an Android phone or watch, both in Customers > Scan or tap their card. Includes 1.3.6: the same Settings on Android, iPhone and iPad, payment tabs, Google Cast screens and the speaker picker.",
   "images": {
     "icon": [
       "play-icon-512.png"
