@@ -1,0 +1,161 @@
+// Vesopa Play's live state for the whole app (owner, 2026-12-19): what is
+// playing on the venue's Spotify, for the Play page and the now-playing
+// pop-up shown over every page while music plays.
+//
+// The back office answers /till/play/...; this asks every few seconds while
+// Spotify is connected, slows down when it is not, and moves the song
+// position along between answers so the slider runs smoothly.
+//
+// Volume changes show at once and are sent a moment after the last tap, so
+// quick taps on - and + feel instant instead of waiting for Spotify.
+
+import 'dart:async';
+
+import 'package:flutter/foundation.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+import '../data/api.dart';
+import '../data/session.dart';
+
+/// True while the Play page is open: the pop-up hides then.
+final playPageOpen = ValueNotifier<bool>(false);
+
+class PlayNow {
+  const PlayNow({
+    this.connected = false,
+    this.enabled = true,
+    this.playing = false,
+    this.item,
+    this.device,
+    this.progressMs = 0,
+    this.at,
+    this.volume,
+  });
+
+  final bool connected;
+  final bool enabled;
+  final bool playing;
+  final Map<String, dynamic>? item;
+  final Map<String, dynamic>? device;
+  final int progressMs;
+  final DateTime? at; // when progressMs was true
+  final int? volume;
+
+  int get durationMs => (item?['duration_ms'] as num?)?.toInt() ?? 0;
+
+  /// Where the song is now: the last answer plus the time since, while playing.
+  int positionAt(DateTime now) {
+    if (!playing || at == null) return progressMs;
+    final p = progressMs + now.difference(at!).inMilliseconds;
+    return durationMs > 0 ? p.clamp(0, durationMs) : p;
+  }
+
+  PlayNow copyWith({bool? playing, int? progressMs, DateTime? at, int? volume}) => PlayNow(
+        connected: connected,
+        enabled: enabled,
+        playing: playing ?? this.playing,
+        item: item,
+        device: device,
+        progressMs: progressMs ?? this.progressMs,
+        at: at ?? this.at,
+        volume: volume ?? this.volume,
+      );
+}
+
+class PlayNowNotifier extends Notifier<PlayNow> {
+  Timer? _timer;
+  Timer? _volumeSend;
+  bool _pageOpen = false;
+  int _misses = 0;
+
+  TapApi get _api => ref.read(apiProvider);
+
+  @override
+  PlayNow build() {
+    ref.onDispose(() {
+      _timer?.cancel();
+      _volumeSend?.cancel();
+    });
+    // Only once the device is signed in to a venue.
+    final ready = ref.watch(tapProvider.select((s) => s.phase == Phase.ready && !s.demo));
+    _timer?.cancel();
+    if (ready) _schedule(const Duration(seconds: 2));
+    return const PlayNow();
+  }
+
+  /// The Play page asks more often while it is open.
+  set pageOpen(bool open) {
+    _pageOpen = open;
+    playPageOpen.value = open;
+    if (open) refresh();
+  }
+
+  void _schedule(Duration d) {
+    _timer?.cancel();
+    _timer = Timer(d, refresh);
+  }
+
+  Future<void> refresh() async {
+    _timer?.cancel();
+    try {
+      final p = await _api.getJson('/till/play/spotify/player');
+      _misses = 0;
+      final device = p['device'] is Map ? Map<String, dynamic>.from(p['device'] as Map) : null;
+      state = PlayNow(
+        connected: true,
+        playing: p['playing'] == true,
+        item: p['item'] is Map ? Map<String, dynamic>.from(p['item'] as Map) : null,
+        device: device,
+        progressMs: (p['progress_ms'] as num?)?.toInt() ?? 0,
+        at: DateTime.now(),
+        // A volume the person just set wins until it has been sent.
+        volume: _volumeSend?.isActive == true ? state.volume : (device?['volume'] as num?)?.toInt(),
+      );
+      _schedule(Duration(seconds: _pageOpen ? 3 : (state.playing ? 6 : 15)));
+    } on TapApiError catch (e) {
+      // 409: no account connected; 403: switched off; 404: an older back office.
+      _misses++;
+      state = PlayNow(connected: e.status != 409 && e.status != 404 && e.status != 403 && state.connected, enabled: e.status != 403);
+      _schedule(Duration(seconds: (_misses * 20).clamp(20, 120)));
+    } catch (_) {
+      _schedule(const Duration(seconds: 30));
+    }
+  }
+
+  Future<void> _put(String action, [Map<String, Object?> body = const {}]) async {
+    await _api.put('/till/play/spotify/$action', body);
+    await Future<void>.delayed(const Duration(milliseconds: 350));
+    await refresh();
+  }
+
+  Future<void> toggle() {
+    final playing = state.playing;
+    state = state.copyWith(playing: !playing, progressMs: state.positionAt(DateTime.now()), at: DateTime.now());
+    return _put(playing ? 'pause' : 'play', {if (state.device != null) 'device_id': state.device!['id']});
+  }
+
+  Future<void> next() => _put('next');
+  Future<void> previous() => _put('previous');
+
+  Future<void> seek(int ms) {
+    state = state.copyWith(progressMs: ms, at: DateTime.now());
+    return _put('seek', {'position_ms': ms});
+  }
+
+  /// - and +: the number changes now, Spotify hears it 300 ms after the last tap.
+  void stepVolume(int by) {
+    final v = ((state.volume ?? 50) + by).clamp(0, 100);
+    state = state.copyWith(volume: v);
+    _volumeSend?.cancel();
+    _volumeSend = Timer(const Duration(milliseconds: 300), () async {
+      try {
+        await _api.put('/till/play/spotify/volume', {'volume': v});
+      } catch (_) {}
+    });
+  }
+
+  Future<void> transfer(String deviceId) => _put('transfer', {'device_id': deviceId});
+  Future<void> play(String uri) => _put('play', {'uri': uri});
+}
+
+final playNowProvider = NotifierProvider<PlayNowNotifier, PlayNow>(PlayNowNotifier.new);

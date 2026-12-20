@@ -30,8 +30,13 @@ import 'onboarding.dart';
 import 'features_page.dart';
 import '../../remote/remote_page.dart';
 
+/// What More shows: everything (the phone's More tab), or on a tablet only the
+/// card part (Cards › Card payments and refunds); the rest is under Settings.
+enum MoreSection { all, cards }
+
 class MorePage extends ConsumerStatefulWidget {
-  const MorePage({super.key});
+  const MorePage({this.section = MoreSection.all, super.key});
+  final MoreSection section;
   @override
   ConsumerState<MorePage> createState() => _MorePageState();
 }
@@ -149,6 +154,25 @@ class _MorePageState extends ConsumerState<MorePage> {
   Widget build(BuildContext context) {
     final s = ref.watch(tapProvider);
     final t = Theme.of(context).textTheme;
+    if (widget.section == MoreSection.cards) {
+      // Cards › Card payments and refunds: Tap to Pay and this device's card
+      // payments only (owner, 2026-12-19: settings belong under Settings).
+      return ListView(padding: const EdgeInsets.all(16), children: [
+        if (!s.config.bdQrOnly) _TapToPayCard(status: _tapStatus),
+        if (s.recent.isEmpty)
+          const Card(child: ListTile(leading: Icon(Icons.credit_card_off_rounded), title: Text('No card payments on this device yet'))),
+        for (final r in s.recent)
+          Card(
+            child: ListTile(
+              title: Text('${r.billName} · ${money(r.totalMinor)}'),
+              subtitle: Text('${TimeOfDay.fromDateTime(r.at).format(context)} · ${r.clerk}'
+                  '${r.refundedMinor > 0 ? ' · refunded ${money(r.refundedMinor)}' : ''}'),
+              trailing: r.refundedMinor >= r.totalMinor ? const Text('Refunded') : const Icon(Icons.undo_rounded),
+              onTap: r.refundedMinor >= r.totalMinor ? null : () => _refund(r),
+            ),
+          ),
+      ]);
+    }
     return ListView(padding: const EdgeInsets.all(16), children: [
       Card(
         child: ListTile(

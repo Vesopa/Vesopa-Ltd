@@ -55,6 +55,8 @@ import '../../ui/tap_to_pay_intro.dart';
 import '../../ui/app_version.dart';
 import '../../ui/gateway_mark.dart';
 import 'package:vesopa_go/remote/remote_page.dart';
+import '../../ui/pages/play_page.dart';
+import '../../ui/pages/connection_page.dart';
 import 'package:vesopa_go/ui/pages/vesopa_reader_page.dart' show VesopaReaderPage;
 
 class Shell extends ConsumerStatefulWidget {
@@ -541,6 +543,23 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
             );
           }),
         ]),
+      // Vesopa Play and the network page: settings, not Cards (owner, 2026-12-19).
+      _group('Music and network', [
+        ListTile(
+          leading: const Icon(Icons.queue_music_rounded),
+          title: const Text('Vesopa Play (Music)'),
+          subtitle: const Text('Spotify and Apple Music: the music and the speaker'),
+          trailing: const Icon(Icons.chevron_right_rounded),
+          onTap: () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const PlayPage())),
+        ),
+        ListTile(
+          leading: const Icon(Icons.router_rounded),
+          title: const Text('Network and hardware'),
+          subtitle: const Text('Wi-Fi, the back office, the venue network, the card reader and printer'),
+          trailing: const Icon(Icons.chevron_right_rounded),
+          onTap: () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const ConnectionPage())),
+        ),
+      ]),
       _group('Printing', const [_ReceiptPrinterTile()]),
       _group('Appearance', [
         Padding(
