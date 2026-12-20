@@ -76,7 +76,7 @@ class CardsPage extends ConsumerWidget {
           leading: const Icon(Icons.credit_card_rounded),
           title: const Text('Card payments and refunds'),
           trailing: const Icon(Icons.chevron_right_rounded),
-          onTap: () => _open(context, 'Card payments', const MorePage()),
+          onTap: () => _open(context, 'Card payments', const MorePage(section: MoreSection.cards)),
         ),
       ]),
       group('Staff cards', [

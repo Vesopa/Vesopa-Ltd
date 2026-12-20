@@ -1,6 +1,6 @@
 {
   "_comment": "One place for what testers read on each build: TestFlight's What to Test (tool/testflight.py) and Play's release notes (tool/play_upload.py). Change it with the version in pubspec.yaml; a build whose version is not this one says so in its notes instead of repeating an old release's.",
-  "version": "1.2.98",
-  "what_to_test": "Vesopa Play (music): 1. More > Vesopa Play (Music). 2. Tap Connect with Spotify, scan the QR with the phone that has the venue's Spotify Premium account and sign in. 3. Back in Go, choose a speaker (a Spotify speaker, a phone with Spotify open, or a till with \"Use this till as a speaker\" on), then play a playlist, skip, change the volume. 4. Apple Music: Open Apple Music player, sign in, play a song. Report anything that does not work to info@vesopasoftware.com.",
-  "release_notes": "Vesopa Go 1.2.98: Vesopa Play. Choose the venue's Spotify music and the speaker from More > Vesopa Play (Music): now playing, play/pause/skip, volume, speakers, search and playlists. Connect with Spotify or Apple Music by QR code on play.vesopa.com."
+  "version": "1.2.99",
+  "what_to_test": "Vesopa Play: 1. iPad: Settings > Music and network > Vesopa Play (no longer under Cards). Phone: More > Vesopa Play. 2. Tap the speaker button: speakers open in a sheet; pick one. 3. Drag the song slider to move through the song; tap volume - and + quickly. 4. Search (top right) opens a sheet. 5. Leave the page while music plays: the now-playing pop-up shows over the app; pause/next from it. Report problems to info@vesopasoftware.com.",
+  "release_notes": "Vesopa Go 1.2.99: Vesopa Play moved to Settings on iPad; speakers and search in bottom sheets; drag through the song; volume - and + answer at once; a now-playing pop-up over the app; Apple Music icon fixed."
 }

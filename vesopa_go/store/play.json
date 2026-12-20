@@ -8,7 +8,7 @@
   "contact_website": "https://go.vesopa.com/",
   "video": "https://www.youtube.com/watch?v=RDr_LfkNrxw",
   "track": "internal",
-  "release_notes": "Vesopa Go 1.2.98: Vesopa Play. Choose the venue's Spotify music and the speaker from More > Vesopa Play (Music): now playing, play/pause/skip, volume, speakers, search and playlists. Connect with Spotify or Apple Music by QR code on play.vesopa.com.",
+  "release_notes": "Vesopa Go 1.2.99: Vesopa Play moved to Settings on iPad; speakers and search in bottom sheets; drag through the song; volume - and + answer at once; a now-playing pop-up over the app; Apple Music icon fixed.",
   "images": {
     "icon": [
       "play-icon-512.png"

@@ -49,6 +49,7 @@ import 'ui/pages/setup.dart';
 import 'ui/theme.dart';
 import 'ui/tv.dart';
 import 'ui/resume_cover.dart';
+import 'ui/pages/play_page.dart' show PlayOverlay;
 
 const demoOnly = bool.fromEnvironment('GO_DEMO_ONLY');
 
@@ -136,7 +137,7 @@ class GoApp extends ConsumerWidget {
           child: GoNotices(
             child: ResumeCover(
               onResume: () => unawaited(ref.read(tapProvider.notifier).refresh().catchError((Object _) {})),
-              child: GoSplash(child: !signup && phase == Phase.ready && (!modes || device.mode == DeviceMode.epos) ? GoFrame(child: child!) : child!),
+              child: GoSplash(child: !signup && phase == Phase.ready && (!modes || device.mode == DeviceMode.epos) ? GoFrame(child: PlayOverlay(navigator: goNavigator, child: child!)) : child!),
             ),
           ),
         ),
