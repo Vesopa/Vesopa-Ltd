@@ -1299,37 +1299,37 @@ packages:
     source: hosted
     version: "4.3.4"
   spotify_sdk_android:
-    dependency: transitive
+    dependency: "direct overridden"
     description:
       name: spotify_sdk_android
-      sha256: "4224902711bd1d6cfc9511744edb32517b1d8e4c63120e0bc3470d13732ac0fa"
+      sha256: "87999a6ae0c4b92ffca5cbe42d4b7613051d9c3f8623ac38de1b1bd13b829fa5"
       url: "https://pub.dev"
     source: hosted
-    version: "4.4.0"
+    version: "4.3.4"
   spotify_sdk_ios:
-    dependency: transitive
+    dependency: "direct overridden"
     description:
       name: spotify_sdk_ios
-      sha256: "965ffab9aaec92a4396f972a8846b2ebc1e71ec72f13fe85240986c80cb17de8"
+      sha256: "2a1776ad7a6673e60cb6b83be7ce70f9bdc0ae764aa1bfe67ef661e002b0afc9"
       url: "https://pub.dev"
     source: hosted
-    version: "4.4.0"
+    version: "4.3.4"
   spotify_sdk_platform_interface:
-    dependency: transitive
+    dependency: "direct overridden"
     description:
       name: spotify_sdk_platform_interface
-      sha256: "64f017a36cb55759f9023c9994fe60930e2f946c5c29190453cbe2253b31ae64"
+      sha256: a021c6bee8f8da66542430c53db0184db43dc7ff57994f075c500ee9b4a680b5
       url: "https://pub.dev"
     source: hosted
-    version: "4.4.0"
+    version: "4.3.4"
   spotify_sdk_web:
-    dependency: transitive
+    dependency: "direct overridden"
     description:
       name: spotify_sdk_web
-      sha256: "2b8c18d8574711614d758014d93bd1b16866bc037fcb338fe78dba2929b3920c"
+      sha256: "0a1e22e93f6acf82cc9b2dfdecb1a989491243881f92b91baa0258e5a2fd0e95"
       url: "https://pub.dev"
     source: hosted
-    version: "4.4.0"
+    version: "4.3.4"
   sqflite:
     dependency: transitive
     description:
@@ -1682,5 +1682,5 @@ packages:
     source: hosted
     version: "3.1.4"
 sdks:
-  dart: ">=3.14.0 <4.0.0"
-  flutter: ">=3.50.0"
+  dart: ">=3.13.4 <4.0.0"
+  flutter: ">=3.47.1"

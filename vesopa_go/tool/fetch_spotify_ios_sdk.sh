@@ -16,10 +16,12 @@ PY
 )
 [ -n "$dir" ] || { echo "spotify_sdk_ios is not a dependency: nothing to fetch"; exit 0; }
 cd "$dir/ios"
-if [ -d spotify_sdk_ios/ios-sdk/SpotifyiOS.xcframework ]; then
+# The published package carries an empty SpotifyiOS.xcframework folder: look
+# for the framework binary itself.
+if [ -f spotify_sdk_ios/ios-sdk/SpotifyiOS.xcframework/ios-arm64/SpotifyiOS.framework/SpotifyiOS ]; then
   echo "SpotifyiOS.xcframework already in $dir"
   exit 0
 fi
 sh ./prepare-iOS-SDK.sh
-ls spotify_sdk_ios/ios-sdk/SpotifyiOS.xcframework >/dev/null
+ls spotify_sdk_ios/ios-sdk/SpotifyiOS.xcframework/ios-arm64/SpotifyiOS.framework/SpotifyiOS >/dev/null
 echo "SpotifyiOS.xcframework fetched into $dir"

@@ -86,3 +86,11 @@ flutter:
     - assets/sounds/
     # Card and wallet marks for QR Pay (Visa, Amex, Apple Pay, Google Pay).
     - assets/marks/
+
+# spotify_sdk 4.3.4 is the newest for Flutter 3.47 (CI): keep its platform
+# packages on the same version on newer local Flutters too.
+dependency_overrides:
+  spotify_sdk_android: 4.3.4
+  spotify_sdk_ios: 4.3.4
+  spotify_sdk_platform_interface: 4.3.4
+  spotify_sdk_web: 4.3.4
