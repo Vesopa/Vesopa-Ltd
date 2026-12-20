@@ -64,7 +64,7 @@ on:
       run:
         description: After the deploy, run one of the server's set-up tools (back office targets only)
         type: choice
-        options: [none, compare, kitchen-display-adverts, pontardawe-force-update, pontardawe-till-soft-update, pontardawe-soft-update, go-stripe-live, reader-code, grant-venue-apps, venue-login, grant-developer-all, venue-key-colours, venue-key-colours-check, venue-key-colours-undo, venue-card-check, recent-errors]
+        options: [none, compare, kitchen-display-adverts, pontardawe-force-update, pontardawe-till-soft-update, pontardawe-soft-update, go-stripe-live, reader-code, grant-venue-apps, venue-login, grant-developer-all, venue-key-colours, venue-key-colours-check, venue-key-colours-undo, venue-card-check, recent-errors, claude-sso]
         default: none
       email:
         description: For runs grant-venue-apps, venue-login and grant-developer-all — the Vesopa account (as shown on the "not been given access" page) to let into the back office, till, kitchen, display and kiosk
@@ -151,7 +151,7 @@ jobs:
       # creates an account, only adds memberships, sends no email. Nothing
       # else on the server is copied or restarted.
       - name: Account tools (venue access, sign-in check, developer access)
-        if: ${{ contains(fromJSON('["grant-venue-apps","venue-login","grant-developer-all","venue-key-colours","venue-key-colours-check","venue-key-colours-undo","venue-card-check","recent-errors"]'), inputs.run) }}
+        if: ${{ contains(fromJSON('["grant-venue-apps","venue-login","grant-developer-all","venue-key-colours","venue-key-colours-check","venue-key-colours-undo","venue-card-check","recent-errors","claude-sso"]'), inputs.run) }}
         env:
           VESOPA_SSH_PASSWORD: ${{ secrets.VESOPA_SSH_PASSWORD }}
         run: |
@@ -174,6 +174,28 @@ jobs:
               | sed -E "s/'[^']*'/'…'/g; s/\"[^\"]*\"/\"…\"/g; s/[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+/<email>/g; s/[0-9]{5,}/#/g; s#/home/[^ )]*/nodeapp/#nodeapp/#g" \
               | tail -n 80 | tee "$RUNNER_TEMP/out"
             { echo "### recent-errors"; echo '```'; cat "$RUNNER_TEMP/out"; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          if [ "$RUN_TOOL" = claude-sso ]; then
+            # Claude's single sign-on through auth.vesopa.com (owner,
+            # 2026-12-20): the "Claude" application made "On a server", with
+            # its grants and scopes and one client secret for WorkOS
+            # (vesopa_auth/scripts/claude-sso.js). This log is public: the
+            # secret is printed only encrypted to scripts/claude-sso.pub.pem.
+            # The client id is public; it is in the email box.
+            cid=$(jq -r '.inputs.email // ""' "$GITHUB_EVENT_PATH" | tr -d '[:space:]')
+            printf '%s' "$cid" | grep -qE '^[0-9a-f]{32}$' || { echo "::error::Put the Claude application's client id in the email box."; exit 1; }
+            [ "$TARGET" = live ] || { echo "::error::claude-sso is for the live server (target live)"; exit 1; }
+            R() { ssh -n "$SERVER" "$@"; }
+            AU=$(R "ls -d /home/*/web/auth.vesopa.com/private/nodeapp 2>/dev/null | head -1")
+            [ -n "$AU" ] || { echo "::error::auth.vesopa.com app not found on the server"; exit 1; }
+            owner=$(R "stat -c %U '$AU'")
+            for f in claude-sso.js claude-sso.pub.pem; do
+              ssh "$SERVER" "mkdir -p '$AU/scripts' && cat > '$AU/scripts/$f' && chown $owner:$owner '$AU/scripts/$f'" < "vesopa_auth/scripts/$f"
+            done
+            R "su - $owner -c \"cd '$AU' && node scripts/claude-sso.js $cid scripts/claude-sso.pub.pem\"" 2>&1 | grep -v '^⚠' | tee "$RUNNER_TEMP/out"
+            grep -q 'failed:' "$RUNNER_TEMP/out" && exit 1
+            { echo "### claude-sso"; echo '```'; cat "$RUNNER_TEMP/out"; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
             exit 0
           fi
           # Read from the event file, never interpolated into the script.
