@@ -108,6 +108,14 @@
                 <category android:name="android.intent.category.BROWSABLE" />
                 <data android:scheme="com.vesopa.go" />
             </intent-filter>
+            <!-- Vesopa Play: Spotify's sign-in answers vesopago://spotify-auth
+                 (registered in the Spotify app's Redirect URIs, 2026-12-20). -->
+            <intent-filter android:label="Vesopa Play sign-in">
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="vesopago" android:host="spotify-auth" />
+            </intent-filter>
         </activity>
         <!-- Don't delete the meta-data below.
              This is used by the Flutter tool to generate GeneratedPluginRegistrant.java -->

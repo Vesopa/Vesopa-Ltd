@@ -507,6 +507,12 @@ function playerRouter(svc, officeOf, byOf, { admin = (req, res, next) => next(),
   router.get('/play/status', view, wrap((req, o) => svc.status(o)));
   router.put('/play/settings', admin, wrap((req, o) => svc.saveSettings(o, req.body, byOf(req))));
   router.post('/play/link', admin, wrap((req, o) => svc.createLink(o, byOf(req))));
+  // Vesopa Go's in-app sign-in: Spotify returns to vesopago://spotify-auth,
+  // the app hands the code and state back here.
+  router.post('/play/spotify/finish', admin, wrap(async (req) => {
+    const r = await svc.finishSpotify(req.body && req.body.state, String((req.body && req.body.code) || ''));
+    return { ok: true, account: r.account, premium: r.premium };
+  }));
   router.post('/play/spotify/connect', admin, wrap(async (req, o) => ({ url: await svc.beginSpotify(o, byOf(req), { via: (req.body && req.body.via) || 'play', returnTo: req.body && req.body.return_to }) })));
   router.get('/play/apple/developer-token', view, wrap(() => svc.appleDeveloperToken()));
   router.post('/play/apple/token', admin, wrap((req, o) => svc.saveApple(o, req.body && req.body.music_user_token, byOf(req))));

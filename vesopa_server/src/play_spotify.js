@@ -9,6 +9,7 @@
  *   SPOTIFY_REDIRECT_URI             https://play.vesopa.com/spotify/oauth/callback (main)
  *   SPOTIFY_REDIRECT_URI_BACKOFFICE  https://backoffice.vesopaepos.com/spotify/oauth/callback
  *   SPOTIFY_REDIRECT_URI_LOCAL       http://127.0.0.1:8888/spotify/callback (a developer's PC)
+ *   SPOTIFY_REDIRECT_URI_APP         vesopago://spotify-auth (Vesopa Go's in-app sign-in sheet)
  * Refresh tokens last 180 days (the app's setting), and Spotify may rotate one
  * on any refresh: the new one is always stored.
  */
@@ -36,6 +37,7 @@ const configured = () => Boolean(clientId() && clientSecret());
 function redirectUri(via) {
   const bo = (process.env.BACKOFFICE_URL || 'https://backoffice.vesopaepos.com').replace(/\/+$/, '');
   if (via === 'backoffice') return process.env.SPOTIFY_REDIRECT_URI_BACKOFFICE || `${bo}/spotify/oauth/callback`;
+  if (via === 'app') return process.env.SPOTIFY_REDIRECT_URI_APP || 'vesopago://spotify-auth';
   if (via === 'local') return process.env.SPOTIFY_REDIRECT_URI_LOCAL || 'http://127.0.0.1:8888/spotify/callback';
   return process.env.SPOTIFY_REDIRECT_URI || 'https://play.vesopa.com/spotify/oauth/callback';
 }

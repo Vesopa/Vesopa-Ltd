@@ -18,7 +18,9 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_svg/flutter_svg.dart';
+import 'package:flutter_web_auth_2/flutter_web_auth_2.dart';
 import 'package:qr_flutter/qr_flutter.dart';
 import 'package:url_launcher/url_launcher.dart';
 
@@ -100,6 +102,32 @@ class _PlayPageState extends ConsumerState<PlayPage> {
     }
   }
 
+  /// Spotify's own sign-in in the app's sign-in sheet (it hands over to the
+  /// Spotify app where one is installed), back to vesopago://spotify-auth.
+  Future<void> _connectSpotifyHere() async {
+    try {
+      final r = await _api.post('/till/play/spotify/connect', const {'via': 'app'});
+      final answer = await FlutterWebAuth2.authenticate(url: r['url'] as String, callbackUrlScheme: 'vesopago');
+      final back = Uri.parse(answer);
+      final code = back.queryParameters['code'];
+      if (code == null) {
+        if (mounted) _say(context, back.queryParameters['error'] == 'access_denied' ? 'Spotify sign-in was cancelled.' : 'Spotify did not connect.');
+        return;
+      }
+      final done = await _api.post('/till/play/spotify/finish', {'code': code, 'state': back.queryParameters['state']});
+      if (mounted) {
+        _say(context, done['premium'] == false
+            ? '${done['account']} is connected, but it is not Premium: Spotify only lets Premium accounts be controlled.'
+            : '${done['account']} is connected.');
+      }
+      await _load();
+    } on PlatformException catch (e) {
+      if (mounted) _say(context, e.code == 'CANCELED' ? 'Spotify sign-in was cancelled.' : 'Spotify sign-in could not open here. Use another phone instead.');
+    } on TapApiError catch (e) {
+      if (mounted) _say(context, e.message);
+    }
+  }
+
   Future<void> _connect({bool apple = false}) async {
     try {
       final r = await _api.post('/till/play/link', const {});
@@ -118,13 +146,7 @@ class _PlayPageState extends ConsumerState<PlayPage> {
           child: Column(mainAxisSize: MainAxisSize.min, children: [
             Text('Connect music', style: Theme.of(ctx).textTheme.titleLarge),
             const SizedBox(height: 8),
-            const Text('Sign in here, or scan with the phone that has the venue\'s Spotify or Apple Music account.', textAlign: TextAlign.center),
-            const SizedBox(height: 16),
-            FilledButton.icon(
-              onPressed: () { Navigator.pop(ctx); launchUrl(Uri.parse(url), mode: LaunchMode.inAppBrowserView); },
-              icon: const Icon(Icons.login_rounded),
-              label: const Text('Sign in on this device'),
-            ),
+            const Text('Scan with the phone that has the venue\'s Spotify or Apple Music account, or open play.vesopa.com and type the code.', textAlign: TextAlign.center),
             const SizedBox(height: 16),
             Container(color: Colors.white, padding: const EdgeInsets.all(10), child: QrImageView(data: url, size: 180)),
             const SizedBox(height: 10),
@@ -178,7 +200,8 @@ class _PlayPageState extends ConsumerState<PlayPage> {
         const SizedBox(height: 8),
         Text(sp['status'] == 'expired' ? 'Spotify asked to be connected again.' : 'Connect the venue\'s Spotify Premium account to choose music and speakers from here.'),
         const SizedBox(height: 12),
-        SpotifyConnectButton(onPressed: () => _connect()),
+        SpotifyConnectButton(onPressed: _connectSpotifyHere),
+        TextButton(onPressed: () => _connect(), child: const Text('Use another phone instead')),
       ])));
     }
     final now = ref.watch(playNowProvider);

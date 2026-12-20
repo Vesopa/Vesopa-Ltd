@@ -218,6 +218,7 @@ function fakeSpotify() {
   ok('Apple developer token: ES256, kid, iss, verifies');
 
   assert.strictEqual(spotify.redirectUri('local'), 'http://127.0.0.1:8888/spotify/callback');
+  assert.strictEqual(spotify.redirectUri('app'), 'vesopago://spotify-auth');
   ok('local redirect for a developer PC');
 
   console.log(`\n${passed} passed`);
