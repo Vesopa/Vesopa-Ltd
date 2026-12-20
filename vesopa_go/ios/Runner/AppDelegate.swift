@@ -112,19 +112,42 @@ final class GoAppleMusic {
         if let entry = player.queue.currentEntry {
           s["title"] = entry.title
           s["subtitle"] = entry.subtitle ?? ""
-          if let art = entry.artwork?.url(width: 300, height: 300) { s["image"] = art.absoluteString }
+          // The poster (owner, 2026-12-20: "picture poster not showing in Apple
+          // Music"): a queue entry's artwork is often a musicKit:// address that
+          // only Apple's own ArtworkImage can draw, so Flutter's Image.network
+          // showed nothing. Prefer the catalog song's artwork (an https address)
+          // and pass on only web addresses; Dart falls back to the search art.
+          var art: URL? = nil
           if case .song(let song) = entry.item {
             s["duration"] = song.duration ?? 0
             s["link"] = song.url?.absoluteString ?? ""
+            art = song.artwork?.url(width: 600, height: 600)
           }
+          if art == nil || !(art!.scheme ?? "").hasPrefix("http") { art = entry.artwork?.url(width: 600, height: 600) }
+          if let a = art, (a.scheme ?? "").hasPrefix("http") { s["image"] = a.absoluteString }
         }
         result(s)
       default:
         result(FlutterMethodNotImplemented)
       }
     } catch {
-      result(FlutterError(code: "applemusic", message: "\(error.localizedDescription)", details: nil))
+      result(FlutterError(code: "applemusic", message: GoAppleMusic.words(for: error), details: nil))
     }
+  }
+
+  /// Plain words for what went wrong (owner, 2026-12-20: "fix the errors of
+  /// Apple Music"): MusicKit's own messages read "The operation couldn't be
+  /// completed (applemusic error 404)".
+  static func words(for error: Error) -> String {
+    let e = error as NSError
+    if e.domain == "applemusic" && e.code == 404 { return "That is not available on Apple Music in this country." }
+    if MusicAuthorization.currentStatus != .authorized { return "Allow Apple Music for Vesopa Go in Settings > Vesopa Go > Media & Apple Music." }
+    if e.domain == NSURLErrorDomain { return "No internet connection to Apple Music. Check the Wi-Fi and try again." }
+    let text = e.localizedDescription
+    if text.localizedCaseInsensitiveContains("subscription") || text.localizedCaseInsensitiveContains("privacy") {
+      return "This Apple ID cannot play Apple Music: check the subscription in the Music app."
+    }
+    return "Apple Music could not do that: \(text)"
   }
 }
 

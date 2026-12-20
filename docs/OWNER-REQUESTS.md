@@ -182,13 +182,29 @@ Owner's answers, 2026-12-20:
 
 - [x] 3 designs on the Claude Design canvas "Vesopa Play redesign: 3 options"
   (A Daylight, B Night Service, C Venue Console). (2026-12-20)
-- [ ] Owner picks A, B or C.
-- [ ] Fixes: Spotify seek bar jumps back to the old place after a drag
-  (keep the dropped position until the server reports it); Apple Music
-  artwork missing (MusicKit artwork URL); no loading shown while Apple Music
-  starts; Apple Music errors.
-- [ ] Build the chosen design in Go, then the Alexa skill and its guide.
-- [ ] Release Go as above.
+- [x] Owner picked **C, Venue Console** (2026-12-20).
+- [x] Fixes (Go 1.3.5): the Spotify seek bar keeps the dropped place until
+  Spotify reports it (it showed the old place for a moment); the Apple Music
+  poster (MusicKit gave musicKit:// artwork addresses Flutter cannot load: the
+  catalog song's https artwork is used, else the search row's; the server
+  fills Apple's {c}/{f} artwork template too); Apple Music shows the chosen
+  song with a spinner while it starts, the sheet closes at once; Apple Music
+  errors in plain words; artwork never shows a broken image.
+- [x] Go Play page as the Venue Console (`lib/ui/pages/play_page.dart`): dark
+  sidebar on iPad/TV (width >= 840), tabs on phones; Now playing (Spotify |
+  Apple Music switch, live speakers, three Echo Show screen cards), Spotify,
+  Apple Music, Speakers, Kitchen Display, Customer Display, Videos; the
+  section and service are remembered. Test `test/play_console_test.dart`.
+- [x] Alexa skill: server `src/play_alexa.js` (POST /alexa/vesopa-play with
+  Amazon's signature checks; /till/play/alexa and /api/play/alexa; six-digit
+  link codes from Go), kitchen `loadBoard`/`bumpTicket` exported, test
+  `test/play-alexa.test.js`, skill package `vesopa_server/alexa/vesopa-play/`,
+  guide `docs/vesopa-play-alexa.md`.
+- [ ] Owner: Amazon Developer account, create the skill (guide steps 1-4),
+  `ALEXA_SKILL_ID` into the live `.env`. Waits on the owner.
+- [ ] Back-office deploy (Go - server, live) so Go's Echo Show cards and the
+  skill work: waits on the owner's word (Vesopa Play live deploy rule above).
+- [ ] Release Go 1.3.5: Play `beta` + `tv:beta`, TestFlight, go.vesopa.com/install.
 
 ## Vesopa Go card reader (ESP32 + PN532), 2026-12-07
 

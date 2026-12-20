@@ -498,7 +498,10 @@ function createPlay({ pool, spotify = spotifyClient, apple = appleClient, fetchI
     }
   }
 
-  const art = (a) => (a && a.url ? a.url.replace('{w}', '300').replace('{h}', '300') : null);
+  // Apple's artwork addresses are templates: {w}x{h}, and on newer ones {c}
+  // (crop) and {f} (format) too. Left unfilled, the poster never loaded in Go
+  // (owner, 2026-12-20: "why the poster in apple not showing").
+  const art = (a) => (a && a.url ? a.url.replace('{w}', '600').replace('{h}', '600').replace('{c}', 'bb').replace('{f}', 'jpg') : null);
   // Library items carry their catalog id in playParams: that is what plays.
   const LIB_TYPE = { 'library-songs': 'songs', 'library-albums': 'albums', 'library-playlists': 'playlists' };
   const appleItem = (x) => ({
