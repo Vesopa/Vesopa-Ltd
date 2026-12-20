@@ -55,7 +55,7 @@ on:
       settings:
         description: Also set in the server's .env
         type: choice
-        options: [none, google-wallet, apns-pontardawe, both, stripe-reader-test, bosheboshe, fcm, stripe-live, bosheboshe-validator, xero, scrumv-express]
+        options: [none, google-wallet, apns-pontardawe, both, stripe-reader-test, bosheboshe, fcm, stripe-live, bosheboshe-validator, xero, scrumv-express, google-smart-tap]
         default: none
       reader_test_key:
         description: For settings stripe-reader-test when the STRIPE_READER_TEST_KEY secret is not set — a Stripe sk_test_ key only (owner, 2026-12-08)
@@ -408,6 +408,7 @@ jobs:
           XERO_ID: ${{ secrets.XERO_CLIENT_ID }}
           XERO_WH: ${{ secrets.XERO_WEBHOOK_KEY }}
           XERO_SECRET: ${{ secrets.XERO_CLIENT_SECRET }}
+          SMART_TAP_KEY: ${{ secrets.GOOGLE_SMART_TAP_PRIVATE_KEY }}
         run: |
           set -u
           ts=$(date -u +%Y%m%d%H%M%S)
@@ -458,6 +459,30 @@ jobs:
             setenv GOOGLE_WALLET_ISSUER_ID "$ISSUER"
             setenv GOOGLE_WALLET_SA_FILE "$sa"
             setenv GOOGLE_WALLET_ORIGINS "https://$DOMAIN,https://loyalty.vesopa.com"
+            ;;
+          esac
+          case "$SETTINGS" in google-smart-tap)
+            # Google Wallet Smart Tap on Vesopa Go for Android (src/go_smart_tap.js,
+            # owner 2026-12-20). The secret is the PRIVATE half of the key uploaded
+            # to the Google Pay & Wallet Console (Smart Tap, version 1, Collector
+            # ID 55414480); it is checked against that public key before it is
+            # written, as one line of base64 PKCS#8, and never printed.
+            [ "$SRC" = vesopa_server ] || { echo "::error::settings google-smart-tap is for the back office"; false; }
+            [ -n "$SMART_TAP_KEY" ] || { echo "::error::GOOGLE_SMART_TAP_PRIVATE_KEY is not set (repository or 'App Store Connect API' environment secret)"; false; }
+            st=$(printf '%s' "$SMART_TAP_KEY" | node -e '
+              const crypto = require("crypto");
+              const { pkcs8Of, publicOf } = require("./vesopa_server/src/go_smart_tap.js");
+              let raw = ""; process.stdin.on("data", (d) => (raw += d)).on("end", () => {
+                const k = pkcs8Of(raw);
+                if (!k) { console.error("not a P-256 private key"); process.exit(2); }
+                const uploaded = "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEVtOZjPOD4i0sORR4v2ssLXMlrrcIB1DQy9Y6VWo016oU1iwZV/InJo5fB5e+9DMORvVpWzsn9PbvXt83BEdItQ==";
+                if (publicOf(k) !== uploaded) { console.error("its public half is not the key uploaded to Google (GoogleSmartTapKey1)"); process.exit(3); }
+                process.stdout.write(k);
+              });') || { echo "::error::GOOGLE_SMART_TAP_PRIVATE_KEY is not the private half of GoogleSmartTapKey1"; false; }
+            echo "::add-mask::$st"
+            setenv GOOGLE_SMART_TAP_KEY "$st"
+            setenv GOOGLE_SMART_TAP_KEY_VERSION 1
+            setenv GOOGLE_SMART_TAP_COLLECTOR_ID 55414480
             ;;
           esac
           case "$SETTINGS" in scrumv-express)

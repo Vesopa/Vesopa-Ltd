@@ -20,6 +20,7 @@ import '../reader/vesopa_reader.dart';
 import '../ui/pages/scan_sheet.dart';
 import '../ui/theme.dart';
 import '../ui/tv.dart';
+import 'smart_tap.dart';
 import 'staff_card.dart';
 
 const _useCamera = '\u0000camera';
@@ -97,6 +98,10 @@ class _CardReadSheetState extends State<_CardReadSheet> with SingleTickerProvide
   String? _readerName;
 
   Future<void> _listenVesopaReader() async {
+    // The Google Wallet reader key, refreshed each time the sheet opens.
+    try {
+      unawaited(SmartTap.refresh(ProviderScope.containerOf(context, listen: false).read(apiProvider)));
+    } catch (_) {}
     await VesopaReaders.load();
     final r = VesopaReaders.current;
     if (r == null || !mounted || _closed) return;

@@ -47,6 +47,8 @@ class MainActivity : AudioServiceFragmentActivity() {
         GoNsd(applicationContext, flutterEngine.dartExecutor.binaryMessenger)
         // Teya card machines through Teya's own SDK, pairing code (TeyaBridge.kt).
         TeyaBridge(flutterEngine.dartExecutor.binaryMessenger)
+        // Google Wallet Smart Tap: Go reads a member's Wallet card by NFC (SmartTapBridge.kt).
+        SmartTapBridge(flutterEngine.dartExecutor.binaryMessenger)
         // This device's settings (lib/ui/device_prefs.dart, lib/ui/tv.dart).
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "com.vesopa.go/device").setMethodCallHandler { call, result ->
             when (call.method) {

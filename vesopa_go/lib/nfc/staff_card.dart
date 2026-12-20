@@ -22,6 +22,8 @@ import 'package:nfc_manager/nfc_manager.dart';
 import 'package:nfc_manager/nfc_manager_android.dart';
 import 'package:nfc_manager/nfc_manager_ios.dart';
 
+import 'smart_tap.dart';
+
 class StaffCardReader {
   /// Whether the phone has NFC and it is switched on.
   static Future<bool> available() async {
@@ -96,7 +98,10 @@ class StaffCardReader {
     try {
       final iso = IsoDepAndroid.from(tag);
       if (iso == null) return null;
-      return memberCodeFrom(await iso.transceive(selectMember));
+      final own = memberCodeFrom(await iso.transceive(selectMember));
+      if (own != null) return own;
+      // A Google Wallet card held on a phone (Smart Tap, smart_tap.dart).
+      return await SmartTap.read(iso);
     } catch (_) {
       // A plain card or fob: no ISO-DEP, or it does not know the id.
       return null;

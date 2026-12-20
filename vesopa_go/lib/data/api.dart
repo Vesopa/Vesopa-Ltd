@@ -911,6 +911,10 @@ class TapApi {
   /// (vesopa_server go_modes.js GET /api/go/licence).
   Future<Map<String, dynamic>> goLicence() => _send('GET', '/api/go/licence');
 
+  /// The Google Wallet Smart Tap reader key (vesopa_server/src/go_smart_tap.js):
+  /// {enabled, collectorId, keyVersion, key (base64 PKCS#8)}.
+  Future<Map<String, dynamic>> smartTapConfig() => _send('GET', '/api/go/smart-tap');
+
   /// Tell the back office which machine Teya's SDK on this device is paired
   /// with (Card Payments, Teya, card machines), or that it has none.
   Future<void> teyaSdkLink({required String state, Map<String, Object?>? pairing, String? note, String? sdkVersion}) =>
