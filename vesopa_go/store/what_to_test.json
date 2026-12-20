@@ -1,6 +1,6 @@
 {
   "_comment": "One place for what testers read on each build: TestFlight's What to Test (tool/testflight.py) and Play's release notes (tool/play_upload.py). Change it with the version in pubspec.yaml; a build whose version is not this one says so in its notes instead of repeating an old release's.",
-  "version": "1.3.3",
-  "what_to_test": "Vesopa Play on iPhone/iPad: 1. Connect Apple Music: Apple asks once (or not, if already allowed) and it connects. 2. Search Apple Music and play. 3. Speakers: remembered ones stay listed; the list updates by itself. Report problems to info@vesopasoftware.com.",
-  "release_notes": "Vesopa Go 1.3.3: Connect Apple Music works when Apple Music is allowed (it said not allowed). Includes 1.3.2: remembered speakers, live speaker list, Videos only when the venue has films."
+  "version": "1.3.4",
+  "what_to_test": "Vesopa Play bubble: 1. Play music, leave Vesopa Play: a round album-art bubble shows. 2. Drag it anywhere; it stays there after closing Go. 3. Tap it: a compact player (pause, next). 4. The arrow opens a centre card with every control (slider, volume, speaker, Library, Search, heart). 5. Shrink it back to the bubble. Report problems to info@vesopasoftware.com.",
+  "release_notes": "Vesopa Go 1.3.4: the now-playing pop-up is a small round bubble you can drag anywhere; tap it for a compact player, the arrow for every control in a centre card."
 }
