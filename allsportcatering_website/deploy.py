@@ -81,6 +81,9 @@ APP_FILES = {"server.js": HERE / "app" / "server.js",
              "public/index.html": HERE / "index.html",
              # The privacy policy the Scrum V Express app's store listings link to.
              "public/privacy.html": HERE / "app" / "privacy.html",
+             # The cup logo as the site's icons and web manifest (owner, 2026-12-20),
+             # served at the site's root: /favicon-32.png, /apple-touch-icon.png, ...
+             **{f"public/{p.name}": p for p in sorted((HERE / "app" / "public-icons").iterdir())},
              # dish photos (make_photos.py), served at /img/<id>.webp
              **{f"public/img/{p.name}": p for p in sorted((HERE / "app" / "public-img").glob("*.webp"))}}
 MODEL = "/home/vesopasoftware/conf/web/auth.vesopa.com/nodeapp.conf"  # as PontardaweRFC/website/scripts/remote-install.sh
