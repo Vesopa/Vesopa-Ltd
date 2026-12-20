@@ -1,0 +1,275 @@
+import 'dart:async';
+import 'dart:convert';
+import 'dart:io';
+import 'dart:typed_data';
+
+import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
+
+/// Google TVs and Chromecasts on the venue's Wi-Fi, and Vesopa's screens on
+/// them (owner, 2026-12-20: "Chromecast option, like it should find the TV
+/// automatically").
+///
+/// Found by Bonjour (`_googlecast._tcp`: Android's NSD, Apple's Bonjour, the
+/// same native finders as Vesopa's own TVs, GoNsd, on the channel
+/// com.vesopa.go/castfind; no multicast entitlement needed on iPhone and
+/// iPad, only Local Network), then spoken to in Google
+/// Cast's own protocol (Cast v2: TLS to port 8009, length-prefixed protobuf
+/// CastMessages): launch Vesopa's receiver (Cast app [appId],
+/// go.vesopa.com/app/cast/google) and hand it the screen to show.
+class CastTv {
+  const CastTv({required this.id, required this.name, required this.host, required this.port, this.model});
+  final String id;
+  final String name;
+  final String host;
+  final int port;
+  final String? model;
+
+  @override
+  bool operator ==(Object other) => other is CastTv && other.id == id;
+  @override
+  int get hashCode => id.hashCode;
+}
+
+class VesopaCast {
+  VesopaCast._();
+
+  /// Vesopa's Google Cast receiver (cast.google.com/publish, "Vesopa").
+  static const appId = 'A4D52737';
+  static const namespace = 'urn:x-cast:com.vesopa.go';
+
+  static bool get supported => !kIsWeb && (Platform.isAndroid || Platform.isIOS);
+
+  static const _finder = MethodChannel('com.vesopa.go/castfind');
+
+  /// The TVs that answer within [wait].
+  static Future<List<CastTv>> find({Duration wait = const Duration(seconds: 4)}) async {
+    if (!supported) return const [];
+    final found = <String, CastTv>{};
+    _finder.setMethodCallHandler((call) async {
+      if (call.method != 'found' || call.arguments is! Map) return null;
+      final a = Map<String, dynamic>.from(call.arguments as Map);
+      final txt = a['txt'] is Map ? {for (final e in (a['txt'] as Map).entries) '${e.key}': '${e.value}'} : const <String, String>{};
+      final tv = tvFrom('${a['service'] ?? ''}', txt, ['${a['host'] ?? ''}'].where((h) => h.isNotEmpty).toList(), a['port'] is num ? (a['port'] as num).toInt() : 0);
+      if (tv != null) found[tv.id] = tv;
+      return null;
+    });
+    try {
+      await _finder.invokeMethod<bool>('discover');
+      await Future<void>.delayed(wait);
+    } catch (_) {
+      // No Wi-Fi, or Local Network refused: no TVs.
+    } finally {
+      try {
+        await _finder.invokeMethod<bool>('stop');
+      } catch (_) {}
+    }
+    final list = found.values.toList()..sort((a, b) => a.name.toLowerCase().compareTo(b.name.toLowerCase()));
+    return list;
+  }
+
+  /// A TV from its Bonjour record: `fn` is the name people gave it, `md` the
+  /// model, `id` its Cast id. IPv4 first (a raw IPv6 link-local address is not
+  /// always reachable from an app).
+  @visibleForTesting
+  static CastTv? tvFrom(String service, Map<String, String> txt, List<String> addresses, int port) {
+    if (addresses.isEmpty || port <= 0) return null;
+    final v4 = addresses.where((a) => InternetAddress.tryParse(a)?.type == InternetAddressType.IPv4);
+    final host = v4.isNotEmpty ? v4.first : addresses.first;
+    final name = (txt['fn'] ?? '').trim().isNotEmpty ? txt['fn']!.trim() : service;
+    return CastTv(id: (txt['id'] ?? '').isNotEmpty ? txt['id']! : service, name: name, host: host, port: port, model: txt['md']);
+  }
+
+  /// Opens Vesopa's receiver on [tv] and sends it [message] (JSON). Throws a
+  /// [CastFailure] with words a clerk can act on.
+  static Future<void> show(CastTv tv, Map<String, Object?> message, {Duration timeout = const Duration(seconds: 20)}) async {
+    final link = await _CastLink.open(tv);
+    try {
+      await link.launch(appId, namespace, message).timeout(timeout, onTimeout: () => throw const CastFailure('The TV did not answer in time. Check it is on and on the same Wi-Fi.'));
+    } finally {
+      await link.close();
+    }
+  }
+}
+
+class CastFailure implements Exception {
+  const CastFailure(this.message);
+  final String message;
+  @override
+  String toString() => message;
+}
+
+/// One Cast v2 connection to a TV.
+class _CastLink {
+  _CastLink(this._socket) {
+    _sub = _socket.listen(_onBytes, onError: (Object _) => _fail('The TV closed the connection.'), onDone: () => _fail('The TV closed the connection.'));
+  }
+
+  static const _sender = 'sender-vesopa';
+  static const _nsConnection = 'urn:x-cast:com.google.cast.tp.connection';
+  static const _nsHeartbeat = 'urn:x-cast:com.google.cast.tp.heartbeat';
+  static const _nsReceiver = 'urn:x-cast:com.google.cast.receiver';
+
+  final SecureSocket _socket;
+  late final StreamSubscription<Uint8List> _sub;
+  final _buffer = BytesBuilder(copy: false);
+  final _inbox = StreamController<CastFrame>.broadcast();
+  int _request = 0;
+
+  static Future<_CastLink> open(CastTv tv) async {
+    try {
+      // A Cast device's certificate is its own, signed by Google's device CA,
+      // not a web one; the connection is on the venue's own Wi-Fi.
+      final s = await SecureSocket.connect(tv.host, tv.port, timeout: const Duration(seconds: 8), onBadCertificate: (_) => true);
+      return _CastLink(s);
+    } on SocketException {
+      throw CastFailure('Could not reach ${tv.name}. Check it is on and on the same Wi-Fi as this device.');
+    } on HandshakeException {
+      throw CastFailure('${tv.name} would not open a Cast connection.');
+    }
+  }
+
+  void _fail(String why) {
+    if (!_inbox.isClosed) _inbox.addError(CastFailure(why));
+  }
+
+  void _send(String destination, String ns, Map<String, Object?> payload) {
+    final body = CastFrame(source: _sender, destination: destination, namespace: ns, payload: jsonEncode(payload)).encode();
+    final head = ByteData(4)..setUint32(0, body.length);
+    _socket.add([...head.buffer.asUint8List(), ...body]);
+  }
+
+  void _onBytes(Uint8List data) {
+    _buffer.add(data);
+    var bytes = _buffer.takeBytes();
+    while (bytes.length >= 4) {
+      final n = ByteData.sublistView(bytes, 0, 4).getUint32(0);
+      if (bytes.length < 4 + n) break;
+      final frame = CastFrame.decode(bytes.sublist(4, 4 + n));
+      bytes = bytes.sublist(4 + n);
+      if (frame == null) continue;
+      if (frame.namespace == _nsHeartbeat && frame.json?['type'] == 'PING') {
+        _send(frame.source, _nsHeartbeat, const {'type': 'PONG'});
+        continue;
+      }
+      if (!_inbox.isClosed) _inbox.add(frame);
+    }
+    if (bytes.isNotEmpty) _buffer.add(bytes);
+  }
+
+  Future<void> launch(String appId, String ns, Map<String, Object?> message) async {
+    final status = _inbox.stream.firstWhere((f) {
+      final j = f.json;
+      if (j == null || f.namespace != _nsReceiver) return false;
+      if (j['type'] == 'LAUNCH_ERROR') throw const CastFailure('The TV would not open Vesopa Play. A TV in the venue must be added in the Google Cast console until Vesopa Play is published.');
+      final apps = (j['status'] is Map ? (j['status'] as Map)['applications'] : null);
+      return apps is List && apps.any((a) => a is Map && a['appId'] == appId && a['transportId'] != null);
+    });
+    _send('receiver-0', _nsConnection, const {'type': 'CONNECT'});
+    _send('receiver-0', _nsReceiver, {'type': 'LAUNCH', 'appId': appId, 'requestId': ++_request});
+    final j = (await status).json!;
+    final app = ((j['status'] as Map)['applications'] as List).cast<Map>().firstWhere((a) => a['appId'] == appId);
+    final transport = '${app['transportId']}';
+    _send(transport, _nsConnection, const {'type': 'CONNECT'});
+    _send(transport, ns, message);
+    // Give the message a moment on the wire before the socket closes.
+    await Future<void>.delayed(const Duration(milliseconds: 600));
+  }
+
+  Future<void> close() async {
+    await _sub.cancel();
+    await _inbox.close();
+    try {
+      await _socket.close();
+    } catch (_) {}
+  }
+}
+
+/// A Cast v2 CastMessage (cast_channel.proto), with only the fields Vesopa
+/// uses: protocol_version (1), source_id (2), destination_id (3),
+/// namespace (4), payload_type (5, STRING) and payload_utf8 (6).
+@visibleForTesting
+class CastFrame {
+  const CastFrame({required this.source, required this.destination, required this.namespace, required this.payload});
+  final String source;
+  final String destination;
+  final String namespace;
+  final String payload;
+
+  Map<String, dynamic>? get json {
+    try {
+      final v = jsonDecode(payload);
+      return v is Map<String, dynamic> ? v : null;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  Uint8List encode() {
+    final out = BytesBuilder();
+    void varint(int v) {
+      while (v >= 0x80) {
+        out.addByte((v & 0x7F) | 0x80);
+        v >>= 7;
+      }
+      out.addByte(v);
+    }
+
+    void text(int field, String s) {
+      final b = utf8.encode(s);
+      varint(field << 3 | 2);
+      varint(b.length);
+      out.add(b);
+    }
+
+    varint(1 << 3);
+    varint(0); // CASTV2_1_0
+    text(2, source);
+    text(3, destination);
+    text(4, namespace);
+    varint(5 << 3);
+    varint(0); // STRING
+    text(6, payload);
+    return out.toBytes();
+  }
+
+  static CastFrame? decode(Uint8List b) {
+    var i = 0;
+    int varint() {
+      var shift = 0, v = 0;
+      while (i < b.length) {
+        final c = b[i++];
+        v |= (c & 0x7F) << shift;
+        if (c < 0x80) return v;
+        shift += 7;
+      }
+      throw const FormatException('cut short');
+    }
+
+    final strings = <int, String>{};
+    try {
+      while (i < b.length) {
+        final key = varint();
+        final field = key >> 3, wire = key & 7;
+        switch (wire) {
+          case 0:
+            varint();
+          case 2:
+            final n = varint();
+            if (i + n > b.length) return null;
+            if (field >= 2 && field <= 6) strings[field] = utf8.decode(b.sublist(i, i + n), allowMalformed: true);
+            i += n;
+          case 5:
+            i += 4;
+          case 1:
+            i += 8;
+          default:
+            return null;
+        }
+      }
+    } on FormatException {
+      return null;
+    }
+    return CastFrame(source: strings[2] ?? '', destination: strings[3] ?? '', namespace: strings[4] ?? '', payload: strings[6] ?? '');
+  }
+}

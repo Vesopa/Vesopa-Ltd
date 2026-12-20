@@ -38,10 +38,10 @@ import 'package:vesopa_go/ui/sounds.dart';
 
 import '../data/lite_state.dart';
 import 'brand.dart';
+import 'payment_tabs.dart';
 import 'cash_page.dart';
 import 'dojo_checklist_page.dart';
 import 'package:vesopa_go/payments/stripe_tap.dart' show StripeTapToPay;
-import 'package:vesopa_go/ui/tv.dart' show GoDevice;
 import 'stripe_checklist_page.dart';
 import '../../modes/device_mode.dart';
 import '../../display/data/display_hub.dart';
@@ -395,7 +395,11 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
               ));
             },
           ),
-        if (s.config.teya.any && !stripe)
+        // Tap to Pay | Card Machines | QR Pay, and Teya | Dojo | Vesopa Reader
+        // under Card Machines: chosen on the device (owner, 2026-12-20).
+        const PaymentTabs(),
+        // Teya's machine on this device: pair, unpair, test.
+        if (s.config.teya.any && !stripe && via == 'machine')
           ListTile(
             leading: const Icon(Icons.point_of_sale_rounded),
             title: const Text('Teya card machine'),
@@ -405,21 +409,6 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
             trailing: const Icon(Icons.chevron_right_rounded),
             onTap: () => Navigator.of(context).push(MaterialPageRoute<void>(
                 builder: (_) => Scaffold(appBar: AppBar(title: const Text('Teya')), body: const TeyaMachinesPage()))),
-          )
-        else
-          RadioGroup<String>(
-            groupValue: settings.cardVia,
-            onChanged: (v) => store.set(cardVia: v),
-            child: Column(children: [
-              RadioListTile(
-                value: '',
-                title: const Text('The venue\'s choice'),
-                subtitle: Text(cardVia(const LiteSettings(), s.config, tablet: tablet) == 'tap' ? 'Tap to Pay' : 'Card machine'),
-              ),
-              // Vesopa Tap to Pay: phones (and the iPad, for the demo), never a TV.
-              if (stripe && !GoDevice.isTv) const RadioListTile(value: 'tap', title: Text('Vesopa Tap to Pay on this device')),
-              RadioListTile(value: 'machine', title: Text(stripe ? 'The Vesopa card reader' : 'The card machine')),
-            ]),
           ),
         // Tap to Pay needs NFC: when it is off or missing, say so and why.
         if (via == 'tap' && _nfc != null && !(stripe && stripeStatus?.live != true))
@@ -427,7 +416,9 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
             leading: const Icon(Icons.warning_amber_rounded, color: Tp.amber),
             title: const Text('Tap to Pay is unavailable'),
             subtitle: Text(_nfc!),
-            trailing: android ? TextButton(onPressed: () => DevicePrefs.openNfcSettings().then((_) => _check()), child: const Text('NFC settings')) : null,
+            trailing: android
+                ? TextButton(onPressed: () => DevicePrefs.openNfcSettings().then((_) => _check()), child: const Text('NFC settings'))
+                : TextButton(onPressed: () => DevicePrefs.openSystemSettings('app').then((_) => _check()), child: const Text('Settings')),
           ),
         if (!stripe && !s.config.teya.any && s.config.softwareHouseId.isNotEmpty)
           ListTile(
@@ -642,13 +633,16 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
           value: DevicePrefs.idleShade,
           onChanged: (v) => DevicePrefs.setIdle(shade: v).then((_) => setState(() {})),
         ),
-        if (android)
-          ListTile(
-            title: const Text('Battery saving'),
-            subtitle: Text(_battery == true ? 'Off for Vesopa Go' : 'On: Android may stop Vesopa Go in the background'),
-            trailing: Icon(_battery == true ? Icons.check_circle_rounded : Icons.chevron_right_rounded, color: _battery == true ? Tp.green : null),
-            onTap: () => DevicePrefs.openBatterySettings().then((_) => _check()),
-          ),
+        // Both platforms (owner, 2026-12-20): Android's battery saving, or
+        // Background App Refresh on iPhone and iPad (in Go's own Settings page).
+        ListTile(
+          title: const Text('Battery saving'),
+          subtitle: Text(android
+              ? (_battery == true ? 'Off for Vesopa Go' : 'On: Android may stop Vesopa Go in the background')
+              : 'Keep Background App Refresh on for Vesopa Go, so orders and music keep up when it is not on screen'),
+          trailing: Icon(android && _battery == true ? Icons.check_circle_rounded : Icons.chevron_right_rounded, color: android && _battery == true ? Tp.green : null),
+          onTap: () => (android ? DevicePrefs.openBatterySettings() : DevicePrefs.openSystemSettings('app')).then((_) => _check()),
+        ),
       ]),
       _group('About', [
         ListTile(

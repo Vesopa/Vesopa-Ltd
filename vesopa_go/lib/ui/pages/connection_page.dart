@@ -11,12 +11,12 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:http/http.dart' as http;
-import 'package:url_launcher/url_launcher.dart';
 
 import '../../config/constants.dart' show apiBase;
 import '../../counter/ui/receipt_print.dart' show receiptPrinter;
 import '../../data/lan/lan_service.dart';
 import '../../data/session.dart';
+import '../device_prefs.dart';
 import '../theme.dart';
 
 /// One line on the page: what it is, how it is, and whether that is good.
@@ -223,19 +223,25 @@ class _ConnectionPageState extends ConsumerState<ConnectionPage> {
             ]),
           ],
           const SizedBox(height: 16),
+          // The same words and buttons on Android, iPhone and iPad (owner,
+          // 2026-12-20: the same settings on both).
           Text(
-            Platform.isIOS
-                ? 'iPhone and iPad do not let apps switch Wi-Fi or Bluetooth. Change them in Settings; the till can share its network as a hotspot for this device.'
-                : 'Change Wi-Fi and Bluetooth in this device\'s Settings; the till can share its network as a hotspot for this device.',
+            'Change Wi-Fi and Bluetooth in this device\'s Settings; the till can share its network as a hotspot for this device.',
             style: Theme.of(context).textTheme.bodySmall?.copyWith(color: context.goMuted),
           ),
           const SizedBox(height: 10),
-          if (Platform.isIOS)
-          OutlinedButton.icon(
-            onPressed: () => launchUrl(Uri.parse('app-settings:')),
-            icon: const Icon(Icons.settings_rounded),
-            label: const Text('Open Settings'),
-          ),
+          Wrap(spacing: 10, runSpacing: 8, children: [
+            OutlinedButton.icon(
+              onPressed: () => DevicePrefs.openSystemSettings('wifi'),
+              icon: const Icon(Icons.wifi_rounded),
+              label: const Text('Wi-Fi settings'),
+            ),
+            OutlinedButton.icon(
+              onPressed: () => DevicePrefs.openSystemSettings('bluetooth'),
+              icon: const Icon(Icons.bluetooth_rounded),
+              label: const Text('Bluetooth settings'),
+            ),
+          ]),
         ]),
       ),
     );

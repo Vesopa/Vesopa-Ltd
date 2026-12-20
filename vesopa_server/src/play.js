@@ -413,7 +413,19 @@ function createPlay({ pool, spotify = spotifyClient, apple = appleClient, fetchI
         else if (Array.isArray(b.uris)) body.uris = b.uris.filter((u) => /^spotify:(track|episode):/.test(u)).slice(0, 50);
         else if (/^spotify:(playlist|album|artist|show):/.test(uri)) body.context_uri = uri;
         if (b.offset != null) body.offset = { position: Number(b.offset) };
-        await spotifyCall(office, { method: 'PUT', path: '/me/player/play', query: q, body: Object.keys(body).length ? body : undefined });
+        const send = (query) => spotifyCall(office, { method: 'PUT', path: '/me/player/play', query, body: Object.keys(body).length ? body : undefined });
+        try {
+          await send(q);
+        } catch (e) {
+          // Nothing playing and no speaker named (Play pressed on "Nothing
+          // playing", owner 2026-12-20): play on a speaker that is awake.
+          if (q || !(e.status === 404 || e.status >= 500)) throw e;
+          const d = await spotifyCall(office, { path: '/me/player/devices' }).catch(() => ({}));
+          const awake = (d.devices || []).filter((x) => x && x.id && !x.is_restricted);
+          const pick = awake.find((x) => x.is_active) || awake[0];
+          if (!pick) throw err('No speaker is awake. Choose a speaker: on an Echo say "Alexa, Spotify Connect"; on a phone, tablet or computer open Spotify.', 409);
+          await send({ device_id: pick.id });
+        }
         break;
       }
       case 'pause': await spotifyCall(office, { method: 'PUT', path: '/me/player/pause', query: q }); break;

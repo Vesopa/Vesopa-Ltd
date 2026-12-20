@@ -441,7 +441,28 @@ function createAlexa({ pool, play, kitchen = require('./kitchen'), skillId = pro
     }
   }
 
-  return { ensure, devices, createLink, unlink, screens, view, handle, verifyOn: verify, skillId, fetchImpl, now };
+  // ---- Google Cast (owner, 2026-12-20: "Chromecast ... find the TV automatically") ----
+  // Go casts Vesopa's receiver (Cast app A4D52737, go.vesopa.com/app/cast/google)
+  // and hands it a signed token for one venue and one screen. The page reads
+  // that screen here, the same words the Echo Show and Go show.
+  const CAST_HOURS = 24;
+  const castSig = (secret, body) => crypto.createHmac('sha256', `cast:${secret}`).update(body).digest('base64url');
+  function castToken(secret, office, role) {
+    if (!ROLES.includes(role)) throw err('Choose Kitchen Display, Customer Display or Now playing.', 400);
+    const body = Buffer.from(JSON.stringify({ o: office, r: role, e: Math.floor(now().getTime() / 1000) + CAST_HOURS * 3600 })).toString('base64url');
+    return { token: `${body}.${castSig(secret, body)}`, role, expires_in: CAST_HOURS * 3600 };
+  }
+  async function castScreen(secret, token) {
+    const [body, sig] = String(token || '').split('.');
+    const want = body ? castSig(secret, body) : '';
+    if (!body || !sig || sig.length !== want.length || !crypto.timingSafeEqual(Buffer.from(sig), Buffer.from(want))) throw err('This screen is not linked. Cast it again from Vesopa Go.', 401);
+    let t;
+    try { t = JSON.parse(Buffer.from(body, 'base64url').toString('utf8')); } catch { throw err('This screen is not linked. Cast it again from Vesopa Go.', 401); }
+    if (!t || !ROLES.includes(t.r) || !(t.e > now().getTime() / 1000)) throw err('This screen\'s link has run out. Cast it again from Vesopa Go.', 401);
+    return { role: t.r, screen: (await screens(t.o))[t.r] };
+  }
+
+  return { ensure, devices, createLink, unlink, screens, view, handle, castToken, castScreen, verifyOn: verify, skillId, fetchImpl, now };
 }
 
 /** Routes: the skill endpoint (root) plus the till and back-office views. */
@@ -476,9 +497,26 @@ function alexaRoutes({ svc, secret, pool }) {
     r.post('/play/alexa/devices/:id/unlink', admin, wrap(officeOf, byOf, (req, o) => svc.unlink(o, req.params.id)));
   };
 
+  // Google Cast: the receiver page on go.vesopa.com reads its screen with the
+  // token Go gave it (no other sign-in; the token names one venue and screen).
+  router.get('/play/cast/screen', async (req, res) => {
+    const origin = String(req.headers.origin || '');
+    if (/^https:\/\/([a-z0-9-]+\.)*vesopa\.com$/.test(origin)) {
+      res.set('Access-Control-Allow-Origin', origin);
+      res.set('Vary', 'Origin');
+    }
+    res.set('Cache-Control', 'no-store');
+    try { res.json(await svc.castScreen(secret, req.query.t)); } catch (e) {
+      const status = e && e.status && e.status < 600 ? e.status : 500;
+      if (status >= 500) console.error('[cast]', e);
+      res.status(status).json({ error: (e && e.message) || 'Vesopa Play failed.' });
+    }
+  });
+
   // Tills and Go (terminal token).
   const tills = express.Router();
   const terminal = requireTerminal(secret);
+  tills.post('/play/cast/token', terminal, wrap(async (req) => req.office, () => '', (req, o) => svc.castToken(secret, o, String((req.body && req.body.role) || ''))));
   mount(tills, async (req) => req.office, (req) => `till ${(req.terminal && (req.terminal.name || req.terminal.terminal)) || ''}`.trim(), terminal, terminal);
   router.use('/till', tills);
 

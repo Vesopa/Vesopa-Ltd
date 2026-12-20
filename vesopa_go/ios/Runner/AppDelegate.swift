@@ -1,12 +1,17 @@
+import AVFoundation
+import AVKit
 import Flutter
+import MediaPlayer
 import MusicKit
 import UIKit
 
 @main
 @objc class AppDelegate: FlutterAppDelegate, FlutterImplicitEngineDelegate {
   private var nsd: GoNsd?
+  private var castFind: GoNsd?
   private var teya: TeyaBridge?
   private var appleMusic: AnyObject?
+  private var audioRoute: GoAudioRoute?
 
   override func application(
     _ application: UIApplication,
@@ -20,10 +25,15 @@ import UIKit
     // The venue's TVs found on the Wi-Fi by Bonjour (GoNsd below).
     if let registrar = engineBridge.pluginRegistry.registrar(forPlugin: "GoNsd") {
       nsd = GoNsd(messenger: registrar.messenger())
+      castFind = GoNsd(messenger: registrar.messenger(), channelName: "com.vesopa.go/castfind", type: "_googlecast._tcp.")
     }
     // Teya card machines through Teya's own SDK, pairing code (TeyaBridge.swift).
     if let registrar = engineBridge.pluginRegistry.registrar(forPlugin: "TeyaBridge") {
       teya = TeyaBridge(messenger: registrar.messenger())
+    }
+    // Vesopa Play: this device's speaker (AirPlay, Bluetooth) and volume (GoAudioRoute below).
+    if let registrar = engineBridge.pluginRegistry.registrar(forPlugin: "GoAudioRoute") {
+      audioRoute = GoAudioRoute(messenger: registrar.messenger())
     }
     // Vesopa Play: Apple Music inside Go with Apple's MusicKit (GoAppleMusic below).
     if let registrar = engineBridge.pluginRegistry.registrar(forPlugin: "GoAppleMusic") {
@@ -147,7 +157,26 @@ final class GoAppleMusic {
     if text.localizedCaseInsensitiveContains("subscription") || text.localizedCaseInsensitiveContains("privacy") {
       return "This Apple ID cannot play Apple Music: check the subscription in the Music app."
     }
-    return "Apple Music could not do that: \(text)"
+    // MPMusicPlayerController's errors while playing (owner, 2026-12-20: "error
+    // code showing while playing"), in words; the code stays, for support.
+    let code = "(\(e.domain) \(e.code))"
+    if e.domain == MPErrorDomain {
+      switch MPError.Code(rawValue: e.code) {
+      case .permissionDenied: return "Allow Apple Music for Vesopa Go in Settings > Vesopa Go > Media & Apple Music. \(code)"
+      case .cloudServiceCapabilityMissing: return "This Apple ID has no Apple Music subscription on this device. Open the Music app and sign in. \(code)"
+      case .networkConnectionFailed, .requestTimedOut: return "Apple Music could not be reached. Check the Wi-Fi and press play again. \(code)"
+      case .notFound, .notSupported: return "That is not available to play on Apple Music here. Choose another. \(code)"
+      case .cancelled: return "Another song was chosen before this one started. \(code)"
+      default: break
+      }
+    }
+    if e.domain == "MPMusicPlayerControllerErrorDomain" {
+      return "Apple Music could not start that song. Press play again, or choose another. \(code)"
+    }
+    if e.domain == "ICError" || e.domain == "SSErrorDomain" {
+      return "Apple Music could not check the subscription just now. Open the Music app once, then try again. \(code)"
+    }
+    return "Apple Music could not do that: \(text) \(code)"
   }
 }
 
@@ -163,8 +192,13 @@ final class GoNsd: NSObject, NetServiceBrowserDelegate, NetServiceDelegate {
   private var browser: NetServiceBrowser?
   private var services: [NetService] = []
 
-  init(messenger: FlutterBinaryMessenger) {
-    channel = FlutterMethodChannel(name: "com.vesopa.go/nsd", binaryMessenger: messenger)
+  private let type: String
+
+  /// [type] "_googlecast._tcp." finds Google TVs and Chromecasts
+  /// (lib/play/cast.dart, 2026-12-20) on its own channel.
+  init(messenger: FlutterBinaryMessenger, channelName: String = "com.vesopa.go/nsd", type: String = "_vesopago._tcp.") {
+    channel = FlutterMethodChannel(name: channelName, binaryMessenger: messenger)
+    self.type = type
     super.init()
     channel.setMethodCallHandler { [weak self] call, result in
       guard let self = self else { return }
@@ -174,7 +208,7 @@ final class GoNsd: NSObject, NetServiceBrowserDelegate, NetServiceDelegate {
         let b = NetServiceBrowser()
         b.delegate = self
         self.browser = b
-        b.searchForServices(ofType: "_vesopago._tcp.", inDomain: "local.")
+        b.searchForServices(ofType: self.type, inDomain: "local.")
         result(true)
       case "stop":
         self.stop()
@@ -234,10 +268,75 @@ final class GoNsd: NSObject, NetServiceBrowserDelegate, NetServiceDelegate {
       if let host = host {
         channel.invokeMethod("found", arguments: [
           "id": txt["id"] ?? "", "name": txt["name"] ?? "", "mode": txt["mode"] ?? "",
-          "host": host, "port": sender.port, "service": sender.name,
+          "host": host, "port": sender.port, "service": sender.name, "txt": txt,
         ])
         return
       }
+    }
+  }
+}
+
+
+/// Where this iPhone or iPad plays (owner, 2026-12-20: "speaker connection ...
+/// Bluetooth speaker can be shown ... sound control"): Apple's own speaker
+/// picker (AirPlay and paired Bluetooth speakers; Apple lets no app pair or
+/// list Bluetooth speakers itself), the speaker in use, and the volume.
+/// Dart side: lib/play/audio_route.dart.
+final class GoAudioRoute {
+  private let channel: FlutterMethodChannel
+  private var picker: AVRoutePickerView?
+  private let volumeView = MPVolumeView(frame: CGRect(x: -2000, y: -2000, width: 10, height: 10))
+
+  init(messenger: FlutterBinaryMessenger) {
+    channel = FlutterMethodChannel(name: "com.vesopa.go/audioroute", binaryMessenger: messenger)
+    channel.setMethodCallHandler { [weak self] call, result in
+      DispatchQueue.main.async { self?.handle(call, result) }
+    }
+  }
+
+  private var window: UIWindow? {
+    UIApplication.shared.connectedScenes.compactMap { ($0 as? UIWindowScene)?.keyWindow }.first
+  }
+
+  private func handle(_ call: FlutterMethodCall, _ result: @escaping FlutterResult) {
+    let session = AVAudioSession.sharedInstance()
+    switch call.method {
+    case "pick":
+      guard let window = window else { result(false); return }
+      let p = picker ?? AVRoutePickerView(frame: CGRect(x: -100, y: -100, width: 44, height: 44))
+      p.prioritizesVideoDevices = false
+      if p.superview == nil { window.addSubview(p) }
+      picker = p
+      // The picker opens from its own button: press it.
+      if let button = p.subviews.compactMap({ $0 as? UIButton }).first {
+        button.sendActions(for: .touchUpInside)
+        result(true)
+      } else {
+        result(false)
+      }
+    case "route":
+      let out = session.currentRoute.outputs.first
+      let kind: String
+      switch out?.portType {
+      case .some(.bluetoothA2DP), .some(.bluetoothLE), .some(.bluetoothHFP): kind = "bluetooth"
+      case .some(.airPlay): kind = "airplay"
+      case .some(.headphones), .some(.usbAudio), .some(.carAudio): kind = "wired"
+      default: kind = "device"
+      }
+      result(["name": out?.portName ?? "", "kind": kind, "volume": Double(session.outputVolume)])
+    case "setVolume":
+      let v = Float((call.arguments as? [String: Any])?["volume"] as? Double ?? 0.5)
+      if volumeView.superview == nil { window?.addSubview(volumeView) }
+      // Apple's way for an app to change the volume: its own volume view's slider.
+      if let slider = volumeView.subviews.compactMap({ $0 as? UISlider }).first {
+        slider.setValue(max(0, min(1, v)), animated: false)
+        slider.sendActions(for: .valueChanged)
+        result(true)
+      } else {
+        result(false)
+      }
+    default:
+      result(FlutterMethodNotImplemented)
     }
   }
 }

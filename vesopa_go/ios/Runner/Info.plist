@@ -85,10 +85,12 @@
 		<true/>
 	</dict>
 	<key>NSLocalNetworkUsageDescription</key>
-	<string>Vesopa Go finds and controls your venue's TVs, screens and Vesopa Readers on the same Wi-Fi, and prints receipts on your venue's receipt printer.</string>
+	<string>Vesopa Go finds and controls your venue's TVs (including Google TV and Chromecast), screens and Vesopa Readers on the same Wi-Fi, and prints receipts on your venue's receipt printer.</string>
 	<key>NSBonjourServices</key>
 	<array>
 		<string>_vesopago._tcp</string>
+		<string>_googlecast._tcp</string>
+		<string>_A4D52737._googlecast._tcp</string>
 	</array>
 	<key>CFBundleURLTypes</key>
 	<array>

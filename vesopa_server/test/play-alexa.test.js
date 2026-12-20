@@ -211,6 +211,17 @@ const words = (r) => r.response.outputSpeech && r.response.outputSpeech.text;
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
   }
+  // Google Cast: a signed token for one venue and screen; the TV page reads it.
+  const cast = svc.castToken('S3CRET', OFFICE, 'kitchen');
+  const seen = await svc.castScreen('S3CRET', cast.token);
+  assert.strictEqual(seen.role, 'kitchen');
+  assert.ok(seen.screen && seen.screen.title.startsWith('Orders'));
+  await assert.rejects(svc.castScreen('OTHER', cast.token), (e) => e.status === 401, 'another secret refuses it');
+  const [b] = cast.token.split('.');
+  const forged = Buffer.from(JSON.stringify({ ...JSON.parse(Buffer.from(b, 'base64url')), r: 'nowplaying' })).toString('base64url');
+  await assert.rejects(svc.castScreen('S3CRET', `${forged}.${cast.token.split('.')[1]}`), (e) => e.status === 401, 'a changed token is refused');
+  assert.throws(() => svc.castToken('S3CRET', OFFICE, 'office'), /Choose Kitchen Display/);
+  ok('Google Cast: signed token per venue and screen; forged or other-secret tokens refused');
   void crypto;
 
   console.log(`\n${passed} passed`);

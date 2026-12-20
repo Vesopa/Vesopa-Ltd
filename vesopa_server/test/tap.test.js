@@ -214,6 +214,12 @@ async function main() {
     assert.strictEqual(config.body.android, false);
     // Not a Go-registered venue: no modes locked.
     assert.deepStrictEqual(config.body.locked_modes, []);
+    // Card Machines tabs (2026-12-20): Dojo always, the others where set up; the device follows the venue.
+    assert.deepStrictEqual(config.body.card_machines, { own: '', dojo: true, teya: false, stripe: false });
+    const notSet = await go('PUT', '/api/tap/card-provider', { body: { provider: 'teya' } });
+    assert.strictEqual(notSet.status, 409);
+    assert.match(notSet.body.error, /Teya is not set up/);
+    assert.strictEqual((await go('PUT', '/api/tap/card-provider', { body: { provider: 'barclays' } })).status, 400);
     const secret = await go('POST', '/api/tap/secret', { body: { platform: 'ios' } });
     assert.strictEqual(secret.status, 200);
     assert.strictEqual(secret.body.secret, 'tap-secret-123');
