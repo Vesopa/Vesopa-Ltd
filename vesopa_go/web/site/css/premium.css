@@ -331,3 +331,41 @@ header.top .get-app { background: transparent; color: inherit; box-shadow: inset
 @media (max-width: 860px) { .launch-grid { grid-template-columns: 1fr; } .lc-shot { height: 240px; } .lc-shot.phone img { height: 280px; margin-top: 60px; } }
 @media (prefers-reduced-motion: reduce) { .launch-strip::after, .ls-dot { animation: none; } }
 .js .launch-card.reveal.in:hover { transform: translateY(-6px); }
+
+/* ---- the film: a still and a play button until tapped (2026-12-20) ---- */
+.film-frame { background: #0b0d0a; }
+.film-play { position: absolute; inset: 0; display: block; color: #fff; text-decoration: none; cursor: pointer; }
+.film-play img { width: 100%; height: 100%; object-fit: cover; display: block; transition: transform .6s var(--ease), filter .4s; }
+.film-play:hover img { transform: scale(1.02); filter: brightness(1.08); }
+.film-btn { position: absolute; left: 50%; top: 50%; width: 76px; height: 76px; margin: -38px 0 0 -38px; border-radius: 50%;
+  display: grid; place-items: center; background: var(--lime); color: var(--on-lime, #0b0d0a);
+  box-shadow: 0 0 0 10px rgba(var(--lime-rgb),.18), 0 18px 40px rgba(0,0,0,.55); transition: transform .3s var(--ease); }
+.film-btn svg { width: 34px; height: 34px; margin-left: 4px; fill: currentColor; }
+.film-play:hover .film-btn, .film-play:focus-visible .film-btn { transform: scale(1.08); }
+.film-len { position: absolute; left: 16px; bottom: 14px; padding: 6px 12px; border-radius: 999px; font-size: 13px; font-weight: 700;
+  background: rgba(11,13,10,.72); -webkit-backdrop-filter: blur(8px); backdrop-filter: blur(8px); }
+.film-frame.playing .film-play { visibility: hidden; }
+.film-frame iframe { border: 0; }
+.film-alt { text-align: center; margin: 14px 0 0; font-size: 14px; }
+.film-alt a { color: var(--muted); }
+.film-alt a:hover { color: var(--lime); }
+@media (max-width: 600px) { .film-btn { width: 60px; height: 60px; margin: -30px 0 0 -30px; } .film-btn svg { width: 28px; height: 28px; } }
+
+/* ---- phones: the brand, sound, colour and Register on one row (2026-12-20) ----
+   On 360-wide Android phones Register dropped to a row of its own. */
+@media (max-width: 480px) {
+  header.top .wrap { gap: 8px; min-height: 58px; padding-left: 14px; padding-right: 14px; }
+  nav.links { width: calc(100% + 28px); margin: 0 -14px; padding: 0 14px 10px; }
+  .brand { gap: 7px; font-size: 17px; flex: 0 1 auto; min-width: 0; white-space: nowrap; }
+  .brand img { width: 30px; height: 30px; }
+  .sound-btn { height: 36px; padding: 0 10px; border-radius: 10px; }
+  header.top .acc-btn { min-height: 36px; padding: 0 6px; }
+  header.top .btn.small { min-height: 36px; padding: 0 12px; font-size: 14px; border-radius: 10px; white-space: nowrap; }
+  .sound-btn + .btn { margin-left: 0 !important; }
+  header.top .acc-wrap + .btn, header.top .acc-wrap ~ .btn.primary { margin-left: 0; }
+}
+@media (max-width: 340px) {
+  .brand { font-size: 15px; }
+  .brand img { width: 26px; height: 26px; }
+  .sound-btn { padding: 0 8px; }
+}
