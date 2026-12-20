@@ -313,6 +313,40 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
     final stripeStatus = ref.watch(stripeStatusProvider).value;
     final android = defaultTargetPlatform == TargetPlatform.android;
     return ListView(padding: const EdgeInsets.only(bottom: 24), children: [
+      // At the top (owner, 2026-12-20): the TV remote, Vesopa Play and the
+      // network, which staff look for first; card things stay under Cards.
+      _group('TVs, music and network', [
+        if (!s.demo) ...[
+          ListTile(
+            leading: const Icon(Icons.settings_remote_rounded),
+            title: const Text('Control a screen or TV'),
+            subtitle: const Text('This device as the remote for a kitchen TV or customer display'),
+            trailing: const Icon(Icons.chevron_right_rounded),
+            onTap: () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const ScreensRemotePage())),
+          ),
+          ListTile(
+            leading: const Icon(Icons.qr_code_scanner_rounded),
+            title: const Text('Connect a screen or TV'),
+            subtitle: const Text('Scan the code a new screen shows'),
+            trailing: const Icon(Icons.chevron_right_rounded),
+            onTap: () => connectScreen(context, ref),
+          ),
+        ],
+        ListTile(
+          leading: const Icon(Icons.queue_music_rounded),
+          title: const Text('Vesopa Play (Music)'),
+          subtitle: const Text('Spotify and Apple Music: the music and the speaker'),
+          trailing: const Icon(Icons.chevron_right_rounded),
+          onTap: () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const PlayPage())),
+        ),
+        ListTile(
+          leading: const Icon(Icons.router_rounded),
+          title: const Text('Network and hardware'),
+          subtitle: const Text('Wi-Fi, the back office, the venue network, the card reader and printer'),
+          trailing: const Icon(Icons.chevron_right_rounded),
+          onTap: () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const ConnectionPage())),
+        ),
+      ]),
       _group('Sale', [
         SwitchListTile(title: const Text('Allergen alerts'), value: settings.allergenAlerts, onChanged: (v) => store.set(allergenAlerts: v)),
         SwitchListTile(
@@ -543,23 +577,7 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
             );
           }),
         ]),
-      // Vesopa Play and the network page: settings, not Cards (owner, 2026-12-19).
-      _group('Music and network', [
-        ListTile(
-          leading: const Icon(Icons.queue_music_rounded),
-          title: const Text('Vesopa Play (Music)'),
-          subtitle: const Text('Spotify and Apple Music: the music and the speaker'),
-          trailing: const Icon(Icons.chevron_right_rounded),
-          onTap: () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const PlayPage())),
-        ),
-        ListTile(
-          leading: const Icon(Icons.router_rounded),
-          title: const Text('Network and hardware'),
-          subtitle: const Text('Wi-Fi, the back office, the venue network, the card reader and printer'),
-          trailing: const Icon(Icons.chevron_right_rounded),
-          onTap: () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const ConnectionPage())),
-        ),
-      ]),
+
       _group('Printing', const [_ReceiptPrinterTile()]),
       _group('Appearance', [
         Padding(
