@@ -110,6 +110,9 @@ async function api({ accessToken, method = 'GET', path, query, body, fetchImpl =
     let message = (typeof e === 'string' ? e : e.message) || `Spotify answered ${res.status}`;
     if (e.reason === 'PREMIUM_REQUIRED' || /premium/i.test(message)) message = 'Spotify Premium is needed to control playback.';
     else if (e.reason === 'NO_ACTIVE_DEVICE' || res.status === 404) message = 'No Spotify device is playing. Choose a speaker first.';
+    // Spotify's own words for its 5xx are "Server error." (owner's screenshot,
+    // 2026-12-20): say what it means instead.
+    else if (res.status >= 500) message = 'Spotify did not answer properly just now. Choose a speaker, or try again in a moment.';
     throw new SpotifyError(message, res.status, j);
   }
   return j;

@@ -7,6 +7,7 @@ import 'dart:io';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
+import 'package:permission_handler/permission_handler.dart' show openAppSettings;
 import 'package:nfc_manager/nfc_manager.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:wakelock_plus/wakelock_plus.dart';
@@ -109,6 +110,20 @@ class DevicePrefs {
   static Future<void> openBatterySettings() async {
     try {
       await _channel.invokeMethod<void>('openBatterySettings');
+    } catch (_) {}
+  }
+
+  /// The system's settings for Wi-Fi ([what] 'wifi') or Bluetooth ('bluetooth'):
+  /// Android opens that page; iPhone and iPad open Vesopa Go's page in
+  /// Settings (Apple lets an app open no other).
+  static Future<void> openSystemSettings(String what) async {
+    if (kIsWeb) return;
+    try {
+      if (Platform.isAndroid) {
+        await _channel.invokeMethod<void>(what == 'bluetooth' ? 'openBluetoothSettings' : 'openWifiSettings');
+      } else {
+        await openAppSettings();
+      }
     } catch (_) {}
   }
 

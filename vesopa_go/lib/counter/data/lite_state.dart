@@ -70,7 +70,9 @@ class LiteSettings {
   final bool allergenAlerts;
 
   /// `tap`: this device reads the card (a phone, or a Dojo handheld).
-  /// `machine`: the venue's Dojo card machine beside it.
+  /// `machine`: the venue's card machine beside it (Teya, Dojo or the
+  /// Vesopa Reader: Settings, Card Machines).
+  /// `qr`: the customer scans the bill's QR and pays on their own phone.
   /// Empty: the venue's choice for this kind of device (see [cardVia] below).
   final String cardVia;
 
@@ -120,6 +122,9 @@ String cardVia(LiteSettings settings, TapConfig config, {bool tablet = false}) {
   // Teya's Tap to Pay is only in Teya's own app: a Teya venue pays on its
   // machines. A Stripe venue chooses like a Dojo one, its reader standing in
   // for the card machine (owner, 2026-11-07).
+  // QR Pay chosen on this device (Settings, Card payments tabs, 2026-12-20):
+  // the Card key opens the bill's QR, on any device and any gateway.
+  if (settings.cardVia == 'qr') return 'qr';
   if (GoTerminalChoice.current != null) return 'machine';
   // Tap to Pay on this device is Vesopa Tap to Pay (Stripe underneath) on a
   // phone; never on a TV, and Dojo's and Teya's are gone or theirs alone

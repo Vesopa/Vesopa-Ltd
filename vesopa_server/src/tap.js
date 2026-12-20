@@ -880,6 +880,52 @@ function tapRoutes({ pool, secret, fetchImpl, verifyIdToken, signInDevice }) {
     }
   }
 
+  /**
+   * The card machines this venue can use, and this device's own choice
+   * (Devices, Terminals; '' follows the venue). Go's Card Machines tabs
+   * (Teya | Dojo | Vesopa Reader, owner 2026-12-20) show these. Never throws.
+   */
+  async function cardMachines(office, seatId) {
+    const out = { own: '', dojo: true, teya: false, stripe: false };
+    try {
+      const own = await require('./terminal_licences').deviceProvider(pool, office, seatId);
+      out.own = ['dojo', 'teya', 'stripe'].includes(own) ? own : '';
+    } catch (_) { /* follows the venue */ }
+    try {
+      const t = require('./teya');
+      const ts = await t.settingsFor(pool, office);
+      const conn = Number(ts.enabled) ? await t.connectionFor(pool, office, ts.environment) : null;
+      out.teya = !!(conn && conn.m2m_client_id);
+    } catch (_) { out.teya = false; }
+    try {
+      const [[row]] = await pool.query('SELECT enabled FROM epos_stripe_settings WHERE office = ?', [office]);
+      out.stripe = !!(row && Number(row.enabled));
+    } catch (_) { out.stripe = false; }
+    return out;
+  }
+
+  /**
+   * A Go device choosing its own card machine (Settings, Card payments, Card
+   * Machines): saved where the back office's choice for it lives (Devices,
+   * Terminals), so the two always agree. '' goes back to the venue's choice.
+   */
+  router.put('/api/tap/card-provider', terminal, express.json(), async (req, res, next) => {
+    try {
+      const provider = String((req.body && req.body.provider) || '');
+      if (!['', 'dojo', 'teya', 'stripe'].includes(provider)) return res.status(400).json({ error: 'Choose Teya, Dojo or Vesopa Reader.' });
+      if (provider) {
+        const m = await cardMachines(req.office, req.seatId);
+        if (!m[provider]) {
+          const name = provider === 'stripe' ? 'Vesopa Pay' : provider === 'teya' ? 'Teya' : 'Dojo';
+          return res.status(409).json({ error: `${name} is not set up for this venue. Set it up in the back office, Card Payments.` });
+        }
+      }
+      const done = await require('./terminal_licences').setDeviceProvider(pool, req.office, req.seatId, provider, 'go');
+      if (!done) return res.status(409).json({ error: 'This device is not in the back office (Devices, Terminals) yet, so choose its card machine there.' });
+      res.json({ ok: true, provider, card_machines: await cardMachines(req.office, req.seatId) });
+    } catch (e) { send(res, e, next); }
+  });
+
   /** What this phone needs to know before it offers Tap to Pay. */
   router.get('/api/tap/config', terminal, async (req, res, next) => {
     try {
@@ -904,6 +950,7 @@ function tapRoutes({ pool, secret, fetchImpl, verifyIdToken, signInDevice }) {
         // Who takes Tap to Pay here: Stripe where the venue switched it on
         // (src/barclaycard.js, payment-providers), Dojo everywhere else.
         tap_provider: await tapProviderFor(req.office, req.seatId),
+        card_machines: await cardMachines(req.office, req.seatId),
         // Vesopa Go's own options (go_options.js), and whether the venue has
         // Go at all: it is licensed per venue, none unless offered (licences.js).
         go: await goOptionsFor(pool, req.office),
