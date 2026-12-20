@@ -56,7 +56,17 @@ final class GoAppleMusic {
       switch call.method {
       case "authorize":
         let status = await MusicAuthorization.request()
-        var answer: [String: Any] = ["status": "\(status)"]
+        // Spelled out: "\(status)" is not always the bare case name, and Dart
+        // compares the word (owner, 2026-12-20: allowed, yet "not allowed").
+        let word: String
+        switch status {
+        case .authorized: word = "authorized"
+        case .denied: word = "denied"
+        case .restricted: word = "restricted"
+        case .notDetermined: word = "notDetermined"
+        @unknown default: word = "unknown"
+        }
+        var answer: [String: Any] = ["status": word]
         if status == .authorized, let dev = args["developerToken"] as? String {
           if #available(iOS 16.0, *) {
             answer["userToken"] = try? await MusicUserTokenProvider().userToken(for: dev, options: .ignoreCache)
