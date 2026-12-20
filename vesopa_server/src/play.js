@@ -152,7 +152,8 @@ function createPlay({ pool, spotify = spotifyClient, apple = appleClient, fetchI
       enabled: s.enabled,
       default_provider: s.default_provider,
       favourites: s.favourites,
-      soloist_key_set: Boolean(s.soloist_key),
+      soloist_key_set: Boolean(s.soloist_key || process.env.SPOTIFY_SOLOIST_KEY),
+      soloist_key_shared: !s.soloist_key && Boolean(process.env.SPOTIFY_SOLOIST_KEY),
       spotify: providerView(sp),
       apple: providerView(am),
     };
@@ -531,7 +532,9 @@ function createPlay({ pool, spotify = spotifyClient, apple = appleClient, fetchI
     await assertEnabled(office);
     const s = await settings(office);
     return {
-      key: s.soloist_key || null,
+      // The venue's own key wins; otherwise Vesopa's one key for every till
+      // (owner, 2026-12-20): SPOTIFY_SOLOIST_KEY in the server .env.
+      key: s.soloist_key || process.env.SPOTIFY_SOLOIST_KEY || null,
       download: 'https://soloist-builds.spotifycdn.com/soloist_release_windows_x86_64.zip',
     };
   }
