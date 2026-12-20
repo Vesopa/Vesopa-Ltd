@@ -171,6 +171,7 @@ class _PlayPageState extends ConsumerState<PlayPage> {
     final s = _status;
     return Scaffold(
       appBar: AppBar(title: const Text('Vesopa Play'), actions: [
+        if (_spotifyOn) IconButton(onPressed: () => showPlayLibrary(context), icon: const Icon(Icons.library_music_rounded), tooltip: 'Library'),
         if (_spotifyOn) IconButton(onPressed: () => showPlaySearch(context), icon: const Icon(Icons.search_rounded), tooltip: 'Search'),
         IconButton(onPressed: _load, icon: const Icon(Icons.refresh_rounded), tooltip: 'Refresh'),
       ]),
@@ -237,7 +238,10 @@ class _PlayPageState extends ConsumerState<PlayPage> {
           _art(item['image'] as String?, 96),
           const SizedBox(width: 14),
           Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Text('${item['name']}', style: Theme.of(context).textTheme.titleMedium, maxLines: 2, overflow: TextOverflow.ellipsis),
+            Row(children: [
+              Expanded(child: Text('${item['name']}', style: Theme.of(context).textTheme.titleMedium, maxLines: 2, overflow: TextOverflow.ellipsis)),
+              if (item['id'] != null) _Heart(id: '${item['id']}'),
+            ]),
             Text(((item['artists'] as List?) ?? const []).join(', '), maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(color: Tp.muted)),
             if (item['link'] != null)
               TextButton(
@@ -756,6 +760,7 @@ class _ApplePlayerCardState extends ConsumerState<_ApplePlayerCard> {
         const SizedBox(width: 10),
         Text('Apple Music', style: Theme.of(context).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w700)),
         const Spacer(),
+        if (widget.connected) IconButton(onPressed: () => _showAppleLibrary(context), icon: const Icon(Icons.library_music_rounded), tooltip: 'Apple Music library'),
         if (widget.connected) IconButton(onPressed: () => _showAppleSearch(context), icon: const Icon(Icons.search_rounded), tooltip: 'Search Apple Music'),
       ]),
       const SizedBox(height: 8),
@@ -871,7 +876,21 @@ class _AppleSearchSheetState extends ConsumerState<_AppleSearchSheet> {
                       switch ('${t['type']}') { 'playlists' => 'Playlist', 'albums' => 'Album', _ => 'Song' },
                       ...((t['artists'] as List?) ?? const []).map((a) => '$a'),
                     ].join(' · '), maxLines: 1, overflow: TextOverflow.ellipsis),
-                    trailing: const Icon(Icons.play_circle_rounded),
+                    trailing: PopupMenuButton<String>(
+                      tooltip: 'More',
+                      onSelected: (a) async {
+                        try {
+                          await ref.read(apiProvider).post('/till/play/apple/$a', {'type': '${t['type']}', 'id': '${t['id']}'});
+                          if (context.mounted) _say(context, a == 'add' ? 'Added to the library' : 'Loved');
+                        } on TapApiError catch (e) {
+                          if (context.mounted) _say(context, e.message);
+                        }
+                      },
+                      itemBuilder: (_) => const [
+                        PopupMenuItem(value: 'add', child: Text('Add to library')),
+                        PopupMenuItem(value: 'love', child: Text('Love')),
+                      ],
+                    ),
                     onTap: () async {
                       try {
                         await AppleMusicOnDevice.play('${t['type']}', '${t['id']}');
@@ -886,4 +905,196 @@ class _AppleSearchSheetState extends ConsumerState<_AppleSearchSheet> {
           ]),
         ),
       );
+}
+
+
+/// The heart on the playing song: liked in the venue's Spotify library.
+class _Heart extends ConsumerStatefulWidget {
+  const _Heart({required this.id});
+  final String id;
+  @override
+  ConsumerState<_Heart> createState() => _HeartState();
+}
+
+class _HeartState extends ConsumerState<_Heart> {
+  bool? _saved;
+  String? _for;
+
+  Future<void> _check() async {
+    _for = widget.id;
+    try {
+      final r = await ref.read(apiProvider).getJson('/till/play/spotify/saved?ids=${widget.id}');
+      if (mounted && _for == widget.id) setState(() => _saved = (r['saved'] as Map?)?[widget.id] == true);
+    } on TapApiError catch (_) {}
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (_for != widget.id) {
+      _saved = null;
+      _check();
+    }
+    return IconButton(
+      tooltip: _saved == true ? 'Remove from Liked Songs' : 'Add to Liked Songs',
+      icon: Icon(_saved == true ? Icons.favorite_rounded : Icons.favorite_border_rounded, color: _saved == true ? Tp.brandLime : null),
+      onPressed: _saved == null
+          ? null
+          : () async {
+              final want = !_saved!;
+              setState(() => _saved = want);
+              try {
+                await ref.read(apiProvider).put('/till/play/spotify/${want ? 'save' : 'unsave'}', {'id': widget.id});
+              } on TapApiError catch (e) {
+                if (mounted) {
+                  setState(() => _saved = !want);
+                  _say(context, e.status == 403 ? 'Connect Spotify again once to allow adding to the library.' : e.message);
+                }
+              }
+            },
+    );
+  }
+}
+
+/// The venue's Spotify library in a sheet: Liked Songs, Albums, Playlists, Queue.
+Future<void> showPlayLibrary(BuildContext context) => showModalBottomSheet<void>(
+      context: context,
+      showDragHandle: true,
+      isScrollControlled: true,
+      builder: (_) => SizedBox(
+        height: MediaQuery.sizeOf(context).height * 0.8,
+        child: const DefaultTabController(
+          length: 4,
+          child: Column(children: [
+            TabBar(isScrollable: true, tabs: [Tab(text: 'Liked Songs'), Tab(text: 'Albums'), Tab(text: 'Playlists'), Tab(text: 'Queue')]),
+            Expanded(child: TabBarView(children: [
+              _LibraryList(path: '/till/play/spotify/liked'),
+              _LibraryList(path: '/till/play/spotify/albums'),
+              _LibraryList(path: '/till/play/spotify/playlists'),
+              _LibraryList(path: '/till/play/spotify/queue', key_: 'queue'),
+            ])),
+          ]),
+        ),
+      ),
+    );
+
+class _LibraryList extends ConsumerStatefulWidget {
+  const _LibraryList({required this.path, this.key_ = 'items'});
+  final String path;
+  final String key_;
+  @override
+  ConsumerState<_LibraryList> createState() => _LibraryListState();
+}
+
+class _LibraryListState extends ConsumerState<_LibraryList> {
+  List<Map<String, dynamic>>? _items;
+  String? _error;
+
+  @override
+  void initState() {
+    super.initState();
+    _load();
+  }
+
+  Future<void> _load() async {
+    try {
+      final r = await ref.read(apiProvider).getJson(widget.path);
+      final list = _list(r[widget.key_]);
+      if (widget.key_ == 'queue' && r['current'] is Map) list.insert(0, Map<String, dynamic>.from(r['current'] as Map));
+      if (mounted) setState(() => _items = list);
+    } on TapApiError catch (e) {
+      if (mounted) setState(() => _error = e.status == 403 ? 'Connect Spotify again once to show the library.' : e.message);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final items = _items;
+    if (_error != null) return Center(child: Padding(padding: const EdgeInsets.all(24), child: Text(_error!, textAlign: TextAlign.center)));
+    if (items == null) return const Center(child: CircularProgressIndicator());
+    if (items.isEmpty) return const Center(child: Text('Nothing here yet.'));
+    return ListView(children: [
+      for (final (i, t) in items.indexed)
+        ListTile(
+          leading: _art(t['image'] as String?, 48),
+          title: Text('${t['name']}', maxLines: 1, overflow: TextOverflow.ellipsis),
+          subtitle: Text(widget.key_ == 'queue' && i == 0 ? 'Playing now' : ((t['artists'] as List?)?.join(', ') ?? '${t['owner'] ?? ''}'),
+              maxLines: 1, overflow: TextOverflow.ellipsis),
+          trailing: widget.key_ == 'queue' ? null : const Icon(Icons.play_circle_rounded),
+          onTap: widget.key_ == 'queue'
+              ? null
+              : () async {
+                  try {
+                    await ref.read(playNowProvider.notifier).play('${t['uri']}');
+                    if (context.mounted) Navigator.pop(context);
+                  } on TapApiError catch (e) {
+                    if (context.mounted) _say(context, e.message);
+                  }
+                },
+        ),
+    ]);
+  }
+}
+
+/// The venue's Apple Music library (songs, albums, playlists), played in Go.
+Future<void> _showAppleLibrary(BuildContext context) => showModalBottomSheet<void>(
+      context: context,
+      showDragHandle: true,
+      isScrollControlled: true,
+      builder: (_) => SizedBox(height: MediaQuery.sizeOf(context).height * 0.8, child: const _AppleLibrary()),
+    );
+
+class _AppleLibrary extends ConsumerStatefulWidget {
+  const _AppleLibrary();
+  @override
+  ConsumerState<_AppleLibrary> createState() => _AppleLibraryState();
+}
+
+class _AppleLibraryState extends ConsumerState<_AppleLibrary> {
+  Map<String, dynamic>? _r;
+  String? _error;
+
+  @override
+  void initState() {
+    super.initState();
+    ref.read(apiProvider).getJson('/till/play/apple/library').then((r) {
+      if (mounted) setState(() => _r = r);
+    }, onError: (Object e) {
+      if (mounted) setState(() => _error = e is TapApiError ? e.message : '$e');
+    });
+  }
+
+  Widget _tab(String key) {
+    final items = _list(_r?[key]);
+    if (items.isEmpty) return const Center(child: Text('Nothing here yet.'));
+    return ListView(children: [
+      for (final t in items)
+        ListTile(
+          leading: _art(t['image'] as String?, 48),
+          title: Text('${t['name']}', maxLines: 1, overflow: TextOverflow.ellipsis),
+          subtitle: Text(((t['artists'] as List?) ?? const []).join(', '), maxLines: 1, overflow: TextOverflow.ellipsis),
+          trailing: const Icon(Icons.play_circle_rounded),
+          onTap: () async {
+            try {
+              await AppleMusicOnDevice.play('${t['type']}', '${t['id']}');
+              if (context.mounted) Navigator.pop(context);
+            } on PlatformException catch (e) {
+              if (context.mounted) _say(context, e.message ?? 'Apple Music could not play that.');
+            }
+          },
+        ),
+    ]);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (_error != null) return Center(child: Padding(padding: const EdgeInsets.all(24), child: Text(_error!)));
+    if (_r == null) return const Center(child: CircularProgressIndicator());
+    return DefaultTabController(
+      length: 3,
+      child: Column(children: [
+        const TabBar(tabs: [Tab(text: 'Songs'), Tab(text: 'Albums'), Tab(text: 'Playlists')]),
+        Expanded(child: TabBarView(children: [_tab('songs'), _tab('albums'), _tab('playlists')])),
+      ]),
+    );
+  }
 }

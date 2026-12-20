@@ -163,7 +163,14 @@ function fakeSpotify() {
   assert.strictEqual(vol.query.volume_percent, '100');
   assert.strictEqual(nx.method, 'POST'); assert.strictEqual(nx.path, '/v1/me/player/next');
   await assert.rejects(svc.spotifyAction(OFFICE, 'queue', { uri: 'spotify:playlist:x' }), /Only songs/);
-  ok('actions: transfer to one device, play a playlist there, volume clamped, next');
+  sp.calls.length = 0;
+  await svc.spotifyAction(OFFICE, 'save', { id: '4uLU6hMCjMI75M1A2tKUQC' });
+  await svc.spotifyAction(OFFICE, 'unsave', { id: '4uLU6hMCjMI75M1A2tKUQC' });
+  assert.strictEqual(sp.calls[0].method, 'PUT'); assert.strictEqual(sp.calls[0].path, '/v1/me/tracks'); assert.strictEqual(sp.calls[0].query.ids, '4uLU6hMCjMI75M1A2tKUQC');
+  assert.strictEqual(sp.calls[1].method, 'DELETE');
+  await assert.rejects(svc.spotifyAction(OFFICE, 'save', { id: 'bad id!' }), /Choose a song/);
+  assert.ok(spotify.SCOPES.includes('user-library-modify'));
+  ok('actions: transfer to one device, play a playlist there, volume clamped, next, heart / unheart a song');
 
   // ---- refresh ---------------------------------------------------------------
   clock = new Date(clock.getTime() + 3600 * 1000);
