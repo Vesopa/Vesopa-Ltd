@@ -202,9 +202,16 @@ Owner's answers, 2026-12-20:
   guide `docs/vesopa-play-alexa.md`.
 - [ ] Owner: Amazon Developer account, create the skill (guide steps 1-4),
   `ALEXA_SKILL_ID` into the live `.env`. Waits on the owner.
-- [ ] Back-office deploy (Go - server, live) so Go's Echo Show cards and the
-  skill work: waits on the owner's word (Vesopa Play live deploy rule above).
-- [ ] Release Go 1.3.5: Play `beta` + `tv:beta`, TestFlight, go.vesopa.com/install.
+- [x] Back-office deploy, owner's word 2026-12-20 ("Yea go in"): #328 merged
+  (f422b87); Go - server check then live (run 50605597485): /health 200 on
+  backoffice and go.vesopaepos.com; /alexa/vesopa-play answers 503 "not set
+  up (ALEXA_SKILL_ID)" until the owner's skill id is in the live `.env`.
+- [x] Go **1.3.5** released 2026-12-20: Play phone version code 101 on
+  `beta`, Android TV 2000101 on `tv:beta`, go.vesopa.com/install
+  (run 50605429169); iOS TestFlight 1.3.5 (1) sent to Beta App Review,
+  testflight.apple.com/join/zgg5YSn8 (run 50605431245).
+- [ ] Owner sends the Skill ID: put `ALEXA_SKILL_ID` into the live `.env` and
+  restart, then link an Echo Show with a code from Go.
 
 ## Vesopa Go card reader (ESP32 + PN532), 2026-12-07
 
