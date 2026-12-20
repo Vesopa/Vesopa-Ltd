@@ -5,6 +5,9 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../app/theme.dart';
 import '../data/drop_api.dart';
 import '../data/models.dart';
+import 'dish_sheet.dart';
+import 'parts.dart';
+import 'restaurant_page.dart';
 import 'vesopa_mark.dart';
 
 /// Home: where to deliver, search, delivery or collection, the restaurants on
@@ -79,9 +82,15 @@ class _HomePageState extends ConsumerState<HomePage> {
                   ),
                 ],
               ),
-              SliverToBoxAdapter(child: SizedBox(height: pad.bottom + 110)),
+              SliverToBoxAdapter(child: SizedBox(height: pad.bottom + 190)),
             ],
           ),
+        ),
+        Positioned(
+          left: 16,
+          right: 16,
+          bottom: (pad.bottom > 0 ? pad.bottom : 16) + 66 + 12,
+          child: BasketBar(showRestaurant: true, onTap: () => openBasket(context)),
         ),
       ],
     );
@@ -132,7 +141,7 @@ class _HomePageState extends ConsumerState<HomePage> {
             scrollDirection: Axis.horizontal,
             padding: const EdgeInsets.symmetric(horizontal: 20),
             children: [
-              for (final r in shown) _RestaurantCard(restaurant: r, onTap: () => _next('${r.name}\'s menu')),
+              for (final r in shown) _RestaurantCard(restaurant: r, onTap: () => openRestaurant(context, r.slug)),
               if (shown.isEmpty) const _Empty('No restaurant matches that yet.'),
               const _NextVenueCard(),
             ],
@@ -149,7 +158,7 @@ class _HomePageState extends ConsumerState<HomePage> {
               padding: const EdgeInsets.symmetric(horizontal: 20),
               itemCount: dishes.length,
               separatorBuilder: (_, _) => const SizedBox(width: 12),
-              itemBuilder: (_, i) => _DishCard(dish: dishes[i].$2, onAdd: () => _next('Your basket')),
+              itemBuilder: (_, i) => _DishCard(dish: dishes[i].$2, onAdd: () => showDish(context, dishes[i].$1, dishes[i].$2)),
             ),
           ),
         ),
@@ -393,45 +402,6 @@ class _Heading extends StatelessWidget {
   );
 }
 
-class _Picture extends StatelessWidget {
-  const _Picture({this.asset, this.url, required this.label});
-
-  final String? asset;
-  final String? url;
-  final String label;
-
-  @override
-  Widget build(BuildContext context) {
-    final fallback = _Drawn(label: label);
-    if (asset != null) {
-      return Image.asset(asset!, fit: BoxFit.cover, semanticLabel: label, errorBuilder: (_, _, _) => fallback);
-    }
-    if (url != null) {
-      return Image.network(url!, fit: BoxFit.cover, semanticLabel: label, errorBuilder: (_, _, _) => fallback);
-    }
-    return fallback;
-  }
-}
-
-/// A dish or restaurant with no picture: its initial on lime, never another
-/// dish's photo.
-class _Drawn extends StatelessWidget {
-  const _Drawn({required this.label});
-
-  final String label;
-
-  @override
-  Widget build(BuildContext context) => Container(
-    color: const Color(0xFF22231C),
-    alignment: Alignment.center,
-    child: Text(
-      label.isEmpty ? '·' : label.characters.first.toUpperCase(),
-      style: Drop.display(34, color: Drop.lime),
-      semanticsLabel: label,
-    ),
-  );
-}
-
 class _RestaurantCard extends ConsumerWidget {
   const _RestaurantCard({required this.restaurant, required this.onTap});
 
@@ -466,7 +436,10 @@ class _RestaurantCard extends ConsumerWidget {
                   child: Stack(
                     fit: StackFit.expand,
                     children: [
-                      _Picture(asset: r.coverAsset, url: r.coverAsset == null ? r.coverUrl : null, label: r.name),
+                      Hero(
+                        tag: 'cover-${r.slug}',
+                        child: Picture(asset: r.coverAsset, url: r.coverAsset == null ? r.coverUrl : null, label: r.name),
+                      ),
                       if (!r.canOrder)
                         Container(
                           color: const Color(0xB30B0B0A),
@@ -587,7 +560,7 @@ class _DishCard extends StatelessWidget {
         SizedBox(
           height: 104,
           width: double.infinity,
-          child: _Picture(asset: dish.photoAsset, url: dish.imageUrl, label: dish.name),
+          child: Picture(asset: dish.photoAsset, url: dish.imageUrl, label: dish.name),
         ),
         Padding(
           padding: const EdgeInsets.fromLTRB(12, 10, 8, 0),

@@ -29,9 +29,24 @@ its own app ID `com.vesopaepos.drop`, its own code and its own workflow.
   320 × 640 phone).
 - The Vesopa "V" drawn from the official `logo.svg` shapes.
 
-Not yet (each says so in the app, nothing pretends to work): restaurant
-menus, basket and checkout, sign-in and addresses, orders and tracking, the
-restaurant and driver screens, admin, push notifications.
+- **Restaurant menu** (2026-12-20): photo, open or closed, delivery and
+  collection times, open-until, section tabs that jump, every dish with its
+  description, price, photo, sold-out state and how many are in the basket.
+- **Dish sheet**: the restaurant's own extras with their rules (choose 1,
+  optional up to N, required groups refuse "Add" until chosen), priced extras
+  added to the price, a note for the kitchen, quantity. Allergens: what the
+  tills list; an empty list is never shown as "no allergens", the person is
+  asked to check with the restaurant.
+- **Basket**: one restaurant at a time (adding from another asks first),
+  same dish cooked the same way merges, quantities, empty, delivery or
+  collection, subtotal; sold-out dishes are taken out on refresh and named.
+  Lines are sent in the shape Vesopa online ordering already prices
+  (`item_id`, `qty`, `add_ons`, `note`).
+- **App icon**: the owner's scooter logo (`tool/make_icons.py`).
+
+Not yet (each says so in the app, nothing pretends to work): checkout and
+payment, sign-in and addresses, orders and tracking, the restaurant and
+driver screens, admin, push notifications.
 
 ## Restaurants
 

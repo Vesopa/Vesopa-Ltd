@@ -10,6 +10,52 @@ String money(int pence) {
 int _int(Object? v) => v is num ? v.toInt() : int.tryParse('$v') ?? 0;
 String? _str(Object? v) => v is String && v.trim().isNotEmpty ? v.trim() : null;
 List<Map<String, dynamic>> _maps(Object? v) => v is List ? v.whereType<Map<String, dynamic>>().toList() : const [];
+List<String> _strs(Object? v) => v is List ? [for (final x in v) ?_str(x)] : const [];
+
+List<AddOnGroup> _groups(Object? v) => [
+  for (final g in _maps(v))
+    if (_maps(g['options']).isNotEmpty)
+      AddOnGroup(
+        id: _int(g['id']),
+        name: _str(g['name']) ?? 'Extras',
+        min: _int(g['min_select']),
+        max: _int(g['max_select']),
+        options: [
+          for (final o in _maps(g['options']))
+            AddOnOption(
+              plu: _int(o['plu_id']),
+              name: _str(o['name']) ?? '',
+              pricePence: _int(o['price_minor']),
+              allergens: _strs(o['allergens']),
+            ),
+        ],
+      ),
+];
+
+/// One choice in a group of extras ("Extra Bacon", "No Toast").
+class AddOnOption {
+  const AddOnOption({required this.plu, required this.name, required this.pricePence, this.allergens = const []});
+
+  /// The tills' product number: what the order sends.
+  final int plu;
+  final String name;
+  final int pricePence;
+  final List<String> allergens;
+}
+
+/// A group of extras with the restaurant's own rules: choose at least [min]
+/// and at most [max] (0 = no limit).
+class AddOnGroup {
+  const AddOnGroup({required this.id, required this.name, required this.min, required this.max, required this.options});
+
+  final int id;
+  final String name;
+  final int min;
+  final int max;
+  final List<AddOnOption> options;
+
+  bool get single => max == 1;
+}
 
 class Dish {
   const Dish({
@@ -23,6 +69,13 @@ class Dish {
     this.popular = false,
     this.featured = false,
     this.available = true,
+    this.addOns = const [],
+    this.allergens = const [],
+    this.mayContain = const [],
+    this.diet,
+    this.calories,
+    this.left,
+    this.pictured,
   });
 
   final int id;
@@ -39,6 +92,20 @@ class Dish {
   final bool popular;
   final bool featured;
   final bool available;
+  final List<AddOnGroup> addOns;
+
+  /// The 14 UK allergens the restaurant listed for the dish. An empty list
+  /// is never shown as "no allergens": the person is told to ask instead.
+  final List<String> allergens;
+  final List<String> mayContain;
+  final String? diet;
+  final int? calories;
+
+  /// How many are left, when the restaurant counts stock.
+  final int? left;
+
+  /// For a dish with several fillings, which one the photo shows.
+  final String? pictured;
 
   bool get hasPhoto => imageUrl != null || photoAsset != null;
 }
@@ -78,6 +145,14 @@ class Restaurant {
 
   bool get canOrder => orderingOpen && openNow;
 
+  Dish? dish(int id) => dishes.where((d) => d.id == id).firstOrNull;
+
+  /// The dishes of one menu section, in the restaurant's order.
+  List<Dish> inSection(String section) => [
+    for (final d in dishes)
+      if (d.section == section) d,
+  ];
+
   /// "Breakfast · Lunch · Carvery": the restaurant's own menu sections.
   String get cuisines => sections.take(3).join(' · ');
 
@@ -110,12 +185,19 @@ class Restaurant {
             name: name,
             pricePence: _int(i['price_minor']),
             section: section,
-            description: _str(i['description']),
+            description: _str(i['description']) ?? pilot?.descriptions[PilotVenue.key(name)],
             imageUrl: absolute(_str(i['image_url'])),
             photoAsset: pilot?.photoFor(slug, name),
             popular: i['popular'] == true,
             featured: i['featured'] == true,
             available: i['available'] != false && i['out_of_stock'] != true,
+            addOns: _groups(i['add_ons']),
+            allergens: _strs(i['allergens']),
+            mayContain: _strs(i['may_contain']),
+            diet: _str(i['diet']),
+            calories: i['calories'] == null ? null : _int(i['calories']),
+            left: i['left'] == null ? null : _int(i['left']),
+            pictured: pilot?.pictured[PilotVenue.key(name)],
           ),
         );
       }
