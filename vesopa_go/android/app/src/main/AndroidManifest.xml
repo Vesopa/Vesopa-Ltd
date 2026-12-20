@@ -14,6 +14,10 @@
          a refund, a till offline, a new order, the day's takings. Android 13
          and later ask for it; Go asks only when a clerk signs on. -->
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <!-- Vesopa Play's media notification (audio_service). -->
+    <uses-permission android:name="android.permission.WAKE_LOCK" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" />
     <!-- Voice commands for the TV remote (lib/remote/voice.dart): asked only when the microphone is tapped. -->
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
     <!-- Setting up a Vesopa Reader over Bluetooth (lib/reader/reader_ble.dart):
@@ -117,6 +121,24 @@
                 <data android:scheme="vesopago" android:host="spotify-auth" />
             </intent-filter>
         </activity>
+        <!-- Vesopa Play's media notification and lock-screen controls (audio_service). -->
+        <service
+            android:name="com.ryanheise.audioservice.AudioService"
+            android:foregroundServiceType="mediaPlayback"
+            android:exported="true"
+            tools:ignore="Instantiatable">
+            <intent-filter>
+                <action android:name="android.media.browse.MediaBrowserService" />
+            </intent-filter>
+        </service>
+        <receiver
+            android:name="com.ryanheise.audioservice.MediaButtonReceiver"
+            android:exported="true"
+            tools:ignore="Instantiatable">
+            <intent-filter>
+                <action android:name="android.intent.action.MEDIA_BUTTON" />
+            </intent-filter>
+        </receiver>
         <!-- Vesopa Play: Spotify's SDK (spotify_sdk) answers vesopago://spotify-sdk
              when it falls back to the browser (no Spotify app). -->
         <activity

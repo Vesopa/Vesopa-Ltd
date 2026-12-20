@@ -29,6 +29,7 @@ import '../../data/session.dart';
 import '../../play/play_state.dart';
 import '../../play/spotify_device.dart';
 import '../../play/apple_music.dart';
+import '../../play/play_notice.dart';
 import '../theme.dart';
 
 List<Map<String, dynamic>> _list(Object? v) => [for (final x in (v as List?) ?? const []) if (x is Map) Map<String, dynamic>.from(x)];
@@ -619,6 +620,11 @@ class PlayOverlay extends StatelessWidget {
     final phone = mq.size.shortestSide < 600;
     return Stack(children: [
       child,
+      // Android's "Vesopa Play" media notification follows what plays.
+      Consumer(builder: (context, ref, _) {
+        PlayNotice.follow(ref);
+        return const SizedBox.shrink();
+      }),
       Positioned(
         left: 12,
         right: 12,
