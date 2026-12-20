@@ -57,12 +57,15 @@ class AppleMusicError extends Error {
   constructor(message, status) { super(message); this.name = 'AppleMusicError'; this.status = status; }
 }
 
-async function api({ userToken, path, query, fetchImpl = fetch }) {
+async function api({ userToken, path, query, method = 'GET', body, fetchImpl = fetch }) {
   const q = query ? `?${new URLSearchParams(Object.entries(query).filter(([, v]) => v != null && v !== ''))}` : '';
   const res = await fetchImpl(`${API()}${path}${q}`, {
-    headers: { Authorization: `Bearer ${developerToken()}`, ...(userToken ? { 'Music-User-Token': userToken } : {}) },
+    method,
+    headers: { Authorization: `Bearer ${developerToken()}`, ...(userToken ? { 'Music-User-Token': userToken } : {}), ...(body !== undefined ? { 'Content-Type': 'application/json' } : {}) },
+    body: body !== undefined ? JSON.stringify(body) : undefined,
     signal: AbortSignal.timeout(15000),
   });
+  if (res.status === 202 || res.status === 204) return {};
   let j = {};
   try { j = await res.json(); } catch { j = {}; }
   if (!res.ok) {

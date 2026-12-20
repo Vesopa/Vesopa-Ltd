@@ -106,15 +106,15 @@ function landing(base) {
 <p class="muted">Spotify Premium or an Apple Music subscription is needed. Music is played under your own account.</p>`, { canonical: '/' });
 }
 
-function connectPage(base, code, venue) {
+function connectPage(base, code, venue, only = null) {
   return shell('Connect music · Vesopa Play', `<h1>Connect music${venue ? ` for ${esc(venue)}` : ''}</h1>
 <p>Sign in with the account the venue plays from. You can connect both.</p>
-<div class="card"><h2><img src="/play-assets/spotify-logo-white.svg" alt="Spotify" onerror="this.replaceWith(document.createTextNode('Spotify'))"></h2>
+<div class="card" id="sp-card"${only === 'apple' ? ' hidden' : ''}><h2><img src="/play-assets/spotify-logo-white.svg" alt="Spotify" onerror="this.replaceWith(document.createTextNode('Spotify'))"></h2>
 <p id="sp-state" class="muted">Checking…</p>
 <button class="btn spotify" id="sp-go" aria-label="Connect with Spotify"><span id="sp-go-text">Connect with</span><img src="/play-assets/spotify-logo-green.svg" alt="Spotify"></button></div>
 <div class="card"><h2><img src="/play-assets/apple-music-icon.svg" alt="" style="height:30px;border-radius:7px">Apple Music</h2>
 <p id="am-state" class="muted">Checking…</p>
-<button class="btn apple" id="am-go">Connect Apple Music</button>
+<button class="btn apple" id="am-go">Connect with Apple Music</button>
 <p class="muted">Apple Music plays on the device where you connect it. To play it on the till, open <a class="ok" href="${base}/player?code=${esc(code)}">the Vesopa Play player</a> on the till. On an iPhone or iPad, send it to speakers with AirPlay from Control Centre.</p><p class="muted">Apple Music is a trademark of Apple Inc. A subscription is needed.</p></div>
 <p id="msg" class="muted"></p>`, {
     head: `<script src="${MUSICKIT_JS}" data-web-components async></script>`,
@@ -203,7 +203,8 @@ function siteRoutes({ svc }) {
       if (!code) return res.redirect(base || '/');
       try {
         const office = await svc.officeForLink(code);
-        res.type('html').set('Cache-Control', 'no-store').send(connectPage(base, code, await svc.venueName(office)));
+        // ?apple=1 from a till's "Connect with Apple Music": that button alone.
+        res.type('html').set('Cache-Control', 'no-store').send(connectPage(base, code, await svc.venueName(office), req.query.apple === '1' ? 'apple' : null));
       } catch (e) {
         res.status(400).type('html').send(resultPage({ ok: false, title: 'That code did not work', text: e.message, back: base || '/' }));
       }

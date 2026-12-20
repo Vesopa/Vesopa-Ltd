@@ -27,6 +27,8 @@ const SCOPES = [
   'user-read-playback-state', 'user-modify-playback-state', 'user-read-currently-playing',
   'playlist-read-private', 'playlist-read-collaborative', 'user-library-read',
   'user-read-recently-played', 'user-read-private',
+  // Add to library / heart (owner, 2026-12-20).
+  'user-library-modify',
 ];
 
 const clientId = () => process.env.SPOTIFY_CLIENT_ID || '';

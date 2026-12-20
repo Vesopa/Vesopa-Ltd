@@ -358,6 +358,22 @@ function createPlay({ pool, spotify = spotifyClient, apple = appleClient, fetchI
       const j = await spotifyCall(office, { path: '/me/player/recently-played', query: { limit: 20 } });
       return { items: (j.items || []).map((i) => trackView(i.track)) };
     },
+    // The account's library (owner, 2026-12-20): liked songs, saved albums,
+    // and whether given songs are liked (the heart on now playing).
+    async liked(office, q) {
+      const j = await spotifyCall(office, { path: '/me/tracks', query: { limit: Math.min(Number(q.limit) || 30, 50), offset: Number(q.offset) || 0 } });
+      return { items: (j.items || []).map((i) => trackView(i.track)).filter(Boolean), total: j.total };
+    },
+    async albums(office, q) {
+      const j = await spotifyCall(office, { path: '/me/albums', query: { limit: Math.min(Number(q.limit) || 30, 50), offset: Number(q.offset) || 0 } });
+      return { items: (j.items || []).map((i) => i.album).filter(Boolean).map((a) => ({ uri: a.uri, id: a.id, name: a.name, artists: (a.artists || []).map((x) => x.name), image: image(a.images), link: a.external_urls && a.external_urls.spotify })), total: j.total };
+    },
+    async saved(office, q) {
+      const ids = String(q.ids || '').split(',').map((s) => s.trim()).filter((s) => /^[A-Za-z0-9]{10,40}$/.test(s)).slice(0, 50);
+      if (!ids.length) return { saved: {} };
+      const j = await spotifyCall(office, { path: '/me/tracks/contains', query: { ids: ids.join(',') } });
+      return { saved: Object.fromEntries(ids.map((id, i) => [id, Boolean(Array.isArray(j) ? j[i] : j.items && j.items[i])])) };
+    },
   };
 
   const devQuery = (b) => (b && b.device_id ? { device_id: String(b.device_id) } : undefined);
@@ -394,6 +410,13 @@ function createPlay({ pool, spotify = spotifyClient, apple = appleClient, fetchI
         if (!b.device_id) throw err('Choose a speaker.', 400);
         await spotifyCall(office, { method: 'PUT', path: '/me/player', body: { device_ids: [String(b.device_id)], play: b.play !== false } });
         break;
+      }
+      case 'save':
+      case 'unsave': {
+        const ids = (Array.isArray(b.ids) ? b.ids : [b.id]).map(String).filter((s) => /^[A-Za-z0-9]{10,40}$/.test(s)).slice(0, 50);
+        if (!ids.length) throw err('Choose a song.', 400);
+        await spotifyCall(office, { method: action === 'save' ? 'PUT' : 'DELETE', path: '/me/tracks', query: { ids: ids.join(',') } });
+        return { ok: true, saved: action === 'save' };
       }
       case 'queue': {
         if (!/^spotify:(track|episode):/.test(String(b.uri || ''))) throw err('Only songs can be added to the queue.', 400);
@@ -445,8 +468,12 @@ function createPlay({ pool, spotify = spotifyClient, apple = appleClient, fetchI
   }
 
   const art = (a) => (a && a.url ? a.url.replace('{w}', '300').replace('{h}', '300') : null);
+  // Library items carry their catalog id in playParams: that is what plays.
+  const LIB_TYPE = { 'library-songs': 'songs', 'library-albums': 'albums', 'library-playlists': 'playlists' };
   const appleItem = (x) => ({
-    id: x.id, type: x.type, name: x.attributes && x.attributes.name,
+    id: (x.attributes && x.attributes.playParams && (x.attributes.playParams.catalogId || x.attributes.playParams.globalId)) || x.id,
+    library_id: LIB_TYPE[x.type] ? x.id : undefined,
+    type: LIB_TYPE[x.type] || x.type, name: x.attributes && x.attributes.name,
     artists: x.attributes && x.attributes.artistName ? [x.attributes.artistName] : [],
     album: x.attributes && x.attributes.albumName, image: art(x.attributes && x.attributes.artwork),
     link: x.attributes && x.attributes.url, duration_ms: x.attributes && x.attributes.durationInMillis,
@@ -466,7 +493,30 @@ function createPlay({ pool, spotify = spotifyClient, apple = appleClient, fetchI
       const j = await appleCall(office, { path: '/v1/me/library/playlists', query: { limit: 50 } });
       return { items: (j.data || []).map(appleItem) };
     },
+    async library(office) {
+      const [songs, albums, playlists] = await Promise.all(['songs', 'albums', 'playlists'].map((k) =>
+        appleCall(office, { path: `/v1/me/library/${k}`, query: { limit: 25 } }).then((j) => (j.data || []).map(appleItem)).catch(() => [])));
+      return { songs, albums, playlists };
+    },
   };
+
+  /** Add to the venue's Apple Music library, or love a song (the heart). */
+  async function appleAction(office, action, b = {}) {
+    const type = ['songs', 'albums', 'playlists'].includes(b.type) ? b.type : 'songs';
+    const id = String(b.id || '');
+    if (!/^[A-Za-z0-9.]{1,40}$/.test(id)) throw err('Choose a song, album or playlist.', 400);
+    if (action === 'add') {
+      await appleCall(office, { method: 'POST', path: '/v1/me/library', query: { [`ids[${type}]`]: id } });
+      return { ok: true };
+    }
+    if (action === 'love' || action === 'unlove') {
+      await appleCall(office, action === 'love'
+        ? { method: 'PUT', path: `/v1/me/ratings/${type}/${encodeURIComponent(id)}`, body: { type: 'rating', attributes: { value: 1 } } }
+        : { method: 'DELETE', path: `/v1/me/ratings/${type}/${encodeURIComponent(id)}` });
+      return { ok: true, loved: action === 'love' };
+    }
+    throw err('Unknown Apple Music action.', 404);
+  }
 
   async function disconnect(office, provider) {
     if (!PROVIDERS.includes(provider)) throw err('Unknown music service.', 404);
@@ -488,7 +538,7 @@ function createPlay({ pool, spotify = spotifyClient, apple = appleClient, fetchI
 
   return {
     ensure, status, settings, saveSettings, createLink, officeForLink, venueName,
-    beginSpotify, finishSpotify, spotifyGet, spotifyAction, appleDeveloperToken, saveApple, appleGet, disconnect, soloist,
+    beginSpotify, finishSpotify, spotifyGet, spotifyAction, appleDeveloperToken, saveApple, appleGet, appleAction, disconnect, soloist,
   };
 }
 
@@ -517,14 +567,15 @@ function playerRouter(svc, officeOf, byOf, { admin = (req, res, next) => next(),
   router.get('/play/apple/developer-token', view, wrap(() => svc.appleDeveloperToken()));
   router.post('/play/apple/token', admin, wrap((req, o) => svc.saveApple(o, req.body && req.body.music_user_token, byOf(req))));
   router.post('/play/:provider/disconnect', admin, wrap((req, o) => svc.disconnect(o, req.params.provider)));
-  for (const name of ['player', 'devices', 'playlists', 'search', 'queue', 'recent']) {
+  for (const name of ['player', 'devices', 'playlists', 'search', 'queue', 'recent', 'liked', 'albums', 'saved']) {
     router.get(`/play/spotify/${name}`, view, wrap((req, o) => svc.spotifyGet[name](o, req.query || {})));
   }
   router.put('/play/spotify/:action', view, wrap((req, o) => svc.spotifyAction(o, req.params.action, req.body || {})));
   router.post('/play/spotify/queue', view, wrap((req, o) => svc.spotifyAction(o, 'queue', req.body || {})));
-  for (const name of ['search', 'playlists']) {
+  for (const name of ['search', 'playlists', 'library']) {
     router.get(`/play/apple/${name}`, view, wrap((req, o) => svc.appleGet[name](o, req.query || {})));
   }
+  router.post('/play/apple/:action', view, wrap((req, o) => svc.appleAction(o, req.params.action, req.body || {})));
   return router;
 }
 
