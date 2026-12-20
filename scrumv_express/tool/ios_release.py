@@ -308,12 +308,46 @@ def invite(email):
     }})
     asc.note(f"  invitation sent to {email} (App Store Connect, Developer, Scrum V Express only)")
 
+
+def beta_status():
+    """Read only: each recent build's processing and TestFlight state (internal,
+    external / Beta App Review) and the public link. Changes nothing."""
+    c = asc.Client()
+    app = asc.find_app(c, BUNDLE)
+    if not app:
+        sys.exit(f"No App Store Connect app record for {BUNDLE}.")
+    lines = []
+    for b in c.get("/v1/builds", **{"filter[app]": app["id"], "sort": "-uploadedDate", "limit": "5",
+                                     "include": "buildBetaDetail,betaAppReviewSubmission"}).get("data", []):
+        a = b["attributes"]
+        detail = c.get(f"/v1/builds/{b['id']}/buildBetaDetail").get("data") or {}
+        da = detail.get("attributes", {})
+        try:
+            sub = (c.get(f"/v1/builds/{b['id']}/betaAppReviewSubmission").get("data") or {}).get("attributes", {})
+        except asc.AppleError:
+            sub = {}
+        lines.append(f"build {a.get('version')}: processing {a.get('processingState')}, "
+                     f"internal {da.get('internalBuildState')}, external {da.get('externalBuildState')}, "
+                     f"Beta App Review {sub.get('betaReviewState', 'not sent')}")
+    for g in c.all(f"/v1/apps/{app['id']}/betaGroups"):
+        ga = g["attributes"]
+        if not ga.get("isInternalGroup"):
+            lines.append(f"group {ga.get('name')}: public link {'on' if ga.get('publicLinkEnabled') else 'off'} {ga.get('publicLink') or ''}")
+    out = "\n".join(lines)
+    print(out)
+    summary = os.environ.get("GITHUB_STEP_SUMMARY")
+    if summary:
+        with open(summary, "a") as f:
+            f.write("### TestFlight status\n\n```\n" + out + "\n```\n")
+
 if __name__ == "__main__":
     cmd = sys.argv[1] if len(sys.argv) > 1 else ""
     if cmd == "prepare":
         prepare()
     elif cmd == "status":
         status()
+    elif cmd == "beta-status":
+        beta_status()
     elif cmd == "invite" and len(sys.argv) == 3:
         invite(sys.argv[2])
     elif cmd == "testflight" and len(sys.argv) == 3:
