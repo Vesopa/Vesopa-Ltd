@@ -60,6 +60,36 @@ import 'venue_data.dart';
 enum Phase { booting, welcome, setup, locked, ready }
 
 /// QR Pay as the back office set it (server qr_pay.js).
+/// The card machines this venue can use, and this device's own choice
+/// (server tap.js cardMachines; Settings, Card payments, Card Machines tabs).
+@immutable
+class CardMachines {
+  const CardMachines({this.own = '', this.dojo = true, this.teya = false, this.stripe = false, this.known = false});
+
+  /// This device's own provider ('dojo', 'teya' or 'stripe'), '' to follow the venue.
+  final String own;
+  final bool dojo;
+  final bool teya;
+
+  /// Vesopa Pay (Stripe underneath): Vesopa Tap to Pay and the Vesopa Reader.
+  final bool stripe;
+
+  /// Whether the server said: an older one does not, and the tabs then show
+  /// what the device uses now without offering a change.
+  final bool known;
+
+  factory CardMachines.fromJson(Object? raw) {
+    if (raw is! Map) return const CardMachines();
+    return CardMachines(
+      own: '${raw['own'] ?? ''}',
+      dojo: raw['dojo'] != false,
+      teya: raw['teya'] == true,
+      stripe: raw['stripe'] == true,
+      known: true,
+    );
+  }
+}
+
 @immutable
 class QrPaySettings {
   const QrPaySettings({this.available = false, this.emailLink = true, this.onBill = false, this.environment, this.known = false});
@@ -126,6 +156,7 @@ class TapConfig {
     this.features = const [],
     this.plan,
     this.lockedModes = const {},
+    this.cardMachines = const CardMachines(),
   });
 
   /// The venue's plan (offices.plan): 'tap' for a venue registered through
@@ -212,6 +243,9 @@ class TapConfig {
   /// Who takes Tap to Pay here: 'dojo', or 'stripe' where the venue chose it.
   final String tapProvider;
 
+  /// The venue's card machines and this device's own choice of one.
+  final CardMachines cardMachines;
+
   /// The venue's Teya card machines, when it takes cards with Teya
   /// (teya_machine.dart); off, it takes them with Dojo.
   final TeyaSettings teya;
@@ -288,6 +322,7 @@ class TapConfig {
       sectionPhotos: {for (final e in ((j['menu_photos'] as Map?)?['sections'] as Map? ?? const {}).entries) '${e.key}': '${e.value}'},
       teya: TeyaSettings.fromJson(j['teya']),
       tapProvider: '${j['tap_provider'] ?? 'dojo'}',
+      cardMachines: CardMachines.fromJson(j['card_machines']),
       modules: j['modules'] is List ? {for (final m in j['modules'] as List) '$m'} : null,
       cashNotes: j['notes'] is List ? j['notes'] as List : const [],
       fontSlug: '${till['font_family'] ?? ''}'.trim(),

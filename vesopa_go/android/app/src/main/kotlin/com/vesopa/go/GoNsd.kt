@@ -17,9 +17,15 @@ import io.flutter.plugin.common.MethodChannel
  * tablet browses for it and gets each one's address. Nothing secret is
  * announced: the key that lets a phone press keys still comes from Vesopa.
  */
-class GoNsd(context: Context, messenger: BinaryMessenger) {
+class GoNsd(
+    context: Context,
+    messenger: BinaryMessenger,
+    channelName: String = "com.vesopa.go/nsd",
+    // Also Google TVs and Chromecasts ("_googlecast._tcp.", lib/play/cast.dart, 2026-12-20).
+    private val type: String = TYPE,
+) {
     private val nsd = context.getSystemService(Context.NSD_SERVICE) as NsdManager
-    private val channel = MethodChannel(messenger, "com.vesopa.go/nsd")
+    private val channel = MethodChannel(messenger, channelName)
     private val main = Handler(Looper.getMainLooper())
     private var registration: NsdManager.RegistrationListener? = null
     private var discovery: NsdManager.DiscoveryListener? = null
@@ -62,7 +68,7 @@ class GoNsd(context: Context, messenger: BinaryMessenger) {
                             override fun onStopDiscoveryFailed(type: String, code: Int) {}
                         }
                         discovery = l
-                        nsd.discoverServices(TYPE, NsdManager.PROTOCOL_DNS_SD, l)
+                        nsd.discoverServices(type, NsdManager.PROTOCOL_DNS_SD, l)
                         result.success(true)
                     }
                     "stop" -> { stopDiscovery(); result.success(true) }
@@ -90,7 +96,7 @@ class GoNsd(context: Context, messenger: BinaryMessenger) {
                 if (host.isNotEmpty() && !host.contains(':')) {
                     send("found", mapOf(
                         "id" to (attrs["id"] ?: ""), "name" to (attrs["name"] ?: ""), "mode" to (attrs["mode"] ?: ""),
-                        "host" to host, "port" to i.port, "service" to i.serviceName,
+                        "host" to host, "port" to i.port, "service" to i.serviceName, "txt" to attrs,
                     ))
                 }
                 main.post { busy = false; next() }

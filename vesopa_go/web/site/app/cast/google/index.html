@@ -1,0 +1,125 @@
+<!DOCTYPE html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Vesopa Play</title>
+<!--
+  Vesopa Play on a Google TV or Chromecast: Google Cast custom receiver,
+  Cast app A4D52737 (owner, 2026-12-20). Vesopa Go finds the TV on the Wi-Fi,
+  launches this page and sends it {type:'show', role, token, api} on
+  urn:x-cast:com.vesopa.go; the page then shows that screen (Kitchen Display,
+  Customer Display or Now playing) from the back office every 10 seconds,
+  the same words as the Echo Show and Go.
+-->
+<script src="https://www.gstatic.com/cast/sdk/libs/caf_receiver/v3/cast_receiver_framework.js"></script>
+<style>
+  :root { --ink: #111111; --paper: #F5F5F0; --muted: #B8B8AE; --lime: #C6E24A; --lime-ink: #6E8A0E; }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; background: var(--ink); color: var(--paper); overflow: hidden;
+    font-family: "Inter", "Roboto", system-ui, -apple-system, "Segoe UI", sans-serif; }
+  main { position: absolute; inset: 0; padding: 6vh 5vw 4vh; display: flex; flex-direction: column; }
+  .title { color: var(--lime); font-weight: 700; letter-spacing: .12em; text-transform: uppercase; font-size: 3.2vh; }
+  .line1 { font-weight: 800; font-size: 8.4vh; line-height: 1.08; margin-top: 2vh;
+    display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+  .line2 { color: var(--muted); font-size: 4.2vh; margin-top: 1.4vh;
+    display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+  ul { list-style: none; margin: 4vh 0 0; padding: 0; flex: 1; overflow: hidden; }
+  li { display: flex; align-items: center; gap: 2vw; padding: 1.4vh 0; border-top: 1px solid #2A2A26; font-size: 4vh; }
+  .badge { min-width: 9vw; text-align: center; color: var(--ink); font-weight: 800; border-radius: 1vh; padding: .5vh 1vw; font-size: 3.4vh; }
+  .text { flex: 1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .when { color: var(--muted); font-size: 3.2vh; }
+  footer { display: flex; justify-content: space-between; color: var(--lime-ink); font-size: 2.6vh; font-weight: 600; }
+  .waiting .line1 { font-size: 6vh; }
+</style>
+</head>
+<body>
+<main id="screen" class="waiting">
+  <div class="title" id="title">Vesopa Play</div>
+  <div class="line1" id="line1">Ready for Vesopa Go</div>
+  <div class="line2" id="line2">Choose this TV in Vesopa Go: Vesopa Play, Echo Show and TV screens, Cast.</div>
+  <ul id="rows"></ul>
+  <footer><span>Vesopa Play</span><span id="clock"></span></footer>
+</main>
+<script>
+(function () {
+  'use strict';
+  var NS = 'urn:x-cast:com.vesopa.go';
+  var API_OK = /^https:\/\/([a-z0-9-]+\.)*vesopaepos\.com$/;
+  var state = { token: null, api: null, timer: null };
+  var $ = function (id) { return document.getElementById(id); };
+
+  function text(el, s) { el.textContent = s == null ? '' : String(s); }
+
+  function render(screen) {
+    $('screen').className = '';
+    text($('title'), screen.title);
+    text($('line1'), screen.line1);
+    text($('line2'), screen.line2);
+    var ul = $('rows');
+    while (ul.firstChild) ul.removeChild(ul.firstChild);
+    (screen.rows || []).slice(0, 8).forEach(function (r) {
+      var li = document.createElement('li');
+      var b = document.createElement('span'); b.className = 'badge'; b.style.background = /^#[0-9A-Fa-f]{6}$/.test(r.colour || '') ? r.colour : '#C6E24A'; text(b, r.badge);
+      var t = document.createElement('span'); t.className = 'text'; text(t, r.text);
+      var w = document.createElement('span'); w.className = 'when'; text(w, r.when);
+      li.appendChild(b); li.appendChild(t); li.appendChild(w); ul.appendChild(li);
+    });
+  }
+
+  function problem(words) {
+    $('screen').className = 'waiting';
+    text($('title'), 'Vesopa Play');
+    text($('line1'), words);
+    text($('line2'), 'Cast this screen again from Vesopa Go.');
+    while ($('rows').firstChild) $('rows').removeChild($('rows').firstChild);
+  }
+
+  function load() {
+    if (!state.token || !state.api) return;
+    fetch(state.api + '/play/cast/screen?t=' + encodeURIComponent(state.token), { cache: 'no-store' })
+      .then(function (r) { return r.json().then(function (j) { return { ok: r.ok, j: j }; }); })
+      .then(function (x) { if (x.ok && x.j.screen) render(x.j.screen); else problem(x.j.error || 'This screen is not linked.'); })
+      .catch(function () { /* a blip on the Wi-Fi: the next round tries again */ });
+  }
+
+  function show(msg) {
+    if (!msg || msg.type !== 'show' || !msg.token) return;
+    var api = String(msg.api || 'https://backoffice.vesopaepos.com').replace(/\/+$/, '');
+    if (!API_OK.test(api)) return;
+    state.token = String(msg.token);
+    state.api = api;
+    try { localStorage.setItem('vesopa.cast', JSON.stringify({ token: state.token, api: api })); } catch (e) {}
+    load();
+    clearInterval(state.timer);
+    state.timer = setInterval(load, 10000);
+  }
+
+  function tick() {
+    var d = new Date();
+    text($('clock'), ('0' + d.getHours()).slice(-2) + ':' + ('0' + d.getMinutes()).slice(-2));
+  }
+  tick(); setInterval(tick, 15000);
+
+  // The last screen this TV showed comes back when the page opens again.
+  try { var saved = JSON.parse(localStorage.getItem('vesopa.cast') || 'null'); if (saved) show({ type: 'show', token: saved.token, api: saved.api }); } catch (e) {}
+
+  if (window.cast && cast.framework) {
+    var context = cast.framework.CastReceiverContext.getInstance();
+    context.addCustomMessageListener(NS, function (event) {
+      var data = event.data;
+      if (typeof data === 'string') { try { data = JSON.parse(data); } catch (e) { data = null; } }
+      show(data);
+    });
+    var options = new cast.framework.CastReceiverOptions();
+    // A screen, not a film: stay on with no media playing.
+    options.disableIdleTimeout = true;
+    options.customNamespaces = {};
+    options.customNamespaces[NS] = cast.framework.system.MessageType.JSON;
+    context.start(options);
+  }
+})();
+</script>
+</body>
+</html>

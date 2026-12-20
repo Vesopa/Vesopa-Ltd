@@ -45,6 +45,7 @@ class MainActivity : AudioServiceFragmentActivity() {
         super.configureFlutterEngine(flutterEngine)
         // The venue's screens finding each other on the Wi-Fi (GoNsd.kt).
         GoNsd(applicationContext, flutterEngine.dartExecutor.binaryMessenger)
+        GoNsd(applicationContext, flutterEngine.dartExecutor.binaryMessenger, "com.vesopa.go/castfind", "_googlecast._tcp.")
         // Teya card machines through Teya's own SDK, pairing code (TeyaBridge.kt).
         TeyaBridge(flutterEngine.dartExecutor.binaryMessenger)
         // This device's settings (lib/ui/device_prefs.dart, lib/ui/tv.dart).
@@ -84,6 +85,50 @@ class MainActivity : AudioServiceFragmentActivity() {
                 }
                 "openBatterySettings" -> open(result, Intent(android.provider.Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS))
                 "openNfcSettings" -> open(result, Intent(android.provider.Settings.ACTION_NFC_SETTINGS))
+                // Vesopa Play: this device's speaker (owner, 2026-12-20: "Bluetooth speaker
+                // can be shown"). Android's own output switcher (Bluetooth speakers,
+                // Cast and the phone), the speaker in use, and the media volume.
+                "pickOutput" -> {
+                    var shown = false
+                    if (android.os.Build.VERSION.SDK_INT >= 34) {
+                        shown = try { android.media.MediaRouter2.getInstance(this).showSystemOutputSwitcher() } catch (_: Exception) { false }
+                    }
+                    if (!shown) {
+                        try {
+                            sendBroadcast(Intent("com.android.systemui.action.LAUNCH_MEDIA_OUTPUT_DIALOG")
+                                .setPackage("com.android.systemui").putExtra("package_name", packageName))
+                            shown = android.os.Build.VERSION.SDK_INT >= 30
+                        } catch (_: Exception) {}
+                    }
+                    if (!shown) {
+                        try { startActivity(Intent(android.provider.Settings.ACTION_BLUETOOTH_SETTINGS)); shown = true } catch (_: Exception) {}
+                    }
+                    result.success(shown)
+                }
+                "audioRoute" -> {
+                    val audio = getSystemService(Context.AUDIO_SERVICE) as android.media.AudioManager
+                    val outs = audio.getDevices(android.media.AudioManager.GET_DEVICES_OUTPUTS)
+                    val bt = outs.firstOrNull { it.type == android.media.AudioDeviceInfo.TYPE_BLUETOOTH_A2DP || it.type == android.media.AudioDeviceInfo.TYPE_BLE_SPEAKER || it.type == android.media.AudioDeviceInfo.TYPE_BLE_HEADSET }
+                    val wired = outs.firstOrNull { it.type == android.media.AudioDeviceInfo.TYPE_WIRED_HEADPHONES || it.type == android.media.AudioDeviceInfo.TYPE_USB_HEADSET }
+                    val stream = android.media.AudioManager.STREAM_MUSIC
+                    val max = audio.getStreamMaxVolume(stream).coerceAtLeast(1)
+                    result.success(mapOf(
+                        "name" to (bt?.productName?.toString() ?: wired?.productName?.toString() ?: ""),
+                        "kind" to (if (bt != null) "bluetooth" else if (wired != null) "wired" else "device"),
+                        "volume" to audio.getStreamVolume(stream).toDouble() / max,
+                    ))
+                }
+                "setMediaVolume" -> {
+                    val audio = getSystemService(Context.AUDIO_SERVICE) as android.media.AudioManager
+                    val stream = android.media.AudioManager.STREAM_MUSIC
+                    val max = audio.getStreamMaxVolume(stream)
+                    val v = (call.argument<Double>("volume") ?: 0.5).coerceIn(0.0, 1.0)
+                    try { audio.setStreamVolume(stream, Math.round(v * max).toInt(), 0) } catch (_: SecurityException) {}
+                    result.success(true)
+                }
+                // Wi-Fi and Bluetooth, from Network and hardware (the same button iPhone and iPad have).
+                "openWifiSettings" -> open(result, Intent(android.provider.Settings.ACTION_WIFI_SETTINGS))
+                "openBluetoothSettings" -> open(result, Intent(android.provider.Settings.ACTION_BLUETOOTH_SETTINGS))
                 // The same answer after a reinstall (one per phone, app signing key and
                 // user), so a reinstalled phone keeps its Go licence (2026-10-30).
                 "androidId" -> result.success(

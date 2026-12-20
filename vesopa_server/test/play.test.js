@@ -75,6 +75,7 @@ function fakePool() {
   };
 }
 
+const sp500 = { on: false };
 function fakeSpotify() {
   const calls = [];
   let n = 0;
@@ -94,6 +95,8 @@ function fakeSpotify() {
       { id: 'd2', name: 'Till 1', type: 'Computer', is_active: true, volume_percent: 60 },
       { id: 'd3', name: 'Garden', type: 'Speaker', is_active: false, volume_percent: 20 },
     ] });
+    // Play with no speaker named and nothing active: Spotify's own 500 "Server error." (2026-12-20).
+    if (u.pathname === '/v1/me/player/play' && !u.searchParams.get('device_id') && sp500.on) return reply(500, { error: { status: 500, message: 'Server error.' } });
     if (u.pathname === '/v1/me/player' && (opts.method || 'GET') === 'GET') return reply(200, { is_playing: true, progress_ms: 1000, device: { id: 'd2', name: 'Till 1', type: 'Computer', is_active: true, volume_percent: 60 }, item: { uri: 'spotify:track:1', id: '1', name: 'Song', duration_ms: 200000, artists: [{ name: 'Band' }], album: { name: 'LP', images: [{ url: 'https://i/1' }] }, external_urls: { spotify: 'https://open.spotify.com/track/1' } } });
     return reply(204, null);
   };
@@ -181,6 +184,18 @@ function fakeSpotify() {
   await assert.rejects(svc.spotifyAction(OFFICE, 'save', { id: 'bad id!' }), /Choose a song/);
   assert.ok(spotify.SCOPES.includes('user-library-modify'));
   ok('actions: transfer to one device, play a playlist there, volume clamped, next, heart / unheart a song');
+
+  sp500.on = true;
+  sp.calls.length = 0;
+  await svc.spotifyAction(OFFICE, 'play', {});
+  const plays = sp.calls.filter((c) => c.path === '/v1/me/player/play');
+  assert.strictEqual(plays.length, 2, 'tried, then again on an awake speaker');
+  assert.strictEqual(plays[1].query.device_id, 'd2', 'the active speaker first');
+  sp500.on = false;
+  const { api } = spotify;
+  await assert.rejects(api({ accessToken: 'a', path: '/me/player/play', method: 'PUT',
+    fetchImpl: async () => ({ ok: false, status: 502, text: async () => '{"error":{"status":502,"message":"Server error."}}' }) }), /did not answer properly/);
+  ok('play with nothing playing goes to an awake speaker; Spotify\'s "Server error." is said in plain words');
 
   // ---- refresh ---------------------------------------------------------------
   clock = new Date(clock.getTime() + 3600 * 1000);

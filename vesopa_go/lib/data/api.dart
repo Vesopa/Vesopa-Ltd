@@ -404,6 +404,10 @@ class TapApi {
 
   Future<Map<String, dynamic>> tapConfig() => _send('GET', '/api/tap/config');
 
+  /// This device's own card machine: 'dojo', 'teya' or 'stripe' (Vesopa
+  /// Reader), '' for the venue's choice. Saved in the back office (Devices).
+  Future<Map<String, dynamic>> setCardProvider(String provider) => _send('PUT', '/api/tap/card-provider', {'provider': provider});
+
   // ---- A Bangladesh venue's features (server venue_features.js) ---------------
 
   /// The QR starter set: each feature with its state (on, locked, requested, declined).

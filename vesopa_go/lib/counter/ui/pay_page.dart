@@ -961,7 +961,11 @@ class _PayPageState extends ConsumerState<PayPage> {
     // Without Apple's Tap to Pay entitlement in this build, an iPhone offers
     // the card machine and QR Pay instead (tapToPayOnThisPlatform).
     final iPhoneTap = defaultTargetPlatform == TargetPlatform.iOS && !_isIpad(context) && !teya && tapToPayOnThisPlatform;
-    var via = iPhoneTap ? 'tap' : cardVia(settings, config, tablet: MediaQuery.sizeOf(context).shortestSide >= 600);
+    final chosen = cardVia(settings, config, tablet: MediaQuery.sizeOf(context).shortestSide >= 600);
+    // QR Pay chosen for this device: the Card key is QR Pay (Apple's rule
+    // keeps Tap to Pay on iPhone first on an iPhone; QR Pay is then second).
+    final qrFirst = chosen == 'qr' && !iPhoneTap && !config.bdQrOnly;
+    var via = iPhoneTap ? 'tap' : (chosen == 'qr' ? cardVia(settings.copyWith(cardVia: ''), config, tablet: MediaQuery.sizeOf(context).shortestSide >= 600) : chosen);
     // A Stripe venue whose readers Go cannot drive (an M2, a phone listed as a reader): the Card key
     // is never the card machine, even when this device's setting says so (owner's £0.66, 2026-12-08).
     // In Stripe's sandbox a paired Vesopa Reader stands in for the card machine (_readerSale).
@@ -980,16 +984,19 @@ class _PayPageState extends ConsumerState<PayPage> {
         // Bangladesh (2026-12-09): QR Pay through BosheBoshe is how customers
         // pay (bKash, Nagad, Rocket or card on their own phone); no Tap to
         // Pay, card machine or Google Pay there.
-        card: config.bdQrOnly ? _qr : (amount) => _card(via, amount: amount),
-        cardLabel: config.bdQrOnly ? 'QR Pay' : iPhoneTap ? 'Tap to Pay on iPhone' : config.bangladesh ? 'Tap to Pay' : 'Card',
+        card: config.bdQrOnly || qrFirst ? _qr : (amount) => _card(via, amount: amount),
+        cardLabel: config.bdQrOnly || qrFirst ? 'QR Pay' : iPhoneTap ? 'Tap to Pay on iPhone' : config.bangladesh ? 'Tap to Pay' : 'Card',
         // Tap to Pay on iPhone is not in iPadOS (Apple's guidelines): an
         // iPad offers it only as a test venue's pretend payment.
-        otherCard: config.bdQrOnly || teya || (other == 'tap' && (_isIpad(context) || !tapToPayOnThisPlatform) && !config.testVenue) ||
+        // QR Pay first: the card route this device would otherwise use is second.
+        otherCard: qrFirst
+            ? (amount) => _card(via, amount: amount)
+            : config.bdQrOnly || teya || (other == 'tap' && (_isIpad(context) || !tapToPayOnThisPlatform) && !config.testVenue) ||
                 (other == 'machine' && config.tapProvider == 'stripe' && StripeMachines.usable.value == false && !readerSale)
             ? null
             : (amount) => _card(other, amount: amount),
-        otherCardLabel: other == 'machine' ? (readerSale ? 'Vesopa Reader (test)' : 'Card machine') : (_isIpad(context) ? 'Test payment' : 'Tap to Pay'),
-        qrPay: config.bdQrOnly ? null : _qr,
+        otherCardLabel: qrFirst ? (via == 'tap' ? 'Tap to Pay' : 'Card machine') : other == 'machine' ? (readerSale ? 'Vesopa Reader (test)' : 'Card machine') : (_isIpad(context) ? 'Test payment' : 'Tap to Pay'),
+        qrPay: config.bdQrOnly || qrFirst ? null : _qr,
         training: VesopaReaders.current == null || config.bangladesh ? null : _training,
         googlePay: !config.bangladesh && (_googlePay != null || _debugShowGooglePay) ? _takeGooglePay : null,
         manualCard: config.bangladesh ? _qr : _manualCard,

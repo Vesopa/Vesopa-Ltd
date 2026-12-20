@@ -29,7 +29,10 @@ import '../../data/api.dart';
 import '../../data/session.dart';
 import '../../play/play_state.dart';
 import '../../play/spotify_device.dart';
+import '../../config/constants.dart' show apiBase;
 import '../../play/apple_music.dart';
+import '../../play/audio_route.dart';
+import '../../play/cast.dart';
 import '../../play/play_notice.dart';
 import '../../play/videos_page.dart';
 import '../theme.dart';
@@ -321,7 +324,38 @@ class _PlayPageState extends ConsumerState<PlayPage> {
         return ListView(padding: pad, children: [
           Card(child: Padding(padding: const EdgeInsets.symmetric(vertical: 8), child: _spotifyOn ? const _SpeakersSheet(embedded: true) : const ListTile(title: Text('Connect Spotify to see the speakers.')))),
           const SizedBox(height: 12),
-          const Text('Apple Music plays on this iPhone or iPad: send it to speakers with AirPlay from Control Centre.', style: TextStyle(color: Tp.muted)),
+          // This device's own speaker: Bluetooth, AirPlay (iPhone, iPad) or the
+          // system's output switcher (Android), on every device.
+          Card(child: Padding(
+            padding: const EdgeInsets.all(16),
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Text('This device', style: Theme.of(context).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w800)),
+              const SizedBox(height: 4),
+              const Text('Apple Music and videos play here. Choose a Bluetooth or AirPlay speaker for them.', style: TextStyle(color: Tp.muted)),
+              const SizedBox(height: 10),
+              const DeviceSpeakerRow(),
+            ]),
+          )),
+          if (VesopaCast.supported) ...[
+            const SizedBox(height: 12),
+            Card(child: ListTile(
+              leading: const Icon(Icons.cast_rounded),
+              title: const Text('TVs on this Wi-Fi (Google Cast)'),
+              subtitle: const Text('Show the Kitchen Display, Customer Display or Now playing on a Google TV or Chromecast'),
+              trailing: const Icon(Icons.chevron_right_rounded),
+              onTap: () async {
+                final role = await showModalBottomSheet<String>(
+                  context: context,
+                  showDragHandle: true,
+                  builder: (ctx) => SafeArea(child: Column(mainAxisSize: MainAxisSize.min, children: [
+                    for (final r in const ['kitchen', 'customer', 'nowplaying'])
+                      ListTile(leading: const Icon(Icons.tv_rounded), title: Text(_roleNames[r] ?? r), onTap: () => Navigator.pop(ctx, r)),
+                  ])),
+                );
+                if (role != null && context.mounted) await castScreen(context, ref, role);
+              },
+            )),
+          ],
         ]);
       case 'kitchen':
       case 'customer':
@@ -932,6 +966,16 @@ class _ApplePlayerCardState extends ConsumerState<_ApplePlayerCard> {
             onChanged: (v) => setState(() => _drag = v),
             onChangeEnd: (v) { setState(() { _drag = null; _seekTo = v; _seekAt = DateTime.now(); }); _do(() => AppleMusicOnDevice.seek(v)); },
           ),
+        // The times, as on the Spotify card (owner, 2026-12-20).
+        if (s.duration > 0)
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 24),
+            child: Row(children: [
+              Text(_clock((pos * 1000).round()), style: const TextStyle(color: Tp.muted, fontSize: 12)),
+              const Spacer(),
+              Text(_clock((s.duration * 1000).round()), style: const TextStyle(color: Tp.muted, fontSize: 12)),
+            ]),
+          ),
         Row(mainAxisAlignment: MainAxisAlignment.center, children: [
           IconButton(iconSize: 36, onPressed: () => _do(AppleMusicOnDevice.previous), icon: const Icon(Icons.skip_previous_rounded)),
           const SizedBox(width: 8),
@@ -940,6 +984,10 @@ class _ApplePlayerCardState extends ConsumerState<_ApplePlayerCard> {
           const SizedBox(width: 8),
           IconButton(iconSize: 36, onPressed: () => _do(AppleMusicOnDevice.next), icon: const Icon(Icons.skip_next_rounded)),
         ]),
+        // Where it plays and how loud: Apple's speaker picker (AirPlay,
+        // Bluetooth) and this device's volume (owner, 2026-12-20).
+        const SizedBox(height: 8),
+        const DeviceSpeakerRow(),
       ],
     ])));
   }
@@ -1715,14 +1763,172 @@ class _EchoScreenCard extends ConsumerWidget {
               ])
           else
             Text(alexa == null ? 'Needs the newest back office.' : 'No Echo Show on this screen yet.', style: const TextStyle(color: Tp.muted, fontSize: 13)),
-          if (alexa != null) ...[
-            const SizedBox(height: 8),
-            OutlinedButton.icon(
-              onPressed: () => _linkEcho(context, ref, role, onChanged),
-              icon: const Icon(Icons.add_link_rounded, size: 18),
-              label: const Text('Link an Echo Show'),
+          const SizedBox(height: 8),
+          Wrap(spacing: 8, runSpacing: 6, children: [
+            if (alexa != null)
+              OutlinedButton.icon(
+                onPressed: () => _linkEcho(context, ref, role, onChanged),
+                icon: const Icon(Icons.add_link_rounded, size: 18),
+                label: const Text('Link an Echo Show'),
+              ),
+            // Google TV and Chromecast on the Wi-Fi (owner, 2026-12-20).
+            if (VesopaCast.supported)
+              OutlinedButton.icon(
+                key: ValueKey('cast-$role'),
+                onPressed: () => castScreen(context, ref, role),
+                icon: const Icon(Icons.cast_rounded, size: 18),
+                label: const Text('Show on a TV'),
+              ),
+          ]),
+        ]),
+      ),
+    );
+  }
+}
+
+/// This device's speaker and volume: the speaker in use (Bluetooth, AirPlay,
+/// the device itself), a button for the system's speaker picker, and a volume
+/// slider. The same on iPhone, iPad and Android.
+class DeviceSpeakerRow extends StatefulWidget {
+  const DeviceSpeakerRow({super.key});
+  @override
+  State<DeviceSpeakerRow> createState() => _DeviceSpeakerRowState();
+}
+
+class _DeviceSpeakerRowState extends State<DeviceSpeakerRow> {
+  AudioRoute? _route;
+  double? _drag;
+  Timer? _poll;
+
+  @override
+  void initState() {
+    super.initState();
+    _read();
+    _poll = Timer.periodic(const Duration(seconds: 2), (_) => _read());
+  }
+
+  Future<void> _read() async {
+    final r = await AudioRoutes.current();
+    if (mounted && _drag == null) setState(() => _route = r);
+  }
+
+  @override
+  void dispose() {
+    _poll?.cancel();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (!AudioRoutes.supported) return const SizedBox.shrink();
+    final r = _route;
+    final device = MediaQuery.sizeOf(context).shortestSide >= 600 ? 'tablet' : 'phone';
+    final icon = switch (r?.kind) { 'bluetooth' => Icons.bluetooth_audio_rounded, 'airplay' => Icons.airplay_rounded, 'wired' => Icons.headphones_rounded, _ => Icons.speaker_phone_rounded };
+    final volume = _drag ?? r?.volume;
+    return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+      OutlinedButton.icon(
+        key: const ValueKey('device-speaker'),
+        onPressed: () async {
+          if (!await AudioRoutes.pick() && context.mounted) _say(context, 'Choose the speaker in this device\'s Settings, Bluetooth.');
+          Future<void>.delayed(const Duration(seconds: 2), _read);
+        },
+        icon: Icon(icon),
+        label: Text(r == null ? 'Choose a speaker' : r.label(device), overflow: TextOverflow.ellipsis),
+      ),
+      if (volume != null)
+        Row(children: [
+          const Icon(Icons.volume_down_rounded, color: Tp.muted),
+          Expanded(child: Slider(
+            value: volume.clamp(0.0, 1.0),
+            onChanged: (v) => setState(() => _drag = v),
+            onChangeEnd: (v) async {
+              await AudioRoutes.setVolume(v);
+              if (mounted) setState(() => _drag = null);
+              _read();
+            },
+          )),
+          const Icon(Icons.volume_up_rounded, color: Tp.muted),
+        ]),
+    ]);
+  }
+}
+
+/// Finds the Google TVs and Chromecasts on this Wi-Fi and puts [role]'s
+/// screen on the one chosen: Vesopa's Cast receiver, given a token for this
+/// venue and screen by the back office.
+Future<void> castScreen(BuildContext context, WidgetRef ref, String role) async {
+  final tv = await showModalBottomSheet<CastTv>(
+    context: context,
+    showDragHandle: true,
+    builder: (ctx) => _CastPicker(title: 'Show ${_roleNames[role]} on a TV'),
+  );
+  if (tv == null || !context.mounted) return;
+  _say(context, 'Opening Vesopa Play on ${tv.name}…');
+  try {
+    final r = await ref.read(apiProvider).post('/till/play/cast/token', {'role': role});
+    await VesopaCast.show(tv, {'type': 'show', 'role': role, 'token': '${r['token']}', 'api': apiBase});
+    if (context.mounted) _say(context, '${_roleNames[role]} is on ${tv.name}.');
+  } on TapApiError catch (e) {
+    if (context.mounted) _say(context, e.message);
+  } on CastFailure catch (e) {
+    if (context.mounted) _say(context, e.message);
+  } catch (_) {
+    if (context.mounted) _say(context, 'Could not reach ${tv.name}. Check it is on and on the same Wi-Fi.');
+  }
+}
+
+/// The TVs on this Wi-Fi, found as the sheet opens; tap one to choose it.
+class _CastPicker extends StatefulWidget {
+  const _CastPicker({required this.title});
+  final String title;
+  @override
+  State<_CastPicker> createState() => _CastPickerState();
+}
+
+class _CastPickerState extends State<_CastPicker> {
+  List<CastTv>? _tvs;
+
+  @override
+  void initState() {
+    super.initState();
+    _search();
+  }
+
+  Future<void> _search() async {
+    setState(() => _tvs = null);
+    final found = await VesopaCast.find();
+    if (mounted) setState(() => _tvs = found);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final tvs = _tvs;
+    return SafeArea(
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+        child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Text(widget.title, style: Theme.of(context).textTheme.titleLarge?.copyWith(fontWeight: FontWeight.w800)),
+          const SizedBox(height: 4),
+          const Text('Google TVs and Chromecasts on this Wi-Fi', style: TextStyle(color: Tp.muted)),
+          const SizedBox(height: 12),
+          if (tvs == null)
+            const ListTile(leading: SizedBox.square(dimension: 24, child: CircularProgressIndicator(strokeWidth: 2.5)), title: Text('Looking for TVs…'))
+          else if (tvs.isEmpty) ...[
+            const ListTile(
+              leading: Icon(Icons.tv_off_rounded),
+              title: Text('No TV found'),
+              subtitle: Text('Check the TV is on and on the same Wi-Fi. On iPhone and iPad, allow Local Network for Vesopa Go in Settings.'),
             ),
-          ],
+            TextButton.icon(onPressed: _search, icon: const Icon(Icons.refresh_rounded), label: const Text('Look again')),
+          ] else
+            for (final tv in tvs)
+              ListTile(
+                leading: const Icon(Icons.tv_rounded),
+                title: Text(tv.name),
+                subtitle: Text(tv.model ?? 'Google Cast'),
+                trailing: const Icon(Icons.cast_rounded),
+                onTap: () => Navigator.pop(context, tv),
+              ),
         ]),
       ),
     );
