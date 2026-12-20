@@ -82,6 +82,11 @@ function goRemoteRoutes({ secret, broadcast, now = () => Date.now() }) {
   const terminal = requireTerminal(secret);
   const json = express.json();
 
+  // Google Wallet Smart Tap's reader key for Go on Android (src/go_smart_tap.js),
+  // mounted here so it ships without touching server.js, whose live copy was
+  // edited on the server (Back office - patch refused it, 2026-12-20).
+  router.use(require('./go_smart_tap').goSmartTapRoutes({ secret }));
+
   /** office -> device id -> { name, mode, live, tv, seen } */
   const awake = new Map();
   let seq = 0;

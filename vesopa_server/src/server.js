@@ -639,8 +639,6 @@ let goTerminal = null;
 }
 // Vesopa Go as the remote for the venue's TVs (src/go_remote.js).
 app.use(require('./go_remote').goRemoteRoutes({ secret: JWT_SECRET, broadcast }));
-// Google Wallet Smart Tap on Vesopa Go for Android: the reader's key (src/go_smart_tap.js).
-app.use(require('./go_smart_tap').goSmartTapRoutes({ secret: JWT_SECRET }));
 // Vesopa Reader (ESP32 + PN532) paired to a Go device: test payments only (src/vesopa_reader.js).
 const vesopaReader = require('./vesopa_reader').vesopaReaderRoutes({ secret: JWT_SECRET, pool });
 app.use(vesopaReader);
