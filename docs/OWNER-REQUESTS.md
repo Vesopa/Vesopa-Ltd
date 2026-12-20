@@ -211,9 +211,11 @@ Owner's answers, 2026-12-20:
   `beta`, Android TV 2000101 on `tv:beta`, go.vesopa.com/install
   (run 50605429169); iOS TestFlight 1.3.5 (1) sent to Beta App Review,
   testflight.apple.com/join/zgg5YSn8 (run 50605431245).
-- [ ] `ALEXA_SKILL_ID` into the live `.env`: Go - server live now sets it
-  (`go-server.yml` passes it, `go_server.py alexa_skill_id`), then restarts and
-  checks. Owner's word 2026-12-20 ("Please add it to the live back office").
+- [x] `ALEXA_SKILL_ID` into the live `.env`, owner's word 2026-12-20 ("Please
+  add it to the live back office"; "use vespa beta for testing now": the
+  "Vesopa beta" skill is the test skill): #330 merged (1d743df); Go - server
+  live (run 50616939982) set it, restarted, /health 200. /alexa/vesopa-play no
+  longer answers 503; unsigned requests are refused as they should be.
 - [ ] Owner links an Echo Show with a code from Go (Vesopa Play > Kitchen
   Display > Link an Echo Show).
 
