@@ -10,6 +10,7 @@
  *
  * The owner made the "Claude" application in the portal as "In the browser",
  * which gets no secret. This puts it right:
+ *   - the login redirect URI exactly as WorkOS gives it (REDIRECT below)
  *   - client_type web (its redirect URIs are checked against the web rules first)
  *   - grants authorization_code and refresh_token, scopes openid profile email
  *   - one client secret, labelled "WorkOS (Claude SSO)", made only when no
@@ -28,6 +29,11 @@ const db = require('../src/db');
 const portal = require('../src/portal');
 
 const LABEL = 'WorkOS (Claude SSO)';
+// The login redirect URI WorkOS gives for Vesopa's connection (Step 2 at
+// setup.workos.com). The portal copy was typed with "|" for the capital I;
+// sso.claude.com answers "connection-inactive" for this one and
+// "callback-url-not-found" for the others (checked 2026-12-20).
+const REDIRECT = 'https://sso.claude.com/sso/oidc/hGXcvI4aizYDNrJ5K7XoRj9yV/callback';
 
 async function main() {
   const [clientId, keyFile] = process.argv.slice(2);
@@ -44,6 +50,17 @@ async function main() {
   if (!app) throw new Error(`no application with client id ${clientId}`);
   if (app.name !== 'Claude') throw new Error(`refusing: that application is "${app.name}", not "Claude"`);
   console.log(`  application: ${app.name} (${clientId}), type ${app.client_type}`);
+
+  // Only this one address on sso.claude.com: a mistyped copy is taken away.
+  await db.execute(
+    `DELETE FROM application_redirect_uris
+      WHERE application_id = ? AND uri LIKE 'https://sso.claude.com/%' AND uri <> ?`,
+    [app.id, REDIRECT],
+  );
+  await db.execute(
+    `INSERT IGNORE INTO application_redirect_uris (application_id, uri, kind) VALUES (?, ?, 'login')`,
+    [app.id, REDIRECT],
+  );
 
   const uris = await db.query(
     'SELECT uri, kind FROM application_redirect_uris WHERE application_id = ? ORDER BY id',
