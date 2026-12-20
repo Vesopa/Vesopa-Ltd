@@ -1,0 +1,65 @@
+// Vesopa Play on this phone or iPad (owner, 2026-12-19): Spotify's official
+// SDK (App Remote, package spotify_sdk) connects to the Spotify app installed
+// on this device. The first time, the Spotify app asks the person to allow
+// Vesopa Play (no password typed into Go); after that the device plays the
+// venue's music through the Spotify app, and it shows in the speaker list
+// like any Spotify Connect speaker, so the till and other Go devices can
+// steer it too.
+//
+// Spotify gives no SDK that plays inside another app, so the Spotify app must
+// be installed; Spotify shows its own lock-screen controls.
+
+import 'package:flutter/foundation.dart';
+import 'package:spotify_sdk/spotify_sdk.dart';
+
+import '../config/constants.dart' show spotifyClientId, spotifySdkRedirect;
+
+class SpotifyOnDevice {
+  SpotifyOnDevice._();
+
+  static bool get supported => !kIsWeb && (defaultTargetPlatform == TargetPlatform.android || defaultTargetPlatform == TargetPlatform.iOS);
+
+  /// Whether the Spotify app is on this device (Android can tell; iOS answers
+  /// by trying).
+  static Future<bool> installed() async {
+    if (!supported) return false;
+    if (defaultTargetPlatform == TargetPlatform.iOS) return true;
+    try {
+      return await SpotifySdk.isSpotifyInstalled();
+    } catch (_) {
+      return true;
+    }
+  }
+
+  /// Connect to the Spotify app and make this device play. [uri] chooses what
+  /// starts (empty: the last song), as Spotify's iOS app always starts playing
+  /// when it is woken.
+  static Future<String?> connect({String uri = ''}) async {
+    if (!supported) return 'Spotify on this device needs Android, iPhone or iPad.';
+    try {
+      final ok = await SpotifySdk.connectToSpotifyRemote(
+        clientId: spotifyClientId,
+        redirectUrl: spotifySdkRedirect,
+        spotifyUri: uri,
+        playerName: 'Vesopa Go',
+        scope: 'app-remote-control,user-modify-playback-state,user-read-playback-state,user-read-currently-playing',
+      );
+      return ok ? null : 'Spotify did not connect. Open the Spotify app once and try again.';
+    } catch (e) {
+      final text = '$e';
+      if (text.contains('NotInstalled') || text.toLowerCase().contains('not installed')) {
+        return 'Install the Spotify app on this device first, then try again.';
+      }
+      if (text.contains('UserNotAuthorized') || text.contains('AUTHENTICATION')) {
+        return 'Spotify was not allowed. Try again and choose Agree in the Spotify app.';
+      }
+      return 'Spotify did not connect: $text';
+    }
+  }
+
+  static Future<void> disconnect() async {
+    try {
+      await SpotifySdk.disconnect();
+    } catch (_) {}
+  }
+}

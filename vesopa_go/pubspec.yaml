@@ -41,6 +41,9 @@ dependencies:
   printing: ^5.14.2
   pdf: ^3.11.3
   flutter_web_auth_2: ^5.1.0
+  # Vesopa Play: Spotify's official SDK (App Remote): plays through the Spotify
+  # app on this device. 4.3.4 is the newest for Flutter 3.47 (CI).
+  spotify_sdk: 4.3.4
   image_picker: ^1.2.4
   wakelock_plus: ^1.8.2
   screen_brightness: ^2.1.11

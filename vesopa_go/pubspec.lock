@@ -1290,6 +1290,46 @@ packages:
       url: "https://pub.dev"
     source: hosted
     version: "1.0.1"
+  spotify_sdk:
+    dependency: "direct main"
+    description:
+      name: spotify_sdk
+      sha256: "00f50620ac7b6e64554546dbdda7dc08315fe3df18b47cd5f0eaad101d3592ce"
+      url: "https://pub.dev"
+    source: hosted
+    version: "4.3.4"
+  spotify_sdk_android:
+    dependency: transitive
+    description:
+      name: spotify_sdk_android
+      sha256: "4224902711bd1d6cfc9511744edb32517b1d8e4c63120e0bc3470d13732ac0fa"
+      url: "https://pub.dev"
+    source: hosted
+    version: "4.4.0"
+  spotify_sdk_ios:
+    dependency: transitive
+    description:
+      name: spotify_sdk_ios
+      sha256: "965ffab9aaec92a4396f972a8846b2ebc1e71ec72f13fe85240986c80cb17de8"
+      url: "https://pub.dev"
+    source: hosted
+    version: "4.4.0"
+  spotify_sdk_platform_interface:
+    dependency: transitive
+    description:
+      name: spotify_sdk_platform_interface
+      sha256: "64f017a36cb55759f9023c9994fe60930e2f946c5c29190453cbe2253b31ae64"
+      url: "https://pub.dev"
+    source: hosted
+    version: "4.4.0"
+  spotify_sdk_web:
+    dependency: transitive
+    description:
+      name: spotify_sdk_web
+      sha256: "2b8c18d8574711614d758014d93bd1b16866bc037fcb338fe78dba2929b3920c"
+      url: "https://pub.dev"
+    source: hosted
+    version: "4.4.0"
   sqflite:
     dependency: transitive
     description:
@@ -1642,5 +1682,5 @@ packages:
     source: hosted
     version: "3.1.4"
 sdks:
-  dart: ">=3.13.4 <4.0.0"
-  flutter: ">=3.47.0"
+  dart: ">=3.14.0 <4.0.0"
+  flutter: ">=3.50.0"

@@ -112,5 +112,11 @@
 	<string>Vesopa Go listens only while you hold the microphone on the TV remote, to turn what you say into commands for the screen.</string>
 	<key>NSCameraUsageDescription</key>
 	<string>Vesopa Go scans QR codes and barcodes (tables, products, member cards, tickets), a manager can photograph a product for the menu, and when signing a venue up the owner photographs their ID and takes a selfie for Stripe's identity check.</string>
+	<key>LSApplicationQueriesSchemes</key>
+	<array>
+		<string>spotify</string>
+	</array>
+	<key>NSAppleMusicUsageDescription</key>
+	<string>Vesopa Go plays the venue's Apple Music when you choose it in Vesopa Play.</string>
 </dict>
 </plist>

@@ -27,6 +27,7 @@ import 'package:url_launcher/url_launcher.dart';
 import '../../data/api.dart';
 import '../../data/session.dart';
 import '../../play/play_state.dart';
+import '../../play/spotify_device.dart';
 import '../theme.dart';
 
 List<Map<String, dynamic>> _list(Object? v) => [for (final x in (v as List?) ?? const []) if (x is Map) Map<String, dynamic>.from(x)];
@@ -251,6 +252,15 @@ class _PlayPageState extends ConsumerState<PlayPage> {
         IconButton(iconSize: 36, onPressed: () => _guard(_now.next), icon: const Icon(Icons.skip_next_rounded), tooltip: 'Next'),
       ]),
       const SizedBox(height: 8),
+      if (SpotifyOnDevice.supported)
+        Padding(
+          padding: const EdgeInsets.only(bottom: 8),
+          child: TextButton.icon(
+            onPressed: _playHere,
+            icon: const Icon(Icons.phone_iphone_rounded),
+            label: Text(MediaQuery.sizeOf(context).shortestSide >= 600 ? 'Play on this tablet (Spotify app)' : 'Play on this phone (Spotify app)'),
+          ),
+        ),
       Row(children: [
         Expanded(
           child: OutlinedButton.icon(
@@ -267,6 +277,19 @@ class _PlayPageState extends ConsumerState<PlayPage> {
         ],
       ]),
     ])));
+  }
+
+  /// Spotify's SDK: this device's Spotify app plays (and shows as a speaker).
+  Future<void> _playHere() async {
+    final why = await SpotifyOnDevice.connect();
+    if (!mounted) return;
+    if (why != null) {
+      _say(context, why);
+      return;
+    }
+    _say(context, 'Playing on this device through Spotify.');
+    await Future<void>.delayed(const Duration(seconds: 2));
+    await _now.refresh();
   }
 
   Widget _playlistsCard(BuildContext context) => Card(
