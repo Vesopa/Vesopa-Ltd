@@ -260,6 +260,26 @@ class _Header extends StatelessWidget {
           ),
           const SizedBox(height: 10),
           Text(r.name, style: Drop.display(28, color: Drop.ink)),
+          if (r.offer != null) ...[
+            const SizedBox(height: 10),
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+              decoration: BoxDecoration(color: Drop.ink, borderRadius: BorderRadius.circular(12)),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  const Icon(Icons.local_offer_rounded, size: 16, color: Drop.lime),
+                  const SizedBox(width: 8),
+                  Flexible(
+                    child: Text(
+                      r.offer!.text,
+                      style: const TextStyle(color: Drop.lime, fontWeight: FontWeight.w700),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
           if (!open) ...[
             const SizedBox(height: 10),
             Text(

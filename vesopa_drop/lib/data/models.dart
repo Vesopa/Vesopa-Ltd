@@ -110,6 +110,28 @@ class Dish {
   bool get hasPhoto => imageUrl != null || photoAsset != null;
 }
 
+/// The restaurant's own offer, as Vesopa online ordering applies it
+/// (dinein.js offerOf/discountFor): a percentage off when the dishes come to
+/// at least the minimum spend, taken off before delivery fees and minimums.
+class Offer {
+  const Offer({required this.percent, this.minSpendPence = 0, this.label});
+
+  static Offer? fromJson(Object? j) {
+    if (j is! Map) return null;
+    final percent = _int(j['percent']);
+    if (percent <= 0) return null;
+    return Offer(percent: percent.clamp(0, 90), minSpendPence: _int(j['min_spend_minor']), label: _str(j['label']));
+  }
+
+  final int percent;
+  final int minSpendPence;
+  final String? label;
+
+  int discountFor(int subtotal) => subtotal < minSpendPence ? 0 : (subtotal * percent) ~/ 100;
+
+  String get text => label ?? (minSpendPence > 0 ? '$percent% off over ${money(minSpendPence)}' : '$percent% off');
+}
+
 class Restaurant {
   const Restaurant({
     required this.slug,
@@ -131,6 +153,7 @@ class Restaurant {
     this.onlinePayRequired = false,
     this.onlineDemo = false,
     this.phone,
+    this.offer,
   });
 
   final String slug;
@@ -156,6 +179,7 @@ class Restaurant {
   /// Card payments are in test mode: said plainly, as no food would come.
   final bool onlineDemo;
   final String? phone;
+  final Offer? offer;
 
   bool get canOrder => orderingOpen && openNow;
 
@@ -240,6 +264,7 @@ class Restaurant {
       onlinePayRequired: venue['online_pay_required'] == true,
       onlineDemo: venue['online_demo'] == true,
       phone: _str(venue['phone']),
+      offer: Offer.fromJson(venue['offer']),
     );
   }
 }

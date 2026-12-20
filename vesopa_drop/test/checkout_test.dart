@@ -5,6 +5,7 @@ import 'package:http/http.dart' as http;
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:vesopa_drop/core/api.dart';
 import 'package:vesopa_drop/data/drop_api.dart';
+import 'package:vesopa_drop/data/models.dart';
 import 'package:vesopa_drop/data/orders.dart';
 import 'package:vesopa_drop/main.dart';
 
@@ -59,6 +60,15 @@ void main() {
       expect(tidyPostcode('sa84eg'), 'SA8 4EG');
       expect(tidyPostcode(' SW1A 1aa '), 'SW1A 1AA');
       expect(tidyPostcode('hello'), isNull);
+    });
+
+    test('a restaurant offer is taken off as the server does: over the minimum spend, rounded down', () {
+      final o = Offer.fromJson({'percent': 10, 'min_spend_minor': 2000, 'label': null})!;
+      expect(o.discountFor(1999), 0);
+      expect(o.discountFor(2395), 239);
+      expect(o.text, '10% off over £20.00');
+      expect(Offer.fromJson({'percent': 0}), isNull);
+      expect(Offer.fromJson(null), isNull);
     });
 
     test('the delivery fee follows the restaurant\'s free-over amount', () {
@@ -217,5 +227,16 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.byKey(const Key('line1')), findsNothing);
     expect(find.text('Pay when you collect'), findsOneWidget);
+  });
+
+  testWidgets('a restaurant offer shows on the menu and comes off before the delivery fee', (tester) async {
+    final menu = openMenu();
+    (menu['venue'] as Map)['offer'] = {'percent': 10, 'min_spend_minor': 1000, 'label': null};
+    final seen = Seen();
+    await toCheckout(tester, fakeServer(seen: seen, menu: menu));
+    // £11.95 − 10% (£1.19) = £10.76, still under £30, so the £2.50 fee applies: £13.26
+    expect(find.text('10% off over £10.00'), findsOneWidget);
+    expect(find.text('−£1.19'), findsOneWidget);
+    expect(find.text('£13.26'), findsOneWidget);
   });
 }

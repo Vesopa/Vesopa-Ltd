@@ -128,6 +128,7 @@ class _CheckoutPageState extends ConsumerState<CheckoutPage> {
   }
 
   String? _problem({
+    bool restaurantClosedForCollection = false,
     required bool delivery,
     required DeliveryInfo? info,
     required int subtotal,
@@ -143,16 +144,25 @@ class _CheckoutPageState extends ConsumerState<CheckoutPage> {
       if (tidyPostcode(_postcode.text) == null) return 'Please add a full UK postcode.';
       if (_check != null && !_check!.within) return 'That postcode is outside this restaurant\'s delivery area.';
     }
+    if (!delivery && restaurantClosedForCollection) return 'This restaurant is not taking collection orders in the app right now.';
     if (ways.isEmpty) return 'This restaurant is not taking payment for this kind of order online.';
     if (_pay == null || !ways.any((w) => w.$1 == _pay)) return 'Please choose how to pay.';
     return null;
   }
 
-  Future<void> _place(Restaurant? r, DeliveryInfo? info, List<(String, String, String)> ways) async {
+  Future<void> _place(Restaurant? r, DeliveryInfo? info, List<(String, String, String)> ways, String? pay) async {
+    // The latest choice, even one made a moment before this tap.
+    if (!ways.any((w) => w.$1 == _pay)) _pay = pay;
     final basket = ref.read(basketProvider);
     final delivery = ref.read(orderModeProvider) == OrderMode.delivery;
     setState(() => _tried = true);
-    final problem = _problem(delivery: delivery, info: info, subtotal: basket.subtotalPence, ways: ways);
+    final problem = _problem(
+      delivery: delivery,
+      info: info,
+      subtotal: basket.subtotalPence - (r?.offer?.discountFor(basket.subtotalPence) ?? 0),
+      ways: ways,
+      restaurantClosedForCollection: r != null && !r.collectionOpen,
+    );
     if (problem != null) {
       HapticFeedback.heavyImpact();
       setState(() => _error = problem);
@@ -237,10 +247,14 @@ class _CheckoutPageState extends ConsumerState<CheckoutPage> {
     final infoAsync = basket.slug == null ? null : ref.watch(deliveryInfoProvider(basket.slug!));
     final info = infoAsync?.value;
     final ways = _ways(r, info, delivery);
-    if (_pay != null && !ways.any((w) => w.$1 == _pay)) _pay = null;
-    if (_pay == null && ways.length == 1) _pay = ways.first.$1;
-    final fee = delivery && info != null && info.available ? info.feeFor(basket.subtotalPence) : 0;
-    final total = basket.subtotalPence + fee;
+    // The chosen way, if this restaurant still offers it; the only way, if one.
+    final pay = ways.any((w) => w.$1 == _pay) ? _pay : (ways.length == 1 ? ways.first.$1 : null);
+    // As the server prices it: the restaurant's offer first, then the fee on
+    // what is left (vesopa_server/src/delivery.js).
+    final discount = r?.offer?.discountFor(basket.subtotalPence) ?? 0;
+    final afterOffer = basket.subtotalPence - discount;
+    final fee = delivery && info != null && info.available ? info.feeFor(afterOffer) : 0;
+    final total = afterOffer + fee;
     final pad = MediaQuery.paddingOf(context);
 
     if (basket.isEmpty) {
@@ -279,6 +293,15 @@ class _CheckoutPageState extends ConsumerState<CheckoutPage> {
                 ),
                 const SizedBox(height: 12),
                 _ModeSwitch(mode: mode, onChanged: (m) => ref.read(orderModeProvider.notifier).set(m)),
+                if (!delivery && r != null && !r.collectionOpen) ...[
+                  const SizedBox(height: 12),
+                  _Note(
+                    icon: Icons.storefront_rounded,
+                    warn: true,
+                    text: 'This restaurant is not taking collection orders in the app right now.',
+                    action: ('Deliver instead', () => ref.read(orderModeProvider.notifier).set(OrderMode.delivery)),
+                  ),
+                ],
                 if (delivery) ...[
                   const SizedBox(height: 12),
                   if (infoAsync == null || infoAsync.isLoading)
@@ -387,7 +410,7 @@ class _CheckoutPageState extends ConsumerState<CheckoutPage> {
                           _PayOption(
                             title: ways[i].$2,
                             subtitle: ways[i].$3,
-                            on: _pay == ways[i].$1,
+                            on: pay == ways[i].$1,
                             icon: ways[i].$1 == 'card' ? Icons.credit_card_rounded : Icons.payments_outlined,
                             onTap: () {
                               HapticFeedback.selectionClick();
@@ -398,7 +421,7 @@ class _CheckoutPageState extends ConsumerState<CheckoutPage> {
                       ],
                     ),
                   ),
-                if (r != null && r.onlineDemo && _pay == 'card') ...[
+                if (r != null && r.onlineDemo && pay == 'card') ...[
                   const SizedBox(height: 8),
                   const _Note(
                     icon: Icons.science_outlined,
@@ -454,6 +477,7 @@ class _CheckoutPageState extends ConsumerState<CheckoutPage> {
                         ),
                       const Divider(color: Color(0xFFEDEDE8)),
                       _Row('Subtotal', money(basket.subtotalPence)),
+                      if (discount > 0) _Row(r!.offer!.text, '−${money(discount)}', lime: true),
                       if (delivery) _Row('Delivery fee', info == null ? '…' : (fee == 0 ? 'Free' : money(fee))),
                       const SizedBox(height: 4),
                       _Row('Total', money(total), bold: true),
@@ -497,7 +521,7 @@ class _CheckoutPageState extends ConsumerState<CheckoutPage> {
                 ),
               FilledButton(
                 key: const Key('place'),
-                onPressed: _placing ? null : () => _place(r, info, ways),
+                onPressed: _placing ? null : () => _place(r, info, ways, pay),
                 style: FilledButton.styleFrom(
                   backgroundColor: Drop.lime,
                   foregroundColor: Drop.ink,
@@ -510,10 +534,10 @@ class _CheckoutPageState extends ConsumerState<CheckoutPage> {
                     : Row(
                         mainAxisAlignment: MainAxisAlignment.center,
                         children: [
-                          if (_pay == 'card') const Padding(padding: EdgeInsets.only(right: 8), child: Icon(Icons.lock_rounded, size: 18)),
+                          if (pay == 'card') const Padding(padding: EdgeInsets.only(right: 8), child: Icon(Icons.lock_rounded, size: 18)),
                           Flexible(
                             child: Text(
-                              _pay == 'card' ? 'Pay ${money(total)} and order' : 'Place order · ${money(total)}',
+                              pay == 'card' ? 'Pay ${money(total)} and order' : 'Place order · ${money(total)}',
                               style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w800),
                             ),
                           ),
@@ -731,15 +755,20 @@ class _Note extends StatelessWidget {
 }
 
 class _Row extends StatelessWidget {
-  const _Row(this.label, this.value, {this.bold = false});
+  const _Row(this.label, this.value, {this.bold = false, this.lime = false});
 
   final String label;
   final String value;
   final bool bold;
+  final bool lime;
 
   @override
   Widget build(BuildContext context) {
-    final s = TextStyle(fontSize: bold ? 17 : 14.5, fontWeight: bold ? FontWeight.w800 : FontWeight.w500, color: Drop.ink);
+    final s = TextStyle(
+      fontSize: bold ? 17 : 14.5,
+      fontWeight: bold || lime ? FontWeight.w800 : FontWeight.w500,
+      color: lime ? Drop.limeInk : Drop.ink,
+    );
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 2),
       child: Row(

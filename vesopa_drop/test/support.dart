@@ -59,6 +59,7 @@ MockClient fakeServer({
   bool within = true,
   http.Response Function(Map<String, dynamic> body)? onOrder,
   Map<String, dynamic>? tracked,
+  Map<String, dynamic>? menu,
 }) => MockClient((req) async {
   final body = req.body.isEmpty ? <String, dynamic>{} : jsonDecode(req.body) as Map<String, dynamic>;
   seen.requests.add((method: req.method, path: req.url.path, headers: req.headers, body: body));
@@ -66,7 +67,7 @@ MockClient fakeServer({
   http.Response ok(Object j) => http.Response(jsonEncode(j), 200, headers: {'content-type': 'application/json; charset=utf-8'});
   switch (req.url.path) {
     case v:
-      return ok(openMenu());
+      return ok(menu ?? openMenu());
     case '$v/delivery':
       return ok(
         delivery ??
