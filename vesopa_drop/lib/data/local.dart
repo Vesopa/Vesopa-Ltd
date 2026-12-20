@@ -31,30 +31,35 @@ class DetailsNotifier extends AsyncNotifier<MyDetails> {
 
   @override
   Future<MyDetails> build() async {
-    final p = await SharedPreferences.getInstance();
-    final raw = p.getString(_key);
-    if (raw == null) return const MyDetails();
     try {
+      final p = await SharedPreferences.getInstance();
+      final raw = p.getString(_key);
+      if (raw == null) return const MyDetails();
       return MyDetails.fromJson(jsonDecode(raw) as Map<String, dynamic>);
     } catch (_) {
       return const MyDetails();
     }
   }
 
+  /// Best effort: a phone that cannot store them never stops an order.
   Future<void> save(MyDetails d) async {
-    final p = await SharedPreferences.getInstance();
-    if (d.remember) {
-      await p.setString(_key, jsonEncode(d.toJson()));
-    } else {
-      await p.remove(_key);
-    }
     state = AsyncData(d);
+    try {
+      final p = await SharedPreferences.getInstance();
+      if (d.remember) {
+        await p.setString(_key, jsonEncode(d.toJson()));
+      } else {
+        await p.remove(_key);
+      }
+    } catch (_) {}
   }
 
   Future<void> forget() async {
-    final p = await SharedPreferences.getInstance();
-    await p.remove(_key);
     state = const AsyncData(MyDetails(remember: false));
+    try {
+      final p = await SharedPreferences.getInstance();
+      await p.remove(_key);
+    } catch (_) {}
   }
 }
 
@@ -66,8 +71,8 @@ class MyOrdersNotifier extends AsyncNotifier<List<MyOrder>> {
 
   @override
   Future<List<MyOrder>> build() async {
-    final p = await SharedPreferences.getInstance();
     try {
+      final p = await SharedPreferences.getInstance();
       final list = jsonDecode(p.getString(_key) ?? '[]') as List;
       return [for (final o in list) MyOrder.fromJson(o as Map<String, dynamic>)];
     } catch (_) {
@@ -78,8 +83,10 @@ class MyOrdersNotifier extends AsyncNotifier<List<MyOrder>> {
   Future<void> add(MyOrder o) async {
     final now = [o, ...(state.value ?? const <MyOrder>[]).where((x) => x.publicId != o.publicId)].take(keep).toList();
     state = AsyncData(now);
-    final p = await SharedPreferences.getInstance();
-    await p.setString(_key, jsonEncode([for (final x in now) x.toJson()]));
+    try {
+      final p = await SharedPreferences.getInstance();
+      await p.setString(_key, jsonEncode([for (final x in now) x.toJson()]));
+    } catch (_) {}
   }
 }
 
