@@ -200,8 +200,9 @@ Owner's answers, 2026-12-20:
   link codes from Go), kitchen `loadBoard`/`bumpTicket` exported, test
   `test/play-alexa.test.js`, skill package `vesopa_server/alexa/vesopa-play/`,
   guide `docs/vesopa-play-alexa.md`.
-- [ ] Owner: Amazon Developer account, create the skill (guide steps 1-4),
-  `ALEXA_SKILL_ID` into the live `.env`. Waits on the owner.
+- [x] Owner: Amazon Developer account and the skill, 2026-12-20: named
+  "Vesopa beta" in the developer console, en-GB, skill id
+  `amzn1.ask.skill.afe36e09-0ae3-4f5c-b5dc-98a0854b5442` (an id, not a secret).
 - [x] Back-office deploy, owner's word 2026-12-20 ("Yea go in"): #328 merged
   (f422b87); Go - server check then live (run 50605597485): /health 200 on
   backoffice and go.vesopaepos.com; /alexa/vesopa-play answers 503 "not set
@@ -210,8 +211,11 @@ Owner's answers, 2026-12-20:
   `beta`, Android TV 2000101 on `tv:beta`, go.vesopa.com/install
   (run 50605429169); iOS TestFlight 1.3.5 (1) sent to Beta App Review,
   testflight.apple.com/join/zgg5YSn8 (run 50605431245).
-- [ ] Owner sends the Skill ID: put `ALEXA_SKILL_ID` into the live `.env` and
-  restart, then link an Echo Show with a code from Go.
+- [ ] `ALEXA_SKILL_ID` into the live `.env`: Go - server live now sets it
+  (`go-server.yml` passes it, `go_server.py alexa_skill_id`), then restarts and
+  checks. Owner's word 2026-12-20 ("Please add it to the live back office").
+- [ ] Owner links an Echo Show with a code from Go (Vesopa Play > Kitchen
+  Display > Link an Echo Show).
 
 ## Vesopa Go card reader (ESP32 + PN532), 2026-12-07
 
