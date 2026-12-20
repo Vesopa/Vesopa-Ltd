@@ -18,13 +18,19 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_svg/flutter_svg.dart';
+import 'package:flutter_web_auth_2/flutter_web_auth_2.dart';
 import 'package:qr_flutter/qr_flutter.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../../data/api.dart';
 import '../../data/session.dart';
 import '../../play/play_state.dart';
+import '../../play/spotify_device.dart';
+import '../../play/apple_music.dart';
+import '../../play/play_notice.dart';
+import '../../play/videos_page.dart';
 import '../theme.dart';
 
 List<Map<String, dynamic>> _list(Object? v) => [for (final x in (v as List?) ?? const []) if (x is Map) Map<String, dynamic>.from(x)];
@@ -57,6 +63,7 @@ class _PlayPageState extends ConsumerState<PlayPage> {
   String? _error;
   Timer? _tick;
   double? _dragMs;
+  bool _videos = false; // the Music / Videos switch (owner, 2026-12-19)
   late final PlayNowNotifier _now = ref.read(playNowProvider.notifier);
 
   TapApi get _api => ref.read(apiProvider);
@@ -100,6 +107,32 @@ class _PlayPageState extends ConsumerState<PlayPage> {
     }
   }
 
+  /// Spotify's own sign-in in the app's sign-in sheet (it hands over to the
+  /// Spotify app where one is installed), back to vesopago://spotify-auth.
+  Future<void> _connectSpotifyHere() async {
+    try {
+      final r = await _api.post('/till/play/spotify/connect', const {'via': 'app'});
+      final answer = await FlutterWebAuth2.authenticate(url: r['url'] as String, callbackUrlScheme: 'vesopago');
+      final back = Uri.parse(answer);
+      final code = back.queryParameters['code'];
+      if (code == null) {
+        if (mounted) _say(context, back.queryParameters['error'] == 'access_denied' ? 'Spotify sign-in was cancelled.' : 'Spotify did not connect.');
+        return;
+      }
+      final done = await _api.post('/till/play/spotify/finish', {'code': code, 'state': back.queryParameters['state']});
+      if (mounted) {
+        _say(context, done['premium'] == false
+            ? '${done['account']} is connected, but it is not Premium: Spotify only lets Premium accounts be controlled.'
+            : '${done['account']} is connected.');
+      }
+      await _load();
+    } on PlatformException catch (e) {
+      if (mounted) _say(context, e.code == 'CANCELED' ? 'Spotify sign-in was cancelled.' : 'Spotify sign-in could not open here. Use another phone instead.');
+    } on TapApiError catch (e) {
+      if (mounted) _say(context, e.message);
+    }
+  }
+
   Future<void> _connect({bool apple = false}) async {
     try {
       final r = await _api.post('/till/play/link', const {});
@@ -118,13 +151,7 @@ class _PlayPageState extends ConsumerState<PlayPage> {
           child: Column(mainAxisSize: MainAxisSize.min, children: [
             Text('Connect music', style: Theme.of(ctx).textTheme.titleLarge),
             const SizedBox(height: 8),
-            const Text('Sign in here, or scan with the phone that has the venue\'s Spotify or Apple Music account.', textAlign: TextAlign.center),
-            const SizedBox(height: 16),
-            FilledButton.icon(
-              onPressed: () { Navigator.pop(ctx); launchUrl(Uri.parse(url), mode: LaunchMode.inAppBrowserView); },
-              icon: const Icon(Icons.login_rounded),
-              label: const Text('Sign in on this device'),
-            ),
+            const Text('Scan with the phone that has the venue\'s Spotify or Apple Music account, or open play.vesopa.com and type the code.', textAlign: TextAlign.center),
             const SizedBox(height: 16),
             Container(color: Colors.white, padding: const EdgeInsets.all(10), child: QrImageView(data: url, size: 180)),
             const SizedBox(height: 10),
@@ -154,7 +181,21 @@ class _PlayPageState extends ConsumerState<PlayPage> {
               child: ListView(padding: const EdgeInsets.all(16), children: [
                 if (s['enabled'] == false)
                   const Card(child: ListTile(leading: Icon(Icons.music_off_rounded), title: Text('Vesopa Play is switched off'), subtitle: Text('An admin switches it on in the back office, under Vesopa Play (Music).'))),
-                if (s['enabled'] != false) ...[
+                if (s['enabled'] != false)
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: 12),
+                    child: SegmentedButton<bool>(
+                      showSelectedIcon: false,
+                      segments: const [
+                        ButtonSegment(value: false, icon: Icon(Icons.music_note_rounded), label: Text('Music')),
+                        ButtonSegment(value: true, icon: Icon(Icons.smart_display_rounded), label: Text('Videos')),
+                      ],
+                      selected: {_videos},
+                      onSelectionChanged: (v) => setState(() => _videos = v.first),
+                    ),
+                  ),
+                if (s['enabled'] != false && _videos) const VenueVideos(),
+                if (s['enabled'] != false && !_videos) ...[
                   _spotifyCard(context, s),
                   if (_spotifyOn && _playlists.isNotEmpty) ...[const SizedBox(height: 12), _playlistsCard(context)],
                   const SizedBox(height: 12),
@@ -178,7 +219,8 @@ class _PlayPageState extends ConsumerState<PlayPage> {
         const SizedBox(height: 8),
         Text(sp['status'] == 'expired' ? 'Spotify asked to be connected again.' : 'Connect the venue\'s Spotify Premium account to choose music and speakers from here.'),
         const SizedBox(height: 12),
-        SpotifyConnectButton(onPressed: () => _connect()),
+        SpotifyConnectButton(onPressed: _connectSpotifyHere),
+        TextButton(onPressed: () => _connect(), child: const Text('Use another phone instead')),
       ])));
     }
     final now = ref.watch(playNowProvider);
@@ -228,6 +270,15 @@ class _PlayPageState extends ConsumerState<PlayPage> {
         IconButton(iconSize: 36, onPressed: () => _guard(_now.next), icon: const Icon(Icons.skip_next_rounded), tooltip: 'Next'),
       ]),
       const SizedBox(height: 8),
+      if (SpotifyOnDevice.supported)
+        Padding(
+          padding: const EdgeInsets.only(bottom: 8),
+          child: TextButton.icon(
+            onPressed: _playHere,
+            icon: const Icon(Icons.phone_iphone_rounded),
+            label: Text(MediaQuery.sizeOf(context).shortestSide >= 600 ? 'Play on this tablet (Spotify app)' : 'Play on this phone (Spotify app)'),
+          ),
+        ),
       Row(children: [
         Expanded(
           child: OutlinedButton.icon(
@@ -244,6 +295,19 @@ class _PlayPageState extends ConsumerState<PlayPage> {
         ],
       ]),
     ])));
+  }
+
+  /// Spotify's SDK: this device's Spotify app plays (and shows as a speaker).
+  Future<void> _playHere() async {
+    final why = await SpotifyOnDevice.connect();
+    if (!mounted) return;
+    if (why != null) {
+      _say(context, why);
+      return;
+    }
+    _say(context, 'Playing on this device through Spotify.');
+    await Future<void>.delayed(const Duration(seconds: 2));
+    await _now.refresh();
   }
 
   Widget _playlistsCard(BuildContext context) => Card(
@@ -263,6 +327,8 @@ class _PlayPageState extends ConsumerState<PlayPage> {
   Widget _appleCard(BuildContext context, Map<String, dynamic> s) {
     final am = Map<String, dynamic>.from((s['apple'] as Map?) ?? const {});
     final ready = (s['configured'] as Map?)?['apple'] == true;
+    // iPhone and iPad: Apple's MusicKit inside Go (owner, 2026-12-19).
+    if (ready && AppleMusicOnDevice.native) return _ApplePlayerCard(connected: am['connected'] == true, onConnected: _load);
     return Card(child: ListTile(
       // Apple's own Apple Music icon (Apple Services Marketing Tools), unaltered.
       leading: Image.asset('assets/play/apple-music-icon.png', width: 40, height: 40, semanticLabel: ''),
@@ -570,6 +636,11 @@ class PlayOverlay extends StatelessWidget {
     final phone = mq.size.shortestSide < 600;
     return Stack(children: [
       child,
+      // Android's "Vesopa Play" media notification follows what plays.
+      Consumer(builder: (context, ref, _) {
+        PlayNotice.follow(ref);
+        return const SizedBox.shrink();
+      }),
       Positioned(
         left: 12,
         right: 12,
@@ -588,4 +659,210 @@ class PlayOverlay extends StatelessWidget {
       ),
     ]);
   }
+}
+
+
+/// Apple Music played inside Go on iPhone and iPad with Apple's MusicKit:
+/// Apple's own sign-in, search on the venue's account, and the song with a
+/// slider, back / play / next. iOS adds the lock screen controls and AirPlay.
+class _ApplePlayerCard extends ConsumerStatefulWidget {
+  const _ApplePlayerCard({required this.connected, required this.onConnected});
+  final bool connected;
+  final Future<void> Function() onConnected;
+  @override
+  ConsumerState<_ApplePlayerCard> createState() => _ApplePlayerCardState();
+}
+
+class _ApplePlayerCardState extends ConsumerState<_ApplePlayerCard> {
+  AppleMusicState _s = const AppleMusicState();
+  Timer? _poll;
+  double? _drag;
+  bool _busy = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _poll = Timer.periodic(const Duration(seconds: 1), (_) async {
+      final s = await AppleMusicOnDevice.state();
+      if (mounted) setState(() => _s = s);
+    });
+  }
+
+  @override
+  void dispose() {
+    _poll?.cancel();
+    super.dispose();
+  }
+
+  Future<void> _connect() async {
+    setState(() => _busy = true);
+    try {
+      final api = ref.read(apiProvider);
+      final dev = await api.getJson('/till/play/apple/developer-token');
+      final r = await AppleMusicOnDevice.authorize(dev['token'] as String);
+      if (r['status'] != 'authorized') {
+        if (mounted) _say(context, 'Apple Music was not allowed. Allow it in Settings > Vesopa Go > Media & Apple Music.');
+        return;
+      }
+      final token = r['userToken'] as String?;
+      if (token != null && token.isNotEmpty) await api.post('/till/play/apple/token', {'music_user_token': token});
+      if (r['canPlay'] == false && mounted) _say(context, 'This Apple ID has no Apple Music subscription, so songs cannot play.');
+      await widget.onConnected();
+    } on TapApiError catch (e) {
+      if (mounted) _say(context, e.message);
+    } on PlatformException catch (e) {
+      if (mounted) _say(context, e.message ?? 'Apple Music did not connect.');
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  Future<void> _do(Future<void> Function() f) async {
+    try {
+      await f();
+    } on PlatformException catch (e) {
+      if (mounted) _say(context, e.message ?? 'Apple Music could not do that.');
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final s = _s;
+    final pos = (_drag ?? s.time).clamp(0, s.duration > 0 ? s.duration : 1).toDouble();
+    return Card(child: Padding(padding: const EdgeInsets.all(16), child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+      Row(children: [
+        Image.asset('assets/play/apple-music-icon.png', width: 36, height: 36, semanticLabel: ''),
+        const SizedBox(width: 10),
+        Text('Apple Music', style: Theme.of(context).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w700)),
+        const Spacer(),
+        if (widget.connected) IconButton(onPressed: () => _showAppleSearch(context), icon: const Icon(Icons.search_rounded), tooltip: 'Search Apple Music'),
+      ]),
+      const SizedBox(height: 8),
+      if (!widget.connected) ...[
+        const Text('Connect the venue\'s Apple Music subscription. It plays on this device; send it to speakers with AirPlay.'),
+        const SizedBox(height: 12),
+        FilledButton(onPressed: _busy ? null : _connect, child: Text(_busy ? 'Connecting…' : 'Connect Apple Music')),
+      ] else if (s.title == null)
+        const Text('Nothing playing. Search to choose a song, album or playlist.')
+      else ...[
+        Row(children: [
+          _art(s.image, 84),
+          const SizedBox(width: 14),
+          Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Text(s.title!, style: Theme.of(context).textTheme.titleMedium, maxLines: 2, overflow: TextOverflow.ellipsis),
+            if ((s.subtitle ?? '').isNotEmpty) Text(s.subtitle!, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(color: Tp.muted)),
+            if (s.link != null)
+              TextButton(
+                style: TextButton.styleFrom(padding: EdgeInsets.zero, visualDensity: VisualDensity.compact),
+                onPressed: () => launchUrl(Uri.parse(s.link!), mode: LaunchMode.externalApplication),
+                child: const Text('Listen on Apple Music'),
+              ),
+          ])),
+        ]),
+        if (s.duration > 0)
+          Slider(
+            value: pos,
+            max: s.duration,
+            onChanged: (v) => setState(() => _drag = v),
+            onChangeEnd: (v) { setState(() => _drag = null); _do(() => AppleMusicOnDevice.seek(v)); },
+          ),
+        Row(mainAxisAlignment: MainAxisAlignment.center, children: [
+          IconButton(iconSize: 36, onPressed: () => _do(AppleMusicOnDevice.previous), icon: const Icon(Icons.skip_previous_rounded)),
+          const SizedBox(width: 8),
+          IconButton.filled(iconSize: 44, onPressed: () => _do(s.playing ? AppleMusicOnDevice.pause : AppleMusicOnDevice.resume),
+              icon: Icon(s.playing ? Icons.pause_rounded : Icons.play_arrow_rounded)),
+          const SizedBox(width: 8),
+          IconButton(iconSize: 36, onPressed: () => _do(AppleMusicOnDevice.next), icon: const Icon(Icons.skip_next_rounded)),
+        ]),
+      ],
+    ])));
+  }
+}
+
+/// Search the venue's Apple Music (server) and play the choice inside Go.
+Future<void> _showAppleSearch(BuildContext context) => showModalBottomSheet<void>(
+      context: context,
+      showDragHandle: true,
+      isScrollControlled: true,
+      builder: (_) => const _AppleSearchSheet(),
+    );
+
+class _AppleSearchSheet extends ConsumerStatefulWidget {
+  const _AppleSearchSheet();
+  @override
+  ConsumerState<_AppleSearchSheet> createState() => _AppleSearchSheetState();
+}
+
+class _AppleSearchSheetState extends ConsumerState<_AppleSearchSheet> {
+  final _q = TextEditingController();
+  List<Map<String, dynamic>> _items = const [];
+  bool _busy = false;
+
+  @override
+  void dispose() {
+    _q.dispose();
+    super.dispose();
+  }
+
+  Future<void> _run() async {
+    final q = _q.text.trim();
+    if (q.isEmpty) return;
+    setState(() => _busy = true);
+    try {
+      final r = await ref.read(apiProvider).getJson('/till/play/apple/search?q=${Uri.encodeQueryComponent(q)}');
+      if (mounted) setState(() => _items = [..._list(r['playlists']).take(4), ..._list(r['albums']).take(4), ..._list(r['songs'])]);
+    } on TapApiError catch (e) {
+      if (mounted) _say(context, e.message);
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => Padding(
+        padding: EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(context).bottom),
+        child: SizedBox(
+          height: MediaQuery.sizeOf(context).height * 0.8,
+          child: Column(children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+              child: TextField(
+                controller: _q,
+                autofocus: true,
+                textInputAction: TextInputAction.search,
+                onSubmitted: (_) => _run(),
+                decoration: InputDecoration(
+                  hintText: 'Search Apple Music',
+                  prefixIcon: const Icon(Icons.search_rounded),
+                  suffixIcon: _busy
+                      ? const Padding(padding: EdgeInsets.all(12), child: SizedBox(width: 20, height: 20, child: CircularProgressIndicator(strokeWidth: 2)))
+                      : IconButton(onPressed: _run, icon: const Icon(Icons.arrow_forward_rounded)),
+                ),
+              ),
+            ),
+            Expanded(
+              child: ListView(children: [
+                for (final t in _items)
+                  ListTile(
+                    leading: _art(t['image'] as String?, 48),
+                    title: Text('${t['name']}', maxLines: 1, overflow: TextOverflow.ellipsis),
+                    subtitle: Text([
+                      switch ('${t['type']}') { 'playlists' => 'Playlist', 'albums' => 'Album', _ => 'Song' },
+                      ...((t['artists'] as List?) ?? const []).map((a) => '$a'),
+                    ].join(' · '), maxLines: 1, overflow: TextOverflow.ellipsis),
+                    trailing: const Icon(Icons.play_circle_rounded),
+                    onTap: () async {
+                      try {
+                        await AppleMusicOnDevice.play('${t['type']}', '${t['id']}');
+                        if (context.mounted) Navigator.pop(context);
+                      } on PlatformException catch (e) {
+                        if (context.mounted) _say(context, e.message ?? 'Apple Music could not play that.');
+                      }
+                    },
+                  ),
+              ]),
+            ),
+          ]),
+        ),
+      );
 }

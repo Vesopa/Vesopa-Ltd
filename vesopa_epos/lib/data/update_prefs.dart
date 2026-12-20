@@ -181,6 +181,10 @@ const whatsNewByVersion = <String, List<String>>{
     'Connect with Spotify by QR code on play.vesopa.com, so no music password is typed into the till.',
     'Use this till as a speaker: the till plays Spotify through its own speakers or sound system.',
   ],
+  '1.16.79': [
+    'Vesopa Play: Sign in on this till opens Spotify\'s or Apple\'s own sign-in page.',
+    'Drag the song slider to move through a song; volume - and + answer at once.',
+  ],
 };
 
 /// The notes to show once after an update to [VesopaBrand.appVersion], or

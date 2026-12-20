@@ -2,6 +2,8 @@ allprojects {
     repositories {
         google()
         mavenCentral()
+        // spotify_sdk_android needs com.github.stuhlmeier:kotlin-events (Vesopa Play).
+        maven { url = uri("https://jitpack.io") }
     }
 }
 

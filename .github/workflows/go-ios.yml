@@ -253,6 +253,7 @@ jobs:
           TAP_TO_PAY: ${{ inputs.adhoc && 'true' || steps.asc.outputs.taptopay || 'false' }}
         run: |
           flutter pub get
+          sh tool/fetch_spotify_ios_sdk.sh
           echo "Tap to Pay on iPhone in this build: $TAP_TO_PAY"
           # Firebase for notifications, when the step before found it.
           fb=()

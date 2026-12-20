@@ -39,6 +39,13 @@ class _PlayPageState extends ConsumerState<PlayPage> {
   Timer? _timer;
   final _search = TextEditingController();
   bool _speakerOn = false;
+  // The song's position between answers, a slider being dragged, and a
+  // volume chosen with - / + that waits 300 ms before it is sent.
+  DateTime _at = DateTime.now();
+  double? _dragMs;
+  int? _volume;
+  Timer? _volumeSend;
+  Timer? _tick;
   String _speakerName = 'Vesopa Till';
 
   PlayApi get _api => ref.read(playApiProvider);
@@ -48,6 +55,7 @@ class _PlayPageState extends ConsumerState<PlayPage> {
     super.initState();
     _load();
     _timer = Timer.periodic(const Duration(seconds: 5), (_) => _refreshPlayer());
+    _tick = Timer.periodic(const Duration(seconds: 1), (_) { if (mounted && _player?['playing'] == true) setState(() {}); });
     final s = ref.read(sessionControllerProvider).value;
     final fallback = '${s?.officeName ?? 'Vesopa'} Till';
     TillSpeakerPrefs.read(fallback).then((p) { if (mounted) setState(() { _speakerOn = p.on; _speakerName = p.name; }); });
@@ -56,6 +64,8 @@ class _PlayPageState extends ConsumerState<PlayPage> {
   @override
   void dispose() {
     _timer?.cancel();
+    _tick?.cancel();
+    _volumeSend?.cancel();
     _search.dispose();
     super.dispose();
   }
@@ -81,7 +91,13 @@ class _PlayPageState extends ConsumerState<PlayPage> {
     if (!_spotifyOn || !mounted) return;
     try {
       final p = await _api.get('/spotify/player');
-      if (mounted) setState(() => _player = p);
+      if (mounted) {
+        setState(() {
+          _player = p;
+          _at = DateTime.now();
+          if (_volumeSend?.isActive != true) _volume = ((p['device'] as Map?)?['volume'] as num?)?.toInt();
+        });
+      }
     } on PlayException catch (_) {}
   }
 
@@ -142,10 +158,18 @@ class _PlayPageState extends ConsumerState<PlayPage> {
         builder: (ctx) => AlertDialog(
           title: const Text('Connect music'),
           content: Column(mainAxisSize: MainAxisSize.min, children: [
-            const Text('Scan with the phone that has the venue\'s Spotify or Apple Music account, or open play.vesopa.com and type the code.',
+            // Sign in on the till (owner, 2026-12-19): Spotify's and Apple's
+            // own sign-in pages, in the till's browser.
+            FilledButton.icon(
+              onPressed: () { Navigator.pop(ctx); launchUrl(Uri.parse(url), mode: LaunchMode.externalApplication); },
+              icon: const Icon(Icons.login),
+              label: const Text('Sign in on this till'),
+            ),
+            const SizedBox(height: 16),
+            const Text('Or scan with the phone that has the venue\'s Spotify or Apple Music account, or open play.vesopa.com and type the code.',
                 textAlign: TextAlign.center),
             const SizedBox(height: 16),
-            WalletQr(data: url, size: 220),
+            WalletQr(data: url, size: 200),
             const SizedBox(height: 12),
             SelectableText(code, style: const TextStyle(fontSize: 34, fontWeight: FontWeight.w800, letterSpacing: 6)),
             const Text('Valid for 15 minutes'),
@@ -260,6 +284,7 @@ class _PlayPageState extends ConsumerState<PlayPage> {
         ])
       else
         Text(device == null ? 'Nothing playing. Choose a speaker.' : 'Nothing playing on ${device['name']}.'),
+      if (item != null && ((item['duration_ms'] as num?) ?? 0) > 0) _position(item, playing),
       const SizedBox(height: 8),
       Row(mainAxisAlignment: MainAxisAlignment.center, children: [
         IconButton(iconSize: 44, onPressed: () => _act('previous'), icon: const Icon(Icons.skip_previous), tooltip: 'Back'),
@@ -270,12 +295,45 @@ class _PlayPageState extends ConsumerState<PlayPage> {
         IconButton(iconSize: 44, onPressed: () => _act('next'), icon: const Icon(Icons.skip_next), tooltip: 'Next'),
       ]),
       if (device != null && device['supports_volume'] != false)
-        Row(children: [
-          const Icon(Icons.volume_down),
-          Expanded(child: _VolumeSlider(value: ((device['volume'] as num?) ?? 50).toDouble(), onDone: (v) => _act('volume', {'volume': v.round()}))),
-          const Icon(Icons.volume_up),
+        Row(mainAxisAlignment: MainAxisAlignment.center, children: [
+          IconButton.filledTonal(iconSize: 32, onPressed: () => _stepVolume(-10), icon: const Icon(Icons.volume_down), tooltip: 'Quieter'),
+          SizedBox(width: 72, child: Text('${_volume ?? '–'}%', textAlign: TextAlign.center, style: const TextStyle(fontSize: 18, fontFeatures: [FontFeature.tabularFigures()]))),
+          IconButton.filledTonal(iconSize: 32, onPressed: () => _stepVolume(10), icon: const Icon(Icons.volume_up), tooltip: 'Louder'),
         ]),
     ])));
+  }
+
+  static String _clock(int ms) {
+    final s = (ms / 1000).floor();
+    return '${s ~/ 60}:${(s % 60).toString().padLeft(2, '0')}';
+  }
+
+  /// Drag to move through the song; it runs on by itself between answers.
+  Widget _position(Map<String, dynamic> item, bool playing) {
+    final dur = (item['duration_ms'] as num).toInt();
+    final base = ((_player?['progress_ms'] as num?) ?? 0).toInt();
+    final live = playing ? base + DateTime.now().difference(_at).inMilliseconds : base;
+    final pos = (_dragMs?.round() ?? live).clamp(0, dur);
+    return Column(children: [
+      Slider(
+        value: pos.toDouble(),
+        max: dur.toDouble(),
+        onChanged: (v) => setState(() => _dragMs = v),
+        onChangeEnd: (v) { setState(() => _dragMs = null); _act('seek', {'position_ms': v.round()}); },
+      ),
+      Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 24),
+        child: Row(children: [Text(_clock(pos), style: const TextStyle(color: Pos.graphite)), const Spacer(), Text(_clock(dur), style: const TextStyle(color: Pos.graphite))]),
+      ),
+    ]);
+  }
+
+  /// - and +: the number changes now, Spotify hears it 300 ms after the last tap.
+  void _stepVolume(int by) {
+    final v = ((_volume ?? 50) + by).clamp(0, 100);
+    setState(() => _volume = v);
+    _volumeSend?.cancel();
+    _volumeSend = Timer(const Duration(milliseconds: 300), () => _api.action('volume', {'volume': v}).catchError((Object _) => <String, dynamic>{}));
   }
 
   Widget _speakersCard(BuildContext context) => Card(
@@ -420,24 +478,5 @@ class SpotifyConnectButton extends StatelessWidget {
             ),
           ),
         ),
-      );
-}
-
-class _VolumeSlider extends StatefulWidget {
-  const _VolumeSlider({required this.value, required this.onDone});
-  final double value;
-  final ValueChanged<double> onDone;
-  @override
-  State<_VolumeSlider> createState() => _VolumeSliderState();
-}
-
-class _VolumeSliderState extends State<_VolumeSlider> {
-  double? _drag;
-  @override
-  Widget build(BuildContext context) => Slider(
-        value: (_drag ?? widget.value).clamp(0, 100),
-        max: 100,
-        onChanged: (v) => setState(() => _drag = v),
-        onChangeEnd: (v) { widget.onDone(v); setState(() => _drag = null); },
       );
 }

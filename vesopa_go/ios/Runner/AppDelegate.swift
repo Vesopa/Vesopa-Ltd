@@ -1,10 +1,12 @@
 import Flutter
+import MusicKit
 import UIKit
 
 @main
 @objc class AppDelegate: FlutterAppDelegate, FlutterImplicitEngineDelegate {
   private var nsd: GoNsd?
   private var teya: TeyaBridge?
+  private var appleMusic: AnyObject?
 
   override func application(
     _ application: UIApplication,
@@ -22,6 +24,96 @@ import UIKit
     // Teya card machines through Teya's own SDK, pairing code (TeyaBridge.swift).
     if let registrar = engineBridge.pluginRegistry.registrar(forPlugin: "TeyaBridge") {
       teya = TeyaBridge(messenger: registrar.messenger())
+    }
+    // Vesopa Play: Apple Music inside Go with Apple's MusicKit (GoAppleMusic below).
+    if let registrar = engineBridge.pluginRegistry.registrar(forPlugin: "GoAppleMusic") {
+      appleMusic = GoAppleMusic(messenger: registrar.messenger())
+    }
+  }
+}
+
+/// Vesopa Play's Apple Music on iPhone and iPad (owner, 2026-12-19: "Apple
+/// Music should use the SDK, in the app"): Apple's MusicKit. Apple's own
+/// sign-in sheet shows Vesopa Go's icon; ApplicationMusicPlayer plays inside
+/// Go, and iOS gives it the lock screen and Control Centre controls (and
+/// AirPlay) by itself. Needs the MusicKit app service on com.vesopa.go and
+/// NSAppleMusicUsageDescription. Dart side: lib/play/apple_music.dart.
+final class GoAppleMusic {
+  private let channel: FlutterMethodChannel
+
+  init(messenger: FlutterBinaryMessenger) {
+    channel = FlutterMethodChannel(name: "com.vesopa.go/applemusic", binaryMessenger: messenger)
+    channel.setMethodCallHandler { [weak self] call, result in
+      Task { @MainActor in await self?.handle(call, result) }
+    }
+  }
+
+  @MainActor
+  private func handle(_ call: FlutterMethodCall, _ result: @escaping FlutterResult) async {
+    let args = call.arguments as? [String: Any] ?? [:]
+    let player = ApplicationMusicPlayer.shared
+    do {
+      switch call.method {
+      case "authorize":
+        let status = await MusicAuthorization.request()
+        var answer: [String: Any] = ["status": "\(status)"]
+        if status == .authorized, let dev = args["developerToken"] as? String {
+          if #available(iOS 16.0, *) {
+            answer["userToken"] = try? await MusicUserTokenProvider().userToken(for: dev, options: .ignoreCache)
+          }
+        }
+        if status == .authorized, let sub = try? await MusicSubscription.current {
+          answer["canPlay"] = sub.canPlayCatalogContent
+        }
+        result(answer)
+      case "play":
+        guard let id = args["id"] as? String, let type = args["type"] as? String else {
+          result(FlutterError(code: "args", message: "id and type", details: nil)); return
+        }
+        let itemId = MusicItemID(id)
+        switch type {
+        case "albums":
+          let r = try await MusicCatalogResourceRequest<Album>(matching: \.id, equalTo: itemId).response()
+          guard let a = r.items.first else { throw NSError(domain: "applemusic", code: 404) }
+          player.queue = [a]
+        case "playlists":
+          let r = try await MusicCatalogResourceRequest<Playlist>(matching: \.id, equalTo: itemId).response()
+          guard let p = r.items.first else { throw NSError(domain: "applemusic", code: 404) }
+          player.queue = [p]
+        default:
+          let r = try await MusicCatalogResourceRequest<Song>(matching: \.id, equalTo: itemId).response()
+          guard let song = r.items.first else { throw NSError(domain: "applemusic", code: 404) }
+          player.queue = [song]
+        }
+        try await player.play()
+        result(nil)
+      case "pause": player.pause(); result(nil)
+      case "resume": try await player.play(); result(nil)
+      case "next": try await player.skipToNextEntry(); result(nil)
+      case "previous": try await player.skipToPreviousEntry(); result(nil)
+      case "seek":
+        player.playbackTime = TimeInterval((args["seconds"] as? Double) ?? 0)
+        result(nil)
+      case "state":
+        var s: [String: Any] = [
+          "playing": player.state.playbackStatus == .playing,
+          "time": player.playbackTime,
+        ]
+        if let entry = player.queue.currentEntry {
+          s["title"] = entry.title
+          s["subtitle"] = entry.subtitle ?? ""
+          if let art = entry.artwork?.url(width: 300, height: 300) { s["image"] = art.absoluteString }
+          if case .song(let song) = entry.item {
+            s["duration"] = song.duration ?? 0
+            s["link"] = song.url?.absoluteString ?? ""
+          }
+        }
+        result(s)
+      default:
+        result(FlutterMethodNotImplemented)
+      }
+    } catch {
+      result(FlutterError(code: "applemusic", message: "\(error.localizedDescription)", details: nil))
     }
   }
 }

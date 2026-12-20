@@ -3,12 +3,13 @@ package com.vesopa.go
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
-import io.flutter.embedding.android.FlutterFragmentActivity
+import com.ryanheise.audioservice.AudioServiceFragmentActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
 
 /**
- * A FlutterFragmentActivity, not a FlutterActivity: fingerprint and face
+ * A FlutterFragmentActivity (audio_service's AudioServiceFragmentActivity, so
+ * Vesopa Play's media notification shares this engine), not a FlutterActivity: fingerprint and face
  * sign-in (local_auth) need the fragment host, and Stripe's sheets need it too.
  *
  * `com.vesopa.go/device` answers what Go asks about this device: whether it is
@@ -16,7 +17,7 @@ import io.flutter.plugin.common.MethodChannel
  * was taken out on 2026-11-18 (owner: "Remove DOJO Tap to Pay SDK completely");
  * Tap to Pay on this device is Vesopa Tap to Pay, through Stripe's Terminal SDK.
  */
-class MainActivity : FlutterFragmentActivity() {
+class MainActivity : AudioServiceFragmentActivity() {
 
     private fun isTelevision(): Boolean {
         val pm = packageManager

@@ -8,7 +8,7 @@
   "contact_website": "https://go.vesopa.com/",
   "video": "https://www.youtube.com/watch?v=RDr_LfkNrxw",
   "track": "internal",
-  "release_notes": "Vesopa Go 1.2.99: Vesopa Play moved to Settings on iPad; speakers and search in bottom sheets; drag through the song; volume - and + answer at once; a now-playing pop-up over the app; Apple Music icon fixed.",
+  "release_notes": "Vesopa Go 1.3.0: Vesopa Play round 2. Connect with Spotify inside the app; Play on this device with Spotify's SDK; Apple Music inside the app on iPhone and iPad; Android media notification on its own Vesopa Play channel; Music / Videos with picture-in-picture.",
   "images": {
     "icon": [
       "play-icon-512.png"
