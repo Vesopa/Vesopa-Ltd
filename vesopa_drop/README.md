@@ -1,0 +1,63 @@
+# Vesopa Drop
+
+**Order It. Get It. Enjoy It.** Vesopa's multi-restaurant ordering and
+delivery app (iPhone, iPad, Android). Restaurants on Vesopa EPOS take orders
+through it; the pilot is Scrum V Café & Bistro at Pontardawe RFC.
+
+A separate app from Scrum V Express (`scrumv_express/`), which is untouched:
+its own app ID `com.vesopaepos.drop`, its own code and its own workflow.
+
+## Decided with the owner (2026-12-20)
+
+- A completely new app; Scrum V Express keeps its own App Store launch.
+- Look: black and white with **Vesopa Lime** `#A5C715`, the green of the
+  real Vesopa logo. Approved from the design previews.
+- **Drivers:** each restaurant's own (as Scrum V today). A shared Vesopa
+  driver team may come later.
+- **Payments:** straight to each restaurant through its own Dojo or Teya;
+  Vesopa invoices its commission monthly.
+- Orders stay ordinary **Vesopa online orders**, so they reach the venue's
+  tills and kitchen screens with no new system.
+
+## What works now (first build)
+
+- Home, from the live Vesopa menus: the restaurants, their real dishes,
+  prices, opening hours, delivery and collection times, closed state.
+- Search across restaurants and dishes, menu-section chips, delivery or
+  collection switch, pull to refresh, plain-English errors with Try again.
+- Large text: cards grow with the phone's text size (tested at 160% on a
+  320 × 640 phone).
+- The Vesopa "V" drawn from the official `logo.svg` shapes.
+
+Not yet (each says so in the app, nothing pretends to work): restaurant
+menus, basket and checkout, sign-in and addresses, orders and tracking, the
+restaurant and driver screens, admin, push notifications.
+
+## Restaurants
+
+Until the server has its own list of Vesopa Drop restaurants (next server
+step), the restaurants are the Vesopa venues named at build time:
+`--dart-define=DROP_VENUES=pontardawe-rfc,other-venue`, and
+`--dart-define=DROP_API=...` for another server.
+
+The pilot's name and photos live in `lib/data/pilot.dart`: on the tills the
+venue is called "Pontardawe RFC", the café is Scrum V Café & Bistro. Its
+dish photos are the café's own ("Photo: Scrum Five"), the same files Scrum V
+Express carries, matched by dish name; a dish with no photo gets a drawn
+card, never another dish's photo.
+
+## Building
+
+```
+flutter pub get
+flutter analyze
+flutter test
+flutter build apk --release   # testing phones only
+```
+
+CI (`.github/workflows/vesopa-drop-build.yml`) is **build only**: it tests,
+builds an APK for testing phones and an unsigned iPhone build. Nothing is
+signed for a store or uploaded.
+
+Fonts: Inter and Space Grotesk, both SIL Open Font Licence (licences in
+`assets/fonts`).
