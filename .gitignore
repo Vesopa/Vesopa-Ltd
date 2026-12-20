@@ -254,3 +254,12 @@ LoughorRFC/store/LoughorRFC-play-assets.zip
 # Card art renders (vesopa_loyalty/tool/card_art/render.js): drawn again in a
 # minute from designs.js; the chosen ones are installed by install_looks.py.
 */store/wallet/designs/
+
+# Apple and other private keys never go in git (2026-12-20): .p8 keys,
+# signing requests and .p12 exports live in Vesopa-Keys and /etc/vesopa.
+# See docs/KEYS-AND-CERTIFICATES.md.
+*.p8
+AuthKey_*
+*.certSigningRequest
+*.p12
+*.mobileprovision
