@@ -225,7 +225,9 @@ class SoloistHost extends Notifier<SoloistState> {
       switch (m['type']) {
         case 'auth_state':
           state = state.copyWith(loggedIn: m['logged_in'] == true,
-              message: m['logged_in'] == true ? 'This till is a Spotify speaker.' : 'Choose this till as the speaker once, from Spotify or Vesopa Play, to link it.');
+              message: m['logged_in'] == true
+                  ? 'This till is a Spotify speaker.'
+                  : 'First time only: open Spotify on a phone on this Wi-Fi, tap the speaker icon and choose this till. Then it plays by itself.');
         case 'playback_state':
           state = state.copyWith(playback: m);
         case 'error':

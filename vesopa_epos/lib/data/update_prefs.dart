@@ -185,6 +185,9 @@ const whatsNewByVersion = <String, List<String>>{
     'Vesopa Play: Sign in on this till opens Spotify\'s or Apple\'s own sign-in page.',
     'Drag the song slider to move through a song; volume - and + answer at once.',
   ],
+  '1.16.80': [
+    'Vesopa Play: Play with no speaker on now picks the venue\'s speaker, or makes this till the speaker by itself.',
+  ],
 };
 
 /// The notes to show once after an update to [VesopaBrand.appVersion], or
