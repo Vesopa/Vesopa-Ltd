@@ -211,9 +211,11 @@ Owner's answers, 2026-12-20:
   `beta`, Android TV 2000101 on `tv:beta`, go.vesopa.com/install
   (run 50605429169); iOS TestFlight 1.3.5 (1) sent to Beta App Review,
   testflight.apple.com/join/zgg5YSn8 (run 50605431245).
-- [ ] `ALEXA_SKILL_ID` into the live `.env`: Go - server live now sets it
-  (`go-server.yml` passes it, `go_server.py alexa_skill_id`), then restarts and
-  checks. Owner's word 2026-12-20 ("Please add it to the live back office").
+- [x] `ALEXA_SKILL_ID` into the live `.env`, owner's word 2026-12-20 ("Please
+  add it to the live back office"; "use vespa beta for testing now": the
+  "Vesopa beta" skill is the test skill): #330 merged (1d743df); Go - server
+  live (run 50616939982) set it, restarted, /health 200. /alexa/vesopa-play no
+  longer answers 503; unsigned requests are refused as they should be.
 - [ ] Owner links an Echo Show with a code from Go (Vesopa Play > Kitchen
   Display > Link an Echo Show).
 
@@ -710,3 +712,10 @@ Deploy note 2026-12-16: the live back office's src/server.js, public/app.js and 
 | Rewards and games redesign (owner, 2026-12-20: "looking very messy ... make it clean like Apple ... Christmas theme"; then "neon green is too highlighted use white"; then "add a 3D floating icon of Santa ... moves") | design board only (not in the app yet): Rewards = one points ring, a white welcome-gift ticket, two rows; Play = Christmas Drop card with lights, falling gifts, the scooter and an original floating Santa (bobs, reduced-motion still), Drop Dash and Memory tiles. Style: white for big shapes, Vesopa Lime only as small accents. Pull request opened for the vesopa_drop branch (build checks only; nothing deployed or released) |
 
 | Google Smart Tap set up (owner, 2026-12-20, screenshot of the Google Pay & Wallet Console) | Authentication key **version 1** uploaded and Active (`GoogleSmartTapKey1`, a P-256 public key; the private half belongs only in the reader). **Collector ID 55414480** (not secret). Our server needed no change: `src/wallet_google.js` already sends `enableSmartTap`, `redemptionIssuers` (our own issuer) and each card's `smartTapRedemptionValue` (the card number, as in the QR). Still to do: set up the certified reader (e.g. Dot Origin VTAP100) with Collector ID 55414480, key version 1 and the private key of GoogleSmartTapKey1, typing the value into the till. The Vesopa Reader (ESP32 + PN532) and Vesopa Go on a phone cannot read Smart Tap; only a certified reader can |
+
+## Claude sign-in through auth.vesopa.com (WorkOS Custom OIDC), 2026-12-20
+
+| Ask | Status |
+| --- | --- |
+| "Set everything up in auth.vesopa.com ... key let me know" (owner, 2026-12-20, screenshots of Anthropic's SSO set-up at setup.workos.com, Custom OIDC, steps 2 and 4) | auth.vesopa.com needs no code change: discovery https://auth.vesopa.com/.well-known/openid-configuration, authorization code + PKCE S256, RS256 ID tokens, client_secret_basic, userinfo returns email, email_verified, given_name, family_name (openid profile email are a new app's default scopes). Owner makes the app himself at auth.vesopa.com/developers/new (type Web, redirect URI pasted from WorkOS step 2 with its copy button), then Credentials > new secret, shown once: client ID and secret go straight into WorkOS step 4, never in chat or GitHub. Advanced settings as ticked: Client secret basic, RS256, userinfo on, PKCE on. Waiting on the owner |
+| "Go to auth and set everything yourself" (owner, 2026-12-20; the app "Claude", client id 1e4a208a111d8a5d74cef1d87394f02d, was made as "In the browser", so it had no secret) | Back office - patch, target live, run **claude-sso** (client id in the email box): `vesopa_auth/scripts/claude-sso.js` makes the app "On a server" (web), checks its redirect URIs, makes sure of authorization_code + refresh_token and openid profile email, and makes one secret labelled "WorkOS (Claude SSO)" (never a second). The Actions log is public, so the secret is printed only sealed to `vesopa_auth/scripts/claude-sso.pub.pem`; the private key stayed in the Claude session and the owner was given the secret in chat to paste into WorkOS. **Done on live 2026-12-20** (runs 50608804253, 50608937279): type spa -> web; the redirect had been typed with "|" for the capital I (WorkOS said callback-url-not-found), now exactly https://sso.claude.com/sso/oidc/hGXcvI4aizYDNrJ5K7XoRj9yV/callback (sso.claude.com answers connection-inactive for it, i.e. found); grants authorization_code refresh_token; scopes openid profile email; secret ending v12w. Waiting on the owner: WorkOS Step 4 and Step 5 test |
