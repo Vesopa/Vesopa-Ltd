@@ -17,6 +17,7 @@ import 'dart:io';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:http/http.dart' as http;
 import 'package:path_provider/path_provider.dart';
+import 'package:url_launcher/url_launcher.dart';
 import 'package:web_socket_channel/web_socket_channel.dart';
 
 import '../main.dart' show apiBaseProvider;
@@ -71,6 +72,41 @@ class PlayApi {
   Future<Map<String, dynamic>> queue(String uri) => _send('POST', '/spotify/queue', {'uri': uri});
   Future<Map<String, dynamic>> link() => _send('POST', '/link', const {});
   Future<Map<String, dynamic>> soloist() => _send('GET', '/soloist');
+
+  /// Connect with Spotify on this till (owner, 2026-12-20: "connect natively
+  /// from everywhere"): Spotify's own sign-in page in the till's browser,
+  /// answering this till on http://127.0.0.1:8888/spotify/callback (registered
+  /// in the Spotify app), the way desktop apps sign in. No code, no QR.
+  Future<Map<String, dynamic>> connectSpotifyHere() async {
+    final HttpServer server;
+    try {
+      server = await HttpServer.bind(InternetAddress.loopbackIPv4, 8888);
+    } catch (_) {
+      throw PlayException('Another program on this till is using port 8888. Close it and try again.');
+    }
+    try {
+      final r = await _send('POST', '/spotify/connect', const {'via': 'local'});
+      if (!await launchUrl(Uri.parse(r['url'] as String), mode: LaunchMode.externalApplication)) {
+        throw PlayException('The till could not open a browser for Spotify\'s sign-in.');
+      }
+      final req = await server.firstWhere((q) => q.uri.path == '/spotify/callback').timeout(const Duration(minutes: 5));
+      final q = req.uri.queryParameters;
+      final ok = q['code'] != null;
+      req.response
+        ..headers.contentType = ContentType.html
+        ..write('<!doctype html><meta charset="utf-8"><title>Vesopa Play</title>'
+            '<body style="font-family:system-ui;background:#0B0E0A;color:#F2EFE6;display:grid;place-items:center;height:90vh">'
+            '<div style="text-align:center"><h2 style="color:${ok ? '#A5C715' : '#ff8a7a'}">${ok ? 'Spotify connected' : 'Spotify was not connected'}</h2>'
+            '<p>You can close this window and go back to the till.</p></div>');
+      await req.response.close();
+      if (!ok) throw PlayException(q['error'] == 'access_denied' ? 'Spotify sign-in was cancelled.' : 'Spotify did not connect.');
+      return _send('POST', '/spotify/finish', {'code': q['code'], 'state': q['state']});
+    } on TimeoutException {
+      throw PlayException('Spotify sign-in timed out. Try again.');
+    } finally {
+      await server.close(force: true);
+    }
+  }
 }
 
 final playApiProvider = Provider<PlayApi>(

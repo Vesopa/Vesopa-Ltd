@@ -150,14 +150,31 @@ class _PlayPageState extends ConsumerState<PlayPage> {
     }
   }
 
-  Future<void> _connect({bool apple = false}) async {
+  /// Spotify's own sign-in on this till (browser, back to the till by itself).
+  Future<void> _connectSpotifyHere() async {
+    _toast('Sign in to Spotify in the browser window that opens.');
+    try {
+      final done = await _api.connectSpotifyHere();
+      if (!mounted) return;
+      _toast(done['premium'] == false
+          ? '${done['account']} is connected, but it is not Premium: Spotify only lets Premium accounts be controlled.'
+          : '${done['account']} is connected.');
+      await _load();
+    } on PlayException catch (e) {
+      if (mounted) _toast(e.message);
+    }
+  }
+
+  Future<void> _connect({bool apple = false, bool player = false}) async {
     try {
       final r = await _api.link();
       if (!mounted) return;
       final code = r['code'] as String;
       final url = r['url'] as String;
       if (apple) {
-        await launchUrl(Uri.parse(url.replaceFirst('/connect?', '/player?')), mode: LaunchMode.externalApplication);
+        // Connect with Apple Music: Apple's own MusicKit sign-in starts at once
+        // in the browser; the player plays on this till afterwards.
+        await launchUrl(Uri.parse(player ? url.replaceFirst('/connect?', '/player?') : '$url&apple=1'), mode: LaunchMode.externalApplication);
         return;
       }
       await showDialog<void>(
@@ -193,31 +210,30 @@ class _PlayPageState extends ConsumerState<PlayPage> {
   /// Play with no active speaker: the venue's favourite (or the first one
   /// on) takes over; with none on, this till becomes the speaker (Spotify
   /// Soloist) and plays.
+  /// Play with no active speaker (owner, 2026-12-20): the venue's favourite
+  /// (or the first one on) takes over; with none on, the Spotify app on this
+  /// till (Spotify's own Windows app) is opened, becomes the speaker, and plays.
   Future<void> _speakerFallback(String uri) async {
     List<Map<String, dynamic>> live() => [for (final d in _devices) if (d['restricted'] != true) d];
     await _loadDevices();
     var list = live();
-    if (list.isEmpty && SoloistHost.supported) {
-      if (!_speakerOn) await _setSpeaker(true);
-      final host = ref.read(soloistHostProvider);
-      if (host.phase == 'error') throw PlayException(host.message ?? 'This till could not start as a speaker.');
-      // The till shows in Spotify once it has started and is linked.
-      for (var i = 0; i < 12 && list.isEmpty; i++) {
+    if (list.isEmpty && Platform.isWindows) {
+      final opened = await launchUrl(Uri.parse(uri.isEmpty ? 'spotify:' : uri), mode: LaunchMode.externalApplication).catchError((Object _) => false);
+      if (!opened) {
+        throw PlayException('Install the Spotify app on this till (Microsoft Store or spotify.com/download) and sign in with the venue\'s account, then press Play.');
+      }
+      for (var i = 0; i < 10 && list.isEmpty; i++) {
         await Future<void>.delayed(const Duration(seconds: 2));
         await _loadDevices();
         list = live();
-        final now = ref.read(soloistHostProvider);
-        if (now.phase == 'error') throw PlayException(now.message ?? 'This till could not start as a speaker.');
       }
       if (list.isEmpty) {
-        throw PlayException(ref.read(soloistHostProvider).loggedIn
-            ? 'This till is starting as a speaker. Press Play again in a moment.'
-            : 'First time only: open Spotify on a phone on this Wi-Fi, tap the speaker icon and choose "$_speakerName". After that the till plays by itself.');
+        throw PlayException('Spotify is opening on this till. Sign in there with the venue\'s account if it asks, then press Play again.');
       }
     }
-    if (list.isEmpty) throw PlayException('No Spotify speaker is on. Switch one on, or turn on "Use this till as a speaker".');
-    final mine = list.where((d) => d['name'] == _speakerName);
-    final pick = mine.isNotEmpty ? mine.first : list.firstWhere((d) => d['favourite'] == true, orElse: () => list.first);
+    if (list.isEmpty) throw PlayException('No Spotify speaker is on. Open Spotify on a speaker, phone or this till.');
+    final computer = list.where((d) => '${d['type']}'.toLowerCase() == 'computer');
+    final pick = list.firstWhere((d) => d['favourite'] == true, orElse: () => computer.isNotEmpty ? computer.first : list.first);
     await _api.action('transfer', {'device_id': pick['id'], 'play': uri.isEmpty});
     if (uri.isNotEmpty) await _api.action('play', {'uri': uri, 'device_id': pick['id']});
     await _loadDevices();
@@ -294,7 +310,8 @@ class _PlayPageState extends ConsumerState<PlayPage> {
         const SizedBox(height: 8),
         Text(sp['status'] == 'expired' ? 'Spotify asked to be connected again.' : 'Connect the venue\'s Spotify Premium account to choose music and speakers from the till.'),
         const SizedBox(height: 12),
-        SpotifyConnectButton(onPressed: () => _connect()),
+        SpotifyConnectButton(onPressed: _connectSpotifyHere),
+        TextButton(onPressed: () => _connect(), child: const Text('Use a phone instead')),
       ])));
     }
     final p = _player ?? const {};
@@ -486,7 +503,12 @@ class _PlayPageState extends ConsumerState<PlayPage> {
           : am['connected'] == true
               ? 'Connected. Apple Music plays on the device where it is open. On an iPhone or iPad, send it to speakers with AirPlay from Control Centre.'
               : 'Connect the venue\'s Apple Music subscription on the device that plays: the till, an iPad, or a phone by the speakers.'),
-      trailing: ready && !Platform.isIOS ? FilledButton.tonal(onPressed: () => _connect(apple: true), child: const Text('Open Apple Music player')) : null,
+      trailing: ready && !Platform.isIOS
+          ? FilledButton.tonal(
+              onPressed: () => _connect(apple: true, player: am['connected'] == true),
+              child: Text(am['connected'] == true ? 'Open Apple Music player' : 'Connect with Apple Music'),
+            )
+          : null,
     ));
   }
 }
