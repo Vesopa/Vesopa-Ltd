@@ -76,4 +76,5 @@ jobs:
         working-directory: vesopa_go
         run: |
           flutter pub get
+          sh tool/fetch_spotify_ios_sdk.sh
           flutter build ios --debug --no-codesign
