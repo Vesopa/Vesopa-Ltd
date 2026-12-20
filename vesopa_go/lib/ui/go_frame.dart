@@ -31,6 +31,7 @@ import 'fit_text.dart';
 import 'idle_sketch.dart';
 import 'pages/card_machine_page.dart' show deviceMachine;
 import 'pages/connection_page.dart';
+import 'pages/play_page.dart' show PlayTopBarButton, PlayPage;
 import 'sounds.dart';
 import 'theme.dart';
 import 'gateway_mark.dart';
@@ -64,6 +65,8 @@ class StatusChips extends ConsumerWidget {
     // A phone's bar has room for one light: the link to the back office.
     final phone = MediaQuery.sizeOf(context).width < 600;
     return Row(mainAxisSize: MainAxisSize.min, children: [
+      // Vesopa Play, before the till light (owner, 2026-12-20).
+      PlayTopBarButton(onOpenPage: () => goNavigator.currentState?.push(MaterialPageRoute<void>(builder: (_) => const PlayPage()))),
       if (!phone) ...[
       _StatusIcon(
         icon: via == 'tap' ? Icons.contactless_rounded : Icons.point_of_sale_rounded,

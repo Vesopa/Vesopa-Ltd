@@ -1307,3 +1307,40 @@ class _PlayCardState extends ConsumerState<_PlayCard> {
     );
   }
 }
+
+
+/// Vesopa Play in the top bar, before the till light (owner, 2026-12-20):
+/// the round album art while music plays (a note when it is paused), opening
+/// the centre card with every control. Shown once Spotify is connected.
+class PlayTopBarButton extends ConsumerWidget {
+  const PlayTopBarButton({required this.onOpenPage, super.key});
+  final VoidCallback onOpenPage;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final now = ref.watch(playNowProvider);
+    if (!now.connected) return const SizedBox.shrink();
+    final art = now.item?['image'] as String?;
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 4),
+      child: Tooltip(
+        message: now.item == null ? 'Vesopa Play' : 'Now playing: ${now.item!['name']}',
+        child: InkWell(
+          customBorder: const CircleBorder(),
+          onTap: () => now.item == null ? onOpenPage() : showPlayCard(context, onOpenPage),
+          child: Container(
+            width: 40,
+            height: 40,
+            padding: const EdgeInsets.all(2),
+            decoration: BoxDecoration(shape: BoxShape.circle, color: now.playing ? Tp.brandLime : Colors.transparent),
+            child: ClipOval(
+              child: art != null && now.playing
+                  ? Image.network(art, fit: BoxFit.cover)
+                  : const Icon(Icons.queue_music_rounded, size: 26),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
