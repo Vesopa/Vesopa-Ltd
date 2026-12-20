@@ -1,0 +1,179 @@
+{
+  "interactionModel": {
+    "languageModel": {
+      "invocationName": "vesopa play",
+      "intents": [
+        {
+          "name": "AMAZON.CancelIntent",
+          "samples": []
+        },
+        {
+          "name": "AMAZON.HelpIntent",
+          "samples": []
+        },
+        {
+          "name": "AMAZON.StopIntent",
+          "samples": []
+        },
+        {
+          "name": "AMAZON.NavigateHomeIntent",
+          "samples": []
+        },
+        {
+          "name": "AMAZON.FallbackIntent",
+          "samples": []
+        },
+        {
+          "name": "AMAZON.PauseIntent",
+          "samples": []
+        },
+        {
+          "name": "AMAZON.ResumeIntent",
+          "samples": []
+        },
+        {
+          "name": "AMAZON.NextIntent",
+          "samples": []
+        },
+        {
+          "name": "AMAZON.PreviousIntent",
+          "samples": []
+        },
+        {
+          "name": "LinkIntent",
+          "slots": [
+            {
+              "name": "code",
+              "type": "AMAZON.NUMBER"
+            }
+          ],
+          "samples": [
+            "{code}",
+            "the code is {code}",
+            "my code is {code}",
+            "link {code}",
+            "link with {code}",
+            "code {code}"
+          ]
+        },
+        {
+          "name": "PlayMusicIntent",
+          "slots": [
+            {
+              "name": "query",
+              "type": "AMAZON.SearchQuery"
+            }
+          ],
+          "samples": [
+            "play {query}",
+            "put on {query}",
+            "play some {query}",
+            "start {query}",
+            "play the {query} playlist",
+            "play music by {query}"
+          ]
+        },
+        {
+          "name": "VolumeIntent",
+          "slots": [
+            {
+              "name": "direction",
+              "type": "VolumeDirection"
+            },
+            {
+              "name": "level",
+              "type": "AMAZON.NUMBER"
+            }
+          ],
+          "samples": [
+            "turn it {direction}",
+            "turn the music {direction}",
+            "volume {direction}",
+            "make it {direction}",
+            "set the volume to {level}",
+            "volume {level}"
+          ]
+        },
+        {
+          "name": "WhatsPlayingIntent",
+          "slots": [],
+          "samples": [
+            "what's playing",
+            "what song is this",
+            "what is playing",
+            "who is this",
+            "what's this song"
+          ]
+        },
+        {
+          "name": "NextOrderIntent",
+          "slots": [],
+          "samples": [
+            "what's next",
+            "what is next",
+            "next order",
+            "what's the next order",
+            "read the next order",
+            "show the orders",
+            "show orders"
+          ]
+        },
+        {
+          "name": "OrdersCountIntent",
+          "slots": [],
+          "samples": [
+            "how many orders are waiting",
+            "how many orders",
+            "how many tickets are open",
+            "how busy are we"
+          ]
+        },
+        {
+          "name": "OrderReadyIntent",
+          "slots": [
+            {
+              "name": "number",
+              "type": "AMAZON.NUMBER"
+            }
+          ],
+          "samples": [
+            "order {number} is ready",
+            "{number} is ready",
+            "mark order {number} ready",
+            "mark {number} ready",
+            "order number {number} is ready",
+            "ticket {number} is ready",
+            "bump {number}",
+            "bump order {number}"
+          ]
+        }
+      ],
+      "types": [
+        {
+          "name": "VolumeDirection",
+          "values": [
+            {
+              "name": {
+                "value": "up",
+                "synonyms": [
+                  "louder",
+                  "higher"
+                ]
+              }
+            },
+            {
+              "name": {
+                "value": "down",
+                "synonyms": [
+                  "quieter",
+                  "lower",
+                  "softer"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    }
+  }
+}

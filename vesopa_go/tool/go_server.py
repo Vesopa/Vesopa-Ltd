@@ -373,6 +373,15 @@ STRIPE_LIVE_ENV = {
 }
 
 
+def set_env(app, lines):
+    """Each NAME=value line replaces that name in the app's .env (or is added).
+    Sent on stdin, never on a command line."""
+    script = (f"cd {app} && touch .env && while IFS= read -r line; do k=${{line%%=*}}; "
+              "grep -v \"^$k=\" .env > .env.vesopa-tmp || true; cat .env.vesopa-tmp > .env; "
+              "printf '%s\\n' \"$line\" >> .env; done; rm -f .env.vesopa-tmp")
+    sh(script, data=("\n".join(lines) + "\n").encode())
+
+
 def stripe_live_keys(app):
     lines, names = [], []
     for name, prefixes in STRIPE_LIVE_ENV.items():
@@ -386,11 +395,30 @@ def stripe_live_keys(app):
     if not lines:
         note("  Stripe live keys: none in GitHub secrets; .env unchanged")
         return
-    script = (f"cd {app} && touch .env && while IFS= read -r line; do k=${{line%%=*}}; "
-              "grep -v \"^$k=\" .env > .env.vesopa-tmp || true; cat .env.vesopa-tmp > .env; "
-              "printf '%s\\n' \"$line\" >> .env; done; rm -f .env.vesopa-tmp")
-    sh(script, data=("\n".join(lines) + "\n").encode())
+    set_env(app, lines)
     note(f"  .env: {', '.join(names)} set from GitHub secrets")
+
+
+# Vesopa Play's Alexa skill id (owner, 2026-12-20), from the workflow into the
+# live back office's .env (play_alexa.js refuses every request without it). It
+# is an id, not a password: Amazon still signs every request and the server
+# checks that signature. Only changed when it differs.
+ALEXA_ID = re.compile(r"amzn1\.ask\.skill\.[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}")
+
+
+def alexa_skill_id(app):
+    value = os.environ.get("ALEXA_SKILL_ID", "").strip()
+    if not value:
+        note("  ALEXA_SKILL_ID: not given; .env unchanged")
+        return
+    if not ALEXA_ID.fullmatch(value):
+        raise SystemExit("! ALEXA_SKILL_ID does not look like an Alexa skill id; .env unchanged")
+    now = text(f"cd {app} && grep '^ALEXA_SKILL_ID=' .env | tail -1 | cut -d= -f2-", check=False)
+    if now == value:
+        note(f"  ALEXA_SKILL_ID: already {value}")
+        return
+    set_env(app, [f"ALEXA_SKILL_ID={value}"])
+    note(f"  .env: ALEXA_SKILL_ID set to {value}")
 
 
 def restart_and_check(domain, app, folder):
@@ -510,6 +538,8 @@ def main():
         if m == "live":
             note("== Stripe live keys")
             stripe_live_keys(app)
+            note("== Vesopa Play Alexa skill")
+            alexa_skill_id(app)
         note("== restart")
         restart_and_check(domain, app, folder)
         if m == "live":

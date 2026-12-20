@@ -2276,4 +2276,8 @@ module.exports = {
   parseSites,
   formatSites,
   venueSites,
+  // For Vesopa Play's Alexa skill (src/play_alexa.js): the board on an Echo
+  // Show, and "order 12 is ready" by voice.
+  loadBoard,
+  bumpTicket,
 };

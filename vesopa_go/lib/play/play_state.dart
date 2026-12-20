@@ -68,6 +68,12 @@ class PlayNowNotifier extends Notifier<PlayNow> {
   Timer? _volumeSend;
   bool _pageOpen = false;
   int _misses = 0;
+  // A seek the person just made (owner, 2026-12-20: "scrollbar of Spotify
+  // should settle as loaded, not showing the old location after the scrollbar
+  // changed by user"): Spotify keeps reporting the old place for a moment, so
+  // its answers are not believed until they reach the new place or 5 s pass.
+  int? _seekTo;
+  DateTime? _seekAt;
 
   TapApi get _api => ref.read(apiProvider);
 
@@ -102,13 +108,26 @@ class PlayNowNotifier extends Notifier<PlayNow> {
       final p = await _api.getJson('/till/play/spotify/player');
       _misses = 0;
       final device = p['device'] is Map ? Map<String, dynamic>.from(p['device'] as Map) : null;
+      var progress = (p['progress_ms'] as num?)?.toInt() ?? 0;
+      var progressAt = DateTime.now();
+      if (_seekTo != null && _seekAt != null) {
+        final since = DateTime.now().difference(_seekAt!);
+        final expected = _seekTo! + (state.playing ? since.inMilliseconds : 0);
+        if (since < const Duration(seconds: 5) && (progress - expected).abs() > 2500) {
+          progress = _seekTo!;
+          progressAt = _seekAt!;
+        } else {
+          _seekTo = null;
+          _seekAt = null;
+        }
+      }
       state = PlayNow(
         connected: true,
         playing: p['playing'] == true,
         item: p['item'] is Map ? Map<String, dynamic>.from(p['item'] as Map) : null,
         device: device,
-        progressMs: (p['progress_ms'] as num?)?.toInt() ?? 0,
-        at: DateTime.now(),
+        progressMs: progress,
+        at: progressAt,
         // A volume the person just set wins until it has been sent.
         volume: _volumeSend?.isActive == true ? state.volume : (device?['volume'] as num?)?.toInt(),
       );
@@ -165,7 +184,9 @@ class PlayNowNotifier extends Notifier<PlayNow> {
   Future<void> previous() => _put('previous');
 
   Future<void> seek(int ms) {
-    state = state.copyWith(progressMs: ms, at: DateTime.now());
+    _seekTo = ms;
+    _seekAt = DateTime.now();
+    state = state.copyWith(progressMs: ms, at: _seekAt);
     return _put('seek', {'position_ms': ms});
   }
 

@@ -157,6 +157,66 @@ and groups of speakers, maybe Alexa.
   businesses; Spotify may refuse the Business access. Owner decided to go
   ahead. Per-venue off switch is in the back office.
 
+## Vesopa Play redesign + Alexa skill, 2026-12-20
+
+Owner: "I want to use Alexa App ... Vesopa Play should be the name of the
+Alexa App would be able to Play Music and show the orders and others in
+Display Screen compatible Alexa. And Apple Music and Spotify not below. I want
+a tab like feature ... why the poster in apple not showing, scrollbar of
+Spotify should settle as loaded not showing to the user location after
+scrollbar changed by user, Apple Music loading time taking not showing any
+loading, picture poster not showing in Apple Music. And then publish to open
+testing and testflight and go.vesopa.com/install ... create 3 design using
+Claude Design of a fresh UI like Apple Music guidelines and I'll choose."
+
+Owner's answers, 2026-12-20:
+- Alexa skill "Vesopa Play" does all four: music by voice (through the
+  venue's Spotify on the Echo; Alexa cannot play Apple Music for a skill),
+  Kitchen Display on an Echo Show, Customer Display on an Echo Show, and a
+  now-playing screen. The owner has **no Amazon Developer account yet** and
+  will make one: build everything now plus a set-up guide.
+- Play screen layout: **sidebar on iPad and the TV** (Spotify, Apple Music,
+  Speakers, Videos), tabs on phones. Not stacked one under the other.
+- Release to: Go Play open testing (`beta` + `tv:beta`), TestFlight, and
+  go.vesopa.com/install. No EPOS release this time.
+
+- [x] 3 designs on the Claude Design canvas "Vesopa Play redesign: 3 options"
+  (A Daylight, B Night Service, C Venue Console). (2026-12-20)
+- [x] Owner picked **C, Venue Console** (2026-12-20).
+- [x] Fixes (Go 1.3.5): the Spotify seek bar keeps the dropped place until
+  Spotify reports it (it showed the old place for a moment); the Apple Music
+  poster (MusicKit gave musicKit:// artwork addresses Flutter cannot load: the
+  catalog song's https artwork is used, else the search row's; the server
+  fills Apple's {c}/{f} artwork template too); Apple Music shows the chosen
+  song with a spinner while it starts, the sheet closes at once; Apple Music
+  errors in plain words; artwork never shows a broken image.
+- [x] Go Play page as the Venue Console (`lib/ui/pages/play_page.dart`): dark
+  sidebar on iPad/TV (width >= 840), tabs on phones; Now playing (Spotify |
+  Apple Music switch, live speakers, three Echo Show screen cards), Spotify,
+  Apple Music, Speakers, Kitchen Display, Customer Display, Videos; the
+  section and service are remembered. Test `test/play_console_test.dart`.
+- [x] Alexa skill: server `src/play_alexa.js` (POST /alexa/vesopa-play with
+  Amazon's signature checks; /till/play/alexa and /api/play/alexa; six-digit
+  link codes from Go), kitchen `loadBoard`/`bumpTicket` exported, test
+  `test/play-alexa.test.js`, skill package `vesopa_server/alexa/vesopa-play/`,
+  guide `docs/vesopa-play-alexa.md`.
+- [x] Owner: Amazon Developer account and the skill, 2026-12-20: named
+  "Vesopa beta" in the developer console, en-GB, skill id
+  `amzn1.ask.skill.afe36e09-0ae3-4f5c-b5dc-98a0854b5442` (an id, not a secret).
+- [x] Back-office deploy, owner's word 2026-12-20 ("Yea go in"): #328 merged
+  (f422b87); Go - server check then live (run 50605597485): /health 200 on
+  backoffice and go.vesopaepos.com; /alexa/vesopa-play answers 503 "not set
+  up (ALEXA_SKILL_ID)" until the owner's skill id is in the live `.env`.
+- [x] Go **1.3.5** released 2026-12-20: Play phone version code 101 on
+  `beta`, Android TV 2000101 on `tv:beta`, go.vesopa.com/install
+  (run 50605429169); iOS TestFlight 1.3.5 (1) sent to Beta App Review,
+  testflight.apple.com/join/zgg5YSn8 (run 50605431245).
+- [ ] `ALEXA_SKILL_ID` into the live `.env`: Go - server live now sets it
+  (`go-server.yml` passes it, `go_server.py alexa_skill_id`), then restarts and
+  checks. Owner's word 2026-12-20 ("Please add it to the live back office").
+- [ ] Owner links an Echo Show with a code from Go (Vesopa Play > Kitchen
+  Display > Link an Echo Show).
+
 ## Vesopa Go card reader (ESP32 + PN532), 2026-12-07
 
 | Ask | Status |
@@ -632,6 +692,14 @@ Deploy note 2026-12-16: the live back office's src/server.js, public/app.js and 
 | "Vesopa go is live on Google Play Store, big announcement available on Android Devices and Android TV differently" (owner, 2026-12-18). Owner's choices: news on go.vesopa.com; two cards (phone/tablet and TV), both the same listing com.vesopa.go; iPhone/iPad keep "Join on TestFlight"; Dojo, Teya and Stripe named; animated diagrams plus real screens; straight to live | built: launch strip at the top, hero says "Now on Google Play for Android and Android TV", Google Play buttons (https://play.google.com/store/apps/details?id=com.vesopa.go) first in the hero and Get it, a "Live today" section with the two cards, FAQ, install, get-started, whats-new, bd and the sign-up page's link moved off the Play test link; new Android QR (tool/make_site_media.py URL updated) |
 | "Hide the entry with sound with vesopa V animation for the listing from back office" | admin.vesopa.com > **Websites** (vesopa_admin/src/go_site.js, views/websites.ejs): two ticks, "Vesopa V intro with sound" and "Now on Google Play launch strip", stored in adm_settings `go_site`, read by the site from the public https://admin.vesopa.com/public/go-site.json (CORS go.vesopa.com only, cached a minute; js/switches.js). The way in (js/sound.js) now draws the Vesopa V (left, right, then the lime) before "Best with sound"; off, the page opens straight away. Both on until changed; if admin can't be reached the site keeps them on |
 | A blog on Vesopa Go "explaining what it does and how it would work ... graphics and animations, section after section ... premium feel" | go.vesopa.com/blog/vesopa-go/ (and /blog/): the five things folding into one phone on scroll, before (three Windows apps), five jobs (tabs with real screens), the back office setting each device's job, Vesopa Reader (bank, membership, staff and gift cards), Dojo/Teya/Stripe flow, Android TV, devices and tills together, four steps to start. css/blog.css, js/blog.js; reduced motion shows it still |
+
+## Vesopa Drop: multi-restaurant ordering and delivery (`vesopa_drop/`)
+
+| Ask | Status |
+|---|---|
+| "Transform my existing Scrum V Cafe application into VESOPA DROP, a premium multi-restaurant food ordering and delivery platform inspired by Deliveroo and Uber Eats ... Tagline: Order It. Get It. Enjoy It. ... integrate with existing Vesopa EPOS terminals, kitchen screens ... Do not rename, replace or interfere with Vesopa Go or Vesopa Express ... Protect the existing TestFlight build ... ask me one question at a time ... never make destructive changes without approval" (owner, 2026-12-20) | **started 2026-12-20, branch `claude/vesopa-drop-1797771676`, not released, nothing deployed.** Inspected first: Scrum V Express (`scrumv_express/`) tests all pass (app 55; server delivery 61, dinein 42). Design previews (Home, menu, tracking, iPad, driver, admin): https://claude.ai/artifact/B8zQA53o1eyTTWqctKzPar, look approved. Owner's answers: **a completely new app** (Scrum V Express and its App Store/TestFlight launch untouched; app ID `com.vesopaepos.drop`); look **black/white + Vesopa Lime #A5C715**; **drivers = each restaurant's own**; **payments = each restaurant's own Dojo/Teya, Vesopa invoices commission monthly**. Built: the Flutter app with its home screen on the live Vesopa menus (restaurants, dishes, hours, delivery/collection times, search, sections), build-only CI `.github/workflows/vesopa-drop-build.yml`. Then (owner, 2026-12-20: "go for the work now"; owner's logo given the same day): restaurant menu, dish sheet with the tills' own extras and rules, basket (one restaurant at a time, lines as Vesopa online ordering prices them), the owner's scooter logo as the app icon. Then checkout (owner, 2026-12-20: **guest checkout, account optional**): delivery or collection, postcode checked against the delivery area, the restaurant's fee/free-over/minimum, card (restaurant's own Dojo/Teya page) or cash or pay on collection as the restaurant allows, through the existing `/delivery/order` and `/order` routes with an Idempotency-Key; live order page polling every 10 s; Orders tab; 29 tests. Live preview (sample of the real menu, in the browser): https://claude.ai/artifact/A4XiJ9jzKRtzrN2CYFe2zL. A brochure for Merion Davies was made in chat (not in the repo). **Next:** optional account sign-in; restaurant and driver screens; server (new files only, owner's OK before any deploy): the list of Drop restaurants, a per-venue Drop switch, commission records. Open: a Vesopa Drop logo (the Vesopa V is used until then); push notifications need a Firebase app (owner's go-ahead); 26 pilot dishes have empty allergen lists (fix in the back office before launch) |
+| "VESOPA DROP — FINAL POLISH ... Customer rewards: welcome coupons, free delivery, loyalty points, referrals and seasonal offers. Games & contests: DROP DASH, VESOPA MEMORY and CHRISTMAS DROP ... free-to-enter contests, leaderboards, fair scoring and points-based prizes such as free-delivery vouchers. Riders: earnings, incentives, achievements and safety. Quality: audit ... Protection: preserve existing data and never interfere with Vesopa Go, Vesopa Express, EPOS ... ask short questions ONE AT A TIME ... show previews before major changes" (owner, 2026-12-20) | **in progress.** Owner's answers: **Vesopa pays for rewards** (restaurants get full price; Vesopa takes rewards off its monthly commission invoice; restaurants may still run their own offers); **sign-in by email code plus Apple and Google** (Apple/Google need the owner's developer set-up); amounts **"smaller to start"**: welcome = free delivery on the first order; 1 point per £1, 100 points = a free-delivery voucher; refer a friend = both get free delivery after the friend's first order; Christmas double points 20–26 Dec; games free, up to 3 plays and 30 points a day; weekly DROP DASH top 3 each win a free-delivery voucher; scores checked on the server; one account per person; contest rules in the app. Preview (design board, row "Rewards and games"): sign in, rewards, games, DROP DASH (side-on: tap to jump cones, grab orders). Rewards need a new server part (new files only; deploy only with the owner's OK). Audit so far: the app ignored a restaurant's own offer, which the server takes off before the minimum and the free-over amount; fixed (shown on the menu and at checkout); collection refused in the app when the restaurant has it off; 31 tests. Riders (owner, 2026-12-20): **the restaurant sets the rate**: each restaurant enters what it pays per delivery; riders see deliveries, cash collected and estimated pay (tips need a new server part); achievements and safety for every rider |
+| Rewards and games redesign (owner, 2026-12-20: "looking very messy ... make it clean like Apple ... Christmas theme"; then "neon green is too highlighted use white"; then "add a 3D floating icon of Santa ... moves") | design board only (not in the app yet): Rewards = one points ring, a white welcome-gift ticket, two rows; Play = Christmas Drop card with lights, falling gifts, the scooter and an original floating Santa (bobs, reduced-motion still), Drop Dash and Memory tiles. Style: white for big shapes, Vesopa Lime only as small accents. Pull request opened for the vesopa_drop branch (build checks only; nothing deployed or released) |
 
 ## Claude sign-in through auth.vesopa.com (WorkOS Custom OIDC), 2026-12-20
 
