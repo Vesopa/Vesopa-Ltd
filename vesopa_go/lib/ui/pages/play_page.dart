@@ -743,8 +743,9 @@ class _ApplePlayerCardState extends ConsumerState<_ApplePlayerCard> {
       final api = ref.read(apiProvider);
       final dev = await api.getJson('/till/play/apple/developer-token');
       final r = await AppleMusicOnDevice.authorize(dev['token'] as String);
-      if (r['status'] != 'authorized') {
-        if (mounted) _say(context, 'Apple Music was not allowed. Allow it in Settings > Vesopa Go > Media & Apple Music.');
+      // 'authorized', or an older build's 'Status.authorized'.
+      if (!'${r['status']}'.toLowerCase().endsWith('authorized')) {
+        if (mounted) _say(context, 'Apple Music was not allowed (${r['status']}). Allow it in Settings > Vesopa Go > Media & Apple Music.');
         return;
       }
       final token = r['userToken'] as String?;
