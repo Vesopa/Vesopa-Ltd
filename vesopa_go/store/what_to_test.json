@@ -1,6 +1,6 @@
 {
   "_comment": "One place for what testers read on each build: TestFlight's What to Test (tool/testflight.py) and Play's release notes (tool/play_upload.py). Change it with the version in pubspec.yaml; a build whose version is not this one says so in its notes instead of repeating an old release's.",
-  "version": "1.3.0",
-  "what_to_test": "Vesopa Play (Settings > Music and network on iPad, More on a phone): 1. Connect with Spotify: signs in inside the app (or hands over to the Spotify app). 2. Play on this phone/tablet: the Spotify app here plays and shows in Speakers. 3. iPhone/iPad: Connect Apple Music (Apple's own sign-in), search, play; check the lock screen and AirPlay. 4. Android: pull down the notification shade: the Vesopa Play notification shows the song with back/play/next. 5. Switch to Videos: play a venue film, tap picture-in-picture and carry on using Go. Report problems to info@vesopasoftware.com.",
-  "release_notes": "Vesopa Go 1.3.0: Vesopa Play round 2. Connect with Spotify inside the app; Play on this device with Spotify's SDK; Apple Music inside the app on iPhone and iPad; Android media notification on its own Vesopa Play channel; Music / Videos with picture-in-picture."
+  "version": "1.3.1",
+  "what_to_test": "Vesopa Play: 1. Connect with Spotify again once (it asks for one more permission). 2. Library (top right): Liked Songs, Albums, Playlists, Queue; tap to play. 3. Tap the heart on the playing song: it is added to Liked Songs. 4. Press Play with no speaker on: it plays here through the Spotify app. 5. iPhone/iPad Apple Music: library button; in search, ... > Add to library or Love. Report problems to info@vesopasoftware.com.",
+  "release_notes": "Vesopa Go 1.3.1: Vesopa Play library. Spotify Liked Songs, Albums, Playlists and Queue, a heart to like the playing song; Apple Music library, Add to library and Love. Play works with no speaker on."
 }
