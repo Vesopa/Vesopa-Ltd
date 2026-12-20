@@ -54,7 +54,8 @@ class _PlayPageState extends ConsumerState<PlayPage> {
   void initState() {
     super.initState();
     _load();
-    _timer = Timer.periodic(const Duration(seconds: 5), (_) => _refreshPlayer());
+    // The player and the speakers keep themselves up to date (no refresh buttons).
+    _timer = Timer.periodic(const Duration(seconds: 5), (_) { _refreshPlayer(); if (_spotifyOn) _loadDevices(); });
     _tick = Timer.periodic(const Duration(seconds: 1), (_) { if (mounted && _player?['playing'] == true) setState(() {}); });
     final s = ref.read(sessionControllerProvider).value;
     final fallback = '${s?.officeName ?? 'Vesopa'} Till';
@@ -395,8 +396,7 @@ class _PlayPageState extends ConsumerState<PlayPage> {
 
   Widget _speakersCard(BuildContext context) => Card(
         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          ListTile(title: const Text('Speakers'), subtitle: const Text('Tap a speaker to play there. Starred ones are the venue\'s own.'),
-              trailing: IconButton(onPressed: _loadDevices, icon: const Icon(Icons.refresh))),
+          const ListTile(title: Text('Speakers'), subtitle: Text('Tap a speaker to play there. Asleep ones wake when they can.')),
           if (_devices.isEmpty)
             const Padding(padding: EdgeInsets.fromLTRB(16, 0, 16, 16), child: Text('No speakers are on. Switch a speaker on, or use this till as a speaker below.')),
           for (final d in _devices)
@@ -405,7 +405,7 @@ class _PlayPageState extends ConsumerState<PlayPage> {
                 'computer' => Icons.computer, 'smartphone' => Icons.smartphone, 'tablet' => Icons.tablet, 'tv' => Icons.tv,
                 'castaudio' || 'castvideo' => Icons.cast, _ => Icons.speaker }),
               title: Text('${d['name']}'),
-              subtitle: Text([if (d['active'] == true) 'Playing', if (d['favourite'] == true) 'Favourite', if (d['volume'] != null) '${d['volume']}%'].join(' · ')),
+              subtitle: Text([if (d['asleep'] == true) 'Asleep', if (d['active'] == true) 'Playing', if (d['favourite'] == true) 'Favourite', if (d['volume'] != null) '${d['volume']}%'].join(' · ')),
               trailing: d['active'] == true ? const Icon(Icons.graphic_eq, color: Pos.brand) : (d['favourite'] == true ? const Icon(Icons.star) : null),
               onTap: d['active'] == true || d['restricted'] == true ? null : () => _act('transfer', {'device_id': d['id']}),
             ),

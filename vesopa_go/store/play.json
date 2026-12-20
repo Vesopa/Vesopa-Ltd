@@ -8,7 +8,7 @@
   "contact_website": "https://go.vesopa.com/",
   "video": "https://www.youtube.com/watch?v=RDr_LfkNrxw",
   "track": "internal",
-  "release_notes": "Vesopa Go 1.3.1: Vesopa Play library. Spotify Liked Songs, Albums, Playlists and Queue, a heart to like the playing song; Apple Music library, Add to library and Love. Play works with no speaker on.",
+  "release_notes": "Vesopa Go 1.3.2: Vesopa Play remembers every speaker the venue has used (Echo, speakers, phones), asleep ones included; the speaker list keeps itself up to date; Videos shows only when the venue has films.",
   "images": {
     "icon": [
       "play-icon-512.png"

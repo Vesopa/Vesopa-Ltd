@@ -103,7 +103,8 @@ function createPlay({ pool, spotify = spotifyClient, apple = appleClient, fetchI
           updated_by VARCHAR(255) NULL,
           updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
         ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci`),
-    ]).catch((e) => { ready = null; throw e; });
+    ]).then(() => pool.query('ALTER TABLE epos_play_settings ADD COLUMN known_devices TEXT NULL').catch(() => {}))
+      .catch((e) => { ready = null; throw e; });
     return ready;
   }
 
@@ -328,11 +329,35 @@ function createPlay({ pool, spotify = spotifyClient, apple = appleClient, fetchI
         context: p.context ? { uri: p.context.uri, type: p.context.type, link: p.context.external_urls ? p.context.external_urls.spotify : null } : null,
       };
     },
+    // Every speaker the venue has used stays in the list (owner, 2026-12-20:
+    // "any device to play music if that's connected"): Spotify lists a speaker
+    // only while it is awake, so the ones seen before come back as asleep.
     async devices(office) {
       const [d, s] = await Promise.all([spotifyCall(office, { path: '/me/player/devices' }), settings(office)]);
       const fav = new Set(s.favourites.map((f) => f.id));
-      const list = (d.devices || []).map((x) => ({ ...deviceView(x), favourite: fav.has(x.id) }));
-      list.sort((a, b) => Number(b.favourite) - Number(a.favourite) || Number(b.active) - Number(a.active) || a.name.localeCompare(b.name));
+      const live = (d.devices || []).map((x) => ({ ...deviceView(x), favourite: fav.has(x.id), asleep: false }));
+      let known = [];
+      try {
+        const [[row]] = await pool.query('SELECT known_devices FROM epos_play_settings WHERE office = ?', [office]);
+        known = row && row.known_devices ? JSON.parse(row.known_devices) : [];
+      } catch { known = []; }
+      if (!Array.isArray(known)) known = [];
+      const liveIds = new Set(live.map((x) => x.id));
+      const liveNames = new Set(live.map((x) => `${x.name}|${x.type}`));
+      const nowIso = now().toISOString();
+      const merged = [
+        ...live.filter((x) => x.id).map((x) => ({ id: x.id, name: x.name, type: x.type, seen: nowIso })),
+        ...known.filter((k) => k && k.id && !liveIds.has(k.id) && !liveNames.has(`${k.name}|${k.type}`)),
+      ].slice(0, 30);
+      if (live.length) {
+        pool.query(
+          `INSERT INTO epos_play_settings (office, known_devices) VALUES (?, ?)
+           ON DUPLICATE KEY UPDATE known_devices = VALUES(known_devices)`, [office, JSON.stringify(merged)]).catch(() => {});
+      }
+      const asleep = merged.filter((k) => !liveIds.has(k.id) && !liveNames.has(`${k.name}|${k.type}`))
+        .map((k) => ({ id: k.id, name: k.name, type: k.type, active: false, volume: null, restricted: false, supports_volume: true, favourite: fav.has(k.id), asleep: true }));
+      const list = [...live, ...asleep];
+      list.sort((a, b) => Number(a.asleep) - Number(b.asleep) || Number(b.favourite) - Number(a.favourite) || Number(b.active) - Number(a.active) || a.name.localeCompare(b.name));
       return { devices: list };
     },
     async playlists(office, q) {
@@ -409,7 +434,12 @@ function createPlay({ pool, spotify = spotifyClient, apple = appleClient, fetchI
       case 'seek': await spotifyCall(office, { method: 'PUT', path: '/me/player/seek', query: { position_ms: Math.max(0, Math.round(Number(b.position_ms) || 0)), ...(q || {}) } }); break;
       case 'transfer': {
         if (!b.device_id) throw err('Choose a speaker.', 400);
-        await spotifyCall(office, { method: 'PUT', path: '/me/player', body: { device_ids: [String(b.device_id)], play: b.play !== false } });
+        try {
+          await spotifyCall(office, { method: 'PUT', path: '/me/player', body: { device_ids: [String(b.device_id)], play: b.play !== false } });
+        } catch (e) {
+          if (e.status === 404) throw err('That speaker is asleep. Wake it first: on an Echo say "Alexa, Spotify Connect"; on a phone, tablet or computer open Spotify.', 404);
+          throw e;
+        }
         break;
       }
       case 'save':

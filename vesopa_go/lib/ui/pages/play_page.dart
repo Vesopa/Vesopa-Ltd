@@ -64,6 +64,7 @@ class _PlayPageState extends ConsumerState<PlayPage> {
   Timer? _tick;
   double? _dragMs;
   bool _videos = false; // the Music / Videos switch (owner, 2026-12-19)
+  bool _hasVideos = false; // shown only when the venue has films (owner, 2026-12-20)
   late final PlayNowNotifier _now = ref.read(playNowProvider.notifier);
 
   TapApi get _api => ref.read(apiProvider);
@@ -89,6 +90,10 @@ class _PlayPageState extends ConsumerState<PlayPage> {
     try {
       final s = await _api.getJson('/till/play/status');
       setState(() { _status = s; _error = null; });
+      unawaited(_api.getJson('/api/display/adverts').then((r) {
+        final any = ((r['adverts'] as List?) ?? const []).any((a) => a is Map && a['kind'] == 'video' && a['link'] != true);
+        if (mounted) setState(() { _hasVideos = any; if (!any) _videos = false; });
+      }, onError: (Object _) {}));
       if (_spotifyOn) {
         unawaited(_now.refresh());
         final d = await _api.getJson('/till/play/spotify/playlists');
@@ -173,7 +178,6 @@ class _PlayPageState extends ConsumerState<PlayPage> {
       appBar: AppBar(title: const Text('Vesopa Play'), actions: [
         if (_spotifyOn) IconButton(onPressed: () => showPlayLibrary(context), icon: const Icon(Icons.library_music_rounded), tooltip: 'Library'),
         if (_spotifyOn) IconButton(onPressed: () => showPlaySearch(context), icon: const Icon(Icons.search_rounded), tooltip: 'Search'),
-        IconButton(onPressed: _load, icon: const Icon(Icons.refresh_rounded), tooltip: 'Refresh'),
       ]),
       body: s == null
           ? Center(child: _error == null ? const CircularProgressIndicator() : Padding(padding: const EdgeInsets.all(24), child: Text(_error!, textAlign: TextAlign.center)))
@@ -182,7 +186,7 @@ class _PlayPageState extends ConsumerState<PlayPage> {
               child: ListView(padding: const EdgeInsets.all(16), children: [
                 if (s['enabled'] == false)
                   const Card(child: ListTile(leading: Icon(Icons.music_off_rounded), title: Text('Vesopa Play is switched off'), subtitle: Text('An admin switches it on in the back office, under Vesopa Play (Music).'))),
-                if (s['enabled'] != false)
+                if (s['enabled'] != false && _hasVideos)
                   Padding(
                     padding: const EdgeInsets.only(bottom: 12),
                     child: SegmentedButton<bool>(
@@ -365,11 +369,20 @@ class _SpeakersSheetState extends ConsumerState<_SpeakersSheet> {
   List<Map<String, dynamic>>? _devices;
   String? _error;
   String? _moving;
+  Timer? _live;
 
   @override
   void initState() {
     super.initState();
     _load();
+    // Kept up to date while open: no refresh button (owner, 2026-12-20).
+    _live = Timer.periodic(const Duration(seconds: 4), (_) => _load());
+  }
+
+  @override
+  void dispose() {
+    _live?.cancel();
+    super.dispose();
   }
 
   Future<void> _load() async {
@@ -399,8 +412,7 @@ class _SpeakersSheetState extends ConsumerState<_SpeakersSheet> {
         child: Column(mainAxisSize: MainAxisSize.min, children: [
           ListTile(
             title: Text('Speakers', style: Theme.of(context).textTheme.titleLarge),
-            subtitle: const Text('Tap one to play there. A speaker shows while it is switched on.'),
-            trailing: IconButton(onPressed: _load, icon: const Icon(Icons.refresh_rounded)),
+            subtitle: const Text('Tap one to play there. Asleep ones wake when they can.'),
           ),
           if (_error != null) Padding(padding: const EdgeInsets.all(16), child: Text(_error!)),
           if (list == null && _error == null) const Padding(padding: EdgeInsets.all(24), child: CircularProgressIndicator()),
@@ -432,9 +444,15 @@ class _SpeakersSheetState extends ConsumerState<_SpeakersSheet> {
               child: ListView(shrinkWrap: true, children: [
                 for (final d in list)
                   ListTile(
-                    leading: Icon(_icon('${d['type']}')),
-                    title: Text('${d['name']}'),
-                    subtitle: Text([if (d['active'] == true) 'Playing', if (d['favourite'] == true) 'Favourite', if (d['volume'] != null) '${d['volume']}%'].join(' · ')),
+                    enabled: true,
+                    leading: Icon(_icon('${d['type']}'), color: d['asleep'] == true ? Tp.muted : null),
+                    title: Text('${d['name']}', style: d['asleep'] == true ? const TextStyle(color: Tp.muted) : null),
+                    subtitle: Text([
+                      if (d['asleep'] == true) 'Asleep',
+                      if (d['active'] == true) 'Playing',
+                      if (d['favourite'] == true) 'Favourite',
+                      if (d['volume'] != null) '${d['volume']}%',
+                    ].join(' · ')),
                     trailing: _moving == d['id']
                         ? const SizedBox(width: 22, height: 22, child: CircularProgressIndicator(strokeWidth: 2))
                         : d['active'] == true

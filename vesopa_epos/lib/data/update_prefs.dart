@@ -193,6 +193,10 @@ const whatsNewByVersion = <String, List<String>>{
     'Connect with Apple Music opens Apple\'s own sign-in.',
     'Play with no speaker on opens the Spotify app on this till, and it plays here.',
   ],
+  '1.16.82': [
+    'Vesopa Play remembers every speaker the venue has used; asleep ones stay in the list.',
+    'The speaker list keeps itself up to date.',
+  ],
 };
 
 /// The notes to show once after an update to [VesopaBrand.appVersion], or

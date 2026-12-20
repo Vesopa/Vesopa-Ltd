@@ -40,7 +40,7 @@ function fakePool() {
       if (/^CREATE TABLE/.test(sql)) return [[]];
       if (/^SELECT \* FROM epos_play_connections/.test(sql)) return [[db.conns.get(ck(a[0], a[1]))].filter(Boolean)];
       if (/^SELECT \* FROM epos_play_settings/.test(sql)) return [[db.settings.get(a[0])].filter(Boolean)];
-      if (/^INSERT INTO epos_play_settings/.test(sql)) {
+      if (/^INSERT INTO epos_play_settings \(office, enabled/.test(sql)) {
         const prev = db.settings.get(a[0]) || {};
         db.settings.set(a[0], { ...prev, office: a[0], enabled: a[1], default_provider: a[2], favourites: a[3], ...(/soloist_key_enc = VALUES/.test(sql) ? { soloist_key_enc: a[4] } : {}) });
         return [{}];
@@ -66,6 +66,9 @@ function fakePool() {
       if (/^DELETE FROM epos_play_links/.test(sql)) return [{}];
       if (/^INSERT INTO epos_play_links/.test(sql)) { db.links.set(a[0], { office: a[1], created_by: a[2], expires_at: a[3] }); return [{}]; }
       if (/^SELECT office, created_by FROM epos_play_links/.test(sql)) { const l = db.links.get(a[0]); return [[l && l.expires_at > a[1] ? l : undefined].filter(Boolean)]; }
+      if (/^ALTER TABLE/.test(sql)) return [[]];
+      if (/^SELECT known_devices FROM epos_play_settings/.test(sql)) { const r = db.settings.get(a[0]); return [[r ? { known_devices: r.known_devices || null } : undefined].filter(Boolean)]; }
+      if (/^INSERT INTO epos_play_settings \(office, known_devices\)/.test(sql)) { db.settings.set(a[0], { ...(db.settings.get(a[0]) || {}), office: a[0], known_devices: a[1] }); return [{}]; }
       if (/FROM offices/.test(sql)) return [[{ name: 'The Kitchen' }]];
       throw new Error(`fake pool: unhandled ${sql}`);
     },
@@ -149,6 +152,13 @@ function fakeSpotify() {
   const devs = await svc.spotifyGet.devices(OFFICE);
   assert.deepStrictEqual(devs.devices.map((d) => d.id), ['d3', 'd2', 'd1']);
   ok('devices: favourites first, then the playing one');
+  await new Promise((r) => setTimeout(r, 10));
+  pool.db.settings.get(OFFICE).known_devices = JSON.stringify([...JSON.parse(pool.db.settings.get(OFFICE).known_devices), { id: 'echo1', name: 'Bedroom Echo Show', type: 'Speaker' }]);
+  const devs2 = await svc.spotifyGet.devices(OFFICE);
+  const echo = devs2.devices.find((d) => d.id === 'echo1');
+  assert.ok(echo && echo.asleep === true, 'a speaker seen before comes back as asleep');
+  assert.strictEqual(devs2.devices[devs2.devices.length - 1].id, 'echo1', 'asleep speakers go last');
+  ok('devices: speakers seen before stay listed as asleep');
 
   sp.calls.length = 0;
   await svc.spotifyAction(OFFICE, 'transfer', { device_id: 'd1' });
