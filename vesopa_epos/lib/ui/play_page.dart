@@ -121,7 +121,14 @@ class _PlayPageState extends ConsumerState<PlayPage> {
     if (_busy) return;
     setState(() => _busy = true);
     try {
-      await _api.action(action, body);
+      try {
+        await _api.action(action, body);
+      } on PlayException catch (e) {
+        // No Spotify speaker on (owner, 2026-12-20): pick one, or make this
+        // till the speaker, instead of only saying so.
+        if (e.status != 404 || action != 'play') rethrow;
+        await _speakerFallback('${body['uri'] ?? ''}');
+      }
       await Future<void>.delayed(const Duration(milliseconds: 400));
       await _refreshPlayer();
       if (action == 'transfer') await _loadDevices();
@@ -181,6 +188,39 @@ class _PlayPageState extends ConsumerState<PlayPage> {
     } on PlayException catch (e) {
       if (mounted) _toast(e.message);
     }
+  }
+
+  /// Play with no active speaker: the venue's favourite (or the first one
+  /// on) takes over; with none on, this till becomes the speaker (Spotify
+  /// Soloist) and plays.
+  Future<void> _speakerFallback(String uri) async {
+    List<Map<String, dynamic>> live() => [for (final d in _devices) if (d['restricted'] != true) d];
+    await _loadDevices();
+    var list = live();
+    if (list.isEmpty && SoloistHost.supported) {
+      if (!_speakerOn) await _setSpeaker(true);
+      final host = ref.read(soloistHostProvider);
+      if (host.phase == 'error') throw PlayException(host.message ?? 'This till could not start as a speaker.');
+      // The till shows in Spotify once it has started and is linked.
+      for (var i = 0; i < 12 && list.isEmpty; i++) {
+        await Future<void>.delayed(const Duration(seconds: 2));
+        await _loadDevices();
+        list = live();
+        final now = ref.read(soloistHostProvider);
+        if (now.phase == 'error') throw PlayException(now.message ?? 'This till could not start as a speaker.');
+      }
+      if (list.isEmpty) {
+        throw PlayException(ref.read(soloistHostProvider).loggedIn
+            ? 'This till is starting as a speaker. Press Play again in a moment.'
+            : 'First time only: open Spotify on a phone on this Wi-Fi, tap the speaker icon and choose "$_speakerName". After that the till plays by itself.');
+      }
+    }
+    if (list.isEmpty) throw PlayException('No Spotify speaker is on. Switch one on, or turn on "Use this till as a speaker".');
+    final mine = list.where((d) => d['name'] == _speakerName);
+    final pick = mine.isNotEmpty ? mine.first : list.firstWhere((d) => d['favourite'] == true, orElse: () => list.first);
+    await _api.action('transfer', {'device_id': pick['id'], 'play': uri.isEmpty});
+    if (uri.isNotEmpty) await _api.action('play', {'uri': uri, 'device_id': pick['id']});
+    await _loadDevices();
   }
 
   Future<void> _setSpeaker(bool on) async {
@@ -369,7 +409,7 @@ class _PlayPageState extends ConsumerState<PlayPage> {
         Padding(
           padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
           child: Row(children: [
-            const Expanded(child: Text('First time: choose this till in the speaker list above to link it.')),
+            const Expanded(child: Text('First time only: on a phone on this Wi-Fi, open Spotify, tap the speaker icon and choose this till.')),
             TextButton(onPressed: () => ref.read(soloistHostProvider.notifier).command('activate'), child: const Text('Link now')),
           ]),
         ),
