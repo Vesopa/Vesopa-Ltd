@@ -18,7 +18,7 @@
 <link rel="stylesheet" href="/style.css?v=8">
 <script src="/js/switches.js?v=1"></script>
 <script src="/js/accent.js?v=2"></script>
-<link rel="stylesheet" href="/css/premium.css?v=8">
+<link rel="stylesheet" href="/css/premium.css?v=9">
 <script type="application/ld+json">
 {"@context":"https://schema.org","@type":"SoftwareApplication","name":"Vesopa Go","operatingSystem":"iOS, iPadOS, Android, Android TV","applicationCategory":"BusinessApplication","offers":{"@type":"Offer","price":"29.00","priceCurrency":"GBP","description":"Vesopa Go licence: 14 days free, then £29 a month","url":"https://go.vesopa.com/signup/"},"publisher":{"@type":"Organization","name":"Vesopa Software Ltd","url":"https://vesopasoftware.com"}}
 </script>
@@ -128,12 +128,17 @@
         <h2>See Vesopa Go <em>in action.</em></h2>
         <p>Orders, payments and receipts, from the first tap to the last.</p>
       </div>
-      <div class="film-frame reveal">
-        <iframe src="https://www.youtube-nocookie.com/embed/RDr_LfkNrxw?rel=0&amp;modestbranding=1&amp;playsinline=1"
-          title="Vesopa Go, the till in your hand" loading="lazy" referrerpolicy="strict-origin-when-cross-origin"
-          allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
-          allowfullscreen></iframe>
+      <!-- A still and a play button until tapped (2026-12-20): some Android phones
+           showed a broken frame where the YouTube player sat, so the player only
+           loads on a tap, and the film always opens on YouTube if it cannot. -->
+      <div class="film-frame reveal" data-yt="RDr_LfkNrxw">
+        <a class="film-play" href="https://www.youtube.com/watch?v=RDr_LfkNrxw" rel="noopener" aria-label="Play the film: Vesopa Go, the till in your hand">
+          <img src="/img/film-poster.jpg" alt="" width="1280" height="720" loading="lazy" decoding="async">
+          <span class="film-btn" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M8 5.5v13l10.5-6.5z"/></svg></span>
+          <span class="film-len">Watch the film</span>
+        </a>
       </div>
+      <p class="film-alt reveal"><a href="https://www.youtube.com/watch?v=RDr_LfkNrxw" rel="noopener">Open the film on YouTube &rarr;</a></p>
     </div>
   </section>
 
@@ -440,5 +445,6 @@
 <script src="/js/sound.js?v=6" defer></script>
 <script src="/js/extras.js?v=1" defer></script>
 <script src="/js/ask.js?v=1" defer></script>
+<script src="/js/film.js?v=1" defer></script>
 </body>
 </html>

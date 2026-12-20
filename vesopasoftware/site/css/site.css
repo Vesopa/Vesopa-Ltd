@@ -129,7 +129,7 @@ body.lit #spotlight{opacity:1}
    inherited everything else. Page furniture belongs to page sections;
    components style themselves. */
 main > section{
-  min-height:100svh;
+  min-height:100vh;min-height:100svh;
   display:flex;align-items:center;justify-content:center;
   padding:14vh 5vw;position:relative;text-align:center;
   /* The two soft type-guards below are ::before boxes inset by -18% and -16%
@@ -231,6 +231,7 @@ a{color:inherit}
 }
 .chip-btn:hover{border-color:var(--lime);background:rgba(11,14,10,.62)}
 .chip-btn[aria-pressed="true"]{border-color:var(--lime);color:var(--lime)}
+.chip-btn[hidden]{display:none}
 .chip-btn i{width:.8rem;height:.8rem;display:block;background:currentColor;
   -webkit-mask-repeat:no-repeat;mask-repeat:no-repeat;
   -webkit-mask-size:contain;mask-size:contain}
@@ -326,12 +327,12 @@ body.day .chip-btn[aria-pressed="true"]{color:#4F6A0B;border-color:#7E9E12}
    scroll to itself, plus one screen for the stage to occupy. */
 .showcase{
   display:block;padding:0;
-  min-height:calc(100svh + 170svh);
+  min-height:calc(100vh + 170vh);min-height:calc(100svh + 170svh);
 }
-.showcase.single{min-height:calc(100svh + 55svh)}
+.showcase.single{min-height:calc(100vh + 55vh);min-height:calc(100svh + 55svh)}
 .stage{
   position:sticky;top:0;
-  height:100svh;
+  height:100vh;height:100svh;
   display:flex;align-items:center;justify-content:center;
   padding:8vh 5vw 6vh;
 }
@@ -575,7 +576,7 @@ body.probing .hold{
   .steps li:first-child{border-left:0;padding-left:0}
 }
 
-.finale{min-height:150svh;align-items:flex-end;padding-bottom:10vh}
+.finale{min-height:150vh;min-height:150svh;align-items:flex-end;padding-bottom:10vh}
 .finale .col{gap:.2rem}
 .finale-line{
   font-family:"Archivo",Helvetica,Arial,sans-serif;
@@ -825,7 +826,7 @@ body.is-fullscreen .ico-fs{
   --ai-h:34rem;
   position:relative;
   width:min(var(--ai-w),calc(100vw - 2rem));
-  height:min(var(--ai-h),calc(100svh - 6rem));
+  height:min(var(--ai-h),calc(100vh - 6rem));height:min(var(--ai-h),calc(100svh - 6rem));
   /* #ai is itself a flex column, so this panel is a flex item — and a flex
      item's automatic minimum size is its *content*, which quietly overrides
      the height above and let the transcript push the panel to the full height
@@ -962,7 +963,7 @@ body.is-fullscreen .ico-fs{
   .stage-copy{text-align:center}
   .stage-copy p{margin-inline:auto}
   .store-row{justify-content:center;margin-top:1.4rem}
-  .showcase{min-height:calc(100svh + 150svh)}
+  .showcase{min-height:calc(100vh + 150vh);min-height:calc(100svh + 150svh)}
 
   /* One column has to fit a screenshot, a heading, a paragraph and an install
      button into one viewport. A ratio-driven frame cannot: at 4/3 on a 390px
@@ -971,7 +972,7 @@ body.is-fullscreen .ico-fs{
      brand bar. Give the frame a share of the viewport instead of a shape, and
      let object-fit:contain letterbox whatever ratio the screenshot happens to
      be — nothing is cropped and the total always fits. */
-  .frame{aspect-ratio:auto;height:34svh;flex:none}
+  .frame{aspect-ratio:auto;height:34vh;height:34svh;flex:none}
   .stage-grid{align-content:center}
   .stage-copy h2{font-size:clamp(1.6rem,5.6vw,2.2rem)}
   .stage-copy p{font-size:.95rem;margin-top:.9rem}
@@ -991,7 +992,7 @@ body.is-fullscreen .ico-fs{
   .chip-btn .lbl{display:none}
   .chip-btn{padding:.45rem .55rem}
   .stage{padding:7vh 5vw 2.5vh}
-  .frame{height:27svh}
+  .frame{height:27vh;height:27svh}
   .stage-copy h2{font-size:clamp(1.5rem,6.2vw,2rem)}
   .stage-copy p{font-size:.92rem;line-height:1.45}
   .cta{padding:.8rem 1.4rem;font-size:.98rem;margin-top:1.8rem}
@@ -1005,14 +1006,14 @@ body.is-fullscreen .ico-fs{
   /* The Customer Display carries two paragraphs where the stepped sections
      carry one at a time, so its picture gets the smaller share. It has no dot
      row to give back, which is where the other two found their room. */
-  .showcase.single .frame{height:22svh}
+  .showcase.single .frame{height:22vh;height:22svh}
   /* On a phone the dock takes the screen. A 30rem floating panel on a 390px
      device is the whole width anyway, and a half-height sheet leaves the
      answer scrolling inside a box inside a page. Full screen, one obvious way
      out, and the remembered desktop size deliberately ignored. */
   .ai-panel{
     position:fixed;inset:0;
-    width:100%;height:100%;height:100svh;
+    width:100%;height:100%;height:100vh;height:100svh;
     max-width:none;border:0;border-radius:0;
     background:rgba(7,9,7,.98);
   }
