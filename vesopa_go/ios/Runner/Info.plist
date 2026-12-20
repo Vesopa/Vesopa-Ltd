@@ -74,7 +74,11 @@
 		<string>UIInterfaceOrientationLandscapeRight</string>
 	</array>
 	<key>NFCReaderUsageDescription</key>
-	<string>Vesopa Go reads staff cards and fobs to sign you in.</string>
+	<string>Vesopa Go reads staff cards and fobs to sign you in, and members' cards held on a phone or watch.</string>
+	<key>com.apple.developer.nfc.readersession.iso7816.select-identifiers</key>
+	<array>
+		<string>F05645534F504101</string>
+	</array>
 	<key>NSFaceIDUsageDescription</key>
 	<string>Sign in to Vesopa Go with Face ID instead of your PIN.</string>
 	<key>NSPhotoLibraryUsageDescription</key>

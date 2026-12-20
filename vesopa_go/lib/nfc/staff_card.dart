@@ -42,7 +42,7 @@ class StaffCardReader {
     try {
       await NfcManager.instance.startSession(
         pollingOptions: {NfcPollingOption.iso14443},
-        alertMessageIos: 'Hold your staff card near the top of the iPhone',
+        alertMessageIos: 'Hold the card, phone or watch near the top of the iPhone',
         onDiscovered: (tag) async {
           final member = await _memberCode(tag);
           final id = member == null ? _idOf(tag) : null;
@@ -92,6 +92,7 @@ class StaffCardReader {
   }
 
   static Future<String?> _memberCode(NfcTag tag) async {
+    if (Platform.isIOS) return _memberCodeIos(tag);
     if (!Platform.isAndroid) return null;
     try {
       final iso = IsoDepAndroid.from(tag);
@@ -99,6 +100,22 @@ class StaffCardReader {
       return memberCodeFrom(await iso.transceive(selectMember));
     } catch (_) {
       // A plain card or fob: no ISO-DEP, or it does not know the id.
+      return null;
+    }
+  }
+
+  /// The members' card on an Android phone or Wear OS watch, read by an
+  /// iPhone (owner, 2026-12-20: "read the cards from the iPhone"). iOS only
+  /// hands over a phone that answered the AID listed in Info.plist
+  /// (com.apple.developer.nfc.readersession.iso7816.select-identifiers) and
+  /// keeps the answer to its own SELECT, so the SELECT is sent again here.
+  static Future<String?> _memberCodeIos(NfcTag tag) async {
+    try {
+      final iso = Iso7816Ios.from(tag);
+      if (iso == null) return null;
+      final r = await iso.sendCommandRaw(data: selectMember);
+      return memberCodeFrom(Uint8List.fromList([...r.payload, r.statusWord1, r.statusWord2]));
+    } catch (_) {
       return null;
     }
   }
