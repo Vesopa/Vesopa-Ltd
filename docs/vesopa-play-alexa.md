@@ -33,7 +33,7 @@ Instead of steps 3 to 5, you can import the whole package with the ASK CLI: `ask
 
 ### 3. Give the back office the skill ID
 
-Add `ALEXA_SKILL_ID=amzn1.ask.skill.…` to the live back office's `.env`, the same place as the Spotify keys, and restart it. Until this is set, the skill endpoint refuses every request ("not set up on this server").
+The back office reads it as `ALEXA_SKILL_ID` in its `.env`. Put the id in `.github/workflows/go-server.yml` (the `ALEXA_SKILL_ID` line) and run **Go - server**, live: it writes the `.env` line, restarts the back office and checks it. Until this is set, the skill endpoint refuses every request ("not set up on this server").
 
 The back-office code with the skill has to be deployed as well (**Go - server**, live). The owner gives the word for that deploy.
 
