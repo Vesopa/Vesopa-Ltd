@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:vesopa_drop/data/basket.dart';
 import 'package:vesopa_drop/data/models.dart';
 
@@ -38,6 +39,8 @@ Future<void> openDish(WidgetTester tester, String section, String dish) async {
 }
 
 void main() {
+  setUp(() => SharedPreferences.setMockInitialValues({}));
+
   group('extras and the basket', () {
     test('the restaurant\'s own extras come with each dish, with their rules', () {
       final curry = pilot().dishes.firstWhere((d) => d.name == 'Chicken Curry');

@@ -44,3 +44,64 @@ Map<String, dynamic> openMenu() {
   schedule['open'] = true;
   return m;
 }
+
+/// Every request the fake server saw: method, path, headers, JSON body.
+class Seen {
+  final requests = <({String method, String path, Map<String, String> headers, Map<String, dynamic> body})>[];
+  Iterable<Map<String, dynamic>> bodiesTo(String path) => requests.where((r) => r.path == path).map((r) => r.body);
+}
+
+/// A stand-in for Vesopa online ordering, answering as its routes do
+/// (vesopa_server/src/dinein.js and delivery.js).
+MockClient fakeServer({
+  required Seen seen,
+  Map<String, dynamic>? delivery,
+  bool within = true,
+  http.Response Function(Map<String, dynamic> body)? onOrder,
+  Map<String, dynamic>? tracked,
+}) => MockClient((req) async {
+  final body = req.body.isEmpty ? <String, dynamic>{} : jsonDecode(req.body) as Map<String, dynamic>;
+  seen.requests.add((method: req.method, path: req.url.path, headers: req.headers, body: body));
+  const v = '/api/public/dinein/venue/pontardawe-rfc';
+  http.Response ok(Object j) => http.Response(jsonEncode(j), 200, headers: {'content-type': 'application/json; charset=utf-8'});
+  switch (req.url.path) {
+    case v:
+      return ok(openMenu());
+    case '$v/delivery':
+      return ok(
+        delivery ??
+            {
+              'available': true,
+              'radius_miles': 3,
+              'fee_minor': 250,
+              'free_over_minor': 3000,
+              'min_order_minor': 1000,
+              'minutes': 40,
+              'pay': {'card': true, 'cash': true},
+            },
+      );
+    case '$v/delivery/check':
+      return ok({'postcode': body['postcode'], 'distance_miles': within ? 1.2 : 7.8, 'within': within});
+    case '$v/delivery/order':
+    case '$v/order':
+      return onOrder?.call(body) ?? ok({'public_id': 'abc123', 'number': 1042, 'total_minor': 2395, 'status': 'placed'});
+    case '/api/public/dinein/order/abc123':
+      return ok(
+        tracked ??
+            {
+              'public_id': 'abc123',
+              'number': 1042,
+              'status': 'placed',
+              'total_minor': 2395,
+              'eta_minutes': 40,
+              'placed_at': '2026-12-20T12:00:00Z',
+              'lines': [
+                {'name': 'Chicken Curry', 'qty': 1, 'unit_price_minor': 1195},
+              ],
+              'venue': {'slug': 'pontardawe-rfc', 'name': 'Scrum V Café & Bistro'},
+              'delivery': {'state': 'waiting', 'fee_minor': 250},
+            },
+      );
+  }
+  return http.Response('{"error":"Not found"}', 404);
+});

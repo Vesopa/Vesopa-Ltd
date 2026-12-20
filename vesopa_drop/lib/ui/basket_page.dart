@@ -6,6 +6,7 @@ import '../app/theme.dart';
 import '../data/basket.dart';
 import '../data/drop_api.dart';
 import '../data/models.dart';
+import 'checkout_page.dart';
 import 'parts.dart';
 
 /// The basket: one restaurant's order, each line with its extras and note,
@@ -139,7 +140,7 @@ class BasketPage extends ConsumerWidget {
                 ),
                 child: FilledButton(
                   key: const Key('checkout'),
-                  onPressed: () => toast(context, 'Checkout is coming in the next build.'),
+                  onPressed: () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const CheckoutPage())),
                   style: FilledButton.styleFrom(
                     backgroundColor: Drop.lime,
                     foregroundColor: Drop.ink,

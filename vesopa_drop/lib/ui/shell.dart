@@ -5,6 +5,7 @@ import 'package:flutter/services.dart';
 
 import '../app/theme.dart';
 import 'home_page.dart';
+import 'orders_tab.dart';
 
 /// The app's frame: the page and the floating tab bar under it.
 class Shell extends StatefulWidget {
@@ -37,8 +38,11 @@ class _ShellState extends State<Shell> {
             title: 'Search',
             text: 'Search across every restaurant, with filters, arrives in the next build. Search on Home works now.',
           ),
-          _NotYet(title: 'Orders', text: 'Your orders, live tracking and reordering arrive with checkout.'),
-          _NotYet(title: 'Account', text: 'Sign in, addresses, favourites, privacy settings and account deletion arrive with checkout.'),
+          OrdersTab(),
+          _NotYet(
+            title: 'Account',
+            text: 'Sign in, saved addresses, favourites and privacy settings are coming next. You can already order as a guest.',
+          ),
         ],
       ),
       // Tab labels stop growing at 1.3× so four tabs always fit; the pages

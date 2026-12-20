@@ -5,12 +5,15 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:vesopa_drop/data/models.dart';
 import 'package:vesopa_drop/data/pilot.dart';
 
 import 'support.dart';
 
 void main() {
+  setUp(() => SharedPreferences.setMockInitialValues({}));
+
   group('the live Vesopa menu', () {
     test('becomes the pilot restaurant under its own name, with real prices and photos', () {
       final r = Restaurant.fromMenu('pontardawe-rfc', fixture, base: Uri.parse(config.apiBase));
@@ -125,8 +128,8 @@ void main() {
     tallPhone(tester);
     await tester.pumpWidget(app(client: serving(openMenu())));
     await tester.pumpAndSettle();
-    await tester.tap(find.bySemanticsLabel('Orders'));
+    await tester.tap(find.bySemanticsLabel('Account'));
     await tester.pumpAndSettle();
-    expect(find.textContaining('arrive with checkout'), findsOneWidget);
+    expect(find.textContaining('You can already order as a guest'), findsOneWidget);
   });
 }

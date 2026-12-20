@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../app/config.dart';
 import '../core/api.dart';
 import 'models.dart';
+import 'orders.dart';
 
 /// Vesopa Drop's reads from the Vesopa server.
 ///
@@ -18,6 +19,66 @@ class DropApi {
 
   Future<Restaurant> restaurant(String slug) async =>
       Restaurant.fromMenu(slug, await api.get('/api/public/dinein/venue/${Uri.encodeComponent(slug)}'), base: Uri.parse(config.apiBase));
+
+  String _venue(String slug) => '/api/public/dinein/venue/${Uri.encodeComponent(slug)}';
+
+  Future<DeliveryInfo> delivery(String slug) async => DeliveryInfo.fromJson(await api.get('${_venue(slug)}/delivery'));
+
+  Future<PostcodeCheck> checkPostcode(String slug, String postcode) async =>
+      PostcodeCheck.fromJson(await api.post('${_venue(slug)}/delivery/check', body: {'postcode': postcode}));
+
+  /// A delivery order: the same route Scrum V Express uses, so it reaches the
+  /// restaurant's tills and kitchen screens as a Vesopa online order. The
+  /// Idempotency-Key makes a retry after a lost answer place it only once.
+  Future<PlacedOrder> placeDelivery(
+    String slug, {
+    required String name,
+    required String phone,
+    required Address address,
+    required String pay,
+    required List<Map<String, dynamic>> lines,
+    String? note,
+    required String idempotencyKey,
+  }) async => PlacedOrder.fromJson(
+    await api.post(
+      '${_venue(slug)}/delivery/order',
+      headers: {'Idempotency-Key': idempotencyKey},
+      body: {
+        'name': name,
+        'phone': phone,
+        'address': address.toJson(),
+        'instructions': ?address.instructions,
+        'pay': pay,
+        'lines': lines,
+        if (note != null && note.isNotEmpty) 'note': note,
+      },
+    ),
+  );
+
+  Future<PlacedOrder> placeCollection(
+    String slug, {
+    required String name,
+    required String phone,
+    required List<Map<String, dynamic>> lines,
+    String? pay,
+    String? note,
+    required String idempotencyKey,
+  }) async => PlacedOrder.fromJson(
+    await api.post(
+      '${_venue(slug)}/order',
+      headers: {'Idempotency-Key': idempotencyKey},
+      body: {'name': name, 'phone': phone, 'lines': lines, 'pay': ?pay, if (note != null && note.isNotEmpty) 'note': note},
+    ),
+  );
+
+  Future<TrackedOrder> track(String publicId) async =>
+      TrackedOrder.fromJson(await api.get('/api/public/dinein/order/${Uri.encodeComponent(publicId)}'));
+
+  /// A link the server gave as a path, made absolute on this server.
+  Uri absolute(String pathOrUrl) {
+    final u = Uri.parse(pathOrUrl);
+    return u.hasScheme ? u : Uri.parse(config.apiBase).resolve(pathOrUrl);
+  }
 
   /// Every restaurant this build lists. One that cannot be reached is left
   /// out rather than failing the whole list; if none can be, the first
@@ -61,3 +122,8 @@ class OrderModeNotifier extends Notifier<OrderMode> {
 }
 
 final orderModeProvider = NotifierProvider<OrderModeNotifier, OrderMode>(OrderModeNotifier.new);
+
+final deliveryInfoProvider = FutureProvider.family<DeliveryInfo, String>(
+  (ref, slug) => ref.watch(dropApiProvider).delivery(slug),
+  retry: (_, _) => null,
+);

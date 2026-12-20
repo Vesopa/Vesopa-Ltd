@@ -126,6 +126,11 @@ class Restaurant {
     this.collectionMinutes,
     this.coverAsset,
     this.coverUrl,
+    this.collectionOpen = true,
+    this.onlinePay = false,
+    this.onlinePayRequired = false,
+    this.onlineDemo = false,
+    this.phone,
   });
 
   final String slug;
@@ -142,6 +147,15 @@ class Restaurant {
   final int? collectionMinutes;
   final String? coverAsset;
   final String? coverUrl;
+  final bool collectionOpen;
+
+  /// The restaurant takes cards online, through its own provider.
+  final bool onlinePay;
+  final bool onlinePayRequired;
+
+  /// Card payments are in test mode: said plainly, as no food would come.
+  final bool onlineDemo;
+  final String? phone;
 
   bool get canOrder => orderingOpen && openNow;
 
@@ -221,6 +235,11 @@ class Restaurant {
       collectionMinutes: venue['collection_minutes'] == null ? null : _int(venue['collection_minutes']),
       coverAsset: pilot?.cover == null ? null : 'assets/pilot/$slug/${pilot!.cover}.webp',
       coverUrl: absolute(_str(venue['banner_url'])),
+      collectionOpen: venue['collection_open'] != false,
+      onlinePay: venue['online_pay'] == true,
+      onlinePayRequired: venue['online_pay_required'] == true,
+      onlineDemo: venue['online_demo'] == true,
+      phone: _str(venue['phone']),
     );
   }
 }

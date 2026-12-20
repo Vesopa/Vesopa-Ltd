@@ -44,9 +44,25 @@ its own app ID `com.vesopaepos.drop`, its own code and its own workflow.
   (`item_id`, `qty`, `add_ons`, `note`).
 - **App icon**: the owner's scooter logo (`tool/make_icons.py`).
 
-Not yet (each says so in the app, nothing pretends to work): checkout and
-payment, sign-in and addresses, orders and tracking, the restaurant and
-driver screens, admin, push notifications.
+- **Checkout as a guest** (owner, 2026-12-20: "Guest or account"): name and
+  phone; for delivery the address, with the postcode checked against the
+  restaurant's delivery area as it is typed; the restaurant's own fee,
+  free-over amount and minimum; card (the restaurant's own Dojo or Teya
+  payment page), cash to the driver, or pay when collecting, as the
+  restaurant allows; a note; "Remember my details on this phone". Orders go
+  through the existing Vesopa online-order routes (`/delivery/order`,
+  `/order`), so they reach the tills and kitchen screens; one
+  Idempotency-Key per attempt, kept across retries, so an order is never
+  placed twice. The server prices the order.
+- **Live order page**: the restaurant's own progress (sent, accepted,
+  ready, on the way with the driver's first name, delivered or collected),
+  checked every 10 seconds; the scooter rides while it is out; Pay for a
+  card order not yet paid; cash due to the driver. **Orders** tab: the
+  orders placed on this phone.
+
+Not yet (each says so in the app, nothing pretends to work): optional
+account sign-in and saved addresses, favourites, reorder, ratings, push
+notifications, a live driver map, the restaurant and driver screens, admin.
 
 ## Restaurants
 
