@@ -12,6 +12,7 @@
     "glow": "#C41414",
     "text": "#FFFFFF"
   },
+  "nfc": true,
   "vesopa_client_id": "12a1047bafa611f185af42010a80000e",
   "apple_team": "G238FR2ZC9",
   "google_ios_client_id": "561180189171-h6q0hftrijco67lckdordcjiib4imlv6.apps.googleusercontent.com",
