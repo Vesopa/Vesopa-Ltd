@@ -55,7 +55,7 @@ on:
       settings:
         description: Also set in the server's .env
         type: choice
-        options: [none, google-wallet, apns-pontardawe, both, stripe-reader-test, bosheboshe, fcm, stripe-live, bosheboshe-validator, xero, scrumv-express, google-smart-tap]
+        options: [none, google-wallet, apns-pontardawe, both, stripe-reader-test, bosheboshe, fcm, stripe-live, bosheboshe-validator, xero, scrumv-express, apple-wallet-nfc, apple-wallet-nfc-off, google-smart-tap]
         default: none
       reader_test_key:
         description: For settings stripe-reader-test when the STRIPE_READER_TEST_KEY secret is not set — a Stripe sk_test_ key only (owner, 2026-12-08)
@@ -408,6 +408,7 @@ jobs:
           XERO_ID: ${{ secrets.XERO_CLIENT_ID }}
           XERO_WH: ${{ secrets.XERO_WEBHOOK_KEY }}
           XERO_SECRET: ${{ secrets.XERO_CLIENT_SECRET }}
+          NFC_KEY: ${{ secrets.APPLE_WALLET_NFC_KEY }}
           SMART_TAP_KEY: ${{ secrets.GOOGLE_SMART_TAP_PRIVATE_KEY }}
         run: |
           set -u
@@ -483,6 +484,32 @@ jobs:
             setenv GOOGLE_SMART_TAP_KEY "$st"
             setenv GOOGLE_SMART_TAP_KEY_VERSION 1
             setenv GOOGLE_SMART_TAP_COLLECTOR_ID 55414480
+            ;;
+          esac
+          case "$SETTINGS" in apple-wallet-nfc)
+            # Apple Wallet "Hold Near Reader" (owner, 2026-12-20; Apple approved
+            # NFC for pass.com.vesopa.memberships on 2026-12-18). Members' cards
+            # are then issued as the NFC edition (storeCard with `nfc`, signed
+            # with memberships_pass.cer), see readConfig in src/wallet_apple.js.
+            # APPLE_WALLET_NFC_KEY is the VAS reader's PUBLIC key (base64 DER,
+            # P-256, starts MFkw); the private half stays in the reader only.
+            [ "$SRC" = vesopa_server ] || { echo "::error::settings apple-wallet-nfc is for the back office"; false; }
+            key=$(printf '%s' "$NFC_KEY" | tr -d ' \n\r')
+            printf '%s' "$key" | grep -qE '^MFkw[A-Za-z0-9+/]{80,120}={0,2}$' || { echo "::error::APPLE_WALLET_NFC_KEY is not set, or not a base64 P-256 public key (MFkw...)"; false; }
+            # The public NFC certificate, beside the others the server signs with.
+            cdir=$(R "grep -E '^APPLE_WALLET_CERT_DIR=' '$app/.env' | tail -1 | cut -d= -f2- | tr -d '\"'\''\r'")
+            [ -n "$cdir" ] || cdir="$app/../passes_and_oauth"
+            ssh "$SERVER" "mkdir -p '$cdir' && cat > '$cdir/memberships_pass.cer' && chown $APP_USER:$APP_USER '$cdir/memberships_pass.cer'" < passes_and_oauth/memberships_pass.cer
+            echo "copied memberships_pass.cer to the certificate folder"
+            setenv APPLE_WALLET_NFC_TYPE pass.com.vesopa.memberships
+            setenv APPLE_WALLET_NFC_CER memberships_pass.cer
+            setenv APPLE_WALLET_NFC_KEY "$key"
+            ;;
+          esac
+          case "$SETTINGS" in apple-wallet-nfc-off)
+            # Back to the plain cards, if iPhones refuse the NFC edition.
+            R "cd '$app' && sed -i '/^APPLE_WALLET_NFC_TYPE=/d;/^APPLE_WALLET_NFC_KEY=/d' .env"
+            echo ".env: Apple Wallet NFC off"
             ;;
           esac
           case "$SETTINGS" in scrumv-express)
