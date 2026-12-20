@@ -1,6 +1,6 @@
 {
   "_comment": "One place for what testers read on each build: TestFlight's What to Test (tool/testflight.py) and Play's release notes (tool/play_upload.py). Change it with the version in pubspec.yaml; a build whose version is not this one says so in its notes instead of repeating an old release's.",
-  "version": "1.3.1",
-  "what_to_test": "Vesopa Play: 1. Connect with Spotify again once (it asks for one more permission). 2. Library (top right): Liked Songs, Albums, Playlists, Queue; tap to play. 3. Tap the heart on the playing song: it is added to Liked Songs. 4. Press Play with no speaker on: it plays here through the Spotify app. 5. iPhone/iPad Apple Music: library button; in search, ... > Add to library or Love. Report problems to info@vesopasoftware.com.",
-  "release_notes": "Vesopa Go 1.3.1: Vesopa Play library. Spotify Liked Songs, Albums, Playlists and Queue, a heart to like the playing song; Apple Music library, Add to library and Love. Play works with no speaker on."
+  "version": "1.3.2",
+  "what_to_test": "Vesopa Play: 1. Open the speaker list: it updates by itself, no refresh button. 2. Speakers used before (e.g. an Echo) stay listed; asleep ones say Asleep: tap one to wake and play, or follow the message. 3. Videos shows only if the venue has films. 4. Library and the heart from 1.3.1. Report problems to info@vesopasoftware.com.",
+  "release_notes": "Vesopa Go 1.3.2: Vesopa Play remembers every speaker the venue has used (Echo, speakers, phones), asleep ones included; the speaker list keeps itself up to date; Videos shows only when the venue has films."
 }
