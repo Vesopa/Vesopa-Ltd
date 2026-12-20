@@ -55,7 +55,7 @@ on:
       settings:
         description: Also set in the server's .env
         type: choice
-        options: [none, google-wallet, apns-pontardawe, both, stripe-reader-test, bosheboshe, fcm, stripe-live, bosheboshe-validator, xero, scrumv-express, apple-wallet-nfc, apple-wallet-nfc-off, google-smart-tap]
+        options: [none, google-wallet, apns-pontardawe, both, stripe-reader-test, bosheboshe, fcm, stripe-live, bosheboshe-validator, xero, scrumv-express, apple-wallet-nfc, apple-wallet-nfc-off, google-smart-tap, wallet-tap-keys]
         default: none
       reader_test_key:
         description: For settings stripe-reader-test when the STRIPE_READER_TEST_KEY secret is not set — a Stripe sk_test_ key only (owner, 2026-12-08)
@@ -462,6 +462,69 @@ jobs:
             setenv GOOGLE_WALLET_ORIGINS "https://$DOMAIN,https://loyalty.vesopa.com"
             ;;
           esac
+          case "$SETTINGS" in wallet-tap-keys)
+            # Google Wallet Smart Tap's reader key, and Apple Wallet's (below), made here (owner, 2026-12-20:
+            # GoogleSmartTapKey1 was uploaded without its private half ever being
+            # kept, so it cannot be used). The private key goes only into the
+            # server's .env and is never printed; the public key is printed after
+            # the health check, for the Google Pay & Wallet Console (Smart Tap >
+            # Add a key, which makes it Version 2). Run again, it keeps the key
+            # already on the server and prints the same public key.
+            [ "$SRC" = vesopa_server ] || { echo "::error::settings wallet-tap-keys is for the back office"; false; }
+            st=$(R "grep -E '^GOOGLE_SMART_TAP_KEY=' '$app/.env' | tail -1 | cut -d= -f2-" | tr -d '\r' || true)
+            if [ -n "$st" ]; then
+              echo "::add-mask::$st"
+              echo "Smart Tap: the key already on the server is kept"
+            else
+              st=$(node -e 'const c=require("crypto");process.stdout.write(c.generateKeyPairSync("ec",{namedCurve:"prime256v1"}).privateKey.export({format:"der",type:"pkcs8"}).toString("base64"))')
+              echo "::add-mask::$st"
+              setenv GOOGLE_SMART_TAP_KEY "$st"
+              echo "Smart Tap: a new key was made, its private half written only to the server's .env"
+            fi
+            printf '%s' "$st" | node -e '
+              const c = require("crypto"); const { pkcs8Of } = require("./vesopa_server/src/go_smart_tap.js");
+              let raw = ""; process.stdin.on("data", (d) => (raw += d)).on("end", () => {
+                const k = pkcs8Of(raw); if (!k) { console.error("the key on the server is not a P-256 private key"); process.exit(2); }
+                process.stdout.write(c.createPublicKey(c.createPrivateKey({ key: Buffer.from(k, "base64"), format: "der", type: "pkcs8" })).export({ format: "pem", type: "spki" }));
+              });' > "$RUNNER_TEMP/smart-tap-public.pem"
+            setenv GOOGLE_SMART_TAP_KEY_VERSION 2
+            setenv GOOGLE_SMART_TAP_COLLECTOR_ID 55414480
+
+            # Apple Wallet "Hold Near Reader" (owner, 2026-12-20: "add that public
+            # key properly and signed inside the profile ... in iOS"). Its own
+            # P-256 key pair, made the same way: the private half only in .env
+            # (APPLE_WALLET_NFC_READER_KEY, for a reader to decrypt with), the
+            # public half as APPLE_WALLET_NFC_KEY, which wallet_apple.js puts in
+            # every member card's `nfc` (encryptionPublicKey) and signs into the
+            # pass with memberships_pass.cer, Apple's NFC pass certificate. Nothing
+            # is uploaded to Apple. Kept on a second run.
+            vas=$(R "grep -E '^APPLE_WALLET_NFC_READER_KEY=' '$app/.env' | tail -1 | cut -d= -f2-" | tr -d '\r' || true)
+            if [ -n "$vas" ]; then
+              echo "::add-mask::$vas"
+              echo "Apple Wallet NFC: the key already on the server is kept"
+            else
+              vas=$(node -e 'const c=require("crypto");process.stdout.write(c.generateKeyPairSync("ec",{namedCurve:"prime256v1"}).privateKey.export({format:"der",type:"pkcs8"}).toString("base64"))')
+              echo "::add-mask::$vas"
+              setenv APPLE_WALLET_NFC_READER_KEY "$vas"
+              echo "Apple Wallet NFC: a new key was made, its private half written only to the server's .env"
+            fi
+            vaspub=$(printf '%s' "$vas" | node -e '
+              const c = require("crypto");
+              let raw = ""; process.stdin.on("data", (d) => (raw += d)).on("end", () => {
+                const k = c.createPrivateKey({ key: Buffer.from(raw.trim(), "base64"), format: "der", type: "pkcs8" });
+                process.stdout.write(c.createPublicKey(k).export({ format: "der", type: "spki" }).toString("base64"));
+              });')
+            printf '%s' "$vaspub" | grep -qE '^MFkw[A-Za-z0-9+/]{80,120}={0,2}$' || { echo "::error::the Apple Wallet NFC public key did not come out as P-256"; false; }
+            cdir=$(R "grep -E '^APPLE_WALLET_CERT_DIR=' '$app/.env' | tail -1 | cut -d= -f2- | tr -d '\"'\''\r'")
+            [ -n "$cdir" ] || cdir="$app/../passes_and_oauth"
+            ssh "$SERVER" "mkdir -p '$cdir' && cat > '$cdir/memberships_pass.cer' && chown $APP_USER:$APP_USER '$cdir/memberships_pass.cer'" < passes_and_oauth/memberships_pass.cer
+            echo "copied memberships_pass.cer (Apple's NFC pass certificate) to the certificate folder"
+            setenv APPLE_WALLET_NFC_TYPE pass.com.vesopa.memberships
+            setenv APPLE_WALLET_NFC_CER memberships_pass.cer
+            setenv APPLE_WALLET_NFC_KEY "$vaspub"
+            printf '%s\n' "$vaspub" > "$RUNNER_TEMP/apple-nfc-public.txt"
+            ;;
+          esac
           case "$SETTINGS" in google-smart-tap)
             # Google Wallet Smart Tap on Vesopa Go for Android (src/go_smart_tap.js,
             # owner 2026-12-20). The secret is the PRIVATE half of the key uploaded
@@ -704,6 +767,15 @@ jobs:
           [ "${ok:-}" = 1 ] || { echo "::error::https://$DOMAIN/health did not answer after the restart"; false; }
           trap - ERR
           echo "Healthy: https://$DOMAIN/health"
+          if [ -s "$RUNNER_TEMP/apple-nfc-public.txt" ]; then
+            echo "Apple Wallet NFC public key, now inside every member card's nfc (nothing to upload): $(cat "$RUNNER_TEMP/apple-nfc-public.txt")"
+            { echo "### Apple Wallet NFC public key"; echo "In every member card's nfc, signed with memberships_pass.cer. Nothing to upload to Apple."; echo '```'; cat "$RUNNER_TEMP/apple-nfc-public.txt"; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+          fi
+          if [ -s "$RUNNER_TEMP/smart-tap-public.pem" ]; then
+            echo "Smart Tap public key, for the Google Pay & Wallet Console (Smart Tap > Add a key; it becomes Version 2):"
+            cat "$RUNNER_TEMP/smart-tap-public.pem"
+            { echo "### Smart Tap public key"; echo "Upload in the Google Pay & Wallet Console: Google Wallet API > Smart Tap > Add a key (Version 2)."; echo '```'; cat "$RUNNER_TEMP/smart-tap-public.pem"; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+          fi
 
           # One of the server's own set-up tools, from a fixed list (never a
           # free command): as the app's user, with the app's .env.
