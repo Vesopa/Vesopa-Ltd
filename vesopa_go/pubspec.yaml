@@ -46,6 +46,8 @@ dependencies:
   spotify_sdk: 4.3.4
   # Vesopa Play's own media notification on Android (channel "Vesopa Play").
   audio_service: ^0.18.19
+  # Vesopa Play's Videos with picture-in-picture (Android and iOS).
+  better_player_plus: ^2.2.1
   image_picker: ^1.2.4
   wakelock_plus: ^1.8.2
   screen_brightness: ^2.1.11

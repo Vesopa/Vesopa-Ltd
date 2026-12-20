@@ -30,6 +30,7 @@ import '../../play/play_state.dart';
 import '../../play/spotify_device.dart';
 import '../../play/apple_music.dart';
 import '../../play/play_notice.dart';
+import '../../play/videos_page.dart';
 import '../theme.dart';
 
 List<Map<String, dynamic>> _list(Object? v) => [for (final x in (v as List?) ?? const []) if (x is Map) Map<String, dynamic>.from(x)];
@@ -62,6 +63,7 @@ class _PlayPageState extends ConsumerState<PlayPage> {
   String? _error;
   Timer? _tick;
   double? _dragMs;
+  bool _videos = false; // the Music / Videos switch (owner, 2026-12-19)
   late final PlayNowNotifier _now = ref.read(playNowProvider.notifier);
 
   TapApi get _api => ref.read(apiProvider);
@@ -179,7 +181,21 @@ class _PlayPageState extends ConsumerState<PlayPage> {
               child: ListView(padding: const EdgeInsets.all(16), children: [
                 if (s['enabled'] == false)
                   const Card(child: ListTile(leading: Icon(Icons.music_off_rounded), title: Text('Vesopa Play is switched off'), subtitle: Text('An admin switches it on in the back office, under Vesopa Play (Music).'))),
-                if (s['enabled'] != false) ...[
+                if (s['enabled'] != false)
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: 12),
+                    child: SegmentedButton<bool>(
+                      showSelectedIcon: false,
+                      segments: const [
+                        ButtonSegment(value: false, icon: Icon(Icons.music_note_rounded), label: Text('Music')),
+                        ButtonSegment(value: true, icon: Icon(Icons.smart_display_rounded), label: Text('Videos')),
+                      ],
+                      selected: {_videos},
+                      onSelectionChanged: (v) => setState(() => _videos = v.first),
+                    ),
+                  ),
+                if (s['enabled'] != false && _videos) const VenueVideos(),
+                if (s['enabled'] != false && !_videos) ...[
                   _spotifyCard(context, s),
                   if (_spotifyOn && _playlists.isNotEmpty) ...[const SizedBox(height: 12), _playlistsCard(context)],
                   const SizedBox(height: 12),

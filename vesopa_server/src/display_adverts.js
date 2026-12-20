@@ -240,7 +240,8 @@ function displayAdvertRoutes({ pool, secret, auth }) {
       } catch {
         return res.status(401).json({ error: 'This display needs to be signed in again.' });
       }
-      if (claims.scope !== 'display' || !claims.office) return res.status(401).json({ error: 'Not a display token' });
+      // A customer display, or a till / Vesopa Go device (Vesopa Play's Videos, 2026-12-20).
+      if (!['display', 'terminal'].includes(claims.scope) || !claims.office) return res.status(401).json({ error: 'Not a display token' });
       res.set('Cache-Control', 'no-store');
       res.json({ adverts: await listFor(claims.office) });
     } catch (e) { next(e); }
