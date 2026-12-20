@@ -401,7 +401,28 @@ class _SpeakersSheetState extends ConsumerState<_SpeakersSheet> {
           if (_error != null) Padding(padding: const EdgeInsets.all(16), child: Text(_error!)),
           if (list == null && _error == null) const Padding(padding: EdgeInsets.all(24), child: CircularProgressIndicator()),
           if (list != null && list.isEmpty)
-            const Padding(padding: EdgeInsets.all(16), child: Text('No speakers are on. Switch a speaker on, or open Spotify on a till or phone.')),
+            Padding(
+              padding: const EdgeInsets.all(16),
+              child: Column(children: [
+                const Text('No speakers are on. Play here through this device\'s Spotify app, or switch a speaker on.', textAlign: TextAlign.center),
+                if (SpotifyOnDevice.supported) ...[
+                  const SizedBox(height: 12),
+                  FilledButton.icon(
+                    onPressed: () async {
+                      final why = await ref.read(playNowProvider.notifier).playHere();
+                      if (!context.mounted) return;
+                      if (why != null) {
+                        setState(() => _error = why);
+                      } else {
+                        Navigator.pop(context);
+                      }
+                    },
+                    icon: const Icon(Icons.phone_iphone_rounded),
+                    label: Text(MediaQuery.sizeOf(context).shortestSide >= 600 ? 'Play on this tablet' : 'Play on this phone'),
+                  ),
+                ],
+              ]),
+            ),
           if (list != null)
             Flexible(
               child: ListView(shrinkWrap: true, children: [
