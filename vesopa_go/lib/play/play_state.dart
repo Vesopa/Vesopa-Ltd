@@ -16,6 +16,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../data/api.dart';
 import '../data/session.dart';
+import 'spotify_device.dart';
 
 /// True while the Play page is open: the pop-up hides then.
 final playPageOpen = ValueNotifier<bool>(false);
@@ -131,7 +132,33 @@ class PlayNowNotifier extends Notifier<PlayNow> {
   Future<void> toggle() {
     final playing = state.playing;
     state = state.copyWith(playing: !playing, progressMs: state.positionAt(DateTime.now()), at: DateTime.now());
-    return _put(playing ? 'pause' : 'play', {if (state.device != null) 'device_id': state.device!['id']});
+    if (playing) return _put('pause', {if (state.device != null) 'device_id': state.device!['id']});
+    return _withSpeaker(() => _put('play', {if (state.device != null) 'device_id': state.device!['id']}));
+  }
+
+  /// Play needs a Spotify speaker that is on (owner, 2026-12-20: "why is it
+  /// failing to play on my iPad"). With none active: the venue's favourite (or
+  /// the first one on) takes over; with none on at all, Spotify's SDK wakes
+  /// the Spotify app on this device and it plays here.
+  Future<void> _withSpeaker(Future<void> Function() act, {String uri = ''}) async {
+    try {
+      await act();
+      return;
+    } on TapApiError catch (e) {
+      if (e.status != 404) rethrow;
+    }
+    final d = await _api.getJson('/till/play/spotify/devices');
+    final list = [for (final x in (d['devices'] as List?) ?? const []) if (x is Map && x['restricted'] != true) Map<String, dynamic>.from(x)];
+    if (list.isNotEmpty) {
+      final pick = list.firstWhere((x) => x['favourite'] == true, orElse: () => list.first);
+      await _api.put('/till/play/spotify/transfer', {'device_id': pick['id'], 'play': uri.isEmpty});
+      if (uri.isNotEmpty) await _api.put('/till/play/spotify/play', {'uri': uri, 'device_id': pick['id']});
+    } else {
+      final why = await SpotifyOnDevice.connect(uri: uri);
+      if (why != null) throw TapApiError(409, why);
+    }
+    await Future<void>.delayed(const Duration(milliseconds: 800));
+    await refresh();
   }
 
   Future<void> next() => _put('next');
@@ -155,7 +182,17 @@ class PlayNowNotifier extends Notifier<PlayNow> {
   }
 
   Future<void> transfer(String deviceId) => _put('transfer', {'device_id': deviceId});
-  Future<void> play(String uri) => _put('play', {'uri': uri});
+  Future<void> play(String uri) => _withSpeaker(() => _put('play', {'uri': uri, if (state.device != null) 'device_id': state.device!['id']}), uri: uri);
+
+  /// Spotify's SDK: this device's Spotify app plays (and shows as a speaker).
+  Future<String?> playHere({String uri = ''}) async {
+    final why = await SpotifyOnDevice.connect(uri: uri);
+    if (why == null) {
+      await Future<void>.delayed(const Duration(seconds: 2));
+      await refresh();
+    }
+    return why;
+  }
 }
 
 final playNowProvider = NotifierProvider<PlayNowNotifier, PlayNow>(PlayNowNotifier.new);
