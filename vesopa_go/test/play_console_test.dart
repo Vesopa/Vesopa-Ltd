@@ -1,0 +1,212 @@
+// Vesopa Play's Venue Console (owner chose design C, 2026-12-20): a sidebar
+// on iPad and TV, tabs on phones; the console with the song, the live
+// speakers and the Echo Show screens; the Spotify seek bar that stays where
+// it was dropped.
+//
+// Also renders the console to PNGs for a look (not goldens):
+//   SHOTS=dir flutter test test/play_console_test.dart
+import 'dart:io';
+import 'dart:ui' as ui;
+
+import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+import 'package:vesopa_go/data/api.dart';
+import 'package:vesopa_go/data/models.dart';
+import 'package:vesopa_go/data/session.dart';
+import 'package:vesopa_go/play/play_state.dart';
+import 'package:vesopa_go/ui/pages/play_page.dart';
+import 'package:vesopa_go/ui/theme.dart';
+
+class _FakeApi extends TapApi {
+  int spotifyProgress = 30000;
+  final seeks = <int>[];
+
+  @override
+  Future<Map<String, dynamic>> getJson(String path) async {
+    if (path.startsWith('/till/play/status')) {
+      return {
+        'enabled': true,
+        'configured': {'spotify': true, 'apple': true},
+        'spotify': {'connected': true, 'account': 'Meirion Davies', 'premium': true},
+        'apple': {'connected': false},
+      };
+    }
+    if (path.startsWith('/till/play/spotify/player')) {
+      return {
+        'playing': true,
+        'progress_ms': spotifyProgress,
+        'item': {'id': 't1', 'name': 'Late Service', 'artists': ['The Night Kitchen'], 'duration_ms': 191000},
+        'device': {'id': 'd1', 'name': 'Basement Echo Pop', 'volume': 49, 'supports_volume': true},
+      };
+    }
+    if (path.startsWith('/till/play/spotify/devices')) {
+      return {
+        'devices': [
+          {'id': 'd1', 'name': 'Basement Echo Pop', 'type': 'speaker', 'active': true, 'volume': 49},
+          {'id': 'd2', 'name': 'Bar Echo Show', 'type': 'speaker'},
+          {'id': 'd3', 'name': 'Party Time', 'type': 'speaker', 'asleep': true},
+        ],
+      };
+    }
+    if (path.startsWith('/till/play/spotify/playlists')) return {'items': const []};
+    if (path.startsWith('/till/play/spotify/saved')) return {'saved': {'t1': false}};
+    if (path.startsWith('/till/play/alexa')) {
+      return {
+        'configured': true,
+        'devices': [
+          {'id': 'e1', 'name': 'Kitchen Echo Show 15', 'role': 'kitchen'},
+          {'id': 'e2', 'name': 'Counter Echo Show 8', 'role': 'customer'},
+        ],
+        'screens': {
+          'kitchen': {'title': 'Orders · 3 live', 'line1': '#12 Table 4 · 2 mains', 'line2': 'Say "order 12 is ready"'},
+          'customer': {'title': 'Your order', 'line1': 'Flat white, Toastie', 'line2': 'Total £8.40 · #13 ready'},
+        },
+      };
+    }
+    if (path.startsWith('/api/display/adverts')) return {'adverts': const []};
+    throw TapApiError(404, 'not faked: $path');
+  }
+
+  @override
+  Future<Map<String, dynamic>> put(String path, Map<String, Object?> body) async {
+    if (path.endsWith('/seek')) seeks.add(body['position_ms']! as int);
+    return const {};
+  }
+
+  @override
+  Future<Map<String, dynamic>> post(String path, Map<String, Object?> body) async => const {};
+}
+
+const _clerk = Clerk(id: 1, name: 'Meirion', pin: '1234');
+const _venue = Venue(name: 'The Vesopa Kitchen', office: 'kitchen@venue.test', mode: VenueMode.connected);
+
+Future<void> _fonts() async {
+  final root = Platform.environment['FLUTTER_ROOT'] ?? '/opt/flutter';
+  Future<void> load(String family, List<String> files) async {
+    final loader = FontLoader(family);
+    for (final f in files) {
+      final file = File('$root/bin/cache/artifacts/material_fonts/$f');
+      if (file.existsSync()) loader.addFont(Future.value(ByteData.view(file.readAsBytesSync().buffer)));
+    }
+    await loader.load();
+  }
+
+  await load('Roboto', ['Roboto-Regular.ttf', 'Roboto-Medium.ttf', 'Roboto-Bold.ttf', 'Roboto-Black.ttf']);
+  await load('MaterialIcons', ['MaterialIcons-Regular.otf']);
+}
+
+Future<void> _shot(WidgetTester tester, GlobalKey key, String? dir, String name) async {
+  if (dir == null) return;
+  await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 300)));
+  await tester.pump();
+  await tester.runAsync(() async {
+    final boundary = key.currentContext!.findRenderObject()! as RenderRepaintBoundary;
+    final image = await boundary.toImage(pixelRatio: 1);
+    final bytes = await image.toByteData(format: ui.ImageByteFormat.png);
+    Directory(dir).createSync(recursive: true);
+    File('$dir/$name.png').writeAsBytesSync(bytes!.buffer.asUint8List());
+  });
+}
+
+/// Takes the page down and stops Vesopa Play's polling, so no timer is left.
+Future<void> _close(WidgetTester tester, ProviderContainer box) async {
+  await tester.pumpWidget(const SizedBox());
+  box.dispose();
+  await tester.pump(const Duration(seconds: 30));
+}
+
+void main() {
+  final dir = Platform.environment['SHOTS'];
+  setUpAll(() async {
+    if (dir != null) await _fonts();
+  });
+  setUp(() {
+    FlutterSecureStorage.setMockInitialValues({});
+    SharedPreferences.setMockInitialValues({});
+  });
+
+  Future<(_FakeApi, ProviderContainer)> open(WidgetTester tester, Size size, Brightness b, GlobalKey key) async {
+    tester.view.physicalSize = size;
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final api = _FakeApi();
+    final box = ProviderContainer(overrides: [apiProvider.overrideWithValue(api)]);
+    box.read(tapProvider.notifier).debugLoad(const {'staff': [], 'products': [], 'config': {}}, venue: _venue, clerk: _clerk);
+    final t = Tp.theme(b);
+    await tester.pumpWidget(UncontrolledProviderScope(
+      container: box,
+      child: RepaintBoundary(
+        key: key,
+        child: MaterialApp(theme: dir == null ? t : t.copyWith(textTheme: t.textTheme.apply(fontFamily: 'Roboto')), home: const PlayPage()),
+      ),
+    ));
+    for (var i = 0; i < 6; i++) {
+      await tester.pump(const Duration(milliseconds: 500));
+    }
+    return (api, box);
+  }
+
+  for (final b in Brightness.values) {
+    testWidgets('iPad: the sidebar and the console (${b.name})', (tester) async {
+      final key = GlobalKey();
+      final (_, box) = await open(tester, const Size(1194, 834), b, key);
+      expect(tester.takeException(), isNull);
+      // The sidebar, not tabs.
+      expect(find.byType(TabBar), findsNothing);
+      for (final name in ['Now playing', 'Spotify', 'Apple Music', 'Speakers', 'Kitchen Display', 'Customer Display']) {
+        expect(find.text(name), findsWidgets, reason: name);
+      }
+      expect(find.text('Tonight at The Vesopa Kitchen'), findsOneWidget);
+      expect(find.text('Late Service'), findsWidgets);
+      expect(find.text('Echo Show screens'), findsOneWidget);
+      expect(find.text('Flat white, Toastie'), findsOneWidget);
+      expect(find.text('Bar Echo Show'), findsOneWidget);
+      await _shot(tester, key, dir, 'play-ipad-${b.name}');
+
+      // Kitchen Display: the big Echo Show card and what to say.
+      await tester.tap(find.text('Kitchen Display').first);
+      for (var i = 0; i < 3; i++) {
+        await tester.pump(const Duration(milliseconds: 300));
+      }
+      expect(tester.takeException(), isNull);
+      expect(find.text('What to say'), findsOneWidget);
+      expect(find.text('Kitchen Echo Show 15'), findsOneWidget);
+      await _shot(tester, key, dir, 'play-ipad-kitchen-${b.name}');
+      await _close(tester, box);
+    });
+  }
+
+  testWidgets('phone: the same parts as tabs', (tester) async {
+    final key = GlobalKey();
+    final (_, box) = await open(tester, const Size(390, 844), Brightness.light, key);
+    expect(tester.takeException(), isNull);
+    expect(find.byType(TabBar), findsOneWidget);
+    expect(find.text('Tonight at The Vesopa Kitchen'), findsOneWidget);
+    await _shot(tester, key, dir, 'play-phone');
+    await _close(tester, box);
+  });
+
+  testWidgets('the Spotify seek bar stays where it was dropped', (tester) async {
+    final key = GlobalKey();
+    final (api, box) = await open(tester, const Size(1194, 834), Brightness.light, key);
+    final n = box.read(playNowProvider.notifier);
+    final sent = n.seek(120000);
+    await tester.pump(const Duration(seconds: 1));
+    await sent;
+    // Spotify still reports the old place for a moment: it is not believed.
+    api.spotifyProgress = 31000;
+    await n.refresh();
+    expect(box.read(playNowProvider).progressMs, 120000);
+    // Once Spotify reports the new place it is used again.
+    api.spotifyProgress = 121000;
+    await n.refresh();
+    expect(box.read(playNowProvider).progressMs, 121000);
+    expect(api.seeks, [120000]);
+    await _close(tester, box);
+  });
+}

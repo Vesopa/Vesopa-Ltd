@@ -157,6 +157,55 @@ and groups of speakers, maybe Alexa.
   businesses; Spotify may refuse the Business access. Owner decided to go
   ahead. Per-venue off switch is in the back office.
 
+## Vesopa Play redesign + Alexa skill, 2026-12-20
+
+Owner: "I want to use Alexa App ... Vesopa Play should be the name of the
+Alexa App would be able to Play Music and show the orders and others in
+Display Screen compatible Alexa. And Apple Music and Spotify not below. I want
+a tab like feature ... why the poster in apple not showing, scrollbar of
+Spotify should settle as loaded not showing to the user location after
+scrollbar changed by user, Apple Music loading time taking not showing any
+loading, picture poster not showing in Apple Music. And then publish to open
+testing and testflight and go.vesopa.com/install ... create 3 design using
+Claude Design of a fresh UI like Apple Music guidelines and I'll choose."
+
+Owner's answers, 2026-12-20:
+- Alexa skill "Vesopa Play" does all four: music by voice (through the
+  venue's Spotify on the Echo; Alexa cannot play Apple Music for a skill),
+  Kitchen Display on an Echo Show, Customer Display on an Echo Show, and a
+  now-playing screen. The owner has **no Amazon Developer account yet** and
+  will make one: build everything now plus a set-up guide.
+- Play screen layout: **sidebar on iPad and the TV** (Spotify, Apple Music,
+  Speakers, Videos), tabs on phones. Not stacked one under the other.
+- Release to: Go Play open testing (`beta` + `tv:beta`), TestFlight, and
+  go.vesopa.com/install. No EPOS release this time.
+
+- [x] 3 designs on the Claude Design canvas "Vesopa Play redesign: 3 options"
+  (A Daylight, B Night Service, C Venue Console). (2026-12-20)
+- [x] Owner picked **C, Venue Console** (2026-12-20).
+- [x] Fixes (Go 1.3.5): the Spotify seek bar keeps the dropped place until
+  Spotify reports it (it showed the old place for a moment); the Apple Music
+  poster (MusicKit gave musicKit:// artwork addresses Flutter cannot load: the
+  catalog song's https artwork is used, else the search row's; the server
+  fills Apple's {c}/{f} artwork template too); Apple Music shows the chosen
+  song with a spinner while it starts, the sheet closes at once; Apple Music
+  errors in plain words; artwork never shows a broken image.
+- [x] Go Play page as the Venue Console (`lib/ui/pages/play_page.dart`): dark
+  sidebar on iPad/TV (width >= 840), tabs on phones; Now playing (Spotify |
+  Apple Music switch, live speakers, three Echo Show screen cards), Spotify,
+  Apple Music, Speakers, Kitchen Display, Customer Display, Videos; the
+  section and service are remembered. Test `test/play_console_test.dart`.
+- [x] Alexa skill: server `src/play_alexa.js` (POST /alexa/vesopa-play with
+  Amazon's signature checks; /till/play/alexa and /api/play/alexa; six-digit
+  link codes from Go), kitchen `loadBoard`/`bumpTicket` exported, test
+  `test/play-alexa.test.js`, skill package `vesopa_server/alexa/vesopa-play/`,
+  guide `docs/vesopa-play-alexa.md`.
+- [ ] Owner: Amazon Developer account, create the skill (guide steps 1-4),
+  `ALEXA_SKILL_ID` into the live `.env`. Waits on the owner.
+- [ ] Back-office deploy (Go - server, live) so Go's Echo Show cards and the
+  skill work: waits on the owner's word (Vesopa Play live deploy rule above).
+- [ ] Release Go 1.3.5: Play `beta` + `tv:beta`, TestFlight, go.vesopa.com/install.
+
 ## Vesopa Go card reader (ESP32 + PN532), 2026-12-07
 
 | Ask | Status |
