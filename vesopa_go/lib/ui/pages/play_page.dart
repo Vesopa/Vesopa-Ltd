@@ -1049,7 +1049,8 @@ class _AppleLibraryState extends ConsumerState<_AppleLibrary> {
 
 /// Where the bubble sits (fractions of the screen) and whether it is open.
 final _bubblePos = ValueNotifier<Offset?>(null);
-final _bubbleOpen = ValueNotifier<bool>(false);
+// Wide bar by default (owner, 2026-12-20: "I loved the expanded width view").
+final _bubbleOpen = ValueNotifier<bool>(true);
 
 class PlayOverlay extends StatefulWidget {
   const PlayOverlay({required this.child, required this.navigator, super.key});
@@ -1061,6 +1062,7 @@ class PlayOverlay extends StatefulWidget {
 
 class _PlayOverlayState extends State<PlayOverlay> {
   static const _key = 'play.bubble.pos';
+  static const _openKey = 'play.bubble.open';
 
   @override
   void initState() {
@@ -1069,9 +1071,20 @@ class _PlayOverlayState extends State<PlayOverlay> {
       final v = p.getString(_key);
       if (v != null && v.contains(',')) {
         final parts = v.split(',');
-        _bubblePos.value = Offset(double.tryParse(parts[0]) ?? 0.92, double.tryParse(parts[1]) ?? 0.8);
+        _bubblePos.value = Offset(double.tryParse(parts[0]) ?? 0.5, double.tryParse(parts[1]) ?? 0.88);
       }
+      final open = p.getBool(_openKey);
+      if (open != null) _bubbleOpen.value = open;
     });
+    _bubbleOpen.addListener(_saveOpen);
+  }
+
+  void _saveOpen() => SharedPreferences.getInstance().then((p) => p.setBool(_openKey, _bubbleOpen.value));
+
+  @override
+  void dispose() {
+    _bubbleOpen.removeListener(_saveOpen);
+    super.dispose();
   }
 
   void _save(Offset f) => SharedPreferences.getInstance().then((p) => p.setString(_key, '${f.dx.toStringAsFixed(3)},${f.dy.toStringAsFixed(3)}'));
@@ -1096,9 +1109,11 @@ class _PlayOverlayState extends State<PlayOverlay> {
                   valueListenable: _bubbleOpen,
                   builder: (context, open, _) {
                     final size = mq.size;
-                    final w = open ? (size.width - 24).clamp(0, 400).toDouble() : 60.0;
+                    // The wide bar fits the screen (up to 620 wide); the bubble is 60.
+                    final w = open ? (size.width - 24).clamp(0, 620).toDouble() : 60.0;
                     const h = 64.0;
-                    final f = pos ?? const Offset(0.97, 0.80);
+                    // First place: centred, just above the bottom buttons.
+                    final f = pos ?? Offset(open ? 0.5 : 0.97, ((size.height - 150 - h) / (size.height - h)).clamp(0.0, 1.0));
                     final left = ((size.width - w) * f.dx).clamp(8.0, size.width - w - 8.0);
                     final top = ((size.height - h) * f.dy).clamp(mq.padding.top + 8.0, size.height - h - mq.padding.bottom - 8.0);
                     return Positioned(
