@@ -1,10 +1,12 @@
 """Translate the Welsh catalogue with Google Gemini (owner, 2026-12-21: "use
 Gemini for the translation").
 
-    GEMINI_API_KEY=... python3 tool/welsh_gemini.py [--only-missing]
+    python3 tool/welsh_gemini.py [--only-missing]
 
-Run by .github/workflows/welsh-gemini.yml with the GEMINI_API_KEY secret, so
-the key never leaves GitHub. Reads every visible string (tool/welsh_strings.py),
+The key comes from GEMINI_API_KEY in the environment, or else from
+.env.claude-tools or .env.claude at the repository root (both gitignored), as
+tool/gemini_image.py does: run it on the owner's computer, or from
+.github/workflows/welsh-gemini.yml with the GEMINI_API_KEY secret. Reads every visible string (tool/welsh_strings.py),
 sends them to Gemini in batches with shared/welsh/glossary.md, checks each
 answer (every {0} kept, same line breaks, not empty) and writes
 shared/welsh/cy.gemini.json: English -> Welsh, plus "_failed": strings Gemini
@@ -25,7 +27,7 @@ import urllib.request
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 import welsh_strings as ws  # noqa: E402
 
-URL = "https://generativelanguage.googleapis.com/v1beta/openai/chat/completions"
+URL = "https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent"
 MODELS = [m for m in os.environ.get("GEMINI_MODELS", "gemini-3.5-flash,gemini-3.5-flash-lite,gemini-2.5-flash").split(",") if m]
 OUT = ws.ROOT / "shared" / "welsh" / "cy.gemini.json"
 GLOSSARY = (ws.ROOT / "shared" / "welsh" / "glossary.md").read_text(encoding="utf-8")
@@ -62,24 +64,34 @@ def usable(en, cy):
 
 def call(model, items, key):
     body = {
-        "model": model,
-        "temperature": 0.2,
-        "response_format": {"type": "json_object"},
-        "messages": [
-            {"role": "system", "content": SYSTEM},
-            {"role": "user", "content": json.dumps({"items": items}, ensure_ascii=False)},
-        ],
+        "systemInstruction": {"parts": [{"text": SYSTEM}]},
+        "contents": [{"role": "user", "parts": [{"text": json.dumps({"items": items}, ensure_ascii=False)}]}],
+        "generationConfig": {"temperature": 0.2, "responseMimeType": "application/json"},
     }
-    req = urllib.request.Request(URL, data=json.dumps(body).encode(), headers={
-        "Authorization": "Bearer " + key, "Content-Type": "application/json"})
-    with urllib.request.urlopen(req, timeout=240) as r:
+    req = urllib.request.Request(URL.format(model=model), data=json.dumps(body).encode(), headers={
+        "x-goog-api-key": key, "Content-Type": "application/json"})
+    with urllib.request.urlopen(req, timeout=300) as r:
         data = json.loads(r.read())
-    text = data["choices"][0]["message"]["content"]
+    text = "".join(p.get("text", "") for p in data["candidates"][0]["content"]["parts"])
     text = re.sub(r"^```(json)?|```$", "", text.strip()).strip()
     out = json.loads(text)["t"]
     if len(out) != len(items):
         raise ValueError("answer has %d items, asked %d" % (len(out), len(items)))
     return out
+
+
+def find_key():
+    key = os.environ.get("GEMINI_API_KEY", "").strip()
+    if key:
+        return key
+    for name in (".env.claude-tools", ".env.claude"):
+        f = ws.ROOT / name
+        if f.exists():
+            for line in f.read_text(encoding="utf-8", errors="replace").splitlines():
+                m = re.match(r"^GEMINI_API_KEY=(.*)$", line.strip())
+                if m and m.group(1).strip():
+                    return m.group(1).strip().strip('"').strip("'")
+    return ""
 
 
 def translate(batch, key, model_box):
@@ -91,7 +103,7 @@ def translate(batch, key, model_box):
             return {en: cy for en, cy in zip(batch, got)}
         except urllib.error.HTTPError as e:
             last = "HTTP %s %s" % (e.code, e.read()[:200])
-            if e.code in (400, 404) and "model" in last.lower() and len(model_box) > 1:
+            if e.code in (400, 404) and ("model" in last.lower() or e.code == 404) and len(model_box) > 1:
                 model_box.pop(0)
                 continue
             if e.code in (401, 403):
@@ -104,9 +116,9 @@ def translate(batch, key, model_box):
 
 
 def main():
-    key = os.environ.get("GEMINI_API_KEY", "").strip()
+    key = find_key()
     if not key:
-        raise SystemExit("No GEMINI_API_KEY: save it as a repository secret (Settings, Secrets and variables, Actions).")
+        raise SystemExit("No GEMINI_API_KEY in the environment, .env.claude-tools or .env.claude.")
     strings = set()
     for app in ws.APPS:
         strings.update(ws._key(s) for s in ws.strings_for(app))
