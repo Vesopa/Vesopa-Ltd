@@ -95,6 +95,19 @@ secrets only).
   the best decisions." Ask the owner straight away when something is
   genuinely theirs to decide.
 
+## Welsh (Cymraeg) in EPOS, Go and the back office, 2026-12-21
+
+Owner: "Vesopa EPOS, Vesopa Go and Vesopa Back Office needs to be in Welsh
+language by the morning. Use Gemini for the translation if needed. You check
+and verify." Then: "Don't translate yourself, can you use Gemini ... maintain
+the layout properly. Without breaking anything."
+
+| Ask | Status |
+| --- | --- |
+| Welsh in all three apps | built, PR #344 (draft, branch `welsh-language`), not merged or released. Language / Iaith: EPOS Settings, Go Settings, back office More > This device. Runtime layer (no i18n existed): `lib/i18n/i18n.dart` drop-in Text + `tr()` in EPOS and Go, `public/i18n.js` in the back office; catalogue `shared/welsh/cy.json`; `tool/welsh_strings.py --check/--build`; CI `welsh-check.yml`. English unchanged. One-line labels shrink to fit in Welsh, no layout change |
+| Translation by Gemini | `welsh-gemini.yml` + `tool/welsh_gemini.py`, using the repository secret `GEMINI_API_KEY` (the owner adds it; never typed by Claude). The catalogue in the PR is Claude Duet's first pass until Gemini's is checked and copied in |
+| Not covered yet | printed receipts and kitchen tickets, system notifications, Flutter date/time pickers, server and venue data (product names stay as typed) |
+
 ## Vesopa Go
 
 | Ask | Status |
