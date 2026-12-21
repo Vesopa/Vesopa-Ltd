@@ -58,8 +58,22 @@ def ph(s):
     return sorted(re.findall(r"\{\d+\}", s))
 
 
+_TAGS = re.compile(r"</?[a-zA-Z][^<>]*>")
+
+
+def _shape(t):
+    """What must not change: which lines are blank, and the spaces at each
+    line's ends."""
+    return [(ln.strip() == "", ln[:len(ln) - len(ln.lstrip())], ln[len(ln.rstrip()):])
+            for ln in t.split("\n")]
+
+
 def usable(en, cy):
-    return isinstance(cy, str) and cy.strip() != "" and ph(en) == ph(cy) and en.count("\n") == cy.count("\n")
+    """Every {n} kept, the same line breaks (and blank lines), the same spaces
+    round the ends, and any HTML tags exactly as they were."""
+    return (isinstance(cy, str) and cy.strip() != "" and ph(en) == ph(cy)
+            and en.count("\n") == cy.count("\n") and _shape(en) == _shape(cy)
+            and _TAGS.findall(en) == _TAGS.findall(cy))
 
 
 def call(model, items, key):
@@ -144,7 +158,7 @@ def main():
     out = {s: done[s] for s in strings if usable(s, done.get(s))}
     out["_model"] = model_box[0]
     out["_failed"] = failed
-    OUT.write_text(json.dumps(out, ensure_ascii=False, indent=1, sort_keys=True) + "\n", encoding="utf-8")
+    OUT.write_bytes((json.dumps(out, ensure_ascii=False, indent=1, sort_keys=True) + "\n").encode("utf-8"))
     print("wrote %d translations with %s, %d failed" % (len(out) - 2, model_box[0], len(failed)))
 
 
