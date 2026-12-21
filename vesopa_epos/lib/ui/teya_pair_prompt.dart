@@ -8,6 +8,7 @@ import '../payments/teya_provider.dart';
 import '../payments/teya_sdk.dart';
 import '../payments/teya_sdk_provider.dart';
 import 'theme.dart';
+import 'package:vesopa_epos/l10n/tr.dart';
 
 /// Asked once per till when the back office sets it to Teya and it has no
 /// card machine paired yet (the owner, 2026-12-11: "prompt once, staff can
@@ -27,18 +28,14 @@ Future<void> maybeAskToPairTeya(BuildContext context, WidgetRef ref, TeyaConfig?
     final pair = await showDialog<bool>(
       context: context,
       builder: (c) => AlertDialog(
-        title: const Text('Pair your Teya card machine'),
-        content: const Text(
-          'This till takes cards with Teya. Pair it with its card machine once:\n\n'
-          '1. Press Pair now. A pairing code appears.\n'
-          '2. On the Teya card machine: Menu → POS integrations → turn on Integrated mode → Enter pairing code.\n'
-          '3. Type the code. The card machine says "Successfully authorised".\n\n'
-          'You can also do this later in Settings, Card payments, Teya.',
+        title: Text(tr('Pair your Teya card machine')),
+        content: Text(
+          tr('This till takes cards with Teya. Pair it with its card machine once:\n\n1. Press Pair now. A pairing code appears.\n2. On the Teya card machine: Menu → POS integrations → turn on Integrated mode → Enter pairing code.\n3. Type the code. The card machine says "Successfully authorised".\n\nYou can also do this later in Settings, Card payments, Teya.'),
           style: TextStyle(height: 1.4),
         ),
         actions: [
-          TextButton(onPressed: () => Navigator.pop(c, false), child: const Text('Later')),
-          FilledButton(onPressed: () => Navigator.pop(c, true), child: const Text('Pair now')),
+          TextButton(onPressed: () => Navigator.pop(c, false), child: Text(tr('Later'))),
+          FilledButton(onPressed: () => Navigator.pop(c, true), child: Text(tr('Pair now'))),
         ],
       ),
     );
@@ -57,7 +54,7 @@ Future<void> maybeAskToPairTeya(BuildContext context, WidgetRef ref, TeyaConfig?
           if (c.mounted) Navigator.pop(c);
         }));
         return AlertDialog(
-          title: const Text('Pairing with Teya'),
+          title: Text(tr('Pairing with Teya')),
           content: ValueListenableBuilder<String>(
             valueListenable: status,
             builder: (_, s, _) => Row(children: [
@@ -72,8 +69,8 @@ Future<void> maybeAskToPairTeya(BuildContext context, WidgetRef ref, TeyaConfig?
     try {
       await job;
       if (context.mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
-          content: Text('Paired. This till is ready for Teya card payments.'),
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+          content: Text(tr('Paired. This till is ready for Teya card payments.')),
           backgroundColor: Pos.green,
         ));
       }

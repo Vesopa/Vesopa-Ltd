@@ -12,6 +12,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../data/api.dart';
 import '../data/session.dart';
 import 'vesopa_reader.dart';
+import 'package:vesopa_go/l10n/tr.dart';
 
 class TapToEarn extends ConsumerStatefulWidget {
   const TapToEarn({super.key, required this.orderId, required this.spendMinor});
@@ -25,7 +26,7 @@ class TapToEarn extends ConsumerStatefulWidget {
 class _TapToEarnState extends ConsumerState<TapToEarn> {
   static const _window = Duration(seconds: 30);
   final _cancel = Completer<void>();
-  String _text = 'Tap a loyalty card to earn points';
+  String _text = tr('Tap a loyalty card to earn points');
   bool _done = false;
   bool _gone = false;
 
@@ -46,23 +47,23 @@ class _TapToEarnState extends ConsumerState<TapToEarn> {
 
   Future<void> _run(PairedReader reader) async {
     final api = ref.read(apiProvider);
-    final res = await VesopaReaders.identify(api, reader, purpose: 'loyalty', prompt: 'Tap loyalty card to earn', cancel: _cancel.future);
+    final res = await VesopaReaders.identify(api, reader, purpose: 'loyalty', prompt: tr('Tap loyalty card to earn'), cancel: _cancel.future);
     if (!mounted) return;
     if (res.status != 'read') {
       setState(() => _gone = true);
       return;
     }
-    if (res.isPhoneTap) return _say('That was a phone. Scan the member QR in their app to earn.');
-    if (res.outcome == 'refused') return _say('This card is ${res.reason ?? 'blocked'}.');
-    if (res.outcome != 'ok' || res.holderKind != 'member' || res.holderId == null) return _say('This card is not linked to a member yet.');
+    if (res.isPhoneTap) return _say(tr('That was a phone. Scan the member QR in their app to earn.'));
+    if (res.outcome == 'refused') return _say(tr('This card is {0}.', [res.reason ?? 'blocked']));
+    if (res.outcome != 'ok' || res.holderKind != 'member' || res.holderId == null) return _say(tr('This card is not linked to a member yet.'));
     try {
       final m = await api.member(res.holderId!);
       final points = m.pointsFor(widget.spendMinor);
-      if (points <= 0) return _say('${m.name}: this sale earns no points.');
+      if (points <= 0) return _say(tr('{0}: this sale earns no points.', [m.name]));
       final balance = await api.earnPoints(m.id, points: points, spendMinor: widget.spendMinor, orderId: widget.orderId);
-      _say('${m.name} earned $points points · ${balance.toStringAsFixed(balance % 1 == 0 ? 0 : 2)} now');
+      _say(tr('{0} earned {1} points · {2} now', [m.name, points, balance.toStringAsFixed(balance % 1 == 0 ? 0 : 2)]));
     } on TapApiError catch (e) {
-      _say(e.status == 409 ? 'Points for this sale were already given.' : e.message);
+      _say(e.status == 409 ? tr('Points for this sale were already given.') : e.message);
     }
   }
 
@@ -87,7 +88,7 @@ class _TapToEarnState extends ConsumerState<TapToEarn> {
       child: ListTile(
         leading: Icon(_done ? Icons.stars_rounded : Icons.nfc_rounded, size: 32),
         title: Text(_text),
-        subtitle: _done ? null : const Text('On the Vesopa Reader, for 30 seconds'),
+        subtitle: _done ? null : Text(tr('On the Vesopa Reader, for 30 seconds')),
       ),
     );
   }

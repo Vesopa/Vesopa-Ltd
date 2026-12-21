@@ -26,6 +26,7 @@ import 'theme.dart';
 import 'widgets/basket_panel.dart' show money;
 import 'widgets/pos_message.dart';
 import 'widgets/receipt_status_badge.dart';
+import 'package:vesopa_epos/l10n/tr.dart';
 
 /// Public because the refund screen reads the same receipts. One repository
 /// and one filter, so "the sale I can see" and "the sale I can refund" are the
@@ -98,16 +99,16 @@ class ReceiptsPage extends ConsumerWidget {
     final fmt = DateFormat('dd/MM/yyyy HH:mm');
     final failedTab = ref.watch(receiptsTabProvider);
     final tabs = SegmentedButton<bool>(
-      segments: const [
+      segments: [
         ButtonSegment(
           value: false,
           icon: Icon(Icons.receipt_long),
-          label: Text('Receipts'),
+          label: Text(tr('Receipts')),
         ),
         ButtonSegment(
           value: true,
           icon: Icon(Icons.credit_card_off),
-          label: Text('Failed card payments'),
+          label: Text(tr('Failed card payments')),
         ),
       ],
       selected: {failedTab},
@@ -120,8 +121,8 @@ class ReceiptsPage extends ConsumerWidget {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            const Text(
-              'Receipts',
+            Text(
+              tr('Receipts'),
               style: TextStyle(fontSize: 22, fontWeight: FontWeight.w700),
             ),
             const SizedBox(height: 12),
@@ -140,13 +141,13 @@ class ReceiptsPage extends ConsumerWidget {
         children: [
           Row(
             children: [
-              const Text(
-                'Receipts',
+              Text(
+                tr('Receipts'),
                 style: TextStyle(fontSize: 22, fontWeight: FontWeight.w700),
               ),
               const Spacer(),
               IconButton(
-                tooltip: 'Refresh',
+                tooltip: tr('Refresh'),
                 icon: const Icon(Icons.refresh),
                 onPressed: () => ref.invalidate(receiptListProvider),
               ),
@@ -161,14 +162,14 @@ class ReceiptsPage extends ConsumerWidget {
             spacing: 8,
             children: [
               _Chip(
-                label: 'All',
+                label: tr('All'),
                 selected: filter.from == null && filter.to == null,
                 onTap: () => ref
                     .read(receiptFilterProvider.notifier)
                     .set(const ReceiptFilter()),
               ),
               _Chip(
-                label: 'Today',
+                label: tr('Today'),
                 selected: _isToday(filter),
                 onTap: () {
                   final now = DateTime.now();
@@ -183,7 +184,7 @@ class ReceiptsPage extends ConsumerWidget {
               _Chip(
                 label: filter.from != null && !_isToday(filter)
                     ? '${DateFormat('d MMM').format(filter.from!)} – ${DateFormat('d MMM').format(filter.to ?? filter.from!)}'
-                    : 'Pick dates…',
+                    : tr('Pick dates…'),
                 selected: filter.from != null && !_isToday(filter),
                 onTap: () => _pickRange(context, ref),
               ),
@@ -200,7 +201,7 @@ class ReceiptsPage extends ConsumerWidget {
                   children: [
                     const Icon(Icons.cloud_off, size: 40),
                     const SizedBox(height: 12),
-                    const Text('Receipt history needs the network.'),
+                    Text(tr('Receipt history needs the network.')),
                     const SizedBox(height: 4),
                     Text('$e',
                         style: TextStyle(
@@ -209,7 +210,7 @@ class ReceiptsPage extends ConsumerWidget {
                 ),
               ),
               data: (list) => list.isEmpty
-                  ? const Center(child: Text('No receipts in this period.'))
+                  ? Center(child: Text(tr('No receipts in this period.')))
                   : Card(
                       margin: EdgeInsets.zero,
                       clipBehavior: Clip.antiAlias,
@@ -372,12 +373,12 @@ class _ReceiptDialog extends ConsumerWidget {
                   mainAxisAlignment: MainAxisAlignment.end,
                   children: [
                     IconButton(
-                      tooltip: 'Print',
+                      tooltip: tr('Print'),
                       onPressed: () => _printReprint(context, ref, r, pdf),
                       icon: const Icon(Icons.print),
                     ),
                     IconButton(
-                      tooltip: 'Share',
+                      tooltip: tr('Share'),
                       onPressed: () async => Printing.sharePdf(
                         bytes: await pdf(r),
                         filename: 'receipt-${r.summary.id.substring(0, 8)}.pdf',
@@ -387,12 +388,12 @@ class _ReceiptDialog extends ConsumerWidget {
                     TextButton.icon(
                       onPressed: () => _openPdfFile(context, r, pdf),
                       icon: const Icon(Icons.picture_as_pdf_outlined),
-                      label: const Text('Open PDF'),
+                      label: Text(tr('Open PDF')),
                     ),
                     const SizedBox(width: 8),
                     TextButton(
                       onPressed: () => Navigator.pop(context),
-                      child: const Text('Close'),
+                      child: Text(tr('Close')),
                     ),
                   ],
                 ),
@@ -438,16 +439,16 @@ Future<void> _printReprint(
         shopName: shopName,
         footer: branding.footerMessage,
         logo: branding.showLogo ? branding.logoBytes : null,
-        heading: 'REPRINT',
+        heading: tr('REPRINT'),
         receiptUrl: ReceiptLink.urlFor(r.summary.id),
       ),
     );
     if (context.mounted) {
-      PosMessenger.success(context, 'Receipt printed on ${printer.name}.');
+      PosMessenger.success(context, tr('Receipt printed on {0}.', [printer.name]));
     }
   } catch (e) {
     if (context.mounted) {
-      PosMessenger.error(context, 'Could not print on ${printer.name}.\n\n$e');
+      PosMessenger.error(context, tr('Could not print on {0}.\n\n{1}', [printer.name, e]));
     }
   }
 }
@@ -476,7 +477,7 @@ Future<void> _openPdfFile(
     }
   } catch (e) {
     if (context.mounted) {
-      PosMessenger.error(context, 'Could not open the receipt PDF: $e');
+      PosMessenger.error(context, tr('Could not open the receipt PDF: {0}', [e]));
     }
   }
 }
@@ -496,8 +497,8 @@ class _PreviewFailed extends StatelessWidget {
         children: [
           const Icon(Icons.picture_as_pdf_outlined, size: 40),
           const SizedBox(height: 10),
-          const Text(
-            'The receipt could not be shown here.',
+          Text(
+            tr('The receipt could not be shown here.'),
             textAlign: TextAlign.center,
             style: TextStyle(fontWeight: FontWeight.w600),
           ),
@@ -511,7 +512,7 @@ class _PreviewFailed extends StatelessWidget {
           FilledButton.icon(
             onPressed: onOpen,
             icon: const Icon(Icons.open_in_new),
-            label: const Text('Open the PDF'),
+            label: Text(tr('Open the PDF')),
           ),
         ],
       ),
@@ -546,7 +547,7 @@ class _StatusHeader extends StatelessWidget {
                 style: FilledButton.styleFrom(backgroundColor: Pos.red),
                 icon: const Icon(Icons.undo, size: 18),
                 label: Text(
-                  s.status == ReceiptStatus.refunded ? 'Refunded' : 'Refund',
+                  s.status == ReceiptStatus.refunded ? tr('Refunded') : tr('Refund'),
                 ),
               ),
             ],
@@ -625,16 +626,16 @@ class _DojoTenderRowState extends ConsumerState<_DojoTenderRow> {
       ),
       title: Text(
         refunded > 0
-            ? 'Card ${money(t.amountMinor)} on Dojo  ·  ${money(refunded)} refunded'
-            : 'Card ${money(t.amountMinor)} on Dojo  ·  Paid',
+            ? tr('Card {0} on Dojo  ·  {1} refunded', [money(t.amountMinor), money(refunded)])
+            : tr('Card {0} on Dojo  ·  Paid', [money(t.amountMinor)]),
       ),
       subtitle: Text(
-        _status ?? 'Tap Status to see what Dojo says about this payment.',
+        _status ?? tr('Tap Status to see what Dojo says about this payment.'),
         style: const TextStyle(fontSize: 12),
       ),
       trailing: TextButton(
         onPressed: _loading ? null : _check,
-        child: Text(_loading ? 'Checking…' : 'Status'),
+        child: Text(_loading ? tr('Checking…') : tr('Status')),
       ),
     );
   }

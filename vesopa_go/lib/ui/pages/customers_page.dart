@@ -18,6 +18,7 @@ import '../clerk_chip.dart' show initialsOf;
 import '../product_photo.dart' show photoUrl;
 import '../../nfc/card_read_sheet.dart';
 import '../theme.dart';
+import 'package:vesopa_go/l10n/tr.dart';
 
 /// One customer as `/till/customers` answers.
 @immutable
@@ -124,9 +125,9 @@ class _CustomersPageState extends ConsumerState<CustomersPage> {
   Future<void> _scanCard() async {
     final code = await readCard(
       context,
-      title: 'Scan or tap their card',
-      hint: 'Hold their card against the back of the phone',
-      cameraHint: 'The code on their card, or the one their app shows',
+      title: tr('Scan or tap their card'),
+      hint: tr('Hold their card against the back of the phone'),
+      cameraHint: tr('The code on their card, or the one their app shows'),
     );
     if (code == null || !mounted) return;
     final messenger = ScaffoldMessenger.of(context);
@@ -137,7 +138,7 @@ class _CustomersPageState extends ConsumerState<CustomersPage> {
         final billId = widget.billId ?? ref.read(currentSaleProvider.notifier).ensure();
         ref.read(tapProvider.notifier).setMember(billId, member);
         Navigator.of(context).maybePop();
-        messenger.showSnackBar(SnackBar(content: Text('${member.name} is on the sale')));
+        messenger.showSnackBar(SnackBar(content: Text(tr('{0} is on the sale', [member.name]))));
         return;
       } on TapApiError catch (_) {
         // Not a member number: look for it as a name, phone or card instead.
@@ -152,12 +153,12 @@ class _CustomersPageState extends ConsumerState<CustomersPage> {
   Future<void> _attach(GoCustomer c) async {
     final messenger = ScaffoldMessenger.of(context);
     if (c.expired) {
-      messenger.showSnackBar(SnackBar(content: Text('${c.name}\'s membership has run out. Renew it before they use it.')));
+      messenger.showSnackBar(SnackBar(content: Text(tr('{0}\'s membership has run out. Renew it before they use it.', [c.name]))));
       return;
     }
     final number = c.memberNumber;
     if (number == null) {
-      messenger.showSnackBar(SnackBar(content: Text('${c.name} has no loyalty card yet.')));
+      messenger.showSnackBar(SnackBar(content: Text(tr('{0} has no loyalty card yet.', [c.name]))));
       return;
     }
     final billId = widget.billId ?? ref.read(currentSaleProvider.notifier).ensure();
@@ -168,7 +169,7 @@ class _CustomersPageState extends ConsumerState<CustomersPage> {
       ref.read(tapProvider.notifier).setMember(billId, member);
       if (mounted) {
         Navigator.of(context).maybePop();
-        messenger.showSnackBar(SnackBar(content: Text('${c.name} is on the sale · ${c.points} points')));
+        messenger.showSnackBar(SnackBar(content: Text(tr('{0} is on the sale · {1} points', [c.name, c.points]))));
       }
     } on TapApiError catch (e) {
       messenger.showSnackBar(SnackBar(content: Text(e.message)));
@@ -188,22 +189,22 @@ class _CustomersPageState extends ConsumerState<CustomersPage> {
         builder: (s, set) => Padding(
           padding: EdgeInsets.fromLTRB(20, 0, 20, 20 + MediaQuery.viewInsetsOf(s).bottom),
           child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-            Text(c == null ? 'New customer' : 'Edit ${c.name}', style: Theme.of(s).textTheme.titleLarge),
+            Text(c == null ? tr('New customer') : tr('Edit {0}', [c.name]), style: Theme.of(s).textTheme.titleLarge),
             const SizedBox(height: 12),
-            TextField(controller: name, autofocus: true, textCapitalization: TextCapitalization.words, decoration: const InputDecoration(labelText: 'Name')),
+            TextField(controller: name, autofocus: true, textCapitalization: TextCapitalization.words, decoration: InputDecoration(labelText: tr('Name'))),
             const SizedBox(height: 10),
-            TextField(controller: phone, keyboardType: TextInputType.phone, decoration: const InputDecoration(labelText: 'Mobile')),
+            TextField(controller: phone, keyboardType: TextInputType.phone, decoration: InputDecoration(labelText: tr('Mobile'))),
             const SizedBox(height: 10),
-            TextField(controller: email, keyboardType: TextInputType.emailAddress, decoration: const InputDecoration(labelText: 'Email')),
+            TextField(controller: email, keyboardType: TextInputType.emailAddress, decoration: InputDecoration(labelText: tr('Email'))),
             if (c == null)
               SwitchListTile(
                 contentPadding: EdgeInsets.zero,
-                title: const Text('Happy to hear about offers'),
+                title: Text(tr('Happy to hear about offers')),
                 value: marketing,
                 onChanged: (v) => set(() => marketing = v),
               ),
             const SizedBox(height: 12),
-            FilledButton(onPressed: () => Navigator.pop(s, true), child: Text(c == null ? 'Add and join loyalty' : 'Save')),
+            FilledButton(onPressed: () => Navigator.pop(s, true), child: Text(c == null ? tr('Add and join loyalty') : tr('Save'))),
           ]),
         ),
       ),
@@ -211,7 +212,7 @@ class _CustomersPageState extends ConsumerState<CustomersPage> {
     if (ok != true || name.text.trim().isEmpty || !mounted) return;
     final messenger = ScaffoldMessenger.of(context);
     if (ref.read(tapProvider).demo) {
-      messenger.showSnackBar(const SnackBar(content: Text('Demo: customers are not saved')));
+      messenger.showSnackBar(SnackBar(content: Text(tr('Demo: customers are not saved'))));
       return;
     }
     try {
@@ -232,8 +233,8 @@ class _CustomersPageState extends ConsumerState<CustomersPage> {
   Widget build(BuildContext context) {
     final t = Theme.of(context).textTheme;
     return Scaffold(
-      appBar: widget.billId == null ? null : AppBar(title: const Text('Customer')),
-      floatingActionButton: FloatingActionButton.extended(onPressed: () => _editor(), icon: const Icon(Icons.person_add_alt_1_rounded), label: const Text('New customer')),
+      appBar: widget.billId == null ? null : AppBar(title: Text(tr('Customer'))),
+      floatingActionButton: FloatingActionButton.extended(onPressed: () => _editor(), icon: const Icon(Icons.person_add_alt_1_rounded), label: Text(tr('New customer'))),
       body: Column(children: [
         Padding(
           padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
@@ -244,19 +245,19 @@ class _CustomersPageState extends ConsumerState<CustomersPage> {
             onSubmitted: (_) => _search(),
             decoration: InputDecoration(
               prefixIcon: const Icon(Icons.search_rounded),
-              hintText: 'Name, mobile, email or card number',
+              hintText: tr('Name, mobile, email or card number'),
               // Their card or the code their app shows: tapped or scanned,
               // and they are on the sale (2026-11-16).
               suffixIcon: _busy
                   ? const Padding(padding: EdgeInsets.all(14), child: SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2)))
-                  : IconButton(tooltip: 'Scan or tap their card', onPressed: _scanCard, icon: const Icon(Icons.qr_code_scanner_rounded)),
+                  : IconButton(tooltip: tr('Scan or tap their card'), onPressed: _scanCard, icon: const Icon(Icons.qr_code_scanner_rounded)),
             ),
           ),
         ),
         if (_error != null) Padding(padding: const EdgeInsets.all(12), child: Text(_error!, style: t.bodyMedium?.copyWith(color: Tp.danger))),
         Expanded(
           child: _found.isEmpty && !_busy
-              ? Center(child: Text(_q.text.isEmpty ? 'Search for a customer' : 'Nobody matches', style: t.bodyLarge))
+              ? Center(child: Text(_q.text.isEmpty ? tr('Search for a customer') : tr('Nobody matches'), style: t.bodyLarge))
               : ListView.separated(
                   padding: const EdgeInsets.only(bottom: 96),
                   itemCount: _found.length,
@@ -309,8 +310,8 @@ class _CustomerRow extends StatelessWidget {
         ]),
       ),
     ]);
-    final edit = OutlinedButton.icon(onPressed: onEdit, icon: const Icon(Icons.edit_rounded, size: 18), label: const Text('Edit'));
-    final attach = FilledButton.icon(onPressed: onAttach, icon: const Icon(Icons.add_rounded, size: 18), label: const Text('Add to sale'));
+    final edit = OutlinedButton.icon(onPressed: onEdit, icon: const Icon(Icons.edit_rounded, size: 18), label: Text(tr('Edit')));
+    final attach = FilledButton.icon(onPressed: onAttach, icon: const Icon(Icons.add_rounded, size: 18), label: Text(tr('Add to sale')));
     return LayoutBuilder(
       builder: (context, box) {
         final narrow = box.maxWidth < 520 || MediaQuery.textScalerOf(context).scale(1) > 1.3;

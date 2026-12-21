@@ -7,6 +7,7 @@ import 'package:pdf/widgets.dart' as pw;
 import '../data/branding.dart';
 import '../data/receipt_repository.dart';
 import '../printing/receipt_fonts.dart';
+import 'package:vesopa_epos/l10n/tr.dart';
 
 final _time = DateFormat('HH:mm');
 final _date = DateFormat('dd/MM/yy');
@@ -64,7 +65,7 @@ Future<Uint8List> buildKitchenTicketPdf(
             color: isVoid ? PdfColors.grey800 : PdfColors.black,
             child: pw.Center(
               child: pw.Text(
-                t(isVoid ? 'VOID - $station' : station),
+                t(isVoid ? tr('VOID - {0}', [station]) : station),
                 style: pw.TextStyle(
                   fontSize: narrow ? 13 : 16,
                   fontWeight: pw.FontWeight.bold,
@@ -80,7 +81,7 @@ Future<Uint8List> buildKitchenTicketPdf(
           if (s.tableNumber != null)
             pw.Center(
               child: pw.Text(
-                'TABLE ${s.tableNumber}',
+                tr('TABLE {0}', [s.tableNumber]),
                 style: pw.TextStyle(
                   fontSize: narrow ? 18 : 24,
                   fontWeight: pw.FontWeight.bold,
@@ -90,7 +91,7 @@ Future<Uint8List> buildKitchenTicketPdf(
           else
             pw.Center(
               child: pw.Text(
-                'TAKEAWAY',
+                tr('TAKEAWAY'),
                 style: pw.TextStyle(
                   fontSize: narrow ? 15 : 19,
                   fontWeight: pw.FontWeight.bold,
@@ -110,10 +111,10 @@ Future<Uint8List> buildKitchenTicketPdf(
             ],
           ),
           if (s.covers != null && s.covers! > 0)
-            pw.Text('Covers: ${s.covers}',
+            pw.Text(tr('Covers: {0}', [s.covers]),
                 style: pw.TextStyle(fontSize: base - 1)),
           if (s.clerkName?.isNotEmpty ?? false)
-            pw.Text(t('Ordered by ${s.clerkName}'),
+            pw.Text(t(tr('Ordered by {0}', [s.clerkName])),
                 style: pw.TextStyle(fontSize: base - 2)),
           if (s.customerName?.isNotEmpty ?? false)
             pw.Text(t(s.customerName!),
@@ -192,7 +193,7 @@ Future<Uint8List> buildKitchenTicketPdf(
               child: pw.Column(
                 crossAxisAlignment: pw.CrossAxisAlignment.start,
                 children: [
-                  pw.Text('ORDER NOTE',
+                  pw.Text(tr('ORDER NOTE'),
                       style: pw.TextStyle(
                           fontSize: base - 3, color: PdfColors.grey700)),
                   pw.SizedBox(height: 1),

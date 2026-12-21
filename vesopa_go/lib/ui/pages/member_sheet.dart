@@ -16,6 +16,7 @@ import '../../data/models.dart';
 import '../../data/session.dart';
 import '../../reader/vesopa_reader.dart';
 import '../theme.dart';
+import 'package:vesopa_go/l10n/tr.dart';
 
 class MemberSheet extends ConsumerStatefulWidget {
   const MemberSheet({super.key, required this.billId});
@@ -49,7 +50,7 @@ class _MemberSheetState extends ConsumerState<MemberSheet> {
       _unlinkedJob = null;
       _tapCancel = cancel;
     });
-    final res = await VesopaReaders.identify(ref.read(apiProvider), reader, purpose: 'member', prompt: 'Tap member card',
+    final res = await VesopaReaders.identify(ref.read(apiProvider), reader, purpose: 'member', prompt: tr('Tap member card'),
         cancel: cancel.future, onPrompt: (p, _) { if (mounted) setState(() => _tapPrompt = p); });
     if (!mounted) return;
     setState(() {
@@ -89,11 +90,11 @@ class _MemberSheetState extends ConsumerState<MemberSheet> {
       final move = await showDialog<bool>(
         context: context,
         builder: (c) => AlertDialog(
-          title: const Text('Move this card?'),
-          content: Text('This card belongs to someone else. Move it to ${m.name}?'),
+          title: Text(tr('Move this card?')),
+          content: Text(tr('This card belongs to someone else. Move it to {0}?', [m.name])),
           actions: [
-            TextButton(onPressed: () => Navigator.pop(c, false), child: const Text('No')),
-            FilledButton(onPressed: () => Navigator.pop(c, true), child: const Text('Move it here')),
+            TextButton(onPressed: () => Navigator.pop(c, false), child: Text(tr('No'))),
+            FilledButton(onPressed: () => Navigator.pop(c, true), child: Text(tr('Move it here'))),
           ],
         ),
       );
@@ -110,7 +111,7 @@ class _MemberSheetState extends ConsumerState<MemberSheet> {
       _unlinkedJob = null;
       _error = null;
     });
-    ScaffoldMessenger.maybeOf(context)?.showSnackBar(SnackBar(content: Text('Card linked to ${m.name}')));
+    ScaffoldMessenger.maybeOf(context)?.showSnackBar(SnackBar(content: Text(tr('Card linked to {0}', [m.name]))));
   }
 
   @override
@@ -148,7 +149,7 @@ class _MemberSheetState extends ConsumerState<MemberSheet> {
       child: Padding(
         padding: EdgeInsets.fromLTRB(20, 0, 20, 20 + MediaQuery.of(context).viewInsets.bottom),
         child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-          Text('Member', style: t.titleLarge),
+          Text(tr('Member'), style: t.titleLarge),
           const SizedBox(height: 12),
           if (m != null) ...[
             Card(
@@ -165,7 +166,7 @@ class _MemberSheetState extends ConsumerState<MemberSheet> {
             ),
             if (_unlinkedJob != null) ...[
               const SizedBox(height: 8),
-              OutlinedButton.icon(onPressed: () => _linkTapped(m), icon: const Icon(Icons.nfc_rounded), label: Text('Link the tapped card to ${m.name}')),
+              OutlinedButton.icon(onPressed: () => _linkTapped(m), icon: const Icon(Icons.nfc_rounded), label: Text(tr('Link the tapped card to {0}', [m.name]))),
             ],
             const SizedBox(height: 12),
             FilledButton(
@@ -173,7 +174,7 @@ class _MemberSheetState extends ConsumerState<MemberSheet> {
                 ref.read(tapProvider.notifier).setMember(widget.billId, m);
                 Navigator.pop(context, true);
               },
-              child: const Text('Put on the bill'),
+              child: Text(tr('Put on the bill')),
             ),
           ] else if (_scan)
             ClipRRect(
@@ -192,25 +193,25 @@ class _MemberSheetState extends ConsumerState<MemberSheet> {
             const SizedBox(height: 8),
             const Center(child: Icon(Icons.nfc_rounded, size: 56)),
             const SizedBox(height: 8),
-            Text(_tapPrompt ?? 'Tap the member card on the reader', textAlign: TextAlign.center, style: t.titleMedium),
+            Text(_tapPrompt ?? tr('Tap the member card on the reader'), textAlign: TextAlign.center, style: t.titleMedium),
             const SizedBox(height: 12),
-            OutlinedButton(onPressed: () { final c = _tapCancel; if (c != null && !c.isCompleted) c.complete(); }, child: const Text('Cancel')),
+            OutlinedButton(onPressed: () { final c = _tapCancel; if (c != null && !c.isCompleted) c.complete(); }, child: Text(tr('Cancel'))),
           ] else ...[
             if (VesopaReaders.current != null && !ref.read(tapProvider).demo) ...[
-              FilledButton.tonalIcon(onPressed: _tapCard, icon: const Icon(Icons.nfc_rounded), label: const Text('Tap member card')),
+              FilledButton.tonalIcon(onPressed: _tapCard, icon: const Icon(Icons.nfc_rounded), label: Text(tr('Tap member card'))),
               const SizedBox(height: 12),
             ],
             TextField(
               controller: _number,
               keyboardType: TextInputType.number,
-              decoration: const InputDecoration(labelText: 'Card or member number'),
+              decoration: InputDecoration(labelText: tr('Card or member number')),
               onSubmitted: _look,
             ),
             const SizedBox(height: 12),
             Row(children: [
-              Expanded(child: OutlinedButton.icon(onPressed: () => setState(() => _scan = true), icon: const Icon(Icons.qr_code_scanner_rounded), label: const Text('Scan their app'))),
+              Expanded(child: OutlinedButton.icon(onPressed: () => setState(() => _scan = true), icon: const Icon(Icons.qr_code_scanner_rounded), label: Text(tr('Scan their app')))),
               const SizedBox(width: 10),
-              Expanded(child: FilledButton(onPressed: _busy ? null : () => _look(_number.text), child: Text(_busy ? 'Looking…' : 'Find'))),
+              Expanded(child: FilledButton(onPressed: _busy ? null : () => _look(_number.text), child: Text(_busy ? tr('Looking…') : tr('Find')))),
             ]),
           ],
           if (_error != null) Padding(padding: const EdgeInsets.only(top: 10), child: Text(_error!, style: t.bodyMedium?.copyWith(color: Tp.danger))),
@@ -226,11 +227,11 @@ Future<void> askVoucher(BuildContext context, WidgetRef ref, Bill bill) async {
   final code = await showDialog<String>(
     context: context,
     builder: (c) => AlertDialog(
-      title: const Text('Voucher'),
-      content: TextField(controller: ctl, textCapitalization: TextCapitalization.characters, autofocus: true, decoration: const InputDecoration(labelText: 'Voucher code')),
+      title: Text(tr('Voucher')),
+      content: TextField(controller: ctl, textCapitalization: TextCapitalization.characters, autofocus: true, decoration: InputDecoration(labelText: tr('Voucher code'))),
       actions: [
-        TextButton(onPressed: () => Navigator.pop(c), child: const Text('Cancel')),
-        FilledButton(onPressed: () => Navigator.pop(c, ctl.text.trim().toUpperCase()), child: const Text('Check')),
+        TextButton(onPressed: () => Navigator.pop(c), child: Text(tr('Cancel'))),
+        FilledButton(onPressed: () => Navigator.pop(c, ctl.text.trim().toUpperCase()), child: Text(tr('Check'))),
       ],
     ),
   );
@@ -238,19 +239,19 @@ Future<void> askVoucher(BuildContext context, WidgetRef ref, Bill bill) async {
   final messenger = ScaffoldMessenger.of(context);
   if (ref.read(tapProvider).demo) {
     ref.read(tapProvider.notifier).setVoucher(bill.id, code, 500);
-    messenger.showSnackBar(const SnackBar(content: Text('Demo voucher: £5.00 off')));
+    messenger.showSnackBar(SnackBar(content: Text(tr('Demo voucher: £5.00 off'))));
     return;
   }
   try {
     final r = await ref.read(apiProvider).checkVoucher(code, bill.subtotalMinor);
     if (r['valid'] != true) {
       final why = (r['reasons'] as List? ?? const []).join(', ');
-      messenger.showSnackBar(SnackBar(content: Text(why.isEmpty ? 'That voucher cannot be used.' : why)));
+      messenger.showSnackBar(SnackBar(content: Text(why.isEmpty ? tr('That voucher cannot be used.') : why)));
       return;
     }
     final off = (r['discount_minor'] as num?)?.toInt() ?? 0;
     ref.read(tapProvider.notifier).setVoucher(bill.id, code, off);
-    messenger.showSnackBar(SnackBar(content: Text('${money(off)} off with $code')));
+    messenger.showSnackBar(SnackBar(content: Text(tr('{0} off with {1}', [money(off), code]))));
   } on TapApiError catch (e) {
     messenger.showSnackBar(SnackBar(content: Text(e.message)));
   }

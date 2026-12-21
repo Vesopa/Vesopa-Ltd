@@ -38,6 +38,7 @@ import 'manager_approval.dart';
 import 'widgets/pos_message.dart';
 import 'widgets/on_screen_keyboard.dart';
 import 'widgets/pos_text_field.dart';
+import 'package:vesopa_epos/l10n/tr.dart';
 
 /// A screen waiting for the next card, so it can be given to somebody.
 ///
@@ -87,11 +88,11 @@ Future<void> showStaffAdmin(BuildContext context, WidgetRef ref) async {
   final approval = await askAManagerToApprove(
     context,
     ref,
-    title: 'Adding staff needs a manager',
+    title: tr('Adding staff needs a manager'),
   );
   if (!context.mounted) return;
   if (approval == null) {
-    PosMessenger.info(context, 'Nobody was added.');
+    PosMessenger.info(context, tr('Nobody was added.'));
     return;
   }
 
@@ -142,16 +143,16 @@ class _StaffAdminSheetState extends ConsumerState<_StaffAdminSheet> {
             padding: const EdgeInsets.fromLTRB(20, 4, 12, 8),
             child: Row(
               children: [
-                const Expanded(
+                Expanded(
                   child: Text(
-                    'Staff',
+                    tr('Staff'),
                     style: TextStyle(fontSize: 19, fontWeight: FontWeight.w700),
                   ),
                 ),
                 FilledButton.icon(
                   onPressed: _addSomebody,
                   icon: const Icon(Icons.person_add),
-                  label: const Text('Add someone'),
+                  label: Text(tr('Add someone')),
                 ),
               ],
             ),
@@ -159,9 +160,7 @@ class _StaffAdminSheetState extends ConsumerState<_StaffAdminSheet> {
           Padding(
             padding: const EdgeInsets.fromLTRB(20, 0, 20, 10),
             child: Text(
-              'Everybody who can sign on at this venue. A card that has been '
-              'lost or has stopped working can be replaced here; names, PINs '
-              'and roles are changed in the back office.',
+              tr('Everybody who can sign on at this venue. A card that has been lost or has stopped working can be replaced here; names, PINs and roles are changed in the back office.'),
               style: TextStyle(color: scheme.onSurfaceVariant, fontSize: 13),
             ),
           ),
@@ -174,8 +173,7 @@ class _StaffAdminSheetState extends ConsumerState<_StaffAdminSheet> {
                     child: Padding(
                       padding: const EdgeInsets.all(28),
                       child: Text(
-                        'Nobody on the list yet. Add someone so they can sign '
-                        'on.',
+                        tr('Nobody on the list yet. Add someone so they can sign on.'),
                         textAlign: TextAlign.center,
                         style: TextStyle(color: scheme.onSurfaceVariant),
                       ),
@@ -198,13 +196,13 @@ class _StaffAdminSheetState extends ConsumerState<_StaffAdminSheet> {
                         title: Text(person.name),
                         subtitle: Text(
                           hasCard
-                              ? 'Card ${person.swipeCard}'
-                              : 'No card — signs on with a PIN',
+                              ? tr('Card {0}', [person.swipeCard])
+                              : tr('No card — signs on with a PIN'),
                         ),
                         trailing: OutlinedButton.icon(
                           onPressed: () => _giveCard(person),
                           icon: const Icon(Icons.credit_card, size: 18),
-                          label: Text(hasCard ? 'New card' : 'Give a card'),
+                          label: Text(hasCard ? tr('New card') : tr('Give a card')),
                         ),
                       );
                     },
@@ -255,7 +253,7 @@ class _StaffAdminSheetState extends ConsumerState<_StaffAdminSheet> {
     } else {
       PosMessenger.success(
         context,
-        '${made.name} can sign on with their PIN now.',
+        tr('{0} can sign on with their PIN now.', [made.name]),
       );
     }
   }
@@ -302,7 +300,7 @@ class _StaffAdminSheetState extends ConsumerState<_StaffAdminSheet> {
     if (!mounted) return;
     await _load();
     if (!mounted) return;
-    PosMessenger.success(context, 'Card ${card.number} is now $name’s.');
+    PosMessenger.success(context, tr('Card {0} is now {1}’s.', [card.number, name]));
   }
 }
 
@@ -373,7 +371,7 @@ class _AddStaffDialogState extends State<_AddStaffDialog> {
   @override
   Widget build(BuildContext context) {
     return AlertDialog(
-      title: const Text('Add someone to the staff list'),
+      title: Text(tr('Add someone to the staff list')),
       content: SizedBox(
         width: 420,
         child: Column(
@@ -383,30 +381,28 @@ class _AddStaffDialogState extends State<_AddStaffDialog> {
             PosTextField(
               controller: _name,
               autofocus: false,
-              decoration: const InputDecoration(
-                labelText: 'Name',
+              decoration: InputDecoration(
+                labelText: tr('Name'),
                 border: OutlineInputBorder(),
               ),
             ),
             const SizedBox(height: 14),
             if (widget.roles.isEmpty)
-              const Text(
-                'This venue has no roles set up, so they will be able to use '
-                'every key. Roles are created in the back office under Staff '
-                'Permissions.',
+              Text(
+                tr('This venue has no roles set up, so they will be able to use every key. Roles are created in the back office under Staff Permissions.'),
                 style: TextStyle(fontSize: 12.5),
               )
             else
               DropdownButtonFormField<int?>(
                 initialValue: _roleId,
-                decoration: const InputDecoration(
-                  labelText: 'Role',
+                decoration: InputDecoration(
+                  labelText: tr('Role'),
                   border: OutlineInputBorder(),
                 ),
                 items: [
-                  const DropdownMenuItem(
+                  DropdownMenuItem(
                     value: null,
-                    child: Text('Every key (no role)'),
+                    child: Text(tr('Every key (no role)')),
                   ),
                   for (final role in widget.roles)
                     DropdownMenuItem(value: role.id, child: Text(role.name)),
@@ -415,16 +411,16 @@ class _AddStaffDialogState extends State<_AddStaffDialog> {
               ),
             const SizedBox(height: 16),
             SegmentedButton<bool>(
-              segments: const [
+              segments: [
                 ButtonSegment(
                   value: false,
                   icon: Icon(Icons.dialpad),
-                  label: Text('PIN'),
+                  label: Text(tr('PIN')),
                 ),
                 ButtonSegment(
                   value: true,
                   icon: Icon(Icons.credit_card),
-                  label: Text('Card'),
+                  label: Text(tr('Card')),
                 ),
               ],
               selected: {_byCard},
@@ -435,9 +431,8 @@ class _AddStaffDialogState extends State<_AddStaffDialog> {
             ),
             const SizedBox(height: 12),
             if (_byCard)
-              const Text(
-                'They will be added, and then you will be asked to swipe the '
-                'card that is going to be theirs.',
+              Text(
+                tr('They will be added, and then you will be asked to swipe the card that is going to be theirs.'),
                 style: TextStyle(fontSize: 12.5),
               )
             else
@@ -451,8 +446,8 @@ class _AddStaffDialogState extends State<_AddStaffDialog> {
                   FilteringTextInputFormatter.digitsOnly,
                   LengthLimitingTextInputFormatter(8),
                 ],
-                decoration: const InputDecoration(
-                  labelText: 'PIN — 1 to 8 digits',
+                decoration: InputDecoration(
+                  labelText: tr('PIN — 1 to 8 digits'),
                   border: OutlineInputBorder(),
                 ),
               ),
@@ -469,9 +464,9 @@ class _AddStaffDialogState extends State<_AddStaffDialog> {
       actions: [
         TextButton(
           onPressed: () => Navigator.of(context).pop(),
-          child: const Text('Cancel'),
+          child: Text(tr('Cancel')),
         ),
-        FilledButton(onPressed: _submit, child: const Text('Add')),
+        FilledButton(onPressed: _submit, child: Text(tr('Add'))),
       ],
     );
   }
@@ -509,16 +504,14 @@ class _SwipeForCardState extends State<_SwipeForCard> {
 
   @override
   Widget build(BuildContext context) => AlertDialog(
-    title: Text('Swipe ${widget.name}’s new card'),
-    content: const Column(
+    title: Text(tr('Swipe {0}’s new card', [widget.name])),
+    content: Column(
       mainAxisSize: MainAxisSize.min,
       children: [
         Icon(Icons.credit_card, size: 52),
         SizedBox(height: 14),
         Text(
-          'Swipe the card now. Whoever held it before will keep theirs — the '
-          'back office refuses a card that already belongs to somebody else, '
-          'and says whose it is.',
+          tr('Swipe the card now. Whoever held it before will keep theirs — the back office refuses a card that already belongs to somebody else, and says whose it is.'),
           textAlign: TextAlign.center,
         ),
       ],
@@ -526,7 +519,7 @@ class _SwipeForCardState extends State<_SwipeForCard> {
     actions: [
       TextButton(
         onPressed: () => Navigator.of(context).pop(),
-        child: const Text('Cancel'),
+        child: Text(tr('Cancel')),
       ),
     ],
   );

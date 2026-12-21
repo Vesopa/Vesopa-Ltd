@@ -12,6 +12,7 @@ import 'dojo_refund.dart';
 import 'theme.dart';
 import '../data/till_permissions.dart';
 import 'permission_gate.dart';
+import 'package:vesopa_epos/l10n/tr.dart';
 
 String _money(int minor) =>
     NumberFormat.currency(locale: 'en_GB', symbol: '£').format(minor / 100);
@@ -98,7 +99,7 @@ class _CardMachinePageState extends ConsumerState<CardMachinePage> {
       barrierDismissible: false,
       builder: (context) => AlertDialog(
         icon: const Icon(Icons.undo, size: 30),
-        title: const Text('Refund to card'),
+        title: Text(tr('Refund to card')),
         content: Text(
           'This gives ${_money(amount)} back to the customer\'s card.\n\n'
           'They will need to present the card on the machine.\n\n'
@@ -111,11 +112,11 @@ class _CardMachinePageState extends ConsumerState<CardMachinePage> {
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(context, false),
-            child: const Text('Cancel'),
+            child: Text(tr('Cancel')),
           ),
           FilledButton(
             onPressed: () => Navigator.pop(context, true),
-            child: Text('Refund ${_money(amount)}'),
+            child: Text(tr('Refund {0}', [_money(amount)])),
           ),
         ],
       ),
@@ -179,13 +180,13 @@ class _CardMachinePageState extends ConsumerState<CardMachinePage> {
     return showDialog<int>(
       context: context,
       builder: (context) => AlertDialog(
-        title: const Text('Refund how much?'),
+        title: Text(tr('Refund how much?')),
         content: TextField(
           controller: controller,
           autofocus: true,
           keyboardType: const TextInputType.numberWithOptions(decimal: true),
-          decoration: const InputDecoration(
-            labelText: 'Amount',
+          decoration: InputDecoration(
+            labelText: tr('Amount'),
             prefixText: '£ ',
             border: OutlineInputBorder(),
           ),
@@ -193,7 +194,7 @@ class _CardMachinePageState extends ConsumerState<CardMachinePage> {
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(context),
-            child: const Text('Cancel'),
+            child: Text(tr('Cancel')),
           ),
           FilledButton(
             onPressed: () {
@@ -201,7 +202,7 @@ class _CardMachinePageState extends ConsumerState<CardMachinePage> {
               final minor = (pounds * 100).round();
               Navigator.pop(context, minor > 0 ? minor : null);
             },
-            child: const Text('Continue'),
+            child: Text(tr('Continue')),
           ),
         ],
       ),
@@ -214,7 +215,7 @@ class _CardMachinePageState extends ConsumerState<CardMachinePage> {
     final connect = _connect;
 
     return Scaffold(
-      appBar: AppBar(title: const Text('Card machine')),
+      appBar: AppBar(title: Text(tr('Card machine'))),
       body: !_canRefund
           ? Center(
               child: Padding(
@@ -225,15 +226,13 @@ class _CardMachinePageState extends ConsumerState<CardMachinePage> {
                     const Icon(Icons.point_of_sale, size: 44),
                     const SizedBox(height: 14),
                     Text(
-                      'No card machine on this till',
+                      tr('No card machine on this till'),
                       style: theme.textTheme.titleMedium,
                       textAlign: TextAlign.center,
                     ),
                     const SizedBox(height: 8),
                     Text(
-                      'These functions run on the reader itself, so they need '
-                      'one paired to this till. Set the card machine up in '
-                      'Settings and they appear here.',
+                      tr('These functions run on the reader itself, so they need one paired to this till. Set the card machine up in Settings and they appear here.'),
                       style: theme.textTheme.bodySmall,
                       textAlign: TextAlign.center,
                     ),
@@ -245,7 +244,7 @@ class _CardMachinePageState extends ConsumerState<CardMachinePage> {
               padding: const EdgeInsets.all(20),
               children: [
                 Text(
-                  'Machine ${connect?.terminalId ?? _dojo?.terminalId ?? '—'}',
+                  tr('Machine {0}', [connect?.terminalId ?? _dojo?.terminalId ?? '—']),
                   style: theme.textTheme.titleMedium,
                 ),
                 const SizedBox(height: 4),
@@ -255,9 +254,7 @@ class _CardMachinePageState extends ConsumerState<CardMachinePage> {
                 // an explanation instead of buttons that would 404.
                 if (connect != null) ...[
                   Text(
-                    'End of day closes the machine\'s own banking day. It has '
-                    'to be started from here — the PDQ cannot do it on its own '
-                    'when it is integrated with a till.',
+                    tr('End of day closes the machine\'s own banking day. It has to be started from here — the PDQ cannot do it on its own when it is integrated with a till.'),
                     style: theme.textTheme.bodySmall,
                   ),
                   const SizedBox(height: 18),
@@ -280,8 +277,7 @@ class _CardMachinePageState extends ConsumerState<CardMachinePage> {
                   ),
                 ] else
                   Text(
-                    'End of day and balance reports for a Dojo reader are run '
-                    'from the Dojo portal rather than the till.',
+                    tr('End of day and balance reports for a Dojo reader are run from the Dojo portal rather than the till.'),
                     style: theme.textTheme.bodySmall,
                   ),
                 const SizedBox(height: 14),
@@ -291,16 +287,14 @@ class _CardMachinePageState extends ConsumerState<CardMachinePage> {
                   icon: const Icon(Icons.undo, size: 18),
                   label: Text(
                     _dojo != null
-                        ? 'Refund without a sale (unlinked)'
-                        : 'Refund to card',
+                        ? tr('Refund without a sale (unlinked)')
+                        : tr('Refund to card'),
                   ),
                 ),
                 if (_dojo != null) ...[
                   const SizedBox(height: 6),
                   Text(
-                    'To refund a sale, tap it in Card payments below (or use '
-                    'Refund off its receipt): it is linked to the sale and '
-                    'can be full or part.',
+                    tr('To refund a sale, tap it in Card payments below (or use Refund off its receipt): it is linked to the sale and can be full or part.'),
                     style: theme.textTheme.bodySmall,
                   ),
                 ],
@@ -317,7 +311,7 @@ class _CardMachinePageState extends ConsumerState<CardMachinePage> {
                               child: CircularProgressIndicator(strokeWidth: 2),
                             )
                           : const Icon(Icons.info_outline),
-                      title: Text(_status ?? 'Working…'),
+                      title: Text(_status ?? tr('Working…')),
                     ),
                   ),
                 ],
@@ -466,7 +460,7 @@ class _CardPaymentsListState extends ConsumerState<CardPaymentsList> {
                           _check(e);
                         },
                         icon: const Icon(Icons.manage_search, size: 18),
-                        label: const Text('Check status with Dojo'),
+                        label: Text(tr('Check status with Dojo')),
                       ),
                     if (e.refundable)
                       FilledButton.icon(
@@ -482,7 +476,7 @@ class _CardPaymentsListState extends ConsumerState<CardPaymentsList> {
                         },
                         style: FilledButton.styleFrom(backgroundColor: Pos.red),
                         icon: const Icon(Icons.undo, size: 18),
-                        label: const Text('Refund (full or part)'),
+                        label: Text(tr('Refund (full or part)')),
                       ),
                   ],
                 ),
@@ -506,25 +500,25 @@ class _CardPaymentsListState extends ConsumerState<CardPaymentsList> {
   );
 
   static String _kindLabel(String kind) => switch (kind) {
-    'sale' => 'Sale',
-    'refund' => 'Refund to card',
-    'matched_refund' => 'Refund on machine',
-    'unlinked_refund' => 'Unlinked refund',
-    'check' => 'Status check',
+    'sale' => tr('Sale'),
+    'refund' => tr('Refund to card'),
+    'matched_refund' => tr('Refund on machine'),
+    'unlinked_refund' => tr('Unlinked refund'),
+    'check' => tr('Status check'),
     _ => kind,
   };
 
   static String _outcomeLabel(String o) => switch (o) {
-    'approved' => 'Approved',
-    'declined' => 'Declined',
-    'cancelled' => 'Cancelled',
-    'busy' => 'Machine busy',
-    'expired' => 'Not confirmed (expired)',
-    'unknown' => 'Not confirmed',
-    'signature_rejected' => 'Signature rejected',
-    'recorded_manually' => 'Recorded as paid by hand',
-    'not_paid' => 'Not paid',
-    'failed' => 'Failed',
+    'approved' => tr('Approved'),
+    'declined' => tr('Declined'),
+    'cancelled' => tr('Cancelled'),
+    'busy' => tr('Machine busy'),
+    'expired' => tr('Not confirmed (expired)'),
+    'unknown' => tr('Not confirmed'),
+    'signature_rejected' => tr('Signature rejected'),
+    'recorded_manually' => tr('Recorded as paid by hand'),
+    'not_paid' => tr('Not paid'),
+    'failed' => tr('Failed'),
     _ => o,
   };
 
@@ -542,25 +536,24 @@ class _CardPaymentsListState extends ConsumerState<CardPaymentsList> {
       children: [
         Row(
           children: [
-            Text('Card payments on this till', style: theme.textTheme.titleMedium),
+            Text(tr('Card payments on this till'), style: theme.textTheme.titleMedium),
             const Spacer(),
             IconButton(
-              tooltip: 'Refresh',
+              tooltip: tr('Refresh'),
               onPressed: _load,
               icon: const Icon(Icons.refresh),
             ),
           ],
         ),
         Text(
-          'Every card sale, refund and check, approved or not. Tap one for its '
-          'details, to check it with Dojo, or to refund it.',
+          tr('Every card sale, refund and check, approved or not. Tap one for its details, to check it with Dojo, or to refund it.'),
           style: theme.textTheme.bodySmall,
         ),
         const SizedBox(height: 8),
         if (_entries.isEmpty)
           Padding(
             padding: const EdgeInsets.symmetric(vertical: 16),
-            child: Text('No card payments yet.', style: theme.textTheme.bodySmall),
+            child: Text(tr('No card payments yet.'), style: theme.textTheme.bodySmall),
           ),
         for (final e in _entries.take(100))
           Card(

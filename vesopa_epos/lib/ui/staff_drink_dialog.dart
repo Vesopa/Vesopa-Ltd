@@ -13,16 +13,17 @@ import '../data/staff_drinks.dart';
 import '../data/terminal_identity.dart' show terminalNameProvider;
 import '../main.dart';
 import 'sale_page.dart' show askTillField;
+import 'package:vesopa_epos/l10n/tr.dart';
 
 /// Redeem [code], or ask for it when it was not scanned.
 Future<void> redeemStaffDrink(BuildContext context, WidgetRef ref, {String? code}) async {
   final typed = code ??
       await askTillField(
         context,
-        'Staff drink',
+        tr('Staff drink'),
         // SD is already there: only the eight after it are typed.
         initial: 'SD',
-        hint: 'The code on the slip: SD and eight letters and numbers',
+        hint: tr('The code on the slip: SD and eight letters and numbers'),
       );
   if (typed == null || typed.trim().isEmpty || !context.mounted) return;
 
@@ -49,7 +50,7 @@ Future<void> redeemStaffDrink(BuildContext context, WidgetRef ref, {String? code
     StaffDrinkUsed(:final drink) => (
         Icons.block_rounded,
         scheme.error,
-        'Already used',
+        tr('Already used'),
         [
           '${drink.productName}: this slip was used'
               '${drink.redeemedAt == null ? '' : ' on ${when.format(drink.redeemedAt!)}'}'
@@ -61,7 +62,7 @@ Future<void> redeemStaffDrink(BuildContext context, WidgetRef ref, {String? code
     StaffDrinkRefused(:final message) => (
         Icons.error_outline_rounded,
         scheme.error,
-        'Not redeemed',
+        tr('Not redeemed'),
         // Say what was read, so a misread is plain to see.
         '$message\n\nRead as ${formatStaffDrinkCode(typed)}',
       ),
@@ -73,7 +74,7 @@ Future<void> redeemStaffDrink(BuildContext context, WidgetRef ref, {String? code
       icon: Icon(icon, size: 48, color: colour),
       title: Text(title, textAlign: TextAlign.center),
       content: Text(body, textAlign: TextAlign.center, style: const TextStyle(fontSize: 18)),
-      actions: [FilledButton(onPressed: () => Navigator.pop(c), child: const Text('OK'))],
+      actions: [FilledButton(onPressed: () => Navigator.pop(c), child: Text(tr('OK')))],
     ),
   );
 }

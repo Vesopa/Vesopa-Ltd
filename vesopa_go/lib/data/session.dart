@@ -56,6 +56,7 @@ import 'models.dart';
 import 'outbox.dart';
 import 'payloads.dart';
 import 'venue_data.dart';
+import 'package:vesopa_go/l10n/tr.dart';
 
 enum Phase { booting, welcome, setup, locked, ready }
 
@@ -309,7 +310,7 @@ class TapConfig {
       // The till's rule: absent is on (tap Carling three times, the bill says 3 Carling).
       consolidateLines: switch (till['consolidate_lines']) { null => true, final v => v == true || v == 1 || v == '1' || v == 'true' },
       idleImageUrl: idle.isEmpty ? null : idle,
-      idleMessage: till['idle_message'] as String? ?? 'Touch to begin',
+      idleMessage: till['idle_message'] as String? ?? tr('Touch to begin'),
       branding: j['branding'] is Map ? Map<String, dynamic>.from(j['branding'] as Map) : const {},
       staffPhotos: j['photos'] is Map ? {for (final e in (j['photos'] as Map).entries) '${e.key}': '${e.value}'} : const {},
       softwareHouseId: '${j['software_house_id'] ?? ''}',
@@ -576,7 +577,7 @@ class TapSession extends Notifier<TapState> {
 
   /// The app this session runs in, as terminals and the back office name it.
   /// Set by main.dart.
-  static String product = 'Vesopa Go';
+  static String product = tr('Vesopa Go');
 
   /// Set while this device runs as a customer display, which joins the
   /// venue's local link as a display (lib/display): the till side stays off it.
@@ -584,7 +585,7 @@ class TapSession extends Notifier<TapState> {
 
   /// This phone as the other terminals see it: "iPhone (Vesopa Go) 3F2A".
   String get terminalName {
-    final kind = kIsWeb ? 'Phone' : (Platform.isIOS ? 'iPhone' : 'Android');
+    final kind = kIsWeb ? tr('Phone') : (Platform.isIOS ? 'iPhone' : tr('Android'));
     final tag = _deviceId.isEmpty ? '' : ' ${_deviceId.substring(0, 4).toUpperCase()}';
     return '$kind ($product)$tag';
   }
@@ -696,7 +697,7 @@ class TapSession extends Notifier<TapState> {
     final token = (answer['terminalToken'] ?? answer['token']) as String?;
     final user = Map<String, dynamic>.from(answer['user'] as Map? ?? const {});
     final office = (user['officeEmail'] ?? user['office_email'] ?? '') as String;
-    if (token == null || office.isEmpty) throw const TapApiError(0, 'Vesopa did not sign this phone in.');
+    if (token == null || office.isEmpty) throw TapApiError(0, tr('Vesopa did not sign this phone in.'));
     final api = ref.read(apiProvider)
       ..token = token
       ..office = office;
@@ -704,7 +705,7 @@ class TapSession extends Notifier<TapState> {
     await _store.write(key: _tokenKey, value: token);
     state = state.copyWith(
       phase: Phase.setup,
-      venue: Venue(name: (user['officeName'] ?? user['office_name'] ?? 'Your venue') as String, office: office, mode: VenueMode.connected),
+      venue: Venue(name: (user['officeName'] ?? user['office_name'] ?? tr('Your venue')) as String, office: office, mode: VenueMode.connected),
     );
     return null;
   }
@@ -1072,7 +1073,7 @@ class TapSession extends Notifier<TapState> {
             intentId: '${p['intent_id'] ?? id}',
             amountMinor: (p['amount_minor'] as num?)?.toInt() ?? 0,
           ));
-      state = state.copyWith(message: 'A bill was paid by QR: ${money((p['amount_minor'] as num?)?.toInt() ?? 0)}. Open it to close it.');
+      state = state.copyWith(message: tr('A bill was paid by QR: {0}. Open it to close it.', [money((p['amount_minor'] as num?)?.toInt() ?? 0)]));
     } catch (_) {}
   }
 
@@ -1433,7 +1434,7 @@ class TapSession extends Notifier<TapState> {
         if (l.id != lineId) l else if (l.quantity - q > 0) l.copyWith(quantity: l.quantity - q),
     ];
     _put(bill.copyWith(lines: lines, voids: [...bill.voids, record]));
-    final ticket = kitchenTicket(bill, [line.copyWith(quantity: q, note: 'VOID: $reason')],
+    final ticket = kitchenTicket(bill, [line.copyWith(quantity: q, note: tr('VOID: {0}', [reason]))],
         id: _uuid.v4(), office: state.venue?.office ?? '', kind: 'void', terminal: terminalName);
     if (ticket != null && !state.demo) unawaited(_outbox.add('/till/kitchen/tickets', ticket).then((_) => _flushOutbox()));
   }

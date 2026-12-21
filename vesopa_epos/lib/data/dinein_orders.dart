@@ -35,6 +35,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import '../main.dart';
 import 'sync_service.dart';
+import 'package:vesopa_epos/l10n/tr.dart';
 
 /// One line of a customer's order.
 @immutable
@@ -280,7 +281,7 @@ class DineInService {
 
   Map<String, String> get _headers => {
     'Content-Type': 'application/json',
-    'Authorization': 'Bearer $terminalToken',
+    'Authorization': tr('Bearer {0}', [terminalToken]),
   };
 
   /// What is waiting, and what is in the kitchen.
@@ -355,7 +356,7 @@ class DineInService {
     String? by,
   }) async {
     if (!canAsk) {
-      return const DineInMove(false, offline: true, message: 'This till is not signed in to the server, so orders from tables cannot be answered here.');
+      return DineInMove(false, offline: true, message: tr('This till is not signed in to the server, so orders from tables cannot be answered here.'));
     }
     final http.Response res;
     try {
@@ -371,7 +372,7 @@ class DineInService {
           )
           .timeout(const Duration(seconds: 15));
     } catch (_) {
-      return const DineInMove(false, offline: true, message: 'Could not reach the server, so nothing changed. Check the internet and try again.');
+      return DineInMove(false, offline: true, message: tr('Could not reach the server, so nothing changed. Check the internet and try again.'));
     }
     Map<Object?, Object?> body = const {};
     try {
@@ -387,8 +388,8 @@ class DineInService {
       status: _nullableStr(body['status']),
       message: _nullableStr(body['error']) ??
           (res.statusCode == 409
-              ? 'That order has already moved on.'
-              : 'The server did not take that (HTTP ${res.statusCode}). Try again.'),
+              ? tr('That order has already moved on.')
+              : tr('The server did not take that (HTTP {0}). Try again.', [res.statusCode])),
     );
   }
 
@@ -396,7 +397,7 @@ class DineInService {
   /// away. Answers what Dojo did, in words a clerk can read out.
   Future<DineInRefund> refund(int id, String reason) async {
     if (!canAsk) {
-      return const DineInRefund(false, 'This till is offline, so the refund cannot be made. Try again when it is back.');
+      return DineInRefund(false, tr('This till is offline, so the refund cannot be made. Try again when it is back.'));
     }
     try {
       final res = await _client
@@ -412,9 +413,9 @@ class DineInService {
       if (res.statusCode == 200) {
         return DineInRefund(true, '', refundedMinor: _int(map['refunded_minor']), saleId: _nullableStr(map['sale_id']));
       }
-      return DineInRefund(false, _str(map['error'], 'The refund did not go through. Try again.'));
+      return DineInRefund(false, _str(map['error'], tr('The refund did not go through. Try again.')));
     } catch (_) {
-      return const DineInRefund(false, 'The refund could not be confirmed. Check the order before trying again.');
+      return DineInRefund(false, tr('The refund could not be confirmed. Check the order before trying again.'));
     }
   }
 

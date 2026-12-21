@@ -9,6 +9,7 @@ import 'package:mobile_scanner/mobile_scanner.dart';
 
 import '../theme.dart';
 import '../tv.dart';
+import 'package:vesopa_go/l10n/tr.dart';
 
 Future<String?> scanCode(BuildContext context, {required String title, String hint = ''}) =>
     showModalBottomSheet<String>(
@@ -75,7 +76,7 @@ class _ScanSheetState extends State<_ScanSheet> {
             textInputAction: TextInputAction.done,
             onSubmitted: _finish,
             decoration: InputDecoration(
-              labelText: GoDevice.hasCamera ? 'Or type the number' : 'Type the number',
+              labelText: GoDevice.hasCamera ? tr('Or type the number') : tr('Type the number'),
               suffixIcon: IconButton(icon: const Icon(Icons.arrow_forward_rounded), onPressed: () => _finish(_typed.text)),
             ),
           ),

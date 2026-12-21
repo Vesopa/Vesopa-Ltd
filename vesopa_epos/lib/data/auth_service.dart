@@ -6,6 +6,7 @@ import 'package:http/http.dart' as http;
 import 'local/database.dart';
 import 'sync_service.dart';
 import 'vesopa_sso.dart';
+import 'package:vesopa_epos/l10n/tr.dart';
 
 /// Why a logout was refused.
 class LogoutBlocked implements Exception {
@@ -74,7 +75,7 @@ class AuthService {
     // rather than telling the clerk they mistyped.
     final body = jsonDecode(res.body) as Map<String, dynamic>;
     throw LogoutBlocked(
-      (body['error'] as String?) ?? 'Server refused the sign-in.',
+      (body['error'] as String?) ?? tr('Server refused the sign-in.'),
     );
   }
 
@@ -96,7 +97,7 @@ class AuthService {
         'unsynced sales on this terminal.\n\n$e',
       );
     }
-    if (!ok) throw LogoutBlocked('That password is not correct.');
+    if (!ok) throw LogoutBlocked(tr('That password is not correct.'));
 
     await _handOver();
   }
@@ -140,7 +141,7 @@ class AuthService {
       try {
         why = (jsonDecode(res.body) as Map<String, dynamic>)['error'] as String?;
       } catch (_) {}
-      throw LogoutBlocked(why ?? 'Vesopa could not confirm that sign-in.');
+      throw LogoutBlocked(why ?? tr('Vesopa could not confirm that sign-in.'));
     }
     await _handOver();
   }

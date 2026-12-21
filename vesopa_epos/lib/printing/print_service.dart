@@ -8,6 +8,7 @@ import '../data/session_repository.dart';
 import 'print_categories.dart';
 import 'printer_transport.dart';
 import 'receipt_builder.dart';
+import 'package:vesopa_epos/l10n/tr.dart';
 
 /// Everything a print run needs: which printers this terminal has, and what the
 /// venue wants printed around a sale.
@@ -128,7 +129,7 @@ class PrintService {
   }) async {
     final printer = setup.deviceFor(target);
     if (printer == null) {
-      throw StateError('No printer set up for ${target.label.toLowerCase()}.');
+      throw StateError(tr('No printer set up for {0}.', [target.label.toLowerCase()]));
     }
 
     final builder = await _for(printer);
@@ -142,7 +143,7 @@ class PrintService {
         logo: setup.logo,
         // The venue's copy is marked as such, so a stack of them on the desk
         // cannot be mistaken for receipts that were never handed over.
-        heading: target == PrintTarget.merchantCopy ? 'MERCHANT COPY' : null,
+        heading: target == PrintTarget.merchantCopy ? tr('MERCHANT COPY') : null,
         giftCards: giftCards,
         tableName: tableName,
         // The customer's own receipt online, as a QR (not on the venue's copy).
@@ -200,7 +201,7 @@ class PrintService {
           StationPrintResult(
             station: station,
             label: label,
-            error: 'no printer set up',
+            error: tr('no printer set up'),
           ),
         );
         continue;
@@ -235,7 +236,7 @@ class PrintService {
 
   Future<void> printTillReport(TillReport report) async {
     final printer = setup.deviceFor(PrintTarget.tillReport);
-    if (printer == null) throw StateError('No printer set up for reports.');
+    if (printer == null) throw StateError(tr('No printer set up for reports.'));
     // The report's own printer, not the receipt printer's builder. A venue
     // that sends its Z to the office printer on a 58mm roll was getting an
     // 80mm layout, and one whose report printer needs the pound-sign
@@ -262,7 +263,7 @@ class PrintService {
   }) async {
     final printer = setup.deviceFor(PrintTarget.customerReceipt);
     if (printer == null) {
-      throw StateError('No receipt printer is set up on this till.');
+      throw StateError(tr('No receipt printer is set up on this till.'));
     }
 
     final builder = await _for(printer);
@@ -293,7 +294,7 @@ class PrintService {
   }) async {
     final printer = setup.deviceFor(PrintTarget.customerReceipt);
     if (printer == null) {
-      throw StateError('No receipt printer is set up on this till.');
+      throw StateError(tr('No receipt printer is set up on this till.'));
     }
     final builder = await _for(printer);
     await PrinterTransport.of(printer).send(
@@ -321,7 +322,7 @@ class PrintService {
   }) async {
     final printer = setup.deviceFor(PrintTarget.customerReceipt);
     if (printer == null) {
-      throw StateError('No receipt printer is set up on this till.');
+      throw StateError(tr('No receipt printer is set up on this till.'));
     }
     final builder = await _for(printer);
     final now = DateTime.now();
@@ -364,7 +365,7 @@ class PrintService {
   }) async {
     final printer = setup.deviceFor(PrintTarget.customerReceipt);
     if (printer == null) {
-      throw StateError('No receipt printer is set up on this till.');
+      throw StateError(tr('No receipt printer is set up on this till.'));
     }
 
     final builder = await _for(printer);
@@ -420,7 +421,7 @@ class PrintService {
   }) async {
     final printer = setup.deviceFor(PrintTarget.customerReceipt);
     if (printer == null) {
-      throw StateError('No receipt printer is set up on this till.');
+      throw StateError(tr('No receipt printer is set up on this till.'));
     }
     final builder = await _for(printer);
     await PrinterTransport.of(printer).send(
@@ -431,7 +432,7 @@ class PrintService {
   Future<void> openCashDrawer() async {
     final printer = setup.deviceFor(PrintTarget.cashDrawer);
     if (printer == null) {
-      throw StateError('No printer set up for the cash drawer.');
+      throw StateError(tr('No printer set up for the cash drawer.'));
     }
     // The drawer's own printer's builder: the pin it is wired to is a setting
     // of that printer, not of the receipt printer.

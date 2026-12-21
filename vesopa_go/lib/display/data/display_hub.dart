@@ -15,6 +15,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import '../../data/lan/lan_service.dart';
+import 'package:vesopa_go/l10n/tr.dart';
 
 class DisplayRequest {
   const DisplayRequest({required this.device, required this.name, required this.code});
@@ -50,7 +51,7 @@ class GoDisplayHub {
   String? _base;
   String? _token;
   String _device = '';
-  String _name = 'Vesopa Go';
+  String _name = tr('Vesopa Go');
   bool _stopped = true;
   Map<String, Object?>? _lastBasket;
   Map<String, Object?>? _lastControl;

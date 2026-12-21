@@ -14,6 +14,7 @@ import '../counter/ui/receipt_print.dart' show PrintLine, escPos, receiptPdf;
 import 'data/kitchen_session.dart';
 import 'data/screen_profile.dart';
 import 'data/ticket.dart';
+import 'package:vesopa_go/l10n/tr.dart';
 
 const _printerKey = 'go_kitchen_printer';
 const _autoKey = 'go_kitchen_autoprint';
@@ -61,7 +62,7 @@ List<PrintLine> kitchenTicketLines(Ticket t, KitchenSession s, ScreenProfile p, 
     if ((t.covers ?? 0) > 0) PrintLine('${t.covers} covers'),
     PrintLine(p.isBuiltIn ? s.officeName ?? '' : p.name),
     PrintLine('-' * 42),
-    if ((t.note ?? '').isNotEmpty) PrintLine('NOTE: ${t.note}', '', false, true),
+    if ((t.note ?? '').isNotEmpty) PrintLine(tr('NOTE: {0}', [t.note]), '', false, true),
     for (final l in lines) ...[
       l.isModifier ? PrintLine('     ${l.name}') : PrintLine('${l.quantityLabel} x ${l.name}', '', false, true),
       if ((l.note ?? '').isNotEmpty) PrintLine('     > ${l.note}'),

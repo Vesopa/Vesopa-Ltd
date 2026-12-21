@@ -31,6 +31,7 @@ import 'dart:io';
 
 import 'customer_display.dart';
 import 'display_link.dart';
+import 'package:vesopa_epos/l10n/tr.dart';
 
 /// The shape of both files. A reader seeing a higher one leaves the file alone
 /// rather than half-applying it.
@@ -303,7 +304,7 @@ class DisplayControl {
       idleSeconds: _int(raw['idle_seconds'], 45),
       dwellSeconds: _int(raw['dwell_seconds'], 12),
       showPrices: _bool(raw['show_prices'], fallback: true),
-      thankYou: _str(raw['thank_you'], 'Thank you'),
+      thankYou: _str(raw['thank_you'], tr('Thank you')),
       thankYouSeconds: _int(raw['thank_you_seconds'], 20),
       screenKey: _str(raw['screen_key'], ''),
       fullScreen: _bool(raw['full_screen'], fallback: true),
@@ -313,7 +314,7 @@ class DisplayControl {
       fillScreen: _bool(raw['fill_screen'], fallback: false),
       standingMessage: _str(raw['standing_message'], ''),
       customerQr: _str(raw['customer_qr'], ''),
-      customerQrCaption: _str(raw['customer_qr_caption'], 'Scan to join'),
+      customerQrCaption: _str(raw['customer_qr_caption'], tr('Scan to join')),
       // Absent means unlocked. A settings file written by an older till has
       // never heard of this, and the wrong way to read its silence is as
       // "lock every screen in the building".

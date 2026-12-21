@@ -4,6 +4,7 @@ import 'dart:io' show File, Platform, Process, ProcessStartMode;
 
 import 'package:file_selector/file_selector.dart';
 import 'package:flutter/material.dart';
+import '../l10n/tr.dart';
 import 'reports_page.dart' show allTillsReportsKey;
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -65,13 +66,13 @@ class SettingsPage extends ConsumerWidget {
     return ListView(
       padding: const EdgeInsets.all(24),
       children: [
-        const Text(
-          'Settings',
+        Text(
+          tr('Settings'),
           style: TextStyle(fontSize: 24, fontWeight: FontWeight.w700),
         ),
         const SizedBox(height: 24),
 
-        const _SectionTitle('Updates'),
+        _SectionTitle(tr('Updates')),
         // How this till takes a new version (2026-11-07). admin.vesopa.com
         // picks the version, and its Install now, at a time or force always win.
         Card(
@@ -82,8 +83,8 @@ class SettingsPage extends ConsumerWidget {
               SwitchListTile(
                 contentPadding: EdgeInsets.zero,
                 secondary: const Icon(Icons.system_update_alt),
-                title: const Text('Updates'),
-                subtitle: const Text('Take new versions when Vesopa offers them', style: TextStyle(fontSize: 12.5)),
+                title: Text(tr('Updates')),
+                subtitle: Text(tr('Take new versions when Vesopa offers them'), style: TextStyle(fontSize: 12.5)),
                 value: ref.watch(updatePrefsProvider).enabled,
                 onChanged: (on) => unawaited(ref.read(updatePrefsProvider.notifier).set(enabled: on)),
               ),
@@ -91,8 +92,8 @@ class SettingsPage extends ConsumerWidget {
                 SwitchListTile(
                   contentPadding: EdgeInsets.zero,
                   secondary: const Icon(Icons.autorenew),
-                  title: const Text('Update automatically'),
-                  subtitle: const Text('Installs by itself between sales, after a short countdown', style: TextStyle(fontSize: 12.5)),
+                  title: Text(tr('Update automatically')),
+                  subtitle: Text(tr('Installs by itself between sales, after a short countdown'), style: TextStyle(fontSize: 12.5)),
                   value: ref.watch(updatePrefsProvider).automatic,
                   onChanged: (on) => unawaited(ref.read(updatePrefsProvider.notifier).set(automatic: on)),
                 ),
@@ -100,8 +101,8 @@ class SettingsPage extends ConsumerWidget {
                   SwitchListTile(
                     contentPadding: EdgeInsets.zero,
                     secondary: const Icon(Icons.help_outline),
-                    title: const Text('Ask before updating'),
-                    subtitle: const Text('Update now or On next start. Off: it goes in on the next start', style: TextStyle(fontSize: 12.5)),
+                    title: Text(tr('Ask before updating')),
+                    subtitle: Text(tr('Update now or On next start. Off: it goes in on the next start'), style: TextStyle(fontSize: 12.5)),
                     value: ref.watch(updatePrefsProvider).ask,
                     onChanged: (on) => unawaited(ref.read(updatePrefsProvider.notifier).set(ask: on)),
                   ),
@@ -109,17 +110,17 @@ class SettingsPage extends ConsumerWidget {
               SwitchListTile(
                 contentPadding: EdgeInsets.zero,
                 secondary: const Icon(Icons.auto_awesome),
-                title: const Text("Show what's new after an update"),
+                title: Text(tr('Show what\'s new after an update')),
                 value: ref.watch(updatePrefsProvider).whatsNew,
                 onChanged: (on) => unawaited(ref.read(updatePrefsProvider.notifier).set(whatsNew: on)),
               ),
-              Text('This till: ${VesopaBrand.appVersion}', style: const TextStyle(fontSize: 12.5)),
+              Text(tr('This till: {0}', [VesopaBrand.appVersion]), style: const TextStyle(fontSize: 12.5)),
             ]),
           ),
         ),
         const SizedBox(height: 24),
 
-        const _SectionTitle('Appearance'),
+        _SectionTitle(tr('Appearance')),
         // One row of three, icon and name, as the owner drew it (2026-10-30):
         // the choice is plain from the icon, so no line under each.
         Card(
@@ -128,13 +129,37 @@ class SettingsPage extends ConsumerWidget {
             padding: const EdgeInsets.all(12),
             child: SegmentedButton<ThemeMode>(
               showSelectedIcon: false,
-              segments: const [
-                ButtonSegment(value: ThemeMode.light, icon: Icon(Icons.light_mode), label: Text('Day')),
-                ButtonSegment(value: ThemeMode.dark, icon: Icon(Icons.dark_mode), label: Text('Night')),
-                ButtonSegment(value: ThemeMode.system, icon: Icon(Icons.brightness_auto), label: Text('System')),
+              segments: [
+                ButtonSegment(value: ThemeMode.light, icon: Icon(Icons.light_mode), label: Text(tr('Day'))),
+                ButtonSegment(value: ThemeMode.dark, icon: Icon(Icons.dark_mode), label: Text(tr('Night'))),
+                ButtonSegment(value: ThemeMode.system, icon: Icon(Icons.brightness_auto), label: Text(tr('System'))),
               ],
               selected: {mode},
               onSelectionChanged: (v) => ref.read(themeControllerProvider.notifier).set(v.first),
+            ),
+          ),
+        ),
+
+        // English or Cymraeg on this till; Venue follows the back office
+        // (owner, 2026-12-20). The languages' own names are never translated.
+        const SizedBox(height: 24),
+        _SectionTitle(tr('Language')),
+        Card(
+          margin: EdgeInsets.zero,
+          child: Padding(
+            padding: const EdgeInsets.all(12),
+            child: ValueListenableBuilder<String>(
+              valueListenable: Lang.current,
+              builder: (context, _, _) => SegmentedButton<String>(
+                showSelectedIcon: false,
+                segments: [
+                  ButtonSegment(value: '', icon: const Icon(Icons.store), label: Text(tr('Venue'))),
+                  for (final e in languageNames.entries)
+                    ButtonSegment(value: e.key, icon: const Icon(Icons.translate), label: Text(e.value)),
+                ],
+                selected: {Lang.mine ?? ''},
+                onSelectionChanged: (v) => Lang.setMine(v.first.isEmpty ? null : v.first),
+              ),
             ),
           ),
         ),
@@ -143,7 +168,7 @@ class SettingsPage extends ConsumerWidget {
         const SizedBox(height: 24),
         const _FontsCard(),
 
-        const _SectionTitle('Side menu'),
+        _SectionTitle(tr('Side menu')),
         Card(
           margin: EdgeInsets.zero,
           child: Padding(
@@ -171,25 +196,25 @@ class SettingsPage extends ConsumerWidget {
               // phone still opens from the menu key, because 208px of
               // navigation on a phone leaves no room to take a sale.
               if (context.isPhone && navMode == NavPanelMode.fixed)
-                const Padding(
+                Padding(
                   padding: EdgeInsets.only(top: 10),
-                  child: Text('Too narrow to keep on show here: it opens from the menu key.', style: TextStyle(fontSize: 12.5)),
+                  child: Text(tr('Too narrow to keep on show here: it opens from the menu key.'), style: TextStyle(fontSize: 12.5)),
                 ),
             ]),
           ),
         ),
 
         const SizedBox(height: 28),
-        const _SectionTitle('Idle screen'),
+        _SectionTitle(tr('Idle screen')),
         const _IdleImageCard(),
 
         const SizedBox(height: 28),
-        const _SectionTitle('This terminal'),
+        _SectionTitle(tr('This terminal')),
         Card(
           margin: EdgeInsets.zero,
           child: Column(
             children: [
-              _Row(icon: Icons.storefront, label: 'Office', value: office),
+              _Row(icon: Icons.storefront, label: tr('Office'), value: office),
               const Divider(height: 1),
               // What this machine calls itself, which matters the moment a
               // venue has two of them: it names the terminal a bill is open
@@ -204,7 +229,7 @@ class SettingsPage extends ConsumerWidget {
               // the real server and not a developer's laptop.
               _Row(
                 icon: Api.isLive ? Icons.cloud_done : Icons.cloud_outlined,
-                label: 'Server (${server.name})',
+                label: tr('Server ({0})', [server.name]),
                 value: api,
               ),
               const Divider(height: 1),
@@ -213,11 +238,11 @@ class SettingsPage extends ConsumerWidget {
                 // "Catalogue" named the data; staff asking for this key ask
                 // for the thing it does. It pulls products, deals, departments
                 // and staff, so the old name was also only a third true.
-                label: 'Refresh Data',
+                label: tr('Refresh Data'),
                 value: 'Products, deals and staff from the back office',
                 trailing: TextButton(
                   onPressed: () => TillActions.refreshData(context, ref),
-                  child: const Text('Refresh'),
+                  child: Text(tr('Refresh')),
                 ),
               ),
             ],
@@ -226,18 +251,9 @@ class SettingsPage extends ConsumerWidget {
 
         const SizedBox(height: 28),
         // The long explanation behind an info key (the owner, 2026-10-30).
-        const _SectionTitle(
-          'Orders from tables',
-          info: 'How this till is told when somebody orders from the code on '
-              'their table. It is set per terminal, not for the venue: a '
-              'till facing customers all evening and a till by the pass '
-              'want different answers.\n\n'
-              'A Windows notification is also shown, so an order reaches '
-              'somebody who has this window minimised. It follows the two '
-              'settings below — a till set to be told Nothing shows none, '
-              'and turning the sound off makes it silent — and New orders '
-              'under Windows notifications below. The back office can '
-              'switch them off for every terminal at once under Settings.',
+        _SectionTitle(
+          tr('Orders from tables'),
+          info: tr('How this till is told when somebody orders from the code on their table. It is set per terminal, not for the venue: a till facing customers all evening and a till by the pass want different answers.\n\nA Windows notification is also shown, so an order reaches somebody who has this window minimised. It follows the two settings below — a till set to be told Nothing shows none, and turning the sound off makes it silent — and New orders under Windows notifications below. The back office can switch them off for every terminal at once under Settings.'),
         ),
         Card(
           margin: EdgeInsets.zero,
@@ -249,12 +265,9 @@ class SettingsPage extends ConsumerWidget {
                 SwitchListTile(
                   contentPadding: EdgeInsets.zero,
                   value: ref.watch(orderChimeProvider),
-                  title: const Text('Make a sound when one arrives'),
-                  subtitle: const Text(
-                    'The same alert Windows uses for everything else, so its '
-                    'volume is already set. Worth leaving on even where nothing '
-                    'is shown — somebody in the kitchen can listen for it '
-                    'without watching a screen.',
+                  title: Text(tr('Make a sound when one arrives')),
+                  subtitle: Text(
+                    tr('The same alert Windows uses for everything else, so its volume is already set. Worth leaving on even where nothing is shown — somebody in the kitchen can listen for it without watching a screen.'),
                     style: TextStyle(fontSize: 12.5),
                   ),
                   secondary: Icon(
@@ -270,11 +283,9 @@ class SettingsPage extends ConsumerWidget {
                   SwitchListTile(
                     contentPadding: EdgeInsets.zero,
                     value: ref.watch(orderChimeRepeatProvider),
-                    title: const Text('Keep sounding until it is accepted'),
-                    subtitle: const Text(
-                      'Beeps every few seconds while a table order is still '
-                      'waiting, so a busy kitchen cannot miss it. Stops the '
-                      'moment it is accepted or set aside.',
+                    title: Text(tr('Keep sounding until it is accepted')),
+                    subtitle: Text(
+                      tr('Beeps every few seconds while a table order is still waiting, so a busy kitchen cannot miss it. Stops the moment it is accepted or set aside.'),
                       style: TextStyle(fontSize: 12.5),
                     ),
                     secondary: const Icon(Icons.repeat),
@@ -285,11 +296,9 @@ class SettingsPage extends ConsumerWidget {
                 SwitchListTile(
                   contentPadding: EdgeInsets.zero,
                   value: ref.watch(orderArrivalPrintProvider),
-                  title: const Text('Print a slip when one arrives'),
-                  subtitle: const Text(
-                    'Prints a short slip on the receipt printer the moment a '
-                    'table order comes in, before it is accepted. The kitchen '
-                    'ticket still prints on Accept.',
+                  title: Text(tr('Print a slip when one arrives')),
+                  subtitle: Text(
+                    tr('Prints a short slip on the receipt printer the moment a table order comes in, before it is accepted. The kitchen ticket still prints on Accept.'),
                     style: TextStyle(fontSize: 12.5),
                   ),
                   secondary: const Icon(Icons.print_outlined),
@@ -323,29 +332,19 @@ class SettingsPage extends ConsumerWidget {
         // them: on an Android till the switches would do nothing.
         if (Platform.isWindows) ...[
           const SizedBox(height: 28),
-          const _SectionTitle(
-            'Windows notifications',
-            info: 'Notifications from Windows itself, in the corner of the '
-                'screen and in the notification centre, so they reach '
-                'somebody who has another program in front of the till. '
-                'Clicking one brings the till to the front.\n\n'
-                'They are never about this till\'s own sales or refunds, only '
-                'other tills\'. Sales come at most one a minute, adding up '
-                'what came in meanwhile, and small voids are grouped as the '
-                'back office groups them.\n\n'
-                'Windows\' Do not disturb (Focus) holds them back by itself. '
-                'The back office can still switch notifications off for every '
-                'terminal at once under Settings.',
+          _SectionTitle(
+            tr('Windows notifications'),
+            info: tr('Notifications from Windows itself, in the corner of the screen and in the notification centre, so they reach somebody who has another program in front of the till. Clicking one brings the till to the front.\n\nThey are never about this till\'s own sales or refunds, only other tills\'. Sales come at most one a minute, adding up what came in meanwhile, and small voids are grouped as the back office groups them.\n\nWindows\' Do not disturb (Focus) holds them back by itself. The back office can still switch notifications off for every terminal at once under Settings.'),
           ),
           const _WindowsNotificationsCard(),
         ],
 
         const SizedBox(height: 28),
-        const _SectionTitle('On-screen keyboard'),
+        _SectionTitle(tr('On-screen keyboard')),
         const _KeyboardSizeCard(),
 
         const SizedBox(height: 28),
-        const _SectionTitle('Card payments'),
+        _SectionTitle(tr('Card payments')),
         const _BarclaycardCard(),
         const _CardProviderTabs(),
         const SizedBox(height: 8),
@@ -353,10 +352,9 @@ class SettingsPage extends ConsumerWidget {
           margin: EdgeInsets.zero,
           child: ListTile(
             leading: const Icon(Icons.troubleshoot, color: Pos.brandDeep),
-            title: const Text('Card diagnostics'),
-            subtitle: const Text(
-              'Test the connection, list machines, and see exactly what the '
-              'card platform returns.',
+            title: Text(tr('Card diagnostics')),
+            subtitle: Text(
+              tr('Test the connection, list machines, and see exactly what the card platform returns.'),
               style: TextStyle(fontSize: 12.5),
             ),
             trailing: const Icon(Icons.chevron_right),
@@ -374,22 +372,21 @@ class SettingsPage extends ConsumerWidget {
         // the word: that one is a machine that takes money, this is a piece of
         // plastic that says who somebody is, and filing them together is how a
         // manager ends up in the wrong screen.
-        const _SectionTitle('Swipe cards'),
+        _SectionTitle(tr('Swipe cards')),
         Card(
           margin: EdgeInsets.zero,
           child: ListTile(
             leading: const Icon(Icons.badge_outlined, color: Pos.brandDeep),
-            title: const Text('Staff, loyalty and gift cards'),
-            subtitle: const Text(
-              'See what the reader is sending, and give somebody a card. The '
-              'prefixes themselves are set in the back office.',
+            title: Text(tr('Staff, loyalty and gift cards')),
+            subtitle: Text(
+              tr('See what the reader is sending, and give somebody a card. The prefixes themselves are set in the back office.'),
               style: TextStyle(fontSize: 12.5),
             ),
             trailing: const Icon(Icons.chevron_right),
             onTap: () => Navigator.of(context).push(
               MaterialPageRoute<void>(
                 builder: (_) => Scaffold(
-                  appBar: AppBar(title: const Text('Swipe cards')),
+                  appBar: AppBar(title: Text(tr('Swipe cards'))),
                   body: const CardsPage(),
                 ),
               ),
@@ -407,12 +404,12 @@ class SettingsPage extends ConsumerWidget {
         const _GymSettings(),
 
         const SizedBox(height: 28),
-        const _SectionTitle('Printing'),
+        _SectionTitle(tr('Printing')),
         Card(
           margin: EdgeInsets.zero,
           child: Column(
             children: [
-              const Padding(
+              Padding(
                 padding: EdgeInsets.fromLTRB(16, 16, 16, 8),
                 child: Row(
                   children: [
@@ -420,10 +417,7 @@ class SettingsPage extends ConsumerWidget {
                     SizedBox(width: 14),
                     Expanded(
                       child: Text(
-                        'Printers belong to this terminal, because they are '
-                        'plugged into it. Every document can go to its own '
-                        'printer, and a USB printer is driven directly, '
-                        'without the Windows spooler.',
+                        tr('Printers belong to this terminal, because they are plugged into it. Every document can go to its own printer, and a USB printer is driven directly, without the Windows spooler.'),
                         style: TextStyle(fontSize: 13, height: 1.4),
                       ),
                     ),
@@ -445,7 +439,7 @@ class SettingsPage extends ConsumerWidget {
                   ];
                   return ListTile(
                     leading: const Icon(Icons.settings_outlined),
-                    title: const Text('Set up printers'),
+                    title: Text(tr('Set up printers')),
                     subtitle: Text(
                       [
                         receipt == null
@@ -462,7 +456,7 @@ class SettingsPage extends ConsumerWidget {
                     onTap: () => Navigator.of(context).push(
                       MaterialPageRoute<void>(
                         builder: (_) => Scaffold(
-                          appBar: AppBar(title: const Text('Printers')),
+                          appBar: AppBar(title: Text(tr('Printers'))),
                           body: const PrintersPage(),
                         ),
                       ),
@@ -475,12 +469,12 @@ class SettingsPage extends ConsumerWidget {
         ),
 
         const SizedBox(height: 28),
-        const _SectionTitle('Customer display'),
+        _SectionTitle(tr('Customer display')),
         Card(
           margin: EdgeInsets.zero,
           child: Column(
             children: [
-              const Padding(
+              Padding(
                 padding: EdgeInsets.fromLTRB(16, 16, 16, 8),
                 child: Row(
                   children: [
@@ -488,10 +482,7 @@ class SettingsPage extends ConsumerWidget {
                     SizedBox(width: 14),
                     Expanded(
                       child: Text(
-                        'The second screen, facing the customer: their bill on '
-                        "one half and the venue's adverts on the other. It is "
-                        'a separate application on this PC, and everything it '
-                        'does is set from here.',
+                        tr('The second screen, facing the customer: their bill on one half and the venue\'s adverts on the other. It is a separate application on this PC, and everything it does is set from here.'),
                         style: TextStyle(fontSize: 13, height: 1.4),
                       ),
                     ),
@@ -507,7 +498,7 @@ class SettingsPage extends ConsumerWidget {
         ),
 
         const SizedBox(height: 28),
-        const _SectionTitle('Local network'),
+        _SectionTitle(tr('Local network')),
         const Card(margin: EdgeInsets.zero, child: _LocalNetworkCard()),
         if (Platform.isWindows) ...[
           const SizedBox(height: 12),
@@ -515,16 +506,15 @@ class SettingsPage extends ConsumerWidget {
             margin: EdgeInsets.zero,
             child: ListTile(
               leading: const Icon(Icons.router_outlined, color: Pos.brandDeep),
-              title: const Text('Network and hardware'),
-              subtitle: const Text(
-                'Wi-Fi hotspot for Go phones and screens, network adapters, file and printer sharing, '
-                'Bluetooth, USB devices, and restarts.',
+              title: Text(tr('Network and hardware')),
+              subtitle: Text(
+                tr('Wi-Fi hotspot for Go phones and screens, network adapters, file and printer sharing, Bluetooth, USB devices, and restarts.'),
               ),
               trailing: const Icon(Icons.chevron_right),
               onTap: () => Navigator.of(context).push(
                 MaterialPageRoute<void>(
                   builder: (_) => Scaffold(
-                    appBar: AppBar(title: const Text('Network and hardware')),
+                    appBar: AppBar(title: Text(tr('Network and hardware'))),
                     body: const HardwarePage(),
                   ),
                 ),
@@ -541,15 +531,14 @@ class SettingsPage extends ConsumerWidget {
         // the only way out, so it has to be here and it has to be findable.
         if (_canQuit) ...[
           const SizedBox(height: 28),
-          const _SectionTitle('Close the till'),
+          _SectionTitle(tr('Close the till')),
           Card(
             margin: EdgeInsets.zero,
             child: ListTile(
               leading: const Icon(Icons.power_settings_new, color: Pos.red),
-              title: const Text('Exit application'),
-              subtitle: const Text(
-                'Shuts the till down completely. Cash up first — any bill left '
-                'open stays open and will be waiting when you start again.',
+              title: Text(tr('Exit application')),
+              subtitle: Text(
+                tr('Shuts the till down completely. Cash up first — any bill left open stays open and will be waiting when you start again.'),
                 style: TextStyle(fontSize: 12.5),
               ),
               trailing: const Icon(Icons.chevron_right),
@@ -577,20 +566,19 @@ class SettingsPage extends ConsumerWidget {
       context: context,
       builder: (context) => AlertDialog(
         icon: const Icon(Icons.power_settings_new, size: 30, color: Pos.red),
-        title: const Text('Exit Vesopa EPOS?'),
-        content: const Text(
-          'The till will close and stop taking sales until someone starts it '
-          'again.',
+        title: Text(tr('Exit Vesopa EPOS?')),
+        content: Text(
+          tr('The till will close and stop taking sales until someone starts it again.'),
         ),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(context, false),
-            child: const Text('Stay open'),
+            child: Text(tr('Stay open')),
           ),
           FilledButton(
             onPressed: () => Navigator.pop(context, true),
             style: FilledButton.styleFrom(backgroundColor: Pos.red),
-            child: const Text('Exit'),
+            child: Text(tr('Exit')),
           ),
         ],
       ),
@@ -640,7 +628,7 @@ class _GymSettings extends ConsumerWidget {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         const SizedBox(height: 28),
-        const _SectionTitle('Gym'),
+        _SectionTitle(tr('Gym')),
         Card(
           margin: EdgeInsets.zero,
           child: Column(
@@ -650,16 +638,16 @@ class _GymSettings extends ConsumerWidget {
                   Icons.fitness_center,
                   color: Pos.brandDeep,
                 ),
-                title: const Text('The gym board'),
-                subtitle: const Text(
-                  'Who is in the gym now, and who has been and gone today.',
+                title: Text(tr('The gym board')),
+                subtitle: Text(
+                  tr('Who is in the gym now, and who has been and gone today.'),
                   style: TextStyle(fontSize: 12.5),
                 ),
                 trailing: const Icon(Icons.chevron_right),
                 onTap: () => Navigator.of(context).push(
                   MaterialPageRoute<void>(
                     builder: (_) => Scaffold(
-                      appBar: AppBar(title: const Text('Gym')),
+                      appBar: AppBar(title: Text(tr('Gym'))),
                       body: const GymPage(),
                     ),
                   ),
@@ -670,13 +658,12 @@ class _GymSettings extends ConsumerWidget {
                 leading: const Icon(Icons.badge_outlined, color: Pos.graphite),
                 title: Text(
                   prefix.isEmpty
-                      ? 'No gym card prefix is set'
-                      : 'Gym cards start $prefix',
+                      ? tr('No gym card prefix is set')
+                      : tr('Gym cards start {0}', [prefix]),
                 ),
                 subtitle: Text(
                   prefix.isEmpty
-                      ? 'Until one is set in the back office, no card opens the '
-                            'door — an empty prefix matches nothing.'
+                      ? tr('Until one is set in the back office, no card opens the door — an empty prefix matches nothing.')
                       : 'A card starting $prefix signs a member in at the door, '
                             'and the same card signs them out.',
                   style: const TextStyle(fontSize: 12.5),
@@ -685,7 +672,7 @@ class _GymSettings extends ConsumerWidget {
               const Divider(height: 1),
               ListTile(
                 leading: const Icon(Icons.rule, color: Pos.graphite),
-                title: const Text('What this door does'),
+                title: Text(tr('What this door does')),
                 subtitle: Text(
                   _rules(settings),
                   style: const TextStyle(fontSize: 12.5),
@@ -697,13 +684,10 @@ class _GymSettings extends ConsumerWidget {
           ),
         ),
         const SizedBox(height: 8),
-        const Padding(
+        Padding(
           padding: EdgeInsets.symmetric(horizontal: 4),
           child: Text(
-            'All of this is set in the back office under Gym, for the whole '
-            'venue. Two tills that disagreed about the door would be two doors '
-            'that behave differently depending on which one somebody walks up '
-            'to.',
+            tr('All of this is set in the back office under Gym, for the whole venue. Two tills that disagreed about the door would be two doors that behave differently depending on which one somebody walks up to.'),
             style: TextStyle(fontSize: 12, color: Pos.graphite),
           ),
         ),
@@ -768,22 +752,21 @@ class _QueuedSwipesState extends State<_QueuedSwipes> {
       ),
       title: Text(
         pending == null
-            ? 'Checking for swipes waiting to be sent…'
+            ? tr('Checking for swipes waiting to be sent…')
             : waiting
-            ? '$pending swipe${pending == 1 ? '' : 's'} waiting to be sent'
-            : 'Every swipe has reached the back office',
+            ? tr('{0} swipe{1} waiting to be sent', [pending, pending == 1 ? '' : 's'])
+            : tr('Every swipe has reached the back office'),
       ),
       subtitle: Text(
         waiting
-            ? 'The door is working. These will go across on their own when the '
-                  'connection returns, with the times they actually happened.'
-            : 'Nothing is queued on this terminal.',
+            ? tr('The door is working. These will go across on their own when the connection returns, with the times they actually happened.')
+            : tr('Nothing is queued on this terminal.'),
         style: const TextStyle(fontSize: 12.5),
       ),
       trailing: IconButton(
         onPressed: _count,
         icon: const Icon(Icons.refresh),
-        tooltip: 'Check again',
+        tooltip: tr('Check again'),
       ),
     );
   }
@@ -828,20 +811,19 @@ class _CustomerDisplaySummaryState extends State<_CustomerDisplaySummary> {
         live ? Icons.check_circle : Icons.circle_outlined,
         color: live ? Pos.brandDeep : Pos.graphite,
       ),
-      title: const Text('Set up the customer display'),
+      title: Text(tr('Set up the customer display')),
       subtitle: Text(
         live
             ? 'Connected  ·  ${_status!.fullScreen ? 'full screen' : 'in a window'}'
                   '  ·  ${_status!.screens.length} screen'
                   '${_status!.screens.length == 1 ? '' : 's'} attached'
-            : 'Not running. Settings made here are waiting for it when it '
-                  'starts.',
+            : tr('Not running. Settings made here are waiting for it when it starts.'),
       ),
       trailing: const Icon(Icons.chevron_right),
       onTap: () => Navigator.of(context).push(
         MaterialPageRoute<void>(
           builder: (_) => Scaffold(
-            appBar: AppBar(title: const Text('Customer display')),
+            appBar: AppBar(title: Text(tr('Customer display'))),
             body: const CustomerDisplayPage(),
           ),
         ),
@@ -904,21 +886,21 @@ class _LocalNetworkCardState extends State<_LocalNetworkCard> {
     final saved = await showDialog<String>(
       context: context,
       builder: (context) => AlertDialog(
-        title: const Text('Addresses to try'),
+        title: Text(tr('Addresses to try')),
         content: SizedBox(
           width: 420,
           child: PosTextField(
             controller: field,
-            decoration: const InputDecoration(
-              labelText: 'Other tills',
+            decoration: InputDecoration(
+              labelText: tr('Other tills'),
               hintText: '192.168.1.190, 192.168.1.247',
-              helperText: 'Only if devices do not find each other by themselves.',
+              helperText: tr('Only if devices do not find each other by themselves.'),
             ),
           ),
         ),
         actions: [
-          TextButton(onPressed: () => Navigator.pop(context), child: const Text('Cancel')),
-          FilledButton(onPressed: () => Navigator.pop(context, field.text), child: const Text('Save')),
+          TextButton(onPressed: () => Navigator.pop(context), child: Text(tr('Cancel'))),
+          FilledButton(onPressed: () => Navigator.pop(context, field.text), child: Text(tr('Save'))),
         ],
       ),
     );
@@ -933,9 +915,9 @@ class _LocalNetworkCardState extends State<_LocalNetworkCard> {
     if (!mounted) return;
     setState(() => _busy = false);
     if (ok) {
-      PosMessenger.success(context, 'The other tills and screens can reach this till now.');
+      PosMessenger.success(context, tr('The other tills and screens can reach this till now.'));
     } else {
-      PosMessenger.error(context, 'Windows did not allow it. Someone with the administrator login needs to say Yes.');
+      PosMessenger.error(context, tr('Windows did not allow it. Someone with the administrator login needs to say Yes.'));
     }
   }
 
@@ -952,15 +934,15 @@ class _LocalNetworkCardState extends State<_LocalNetworkCard> {
         context: context,
         builder: (context) => AlertDialog(
           icon: const Icon(Icons.star_rounded, color: Pos.amber, size: 32),
-          title: const Text('Two masters?'),
+          title: Text(tr('Two masters?')),
           content: Text(
             '${otherMasters.join(' and ')} is already set as master. A venue needs one. '
             'If both stay as master, the one running longest leads and the other follows.\n\n'
             'Set the other till to Slave afterwards.',
           ),
           actions: [
-            TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('Cancel')),
-            FilledButton(onPressed: () => Navigator.pop(context, true), child: const Text('Make this the master')),
+            TextButton(onPressed: () => Navigator.pop(context, false), child: Text(tr('Cancel'))),
+            FilledButton(onPressed: () => Navigator.pop(context, true), child: Text(tr('Make this the master'))),
           ],
         ),
       );
@@ -973,10 +955,10 @@ class _LocalNetworkCardState extends State<_LocalNetworkCard> {
     PosMessenger.success(
       context,
       switch (mode) {
-        'master' => 'This till is the master. The others follow it within a few seconds.',
-        'slave' => 'This till is a slave. It follows the master, and stands in if the master is off.',
-        'independent' => 'This till now works on its own: its tables are not shared and it shows only its own.',
-        _ => 'Automatic: the till running longest leads.',
+        'master' => tr('This till is the master. The others follow it within a few seconds.'),
+        'slave' => tr('This till is a slave. It follows the master, and stands in if the master is off.'),
+        'independent' => tr('This till now works on its own: its tables are not shared and it shows only its own.'),
+        _ => tr('Automatic: the till running longest leads.'),
       },
     );
   }
@@ -1003,7 +985,7 @@ class _LocalNetworkCardState extends State<_LocalNetworkCard> {
           color: problem == null ? Pos.brandDeep : Pos.red,
           size: 32,
         ),
-        title: const Text('Link test'),
+        title: Text(tr('Link test')),
         content: SizedBox(
           width: 460,
           child: problem != null
@@ -1016,14 +998,14 @@ class _LocalNetworkCardState extends State<_LocalNetworkCard> {
                       icon: Icons.cloud_outlined,
                       name: 'Internet (back office)',
                       ok: internet != null,
-                      detail: internet == null ? 'Not reachable. The tills carry on over the local link.' : 'Answered in $internet ms',
+                      detail: internet == null ? tr('Not reachable. The tills carry on over the local link.') : tr('Answered in {0} ms', [internet]),
                     ),
                     if (devices.isEmpty)
-                      const _TestRow(
+                      _TestRow(
                         icon: Icons.devices_other,
                         name: 'Other devices',
                         ok: false,
-                        detail: 'None found. Check they are switched on, updated and on the same network.',
+                        detail: tr('None found. Check they are switched on, updated and on the same network.'),
                       ),
                     for (final d in devices)
                       _TestRow(
@@ -1035,7 +1017,7 @@ class _LocalNetworkCardState extends State<_LocalNetworkCard> {
                   ],
                 ),
         ),
-        actions: [FilledButton(onPressed: () => Navigator.pop(context), child: const Text('Done'))],
+        actions: [FilledButton(onPressed: () => Navigator.pop(context), child: Text(tr('Done')))],
       ),
     );
   }
@@ -1045,7 +1027,7 @@ class _LocalNetworkCardState extends State<_LocalNetworkCard> {
   /// "Answered in 1.2 ms, 420 Mb/s", or why not.
   static String _linkWords(Map<String, Object?> d) {
     final link = (d['link'] as Map?) ?? const {};
-    if (link['ok'] != true) return 'No answer: ${link['error'] ?? 'not reachable'}';
+    if (link['ok'] != true) return tr('No answer: {0}', [link['error'] ?? 'not reachable']);
     final ms = (link['avg_ms'] as num?)?.toDouble();
     final speed = ((d['speed'] as Map?)?['down_mbps'] as num?)?.toDouble();
     return 'Answered in ${ms == null ? '?' : ms.toStringAsFixed(ms < 10 ? 1 : 0)} ms'
@@ -1072,23 +1054,22 @@ class _LocalNetworkCardState extends State<_LocalNetworkCard> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            const ListTile(
+            ListTile(
               contentPadding: EdgeInsets.zero,
               leading: Icon(Icons.link_off_rounded, color: Pos.graphite),
-              title: Text('This till works on its own', style: TextStyle(fontWeight: FontWeight.w700)),
+              title: Text(tr('This till works on its own'), style: TextStyle(fontWeight: FontWeight.w700)),
               subtitle: Text(
-                'Independent: nothing is shared with the other tills. Its tables stay here and the others\' are '
-                'not shown. Sales still go to the back office.',
+                tr('Independent: nothing is shared with the other tills. Its tables stay here and the others\' are not shown. Sales still go to the back office.'),
               ),
             ),
             const SizedBox(height: 8),
             SegmentedButton<String>(
               showSelectedIcon: false,
-              segments: const [
-                ButtonSegment(value: 'master', icon: Icon(Icons.star_rounded), label: Text('Master')),
-                ButtonSegment(value: 'slave', icon: Icon(Icons.link_rounded), label: Text('Slave')),
-                ButtonSegment(value: 'auto', icon: Icon(Icons.auto_mode_rounded), label: Text('Auto')),
-                ButtonSegment(value: 'independent', icon: Icon(Icons.link_off_rounded), label: Text('Independent')),
+              segments: [
+                ButtonSegment(value: 'master', icon: Icon(Icons.star_rounded), label: Text(tr('Master'))),
+                ButtonSegment(value: 'slave', icon: Icon(Icons.link_rounded), label: Text(tr('Slave'))),
+                ButtonSegment(value: 'auto', icon: Icon(Icons.auto_mode_rounded), label: Text(tr('Auto'))),
+                ButtonSegment(value: 'independent', icon: Icon(Icons.link_off_rounded), label: Text(tr('Independent'))),
               ],
               selected: const {'independent'},
               onSelectionChanged: _busy ? null : (v) => _setMode(v.first),
@@ -1098,34 +1079,34 @@ class _LocalNetworkCardState extends State<_LocalNetworkCard> {
       );
     }
     if (node == null) {
-      return const ListTile(
+      return ListTile(
         leading: Icon(Icons.lan_outlined, color: Pos.graphite),
-        title: Text('Local network'),
-        subtitle: Text('Starts once this till is signed in to the venue.'),
+        title: Text(tr('Local network')),
+        subtitle: Text(tr('Starts once this till is signed in to the venue.')),
       );
     }
     final hub = node.hubId == null
         ? null
         : node.hubId == node.identity.id
-            ? 'This till'
+            ? tr('This till')
             : node.peers[node.hubId]?.name ?? node.hubId;
     final others = node.peers.values.toList()..sort((a, b) => a.name.compareTo(b.name));
     final theme = Theme.of(context);
     final good = node.linked;
     final (headline, detail) = node.isHub
         ? (
-            'This till is leading',
+            tr('This till is leading'),
             '${node.clientCount} device${node.clientCount == 1 ? '' : 's'} connected to it'
                 '${lan.mode == 'slave' ? '. Standing in: no master can be heard.' : ''}',
           )
         : node.linked
-            ? ('Linked to $hub', 'Tables, kitchen tickets and the menu move over the venue\'s own network.')
+            ? (tr('Linked to {0}', [hub]), tr('Tables, kitchen tickets and the menu move over the venue\'s own network.'))
             : hub == null
                 ? (
-                    'Looking for the other tills',
-                    others.isEmpty ? 'Nothing heard yet on this network.' : 'Heard ${others.length}; agreeing which till leads.',
+                    tr('Looking for the other tills'),
+                    others.isEmpty ? tr('Nothing heard yet on this network.') : tr('Heard {0}; agreeing which till leads.', [others.length]),
                   )
-                : ('Connecting to $hub', 'Found it; joining now.');
+                : (tr('Connecting to {0}', [hub]), tr('Found it; joining now.'));
 
     return Padding(
       padding: const EdgeInsets.fromLTRB(16, 14, 16, 14),
@@ -1159,10 +1140,10 @@ class _LocalNetworkCardState extends State<_LocalNetworkCard> {
                 ),
                 _Badge(
                   label: switch (lan.mode) {
-                    'master' => 'MASTER',
-                    'slave' => 'SLAVE',
-                    'independent' => 'INDEPENDENT',
-                    _ => 'AUTO',
+                    'master' => tr('MASTER'),
+                    'slave' => tr('SLAVE'),
+                    'independent' => tr('INDEPENDENT'),
+                    _ => tr('AUTO'),
                   },
                   color: switch (lan.mode) { 'master' => Pos.amber, 'slave' => Pos.blue, _ => Pos.graphite },
                 ),
@@ -1170,16 +1151,16 @@ class _LocalNetworkCardState extends State<_LocalNetworkCard> {
             ),
           ),
           const SizedBox(height: 16),
-          const Text('This till is', style: TextStyle(fontWeight: FontWeight.w700)),
+          Text(tr('This till is'), style: TextStyle(fontWeight: FontWeight.w700)),
           const SizedBox(height: 8),
           SegmentedButton<String>(
             showSelectedIcon: false,
-            segments: const [
-              ButtonSegment(value: 'master', icon: Icon(Icons.star_rounded), label: Text('Master')),
-              ButtonSegment(value: 'slave', icon: Icon(Icons.link_rounded), label: Text('Slave')),
-              ButtonSegment(value: 'auto', icon: Icon(Icons.auto_mode_rounded), label: Text('Auto')),
+            segments: [
+              ButtonSegment(value: 'master', icon: Icon(Icons.star_rounded), label: Text(tr('Master'))),
+              ButtonSegment(value: 'slave', icon: Icon(Icons.link_rounded), label: Text(tr('Slave'))),
+              ButtonSegment(value: 'auto', icon: Icon(Icons.auto_mode_rounded), label: Text(tr('Auto'))),
               // Owner, 2026-11-25: for venues that share nothing between tills.
-              ButtonSegment(value: 'independent', icon: Icon(Icons.link_off_rounded), label: Text('Independent')),
+              ButtonSegment(value: 'independent', icon: Icon(Icons.link_off_rounded), label: Text(tr('Independent'))),
             ],
             selected: {lan.mode},
             onSelectionChanged: _busy ? null : (v) => _setMode(v.first),
@@ -1188,16 +1169,12 @@ class _LocalNetworkCardState extends State<_LocalNetworkCard> {
           Text(
             switch (lan.mode) {
               'master' =>
-                'Leads the venue: holds the tables, the menu and the balances for the others, and takes the lead back '
-                    'whenever it is switched on. Choose one master per venue.',
+                tr('Leads the venue: holds the tables, the menu and the balances for the others, and takes the lead back whenever it is switched on. Choose one master per venue.'),
               'slave' =>
-                'Follows the master. If the master is switched off, this till stands in within a few seconds '
-                    'and hands the lead back when the master returns.',
+                tr('Follows the master. If the master is switched off, this till stands in within a few seconds and hands the lead back when the master returns.'),
               'independent' =>
-                'Works on its own: no master or slave, and nothing shared with the other tills. Its tables stay on '
-                    'this till and the others\' are not shown here. Sales still go to the back office, and kitchen '
-                    'screens still get orders through the internet.',
-              _ => 'The till that has been running longest leads, unless the back office has pinned one.',
+                tr('Works on its own: no master or slave, and nothing shared with the other tills. Its tables stay on this till and the others\' are not shown here. Sales still go to the back office, and kitchen screens still get orders through the internet.'),
+              _ => tr('The till that has been running longest leads, unless the back office has pinned one.'),
             },
             style: TextStyle(fontSize: 13, color: theme.hintColor),
           ),
@@ -1205,11 +1182,11 @@ class _LocalNetworkCardState extends State<_LocalNetworkCard> {
           SwitchListTile(
             contentPadding: EdgeInsets.zero,
             secondary: const Icon(Icons.summarize_outlined),
-            title: const Text('X and Z reports count all tills'),
+            title: Text(tr('X and Z reports count all tills')),
             subtitle: Text(
               _allTills
-                  ? 'End of Day also offers All tills: one X or Z for every linked till.'
-                  : 'Each till has its own X and Z. Turn on to add one report for every linked till.',
+                  ? tr('End of Day also offers All tills: one X or Z for every linked till.')
+                  : tr('Each till has its own X and Z. Turn on to add one report for every linked till.'),
             ),
             value: _allTills,
             onChanged: _setAllTills,
@@ -1217,13 +1194,13 @@ class _LocalNetworkCardState extends State<_LocalNetworkCard> {
           const SizedBox(height: 18),
           Row(
             children: [
-              const Expanded(child: Text('On this network', style: TextStyle(fontWeight: FontWeight.w700))),
+              Expanded(child: Text(tr('On this network'), style: TextStyle(fontWeight: FontWeight.w700))),
               OutlinedButton.icon(
                 onPressed: _testing ? null : _test,
                 icon: _testing
                     ? const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2))
                     : const Icon(Icons.network_check, size: 18),
-                label: Text(_testing ? 'Testing…' : 'Test the link'),
+                label: Text(_testing ? tr('Testing…') : tr('Test the link')),
               ),
             ],
           ),
@@ -1231,17 +1208,17 @@ class _LocalNetworkCardState extends State<_LocalNetworkCard> {
           _DeviceRow(
             icon: Icons.point_of_sale,
             name: '${node.identity.name} (this till)',
-            detail: 'Till',
+            detail: tr('Till'),
             badges: [
-              if (node.isHub) const _Badge(label: 'LEADING', color: Pos.brandDeep),
-              if (lan.mode != 'auto') _Badge(label: lan.mode == 'master' ? 'MASTER' : 'SLAVE', color: lan.mode == 'master' ? Pos.amber : Pos.blue),
+              if (node.isHub) _Badge(label: tr('LEADING'), color: Pos.brandDeep),
+              if (lan.mode != 'auto') _Badge(label: lan.mode == 'master' ? tr('MASTER') : tr('SLAVE'), color: lan.mode == 'master' ? Pos.amber : Pos.blue),
             ],
           ),
           if (others.isEmpty)
             Padding(
               padding: const EdgeInsets.symmetric(vertical: 10),
               child: Text(
-                'No other device heard yet. If there should be, check they are on the same network and updated.',
+                tr('No other device heard yet. If there should be, check they are on the same network and updated.'),
                 style: TextStyle(fontSize: 13, color: theme.hintColor),
               ),
             )
@@ -1252,9 +1229,9 @@ class _LocalNetworkCardState extends State<_LocalNetworkCard> {
                 name: p.name,
                 detail: '${_roleName[p.role] ?? p.role} · ${p.address.address}',
                 badges: [
-                  if (p.claimsHub) const _Badge(label: 'LEADING', color: Pos.brandDeep),
+                  if (p.claimsHub) _Badge(label: tr('LEADING'), color: Pos.brandDeep),
                   if (p.role == 'till' && p.mode != 'auto')
-                    _Badge(label: p.mode == 'master' ? 'MASTER' : 'SLAVE', color: p.mode == 'master' ? Pos.amber : Pos.blue),
+                    _Badge(label: p.mode == 'master' ? tr('MASTER') : tr('SLAVE'), color: p.mode == 'master' ? Pos.amber : Pos.blue),
                 ],
               ),
           const SizedBox(height: 6),
@@ -1267,11 +1244,11 @@ class _LocalNetworkCardState extends State<_LocalNetworkCard> {
               children: [
                 const Icon(Icons.settings_ethernet, color: Pos.graphite, size: 20),
                 const SizedBox(width: 10),
-                const Expanded(child: Text('Network setup', style: TextStyle(fontWeight: FontWeight.w700))),
+                Expanded(child: Text(tr('Network setup'), style: TextStyle(fontWeight: FontWeight.w700))),
                 OutlinedButton.icon(
                   onPressed: _editHosts,
                   icon: const Icon(Icons.edit_location_alt_outlined, size: 18),
-                  label: const Text('Addresses'),
+                  label: Text(tr('Addresses')),
                 ),
               ],
             ),
@@ -1295,14 +1272,14 @@ class _LocalNetworkCardState extends State<_LocalNetworkCard> {
             ListTile(
               contentPadding: EdgeInsets.zero,
               leading: const Icon(Icons.shield_outlined, color: Pos.red),
-              title: const Text('Windows may be keeping the other devices out'),
+              title: Text(tr('Windows may be keeping the other devices out')),
               subtitle: Text(
                 'Allow the local link through the firewall. Windows asks for the administrator login once.'
                 '${lan.networkProfile == null ? '' : ' Network: ${lan.networkProfile}.'}',
               ),
               trailing: FilledButton(
                 onPressed: _busy ? null : _allow,
-                child: Text(_busy ? 'Asking…' : 'Allow'),
+                child: Text(_busy ? tr('Asking…') : tr('Allow')),
               ),
             ),
         ],
@@ -1419,10 +1396,10 @@ class _KeyboardSizeCard extends StatelessWidget {
           builder: (context, scale, _) => Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              const Text('Keyboard size', style: TextStyle(fontWeight: FontWeight.w700, fontSize: 15)),
+              Text(tr('Keyboard size'), style: TextStyle(fontWeight: FontWeight.w700, fontSize: 15)),
               const SizedBox(height: 4),
-              const Text(
-                'For notes, messages, names and reasons typed on the till. Also A− / A+ on the keyboard itself.',
+              Text(
+                tr('For notes, messages, names and reasons typed on the till. Also A− / A+ on the keyboard itself.'),
                 style: TextStyle(fontSize: 12.5),
               ),
               const SizedBox(height: 10),
@@ -1464,14 +1441,13 @@ class _BarclaycardCard extends ConsumerWidget {
             decoration: BoxDecoration(color: const Color(0xFF00AEEF), borderRadius: BorderRadius.circular(10)),
             child: const Text('B', style: TextStyle(color: Colors.white, fontWeight: FontWeight.w800, fontSize: 18)),
           ),
-          title: const Text('Barclaycard', style: TextStyle(fontWeight: FontWeight.w700)),
-          subtitle: const Text(
-            "Cards are taken on the customer's phone: Card shows a QR code, the customer pays by card, "
-            'Apple Pay or Google Pay, and the sale closes by itself. Switched in the back office, Card Payments.',
+          title: Text(tr('Barclaycard'), style: TextStyle(fontWeight: FontWeight.w700)),
+          subtitle: Text(
+            tr('Cards are taken on the customer\'s phone: Card shows a QR code, the customer pays by card, Apple Pay or Google Pay, and the sale closes by itself. Switched in the back office, Card Payments.'),
             style: TextStyle(fontSize: 12.5),
           ),
           trailing: Chip(
-            label: Text(config.sandbox ? 'Sandbox' : 'Live'),
+            label: Text(config.sandbox ? tr('Sandbox') : tr('Live')),
             visualDensity: VisualDensity.compact,
           ),
         ),
@@ -1522,11 +1498,10 @@ class _TeyaCard extends ConsumerWidget {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        const Text('Teya card machine', style: TextStyle(fontWeight: FontWeight.w700, fontSize: 15)),
+                        Text(tr('Teya card machine'), style: TextStyle(fontWeight: FontWeight.w700, fontSize: 15)),
                         Text(
                           config.useSdk && config.sdk!.pairing
-                              ? 'This till pairs with its own Teya card machine using a code. '
-                                  'The back office (Card Payments, Teya) shows the same machine.'
+                              ? tr('This till pairs with its own Teya card machine using a code. The back office (Card Payments, Teya) shows the same machine.')
                               : 'This venue takes cards with Teya${config.storeName == null ? '' : ' (${config.storeName})'}. '
                                   'Set in the back office, Card Payments.',
                           style: const TextStyle(fontSize: 12.5),
@@ -1540,16 +1515,15 @@ class _TeyaCard extends ConsumerWidget {
                       color: config.sandbox ? const Color(0x1F2E9E5B) : const Color(0x24F77F00),
                       borderRadius: BorderRadius.circular(20),
                     ),
-                    child: Text(config.sandbox ? 'Sandbox' : 'Live',
+                    child: Text(config.sandbox ? tr('Sandbox') : tr('Live'),
                         style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: config.sandbox ? Pos.green : const Color(0xFFA35200))),
                   ),
                 ],
               ),
               const SizedBox(height: 12),
               if (!config.enabled)
-                const Text(
-                  'This till takes cards with Dojo. Choose the Teya tab above to switch it to Teya; '
-                  'it then pairs with its own Teya card machine.',
+                Text(
+                  tr('This till takes cards with Dojo. Choose the Teya tab above to switch it to Teya; it then pairs with its own Teya card machine.'),
                   style: TextStyle(fontSize: 13),
                 )
               else if (config.useSdk && config.sdk!.pairing)
@@ -1560,7 +1534,7 @@ class _TeyaCard extends ConsumerWidget {
                 ListTile(
                   contentPadding: EdgeInsets.zero,
                   leading: const Icon(Icons.point_of_sale, color: Pos.brandDeep),
-                  title: Text(config.machineName ?? (config.machineId.isEmpty ? 'No card machine chosen' : config.machineId)),
+                  title: Text(config.machineName ?? (config.machineId.isEmpty ? tr('No card machine chosen') : config.machineId)),
                   subtitle: Text(config.terminalsError!, style: const TextStyle(color: Pos.red, fontSize: 12.5)),
                 )
               else
@@ -1568,15 +1542,15 @@ class _TeyaCard extends ConsumerWidget {
                   key: ValueKey('teya-machine-$value'),
                   initialValue: value,
                   isExpanded: true,
-                  decoration: const InputDecoration(
-                    labelText: 'This till\'s card machine',
-                    helperText: 'The same setting as the back office, Card Payments, Teya: change it in either place.',
+                  decoration: InputDecoration(
+                    labelText: tr('This till\'s card machine'),
+                    helperText: tr('The same setting as the back office, Card Payments, Teya: change it in either place.'),
                     border: OutlineInputBorder(),
                   ),
                   items: [
                     DropdownMenuItem(
                       value: '',
-                      child: Text(def.isEmpty ? 'Venue default (none set)' : 'Venue default: ${def.first.label}'),
+                      child: Text(def.isEmpty ? tr('Venue default (none set)') : tr('Venue default: {0}', [def.first.label])),
                     ),
                     for (final t in config.terminals)
                       DropdownMenuItem(value: t.id, child: Text(t.serial.isEmpty ? t.label : '${t.label} · ${t.serial}')),
@@ -1586,7 +1560,7 @@ class _TeyaCard extends ConsumerWidget {
                     try {
                       await ref.read(teyaTerminalProvider.notifier).choose(v ?? '');
                       messenger.showSnackBar(
-                        const SnackBar(content: Text('Saved for this till, and in the back office')),
+                        SnackBar(content: Text(tr('Saved for this till, and in the back office'))),
                       );
                     } catch (e) {
                       messenger.showSnackBar(SnackBar(content: Text('$e')));
@@ -1601,7 +1575,7 @@ class _TeyaCard extends ConsumerWidget {
                   child: TextButton.icon(
                     onPressed: () => ref.read(teyaConfigProvider.notifier).refresh(),
                     icon: const Icon(Icons.refresh, size: 18),
-                    label: const Text('Refresh machines'),
+                    label: Text(tr('Refresh machines')),
                   ),
                 ),
               ],
@@ -1629,30 +1603,29 @@ class _CardProviderTabsState extends ConsumerState<_CardProviderTabs> {
   bool _saving = false;
 
   static String _label(String provider) => switch (provider) {
-        'teya' => 'Teya',
-        'vesopa' => 'Vesopa Reader',
-        _ => 'Dojo',
+        'teya' => tr('Teya'),
+        'vesopa' => tr('Vesopa Reader'),
+        _ => tr('Dojo'),
       };
 
   Future<void> _use(String provider) async {
     final name = _label(provider);
     if (provider == 'vesopa' && ref.read(vesopaReaderProvider).value?.paired == null) {
-      PosMessenger.error(context, 'Pair a Vesopa Go or a Vesopa Reader below first.');
+      PosMessenger.error(context, tr('Pair a Vesopa Go or a Vesopa Reader below first.'));
       return;
     }
     final ok = await showDialog<bool>(
       context: context,
       builder: (c) => AlertDialog(
-        title: Text('Take cards with $name on this till?'),
+        title: Text(tr('Take cards with {0} on this till?', [name])),
         content: Text(switch (provider) {
-          'teya' => 'Card payments on this till go to its Teya card machine. The back office shows the change too. '
-              'The till pairs with the card machine once, with a code.',
-          'vesopa' => 'Card payments on this till go to its paired Vesopa Reader. The back office shows the change too.',
-          _ => 'Card payments on this till go to Dojo again. The back office shows the change too.',
+          'teya' => tr('Card payments on this till go to its Teya card machine. The back office shows the change too. The till pairs with the card machine once, with a code.'),
+          'vesopa' => tr('Card payments on this till go to its paired Vesopa Reader. The back office shows the change too.'),
+          _ => tr('Card payments on this till go to Dojo again. The back office shows the change too.'),
         }),
         actions: [
-          TextButton(onPressed: () => Navigator.pop(c, false), child: const Text('Cancel')),
-          FilledButton(onPressed: () => Navigator.pop(c, true), child: Text('Use $name')),
+          TextButton(onPressed: () => Navigator.pop(c, false), child: Text(tr('Cancel'))),
+          FilledButton(onPressed: () => Navigator.pop(c, true), child: Text(tr('Use {0}', [name]))),
         ],
       ),
     );
@@ -1661,7 +1634,7 @@ class _CardProviderTabsState extends ConsumerState<_CardProviderTabs> {
     try {
       await setTillCardProvider(ref.read, provider);
       await ref.read(vesopaReaderProvider.notifier).refresh();
-      if (mounted) PosMessenger.success(context, 'This till takes cards with $name now.');
+      if (mounted) PosMessenger.success(context, tr('This till takes cards with {0} now.', [name]));
     } catch (e) {
       if (mounted) PosMessenger.error(context, '$e');
     } finally {
@@ -1695,9 +1668,9 @@ class _CardProviderTabsState extends ConsumerState<_CardProviderTabs> {
               child: SegmentedButton<String>(
                 showSelectedIcon: false,
                 segments: [
-                  ButtonSegment(value: 'dojo', label: seg('dojo', 'Dojo')),
-                  if (teyaTab) ButtonSegment(value: 'teya', label: seg('teya', 'Teya')),
-                  if (vesopaTab) ButtonSegment(value: 'vesopa', label: seg('vesopa', 'Vesopa Reader')),
+                  ButtonSegment(value: 'dojo', label: seg('dojo', tr('Dojo'))),
+                  if (teyaTab) ButtonSegment(value: 'teya', label: seg('teya', tr('Teya'))),
+                  if (vesopaTab) ButtonSegment(value: 'vesopa', label: seg('vesopa', tr('Vesopa Reader'))),
                 ],
                 selected: {view},
                 onSelectionChanged: (v) => setState(() => _view = v.first),
@@ -1713,11 +1686,11 @@ class _CardProviderTabsState extends ConsumerState<_CardProviderTabs> {
               margin: EdgeInsets.zero,
               child: ListTile(
                 leading: const Icon(Icons.swap_horiz, color: Pos.brandDeep),
-                title: Text('This till uses ${_label(active)} now'),
-                subtitle: const Text('Saved in the back office too.', style: TextStyle(fontSize: 12.5)),
+                title: Text(tr('This till uses {0} now', [_label(active)])),
+                subtitle: Text(tr('Saved in the back office too.'), style: TextStyle(fontSize: 12.5)),
                 trailing: FilledButton(
                   onPressed: _saving ? null : () => _use(view),
-                  child: Text(_saving ? 'Saving…' : 'Use ${_label(view)}'),
+                  child: Text(_saving ? tr('Saving…') : tr('Use {0}', [_label(view)])),
                 ),
               ),
             ),
@@ -1771,7 +1744,7 @@ class _VesopaReaderPanelState extends ConsumerState<_VesopaReaderPanel> {
       if (!mounted) return;
       final paired = r.isGo ? await _askCode(r) : await _waitForTap(r);
       if (paired == true && mounted) {
-        PosMessenger.success(context, '${r.name} is this till\'s card reader now.');
+        PosMessenger.success(context, tr('{0} is this till\'s card reader now.', [r.name]));
       }
     } catch (e) {
       if (mounted) PosMessenger.error(context, '$e');
@@ -1809,12 +1782,12 @@ class _VesopaReaderPanelState extends ConsumerState<_VesopaReaderPanel> {
           }
 
           return AlertDialog(
-            title: Text('Pair ${r.name}'),
+            title: Text(tr('Pair {0}', [r.name])),
             content: Column(
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text('${r.name} shows a 6-digit code now. Type it here.'),
+                Text(tr('{0} shows a 6-digit code now. Type it here.', [r.name])),
                 const SizedBox(height: 12),
                 TextField(
                   controller: code,
@@ -1829,8 +1802,8 @@ class _VesopaReaderPanelState extends ConsumerState<_VesopaReaderPanel> {
               ],
             ),
             actions: [
-              TextButton(onPressed: sending ? null : () => Navigator.pop(c, false), child: const Text('Cancel')),
-              FilledButton(onPressed: sending ? null : send, child: Text(sending ? 'Pairing…' : 'Pair')),
+              TextButton(onPressed: sending ? null : () => Navigator.pop(c, false), child: Text(tr('Cancel'))),
+              FilledButton(onPressed: sending ? null : send, child: Text(sending ? tr('Pairing…') : tr('Pair'))),
             ],
           );
         },
@@ -1858,7 +1831,7 @@ class _VesopaReaderPanelState extends ConsumerState<_VesopaReaderPanel> {
               }
               if (s.state == 'expired') {
                 if (c.mounted) Navigator.pop(c, false);
-                if (mounted) PosMessenger.error(context, s.message ?? 'No card was tapped in time. Try again.');
+                if (mounted) PosMessenger.error(context, s.message ?? tr('No card was tapped in time. Try again.'));
                 return;
               }
             } catch (_) {
@@ -1869,12 +1842,12 @@ class _VesopaReaderPanelState extends ConsumerState<_VesopaReaderPanel> {
 
         unawaited(poll());
         return AlertDialog(
-          title: Text('Pair ${r.name}'),
+          title: Text(tr('Pair {0}', [r.name])),
           content: Row(
             children: [
               const Icon(Icons.contactless_rounded, size: 40, color: Pos.brandDeep),
               const SizedBox(width: 14),
-              Expanded(child: Text('Tap any card on ${r.name} within 30 seconds. Nothing is charged.')),
+              Expanded(child: Text(tr('Tap any card on {0} within 30 seconds. Nothing is charged.', [r.name]))),
             ],
           ),
           actions: [
@@ -1883,7 +1856,7 @@ class _VesopaReaderPanelState extends ConsumerState<_VesopaReaderPanel> {
                 stopped = true;
                 Navigator.pop(c, false);
               },
-              child: const Text('Cancel'),
+              child: Text(tr('Cancel')),
             ),
           ],
         );
@@ -1895,11 +1868,11 @@ class _VesopaReaderPanelState extends ConsumerState<_VesopaReaderPanel> {
     final ok = await showDialog<bool>(
       context: context,
       builder: (c) => AlertDialog(
-        title: Text('Unpair ${r.name}?'),
-        content: const Text('Card payments on this till go back to the venue\'s card provider.'),
+        title: Text(tr('Unpair {0}?', [r.name])),
+        content: Text(tr('Card payments on this till go back to the venue\'s card provider.')),
         actions: [
-          TextButton(onPressed: () => Navigator.pop(c, false), child: const Text('Cancel')),
-          FilledButton(onPressed: () => Navigator.pop(c, true), child: const Text('Unpair')),
+          TextButton(onPressed: () => Navigator.pop(c, false), child: Text(tr('Cancel'))),
+          FilledButton(onPressed: () => Navigator.pop(c, true), child: Text(tr('Unpair'))),
         ],
       ),
     );
@@ -1928,19 +1901,18 @@ class _VesopaReaderPanelState extends ConsumerState<_VesopaReaderPanel> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            const ListTile(
-              title: Text('Vesopa Reader', style: TextStyle(fontWeight: FontWeight.w700)),
+            ListTile(
+              title: Text(tr('Vesopa Reader'), style: TextStyle(fontWeight: FontWeight.w700)),
               subtitle: Text(
-                'Pair a Vesopa Go phone or tablet (the customer taps it, Tap to Pay) or a Vesopa Reader '
-                'box (test payments only, no money is taken). The Card button then sends the amount to it.',
+                tr('Pair a Vesopa Go phone or tablet (the customer taps it, Tap to Pay) or a Vesopa Reader box (test payments only, no money is taken). The Card button then sends the amount to it.'),
                 style: TextStyle(fontSize: 12.5),
               ),
             ),
             if (s.offline)
-              const ListTile(
+              ListTile(
                 dense: true,
                 leading: Icon(Icons.cloud_off_rounded),
-                title: Text('The Vesopa server cannot be reached just now.'),
+                title: Text(tr('The Vesopa server cannot be reached just now.')),
               ),
             if (paired != null)
               ListTile(
@@ -1954,13 +1926,13 @@ class _VesopaReaderPanelState extends ConsumerState<_VesopaReaderPanel> {
                 isThreeLine: true,
                 trailing: TextButton(
                   onPressed: _busy != null ? null : () => _unpair(paired),
-                  child: const Text('Unpair'),
+                  child: Text(tr('Unpair')),
                 ),
               ),
             if (others.isNotEmpty)
               Padding(
                 padding: const EdgeInsets.fromLTRB(16, 8, 16, 2),
-                child: Text(paired == null ? 'Readers switched on now' : 'Other readers', style: theme.textTheme.labelLarge),
+                child: Text(paired == null ? tr('Readers switched on now') : tr('Other readers'), style: theme.textTheme.labelLarge),
               ),
             for (final r in others)
               ListTile(
@@ -1973,17 +1945,16 @@ class _VesopaReaderPanelState extends ConsumerState<_VesopaReaderPanel> {
                 ),
                 trailing: FilledButton.tonal(
                   onPressed: _busy != null || !r.ready ? null : () => _pair(r),
-                  child: Text(_busy == r.deviceId ? 'Pairing…' : 'Pair'),
+                  child: Text(_busy == r.deviceId ? tr('Pairing…') : tr('Pair')),
                 ),
               ),
             if (others.isEmpty && paired == null && !s.offline)
-              const ListTile(
+              ListTile(
                 dense: true,
                 leading: Icon(Icons.search_rounded),
-                title: Text('No reader switched on'),
+                title: Text(tr('No reader switched on')),
                 subtitle: Text(
-                  'Open Vesopa Go in Card terminal mode on the phone or tablet, or plug in the Vesopa Reader box. '
-                  'It shows here within a few seconds.',
+                  tr('Open Vesopa Go in Card terminal mode on the phone or tablet, or plug in the Vesopa Reader box. It shows here within a few seconds.'),
                 ),
               ),
           ],
@@ -2059,7 +2030,7 @@ class _TeyaPairingPanelState extends ConsumerState<_TeyaPairingPanel> {
     }
     await p.ready(onStatus: (s) { if (mounted) setState(() => _busy = s); });
     final t = TeyaSdk.instance.terminal;
-    return 'Paired with ${t?['name'] ?? 'the card machine'}${(t?['serialNumber'] ?? '') == '' ? '' : ' (${t?['serialNumber']})'}. Ready for card payments.';
+    return tr('Paired with {0}{1}. Ready for card payments.', [t?['name'] ?? 'the card machine', (t?['serialNumber'] ?? '') == '' ? '' : ' (${t?['serialNumber']})']);
   }
 
   Future<TeyaReceiptVenue> _venue() async {
@@ -2093,7 +2064,7 @@ class _TeyaPairingPanelState extends ConsumerState<_TeyaPairingPanel> {
         ListTile(
           contentPadding: EdgeInsets.zero,
           leading: Icon(paired ? Icons.check_circle : Icons.link_off, color: paired ? Pos.green : Pos.brandDeep),
-          title: Text(paired ? 'Paired: $machine' : 'Not paired with a card machine yet'),
+          title: Text(paired ? tr('Paired: {0}', [machine]) : tr('Not paired with a card machine yet')),
           subtitle: Text(
             [
               if (store.isNotEmpty) 'Store $store',
@@ -2110,10 +2081,8 @@ class _TeyaPairingPanelState extends ConsumerState<_TeyaPairingPanel> {
               color: Theme.of(context).colorScheme.surfaceContainerHighest.withValues(alpha: 0.5),
               borderRadius: BorderRadius.circular(10),
             ),
-            child: const Text(
-              '1. Press Pair card machine. Teya\'s window shows a pairing code.\n'
-              '2. On the Teya card machine: Menu → POS integrations → turn on Integrated mode → Enter pairing code.\n'
-              '3. Type the code. The card machine says "Successfully authorised" and this till is paired.',
+            child: Text(
+              tr('1. Press Pair card machine. Teya\'s window shows a pairing code.\n2. On the Teya card machine: Menu → POS integrations → turn on Integrated mode → Enter pairing code.\n3. Type the code. The card machine says "Successfully authorised" and this till is paired.'),
               style: TextStyle(fontSize: 13, height: 1.45),
             ),
           ),
@@ -2123,9 +2092,9 @@ class _TeyaPairingPanelState extends ConsumerState<_TeyaPairingPanel> {
           runSpacing: 8,
           children: [
             FilledButton.icon(
-              onPressed: _busy != null ? null : () => _run('Starting Teya…', () => _pair()),
+              onPressed: _busy != null ? null : () => _run(tr('Starting Teya…'), () => _pair()),
               icon: Icon(paired ? Icons.wifi_tethering : Icons.qr_code_2, size: 18),
-              label: Text(paired ? 'Check connection' : 'Pair card machine'),
+              label: Text(paired ? tr('Check connection') : tr('Pair card machine')),
             ),
             if (paired)
               OutlinedButton.icon(
@@ -2135,69 +2104,68 @@ class _TeyaPairingPanelState extends ConsumerState<_TeyaPairingPanel> {
                         final ok = await showDialog<bool>(
                           context: context,
                           builder: (c) => AlertDialog(
-                            title: const Text('Pair again?'),
-                            content: const Text('This till forgets its card machine and shows a new pairing code. '
-                                'Card payments wait until the code is entered on a card machine.'),
+                            title: Text(tr('Pair again?')),
+                            content: Text(tr('This till forgets its card machine and shows a new pairing code. Card payments wait until the code is entered on a card machine.')),
                             actions: [
-                              TextButton(onPressed: () => Navigator.pop(c, false), child: const Text('Cancel')),
-                              FilledButton(onPressed: () => Navigator.pop(c, true), child: const Text('Pair again')),
+                              TextButton(onPressed: () => Navigator.pop(c, false), child: Text(tr('Cancel'))),
+                              FilledButton(onPressed: () => Navigator.pop(c, true), child: Text(tr('Pair again'))),
                             ],
                           ),
                         );
-                        if (ok == true) await _run('Forgetting the card machine…', () => _pair(again: true));
+                        if (ok == true) await _run(tr('Forgetting the card machine…'), () => _pair(again: true));
                       },
                 icon: const Icon(Icons.sync_alt, size: 18),
-                label: const Text('Pair again'),
+                label: Text(tr('Pair again')),
               ),
             if (paired && sandbox)
               OutlinedButton.icon(
                 onPressed: _busy != null
                     ? null
-                    : () => _run('Test payment of £0.01 on the card machine…', () async {
+                    : () => _run(tr('Test payment of £0.01 on the card machine…'), () async {
                           final p = _provider;
                           if (p == null) throw 'Teya is not switched on for this till.';
                           p.onProgress = (_, m) { if (mounted) setState(() => _busy = m); };
                           final r = await p.take(1, orderId: 'test');
                           if (!r.approved) throw r.message ?? 'Not approved.';
-                          return 'Test payment approved. Ref ${r.reference}';
+                          return tr('Test payment approved. Ref {0}', [r.reference]);
                         }),
                 icon: const Icon(Icons.credit_score, size: 18),
-                label: const Text('Test £0.01'),
+                label: Text(tr('Test £0.01')),
               ),
             if (paired)
               OutlinedButton.icon(
                 onPressed: _busy != null
                     ? null
-                    : () => _run('Printing a test receipt on the card machine…', () async {
+                    : () => _run(tr('Printing a test receipt on the card machine…'), () async {
                           final rows = teyaReceiptRows(
                             venue: await _venue(),
-                            heading: 'TEST RECEIPT',
+                            heading: tr('TEST RECEIPT'),
                             at: DateTime.now(),
                             totalMinor: 0,
                             tillName: ref.read(terminalNameProvider),
-                            outcome: 'No payment was taken',
+                            outcome: tr('No payment was taken'),
                           );
                           final r = await sdk.printCustomTemplate(rows);
                           if (r['status'] != 'PRINTED') {
                             throw 'The card machine did not print (${r['printFailure'] ?? ''} ${r['errorMessage'] ?? ''}).';
                           }
-                          return 'Printed on the card machine.';
+                          return tr('Printed on the card machine.');
                         }),
                 icon: const Icon(Icons.receipt_long, size: 18),
-                label: const Text('Test receipt'),
+                label: Text(tr('Test receipt')),
               ),
             TextButton.icon(
               onPressed: _busy != null || !sdk.running
                   ? null
-                  : () => _run('Collecting Teya logs…', () async {
+                  : () => _run(tr('Collecting Teya logs…'), () async {
                         final r = await sdk.call('zipLogs');
                         final path = '${r['zipPath'] ?? ''}';
                         if (path.isEmpty) throw 'Teya did not make a log file.';
                         await Process.start('explorer.exe', ['/select,', path], mode: ProcessStartMode.detached);
-                        return 'Teya logs saved: $path';
+                        return tr('Teya logs saved: {0}', [path]);
                       }),
               icon: const Icon(Icons.description_outlined, size: 18),
-              label: const Text('Teya logs'),
+              label: Text(tr('Teya logs')),
             ),
           ],
         ),
@@ -2269,8 +2237,7 @@ class _TeyaSdkPanelState extends ConsumerState<_TeyaSdkPanel> {
                 linked
                     ? 'Signed in to Teya: ${store?['name'] ?? 'store'}, card machine ${terminal['name'] ?? terminal['id']}'
                         '${(terminal['serialNumber'] ?? '') == '' ? '' : ' (${terminal['serialNumber']})'}'
-                    : 'Teya signs in on this till the first time a card is taken, or now with Set up Teya. '
-                        'Teya\'s own window opens for the sign-in, the store and the card machine.',
+                    : tr('Teya signs in on this till the first time a card is taken, or now with Set up Teya. Teya\'s own window opens for the sign-in, the store and the card machine.'),
                 style: const TextStyle(fontSize: 13),
               ),
             ),
@@ -2284,53 +2251,53 @@ class _TeyaSdkPanelState extends ConsumerState<_TeyaSdkPanel> {
             FilledButton.icon(
               onPressed: _busy != null
                   ? null
-                  : () => _run('Setting up Teya…', () async {
+                  : () => _run(tr('Setting up Teya…'), () async {
                         final p = _provider;
                         if (p == null) throw 'Teya is not switched on for this venue.';
                         await p.ready(onStatus: (s) { if (mounted) setState(() => _busy = s); });
-                        return 'Teya is ready on this till.';
+                        return tr('Teya is ready on this till.');
                       }),
               icon: const Icon(Icons.login, size: 18),
-              label: Text(linked ? 'Check Teya' : 'Set up Teya'),
+              label: Text(linked ? tr('Check Teya') : tr('Set up Teya')),
             ),
             OutlinedButton.icon(
               onPressed: _busy != null || !sdk.running
                   ? null
-                  : () => _run('Choose the card machine in Teya\'s window…', () async {
+                  : () => _run(tr('Choose the card machine in Teya\'s window…'), () async {
                         final r = await sdk.call('linkTerminal', {'terminalId': null}, const Duration(minutes: 10));
                         if (r['terminal'] is Map<String, dynamic>) {
                           sdk.terminal = r['terminal'] as Map<String, dynamic>;
-                          return 'Card machine changed.';
+                          return tr('Card machine changed.');
                         }
                         throw 'Card machine not changed (${r['failureReason'] ?? 'cancelled'}).';
                       }),
               icon: const Icon(Icons.point_of_sale, size: 18),
-              label: const Text('Change card machine'),
+              label: Text(tr('Change card machine')),
             ),
             OutlinedButton.icon(
               onPressed: _busy != null || !sdk.running
                   ? null
-                  : () => _run('Signing out of Teya…', () async {
+                  : () => _run(tr('Signing out of Teya…'), () async {
                         await sdk.call('clearUserAuth');
                         sdk.terminal = null;
                         sdk.store = null;
-                        return 'Signed out of Teya on this till. The next card payment asks to sign in again.';
+                        return tr('Signed out of Teya on this till. The next card payment asks to sign in again.');
                       }),
               icon: const Icon(Icons.logout, size: 18),
-              label: const Text('Sign out of Teya'),
+              label: Text(tr('Sign out of Teya')),
             ),
             TextButton.icon(
               onPressed: _busy != null || !sdk.running
                   ? null
-                  : () => _run('Collecting Teya logs…', () async {
+                  : () => _run(tr('Collecting Teya logs…'), () async {
                         final r = await sdk.call('zipLogs');
                         final path = '${r['zipPath'] ?? ''}';
                         if (path.isEmpty) throw 'Teya did not make a log file.';
                         await Process.start('explorer.exe', ['/select,', path], mode: ProcessStartMode.detached);
-                        return 'Teya logs saved: $path';
+                        return tr('Teya logs saved: {0}', [path]);
                       }),
               icon: const Icon(Icons.description_outlined, size: 18),
-              label: const Text('Teya logs'),
+              label: Text(tr('Teya logs')),
             ),
           ],
         ),
@@ -2368,8 +2335,8 @@ class _DojoCard extends ConsumerWidget {
             ),
             title: Text(
               configured
-                  ? '${config.platform.label} card payments on'
-                  : 'Card not set up',
+                  ? tr('{0} card payments on', [config.platform.label])
+                  : tr('Card not set up'),
             ),
             subtitle: Text(
               configured
@@ -2379,14 +2346,13 @@ class _DojoCard extends ConsumerWidget {
                         '${config.platform == CardPlatform.dojo ? ' · Software house ${config.effectiveSoftwareHouseId}' : ''}'
                         '${config.fromOffice ? ' · from the back office' : ''}\n'
                         '${_howCardsAreTaken(config)}'
-                  : 'Enter your card API URL and key to take card payments on '
-                        'this till.',
+                  : tr('Enter your card API URL and key to take card payments on this till.'),
               style: const TextStyle(fontSize: 12.5),
             ),
             isThreeLine: configured,
             trailing: TextButton(
               onPressed: () => _edit(context, ref, config),
-              child: Text(configured ? 'Edit' : 'Set up'),
+              child: Text(configured ? tr('Edit') : tr('Set up')),
             ),
           ),
         ],
@@ -2400,7 +2366,7 @@ class _DojoCard extends ConsumerWidget {
   /// misconfiguration from a decline.
   static String _howCardsAreTaken(DojoConfig config) {
     final hasTerminal = config.terminalId.trim().isNotEmpty;
-    final wallet = config.walletEnabled ? ' Google Pay is on.' : '';
+    final wallet = config.walletEnabled ? tr(' Google Pay is on.') : '';
 
     if (config.platform == CardPlatform.connect) {
       // Connect runs everything on the PDQ, so a missing TID is fatal to both
@@ -2408,8 +2374,7 @@ class _DojoCard extends ConsumerWidget {
       return hasTerminal
           ? 'Card and manual card both run on PDQ ${config.terminalId} — '
                 'manual opens its keypad.'
-          : 'No PDQ set. Connect takes every card on the machine, so nothing '
-                'can be charged until one is chosen.';
+          : tr('No PDQ set. Connect takes every card on the machine, so nothing can be charged until one is chosen.');
     }
 
     final hasPartnerIds =
@@ -2423,16 +2388,15 @@ class _DojoCard extends ConsumerWidget {
     if (hasTerminal) {
       // The ids are not optional: Dojo refuses the terminal call without both,
       // so say so here rather than letting it fail at the moment of payment.
-      return 'Card machine set, but the software-house / reseller ids are '
-          'incomplete — every card will be keyed instead.';
+      return tr('Card machine set, but the software-house / reseller ids are incomplete — every card will be keyed instead.');
     }
     return 'No card machine, so Card falls back to keyed entry. '
         '${_keyedRoute()}$wallet';
   }
 
   static String _keyedRoute() => Platform.isAndroid
-      ? 'Manual card: card entry on this device (Dojo drop-in).'
-      : 'Manual card: Dojo checkout inside the till.';
+      ? tr('Manual card: card entry on this device (Dojo drop-in).')
+      : tr('Manual card: Dojo checkout inside the till.');
 
   /// Never show the full key back — enough to recognise it, no more.
   static String _masked(String key) {
@@ -2456,8 +2420,8 @@ class _DojoCard extends ConsumerWidget {
       PosMessenger.success(
         context,
         saved.configured
-            ? 'Card payments configured.'
-            : 'Card payments turned off.',
+            ? tr('Card payments configured.')
+            : tr('Card payments turned off.'),
       );
     }
   }
@@ -2661,7 +2625,7 @@ class _DojoEditorState extends State<_DojoEditor> {
     final connect = _isConnect;
 
     return AlertDialog(
-      title: const Text('Card payments'),
+      title: Text(tr('Card payments')),
       // Scrollable so the on-screen keyboard cannot overflow the fields on a
       // phone.
       content: SizedBox(
@@ -2672,9 +2636,7 @@ class _DojoEditorState extends State<_DojoEditor> {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Text(
-                'Choose the card platform first, then the environment. Each '
-                'loads its own URL and key, which you can still edit — a key '
-                'only works against the host it was issued for.',
+                tr('Choose the card platform first, then the environment. Each loads its own URL and key, which you can still edit — a key only works against the host it was issued for.'),
                 style: Theme.of(context).textTheme.bodyMedium,
               ),
               const SizedBox(height: 14),
@@ -2683,7 +2645,7 @@ class _DojoEditorState extends State<_DojoEditor> {
               // Connect are two different APIs, and picking one loads its URL and
               // key rather than the operator guessing the host.
               Text(
-                'Card platform',
+                tr('Card platform'),
                 style: TextStyle(
                   fontSize: 12,
                   fontWeight: FontWeight.w600,
@@ -2692,16 +2654,16 @@ class _DojoEditorState extends State<_DojoEditor> {
               ),
               const SizedBox(height: 6),
               SegmentedButton<CardPlatform>(
-                segments: const [
+                segments: [
                   ButtonSegment(
                     value: CardPlatform.dojo,
                     icon: Icon(Icons.bolt, size: 17),
-                    label: Text('Dojo'),
+                    label: Text(tr('Dojo')),
                   ),
                   ButtonSegment(
                     value: CardPlatform.connect,
                     icon: Icon(Icons.point_of_sale, size: 17),
-                    label: Text('Paymentsense'),
+                    label: Text(tr('Paymentsense')),
                   ),
                 ],
                 selected: {_platform},
@@ -2710,10 +2672,8 @@ class _DojoEditorState extends State<_DojoEditor> {
               const SizedBox(height: 6),
               Text(
                 connect
-                    ? 'Paymentsense Connect: each card runs on the PDQ, over the '
-                          'live WebSocket (REST if it will not open).'
-                    : 'Dojo: payment intents over the REST API. No card machine '
-                          'WebSocket — Dojo has only the one API surface.',
+                    ? tr('Paymentsense Connect: each card runs on the PDQ, over the live WebSocket (REST if it will not open).')
+                    : tr('Dojo: payment intents over the REST API. No card machine WebSocket — Dojo has only the one API surface.'),
                 style: TextStyle(fontSize: 12, color: hint),
               ),
               const SizedBox(height: 14),
@@ -2721,16 +2681,16 @@ class _DojoEditorState extends State<_DojoEditor> {
               // One tap for each shipped environment, because switching by hand
               // means pasting two values correctly under time pressure.
               SegmentedButton<bool>(
-                segments: const [
+                segments: [
                   ButtonSegment(
                     value: true,
                     icon: Icon(Icons.science_outlined, size: 17),
-                    label: Text('Sandbox'),
+                    label: Text(tr('Sandbox')),
                   ),
                   ButtonSegment(
                     value: false,
                     icon: Icon(Icons.verified_outlined, size: 17),
-                    label: Text('Live'),
+                    label: Text(tr('Live')),
                   ),
                 ],
                 selected: {_sandbox},
@@ -2743,11 +2703,9 @@ class _DojoEditorState extends State<_DojoEditor> {
                           // Connect has no sandbox host — the merchant account
                           // is live only — so be honest rather than implying a
                           // safe test mode that does not exist here.
-                          ? 'Paymentsense Connect has no sandbox account. Test '
-                                'on Dojo, or enter a Connect test host and key '
-                                'by hand if you have one.'
-                          : 'Test money only. Nothing is charged.')
-                    : 'Live. Cards taken here are charged for real.',
+                          ? tr('Paymentsense Connect has no sandbox account. Test on Dojo, or enter a Connect test host and key by hand if you have one.')
+                          : tr('Test money only. Nothing is charged.'))
+                    : tr('Live. Cards taken here are charged for real.'),
                 style: TextStyle(
                   fontSize: 12,
                   color: _sandbox && !connect ? hint : Pos.red,
@@ -2766,7 +2724,7 @@ class _DojoEditorState extends State<_DojoEditor> {
                 autofocus: true,
                 keyboardType: TextInputType.url,
                 decoration: InputDecoration(
-                  labelText: '${_platform.label} API URL',
+                  labelText: tr('{0} API URL', [_platform.label]),
                   hintText: connect
                       ? 'https://<account>.connect.paymentsense.cloud'
                       : 'https://api.dojo.tech',
@@ -2774,7 +2732,7 @@ class _DojoEditorState extends State<_DojoEditor> {
                       ? 'This looks like a '
                             '${CardPlatform.forUrl(_url.text).label} host, but '
                             '${_platform.label} is selected.'
-                      : 'Host for the ${_platform.label} account',
+                      : tr('Host for the {0} account', [_platform.label]),
                   helperStyle: _urlMismatch
                       ? const TextStyle(color: Pos.red)
                       : null,
@@ -2792,10 +2750,10 @@ class _DojoEditorState extends State<_DojoEditor> {
               TextField(
                 controller: _key,
                 decoration: InputDecoration(
-                  labelText: 'API key',
+                  labelText: tr('API key'),
                   hintText: connect
                       ? '00000000-0000-0000-0000-000000000000'
-                      : 'sk_sandbox_…',
+                      : tr('sk_sandbox_…'),
                   border: const OutlineInputBorder(),
                 ),
               ),
@@ -2803,13 +2761,8 @@ class _DojoEditorState extends State<_DojoEditor> {
               const Divider(height: 30),
               Text(
                 connect
-                    ? 'Connect takes every card on the PDQ — a presented card '
-                          'normally, a keyed one with the machine\'s keypad. '
-                          'Both ids are issued by Paymentsense.'
-                    : 'Card machine (pay at counter). With a machine selected '
-                          'the Card key is taken on it; Manual card is always '
-                          'keyed. Both partner ids are required — the machine '
-                          'list is refused if either is missing.',
+                    ? tr('Connect takes every card on the PDQ — a presented card normally, a keyed one with the machine\'s keypad. Both ids are issued by Paymentsense.')
+                    : tr('Card machine (pay at counter). With a machine selected the Card key is taken on it; Manual card is always keyed. Both partner ids are required — the machine list is refused if either is missing.'),
                 style: TextStyle(fontSize: 12, color: hint),
               ),
               const SizedBox(height: 12),
@@ -2819,17 +2772,16 @@ class _DojoEditorState extends State<_DojoEditor> {
               if (connect)
                 TextField(
                   controller: _softwareHouse,
-                  decoration: const InputDecoration(
-                    labelText: 'Software-house id',
+                  decoration: InputDecoration(
+                    labelText: tr('Software-house id'),
                     border: OutlineInputBorder(),
                   ),
                 )
               else
                 InputDecorator(
-                  decoration: const InputDecoration(
-                    labelText: 'Software house id',
-                    helperText: 'Set by Vesopa for Dojo. Sent on every payment, '
-                        'and cannot be changed on the till.',
+                  decoration: InputDecoration(
+                    labelText: tr('Software house id'),
+                    helperText: tr('Set by Vesopa for Dojo. Sent on every payment, and cannot be changed on the till.'),
                     helperMaxLines: 2,
                     border: OutlineInputBorder(),
                     suffixIcon: Icon(Icons.lock_outline, size: 18),
@@ -2841,11 +2793,10 @@ class _DojoEditorState extends State<_DojoEditor> {
                 controller: _reseller,
                 decoration: InputDecoration(
                   // The same value, under the name each acquirer prints on it.
-                  labelText: connect ? 'Installer id' : 'Reseller id',
+                  labelText: connect ? tr('Installer id') : tr('Reseller id'),
                   helperText: connect
                       ? null
-                      : 'Optional. Left blank, the software house id is sent '
-                            'in its place.',
+                      : tr('Optional. Left blank, the software house id is sent in its place.'),
                   helperMaxLines: 2,
                   border: const OutlineInputBorder(),
                 ),
@@ -2855,18 +2806,18 @@ class _DojoEditorState extends State<_DojoEditor> {
                 controller: _terminal,
                 decoration: InputDecoration(
                   labelText: connect
-                      ? 'Card machine TID'
-                      : 'Card machine (blank = none)',
+                      ? tr('Card machine TID')
+                      : tr('Card machine (blank = none)'),
                   border: const OutlineInputBorder(),
                   helperText: _terminal.text.isEmpty
                       ? (connect
-                            ? 'Required: Connect has no other way to take a card.'
-                            : 'No machine: every card is keyed instead.')
+                            ? tr('Required: Connect has no other way to take a card.')
+                            : tr('No machine: every card is keyed instead.'))
                       : null,
                   suffixIcon: _terminal.text.isEmpty
                       ? null
                       : IconButton(
-                          tooltip: 'Use no card machine',
+                          tooltip: tr('Use no card machine'),
                           icon: const Icon(Icons.clear),
                           onPressed: () => setState(_terminal.clear),
                         ),
@@ -2884,7 +2835,7 @@ class _DojoEditorState extends State<_DojoEditor> {
                             child: CircularProgressIndicator(strokeWidth: 2),
                           )
                         : const Icon(Icons.search, size: 18),
-                    label: const Text('Find card machines'),
+                    label: Text(tr('Find card machines')),
                   ),
                 ],
               ),
@@ -2900,8 +2851,7 @@ class _DojoEditorState extends State<_DojoEditor> {
                 const SizedBox(height: 8),
                 if (_terminals!.isEmpty)
                   Text(
-                    'No card machines online on this account. A PDQ has to be '
-                    'powered up and paired before it appears here.',
+                    tr('No card machines online on this account. A PDQ has to be powered up and paired before it appears here.'),
                     style: TextStyle(fontSize: 12, color: hint),
                   )
                 else
@@ -2928,7 +2878,7 @@ class _DojoEditorState extends State<_DojoEditor> {
 
               const Divider(height: 30),
               Text(
-                'How long the payment result stays on screen',
+                tr('How long the payment result stays on screen'),
                 style: TextStyle(
                   fontSize: 12,
                   fontWeight: FontWeight.w600,
@@ -2942,7 +2892,7 @@ class _DojoEditorState extends State<_DojoEditor> {
                     ButtonSegment(
                       value: n,
                       icon: const Icon(Icons.timer_outlined, size: 17),
-                      label: Text('$n seconds'),
+                      label: Text(tr('{0} seconds', [n])),
                     ),
                 ],
                 selected: {_resultSeconds},
@@ -2951,9 +2901,7 @@ class _DojoEditorState extends State<_DojoEditor> {
               ),
               const SizedBox(height: 6),
               Text(
-                'Approved, declined, cancelled or busy: the result stays up '
-                'this long, and the clerk can close it sooner. A payment the '
-                'machine did not confirm waits until someone checks it.',
+                tr('Approved, declined, cancelled or busy: the result stays up this long, and the clerk can close it sooner. A payment the machine did not confirm waits until someone checks it.'),
                 style: TextStyle(fontSize: 12, color: hint),
               ),
 
@@ -2969,23 +2917,15 @@ class _DojoEditorState extends State<_DojoEditor> {
                       // just a contactless card at the PDQ, so the wallet needs
                       // no set-up — but the fields stay visible and saved for
                       // whichever environment does use the drop-in.
-                      ? 'Google Pay. A Connect card machine accepts a phone as '
-                            'an ordinary contactless tap, so nothing here is '
-                            'required for it. These details are kept for the '
-                            'in-app card screen, which is what renders a Google '
-                            'Pay button.'
-                      : 'Google Pay. Shown in the card-entry screen once these '
-                            'are filled in, and hidden while they are blank. '
-                            'The merchant id comes from the Google Pay & Wallet '
-                            'Console; the gateway id is how Dojo knows this '
-                            'venue.',
+                      ? tr('Google Pay. A Connect card machine accepts a phone as an ordinary contactless tap, so nothing here is required for it. These details are kept for the in-app card screen, which is what renders a Google Pay button.')
+                      : tr('Google Pay. Shown in the card-entry screen once these are filled in, and hidden while they are blank. The merchant id comes from the Google Pay & Wallet Console; the gateway id is how Dojo knows this venue.'),
                   style: TextStyle(fontSize: 12, color: hint),
                 ),
                 const SizedBox(height: 12),
                 TextField(
                   controller: _walletName,
-                  decoration: const InputDecoration(
-                    labelText: 'Merchant name (shown to the customer)',
+                  decoration: InputDecoration(
+                    labelText: tr('Merchant name (shown to the customer)'),
                     border: OutlineInputBorder(),
                   ),
                   onChanged: (_) => setState(() {}),
@@ -2993,17 +2933,17 @@ class _DojoEditorState extends State<_DojoEditor> {
                 const SizedBox(height: 12),
                 TextField(
                   controller: _walletMerchant,
-                  decoration: const InputDecoration(
-                    labelText: 'Google Pay merchant id',
-                    helperText: 'Only required once live',
+                  decoration: InputDecoration(
+                    labelText: tr('Google Pay merchant id'),
+                    helperText: tr('Only required once live'),
                     border: OutlineInputBorder(),
                   ),
                 ),
                 const SizedBox(height: 12),
                 TextField(
                   controller: _walletGateway,
-                  decoration: const InputDecoration(
-                    labelText: 'Dojo gateway merchant id',
+                  decoration: InputDecoration(
+                    labelText: tr('Dojo gateway merchant id'),
                     border: OutlineInputBorder(),
                   ),
                   onChanged: (_) => setState(() {}),
@@ -3011,15 +2951,12 @@ class _DojoEditorState extends State<_DojoEditor> {
                 const SizedBox(height: 8),
                 Text(
                   !_asConfig.walletEnabled
-                      ? 'Google Pay is off until the merchant name and gateway '
-                            'id are both set.'
+                      ? tr('Google Pay is off until the merchant name and gateway id are both set.')
                       : connect
-                      ? 'Saved. On this card machine a phone is taken as a '
-                            'contactless card either way.'
+                      ? tr('Saved. On this card machine a phone is taken as a contactless card either way.')
                       : _sandbox
-                      ? 'Google Pay will appear, in Google\'s TEST environment '
-                            '— no real card is charged.'
-                      : 'Google Pay will appear and charge live cards.',
+                      ? tr('Google Pay will appear, in Google\'s TEST environment — no real card is charged.')
+                      : tr('Google Pay will appear and charge live cards.'),
                   style: TextStyle(
                     fontSize: 12,
                     color: _asConfig.walletEnabled ? Pos.green : hint,
@@ -3056,7 +2993,7 @@ class _DojoEditorState extends State<_DojoEditor> {
           ),
         TextButton(
           onPressed: _checking ? null : () => Navigator.pop(context),
-          child: const Text('Cancel'),
+          child: Text(tr('Cancel')),
         ),
         FilledButton.icon(
           onPressed: _checking ? null : _save,
@@ -3067,7 +3004,7 @@ class _DojoEditorState extends State<_DojoEditor> {
                   child: CircularProgressIndicator(strokeWidth: 2),
                 )
               : const Icon(Icons.verified_user_outlined, size: 18),
-          label: Text(_checking ? 'Checking with Dojo…' : 'Check and save'),
+          label: Text(_checking ? tr('Checking with Dojo…') : tr('Check and save')),
         ),
       ],
     );
@@ -3100,12 +3037,12 @@ class _IdleImageCard extends ConsumerWidget {
       if (file == null) return;
       await ref.read(idleImageOverrideProvider.notifier).set(file.path);
       if (context.mounted) {
-        PosMessenger.success(context, 'This terminal will use that picture.');
+        PosMessenger.success(context, tr('This terminal will use that picture.'));
       }
     } catch (e) {
       // A file dialog that cannot open is not worth crashing a till over.
       if (context.mounted) {
-        PosMessenger.error(context, 'Could not open the file browser.\n\n$e');
+        PosMessenger.error(context, tr('Could not open the file browser.\n\n{0}', [e]));
       }
     }
   }
@@ -3125,7 +3062,7 @@ class _IdleImageCard extends ConsumerWidget {
           ListTile(
             leading: const Icon(Icons.image_outlined, color: Pos.brandDeep),
             title: Text(
-              hasOverride ? 'Chosen on this terminal' : 'From the back office',
+              hasOverride ? tr('Chosen on this terminal') : tr('From the back office'),
             ),
             subtitle: Text(
               switch ((hasOverride, missing, settings.idleImageUrl)) {
@@ -3135,10 +3072,10 @@ class _IdleImageCard extends ConsumerWidget {
                   'That file is no longer there, so the back office picture is '
                       'being shown instead.\n$override',
                 // Non-null whenever hasOverride is true — that is what it tests.
-                (true, false, _) => 'Chosen on this terminal.',
-                (false, _, _?) => 'Set for the whole venue in the back office.',
+                (true, false, _) => tr('Chosen on this terminal.'),
+                (false, _, _?) => tr('Set for the whole venue in the back office.'),
                 (false, _, null) =>
-                  'No picture set, so the till shows the built-in Vesopa screen.',
+                  tr('No picture set, so the till shows the built-in Vesopa screen.'),
               },
               style: const TextStyle(fontSize: 12.5),
             ),
@@ -3176,7 +3113,7 @@ class _IdleImageCard extends ConsumerWidget {
                   onPressed: () => _choose(context, ref),
                   icon: const Icon(Icons.folder_open, size: 18),
                   label: Text(
-                    hasOverride ? 'Choose another picture' : 'Choose a picture',
+                    hasOverride ? tr('Choose another picture') : tr('Choose a picture'),
                   ),
                 ),
                 if (hasOverride)
@@ -3188,12 +3125,12 @@ class _IdleImageCard extends ConsumerWidget {
                       if (context.mounted) {
                         PosMessenger.info(
                           context,
-                          'Back to the back office picture.',
+                          tr('Back to the back office picture.'),
                         );
                       }
                     },
                     icon: const Icon(Icons.undo, size: 18),
-                    label: const Text('Use the venue picture'),
+                    label: Text(tr('Use the venue picture')),
                   ),
               ],
             ),
@@ -3248,7 +3185,7 @@ class _FontsCardState extends ConsumerState<_FontsCard> {
       file = await openFile(acceptedTypeGroups: const [fonts]);
     } catch (e) {
       if (mounted) {
-        PosMessenger.error(context, 'Could not open the file browser.\n\n$e');
+        PosMessenger.error(context, tr('Could not open the file browser.\n\n{0}', [e]));
       }
       return;
     }
@@ -3258,7 +3195,7 @@ class _FontsCardState extends ConsumerState<_FontsCard> {
     if (token == null) {
       PosMessenger.error(
         context,
-        'This terminal is not commissioned, so it cannot add a font.',
+        tr('This terminal is not commissioned, so it cannot add a font.'),
       );
       return;
     }
@@ -3282,7 +3219,7 @@ class _FontsCardState extends ConsumerState<_FontsCard> {
       if (mounted) {
         PosMessenger.success(
           context,
-          '${asked.family} is now available on every till in this venue.',
+          tr('{0} is now available on every till in this venue.', [asked.family]),
         );
       }
     } catch (e) {
@@ -3328,7 +3265,7 @@ class _FontsCardState extends ConsumerState<_FontsCard> {
       context: context,
       builder: (context) => StatefulBuilder(
         builder: (context, setLocal) => AlertDialog(
-          title: const Text('Add a font'),
+          title: Text(tr('Add a font')),
           content: Column(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -3336,24 +3273,23 @@ class _FontsCardState extends ConsumerState<_FontsCard> {
               TextField(
                 controller: name,
                 autofocus: true,
-                decoration: const InputDecoration(
-                  labelText: 'What to call it',
-                  helperText: 'How it will read in the back office',
+                decoration: InputDecoration(
+                  labelText: tr('What to call it'),
+                  helperText: tr('How it will read in the back office'),
                 ),
               ),
               const SizedBox(height: 16),
               SegmentedButton<int>(
-                segments: const [
-                  ButtonSegment(value: 400, label: Text('Regular')),
-                  ButtonSegment(value: 700, label: Text('Bold')),
+                segments: [
+                  ButtonSegment(value: 400, label: Text(tr('Regular'))),
+                  ButtonSegment(value: 700, label: Text(tr('Bold'))),
                 ],
                 selected: {weight},
                 onSelectionChanged: (s) => setLocal(() => weight = s.first),
               ),
               const SizedBox(height: 12),
               Text(
-                'Upload the regular and the bold separately, under the same '
-                'name — the till uses both.',
+                tr('Upload the regular and the bold separately, under the same name — the till uses both.'),
                 style: TextStyle(
                   fontSize: 12,
                   color: Theme.of(context).hintColor,
@@ -3361,8 +3297,7 @@ class _FontsCardState extends ConsumerState<_FontsCard> {
               ),
               const SizedBox(height: 8),
               Text(
-                'Uploading a font is you saying this venue holds a licence to '
-                'install it on its tills.',
+                tr('Uploading a font is you saying this venue holds a licence to install it on its tills.'),
                 style: TextStyle(
                   fontSize: 12,
                   color: Theme.of(context).hintColor,
@@ -3373,7 +3308,7 @@ class _FontsCardState extends ConsumerState<_FontsCard> {
           actions: [
             TextButton(
               onPressed: () => Navigator.pop(context),
-              child: const Text('Cancel'),
+              child: Text(tr('Cancel')),
             ),
             FilledButton(
               onPressed: () {
@@ -3381,7 +3316,7 @@ class _FontsCardState extends ConsumerState<_FontsCard> {
                 if (family.isEmpty) return;
                 Navigator.pop(context, (family: family, weight: weight));
               },
-              child: const Text('Add'),
+              child: Text(tr('Add')),
             ),
           ],
         ),
@@ -3394,7 +3329,7 @@ class _FontsCardState extends ConsumerState<_FontsCard> {
     if (token == null) {
       PosMessenger.error(
         context,
-        'This terminal is not commissioned, so it cannot change the font.',
+        tr('This terminal is not commissioned, so it cannot change the font.'),
       );
       return;
     }
@@ -3405,7 +3340,7 @@ class _FontsCardState extends ConsumerState<_FontsCard> {
           .read(fontsRepositoryProvider)
           .setVenueFont(terminalToken: token, slug: slug);
       ref.invalidate(tillSettingsRefreshProvider);
-      if (mounted) PosMessenger.success(context, 'Every till will use it.');
+      if (mounted) PosMessenger.success(context, tr('Every till will use it.'));
     } catch (e) {
       if (mounted) {
         PosMessenger.error(
@@ -3438,11 +3373,10 @@ class _FontsCardState extends ConsumerState<_FontsCard> {
                     Icons.text_fields,
                     color: Pos.brandDeep,
                   ),
-                  title: const Text('Lettering'),
+                  title: Text(tr('Lettering')),
                   subtitle: Text(
                     switch (chosen) {
-                      null => 'Every till in this venue is lettered in the '
-                          'app’s own typeface.',
+                      null => tr('Every till in this venue is lettered in the app’s own typeface.'),
                       final slug when fonts.familyFor(slug) == null =>
                         // Chosen, but not usable here. Said plainly rather than
                         // shown as "none": a manager looking at a till that is
@@ -3465,14 +3399,14 @@ class _FontsCardState extends ConsumerState<_FontsCard> {
                   padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),
                   child: DropdownButtonFormField<String>(
                     initialValue: fonts.bySlug(chosen) == null ? '' : chosen,
-                    decoration: const InputDecoration(
-                      labelText: 'Font',
+                    decoration: InputDecoration(
+                      labelText: tr('Font'),
                       border: OutlineInputBorder(),
                     ),
                     items: [
-                      const DropdownMenuItem(
+                      DropdownMenuItem(
                         value: '',
-                        child: Text('The app’s own lettering'),
+                        child: Text(tr('The app’s own lettering')),
                       ),
                       for (final font in fonts.fonts)
                         DropdownMenuItem(
@@ -3507,9 +3441,7 @@ class _FontsCardState extends ConsumerState<_FontsCard> {
                 Padding(
                   padding: const EdgeInsets.fromLTRB(16, 4, 16, 12),
                   child: Text(
-                    'Pick one and the till letters itself in it a moment later, '
-                    'once it has fetched the font. Every other till in the '
-                    'venue follows.',
+                    tr('Pick one and the till letters itself in it a moment later, once it has fetched the font. Every other till in the venue follows.'),
                     style: TextStyle(
                       fontSize: 12,
                       color: Theme.of(context).hintColor,
@@ -3518,24 +3450,23 @@ class _FontsCardState extends ConsumerState<_FontsCard> {
                 ),
               ],
             ),
-            AsyncError() => const ListTile(
+            AsyncError() => ListTile(
               leading: Icon(Icons.text_fields, color: Pos.brandDeep),
-              title: Text('Lettering'),
+              title: Text(tr('Lettering')),
               subtitle: Text(
-                'The font list could not be read. The till letters everything '
-                'in its own typeface until it can.',
+                tr('The font list could not be read. The till letters everything in its own typeface until it can.'),
                 style: TextStyle(fontSize: 12.5),
               ),
               isThreeLine: true,
             ),
-            _ => const ListTile(
+            _ => ListTile(
               leading: SizedBox(
                 width: 24,
                 height: 24,
                 child: CircularProgressIndicator(strokeWidth: 2),
               ),
-              title: Text('Lettering'),
-              subtitle: Text('Reading the font list…'),
+              title: Text(tr('Lettering')),
+              subtitle: Text(tr('Reading the font list…')),
             ),
           },
           const Divider(height: 1),
@@ -3548,7 +3479,7 @@ class _FontsCardState extends ConsumerState<_FontsCard> {
                 FilledButton.icon(
                   onPressed: _busy ? null : _upload,
                   icon: const Icon(Icons.upload_file, size: 18),
-                  label: const Text('Add a font from this terminal'),
+                  label: Text(tr('Add a font from this terminal')),
                 ),
                 OutlinedButton.icon(
                   // The manual way out of the one failure this feature has:
@@ -3562,11 +3493,11 @@ class _FontsCardState extends ConsumerState<_FontsCard> {
                           ref.invalidate(fontsProvider);
                           PosMessenger.info(
                             context,
-                            'Fetching anything this terminal is missing…',
+                            tr('Fetching anything this terminal is missing…'),
                           );
                         },
                   icon: const Icon(Icons.refresh, size: 18),
-                  label: const Text('Check for fonts'),
+                  label: Text(tr('Check for fonts')),
                 ),
               ],
             ),
@@ -3586,11 +3517,11 @@ class _TerminalNumberRow extends ConsumerWidget {
     final number = ref.watch(terminalNumberProvider).value;
     return _Row(
       icon: Icons.tag,
-      label: 'Terminal number',
+      label: tr('Terminal number'),
       value: number == null ? 'Not chosen yet' : ref.watch(terminalTitleProvider),
       trailing: TextButton(
         onPressed: () => showTerminalPicker(context, ref),
-        child: Text(number == null ? 'Choose' : 'Change'),
+        child: Text(number == null ? tr('Choose') : tr('Change')),
       ),
     );
   }
@@ -3605,11 +3536,11 @@ class _TerminalNameRow extends ConsumerWidget {
     final name = ref.watch(terminalNameProvider);
     return _Row(
       icon: Icons.point_of_sale,
-      label: 'This till is called',
+      label: tr('This till is called'),
       value: name,
       trailing: TextButton(
         onPressed: () => _rename(context, ref, name),
-        child: const Text('Rename'),
+        child: Text(tr('Rename')),
       ),
     );
   }
@@ -3623,15 +3554,13 @@ class _TerminalNameRow extends ConsumerWidget {
     final typed = await showDialog<String>(
       context: context,
       builder: (dialogContext) => AlertDialog(
-        title: const Text('What is this till called?'),
+        title: Text(tr('What is this till called?')),
         content: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            const Text(
-              'Staff see this name when a bill is open on another terminal, '
-              'and a manager sees it against the shifts clocked in here. '
-              '"Bar", "Door", "Kitchen pass".',
+            Text(
+              tr('Staff see this name when a bill is open on another terminal, and a manager sees it against the shifts clocked in here. "Bar", "Door", "Kitchen pass".'),
               style: TextStyle(fontSize: 12.5),
             ),
             const SizedBox(height: 12),
@@ -3639,7 +3568,7 @@ class _TerminalNameRow extends ConsumerWidget {
               controller: controller,
               autofocus: true,
               maxLength: 40,
-              decoration: const InputDecoration(labelText: 'Name'),
+              decoration: InputDecoration(labelText: tr('Name')),
               onSubmitted: (v) => Navigator.of(dialogContext).pop(v),
             ),
           ],
@@ -3647,12 +3576,12 @@ class _TerminalNameRow extends ConsumerWidget {
         actions: [
           TextButton(
             onPressed: () => Navigator.of(dialogContext).pop(),
-            child: const Text('Cancel'),
+            child: Text(tr('Cancel')),
           ),
           FilledButton(
             onPressed: () =>
                 Navigator.of(dialogContext).pop(controller.text),
-            child: const Text('Save'),
+            child: Text(tr('Save')),
           ),
         ],
       ),
@@ -3666,7 +3595,7 @@ class _TerminalNameRow extends ConsumerWidget {
     if (taken) {
       if (!context.mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Another till here is already called "${typed.trim()}". Choose a different name.')),
+        SnackBar(content: Text(tr('Another till here is already called "{0}". Choose a different name.', [typed.trim()]))),
       );
       return;
     }
@@ -3696,8 +3625,8 @@ class _WindowsNotificationsCard extends ConsumerWidget {
               secondary: Icon(prefs.enabled
                   ? Icons.notifications_active_outlined
                   : Icons.notifications_off_outlined),
-              title: const Text('Windows notifications'),
-              subtitle: const Text('Shown by Windows, even with the till behind another window', style: small),
+              title: Text(tr('Windows notifications')),
+              subtitle: Text(tr('Shown by Windows, even with the till behind another window'), style: small),
               value: prefs.enabled,
               onChanged: (on) => unawaited(store.set(enabled: on)),
             ),
@@ -3705,24 +3634,24 @@ class _WindowsNotificationsCard extends ConsumerWidget {
               SwitchListTile(
                 contentPadding: EdgeInsets.zero,
                 secondary: const Icon(Icons.room_service_outlined),
-                title: const Text('New orders'),
-                subtitle: const Text('From a table\'s QR code, Vesopa Go or a kiosk', style: small),
+                title: Text(tr('New orders')),
+                subtitle: Text(tr('From a table\'s QR code, Vesopa Go or a kiosk'), style: small),
                 value: prefs.orders,
                 onChanged: (on) => unawaited(store.set(orders: on)),
               ),
               SwitchListTile(
                 contentPadding: EdgeInsets.zero,
                 secondary: const Icon(Icons.undo),
-                title: const Text('Refunds and voids'),
-                subtitle: const Text('Money out, rung on another till', style: small),
+                title: Text(tr('Refunds and voids')),
+                subtitle: Text(tr('Money out, rung on another till'), style: small),
                 value: prefs.refunds,
                 onChanged: (on) => unawaited(store.set(refunds: on)),
               ),
               SwitchListTile(
                 contentPadding: EdgeInsets.zero,
                 secondary: const Icon(Icons.payments_outlined),
-                title: const Text('Sales'),
-                subtitle: const Text('Money in on another till, "£4.05 in". At most one a minute, silent', style: small),
+                title: Text(tr('Sales')),
+                subtitle: Text(tr('Money in on another till, "£4.05 in". At most one a minute, silent'), style: small),
                 value: prefs.sales,
                 onChanged: (on) => unawaited(store.set(sales: on)),
               ),
@@ -3756,7 +3685,7 @@ class _SectionTitle extends StatelessWidget {
       ),
       if (info != null)
         IconButton(
-          tooltip: 'About $text',
+          tooltip: tr('About {0}', [text]),
           visualDensity: VisualDensity.compact,
           iconSize: 18,
           icon: Icon(Icons.info_outline, color: Theme.of(context).hintColor),
@@ -3765,7 +3694,7 @@ class _SectionTitle extends StatelessWidget {
             builder: (c) => AlertDialog(
               title: Text(text),
               content: Text(info!),
-              actions: [TextButton(onPressed: () => Navigator.pop(c), child: const Text('Done'))],
+              actions: [TextButton(onPressed: () => Navigator.pop(c), child: Text(tr('Done')))],
             ),
           ),
         ),

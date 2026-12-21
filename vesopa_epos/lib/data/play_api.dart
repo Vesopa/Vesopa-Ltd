@@ -22,6 +22,7 @@ import 'package:web_socket_channel/web_socket_channel.dart';
 
 import '../main.dart' show apiBaseProvider;
 import 'session_controller.dart';
+import 'package:vesopa_epos/l10n/tr.dart';
 
 class PlayException implements Exception {
   PlayException(this.message, {this.status});
@@ -41,7 +42,7 @@ class PlayApi {
   bool get available => (terminalToken ?? '').isNotEmpty;
 
   Future<Map<String, dynamic>> _send(String method, String path, [Map<String, Object?>? body]) async {
-    if (!available) throw PlayException('This till has no terminal token. Sign it in to the venue again.');
+    if (!available) throw PlayException(tr('This till has no terminal token. Sign it in to the venue again.'));
     final req = http.Request(method, Uri.parse('$apiBase/till/play$path'))
       ..headers.addAll({
         'Authorization': 'Bearer $terminalToken',
@@ -53,7 +54,7 @@ class PlayApi {
     try {
       res = await http.Response.fromStream(await _client.send(req).timeout(const Duration(seconds: 20)));
     } catch (_) {
-      throw PlayException('The till could not reach the back office.');
+      throw PlayException(tr('The till could not reach the back office.'));
     }
     Map<String, dynamic> j = {};
     try {
@@ -61,7 +62,7 @@ class PlayApi {
       if (d is Map<String, dynamic>) j = d;
     } catch (_) {}
     if (res.statusCode >= 400) {
-      throw PlayException((j['error'] as String?) ?? 'The back office answered ${res.statusCode}.', status: res.statusCode);
+      throw PlayException((j['error'] as String?) ?? tr('The back office answered {0}.', [res.statusCode]), status: res.statusCode);
     }
     return j;
   }
@@ -82,12 +83,12 @@ class PlayApi {
     try {
       server = await HttpServer.bind(InternetAddress.loopbackIPv4, 8888);
     } catch (_) {
-      throw PlayException('Another program on this till is using port 8888. Close it and try again.');
+      throw PlayException(tr('Another program on this till is using port 8888. Close it and try again.'));
     }
     try {
       final r = await _send('POST', '/spotify/connect', const {'via': 'local'});
       if (!await launchUrl(Uri.parse(r['url'] as String), mode: LaunchMode.externalApplication)) {
-        throw PlayException('The till could not open a browser for Spotify\'s sign-in.');
+        throw PlayException(tr('The till could not open a browser for Spotify\'s sign-in.'));
       }
       final req = await server.firstWhere((q) => q.uri.path == '/spotify/callback').timeout(const Duration(minutes: 5));
       final q = req.uri.queryParameters;
@@ -99,10 +100,10 @@ class PlayApi {
             '<div style="text-align:center"><h2 style="color:${ok ? '#A5C715' : '#ff8a7a'}">${ok ? 'Spotify connected' : 'Spotify was not connected'}</h2>'
             '<p>You can close this window and go back to the till.</p></div>');
       await req.response.close();
-      if (!ok) throw PlayException(q['error'] == 'access_denied' ? 'Spotify sign-in was cancelled.' : 'Spotify did not connect.');
+      if (!ok) throw PlayException(q['error'] == 'access_denied' ? tr('Spotify sign-in was cancelled.') : tr('Spotify did not connect.'));
       return _send('POST', '/spotify/finish', {'code': q['code'], 'state': q['state']});
     } on TimeoutException {
-      throw PlayException('Spotify sign-in timed out. Try again.');
+      throw PlayException(tr('Spotify sign-in timed out. Try again.'));
     } finally {
       await server.close(force: true);
     }
@@ -173,19 +174,19 @@ class SoloistHost extends Notifier<SoloistState> {
 
   /// Fetch Spotify Soloist from Spotify and unpack it (Windows' own tar reads zip).
   Future<File> _install(Directory home) async {
-    state = state.copyWith(phase: 'downloading', message: 'Getting Spotify Soloist from Spotify…');
+    state = state.copyWith(phase: 'downloading', message: tr('Getting Spotify Soloist from Spotify…'));
     final zip = File('${home.path}${Platform.pathSeparator}soloist.zip');
     final res = await http.get(Uri.parse(_download)).timeout(const Duration(minutes: 5));
-    if (res.statusCode != 200) throw PlayException('Spotify did not send Soloist (${res.statusCode}).');
+    if (res.statusCode != 200) throw PlayException(tr('Spotify did not send Soloist ({0}).', [res.statusCode]));
     await zip.writeAsBytes(res.bodyBytes, flush: true);
     final bin = Directory('${home.path}${Platform.pathSeparator}bin');
     if (bin.existsSync()) bin.deleteSync(recursive: true);
     bin.createSync(recursive: true);
     final r = await Process.run('tar', ['-xf', zip.path, '-C', bin.path]);
     zip.deleteSync();
-    if (r.exitCode != 0) throw PlayException('Spotify Soloist could not be unpacked: ${r.stderr}');
+    if (r.exitCode != 0) throw PlayException(tr('Spotify Soloist could not be unpacked: {0}', [r.stderr]));
     final exe = await _findExe(home);
-    if (exe == null) throw PlayException('Spotify Soloist was not in the download.');
+    if (exe == null) throw PlayException(tr('Spotify Soloist was not in the download.'));
     return exe;
   }
 
@@ -198,13 +199,13 @@ class SoloistHost extends Notifier<SoloistState> {
       final s = await api.soloist();
       final key = s['key'] as String?;
       if (key == null || key.isEmpty) {
-        state = const SoloistState(phase: 'error', message: 'No Spotify Soloist key yet. An admin pastes it in the back office, under Vesopa Play (Music).');
+        state = SoloistState(phase: 'error', message: tr('No Spotify Soloist key yet. An admin pastes it in the back office, under Vesopa Play (Music).'));
         return;
       }
       final home = await _home();
       final exe = await _findExe(home) ?? await _install(home);
       final data = Directory('${home.path}${Platform.pathSeparator}data')..createSync(recursive: true);
-      state = state.copyWith(phase: 'starting', message: 'Starting the till speaker…');
+      state = state.copyWith(phase: 'starting', message: tr('Starting the till speaker…'));
       final proc = await Process.start(exe.path, ['-n', deviceName, '-k', key, '-D', data.path, '--ws', '127.0.0.1:0'],
           workingDirectory: exe.parent.path);
       _proc = proc;
@@ -229,11 +230,11 @@ class SoloistHost extends Notifier<SoloistState> {
       // The build reached its 90 days: fetch the current one.
       final bin = Directory('${home.path}${Platform.pathSeparator}bin');
       if (bin.existsSync()) bin.deleteSync(recursive: true);
-      state = state.copyWith(phase: 'downloading', message: 'Spotify Soloist expired: getting the new build…');
+      state = state.copyWith(phase: 'downloading', message: tr('Spotify Soloist expired: getting the new build…'));
       return start(api, deviceName);
     }
     _failures++;
-    state = SoloistState(phase: 'error', message: 'The till speaker stopped (code $code). Trying again…');
+    state = SoloistState(phase: 'error', message: tr('The till speaker stopped (code {0}). Trying again…', [code]));
     await Future<void>.delayed(Duration(seconds: (_failures * 10).clamp(10, 120)));
     if (_wanted) return start(api, deviceName);
   }
@@ -250,7 +251,7 @@ class SoloistHost extends Notifier<SoloistState> {
     final ws = WebSocketChannel.connect(Uri.parse('ws://127.0.0.1:$port'));
     _ws = ws;
     _failures = 0;
-    state = state.copyWith(phase: 'running', message: 'This till is a Spotify speaker.');
+    state = state.copyWith(phase: 'running', message: tr('This till is a Spotify speaker.'));
     ws.stream.listen((raw) {
       Map<String, dynamic> m;
       try {
@@ -262,8 +263,8 @@ class SoloistHost extends Notifier<SoloistState> {
         case 'auth_state':
           state = state.copyWith(loggedIn: m['logged_in'] == true,
               message: m['logged_in'] == true
-                  ? 'This till is a Spotify speaker.'
-                  : 'First time only: open Spotify on a phone on this Wi-Fi, tap the speaker icon and choose this till. Then it plays by itself.');
+                  ? tr('This till is a Spotify speaker.')
+                  : tr('First time only: open Spotify on a phone on this Wi-Fi, tap the speaker icon and choose this till. Then it plays by itself.'));
         case 'playback_state':
           state = state.copyWith(playback: m);
         case 'error':

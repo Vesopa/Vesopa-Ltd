@@ -18,6 +18,7 @@ import 'printer_transport.dart';
 // is re-exported here because every caller that needs it also needs
 // [escPosCodePages] and [escPosSafe], which are this file's.
 export 'printer_transport.dart' show escPosGbp;
+import 'package:vesopa_epos/l10n/tr.dart';
 
 String _money(int minor) =>
     NumberFormat.currency(locale: 'en_GB', symbol: '£').format(minor / 100);
@@ -147,7 +148,7 @@ String escPosSafe(String text, {bool ukAscii = false}) {
 /// setting this build no longer offers is a thing a support call needs to be
 /// able to read off a slip.
 String escPosCodePageName(String page) =>
-    page == escPosGbp ? 'Always draws £' : page;
+    page == escPosGbp ? tr('Always draws £') : page;
 
 /// Renders EPOS documents as ESC/POS byte streams for a thermal printer.
 class ReceiptBuilder {
@@ -369,7 +370,7 @@ class ReceiptBuilder {
     try {
       bytes.addAll(_generator.feed(1));
       bytes.addAll(_generator.qrcode(url, size: QRSize.size5, align: PosAlign.center));
-      bytes.addAll(_text('Scan for your receipt', styles: const PosStyles(align: PosAlign.center, bold: true)));
+      bytes.addAll(_text(tr('Scan for your receipt'), styles: const PosStyles(align: PosAlign.center, bold: true)));
     } catch (_) {
       return const [];
     }
@@ -404,7 +405,7 @@ class ReceiptBuilder {
     if (shopName != null && shopName.trim().isNotEmpty) {
       bytes.addAll(_shopName(shopName));
     }
-    bytes.addAll(_text('** NEW TABLE ORDER **',
+    bytes.addAll(_text(tr('** NEW TABLE ORDER **'),
         styles: const PosStyles(align: PosAlign.center, bold: true)));
     bytes.addAll(_text(where,
         styles: const PosStyles(
@@ -413,7 +414,7 @@ class ReceiptBuilder {
             height: PosTextSize.size2,
             width: PosTextSize.size2)));
     if (collection != null && collection.trim().isNotEmpty) {
-      bytes.addAll(_text('Collection $collection',
+      bytes.addAll(_text(tr('Collection {0}', [collection]),
           styles: const PosStyles(align: PosAlign.center)));
     }
     bytes.addAll(_text('${two(t.hour)}:${two(t.minute)}',
@@ -428,12 +429,12 @@ class ReceiptBuilder {
           styles: const PosStyles(bold: true)));
     }
     bytes.addAll(_text('--------------------------------'));
-    bytes.addAll(_text('TOTAL  ${money(totalMinor)}',
+    bytes.addAll(_text(tr('TOTAL  {0}', [money(totalMinor)]),
         styles: const PosStyles(align: PosAlign.right, bold: true)));
     if (note != null && note.trim().isNotEmpty) {
-      bytes.addAll(_text('Note: ${note.trim()}'));
+      bytes.addAll(_text(tr('Note: {0}', [note.trim()])));
     }
-    bytes.addAll(_text('Accept it on the till to send to the kitchen.',
+    bytes.addAll(_text(tr('Accept it on the till to send to the kitchen.'),
         styles: const PosStyles(align: PosAlign.center)));
     bytes.addAll(_finish(kitchen: true));
     return bytes;
@@ -487,7 +488,7 @@ class ReceiptBuilder {
       bytes.addAll(
         _text(
           // "Bar 1" in a venue with rooms (data/table_names.dart).
-          tableName ?? 'Table ${order.tableNumber}',
+          tableName ?? tr('Table {0}', [order.tableNumber]),
           styles: const PosStyles(align: PosAlign.center),
         ),
       );
@@ -529,15 +530,15 @@ class ReceiptBuilder {
     }
 
     bytes.addAll(_hr());
-    bytes.addAll(_row('Subtotal', _money(order.subtotalMinor)));
+    bytes.addAll(_row(tr('Subtotal'), _money(order.subtotalMinor)));
     if (order.discountMinor > 0) {
-      bytes.addAll(_row('Discount', '-${_money(order.discountMinor)}'));
+      bytes.addAll(_row(tr('Discount'), '-${_money(order.discountMinor)}'));
     }
-    bytes.addAll(_row('VAT', _money(order.taxMinor)));
+    bytes.addAll(_row(tr('VAT'), _money(order.taxMinor)));
     bytes.addAll(
       _rowText([
         _col(
-          text: 'TOTAL',
+          text: tr('TOTAL'),
           width: 6,
           styles: const PosStyles(bold: true, height: PosTextSize.size2),
         ),
@@ -569,7 +570,7 @@ class ReceiptBuilder {
     final paid = payments.fold<int>(0, (s, p) => s + p.amountMinor);
     final change = paid - order.totalMinor;
     if (change > 0) {
-      bytes.addAll(_row('CHANGE', _money(change)));
+      bytes.addAll(_row(tr('CHANGE'), _money(change)));
     }
 
     // Gift cards topped up or spent on this bill, and what each holds now
@@ -578,10 +579,10 @@ class ReceiptBuilder {
     if (giftCards.isNotEmpty) {
       bytes.addAll(_hr());
       for (final g in giftCards) {
-        bytes.addAll(_text('GIFT CARD ${GiftCardBalance.masked(g.code)}', styles: const PosStyles(bold: true)));
-        if (g.loadedMinor > 0) bytes.addAll(_row('  Topped up', _money(g.loadedMinor)));
-        if (g.spentMinor > 0) bytes.addAll(_row('  Spent', _money(g.spentMinor)));
-        if (g.balanceMinor != null) bytes.addAll(_row('  Balance now', _money(g.balanceMinor!)));
+        bytes.addAll(_text(tr('GIFT CARD {0}', [GiftCardBalance.masked(g.code)]), styles: const PosStyles(bold: true)));
+        if (g.loadedMinor > 0) bytes.addAll(_row(tr('  Topped up'), _money(g.loadedMinor)));
+        if (g.spentMinor > 0) bytes.addAll(_row(tr('  Spent'), _money(g.spentMinor)));
+        if (g.balanceMinor != null) bytes.addAll(_row(tr('  Balance now'), _money(g.balanceMinor!)));
       }
     }
 
@@ -614,15 +615,15 @@ class ReceiptBuilder {
     if (reference == null || !reference.startsWith(_teyaRef)) return const [];
     final out = <int>[];
     final info = TeyaReceiptInfo.of(reference);
-    out.addAll(_text('   Card payment with Teya'));
+    out.addAll(_text(tr('   Card payment with Teya')));
     if (info != null) {
       final brand = (info.cardType ?? '').toUpperCase();
       if ((info.cardLast4 ?? '').isNotEmpty) {
         out.addAll(_text('   ${brand.isEmpty ? 'Card' : brand} **** ${info.cardLast4}'));
       }
-      if ((info.authCode ?? '').isNotEmpty) out.addAll(_text('   Auth code ${info.authCode}'));
+      if ((info.authCode ?? '').isNotEmpty) out.addAll(_text(tr('   Auth code {0}', [info.authCode])));
     }
-    out.addAll(_text('   Ref ${reference.substring(_teyaRef.length)}'));
+    out.addAll(_text(tr('   Ref {0}', [reference.substring(_teyaRef.length)])));
     if (info != null && info.lines.isNotEmpty) {
       out.addAll(_hr());
       for (final l in info.lines.take(40)) {
@@ -687,7 +688,7 @@ class ReceiptBuilder {
     if (summary.clerkName?.isNotEmpty ?? false) {
       bytes.addAll(
         _text(
-          'Served by ${summary.clerkName}',
+          tr('Served by {0}', [summary.clerkName]),
           styles: const PosStyles(align: PosAlign.center),
         ),
       );
@@ -714,28 +715,28 @@ class ReceiptBuilder {
     }
 
     bytes.addAll(_hr());
-    bytes.addAll(_row('Subtotal', _money(summary.grossMinor)));
+    bytes.addAll(_row(tr('Subtotal'), _money(summary.grossMinor)));
     if (summary.discountMinor > 0) {
-      bytes.addAll(_row('Discount', '-${_money(summary.discountMinor)}'));
+      bytes.addAll(_row(tr('Discount'), '-${_money(summary.discountMinor)}'));
     }
     if (summary.voucherMinor > 0) {
       bytes.addAll(
         _row(
           summary.voucherCode?.isNotEmpty ?? false
-              ? 'Voucher ${summary.voucherCode}'
-              : 'Voucher',
+              ? tr('Voucher {0}', [summary.voucherCode])
+              : tr('Voucher'),
           '-${_money(summary.voucherMinor)}',
         ),
       );
     }
     if (summary.serviceMinor > 0) {
-      bytes.addAll(_row('Service', _money(summary.serviceMinor)));
+      bytes.addAll(_row(tr('Service'), _money(summary.serviceMinor)));
     }
-    bytes.addAll(_row('VAT', _money(summary.taxMinor)));
+    bytes.addAll(_row(tr('VAT'), _money(summary.taxMinor)));
     bytes.addAll(
       _rowText([
         _col(
-          text: 'TOTAL',
+          text: tr('TOTAL'),
           width: 6,
           styles: const PosStyles(bold: true, height: PosTextSize.size2),
         ),
@@ -765,7 +766,7 @@ class ReceiptBuilder {
     final paid = detail.tenders.fold<int>(0, (s, t) => s + t.amountMinor);
     final change = paid - summary.totalMinor;
     if (change > 0) {
-      bytes.addAll(_row('CHANGE', _money(change)));
+      bytes.addAll(_row(tr('CHANGE'), _money(change)));
     }
 
     // Loyalty, when there is any. A member who cannot see their balance on the
@@ -778,13 +779,13 @@ class ReceiptBuilder {
         bytes.addAll(_text(summary.customerName!));
       }
       if (summary.pointsEarned > 0) {
-        bytes.addAll(_row('Points earned', '${summary.pointsEarned}'));
+        bytes.addAll(_row(tr('Points earned'), '${summary.pointsEarned}'));
       }
       if (summary.pointsRedeemed > 0) {
-        bytes.addAll(_row('Points spent', '${summary.pointsRedeemed}'));
+        bytes.addAll(_row(tr('Points spent'), '${summary.pointsRedeemed}'));
       }
       if (summary.pointsBalance != null) {
-        bytes.addAll(_row('Points balance', '${summary.pointsBalance}'));
+        bytes.addAll(_row(tr('Points balance'), '${summary.pointsBalance}'));
       }
     }
 
@@ -851,7 +852,7 @@ class ReceiptBuilder {
     if (order.tableNumber != null) {
       bytes.addAll(
         _text(
-          'TABLE ${order.tableNumber}',
+          tr('TABLE {0}', [order.tableNumber]),
           styles: const PosStyles(
             align: PosAlign.center,
             height: PosTextSize.size2,
@@ -929,7 +930,7 @@ class ReceiptBuilder {
 
     if (order.notes != null && order.notes!.isNotEmpty) {
       bytes.addAll(_hr());
-      bytes.addAll(_text('NOTE: ${order.notes}'));
+      bytes.addAll(_text(tr('NOTE: {0}', [order.notes])));
     }
 
     // Who rang it, so the kitchen has somebody to ask about a query rather
@@ -946,7 +947,7 @@ class ReceiptBuilder {
   /// X or Z report.
   List<int> tillReport(TillReport report, {String? shopName}) {
     final bytes = _begin();
-    final title = report.isZ ? 'Z REPORT' : 'X REPORT';
+    final title = report.isZ ? tr('Z REPORT') : tr('X REPORT');
 
     if (shopName != null) {
       bytes.addAll(
@@ -984,7 +985,7 @@ class ReceiptBuilder {
     void totalRow(ReportTally t) {
       bytes.addAll(
         _rowText([
-          _col(text: 'TOTAL', width: 7, styles: const PosStyles(bold: true)),
+          _col(text: tr('TOTAL'), width: 7, styles: const PosStyles(bold: true)),
           _col(
             text: tally(t),
             width: 5,
@@ -996,70 +997,70 @@ class ReceiptBuilder {
 
     bytes.addAll(_hr());
     if (report.terminalName != null && report.terminalName!.isNotEmpty) {
-      bytes.addAll(_row('Terminal', report.terminalName!));
+      bytes.addAll(_row(tr('Terminal'), report.terminalName!));
     }
     if (report.staffName != null && report.staffName!.isNotEmpty) {
-      bytes.addAll(_row('Employee', report.staffName!));
+      bytes.addAll(_row(tr('Employee'), report.staffName!));
     }
-    bytes.addAll(_row('Transactions', '${report.orderCount}'));
-    bytes.addAll(_row('Covers', '${report.covers}'));
-    bytes.addAll(_row('Average spend', _money(report.averageSpendMinor)));
+    bytes.addAll(_row(tr('Transactions'), '${report.orderCount}'));
+    bytes.addAll(_row(tr('Covers'), '${report.covers}'));
+    bytes.addAll(_row(tr('Average spend'), _money(report.averageSpendMinor)));
     if (report.covers > 0) {
-      bytes.addAll(_row('Average cover', _money(report.averageCoverMinor)));
+      bytes.addAll(_row(tr('Average cover'), _money(report.averageCoverMinor)));
     }
 
     // The window this report covers, stated as two timestamps rather than as a
     // date. A manager checking it against the back office has to be able to
     // type the same period in, and "24/08/2026" is not a period.
-    section('PERIOD');
-    bytes.addAll(_row('From', _time.format(report.openedAt)));
-    bytes.addAll(_row('To', _time.format(report.closedAt ?? DateTime.now())));
+    section(tr('PERIOD'));
+    bytes.addAll(_row(tr('From'), _time.format(report.openedAt)));
+    bytes.addAll(_row(tr('To'), _time.format(report.closedAt ?? DateTime.now())));
 
-    section('DEPARTMENT SALES');
+    section(tr('DEPARTMENT SALES'));
     for (final entry in report.byDepartment.entries) {
       bytes.addAll(_row(entry.key, tally(entry.value)));
     }
     totalRow(totalOf(report.byDepartment.values));
 
-    section('PAYMENT METHODS');
+    section(tr('PAYMENT METHODS'));
     for (final entry in report.byMethod.entries) {
       bytes.addAll(_row(entry.key.toUpperCase(), tally(entry.value)));
     }
     totalRow(totalOf(report.byMethod.values));
 
-    section('DISCOUNTS');
+    section(tr('DISCOUNTS'));
     totalRow(report.discounts);
 
-    section('REFUNDS');
+    section(tr('REFUNDS'));
     totalRow(report.refunds);
 
     // Paid outs are the other way money leaves the drawer without a sale, and
     // they are the line a manager cashing up needs before the cash total adds
     // up. Printed only when there were some: most days there are none.
     if (report.expenses.count > 0) {
-      section('PAID OUT');
+      section(tr('PAID OUT'));
       totalRow(report.expenses);
     }
     if (report.wastage.count > 0) {
-      section('WASTAGE');
-      bytes.addAll(_row('Entries', '[${report.wastage.count}]'));
-      bytes.addAll(_text('Costed on the back office Wastage Report'));
+      section(tr('WASTAGE'));
+      bytes.addAll(_row(tr('Entries'), '[${report.wastage.count}]'));
+      bytes.addAll(_text(tr('Costed on the back office Wastage Report')));
     }
 
     // The two lines a manager is actually looking for. Together, and with their
     // counts, because that is what makes them worth printing: a no-sale count
     // that has climbed is a question whatever the money says.
-    section('VOIDS & NO SALES');
-    bytes.addAll(_row('Voids', tally(report.voids)));
-    bytes.addAll(_row('No sales', '[${report.noSales.count}]'));
+    section(tr('VOIDS & NO SALES'));
+    bytes.addAll(_row(tr('Voids'), tally(report.voids)));
+    bytes.addAll(_row(tr('No sales'), '[${report.noSales.count}]'));
     totalRow(report.voids);
 
     if (report.gratuityMinor > 0) {
-      section('GRATUITY');
-      bytes.addAll(_row('Tips taken on card', _money(report.gratuityMinor)));
+      section(tr('GRATUITY'));
+      bytes.addAll(_row(tr('Tips taken on card'), _money(report.gratuityMinor)));
       bytes.addAll(
         _text(
-          'Not takings — owed to staff',
+          tr('Not takings — owed to staff'),
           styles: const PosStyles(fontType: PosFontType.fontB),
         ),
       );
@@ -1068,37 +1069,37 @@ class ReceiptBuilder {
     // Takings that were never cash, so nobody counts them as missing from the
     // drawer (2026-10-26).
     if (report.otherPayments.isNotEmpty) {
-      section('NOT IN THE DRAWER');
-      bytes.addAll(_row('Card', _money(report.cardMinor)));
+      section(tr('NOT IN THE DRAWER'));
+      bytes.addAll(_row(tr('Card'), _money(report.cardMinor)));
       for (final e in report.otherPayments.entries) {
         bytes.addAll(_row('${_tenderName(e.key)} [${e.value.count}]', _money(e.value.amountMinor)));
       }
     }
 
-    section('VAT');
-    bytes.addAll(_row('VAT in takings', _money(report.taxMinor)));
+    section(tr('VAT'));
+    bytes.addAll(_row(tr('VAT in takings'), _money(report.taxMinor)));
 
     // What should be in the drawer, so the manager can count against it. The
     // reference report this was matched against has no such line; counting the
     // drawer against a figure the till worked out is the entire reason a Z is
     // taken at a counter, so it stays.
-    section('CASH DRAWER');
+    section(tr('CASH DRAWER'));
     // Every movement of the drawer's day, so CASH EXPECTED is a sum anybody
     // can follow down the paper (2026-10-26).
-    bytes.addAll(_row('Float', _money(report.openingFloatMinor)));
-    bytes.addAll(_row('+ Cash sales', _money(report.cashSalesMinor)));
+    bytes.addAll(_row(tr('Float'), _money(report.openingFloatMinor)));
+    bytes.addAll(_row(tr('+ Cash sales'), _money(report.cashSalesMinor)));
     // Paid in, paid out and cashback print every time, at 0.00 too, so the
     // sum down the paper is the same shape every day (Pontardawe, 2026-11-12).
-    bytes.addAll(_row('+ Paid in [${report.paidIn.count}]', _money(report.paidIn.amountMinor)));
-    bytes.addAll(_row('- Paid out [${report.expenses.count}]', _money(report.expenses.amountMinor)));
+    bytes.addAll(_row(tr('+ Paid in [{0}]', [report.paidIn.count]), _money(report.paidIn.amountMinor)));
+    bytes.addAll(_row(tr('- Paid out [{0}]', [report.expenses.count]), _money(report.expenses.amountMinor)));
     if (report.cashRefundsMinor > 0) {
-      bytes.addAll(_row('- Cash refunds', _money(report.cashRefundsMinor)));
+      bytes.addAll(_row(tr('- Cash refunds'), _money(report.cashRefundsMinor)));
     }
-    bytes.addAll(_row('- Cashback given', _money(report.cashbackMinor)));
+    bytes.addAll(_row(tr('- Cashback given'), _money(report.cashbackMinor)));
     bytes.addAll(
       _rowText([
         _col(
-          text: 'CASH EXPECTED',
+          text: tr('CASH EXPECTED'),
           width: 7,
           styles: const PosStyles(bold: true),
         ),
@@ -1123,15 +1124,15 @@ class ReceiptBuilder {
     final counted = report.declaredCashMinor;
     final difference = report.cashDifferenceMinor;
     if (counted != null && difference != null) {
-      bytes.addAll(_row('Counted', _money(counted)));
+      bytes.addAll(_row(tr('Counted'), _money(counted)));
       bytes.addAll(
         _rowText([
           _col(
             text: difference == 0
-                ? 'BALANCED'
+                ? tr('BALANCED')
                 : difference > 0
-                    ? 'OVER'
-                    : 'SHORT',
+                    ? tr('OVER')
+                    : tr('SHORT'),
             width: 7,
             styles: const PosStyles(bold: true),
           ),
@@ -1148,7 +1149,7 @@ class ReceiptBuilder {
       bytes.addAll(_generator.feed(1));
       bytes.addAll(
         _text(
-          '*** ALL TOTALS HAVE BEEN RESET ***',
+          tr('*** ALL TOTALS HAVE BEEN RESET ***'),
           styles: const PosStyles(align: PosAlign.center, bold: true),
         ),
       );
@@ -1190,7 +1191,7 @@ class ReceiptBuilder {
     }
     bytes.addAll(
       _text(
-        '$kindLabel CARD',
+        tr('{0} CARD', [kindLabel]),
         styles: const PosStyles(align: PosAlign.center, bold: true),
       ),
     );
@@ -1223,7 +1224,7 @@ class ReceiptBuilder {
 
     bytes.addAll(
       _text(
-        'ENCODE ON TRACK 2 AS',
+        tr('ENCODE ON TRACK 2 AS'),
         styles: const PosStyles(align: PosAlign.center),
       ),
     );
@@ -1232,7 +1233,7 @@ class ReceiptBuilder {
     );
     bytes.addAll(
       _text(
-        'including the ; and ?',
+        tr('including the ; and ?'),
         styles: const PosStyles(align: PosAlign.center),
       ),
     );
@@ -1253,9 +1254,9 @@ class ReceiptBuilder {
 
     bytes.addAll(_hr());
     if (issuedBy != null && issuedBy.trim().isNotEmpty) {
-      bytes.addAll(_row('Issued by', issuedBy.trim()));
+      bytes.addAll(_row(tr('Issued by'), issuedBy.trim()));
     }
-    bytes.addAll(_row('Issued', _time.format(at ?? DateTime.now())));
+    bytes.addAll(_row(tr('Issued'), _time.format(at ?? DateTime.now())));
 
     bytes.addAll(_finish());
     return bytes;
@@ -1283,27 +1284,27 @@ class ReceiptBuilder {
     if (shopName != null && shopName.trim().isNotEmpty) {
       bytes.addAll(_shopName(shopName));
     }
-    bytes.addAll(_text('REFUND', styles: const PosStyles(align: PosAlign.center, bold: true)));
+    bytes.addAll(_text(tr('REFUND'), styles: const PosStyles(align: PosAlign.center, bold: true)));
     bytes.addAll(_hr());
     for (final l in lines) {
       final q = l.quantity == l.quantity.roundToDouble() ? '${l.quantity.round()}' : '${l.quantity}';
       bytes.addAll(_row('$q ${l.name}', l.minor == null ? '' : _money(l.minor!)));
     }
     bytes.addAll(_hr());
-    bytes.addAll(_text('REFUNDED  ${_money(totalMinor)}',
+    bytes.addAll(_text(tr('REFUNDED  {0}', [_money(totalMinor)]),
         styles: const PosStyles(align: PosAlign.right, bold: true)));
-    bytes.addAll(_row('Back to', method));
+    bytes.addAll(_row(tr('Back to'), method));
     if (reference != null && reference.trim().isNotEmpty) {
-      bytes.addAll(_text('Refund ref $reference'));
+      bytes.addAll(_text(tr('Refund ref {0}', [reference])));
     }
     bytes.addAll(_generator.feed(1));
     bytes.addAll(_text(outcome, styles: const PosStyles(align: PosAlign.center, bold: true)));
     bytes.addAll(_hr());
-    if (receiptRef != null && receiptRef.trim().isNotEmpty) bytes.addAll(_text('For receipt $receiptRef'));
-    if (reason != null && reason.trim().isNotEmpty) bytes.addAll(_row('Reason', reason.trim()));
-    if (staff != null && staff.trim().isNotEmpty) bytes.addAll(_row('By', staff.trim()));
-    if (tillName != null && tillName.trim().isNotEmpty) bytes.addAll(_row('Till', tillName.trim()));
-    bytes.addAll(_row('When', _time.format(at ?? DateTime.now())));
+    if (receiptRef != null && receiptRef.trim().isNotEmpty) bytes.addAll(_text(tr('For receipt {0}', [receiptRef])));
+    if (reason != null && reason.trim().isNotEmpty) bytes.addAll(_row(tr('Reason'), reason.trim()));
+    if (staff != null && staff.trim().isNotEmpty) bytes.addAll(_row(tr('By'), staff.trim()));
+    if (tillName != null && tillName.trim().isNotEmpty) bytes.addAll(_row(tr('Till'), tillName.trim()));
+    bytes.addAll(_row(tr('When'), _time.format(at ?? DateTime.now())));
     bytes.addAll(_finish());
     return bytes;
   }
@@ -1327,9 +1328,9 @@ class ReceiptBuilder {
     if (shopName != null && shopName.trim().isNotEmpty) {
       bytes.addAll(_shopName(shopName));
     }
-    bytes.addAll(_text('STAFF DRINK', styles: const PosStyles(align: PosAlign.center, bold: true)));
+    bytes.addAll(_text(tr('STAFF DRINK'), styles: const PosStyles(align: PosAlign.center, bold: true)));
     if (number != null && of != null && of > 1) {
-      bytes.addAll(_text('$number of $of', styles: const PosStyles(align: PosAlign.center)));
+      bytes.addAll(_text(tr('{0} of {1}', [number, of]), styles: const PosStyles(align: PosAlign.center)));
     }
     bytes.addAll(_hr());
     bytes.addAll(_text(
@@ -1357,13 +1358,13 @@ class ReceiptBuilder {
     } catch (_) {
       // A printer without QR: the barcode and the printed code remain.
     }
-    bytes.addAll(_text('Scan or type this code at the', styles: const PosStyles(align: PosAlign.center)));
-    bytes.addAll(_text('till to have your drink.', styles: const PosStyles(align: PosAlign.center)));
-    bytes.addAll(_text('It can be used once.', styles: const PosStyles(align: PosAlign.center, bold: true)));
+    bytes.addAll(_text(tr('Scan or type this code at the'), styles: const PosStyles(align: PosAlign.center)));
+    bytes.addAll(_text(tr('till to have your drink.'), styles: const PosStyles(align: PosAlign.center)));
+    bytes.addAll(_text(tr('It can be used once.'), styles: const PosStyles(align: PosAlign.center, bold: true)));
     bytes.addAll(_hr());
-    if (soldBy != null && soldBy.trim().isNotEmpty) bytes.addAll(_row('Sold by', soldBy.trim()));
-    if (terminal != null && terminal.trim().isNotEmpty) bytes.addAll(_row('Till', terminal.trim()));
-    bytes.addAll(_row('Bought', _time.format(at ?? DateTime.now())));
+    if (soldBy != null && soldBy.trim().isNotEmpty) bytes.addAll(_row(tr('Sold by'), soldBy.trim()));
+    if (terminal != null && terminal.trim().isNotEmpty) bytes.addAll(_row(tr('Till'), terminal.trim()));
+    bytes.addAll(_row(tr('Bought'), _time.format(at ?? DateTime.now())));
     bytes.addAll(_finish());
     return bytes;
   }
@@ -1402,7 +1403,7 @@ class ReceiptBuilder {
     }
     bytes.addAll(
       _text(
-        'GYM MEMBERSHIP EXPIRED',
+        tr('GYM MEMBERSHIP EXPIRED'),
         styles: const PosStyles(align: PosAlign.center, bold: true),
       ),
     );
@@ -1413,7 +1414,7 @@ class ReceiptBuilder {
     // room is who.
     bytes.addAll(
       _text(
-        memberName.trim().isEmpty ? 'Unknown member' : memberName.trim(),
+        memberName.trim().isEmpty ? tr('Unknown member') : memberName.trim(),
         styles: const PosStyles(
           align: PosAlign.center,
           height: PosTextSize.size2,
@@ -1425,7 +1426,7 @@ class ReceiptBuilder {
     if (memberNumber != null && memberNumber.trim().isNotEmpty) {
       bytes.addAll(
         _text(
-          'Member $memberNumber',
+          tr('Member {0}', [memberNumber]),
           styles: const PosStyles(align: PosAlign.center),
         ),
       );
@@ -1433,15 +1434,15 @@ class ReceiptBuilder {
     bytes.addAll(_generator.feed(1));
 
     if (expiredOn != null && expiredOn.trim().isNotEmpty) {
-      bytes.addAll(_row('Expired on', expiredOn.trim()));
+      bytes.addAll(_row(tr('Expired on'), expiredOn.trim()));
     }
     if (daysAgo != null && daysAgo > 0) {
-      bytes.addAll(_row('That was', '$daysAgo day${daysAgo == 1 ? '' : 's'} ago'));
+      bytes.addAll(_row(tr('That was'), '$daysAgo day${daysAgo == 1 ? '' : 's'} ago'));
     }
     if (cardNumber != null && cardNumber.trim().isNotEmpty) {
-      bytes.addAll(_row('Card', cardNumber.trim()));
+      bytes.addAll(_row(tr('Card'), cardNumber.trim()));
     }
-    bytes.addAll(_row('Swiped at', _time.format(at ?? DateTime.now())));
+    bytes.addAll(_row(tr('Swiped at'), _time.format(at ?? DateTime.now())));
 
     bytes.addAll(_hr());
     // What actually happened, said plainly. A slip that did not distinguish
@@ -1450,15 +1451,15 @@ class ReceiptBuilder {
     bytes.addAll(
       _text(
         refused
-            ? 'THE CARD WAS REFUSED. The member was not signed in.'
-            : 'The member was signed in. The visit is recorded and flagged.',
+            ? tr('THE CARD WAS REFUSED. The member was not signed in.')
+            : tr('The member was signed in. The visit is recorded and flagged.'),
         styles: const PosStyles(align: PosAlign.center),
       ),
     );
     bytes.addAll(_generator.feed(1));
     bytes.addAll(
       _text(
-        'Renew the membership in the back office, or at a manned till.',
+        tr('Renew the membership in the back office, or at a manned till.'),
         styles: const PosStyles(align: PosAlign.center),
       ),
     );
@@ -1522,7 +1523,7 @@ class ReceiptBuilder {
 
     bytes.addAll(
       _text(
-        'TEST PRINT',
+        tr('TEST PRINT'),
         styles: const PosStyles(
           align: PosAlign.center,
           height: PosTextSize.size2,
@@ -1532,25 +1533,25 @@ class ReceiptBuilder {
       ),
     );
     bytes.addAll(_hr());
-    bytes.addAll(_row('Printer', printer.name));
-    bytes.addAll(_row('Connection', printer.kind.label));
-    bytes.addAll(_row('Reached at', printer.connectionSummary));
+    bytes.addAll(_row(tr('Printer'), printer.name));
+    bytes.addAll(_row(tr('Connection'), printer.kind.label));
+    bytes.addAll(_row(tr('Reached at'), printer.connectionSummary));
     bytes.addAll(
-      _row('Spooler', printer.isDirect ? 'Bypassed' : 'Windows queue'),
+      _row(tr('Spooler'), printer.isDirect ? 'Bypassed' : 'Windows queue'),
     );
-    bytes.addAll(_row('Roll', printer.paperWidthMm == 72 ? '80mm, $columns per line' : '${printer.paperWidthMm}mm'));
-    bytes.addAll(_row('Printed', _time.format(DateTime.now())));
+    bytes.addAll(_row(tr('Roll'), printer.paperWidthMm == 72 ? '80mm, $columns per line' : '${printer.paperWidthMm}mm'));
+    bytes.addAll(_row(tr('Printed'), _time.format(DateTime.now())));
     bytes.addAll(_hr());
 
     // The pound sign, checked on paper rather than on screen. It depends on the
     // printer being on the right character set, which is a property of the
     // printer and not of the till — so it is only ever really answered by
     // printing one.
-    bytes.addAll(_row('Character set', escPosCodePageName(codePage)));
-    bytes.addAll(_row('Currency', _money(123456)));
+    bytes.addAll(_row(tr('Character set'), escPosCodePageName(codePage)));
+    bytes.addAll(_row(tr('Currency'), _money(123456)));
     bytes.addAll(
       _text(
-        'The amount above must show a £ sign.',
+        tr('The amount above must show a £ sign.'),
         styles: const PosStyles(align: PosAlign.center),
       ),
     );
@@ -1559,7 +1560,7 @@ class ReceiptBuilder {
     bytes.addAll(_hr());
     bytes.addAll(
       _text(
-        'The line below should fit on one line.',
+        tr('The line below should fit on one line.'),
         styles: const PosStyles(align: PosAlign.center),
       ),
     );
@@ -1572,22 +1573,22 @@ class ReceiptBuilder {
     // first -- the Z report that was only its heading -- so a slip that shows
     // this line and was cut has been sent in full.
     bytes.addAll(_hr());
-    bytes.addAll(_row('Print mode', printer.options.custom ? 'Custom' : 'Standard'));
-    bytes.addAll(_row('Cut', _finishing.cut.label));
-    bytes.addAll(_row('Feed before cut', '${_finishing.feedLines} lines'));
-    bytes.addAll(_row('Sending', _finishing.gentle ? 'Gently' : 'Normal'));
+    bytes.addAll(_row(tr('Print mode'), printer.options.custom ? 'Custom' : 'Standard'));
+    bytes.addAll(_row(tr('Cut'), _finishing.cut.label));
+    bytes.addAll(_row(tr('Feed before cut'), '${_finishing.feedLines} lines'));
+    bytes.addAll(_row(tr('Sending'), _finishing.gentle ? 'Gently' : 'Normal'));
     bytes.addAll(_hr());
     bytes.addAll(
       _text(
-        '*** END OF TEST ***',
+        tr('*** END OF TEST ***'),
         styles: const PosStyles(align: PosAlign.center, bold: true),
       ),
     );
     bytes.addAll(
       _text(
         _finishing.cut == CutStyle.none
-            ? 'You can read this line: the whole slip arrived.'
-            : 'You can read this line and the paper cut: all is well.',
+            ? tr('You can read this line: the whole slip arrived.')
+            : tr('You can read this line and the paper cut: all is well.'),
         styles: const PosStyles(align: PosAlign.center),
       ),
     );
@@ -1612,8 +1613,7 @@ class ReceiptBuilder {
     bytes.addAll(_hr());
     bytes.addAll(
       _text(
-        'If it does not, find the £ below and set '
-        "Character set to that line's name.",
+        tr('If it does not, find the £ below and set Character set to that line\'s name.'),
         styles: const PosStyles(
           align: PosAlign.center,
           fontType: PosFontType.fontB,
@@ -1624,7 +1624,7 @@ class ReceiptBuilder {
     for (final page in escPosCodePages.keys) {
       // Left column is the setting's name as it appears in the till's own
       // dropdown, so there is nothing to translate between paper and screen.
-      final label = page == escPosGbp ? 'Always draws £' : page;
+      final label = page == escPosGbp ? tr('Always draws £') : page;
 
       if (page == escPosGbp) {
         // ESC R 3 — the UK international set, in which 0x23 is a pound.
@@ -1800,12 +1800,12 @@ class ReceiptBuilder {
 
 /// A payment method as a person reads it on the Z.
 String _tenderName(String method) => switch (method) {
-      'giftcard' => 'Gift cards',
-      'points' => 'Loyalty points',
-      'voucher' => 'Vouchers',
-      'deposit' => 'Deposits',
-      'account' => 'On account',
-      _ => method.isEmpty ? 'Other' : '${method[0].toUpperCase()}${method.substring(1)}',
+      'giftcard' => tr('Gift cards'),
+      'points' => tr('Loyalty points'),
+      'voucher' => tr('Vouchers'),
+      'deposit' => tr('Deposits'),
+      'account' => tr('On account'),
+      _ => method.isEmpty ? tr('Other') : '${method[0].toUpperCase()}${method.substring(1)}',
     };
 
 /// A gift card a bill topped up or spent, for the receipt.

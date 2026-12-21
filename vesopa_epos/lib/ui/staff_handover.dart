@@ -30,6 +30,7 @@ import '../data/terminal_service.dart';
 import '../main.dart';
 import 'widgets/basket_panel.dart' show money;
 import 'widgets/pos_message.dart';
+import 'package:vesopa_epos/l10n/tr.dart';
 
 /// Sign [who] on here, and offer to bring what they were holding.
 ///
@@ -62,7 +63,7 @@ Future<String?> signOnHere(
   final take = await showDialog<bool>(
     context: context,
     builder: (dialogContext) => AlertDialog(
-      title: Text('Bring your bill with you, ${who.name}?'),
+      title: Text(tr('Bring your bill with you, {0}?', [who.name])),
       content: Text(
         where == null
             ? 'You were part-way through a bill: '
@@ -76,11 +77,11 @@ Future<String?> signOnHere(
       actions: [
         TextButton(
           onPressed: () => Navigator.of(dialogContext).pop(false),
-          child: const Text('Leave it there'),
+          child: Text(tr('Leave it there')),
         ),
         FilledButton(
           onPressed: () => Navigator.of(dialogContext).pop(true),
-          child: const Text('Bring it here'),
+          child: Text(tr('Bring it here')),
         ),
       ],
     ),

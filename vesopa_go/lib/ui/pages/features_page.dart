@@ -6,6 +6,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../data/session.dart';
 import '../theme.dart';
+import 'package:vesopa_go/l10n/tr.dart';
 
 class FeaturesPage extends ConsumerStatefulWidget {
   const FeaturesPage({super.key});
@@ -40,11 +41,11 @@ class _FeaturesPageState extends ConsumerState<FeaturesPage> {
     final ok = await showDialog<bool>(
       context: context,
       builder: (c) => AlertDialog(
-        title: Text('Ask for ${f['label']}?'),
-        content: TextField(controller: note, decoration: const InputDecoration(labelText: 'Anything Vesopa should know (optional)'), maxLines: 2),
+        title: Text(tr('Ask for {0}?', [f['label']])),
+        content: TextField(controller: note, decoration: InputDecoration(labelText: tr('Anything Vesopa should know (optional)')), maxLines: 2),
         actions: [
-          TextButton(onPressed: () => Navigator.pop(c, false), child: const Text('Cancel')),
-          FilledButton(onPressed: () => Navigator.pop(c, true), child: const Text('Ask Vesopa')),
+          TextButton(onPressed: () => Navigator.pop(c, false), child: Text(tr('Cancel'))),
+          FilledButton(onPressed: () => Navigator.pop(c, true), child: Text(tr('Ask Vesopa'))),
         ],
       ),
     );
@@ -54,7 +55,7 @@ class _FeaturesPageState extends ConsumerState<FeaturesPage> {
       final r = await ref.read(apiProvider).requestFeature('${f['key']}', note: note.text.trim());
       if (!mounted) return;
       setState(() => _features = [for (final x in (r['features'] as List? ?? const [])) if (x is Map) Map<String, dynamic>.from(x)]);
-      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Asked. Vesopa will let you know.')));
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(tr('Asked. Vesopa will let you know.'))));
     } catch (e) {
       if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('$e')));
     } finally {
@@ -67,12 +68,11 @@ class _FeaturesPageState extends ConsumerState<FeaturesPage> {
     final t = Theme.of(context).textTheme;
     final list = _features ?? const [];
     return Scaffold(
-      appBar: AppBar(title: const Text('Request more features')),
+      appBar: AppBar(title: Text(tr('Request more features'))),
       body: RefreshIndicator(
         onRefresh: _load,
         child: ListView(padding: const EdgeInsets.all(16), children: [
-          Text('Your venue has QR Pay and everything to sell: products, sales, reports, staff and printers. '
-              'Ask Vesopa for anything else.', style: t.bodyMedium),
+          Text(tr('Your venue has QR Pay and everything to sell: products, sales, reports, staff and printers. Ask Vesopa for anything else.'), style: t.bodyMedium),
           const SizedBox(height: 12),
           if (_error != null && list.isEmpty) Text(_error!, style: t.bodySmall?.copyWith(color: Tp.danger)),
           for (final f in list)
@@ -81,9 +81,9 @@ class _FeaturesPageState extends ConsumerState<FeaturesPage> {
                 key: ValueKey('feature-${f['key']}'),
                 title: Text('${f['label']}'),
                 subtitle: Text(switch ('${f['status']}') {
-                  'on' => 'On',
-                  'requested' => 'Asked: waiting for Vesopa',
-                  'declined' => 'Declined: you can ask again',
+                  'on' => tr('On'),
+                  'requested' => tr('Asked: waiting for Vesopa'),
+                  'declined' => tr('Declined: you can ask again'),
                   _ => '${f['summary'] ?? ''}',
                 }),
                 trailing: switch ('${f['status']}') {
@@ -91,7 +91,7 @@ class _FeaturesPageState extends ConsumerState<FeaturesPage> {
                   'requested' => const Icon(Icons.schedule_rounded),
                   _ => _asking == '${f['key']}'
                       ? const SizedBox(width: 20, height: 20, child: CircularProgressIndicator(strokeWidth: 2))
-                      : FilledButton.tonal(onPressed: () => _request(f), child: const Text('Request')),
+                      : FilledButton.tonal(onPressed: () => _request(f), child: Text(tr('Request'))),
                 },
               ),
             ),

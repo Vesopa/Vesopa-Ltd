@@ -6,6 +6,7 @@ import '../../main.dart' show tableNamerProvider;
 import '../tables_page.dart' show parkedOrdersProvider;
 import '../theme.dart';
 import 'basket_panel.dart' show money;
+import 'package:vesopa_epos/l10n/tr.dart';
 
 /// Every bill currently in play — this one, plus each booked table.
 ///
@@ -59,7 +60,7 @@ class OpenBillsStrip extends ConsumerWidget {
           OrderChip(
             label: currentOrder?.tableNumber != null
                 ? name(currentOrder!.tableNumber, roomId: currentOrder!.roomId)
-                : 'Current',
+                : tr('Current'),
             total: currentOrder?.totalMinor ?? 0,
             active: true,
             onTap: () {},

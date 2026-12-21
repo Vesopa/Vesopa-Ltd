@@ -44,6 +44,7 @@ import '../data/session_controller.dart';
 import '../data/terminal_identity.dart';
 import '../main.dart';
 import 'theme.dart';
+import 'package:vesopa_epos/l10n/tr.dart';
 
 /// Watches for a screen asking to be connected, and puts it in front of
 /// whatever the till is doing.
@@ -177,17 +178,13 @@ class _PairRequestOverlayState extends ConsumerState<PairRequestOverlay> {
 
   static String _explain(PairFailure failure) => switch (failure) {
     PairFailure.notSignedIn =>
-      'Sign this till in first. A customer display belongs to a venue, and '
-          'until the till is signed in there is no venue to attach it to.',
+      tr('Sign this till in first. A customer display belongs to a venue, and until the till is signed in there is no venue to attach it to.'),
     PairFailure.noSharedFolder =>
-      'This machine has no shared folder for the two applications to meet in, '
-          'so a display cannot be connected on it.',
+      tr('This machine has no shared folder for the two applications to meet in, so a display cannot be connected on it.'),
     PairFailure.noBasketFolder =>
-      'The till could not open its own data folder, so there is no file to '
-          'point the screen at. Nothing else about the till is affected.',
+      tr('The till could not open its own data folder, so there is no file to point the screen at. Nothing else about the till is affected.'),
     PairFailure.couldNotWrite =>
-      'The till could not write the connection file. Check that this account '
-          'can write to the Vesopa folder in ProgramData.',
+      tr('The till could not write the connection file. Check that this account can write to the Vesopa folder in ProgramData.'),
   };
 
   @override
@@ -295,8 +292,8 @@ class _Asking extends StatelessWidget {
     children: [
       const Icon(Icons.tv_outlined, size: 44, color: Pos.brandDeep),
       const SizedBox(height: 16),
-      const Text(
-        'A customer display wants to connect',
+      Text(
+        tr('A customer display wants to connect'),
         textAlign: TextAlign.center,
         style: TextStyle(fontSize: 22, fontWeight: FontWeight.w700),
       ),
@@ -319,8 +316,8 @@ class _Asking extends StatelessWidget {
         ),
         child: Column(
           children: [
-            const Text(
-              'CHECK THIS MATCHES THE SCREEN',
+            Text(
+              tr('CHECK THIS MATCHES THE SCREEN'),
               style: TextStyle(
                 fontSize: 11,
                 letterSpacing: 1.8,
@@ -343,9 +340,8 @@ class _Asking extends StatelessWidget {
         ),
       ),
       const SizedBox(height: 20),
-      const Text(
-        'The display is showing four digits. If they are the same, connect it — '
-        'the screen will start showing bills straight away.',
+      Text(
+        tr('The display is showing four digits. If they are the same, connect it — the screen will start showing bills straight away.'),
         textAlign: TextAlign.center,
         style: TextStyle(fontSize: 13.5, height: 1.45, color: Pos.graphite),
       ),
@@ -358,7 +354,7 @@ class _Asking extends StatelessWidget {
               style: OutlinedButton.styleFrom(
                 padding: const EdgeInsets.symmetric(vertical: 16),
               ),
-              child: const Text('Not now'),
+              child: Text(tr('Not now')),
             ),
           ),
           const SizedBox(width: 12),
@@ -369,15 +365,14 @@ class _Asking extends StatelessWidget {
               style: FilledButton.styleFrom(
                 padding: const EdgeInsets.symmetric(vertical: 16),
               ),
-              child: const Text('Connect this screen'),
+              child: Text(tr('Connect this screen')),
             ),
           ),
         ],
       ),
       const SizedBox(height: 10),
-      const Text(
-        'Not now stops it interrupting. You can still connect it from '
-        'Settings › Customer display.',
+      Text(
+        tr('Not now stops it interrupting. You can still connect it from Settings › Customer display.'),
         textAlign: TextAlign.center,
         style: TextStyle(fontSize: 11.5, color: Pos.graphite),
       ),
@@ -389,13 +384,13 @@ class _Busy extends StatelessWidget {
   const _Busy();
 
   @override
-  Widget build(BuildContext context) => const Column(
+  Widget build(BuildContext context) => Column(
     mainAxisSize: MainAxisSize.min,
     children: [
       SizedBox(height: 8),
       CircularProgressIndicator(),
       SizedBox(height: 20),
-      Text('Connecting…', style: TextStyle(fontSize: 17)),
+      Text(tr('Connecting…'), style: TextStyle(fontSize: 17)),
       SizedBox(height: 8),
     ],
   );
@@ -412,20 +407,19 @@ class _Connected extends StatelessWidget {
     children: [
       const Icon(Icons.check_circle, size: 52, color: Pos.green),
       const SizedBox(height: 16),
-      const Text(
-        'Connected',
+      Text(
+        tr('Connected'),
         style: TextStyle(fontSize: 24, fontWeight: FontWeight.w700),
       ),
       const SizedBox(height: 10),
       Text(
-        '$name is showing this till.',
+        tr('{0} is showing this till.', [name]),
         textAlign: TextAlign.center,
         style: const TextStyle(fontSize: 15),
       ),
       const SizedBox(height: 12),
-      const Text(
-        'It stays connected through updates and reinstalls — this till tells it '
-        'where to look every time it starts.',
+      Text(
+        tr('It stays connected through updates and reinstalls — this till tells it where to look every time it starts.'),
         textAlign: TextAlign.center,
         style: TextStyle(fontSize: 12.5, height: 1.4, color: Pos.graphite),
       ),
@@ -446,8 +440,8 @@ class _Failed extends StatelessWidget {
     children: [
       const Icon(Icons.error_outline, size: 44, color: Pos.red),
       const SizedBox(height: 16),
-      const Text(
-        'That screen could not be connected',
+      Text(
+        tr('That screen could not be connected'),
         textAlign: TextAlign.center,
         style: TextStyle(fontSize: 20, fontWeight: FontWeight.w700),
       ),
@@ -463,7 +457,7 @@ class _Failed extends StatelessWidget {
         style: FilledButton.styleFrom(
           padding: const EdgeInsets.symmetric(vertical: 14),
         ),
-        child: const Text('OK'),
+        child: Text(tr('OK')),
       ),
     ],
   );

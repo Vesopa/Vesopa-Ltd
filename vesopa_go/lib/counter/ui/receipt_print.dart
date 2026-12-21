@@ -24,6 +24,7 @@ import 'package:vesopa_go/data/session.dart';
 import '../data/day_report.dart';
 import '../data/journal.dart';
 import 'receipt_view.dart' show ddmmyy, hhmm, payKind;
+import 'package:vesopa_go/l10n/tr.dart';
 
 const _receiptPrinterKey = 'go_receipt_printer';
 const _cols = 42;
@@ -85,28 +86,28 @@ List<PrintLine> receiptLines(SaleRecord sale, TapState s) {
     PrintLine(venue, '', true, true),
     for (final a in [str('address_line1'), str('address_line2'), [str('city'), str('postcode')].where((x) => x.isNotEmpty).join(' ')])
       if (a.isNotEmpty) PrintLine(a, '', true),
-    if (str('phone').isNotEmpty) PrintLine('Tel ${str('phone')}', '', true),
-    if (str('vat_number').isNotEmpty) PrintLine('VAT No. ${str('vat_number')}', '', true),
+    if (str('phone').isNotEmpty) PrintLine(tr('Tel {0}', [str('phone')]), '', true),
+    if (str('vat_number').isNotEmpty) PrintLine(tr('VAT No. {0}', [str('vat_number')]), '', true),
     if (str('header_note').isNotEmpty) PrintLine(str('header_note'), '', true),
     rule,
-    PrintLine('Receipt ${sale.number}', '${ddmmyy(sale.at)} ${hhmm(sale.at)}'),
+    PrintLine(tr('Receipt {0}', [sale.number]), '${ddmmyy(sale.at)} ${hhmm(sale.at)}'),
     if (sale.place.isNotEmpty) PrintLine(sale.place),
-    if (on('show_served_by', byDefault: true) && sale.clerk.isNotEmpty) PrintLine('Served by ${sale.clerk}'),
+    if (on('show_served_by', byDefault: true) && sale.clerk.isNotEmpty) PrintLine(tr('Served by {0}', [sale.clerk])),
     rule,
     for (final l in sale.lines) ...[
       PrintLine('${l.quantity} ${l.name}', money(l.totalMinor)),
       if (l.detail.isNotEmpty) for (final d in l.detail.split(' · ')) PrintLine('   - $d'),
     ],
     rule,
-    if (sale.discountMinor > 0) ...[PrintLine('Subtotal', money(sale.subtotalMinor)), PrintLine('Discount', '-${money(sale.discountMinor)}')],
+    if (sale.discountMinor > 0) ...[PrintLine(tr('Subtotal'), money(sale.subtotalMinor)), PrintLine(tr('Discount'), '-${money(sale.discountMinor)}')],
     PrintLine('TOTAL', money(sale.totalMinor), false, true),
     for (final p in sale.payments) PrintLine(payKind(p.kind), money(p.amountMinor + p.tipMinor)),
     if (sale.tipsMinor > 0) PrintLine('  of which tip', money(sale.tipsMinor)),
-    if (sale.changeMinor > 0) PrintLine('Change', money(sale.changeMinor), false, true),
+    if (sale.changeMinor > 0) PrintLine(tr('Change'), money(sale.changeMinor), false, true),
     rule,
-    PrintLine(str('footer_message').isNotEmpty ? str('footer_message') : 'Thank you for your custom', '', true, true),
+    PrintLine(str('footer_message').isNotEmpty ? str('footer_message') : tr('Thank you for your custom'), '', true, true),
     if (str('footer_note').isNotEmpty) PrintLine(str('footer_note'), '', true),
-    if (on('show_powered_by', byDefault: true)) const PrintLine('Powered by Vesopa EPOS', '', true),
+    if (on('show_powered_by', byDefault: true)) PrintLine(tr('Powered by Vesopa EPOS'), '', true),
   ];
   return out;
 }
@@ -162,7 +163,7 @@ Future<void> _system(List<PrintLine> lines, String name) async =>
 /// (A4, Letter), the receipt at a readable size in a column at the top of
 /// the page, never shrunk to a strip.
 Future<Uint8List> receiptPdf(List<PrintLine> lines, PdfPageFormat format) async {
-  final doc = pw.Document(title: 'Receipt');
+  final doc = pw.Document(title: tr('Receipt'));
   final font = pw.Font.courier();
   final bold = pw.Font.courierBold();
   final roll = format.width <= 90 * PdfPageFormat.mm;
@@ -207,22 +208,22 @@ List<PrintLine> reportLines(DayReport r, TapState s, {required String title, Dat
     PrintLine(s.venue?.name ?? '', '', true, true),
     PrintLine(title, '', true, true),
     rule,
-    if (since != null) PrintLine('From', '${ddmmyy(since)} ${hhmm(since)}'),
+    if (since != null) PrintLine(tr('From'), '${ddmmyy(since)} ${hhmm(since)}'),
     PrintLine('To', '${ddmmyy(now)} ${hhmm(now)}'),
-    PrintLine('Device', s.venue == null ? 'Vesopa Go' : 'Vesopa Go'),
+    PrintLine(tr('Device'), s.venue == null ? tr('Vesopa Go') : tr('Vesopa Go')),
     if (by != null) PrintLine('By', by),
     rule,
-    PrintLine('Sales', '${r.sales}'),
-    PrintLine('Gross', money(r.grossMinor)),
-    PrintLine('Discounts', '-${money(r.discountMinor)}'),
+    PrintLine(tr('Sales'), '${r.sales}'),
+    PrintLine(tr('Gross'), money(r.grossMinor)),
+    PrintLine(tr('Discounts'), '-${money(r.discountMinor)}'),
     PrintLine('NET', money(r.netMinor), false, true),
-    PrintLine('Average', money(r.averageMinor)),
+    PrintLine(tr('Average'), money(r.averageMinor)),
     rule,
-    PrintLine('Cash', money(r.cashMinor)),
-    PrintLine('Card', money(r.cardMinor)),
-    if (r.tipsMinor > 0) PrintLine('Tips', money(r.tipsMinor)),
-    if (r.refundsMinor > 0) PrintLine('Refunds (${r.refundCount})', '-${money(r.refundsMinor)}'),
-    PrintLine('Cash in the drawer', money(r.cashInDrawerMinor), false, true),
+    PrintLine(tr('Cash'), money(r.cashMinor)),
+    PrintLine(tr('Card'), money(r.cardMinor)),
+    if (r.tipsMinor > 0) PrintLine(tr('Tips'), money(r.tipsMinor)),
+    if (r.refundsMinor > 0) PrintLine(tr('Refunds ({0})', [r.refundCount]), '-${money(r.refundsMinor)}'),
+    PrintLine(tr('Cash in the drawer'), money(r.cashInDrawerMinor), false, true),
     rule,
     const PrintLine('STAFF', '', false, true),
     for (final c in r.byClerk) PrintLine('${c.label} (${c.count})', money(c.minor)),
@@ -256,14 +257,14 @@ List<PrintLine> billLines(Bill bill, TapState s) {
       for (final c in l.choices) PrintLine('    ${c.name}'),
     ],
     rule,
-    PrintLine('Subtotal', money(bill.subtotalMinor)),
+    PrintLine(tr('Subtotal'), money(bill.subtotalMinor)),
     for (final d in bill.dealsApplied.deals) PrintLine(d.name, '-${money(d.savingMinor)}'),
-    if (bill.discountMinor - bill.dealMinor > 0) PrintLine('Discount', '-${money(bill.discountMinor - bill.dealMinor)}'),
-    if (bill.serviceMinor > 0) PrintLine('Service', money(bill.serviceMinor)),
-    if (bill.paidMinor > 0) PrintLine('Paid', '-${money(bill.paidMinor)}'),
+    if (bill.discountMinor - bill.dealMinor > 0) PrintLine(tr('Discount'), '-${money(bill.discountMinor - bill.dealMinor)}'),
+    if (bill.serviceMinor > 0) PrintLine(tr('Service'), money(bill.serviceMinor)),
+    if (bill.paidMinor > 0) PrintLine(tr('Paid'), '-${money(bill.paidMinor)}'),
     PrintLine('TOTAL', money(bill.dueMinor), false, true),
     rule,
-    const PrintLine('This is not a receipt', '', true),
+    PrintLine(tr('This is not a receipt'), '', true),
   ];
 }
 
@@ -291,7 +292,7 @@ Future<void> printShareBill(
     rule,
     for (final (name, minor) in rows) PrintLine(name, minor == 0 ? '' : money(minor)),
     rule,
-    PrintLine('TO PAY', money(amountMinor), false, true),
+    PrintLine(tr('TO PAY'), money(amountMinor), false, true),
     rule,
   ];
   if (s.config.qrPay.available && amountMinor >= 30) {
@@ -308,9 +309,9 @@ Future<void> printShareBill(
       final url = p['url'] as String?;
       if (url != null) {
         lines.addAll([
-          const PrintLine('SCAN TO PAY THIS SHARE', '', true, true),
+          PrintLine(tr('SCAN TO PAY THIS SHARE'), '', true, true),
           PrintLine.qr(url),
-          const PrintLine('Card, Apple Pay or Google Pay', '', true),
+          PrintLine(tr('Card, Apple Pay or Google Pay'), '', true),
         ]);
       }
     } catch (_) {}
@@ -340,9 +341,9 @@ Future<void> printBill(BuildContext context, WidgetRef ref, Bill bill) async {
       if (url != null) {
         lines.addAll([
           const PrintLine(''),
-          const PrintLine('SCAN TO PAY', '', true, true),
+          PrintLine(tr('SCAN TO PAY'), '', true, true),
           PrintLine.qr(url),
-          const PrintLine('Card, Apple Pay or Google Pay', '', true),
+          PrintLine(tr('Card, Apple Pay or Google Pay'), '', true),
         ]);
       }
     } catch (_) {}
@@ -358,23 +359,23 @@ Future<void> _print(BuildContext context, WidgetRef ref, List<PrintLine> lines, 
   if (target.isNotEmpty) {
     try {
       await _network(target, lines);
-      messenger.showSnackBar(SnackBar(content: Text('$name printed')));
+      messenger.showSnackBar(SnackBar(content: Text(tr('{0} printed', [name]))));
       return;
     } catch (_) {
       if (!s.config.go.printAirprintFallback) {
-        messenger.showSnackBar(SnackBar(content: Text('The receipt printer at $target did not answer.')));
+        messenger.showSnackBar(SnackBar(content: Text(tr('The receipt printer at {0} did not answer.', [target]))));
         return;
       }
     }
   }
   if (!s.config.go.printAirprintFallback && target.isEmpty) {
-    messenger.showSnackBar(const SnackBar(content: Text('No receipt printer is set on this device (Settings).')));
+    messenger.showSnackBar(SnackBar(content: Text(tr('No receipt printer is set on this device (Settings).'))));
     return;
   }
   try {
     await _system(lines, name);
   } catch (e) {
-    messenger.showSnackBar(SnackBar(content: Text('Could not print: $e')));
+    messenger.showSnackBar(SnackBar(content: Text(tr('Could not print: {0}', [e]))));
   }
 }
 

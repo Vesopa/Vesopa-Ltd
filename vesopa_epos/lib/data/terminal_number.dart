@@ -23,6 +23,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import 'terminal_identity.dart';
 import 'terminal_sync.dart';
+import 'package:vesopa_epos/l10n/tr.dart';
 
 const _numberKey = 'terminal_number';
 
@@ -62,8 +63,8 @@ class VenueTerminal {
 /// "Terminal 2 · Lounge", or "Terminal 2" with no name.
 String terminalLabel(int number, String? name) =>
     (name == null || name.trim().isEmpty || name.trim() == 'Terminal $number')
-        ? 'Terminal $number'
-        : 'Terminal $number · ${name.trim()}';
+        ? tr('Terminal {0}', [number])
+        : tr('Terminal {0} · {1}', [number, name.trim()]);
 
 /// The number this till has been given, or null before it is asked.
 class TerminalNumber extends AsyncNotifier<int?> {
@@ -156,7 +157,7 @@ Future<VenueTerminal> claimTerminal(
 }) async {
   final token = await _token();
   if (token == null) {
-    throw TerminalClaimFailed('This till is not signed in to a venue.');
+    throw TerminalClaimFailed(tr('This till is not signed in to a venue.'));
   }
   final c = client ?? http.Client();
   final http.Response res;
@@ -183,16 +184,16 @@ Future<VenueTerminal> claimTerminal(
         )
         .timeout(const Duration(seconds: 15));
   } catch (_) {
-    throw TerminalClaimFailed('The back office could not be reached. Check the network and try again.');
+    throw TerminalClaimFailed(tr('The back office could not be reached. Check the network and try again.'));
   } finally {
     if (client == null) c.close();
   }
   final body = jsonDecode(res.body) as Map<String, dynamic>;
   if (res.statusCode == 409 && body['busy'] == true) {
-    throw TerminalClaimFailed(body['error'] as String? ?? 'That terminal is in use.', busy: true);
+    throw TerminalClaimFailed(body['error'] as String? ?? tr('That terminal is in use.'), busy: true);
   }
   if (res.statusCode != 200) {
-    throw TerminalClaimFailed(body['error'] as String? ?? 'The back office refused that.');
+    throw TerminalClaimFailed(body['error'] as String? ?? tr('The back office refused that.'));
   }
   final t = body['terminal'] as Map<String, dynamic>;
   final chosen = VenueTerminal(

@@ -31,6 +31,7 @@
 library;
 
 import 'package:url_launcher/url_launcher.dart';
+import 'package:vesopa_epos/l10n/tr.dart';
 
 /// This till's own schemes. The first is historic and load-bearing; see above.
 const tillLegacyScheme = 'vesopa';
@@ -71,12 +72,12 @@ Uri storeUriFor(String productId, {required String searchFor}) =>
 ///
 /// Never throws. Nothing on a settings page may take the till down.
 Future<bool> openDisplayInStore() => _open(
-  storeUriFor(displayStoreProductId, searchFor: 'Vesopa Customer Display'),
+  storeUriFor(displayStoreProductId, searchFor: tr('Vesopa Customer Display')),
 );
 
 /// Open the Store at the kitchen screen.
 Future<bool> openKitchenInStore() =>
-    _open(storeUriFor(kitchenStoreProductId, searchFor: 'Vesopa Kitchen'));
+    _open(storeUriFor(kitchenStoreProductId, searchFor: tr('Vesopa Kitchen')));
 
 Future<bool> _open(Uri uri) async {
   try {

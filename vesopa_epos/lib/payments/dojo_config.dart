@@ -2,6 +2,7 @@ import 'dart:convert';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:vesopa_epos/l10n/tr.dart';
 
 /// Which card platform a base URL belongs to.
 ///
@@ -27,8 +28,8 @@ enum CardPlatform {
       : CardPlatform.dojo;
 
   String get label => switch (this) {
-    CardPlatform.dojo => 'Dojo',
-    CardPlatform.connect => 'Paymentsense Connect',
+    CardPlatform.dojo => tr('Dojo'),
+    CardPlatform.connect => tr('Paymentsense Connect'),
   };
 
   /// The URL and key for this platform in the given environment, so the

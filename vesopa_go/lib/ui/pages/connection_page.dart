@@ -18,6 +18,7 @@ import '../../data/lan/lan_service.dart';
 import '../../data/session.dart';
 import '../device_prefs.dart';
 import '../theme.dart';
+import 'package:vesopa_go/l10n/tr.dart';
 
 /// One line on the page: what it is, how it is, and whether that is good.
 class ConnRow {
@@ -151,46 +152,46 @@ class _ConnectionPageState extends ConsumerState<ConnectionPage> {
     final own = widget.sections?.call(ref) ?? const <ConnSection>[];
 
     final warnings = <String>[
-      if (_reachable == false) 'The back office cannot be reached. Orders wait on this device and send when it is back.',
-      if (wifi.isEmpty && cell.isNotEmpty) 'On mobile data, not Wi-Fi: the tills on the venue network cannot see this device. Join the venue Wi-Fi, or the till\'s hotspot.',
-      if (wifi.isEmpty && cell.isEmpty) 'No network at all. Turn Wi-Fi on in this device\'s Settings.',
-      if (avg != null && avg > 600) 'The connection is slow (${avg}ms on average). Card payments may take longer to confirm.',
+      if (_reachable == false) tr('The back office cannot be reached. Orders wait on this device and send when it is back.'),
+      if (wifi.isEmpty && cell.isNotEmpty) tr('On mobile data, not Wi-Fi: the tills on the venue network cannot see this device. Join the venue Wi-Fi, or the till\'s hotspot.'),
+      if (wifi.isEmpty && cell.isEmpty) tr('No network at all. Turn Wi-Fi on in this device\'s Settings.'),
+      if (avg != null && avg > 600) tr('The connection is slow ({0}ms on average). Card payments may take longer to confirm.', [avg]),
       if (peers.isNotEmpty && wifi.isNotEmpty && sameNet == 0)
-        'This device is on a different network (${subnet(wifi.first.addresses.first)}.x) from the tills. Join the same Wi-Fi, or the till\'s hotspot (Settings > Network and hardware on the till).',
-      if (vpn.isNotEmpty) 'A VPN is on. It can keep this device away from the tills on the venue network.',
-      if (epos && s.pendingSync > 0) '${s.pendingSync} waiting to send to the back office.',
+        tr('This device is on a different network ({0}.x) from the tills. Join the same Wi-Fi, or the till\'s hotspot (Settings > Network and hardware on the till).', [subnet(wifi.first.addresses.first)]),
+      if (vpn.isNotEmpty) tr('A VPN is on. It can keep this device away from the tills on the venue network.'),
+      if (epos && s.pendingSync > 0) tr('{0} waiting to send to the back office.', [s.pendingSync]),
       for (final x in own) ...x.warnings,
     ];
 
     return Scaffold(
-      appBar: AppBar(title: const Text('Network and hardware')),
+      appBar: AppBar(title: Text(tr('Network and hardware'))),
       body: RefreshIndicator(
         onRefresh: _check,
         child: ListView(padding: const EdgeInsets.all(16), children: [
           if (warnings.isEmpty)
-            _banner(Icons.check_circle_rounded, Tp.lime, 'All connected', switch (widget.mode) {
-              ConnectionMode.kitchen => 'Tickets reach this kitchen from the tills and the back office.',
-              ConnectionMode.display => 'This display hears its till over the venue network and the back office.',
-              ConnectionMode.epos => 'Back office, live updates and the venue network are working.',
+            _banner(Icons.check_circle_rounded, Tp.lime, tr('All connected'), switch (widget.mode) {
+              ConnectionMode.kitchen => tr('Tickets reach this kitchen from the tills and the back office.'),
+              ConnectionMode.display => tr('This display hears its till over the venue network and the back office.'),
+              ConnectionMode.epos => tr('Back office, live updates and the venue network are working.'),
             })
           else
             for (final w in warnings) _banner(Icons.warning_amber_rounded, const Color(0xFFF0A23B), null, w),
           _title('This device'),
           _card([
-            _row(Icons.wifi_rounded, 'Wi-Fi', wifi.isEmpty ? 'Not connected' : wifi.map((n) => n.addresses.join(', ')).join(' · '), wifi.isNotEmpty),
-            _row(Icons.signal_cellular_alt_rounded, 'Mobile data', cell.isEmpty ? 'Not in use' : cell.map((n) => n.addresses.join(', ')).join(' · '), cell.isNotEmpty, neutral: true),
-            if (vpn.isNotEmpty) _row(Icons.vpn_lock_rounded, 'VPN', vpn.map((n) => n.name).join(', '), false),
-            _row(Icons.smartphone_rounded, 'Name', notifier.terminalName, true, neutral: true),
+            _row(Icons.wifi_rounded, tr('Wi-Fi'), wifi.isEmpty ? 'Not connected' : wifi.map((n) => n.addresses.join(', ')).join(' · '), wifi.isNotEmpty),
+            _row(Icons.signal_cellular_alt_rounded, tr('Mobile data'), cell.isEmpty ? 'Not in use' : cell.map((n) => n.addresses.join(', ')).join(' · '), cell.isNotEmpty, neutral: true),
+            if (vpn.isNotEmpty) _row(Icons.vpn_lock_rounded, tr('VPN'), vpn.map((n) => n.name).join(', '), false),
+            _row(Icons.smartphone_rounded, tr('Name'), notifier.terminalName, true, neutral: true),
           ]),
           _title('Back office'),
           _card([
-            _row(Icons.cloud_done_rounded, 'Back office', _reachable == null ? 'Checking…' : _reachable! ? 'Reachable' : 'Cannot be reached', _reachable ?? false),
+            _row(Icons.cloud_done_rounded, tr('Back office'), _reachable == null ? 'Checking…' : _reachable! ? 'Reachable' : 'Cannot be reached', _reachable ?? false),
             _pingRow(ping, avg),
             if (epos) ...[
-              _row(Icons.bolt_rounded, 'Live updates', notifier.live
+              _row(Icons.bolt_rounded, tr('Live updates'), notifier.live
                   ? 'Connected · ${notifier.liveHeard} heard${notifier.liveHeardAt == null ? '' : ', last ${_ago(notifier.liveHeardAt!)}'}'
                   : 'Reconnecting', notifier.live),
-              _row(Icons.outbox_rounded, 'Waiting to send', s.pendingSync == 0 ? 'Nothing' : '${s.pendingSync}', s.pendingSync == 0),
+              _row(Icons.outbox_rounded, tr('Waiting to send'), s.pendingSync == 0 ? 'Nothing' : '${s.pendingSync}', s.pendingSync == 0),
             ],
           ]),
           for (final x in own) ...[
@@ -202,7 +203,7 @@ class _ConnectionPageState extends ConsumerState<ConnectionPage> {
           ],
           _title('Venue network'),
           _card([
-            _row(Icons.lan_rounded, 'Local link', node == null
+            _row(Icons.lan_rounded, tr('Local link'), node == null
                 ? 'Not started'
                 : lan.isHub
                     ? 'Leading the tills · ${node.clientCount} connected'
@@ -211,22 +212,22 @@ class _ConnectionPageState extends ConsumerState<ConnectionPage> {
                         : 'Looking for the main till', lan.linked),
             for (final p in peers)
               _row(p.claimsHub ? Icons.star_rounded : Icons.point_of_sale_rounded, p.name, '${p.role} · ${p.address.address}', true, neutral: true),
-            _row(Icons.settings_ethernet_rounded, 'How it connects',
+            _row(Icons.settings_ethernet_rounded, tr('How it connects'),
                 'Found on the Wi-Fi by UDP 47820, then a direct TCP link on 47821 to the main till. '
                 'The back office carries everything when the venue network cannot.', true, neutral: true),
           ]),
           if (epos) ...[
             _title('Hardware'),
             _card([
-              _row(Icons.contactless_rounded, 'Card reader', _reader ?? 'Checking…', _reader == 'Ready'),
-              _row(Icons.print_rounded, 'Receipt printer', _printer.isEmpty ? 'None set' : _printer, _printer.isNotEmpty, neutral: _printer.isEmpty),
+              _row(Icons.contactless_rounded, tr('Card reader'), _reader ?? 'Checking…', _reader == 'Ready'),
+              _row(Icons.print_rounded, tr('Receipt printer'), _printer.isEmpty ? 'None set' : _printer, _printer.isNotEmpty, neutral: _printer.isEmpty),
             ]),
           ],
           const SizedBox(height: 16),
           // The same words and buttons on Android, iPhone and iPad (owner,
           // 2026-12-20: the same settings on both).
           Text(
-            'Change Wi-Fi and Bluetooth in this device\'s Settings; the till can share its network as a hotspot for this device.',
+            tr('Change Wi-Fi and Bluetooth in this device\'s Settings; the till can share its network as a hotspot for this device.'),
             style: Theme.of(context).textTheme.bodySmall?.copyWith(color: context.goMuted),
           ),
           const SizedBox(height: 10),
@@ -234,12 +235,12 @@ class _ConnectionPageState extends ConsumerState<ConnectionPage> {
             OutlinedButton.icon(
               onPressed: () => DevicePrefs.openSystemSettings('wifi'),
               icon: const Icon(Icons.wifi_rounded),
-              label: const Text('Wi-Fi settings'),
+              label: Text(tr('Wi-Fi settings')),
             ),
             OutlinedButton.icon(
               onPressed: () => DevicePrefs.openSystemSettings('bluetooth'),
               icon: const Icon(Icons.bluetooth_rounded),
-              label: const Text('Bluetooth settings'),
+              label: Text(tr('Bluetooth settings')),
             ),
           ]),
         ]),
@@ -304,8 +305,8 @@ class _ConnectionPageState extends ConsumerState<ConnectionPage> {
   /// The last answer time, with the last twenty as bars.
   Widget _pingRow(int? ping, int? avg) => ListTile(
         leading: const Icon(Icons.speed_rounded),
-        title: const Text('Response time'),
-        subtitle: Text(ping == null ? 'Measuring…' : '${ping}ms now · ${avg}ms average'),
+        title: Text(tr('Response time')),
+        subtitle: Text(ping == null ? tr('Measuring…') : tr('{0}ms now · {1}ms average', [ping, avg])),
         trailing: SizedBox(
           width: 110,
           height: 30,

@@ -9,6 +9,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:vesopa_go/data/models.dart';
 import 'package:vesopa_go/data/session.dart';
+import 'package:vesopa_go/l10n/tr.dart';
 
 /// The bill on the sale screen, or null before the first item. A counter
 /// sale is a tab of its own, opened by the first press and gone when paid.
@@ -138,4 +139,4 @@ String cardVia(LiteSettings settings, TapConfig config, {bool tablet = false}) {
 }
 
 /// Category ids to the names the reports show.
-Map<String, String> categoryNames(TapState s) => {'quick': 'Quick sale', for (final c in s.categories) c.id: c.name};
+Map<String, String> categoryNames(TapState s) => {'quick': tr('Quick sale'), for (final c in s.categories) c.id: c.name};

@@ -25,6 +25,7 @@ import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'api.dart';
+import 'package:vesopa_go/l10n/tr.dart';
 
 /// One notification, as the screens need it: no Firebase types past this file.
 @immutable
@@ -101,7 +102,7 @@ class GoPush {
         await Firebase.initializeApp().timeout(const Duration(seconds: 10));
       }
     } catch (e) {
-      debugPrint('go.push: no Firebase in this build ($e); no notifications');
+      debugPrint(tr('go.push: no Firebase in this build ({0}); no notifications', [e]));
       return false;
     }
     try {
@@ -118,7 +119,7 @@ class GoPush {
       final first = await m.getInitialMessage();
       if (first != null) _open(GoNotice.from(first));
     } catch (e) {
-      debugPrint('go.push: messaging did not start ($e)');
+      debugPrint(tr('go.push: messaging did not start ({0})', [e]));
       return false;
     }
     return true;
@@ -168,7 +169,7 @@ class GoPush {
       _fcm = t;
       await _register(t);
     } catch (e) {
-      debugPrint('go.push: could not sign this phone up for notifications ($e)');
+      debugPrint(tr('go.push: could not sign this phone up for notifications ({0})', [e]));
     }
   }
 
@@ -210,7 +211,7 @@ class GoPush {
     } on TapApiError catch (e) {
       // An older server (404), or notifications not set up there yet: Go
       // works the same, and the next sign-on tries again.
-      debugPrint('go.push: the back office did not take this phone (${e.status} ${e.message})');
+      debugPrint(tr('go.push: the back office did not take this phone ({0} {1})', [e.status, e.message]));
     }
   }
 }

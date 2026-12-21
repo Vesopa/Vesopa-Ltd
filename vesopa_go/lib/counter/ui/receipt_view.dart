@@ -12,14 +12,15 @@ import 'package:vesopa_go/data/session.dart';
 import 'package:vesopa_go/ui/theme.dart';
 
 import '../data/journal.dart';
+import 'package:vesopa_go/l10n/tr.dart';
 
 String hhmm(DateTime d) => '${d.hour.toString().padLeft(2, '0')}:${d.minute.toString().padLeft(2, '0')}';
 String ddmmyy(DateTime d) => '${d.day.toString().padLeft(2, '0')}/${d.month.toString().padLeft(2, '0')}/${d.year % 100}';
 
 String payKind(String kind) => switch (kind) {
-      'cash' => 'Cash',
-      'machine' => 'Card (card machine)',
-      _ => 'Card',
+      'cash' => tr('Cash'),
+      'machine' => tr('Card (card machine)'),
+      _ => tr('Card'),
     };
 
 /// A sale's receipt as the till prints it (vesopa_epos receipt_builder.dart):
@@ -64,7 +65,7 @@ class ReceiptView extends ConsumerWidget {
     }
     final vatLines = [
       for (final e in byRate.entries)
-        pair('VAT ${e.key % 1 == 0 ? e.key.toStringAsFixed(0) : e.key}%', money((e.value * e.key / (100 + e.key)).round())),
+        pair(tr('VAT {0}%', [e.key % 1 == 0 ? e.key.toStringAsFixed(0) : e.key]), money((e.value * e.key / (100 + e.key)).round())),
     ];
 
     return Center(
@@ -85,15 +86,15 @@ class ReceiptView extends ConsumerWidget {
               ),
             centre(venue, bold.copyWith(fontSize: 16)),
             for (final a in address) centre(a),
-            if (str('phone').isNotEmpty) centre('Tel ${str('phone')}'),
+            if (str('phone').isNotEmpty) centre(tr('Tel {0}', [str('phone')])),
             if (str('website').isNotEmpty) centre(str('website')),
-            if (str('vat_number').isNotEmpty) centre('VAT No. ${str('vat_number')}'),
-            if (str('company_number').isNotEmpty) centre('Company No. ${str('company_number')}'),
+            if (str('vat_number').isNotEmpty) centre(tr('VAT No. {0}', [str('vat_number')])),
+            if (str('company_number').isNotEmpty) centre(tr('Company No. {0}', [str('company_number')])),
             if (str('header_note').isNotEmpty) ...[const SizedBox(height: 6), centre(str('header_note'))],
             dashes,
-            pair('Receipt ${sale.number}', '${ddmmyy(sale.at)} ${hhmm(sale.at)}'),
+            pair(tr('Receipt {0}', [sale.number]), '${ddmmyy(sale.at)} ${hhmm(sale.at)}'),
             if (sale.place.isNotEmpty) pair(sale.place, ''),
-            if (on('show_served_by', byDefault: true) && sale.clerk.isNotEmpty) pair('Served by ${sale.clerk}', ''),
+            if (on('show_served_by', byDefault: true) && sale.clerk.isNotEmpty) pair(tr('Served by {0}', [sale.clerk]), ''),
             dashes,
             for (final l in sale.lines) ...[
               pair('${l.quantity} ${l.name}', money(l.totalMinor)),
@@ -101,19 +102,19 @@ class ReceiptView extends ConsumerWidget {
                 for (final d in l.detail.split(' · ')) Padding(padding: const EdgeInsets.only(left: 18), child: Text('- $d', style: mono.copyWith(color: const Color(0xFF444444)))),
             ],
             dashes,
-            if (sale.discountMinor > 0) ...[pair('Subtotal', money(sale.subtotalMinor)), pair('Discount', '-${money(sale.discountMinor)}')],
+            if (sale.discountMinor > 0) ...[pair(tr('Subtotal'), money(sale.subtotalMinor)), pair(tr('Discount'), '-${money(sale.discountMinor)}')],
             pair('TOTAL', money(sale.totalMinor), bold.copyWith(fontSize: 17)),
             const SizedBox(height: 6),
             for (final p in sale.payments) pair(payKind(p.kind), money(p.amountMinor + p.tipMinor)),
             if (sale.tipsMinor > 0) pair('  of which tip', money(sale.tipsMinor)),
-            if (sale.changeMinor > 0) pair('Change', money(sale.changeMinor), bold),
-            for (final r in sale.refunds) pair('Refund ${hhmm(r.at)} ${r.reason}', '-${money(r.amountMinor)}', mono.copyWith(color: Tp.danger)),
+            if (sale.changeMinor > 0) pair(tr('Change'), money(sale.changeMinor), bold),
+            for (final r in sale.refunds) pair(tr('Refund {0} {1}', [hhmm(r.at), r.reason]), '-${money(r.amountMinor)}', mono.copyWith(color: Tp.danger)),
             if (on('show_vat_breakdown', byDefault: true) && vatLines.isNotEmpty) ...[dashes, ...vatLines],
             dashes,
-            centre(str('footer_message').isNotEmpty ? str('footer_message') : 'Thank you for your custom', bold),
+            centre(str('footer_message').isNotEmpty ? str('footer_message') : tr('Thank you for your custom'), bold),
             if (str('footer_note').isNotEmpty) centre(str('footer_note')),
             if (str('social_line').isNotEmpty) centre(str('social_line')),
-            if (on('show_powered_by', byDefault: true)) ...[const SizedBox(height: 8), centre('Powered by Vesopa EPOS', mono.copyWith(fontSize: 11, color: const Color(0xFF777777)))],
+            if (on('show_powered_by', byDefault: true)) ...[const SizedBox(height: 8), centre(tr('Powered by Vesopa EPOS'), mono.copyWith(fontSize: 11, color: const Color(0xFF777777)))],
           ]),
         ),
       ),
@@ -129,16 +130,16 @@ Future<void> emailReceipt(BuildContext context, WidgetRef ref, String saleId) as
     builder: (c) {
       final ctl = TextEditingController();
       return AlertDialog(
-        title: const Text('Email the receipt'),
+        title: Text(tr('Email the receipt')),
         content: TextField(
           controller: ctl,
           keyboardType: TextInputType.emailAddress,
           autofocus: true,
-          decoration: const InputDecoration(labelText: 'Email address'),
+          decoration: InputDecoration(labelText: tr('Email address')),
         ),
         actions: [
-          TextButton(onPressed: () => Navigator.pop(c), child: const Text('Cancel')),
-          FilledButton(onPressed: () => Navigator.pop(c, ctl.text.trim()), child: const Text('Send')),
+          TextButton(onPressed: () => Navigator.pop(c), child: Text(tr('Cancel'))),
+          FilledButton(onPressed: () => Navigator.pop(c, ctl.text.trim()), child: Text(tr('Send'))),
         ],
       );
     },
@@ -146,13 +147,13 @@ Future<void> emailReceipt(BuildContext context, WidgetRef ref, String saleId) as
   if (email == null || !email.contains('@') || !context.mounted) return;
   final messenger = ScaffoldMessenger.of(context);
   if (ref.read(tapProvider).demo) {
-    messenger.showSnackBar(SnackBar(content: Text('Demo: the receipt would go to $email')));
+    messenger.showSnackBar(SnackBar(content: Text(tr('Demo: the receipt would go to {0}', [email]))));
     return;
   }
   try {
     await Future<void>.delayed(const Duration(seconds: 2));
     await ref.read(apiProvider).emailReceipt(saleId, email);
-    messenger.showSnackBar(SnackBar(content: Text('Receipt sent to $email')));
+    messenger.showSnackBar(SnackBar(content: Text(tr('Receipt sent to {0}', [email]))));
   } on TapApiError catch (e) {
     messenger.showSnackBar(SnackBar(content: Text(e.message)));
   }
@@ -176,11 +177,11 @@ Future<String?> askManager(BuildContext context, WidgetRef ref, {required String
           obscureText: true,
           keyboardType: TextInputType.number,
           maxLength: 8,
-          decoration: const InputDecoration(labelText: 'A manager\'s PIN', counterText: ''),
+          decoration: InputDecoration(labelText: tr('A manager\'s PIN'), counterText: ''),
         ),
         actions: [
-          TextButton(onPressed: () => Navigator.pop(c), child: const Text('Cancel')),
-          FilledButton(onPressed: () => Navigator.pop(c, ctl.text.trim()), child: const Text('OK')),
+          TextButton(onPressed: () => Navigator.pop(c), child: Text(tr('Cancel'))),
+          FilledButton(onPressed: () => Navigator.pop(c, ctl.text.trim()), child: Text(tr('OK'))),
         ],
       );
     },
@@ -188,7 +189,7 @@ Future<String?> askManager(BuildContext context, WidgetRef ref, {required String
   if (pin == null) return null;
   final manager = ref.read(tapProvider.notifier).managerByPin(pin, permission);
   if (manager == null && context.mounted) {
-    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('That PIN cannot ${permission.verb}')));
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(tr('That PIN cannot {0}', [permission.verb]))));
   }
   return manager?.name;
 }

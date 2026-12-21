@@ -36,6 +36,7 @@ import 'sounds.dart';
 import 'theme.dart';
 import 'gateway_mark.dart';
 import 'pages/stripe_reader_page.dart' show deviceStripeReader;
+import 'package:vesopa_go/l10n/tr.dart';
 
 /// The app's navigator, so the frame (which sits above it, in
 /// MaterialApp.builder, and so covers every pushed page too) can tell whether a
@@ -59,8 +60,8 @@ class StatusChips extends ConsumerWidget {
     final teya = !stripe && s.config.teya.any;
     final sandbox = stripe ? stripeStatus?.live != true : (teya ? s.config.teya.environment : s.config.environment) != 'live';
     final cardName = teya
-        ? 'Teya card machine'
-        : (via == 'tap' ? 'Tap to Pay on this device' : (stripe ? 'Vesopa card reader' : 'Dojo card machine'));
+        ? tr('Teya card machine')
+        : (via == 'tap' ? tr('Tap to Pay on this device') : (stripe ? tr('Vesopa card reader') : tr('Dojo card machine')));
     final lan = LanService.instance;
     // A phone's bar has room for one light: the link to the back office.
     final phone = MediaQuery.sizeOf(context).width < 600;
@@ -80,13 +81,13 @@ class StatusChips extends ConsumerWidget {
           // Stripe's test mode uses a simulated reader: no NFC needed.
           final nfc = via == 'tap' && !(stripe && sandbox) ? await nfcProblem() : null;
           if (!context.mounted) return;
-          _info(context, 'Card payments', Icons.credit_card_rounded, [
-            ('Takes cards', cardName),
-            ('Provider', stripe ? 'Stripe' : (teya ? 'Teya' : 'Dojo')),
-            ('Mode', stripe && sandbox ? 'Sandbox (simulated reader)' : (sandbox ? 'Sandbox (test cards)' : 'Live')),
-            if (stripe && stripeStatus != null) ('Account', stripeStatus.ready ? 'Ready to take cards' : 'Not ready to take cards'),
-            if (via == 'machine') (stripe ? 'Reader' : 'Machine', machine ?? 'The venue\'s default'),
-            if (!teya && !stripe && s.config.softwareHouseId.isNotEmpty) ('Software house ID', s.config.softwareHouseId),
+          _info(context, tr('Card payments'), Icons.credit_card_rounded, [
+            (tr('Takes cards'), cardName),
+            (tr('Provider'), stripe ? tr('Stripe') : (teya ? tr('Teya') : tr('Dojo'))),
+            (tr('Mode'), stripe && sandbox ? tr('Sandbox (simulated reader)') : (sandbox ? tr('Sandbox (test cards)') : tr('Live'))),
+            if (stripe && stripeStatus != null) (tr('Account'), stripeStatus.ready ? tr('Ready to take cards') : tr('Not ready to take cards')),
+            if (via == 'machine') (stripe ? tr('Reader') : tr('Machine'), machine ?? tr('The venue\'s default')),
+            if (!teya && !stripe && s.config.softwareHouseId.isNotEmpty) (tr('Software house ID'), s.config.softwareHouseId),
             if (nfc != null) ('NFC', nfc),
           ]);
         },
@@ -94,14 +95,14 @@ class StatusChips extends ConsumerWidget {
       _StatusIcon(
         icon: Icons.print_rounded,
         ok: true,
-        tooltip: 'Receipts',
+        tooltip: tr('Receipts'),
         onTap: () async {
           final printer = await receiptPrinter();
           if (!context.mounted) return;
-          _info(context, 'Receipts', Icons.print_rounded, [
-            ('Receipt printer', printer.isEmpty ? 'None set' : printer),
-            ('Without one', s.config.go.printAirprintFallback ? 'AirPrint or Android printing' : 'No printing'),
-            ('Kitchen tickets', s.config.go.printKitchen ? 'To the kitchen printers and screens' : 'Off'),
+          _info(context, tr('Receipts'), Icons.print_rounded, [
+            (tr('Receipt printer'), printer.isEmpty ? tr('None set') : printer),
+            (tr('Without one'), s.config.go.printAirprintFallback ? tr('AirPrint or Android printing') : tr('No printing')),
+            (tr('Kitchen tickets'), s.config.go.printKitchen ? tr('To the kitchen printers and screens') : tr('Off')),
           ]);
         },
       ),
@@ -110,12 +111,12 @@ class StatusChips extends ConsumerWidget {
         icon: s.online ? Icons.cloud_done_rounded : Icons.cloud_off_rounded,
         ok: s.online,
         badge: s.pendingSync > 0 ? '${s.pendingSync}' : null,
-        tooltip: s.online ? 'Synced' : 'Offline',
-        onTap: () => _info(context, 'Connection', Icons.cloud_done_rounded, [
-          ('Back office', s.online ? 'Connected' : 'Offline'),
-          ('Waiting to send', s.pendingSync == 0 ? 'Nothing' : '${s.pendingSync}'),
-          ('Venue network', lan.linked ? (lan.isHub ? 'Linked, leading the tills' : 'Linked to the tills') : 'Not linked'),
-          ('This device', ref.read(tapProvider.notifier).terminalName),
+        tooltip: s.online ? tr('Synced') : tr('Offline'),
+        onTap: () => _info(context, tr('Connection'), Icons.cloud_done_rounded, [
+          (tr('Back office'), s.online ? tr('Connected') : tr('Offline')),
+          (tr('Waiting to send'), s.pendingSync == 0 ? tr('Nothing') : '${s.pendingSync}'),
+          (tr('Venue network'), lan.linked ? (lan.isHub ? tr('Linked, leading the tills') : tr('Linked to the tills')) : tr('Not linked')),
+          (tr('This device'), ref.read(tapProvider.notifier).terminalName),
         ], more: () => goNavigator.currentState?.push(MaterialPageRoute<void>(builder: (_) => const ConnectionPage()))),
       ),
     ]);
@@ -142,8 +143,8 @@ void _info(BuildContext context, String title, IconData icon, List<(String, Stri
             TextButton(onPressed: () {
               Navigator.pop(c);
               more();
-            }, child: const Text('Network and hardware')),
-          TextButton(onPressed: () => Navigator.pop(c), child: const Text('Done')),
+            }, child: Text(tr('Network and hardware'))),
+          TextButton(onPressed: () => Navigator.pop(c), child: Text(tr('Done'))),
         ],
       ),
     );
@@ -308,8 +309,8 @@ class _GoFrameState extends ConsumerState<GoFrame> {
                       child: ListTile(
                         leading: Icon(Icons.room_service_rounded, color: Tp.onLime),
                         title: Text(s.alerts.first, style: TextStyle(color: Tp.onLime, fontWeight: FontWeight.w800)),
-                        subtitle: s.alerts.length > 1 ? Text('and ${s.alerts.length - 1} more', style: TextStyle(color: Tp.onLime)) : null,
-                        trailing: TextButton(onPressed: () => ref.read(tapProvider.notifier).clearAlerts(), child: Text('OK', style: TextStyle(color: Tp.onLime, fontWeight: FontWeight.w800))),
+                        subtitle: s.alerts.length > 1 ? Text(tr('and {0} more', [s.alerts.length - 1]), style: TextStyle(color: Tp.onLime)) : null,
+                        trailing: TextButton(onPressed: () => ref.read(tapProvider.notifier).clearAlerts(), child: Text(tr('OK'), style: TextStyle(color: Tp.onLime, fontWeight: FontWeight.w800))),
                       ),
                     ),
             ),
@@ -342,14 +343,14 @@ class _Offline extends ConsumerWidget {
               child: Column(mainAxisSize: MainAxisSize.min, children: [
                 const Icon(Icons.wifi_off_rounded, size: 48, color: Tp.amber),
                 const SizedBox(height: 12),
-                Text('Waiting for the back office', style: Theme.of(context).textTheme.titleLarge),
+                Text(tr('Waiting for the back office'), style: Theme.of(context).textTheme.titleLarge),
                 const SizedBox(height: 6),
-                const Text('Orders are held until this device is back online, so nothing clashes with the till.', textAlign: TextAlign.center),
+                Text(tr('Orders are held until this device is back online, so nothing clashes with the till.'), textAlign: TextAlign.center),
                 const SizedBox(height: 18),
                 FilledButton.icon(
                   onPressed: () => ref.read(tapProvider.notifier).refresh(),
                   icon: const Icon(Icons.refresh_rounded),
-                  label: const Text('Try again'),
+                  label: Text(tr('Try again')),
                 ),
               ]),
             ),
@@ -372,16 +373,16 @@ class _NotLicensed extends ConsumerWidget {
         child: Column(mainAxisSize: MainAxisSize.min, children: [
           const GoMark(size: 72),
           const SizedBox(height: 20),
-          Text('Vesopa Go is not on this venue\'s licence', style: t.headlineSmall, textAlign: TextAlign.center),
+          Text(tr('Vesopa Go is not on this venue\'s licence'), style: t.headlineSmall, textAlign: TextAlign.center),
           if (venue != null && venue.isNotEmpty) ...[
             const SizedBox(height: 6),
             Text(venue, style: t.titleMedium?.copyWith(color: context.goMuted), textAlign: TextAlign.center),
           ],
           const SizedBox(height: 8),
-          const Text('Ask Vesopa to add Vesopa Go to your licences. It works the moment it is added.', textAlign: TextAlign.center),
+          Text(tr('Ask Vesopa to add Vesopa Go to your licences. It works the moment it is added.'), textAlign: TextAlign.center),
           const SizedBox(height: 20),
           Wrap(spacing: 12, runSpacing: 12, alignment: WrapAlignment.center, children: [
-            OutlinedButton.icon(onPressed: () => ref.read(tapProvider.notifier).refresh(), icon: const Icon(Icons.refresh_rounded), label: const Text('Check again')),
+            OutlinedButton.icon(onPressed: () => ref.read(tapProvider.notifier).refresh(), icon: const Icon(Icons.refresh_rounded), label: Text(tr('Check again'))),
             OutlinedButton.icon(
               onPressed: () async {
                 // This screen sits above the app's Navigator (MaterialApp.builder),
@@ -392,18 +393,18 @@ class _NotLicensed extends ConsumerWidget {
                     true == await showDialog<bool>(
                   context: at,
                   builder: (c) => AlertDialog(
-                    title: const Text('Sign out of this venue?'),
-                    content: const Text('This device goes back to the first screen, to sign in to another venue.'),
+                    title: Text(tr('Sign out of this venue?')),
+                    content: Text(tr('This device goes back to the first screen, to sign in to another venue.')),
                     actions: [
-                      TextButton(onPressed: () => Navigator.pop(c, false), child: const Text('Cancel')),
-                      FilledButton(onPressed: () => Navigator.pop(c, true), child: const Text('Sign out')),
+                      TextButton(onPressed: () => Navigator.pop(c, false), child: Text(tr('Cancel'))),
+                      FilledButton(onPressed: () => Navigator.pop(c, true), child: Text(tr('Sign out'))),
                     ],
                   ),
                 );
                 if (sure == true) await ref.read(tapProvider.notifier).forgetPhone();
               },
               icon: const Icon(Icons.logout_rounded),
-              label: const Text('Sign out of this venue'),
+              label: Text(tr('Sign out of this venue')),
             ),
           ]),
         ]),

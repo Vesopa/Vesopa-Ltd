@@ -33,6 +33,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/widgets.dart';
 import 'package:http/http.dart' as http;
+import 'package:vesopa_epos/l10n/tr.dart';
 
 class ActivityLog {
   ActivityLog._();
@@ -248,7 +249,7 @@ class ActivityLog {
       }
       label = (label ?? '').replaceAll(RegExp(r'\s+'), ' ').trim();
       if (label.isEmpty) {
-        record('tap', target: '(no label)', detail: {'x': position.dx.round(), 'y': position.dy.round()});
+        record('tap', target: tr('(no label)'), detail: {'x': position.dx.round(), 'y': position.dy.round()});
         return;
       }
       // A PIN pad key, a quantity digit or a masked character: never the value.

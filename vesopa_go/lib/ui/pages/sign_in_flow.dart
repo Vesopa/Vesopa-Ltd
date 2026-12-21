@@ -13,6 +13,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../data/api.dart';
 import '../../data/session.dart';
 import '../theme.dart';
+import 'package:vesopa_go/l10n/tr.dart';
 
 /// Sign in with [idToken]. Throws [TapApiError] for anything the person has
 /// to read; returns quietly when they backed out of a question.
@@ -26,7 +27,7 @@ Future<void> commissionDevice(BuildContext context, WidgetRef ref, String idToke
     // A login that runs several venues: which one is this device for?
     final site = await showDialog<Map<String, dynamic>>(
       context: context,
-      builder: (c) => SimpleDialog(title: const Text('Which venue is this device for?'), children: [
+      builder: (c) => SimpleDialog(title: Text(tr('Which venue is this device for?')), children: [
         for (final s in choice.sites)
           SimpleDialogOption(onPressed: () => Navigator.pop(c, s), child: Text('${s['name'] ?? s['office_name'] ?? s['id']}')),
       ]),
@@ -70,14 +71,14 @@ class SeatsFullSheet extends StatelessWidget {
   /// "Used 3 days ago", "Used today", or when it signed in.
   static String lastUsed(Map<String, dynamic> s, [DateTime? now]) {
     final at = _at(s['last_seen_at']) ?? _at(s['signed_in_at']);
-    if (at == null) return 'Not used yet';
+    if (at == null) return tr('Not used yet');
     final days = (now ?? DateTime.now()).difference(at).inDays;
     String two(int n) => n.toString().padLeft(2, '0');
-    if (days <= 0) return 'Used today, ${two(at.hour)}:${two(at.minute)}';
-    if (days == 1) return 'Used yesterday';
-    if (days < 30) return 'Used $days days ago';
+    if (days <= 0) return tr('Used today, {0}:{1}', [two(at.hour), two(at.minute)]);
+    if (days == 1) return tr('Used yesterday');
+    if (days < 30) return tr('Used {0} days ago', [days]);
     const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
-    return 'Last used ${at.day} ${months[at.month - 1]} ${at.year}';
+    return tr('Last used {0} {1} {2}', [at.day, months[at.month - 1], at.year]);
   }
 
   @override
@@ -95,11 +96,10 @@ class SeatsFullSheet extends StatelessWidget {
         child: Padding(
           padding: const EdgeInsets.fromLTRB(20, 0, 20, 16),
           child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-            Text('All $limit Vesopa Go licences are in use', style: t.titleLarge?.copyWith(fontWeight: FontWeight.w800)),
+            Text(tr('All {0} Vesopa Go licences are in use', [limit]), style: t.titleLarge?.copyWith(fontWeight: FontWeight.w800)),
             const SizedBox(height: 6),
             Text(
-              'Sign one of these devices out and this one takes its licence. '
-              'A device that is not used for 30 days gives its licence back by itself.',
+              tr('Sign one of these devices out and this one takes its licence. A device that is not used for 30 days gives its licence back by itself.'),
               style: t.bodyMedium?.copyWith(color: context.goMuted),
             ),
             const SizedBox(height: 12),
@@ -121,24 +121,24 @@ class SeatsFullSheet extends StatelessWidget {
                         final sure = await showDialog<bool>(
                           context: context,
                           builder: (c) => AlertDialog(
-                            title: Text('Sign out $name?'),
-                            content: const Text('It stops working until somebody signs it in again. Bills it holds stay in the back office.'),
+                            title: Text(tr('Sign out {0}?', [name])),
+                            content: Text(tr('It stops working until somebody signs it in again. Bills it holds stay in the back office.')),
                             actions: [
-                              TextButton(onPressed: () => Navigator.pop(c, false), child: const Text('Cancel')),
-                              FilledButton(onPressed: () => Navigator.pop(c, true), child: const Text('Sign it out')),
+                              TextButton(onPressed: () => Navigator.pop(c, false), child: Text(tr('Cancel'))),
+                              FilledButton(onPressed: () => Navigator.pop(c, true), child: Text(tr('Sign it out'))),
                             ],
                           ),
                         );
                         if (sure == true && context.mounted) Navigator.pop(context, s);
                       },
-                      child: const Text('Sign out'),
+                      child: Text(tr('Sign out')),
                     ),
                   );
                 },
               ),
             ),
             const SizedBox(height: 8),
-            TextButton(onPressed: () => Navigator.pop(context), child: const Text('Not now')),
+            TextButton(onPressed: () => Navigator.pop(context), child: Text(tr('Not now'))),
           ]),
         ),
       ),

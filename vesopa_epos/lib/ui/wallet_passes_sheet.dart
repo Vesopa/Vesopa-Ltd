@@ -32,6 +32,7 @@ import '../main.dart';
 import 'theme.dart';
 import 'widgets/pos_message.dart';
 import 'widgets/wallet_qr.dart';
+import 'package:vesopa_epos/l10n/tr.dart';
 
 /// Show [name]'s cards. [subjectId] is the customer, staff or promotion id.
 Future<void> showWalletPasses(
@@ -137,17 +138,17 @@ class _WalletSheetState extends ConsumerState<_WalletSheet> {
     final written = await writeDisplayControl(
       base.copyWith(
         customerQr: pass.scanUrl,
-        customerQrCaption: 'Scan to add your ${pass.label.toLowerCase()}',
+        customerQrCaption: tr('Scan to add your {0}', [pass.label.toLowerCase()]),
       ),
     );
     if (!mounted) return;
 
     if (!written) {
-      PosMessenger.error(context, 'The customer screen could not be updated.');
+      PosMessenger.error(context, tr('The customer screen could not be updated.'));
       return;
     }
     setState(() => _onDisplay = pass.kind);
-    PosMessenger.success(context, 'On the customer screen.');
+    PosMessenger.success(context, tr('On the customer screen.'));
   }
 
   Future<void> _clearDisplay() async {
@@ -169,13 +170,12 @@ class _WalletSheetState extends ConsumerState<_WalletSheet> {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             Text(
-              widget.name.trim().isEmpty ? 'Wallet cards' : widget.name,
+              widget.name.trim().isEmpty ? tr('Wallet cards') : widget.name,
               style: const TextStyle(fontSize: 19, fontWeight: FontWeight.w700),
             ),
             const SizedBox(height: 4),
-            const Text(
-              'Point a phone at a code. An iPhone gets an Apple pass and '
-              'anything else gets a Google one — there is nothing to choose.',
+            Text(
+              tr('Point a phone at a code. An iPhone gets an Apple pass and anything else gets a Google one — there is nothing to choose.'),
               style: TextStyle(fontSize: 12.5, height: 1.4, color: Pos.graphite),
             ),
             const SizedBox(height: 16),
@@ -188,14 +188,12 @@ class _WalletSheetState extends ConsumerState<_WalletSheet> {
             else if (_error != null)
               _Note(_error!)
             else if (offer == null || !offer.enabled)
-              const _Note(
-                'This venue is not issuing wallet passes yet. They are switched '
-                'on in the back office, under Wallet passes.',
+              _Note(
+                tr('This venue is not issuing wallet passes yet. They are switched on in the back office, under Wallet passes.'),
               )
             else if (offer.passes.isEmpty)
-              const _Note(
-                'There are no cards to offer this customer. Check which passes '
-                'the venue issues in the back office.',
+              _Note(
+                tr('There are no cards to offer this customer. Check which passes the venue issues in the back office.'),
               )
             else
               Flexible(
@@ -269,13 +267,13 @@ class _PassCard extends StatelessWidget {
                 if (onDisplay)
                   FilledButton.tonalIcon(
                     icon: const Icon(Icons.stop_circle_outlined, size: 18),
-                    label: const Text('Take it off their screen'),
+                    label: Text(tr('Take it off their screen')),
                     onPressed: onHide,
                   )
                 else
                   FilledButton.icon(
                     icon: const Icon(Icons.tv_outlined, size: 18),
-                    label: const Text('Show on the customer screen'),
+                    label: Text(tr('Show on the customer screen')),
                     onPressed: onShow,
                   ),
               ],

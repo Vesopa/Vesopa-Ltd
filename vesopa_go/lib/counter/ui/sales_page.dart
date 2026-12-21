@@ -24,6 +24,7 @@ import '../data/journal.dart';
 import 'card_pay_screen.dart';
 import 'receipt_print.dart';
 import 'receipt_view.dart';
+import 'package:vesopa_go/l10n/tr.dart';
 
 class SalesPage extends ConsumerWidget {
   const SalesPage({super.key});
@@ -42,14 +43,14 @@ class SalesPage extends ConsumerWidget {
           key: const ValueKey('refund-no-receipt'),
           onPressed: () => _refundWithoutReceipt(context, ref),
           icon: const Icon(Icons.undo_rounded),
-          label: const Text('Refund without a receipt'),
+          label: Text(tr('Refund without a receipt')),
         ),
       ),
     );
     if (sales.isEmpty) {
       return Column(children: [
         noReceipt,
-        Expanded(child: Center(child: Text('No sales yet today', style: t.titleMedium))),
+        Expanded(child: Center(child: Text(tr('No sales yet today'), style: t.titleMedium))),
       ]);
     }
     return ListView.separated(
@@ -66,9 +67,9 @@ class SalesPage extends ConsumerWidget {
             backgroundColor: Theme.of(context).colorScheme.surfaceContainer,
             child: Icon(card ? Icons.credit_card_rounded : Icons.payments_rounded, size: 20),
           ),
-          title: Text('Receipt ${s.number} · ${hhmm(s.at)}'),
+          title: Text(tr('Receipt {0} · {1}', [s.number, hhmm(s.at)])),
           subtitle: Text(
-            '${s.lines.fold<int>(0, (n, l) => n + l.quantity)} items · ${s.clerk}${s.refunds.isEmpty ? '' : ' · refunded ${money(s.refundedMinor)}'}',
+            tr('{0} items · {1}{2}', [s.lines.fold<int>(0, (n, l) => n + l.quantity), s.clerk, s.refunds.isEmpty ? '' : ' · refunded ${money(s.refundedMinor)}']),
           ),
           trailing: Money(s.totalMinor, style: t.titleMedium?.copyWith(color: s.refundableMinor <= 0 ? Tp.danger : null)),
           onTap: () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => SaleDetailPage(saleId: s.id))),
@@ -82,7 +83,7 @@ class SalesPage extends ConsumerWidget {
 bool paidOnline(SaleRecord sale) => sale.payments.any((p) => p.kind == 'qr' || p.kind == 'online');
 
 Future<void> _refundWithoutReceipt(BuildContext context, WidgetRef ref) async {
-  final manager = await askManager(context, ref, why: 'Refund without a receipt', permission: TillPermission.refund);
+  final manager = await askManager(context, ref, why: tr('Refund without a receipt'), permission: TillPermission.refund);
   if (manager == null || !context.mounted) return;
   final reasons = await reasonsFor(ref, 'refund');
   if (!context.mounted) return;
@@ -105,12 +106,12 @@ class SaleDetailPage extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final sale = ref.watch(journalProvider.select((j) => j.sales.where((s) => s.id == saleId).firstOrNull));
-    if (sale == null) return Scaffold(appBar: AppBar(), body: const Center(child: Text('This sale was closed by an End of day.')));
+    if (sale == null) return Scaffold(appBar: AppBar(), body: Center(child: Text(tr('This sale was closed by an End of day.'))));
     // Paid online at a Bangladesh venue (QR Pay, 2026-12-10): only Vesopa can
     // refund it; the server refuses the till's refund too.
     final locked = ref.watch(tapProvider.select((s) => s.config.bangladesh)) && paidOnline(sale);
     return Scaffold(
-      appBar: AppBar(title: Text('Receipt ${sale.number}')),
+      appBar: AppBar(title: Text(tr('Receipt {0}', [sale.number]))),
       body: SafeArea(
         child: Center(
           child: ConstrainedBox(
@@ -118,20 +119,20 @@ class SaleDetailPage extends ConsumerWidget {
             child: ListView(padding: const EdgeInsets.all(16), children: [
               ReceiptView(sale: sale),
               const SizedBox(height: 16),
-              FilledButton.icon(onPressed: () => printReceipt(context, ref, sale), icon: const Icon(Icons.print_rounded), label: const Text('Print the receipt')),
+              FilledButton.icon(onPressed: () => printReceipt(context, ref, sale), icon: const Icon(Icons.print_rounded), label: Text(tr('Print the receipt'))),
               const SizedBox(height: 8),
-              OutlinedButton.icon(onPressed: () => emailReceipt(context, ref, sale.id), icon: const Icon(Icons.email_rounded), label: const Text('Email the receipt')),
+              OutlinedButton.icon(onPressed: () => emailReceipt(context, ref, sale.id), icon: const Icon(Icons.email_rounded), label: Text(tr('Email the receipt'))),
               const SizedBox(height: 10),
               OutlinedButton.icon(
                 key: const ValueKey('refund'),
                 onPressed: sale.refundableMinor <= 0 || locked ? null : () => _refund(context, ref, sale),
                 icon: Icon(locked ? Icons.lock_rounded : Icons.undo_rounded),
-                label: Text(sale.refundableMinor <= 0 ? 'Refunded in full' : locked ? 'Paid online: only Vesopa can refund this' : 'Refund'),
+                label: Text(sale.refundableMinor <= 0 ? tr('Refunded in full') : locked ? tr('Paid online: only Vesopa can refund this') : tr('Refund')),
               ),
               if (locked && sale.refundableMinor > 0)
                 Padding(
                   padding: const EdgeInsets.only(top: 6),
-                  child: Text('Ask for a refund in the back office, under Features & payouts.',
+                  child: Text(tr('Ask for a refund in the back office, under Features & payouts.'),
                       textAlign: TextAlign.center, style: Theme.of(context).textTheme.bodySmall),
                 ),
             ]),
@@ -142,7 +143,7 @@ class SaleDetailPage extends ConsumerWidget {
   }
 
   Future<void> _refund(BuildContext context, WidgetRef ref, SaleRecord sale) async {
-    final manager = await askManager(context, ref, why: 'Refund receipt ${sale.number}', permission: TillPermission.refund);
+    final manager = await askManager(context, ref, why: tr('Refund receipt {0}', [sale.number]), permission: TillPermission.refund);
     if (manager == null || !context.mounted) return;
     final reasons = await reasonsFor(ref, 'refund');
     if (!context.mounted) return;
@@ -207,14 +208,14 @@ Future<bool> runRefund(BuildContext context, WidgetRef ref, RefundPlan plan, {Sa
           if (reference.startsWith('pocket:')) {
             // Taken on a Dojo Pocket, which Go no longer drives (2026-11-18):
             // the refund is done in Dojo's own app on the Pocket.
-            messenger.showSnackBar(const SnackBar(content: Text('This was paid on a Dojo Pocket. Refund it in the Dojo app on the Pocket.')));
+            messenger.showSnackBar(SnackBar(content: Text(tr('This was paid on a Dojo Pocket. Refund it in the Dojo app on the Pocket.'))));
             return false;
           } else {
             await api.refund(reference, amountMinor: plan.amountMinor, approvedBy: manager, reason: reason);
             ref.read(tapProvider.notifier).refunded(reference, (sale?.refundedMinor ?? 0) + plan.amountMinor);
           }
         } on TapApiError catch (e) {
-          messenger.showSnackBar(SnackBar(content: Text('The refund did not go through: ${e.message}')));
+          messenger.showSnackBar(SnackBar(content: Text(tr('The refund did not go through: {0}', [e.message]))));
           return false;
         }
       }
@@ -247,9 +248,9 @@ Future<bool> runRefund(BuildContext context, WidgetRef ref, RefundPlan plan, {Sa
   });
   messenger.showSnackBar(SnackBar(
     content: Text(switch (plan.route) {
-      RefundRoute.toCard => '${money(plan.amountMinor)} refunded to the card',
-      RefundRoute.machine => '${money(plan.amountMinor)} refunded on the card machine',
-      RefundRoute.cash => 'Give the customer ${money(plan.amountMinor)} from the drawer',
+      RefundRoute.toCard => tr('{0} refunded to the card', [money(plan.amountMinor)]),
+      RefundRoute.machine => tr('{0} refunded on the card machine', [money(plan.amountMinor)]),
+      RefundRoute.cash => tr('Give the customer {0} from the drawer', [money(plan.amountMinor)]),
     }),
   ));
   return true;
@@ -271,7 +272,7 @@ class RefundSheet extends StatefulWidget {
 
 class _RefundSheetState extends State<RefundSheet> {
   late final _amount = TextEditingController(text: widget.sale == null ? '' : (widget.sale!.refundableMinor / 100).toStringAsFixed(2));
-  late String _reason = widget.reasons.isEmpty ? 'Refund' : widget.reasons.first;
+  late String _reason = widget.reasons.isEmpty ? tr('Refund') : widget.reasons.first;
   late final List<RefundRoute> _routes = widget.cashOnly ? const [RefundRoute.cash] : refundRoutesFor(widget.sale);
   late RefundRoute _route = widget.sale?.cardPayment == null ? RefundRoute.cash : _routes.first;
   bool _byItem = false;
@@ -303,14 +304,14 @@ class _RefundSheetState extends State<RefundSheet> {
       padding: EdgeInsets.fromLTRB(20, 0, 20, 20 + MediaQuery.of(context).viewInsets.bottom),
       child: SingleChildScrollView(
         child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-          Text(sale == null ? 'Refund without a receipt' : 'Refund receipt ${sale.number}', style: t.titleLarge),
-          if (sale != null) Text('Up to ${money(max)} can go back', style: t.bodySmall),
+          Text(sale == null ? tr('Refund without a receipt') : tr('Refund receipt {0}', [sale.number]), style: t.titleLarge),
+          if (sale != null) Text(tr('Up to {0} can go back', [money(max)]), style: t.bodySmall),
           const SizedBox(height: 16),
           if (sale != null && sale.lines.isNotEmpty)
             SegmentedButton<bool>(
-              segments: const [
-                ButtonSegment(value: false, label: Text('An amount'), icon: Icon(Icons.edit_rounded)),
-                ButtonSegment(value: true, label: Text('By item'), icon: Icon(Icons.checklist_rounded)),
+              segments: [
+                ButtonSegment(value: false, label: Text(tr('An amount')), icon: Icon(Icons.edit_rounded)),
+                ButtonSegment(value: true, label: Text(tr('By item')), icon: Icon(Icons.checklist_rounded)),
               ],
               selected: {_byItem},
               onSelectionChanged: (s) => setState(() => _byItem = s.first),
@@ -321,16 +322,16 @@ class _RefundSheetState extends State<RefundSheet> {
               ListTile(
                 contentPadding: EdgeInsets.zero,
                 title: Text(sale.lines[i].name),
-                subtitle: Text('${sale.lines[i].quantity} sold · ${money(sale.lines[i].totalMinor)}'),
+                subtitle: Text(tr('{0} sold · {1}', [sale.lines[i].quantity, money(sale.lines[i].totalMinor)])),
                 trailing: Row(mainAxisSize: MainAxisSize.min, children: [
                   IconButton(
-                    tooltip: 'One fewer',
+                    tooltip: tr('One fewer'),
                     onPressed: _qty[i] == 0 ? null : () => setState(() => _qty[i]--),
                     icon: const Icon(Icons.remove_circle_outline_rounded),
                   ),
                   SizedBox(width: 24, child: Text('${_qty[i]}', textAlign: TextAlign.center, style: t.titleMedium)),
                   IconButton(
-                    tooltip: 'One more',
+                    tooltip: tr('One more'),
                     onPressed: _qty[i] >= sale.lines[i].quantity ? null : () => setState(() => _qty[i]++),
                     icon: const Icon(Icons.add_circle_outline_rounded),
                   ),
@@ -342,10 +343,10 @@ class _RefundSheetState extends State<RefundSheet> {
               autofocus: sale == null,
               onChanged: (_) => setState(() {}),
               keyboardType: const TextInputType.numberWithOptions(decimal: true),
-              decoration: InputDecoration(labelText: sale == null ? 'Amount' : 'Amount (up to ${money(max)})', prefixText: '£ '),
+              decoration: InputDecoration(labelText: sale == null ? tr('Amount') : tr('Amount (up to {0})', [money(max)]), prefixText: '£ '),
             ),
           const SizedBox(height: 18),
-          Text('How it goes back', style: t.titleSmall),
+          Text(tr('How it goes back'), style: t.titleSmall),
           const SizedBox(height: 6),
           RadioGroup<RefundRoute>(
             groupValue: _route,
@@ -359,14 +360,14 @@ class _RefundSheetState extends State<RefundSheet> {
                     secondary: Icon(r.icon),
                     title: Text(r.label),
                     subtitle: Text(r == RefundRoute.machine && sale?.cardPayment == null
-                        ? 'Any amount: the customer presents a card on the machine. A manager has approved it.'
+                        ? tr('Any amount: the customer presents a card on the machine. A manager has approved it.')
                         : r.detail),
                   ),
                 ),
             ]),
           ),
           const SizedBox(height: 10),
-          Text('Why', style: t.titleSmall),
+          Text(tr('Why'), style: t.titleSmall),
           const SizedBox(height: 6),
           Wrap(spacing: 8, runSpacing: 8, children: [
             for (final r in widget.reasons) ChoiceChip(label: Text(r), selected: _reason == r, onSelected: (_) => setState(() => _reason = r)),
@@ -378,7 +379,7 @@ class _RefundSheetState extends State<RefundSheet> {
             onPressed: ok
                 ? () => Navigator.pop(context, RefundPlan(amountMinor: v, reason: _reason, route: _route, items: _byItem ? _itemsWords : ''))
                 : null,
-            child: Text(ok ? 'Refund ${money(v)}' : 'Refund'),
+            child: Text(ok ? tr('Refund {0}', [money(v)]) : tr('Refund')),
           ),
         ]),
       ),
@@ -407,7 +408,7 @@ class _MachineRefundPageState extends ConsumerState<MachineRefundPage> {
     ..onCancelRefused = () {
       if (!mounted) return;
       setState(() => _cancelling = false);
-      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('The card is already in. Wait for the card machine to finish.')));
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(tr('The card is already in. Wait for the card machine to finish.'))));
     };
 
   @override
@@ -421,11 +422,11 @@ class _MachineRefundPageState extends ConsumerState<MachineRefundPage> {
       context: context,
       barrierDismissible: false,
       builder: (c) => AlertDialog.adaptive(
-        title: const Text('Check the signature'),
-        content: const Text("Compare the customer's signature on the card machine's slip with the one on the back of their card."),
+        title: Text(tr('Check the signature')),
+        content: Text(tr('Compare the customer\'s signature on the card machine\'s slip with the one on the back of their card.')),
         actions: [
-          adaptiveAction(c, label: 'Decline', destructive: true, onPressed: () => Navigator.pop(c, false)),
-          adaptiveAction(c, label: 'Accept', primary: true, onPressed: () => Navigator.pop(c, true)),
+          adaptiveAction(c, label: tr('Decline'), destructive: true, onPressed: () => Navigator.pop(c, false)),
+          adaptiveAction(c, label: tr('Accept'), primary: true, onPressed: () => Navigator.pop(c, true)),
         ],
       ),
     );
@@ -490,14 +491,14 @@ class _MachineRefundPageState extends ConsumerState<MachineRefundPage> {
       data: Tp.theme(Brightness.dark, font: Theme.of(context).textTheme.bodyMedium?.fontFamily),
       child: CardPayScreen(
         amountMinor: widget.amountMinor,
-        heading: widget.paymentId == null ? 'Refund on the card machine' : 'Refund to the card',
+        heading: widget.paymentId == null ? tr('Refund on the card machine') : tr('Refund to the card'),
         step: mapped.step,
-        detail: _step == PayStep.onMachine ? 'Ask the customer to present their card on the card machine' : mapped.detail,
+        detail: _step == PayStep.onMachine ? tr('Ask the customer to present their card on the card machine') : mapped.detail,
         device: "The venue's card machine",
         machine: true,
-        result: r == null ? null : (r.result == PayResult.declined ? PaymentOutcome(PayResult.declined, message: r.message == 'Declined' ? 'The refund was declined. Nothing went back.' : r.message) : r),
+        result: r == null ? null : (r.result == PayResult.declined ? PaymentOutcome(PayResult.declined, message: r.message == 'Declined' ? tr('The refund was declined. Nothing went back.') : r.message) : r),
         actions: [
-          if (r != null) (icon: Icons.close_rounded, label: 'Close', onPressed: () => Navigator.pop(context, r), primary: true),
+          if (r != null) (icon: Icons.close_rounded, label: tr('Close'), onPressed: () => Navigator.pop(context, r), primary: true),
         ],
         onCancel: r == null && const {PayStep.onMachine, PayStep.pin, PayStep.cancelling}.contains(_step)
             ? () {

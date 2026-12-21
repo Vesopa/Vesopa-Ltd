@@ -9,6 +9,7 @@ import '../data/till_seat.dart';
 import '../main.dart' show licenceProvider;
 import 'theme.dart';
 import 'widgets/pos_message.dart';
+import 'package:vesopa_epos/l10n/tr.dart';
 
 /// One way to reach Vesopa.
 class _Contact {
@@ -133,16 +134,12 @@ class AboutPage extends StatelessWidget {
               const _Licence(),
               const SizedBox(height: 26),
 
-              Text('What Vesopa does',
+              Text(tr('What Vesopa does'),
                   style: theme.textTheme.titleMedium
                       ?.copyWith(fontWeight: FontWeight.w700)),
               const SizedBox(height: 8),
               Text(
-                'Vesopa builds vending, software and payment systems for '
-                'hospitality and retail. This till is the front of that: it '
-                'keeps selling when the network does not, syncs every sale back '
-                'to the back office, and takes card payments through Dojo — on '
-                'the counter or on a reader.',
+                tr('Vesopa builds vending, software and payment systems for hospitality and retail. This till is the front of that: it keeps selling when the network does not, syncs every sale back to the back office, and takes card payments through Dojo — on the counter or on a reader.'),
                 style: theme.textTheme.bodyMedium
                     ?.copyWith(color: scheme.onSurfaceVariant, height: 1.5),
               ),
@@ -151,7 +148,7 @@ class AboutPage extends StatelessWidget {
               const _Features(),
               const SizedBox(height: 26),
 
-              Text('Get in touch',
+              Text(tr('Get in touch'),
                   style: theme.textTheme.titleMedium
                       ?.copyWith(fontWeight: FontWeight.w700)),
               const SizedBox(height: 12),
@@ -178,7 +175,7 @@ class AboutPage extends StatelessWidget {
                 child: Column(
                   children: [
                     Text(
-                      'VESOPA EPOS',
+                      tr('VESOPA EPOS'),
                       style: theme.textTheme.labelLarge?.copyWith(
                         letterSpacing: 2,
                         color: scheme.onSurfaceVariant,
@@ -192,7 +189,7 @@ class AboutPage extends StatelessWidget {
                     ),
                     const SizedBox(height: 10),
                     Text(
-                      '© ${DateTime.now().year} Vesopa EPOS Limited',
+                      tr('© {0} Vesopa EPOS Limited', [DateTime.now().year]),
                       style: theme.textTheme.bodySmall?.copyWith(
                         color: scheme.onSurfaceVariant.withValues(alpha: 0.7),
                       ),
@@ -274,7 +271,7 @@ class _Hero extends StatelessWidget {
               mainAxisSize: MainAxisSize.min,
               children: [
                 Text(
-                  'VESOPA EPOS',
+                  tr('VESOPA EPOS'),
                   style: theme.textTheme.headlineMedium?.copyWith(
                     fontWeight: FontWeight.w900,
                     letterSpacing: 1.4,
@@ -293,8 +290,7 @@ class _Hero extends StatelessWidget {
                 ),
                 const SizedBox(height: 12),
                 Text(
-                  'Point of sale that never stops trading — offline-first, '
-                  'card-ready, and built for the counter.',
+                  tr('Point of sale that never stops trading — offline-first, card-ready, and built for the counter.'),
                   textAlign: wide ? TextAlign.start : TextAlign.center,
                   style: theme.textTheme.bodyMedium?.copyWith(
                     color: scheme.onPrimaryContainer.withValues(alpha: 0.85),
@@ -332,7 +328,7 @@ class _ThisTill extends ConsumerWidget {
     if (context.mounted) {
       PosMessenger.info(
         context,
-        'Open the Microsoft Store, then Library, and update Vesopa EPOS there.',
+        tr('Open the Microsoft Store, then Library, and update Vesopa EPOS there.'),
       );
     }
   }
@@ -360,7 +356,7 @@ class _ThisTill extends ConsumerWidget {
             mainAxisSize: MainAxisSize.min,
             children: [
               Text(
-                'Version ${VesopaBrand.appVersion}',
+                tr('Version {0}', [VesopaBrand.appVersion]),
                 style: theme.textTheme.bodyMedium?.copyWith(fontWeight: FontWeight.w700),
               ),
               if (licence != null)
@@ -369,7 +365,7 @@ class _ThisTill extends ConsumerWidget {
                   style: theme.textTheme.bodySmall?.copyWith(color: scheme.onSurfaceVariant),
                 ),
               Text(
-                'Updates install only when you choose.',
+                tr('Updates install only when you choose.'),
                 style: theme.textTheme.bodySmall?.copyWith(color: scheme.onSurfaceVariant),
               ),
             ],
@@ -377,7 +373,7 @@ class _ThisTill extends ConsumerWidget {
           FilledButton.tonalIcon(
             onPressed: () => _checkForUpdates(context),
             icon: const Icon(Icons.system_update_alt, size: 18),
-            label: const Text('Check for updates'),
+            label: Text(tr('Check for updates')),
           ),
         ],
       ),

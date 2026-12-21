@@ -4,6 +4,7 @@ import 'package:uuid/uuid.dart';
 import 'local/database.dart';
 import 'order_repository.dart';
 import 'split_portions.dart' show decodeLineIds;
+import 'package:vesopa_epos/l10n/tr.dart';
 
 /// Saving orders to tables, moving them, and splitting bills.
 class TableRepository {
@@ -401,7 +402,7 @@ class TableOccupied implements Exception {
   final Order existing;
 
   @override
-  String toString() => 'Table $tableNumber already has an open bill.';
+  String toString() => tr('Table {0} already has an open bill.', [tableNumber]);
 }
 
 /// The moved items and the share's payments did not come out the same: undo.

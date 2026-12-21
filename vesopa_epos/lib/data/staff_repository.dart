@@ -7,6 +7,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'local/database.dart';
 import 'till_permissions.dart';
 import 'lan/lan_catalogue.dart';
+import 'package:vesopa_epos/l10n/tr.dart';
 
 /// Why a staff list could not be pulled, in words a manager standing at the
 /// till can act on.
@@ -67,8 +68,7 @@ class StaffRepository {
     final token = terminalToken;
     if (token == null) {
       throw StaffSyncFailed(
-        'This terminal was set up before staff sign-on existed. Sign the till '
-        'in again from Settings to enable it.',
+        tr('This terminal was set up before staff sign-on existed. Sign the till in again from Settings to enable it.'),
       );
     }
 
@@ -89,18 +89,18 @@ class StaffRepository {
       );
     } catch (e) {
       throw StaffSyncFailed(
-        'Could not reach the back office to update the staff list.\n\n$e',
+        tr('Could not reach the back office to update the staff list.\n\n{0}', [e]),
       );
     }
 
     if (res.statusCode == 401) {
       throw StaffSyncFailed(
         (jsonDecode(res.body) as Map<String, dynamic>)['error'] as String? ??
-            'This terminal needs to be signed in again.',
+            tr('This terminal needs to be signed in again.'),
       );
     }
     if (res.statusCode != 200) {
-      throw StaffSyncFailed('The back office refused the staff list.');
+      throw StaffSyncFailed(tr('The back office refused the staff list.'));
     }
 
     final rows = (jsonDecode(res.body) as List)
@@ -214,8 +214,7 @@ class StaffRepository {
     final token = terminalToken;
     if (token == null) {
       throw StaffSyncFailed(
-        'This terminal was set up before staff sign-on existed. Sign the till '
-        'in again from Settings to add staff here.',
+        tr('This terminal was set up before staff sign-on existed. Sign the till in again from Settings to add staff here.'),
       );
     }
 
@@ -248,7 +247,7 @@ class StaffRepository {
       // The server's own words. It is the one that knows whose PIN this
       // already is, and naming them is the whole use of the message.
       throw StaffSyncFailed(
-        body['error'] as String? ?? 'The back office refused that.',
+        body['error'] as String? ?? tr('The back office refused that.'),
       );
     }
 

@@ -9,6 +9,7 @@ import 'till_permissions.dart';
 export 'mix_match_engine.dart';
 export 'till_permissions.dart';
 import 'package:flutter/foundation.dart';
+import 'package:vesopa_go/l10n/tr.dart';
 
 /// The venue's currency symbol: '£', or '৳' for a venue in Bangladesh
 /// (/api/tap/config `region`, server region.js; 2026-12-09).
@@ -307,7 +308,7 @@ class VoidRecord {
   final String approvedBy;
 
   @override
-  String toString() => 'Void $quantity× $name (${money(amountMinor)}): $reason. By $by, approved by $approvedBy';
+  String toString() => tr('Void {0}× {1} ({2}): {3}. By {4}, approved by {5}', [quantity, name, money(amountMinor), reason, by, approvedBy]);
 }
 
 /// An open bill: a table's, or a tab's.

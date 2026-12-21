@@ -1,5 +1,6 @@
 import 'dart:io';
 import 'dart:typed_data';
+import 'package:vesopa_epos/l10n/tr.dart';
 
 
 /// A receipt printed on the Teya card machine's own printer through Teya's
@@ -139,10 +140,10 @@ List<Map<String, dynamic>> teyaReceiptRows({
   for (final a in venue.addressLines) {
     if (a.trim().isNotEmpty) rows.add(_item(_text(a, align: 'CENTER')));
   }
-  if (venue.phone.trim().isNotEmpty) rows.add(_item(_text('Tel ${venue.phone}', align: 'CENTER')));
-  if (venue.vatNumber.trim().isNotEmpty) rows.add(_item(_text('VAT No. ${venue.vatNumber}', align: 'CENTER')));
+  if (venue.phone.trim().isNotEmpty) rows.add(_item(_text(tr('Tel {0}', [venue.phone]), align: 'CENTER')));
+  if (venue.vatNumber.trim().isNotEmpty) rows.add(_item(_text(tr('VAT No. {0}', [venue.vatNumber]), align: 'CENTER')));
   if (venue.companyNumber.trim().isNotEmpty) {
-    rows.add(_item(_text('Company No. ${venue.companyNumber}', align: 'CENTER')));
+    rows.add(_item(_text(tr('Company No. {0}', [venue.companyNumber]), align: 'CENTER')));
   }
   rows.add(_spacer);
   rows.add(_item(_text(heading, bold: true, align: 'CENTER')));
@@ -153,7 +154,7 @@ List<Map<String, dynamic>> teyaReceiptRows({
     '${tillName == null || tillName.isEmpty ? '' : ' · $tillName'}',
     align: 'CENTER',
   )));
-  if (clerk != null && clerk.isNotEmpty) rows.add(_item(_text('Served by $clerk', align: 'CENTER')));
+  if (clerk != null && clerk.isNotEmpty) rows.add(_item(_text(tr('Served by {0}', [clerk]), align: 'CENTER')));
   rows.add(_divider);
 
   if (lines.isNotEmpty) {
@@ -162,9 +163,9 @@ List<Map<String, dynamic>> teyaReceiptRows({
     rows.add({
       'rowType': 'table',
       'headerCells': [
-        {'element': _plain('Item', bold: true), 'weight': 6.0},
-        {'element': _plain('Qty', bold: true, align: 'RIGHT'), 'weight': 1.0},
-        {'element': _plain('Total', bold: true, align: 'RIGHT'), 'weight': 2.0},
+        {'element': _plain(tr('Item'), bold: true), 'weight': 6.0},
+        {'element': _plain(tr('Qty'), bold: true, align: 'RIGHT'), 'weight': 1.0},
+        {'element': _plain(tr('Total'), bold: true, align: 'RIGHT'), 'weight': 2.0},
       ],
       'rows': [
         for (final l in shown)
@@ -178,7 +179,7 @@ List<Map<String, dynamic>> teyaReceiptRows({
       ],
     });
     if (shown.length < lines.length) {
-      rows.add(_item(_text('+ ${lines.length - shown.length} more items')));
+      rows.add(_item(_text(tr('+ {0} more items', [lines.length - shown.length]))));
     }
     rows.add(_divider);
     if (subtotalMinor != null) rows.add(_pair('Subtotal', _money(subtotalMinor)));
@@ -191,7 +192,7 @@ List<Map<String, dynamic>> teyaReceiptRows({
   rows.add(_pair('TOTAL', _money(totalMinor), bold: true));
   rows.add(_divider);
 
-  rows.add(_item(_text('Card payment · Teya', bold: true)));
+  rows.add(_item(_text(tr('Card payment · Teya'), bold: true)));
   if (card != null) {
     final brand = (card.cardType ?? '').toUpperCase();
     if (brand.isNotEmpty || (card.cardLast4 ?? '').isNotEmpty) {
@@ -212,10 +213,10 @@ List<Map<String, dynamic>> teyaReceiptRows({
   }
   rows.add(_divider);
   if (venue.footer.trim().isNotEmpty) rows.add(_item(_text(venue.footer, align: 'CENTER')));
-  rows.add(_item(_text('Thank you', bold: true, align: 'CENTER')));
+  rows.add(_item(_text(tr('Thank you'), bold: true, align: 'CENTER')));
   rows.add(_spacer);
   rows.add(_item(_text(vesopaReceiptBrand, align: 'CENTER')));
-  rows.add(_item(_text('$vesopaReceiptCompany · vesopaepos.com', align: 'CENTER')));
+  rows.add(_item(_text(tr('{0} · vesopaepos.com', [vesopaReceiptCompany]), align: 'CENTER')));
   return rows.length > 150 ? rows.sublist(0, 150) : rows;
 }
 

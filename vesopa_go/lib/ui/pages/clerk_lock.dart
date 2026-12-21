@@ -12,6 +12,7 @@ import '../../data/session.dart';
 import '../../nfc/staff_card.dart';
 import '../../reader/staff_tap.dart';
 import '../theme.dart';
+import 'package:vesopa_go/l10n/tr.dart';
 
 class ClerkLockPage extends ConsumerStatefulWidget {
   const ClerkLockPage({super.key});
@@ -60,7 +61,7 @@ class _ClerkLockPageState extends ConsumerState<ClerkLockPage> {
   }
 
   Future<void> _card() async {
-    final id = await readCard(context, title: 'Tap your staff card', camera: false);
+    final id = await readCard(context, title: tr('Tap your staff card'), camera: false);
     if (id == null || !mounted) return;
     final clerk = ClerkAuth.byCard(ref.read(tapProvider).staff, id);
     if (clerk != null) {
@@ -96,15 +97,15 @@ class _ClerkLockPageState extends ConsumerState<ClerkLockPage> {
               const TapMark(size: 36),
               const SizedBox(width: 12),
               Expanded(child: Text(s.venue?.name ?? '', style: t.titleMedium, overflow: TextOverflow.ellipsis)),
-              if (s.demo) const Chip(label: Text('Demo')),
+              if (s.demo) Chip(label: Text(tr('Demo'))),
               if (!s.online) const Icon(Icons.cloud_off_rounded, color: Tp.amber),
             ]),
             const Spacer(),
-            Text('Enter your PIN', style: t.headlineSmall?.copyWith(fontWeight: FontWeight.w800)),
+            Text(tr('Enter your PIN'), style: t.headlineSmall?.copyWith(fontWeight: FontWeight.w800)),
             const SizedBox(height: 18),
             // One dot per digit typed, no empty slots: PINs are 1 to 8 digits.
             if (_pin.isEmpty)
-              SizedBox(height: 32, child: Center(child: Text('1 to 8 digits', style: t.bodySmall?.copyWith(color: dim))))
+              SizedBox(height: 32, child: Center(child: Text(tr('1 to 8 digits'), style: t.bodySmall?.copyWith(color: dim))))
             else Row(mainAxisAlignment: MainAxisAlignment.center, children: [
               for (var i = 0; i < _pin.length; i++)
                 AnimatedContainer(
@@ -133,13 +134,13 @@ class _ClerkLockPageState extends ConsumerState<ClerkLockPage> {
             ]),
             const SizedBox(height: 8),
             if (_nfc)
-              TextButton.icon(onPressed: _card, icon: const Icon(Icons.badge_rounded), label: const Text('Tap your staff card')),
+              TextButton.icon(onPressed: _card, icon: const Icon(Icons.badge_rounded), label: Text(tr('Tap your staff card'))),
             if (canTapStaff(ref))
               Wrap(alignment: WrapAlignment.center, spacing: 8, children: [
-                TextButton.icon(onPressed: _readerCard, icon: const Icon(Icons.nfc_rounded), label: const Text('Staff card on the reader')),
-                TextButton.icon(onPressed: () => clockByTap(context, ref), icon: const Icon(Icons.schedule_rounded), label: const Text('Clock in or out')),
+                TextButton.icon(onPressed: _readerCard, icon: const Icon(Icons.nfc_rounded), label: Text(tr('Staff card on the reader'))),
+                TextButton.icon(onPressed: () => clockByTap(context, ref), icon: const Icon(Icons.schedule_rounded), label: Text(tr('Clock in or out'))),
               ]),
-            if (s.demo) Text('Demo PINs: 1111 Sam · 2222 Alex · 3333 Priya', style: t.bodySmall),
+            if (s.demo) Text(tr('Demo PINs: 1111 Sam · 2222 Alex · 3333 Priya'), style: t.bodySmall),
           ]),
         ),
       ),

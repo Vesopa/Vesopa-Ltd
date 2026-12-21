@@ -16,6 +16,7 @@ import '../fit_text.dart';
 import '../theme.dart';
 import 'floor_editor.dart';
 import 'scan_sheet.dart';
+import 'package:vesopa_go/l10n/tr.dart';
 
 class TablesPage extends ConsumerStatefulWidget {
   const TablesPage({super.key});
@@ -65,7 +66,7 @@ class _TablesPageState extends ConsumerState<TablesPage> {
         ref.read(shellPageProvider.notifier).go(0);
         Navigator.of(context).popUntil((r) => r.isFirst);
         ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-          content: Text('$n item${n == 1 ? '' : 's'} moved to ${table.name}'),
+          content: Text(tr('{0} item{1} moved to {2}', [n, n == 1 ? '' : 's', table.name])),
         ));
         return;
       }
@@ -93,18 +94,18 @@ class _TablesPageState extends ConsumerState<TablesPage> {
       final ok = await showDialog<bool>(
         context: context,
         builder: (c) => AlertDialog(
-          title: Text('${table.name} is open on ${bill!.heldBy}'),
-          content: const Text('Take it over here? It moves to this device, and the till can no longer settle it.'),
+          title: Text(tr('{0} is open on {1}', [table.name, bill!.heldBy])),
+          content: Text(tr('Take it over here? It moves to this device, and the till can no longer settle it.')),
           actions: [
-            TextButton(onPressed: () => Navigator.pop(c, false), child: const Text('Cancel')),
-            FilledButton(onPressed: () => Navigator.pop(c, true), child: const Text('Take over')),
+            TextButton(onPressed: () => Navigator.pop(c, false), child: Text(tr('Cancel'))),
+            FilledButton(onPressed: () => Navigator.pop(c, true), child: Text(tr('Take over'))),
           ],
         ),
       );
       if (ok != true || !mounted) return;
       if (!await ref.read(tapProvider.notifier).claim(bill.id)) {
         if (mounted) {
-          ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(ref.read(tapProvider).message ?? 'Could not take the table over.')));
+          ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(ref.read(tapProvider).message ?? tr('Could not take the table over.'))));
         }
         return;
       }
@@ -120,14 +121,14 @@ class _TablesPageState extends ConsumerState<TablesPage> {
   /// A table's QR (or its NFC tag's text): a link with `table=7`, `t=7` or a
   /// trailing number, or the number on its own.
   Future<void> _scan() async {
-    final code = await scanCode(context, title: 'Scan the table', hint: 'Point at the QR code on the table');
+    final code = await scanCode(context, title: tr('Scan the table'), hint: tr('Point at the QR code on the table'));
     if (code == null || !mounted) return;
     final tables = ref.read(tapProvider).tables;
     final m = RegExp(r'(?:table|t)[=/](\d+)', caseSensitive: false).firstMatch(code) ?? RegExp(r'(\d+)\D*$').firstMatch(code);
     final n = m == null ? null : int.tryParse(m.group(1)!);
     final table = tables.where((t) => t.number == n || t.id == code || t.id == 'table-$n').firstOrNull;
     if (table == null) {
-      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('That code is not one of this venue\'s tables.')));
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(tr('That code is not one of this venue\'s tables.'))));
       return;
     }
     setState(() => _area = table.area);
@@ -143,7 +144,7 @@ class _TablesPageState extends ConsumerState<TablesPage> {
           child: Padding(
             padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
             child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-              Text('${table.name}: ${bills.length} order${bills.length == 1 ? '' : 's'}', style: Theme.of(c).textTheme.titleLarge),
+              Text(tr('{0}: {1} order{2}', [table.name, bills.length, bills.length == 1 ? '' : 's']), style: Theme.of(c).textTheme.titleLarge),
               const SizedBox(height: 8),
               for (final b in bills)
                 Card(
@@ -159,7 +160,7 @@ class _TablesPageState extends ConsumerState<TablesPage> {
                     trailing: Row(mainAxisSize: MainAxisSize.min, children: [
                       Money(b.dueMinor),
                       const SizedBox(width: 8),
-                      Text(b.heldBy == null ? 'Open' : 'Take over',
+                      Text(b.heldBy == null ? tr('Open') : tr('Take over'),
                           style: TextStyle(color: Theme.of(c).colorScheme.primary, fontWeight: FontWeight.w700)),
                     ]),
                     onTap: () => Navigator.pop(c, b.id),
@@ -170,7 +171,7 @@ class _TablesPageState extends ConsumerState<TablesPage> {
                 key: const ValueKey('order-new'),
                 onPressed: () => Navigator.pop(c, ''),
                 icon: const Icon(Icons.person_add_alt_1_rounded),
-                label: const Text('Another order at this table'),
+                label: Text(tr('Another order at this table')),
               ),
             ]),
           ),
@@ -182,17 +183,17 @@ class _TablesPageState extends ConsumerState<TablesPage> {
     return showDialog<String>(
       context: context,
       builder: (c) => AlertDialog(
-        title: Text('Whose order at ${table.name}?'),
+        title: Text(tr('Whose order at {0}?', [table.name])),
         content: TextField(
           controller: field,
           autofocus: true,
           textCapitalization: TextCapitalization.words,
-          decoration: const InputDecoration(hintText: 'A name, or leave it blank'),
+          decoration: InputDecoration(hintText: tr('A name, or leave it blank')),
           onSubmitted: (v) => Navigator.pop(c, v),
         ),
         actions: [
-          TextButton(onPressed: () => Navigator.pop(c), child: const Text('Cancel')),
-          FilledButton(onPressed: () => Navigator.pop(c, field.text), child: const Text('Start it')),
+          TextButton(onPressed: () => Navigator.pop(c), child: Text(tr('Cancel'))),
+          FilledButton(onPressed: () => Navigator.pop(c, field.text), child: Text(tr('Start it'))),
         ],
       ),
     );
@@ -207,7 +208,7 @@ class _TablesPageState extends ConsumerState<TablesPage> {
           child: SingleChildScrollView(
             padding: const EdgeInsets.fromLTRB(20, 0, 20, 20),
             child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-              Text('How many at ${table.name}?', style: Theme.of(c).textTheme.titleLarge),
+              Text(tr('How many at {0}?', [table.name]), style: Theme.of(c).textTheme.titleLarge),
               const SizedBox(height: 16),
               Wrap(spacing: 10, runSpacing: 10, children: [
                 for (var n = 1; n <= math.max(10, table.seats); n++)
@@ -230,7 +231,7 @@ class _TablesPageState extends ConsumerState<TablesPage> {
     if (s.tables.isEmpty) {
       return Center(child: Padding(
         padding: const EdgeInsets.all(32),
-        child: Text('No tables yet. Draw the floor plan in the back office and it appears here.', textAlign: TextAlign.center, style: t.bodyLarge),
+        child: Text(tr('No tables yet. Draw the floor plan in the back office and it appears here.'), textAlign: TextAlign.center, style: t.bodyLarge),
       ));
     }
     // A phone shows round buttons coloured by state, a glance at the room
@@ -258,16 +259,16 @@ class _TablesPageState extends ConsumerState<TablesPage> {
           ),
           if (phone)
             IconButton(
-              tooltip: plan ? 'Round buttons' : 'Floor plan',
+              tooltip: plan ? tr('Round buttons') : tr('Floor plan'),
               onPressed: () => _setView(!plan),
               icon: Icon(plan ? Icons.bubble_chart_rounded : Icons.grid_view_rounded),
             )
           else
             SegmentedButton<bool>(
               showSelectedIcon: false,
-              segments: const [
-                ButtonSegment(value: true, icon: Icon(Icons.grid_view_rounded), label: Text('Plan')),
-                ButtonSegment(value: false, icon: Icon(Icons.view_list_rounded), label: Text('List')),
+              segments: [
+                ButtonSegment(value: true, icon: Icon(Icons.grid_view_rounded), label: Text(tr('Plan'))),
+                ButtonSegment(value: false, icon: Icon(Icons.view_list_rounded), label: Text(tr('List'))),
               ],
               selected: {plan},
               onSelectionChanged: (v) => _setView(v.first),
@@ -276,14 +277,14 @@ class _TablesPageState extends ConsumerState<TablesPage> {
           if (s.clerk?.can(TillPermission.isManager) ?? false) ...[
             SizedBox(width: phone ? 0 : 8),
             IconButton.outlined(
-              tooltip: 'Arrange tables',
+              tooltip: tr('Arrange tables'),
               onPressed: area == null ? null : () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => FloorEditorPage(area: area))),
               icon: const Icon(Icons.edit_location_alt_rounded),
             ),
           ],
           if (go.scanTableQr) ...[
             SizedBox(width: phone ? 4 : 8),
-            IconButton.outlined(tooltip: 'Scan table QR', onPressed: _scan, icon: const Icon(Icons.qr_code_scanner_rounded)),
+            IconButton.outlined(tooltip: tr('Scan table QR'), onPressed: _scan, icon: const Icon(Icons.qr_code_scanner_rounded)),
           ],
         ]),
       ),

@@ -2,6 +2,7 @@ import 'dart:io';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
+import 'package:vesopa_go/l10n/tr.dart';
 
 /// The speaker this device itself plays on, and its volume (owner,
 /// 2026-12-20: "speaker connection ... Bluetooth speaker can be shown ... sound
@@ -26,10 +27,10 @@ class AudioRoute {
   final double? volume;
 
   String label(String device) => switch (kind) {
-        'bluetooth' => name.isEmpty ? 'A Bluetooth speaker' : '$name (Bluetooth)',
-        'airplay' => name.isEmpty ? 'An AirPlay speaker' : '$name (AirPlay)',
-        'wired' => name.isEmpty ? 'Headphones or a cable' : name,
-        _ => 'This $device',
+        'bluetooth' => name.isEmpty ? tr('A Bluetooth speaker') : tr('{0} (Bluetooth)', [name]),
+        'airplay' => name.isEmpty ? tr('An AirPlay speaker') : tr('{0} (AirPlay)', [name]),
+        'wired' => name.isEmpty ? tr('Headphones or a cable') : name,
+        _ => tr('This {0}', [device]),
       };
 }
 

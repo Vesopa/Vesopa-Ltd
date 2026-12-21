@@ -10,6 +10,7 @@ import '../../data/models.dart';
 import '../../data/session.dart';
 import '../theme.dart';
 import 'pay_sheet.dart';
+import 'package:vesopa_go/l10n/tr.dart';
 
 const _quickItem = Product(id: 'quick', name: 'Quick sale', priceMinor: 0, category: '');
 
@@ -74,7 +75,7 @@ class _QuickSalePageState extends ConsumerState<QuickSalePage> {
         FilledButton.icon(
           onPressed: _minor == 0 ? null : _charge,
           icon: const Icon(Icons.contactless_rounded),
-          label: Text('Charge ${money(_minor)}'),
+          label: Text(tr('Charge {0}', [money(_minor)])),
         ),
       ]),
     );

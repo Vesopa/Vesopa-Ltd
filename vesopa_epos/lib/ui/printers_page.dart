@@ -14,6 +14,7 @@ import '../printing/receipt_builder.dart';
 import '../printing/windows_printing.dart';
 import 'theme.dart';
 import 'widgets/pos_message.dart';
+import 'package:vesopa_epos/l10n/tr.dart';
 
 /// The terminal's printers, loaded once and kept in memory.
 final printerSettingsProvider =
@@ -61,19 +62,17 @@ class PrintersPage extends ConsumerWidget {
     return settings.when(
       loading: () => const Center(child: CircularProgressIndicator()),
       error: (e, _) =>
-          Center(child: Text('Could not read printer settings: $e')),
+          Center(child: Text(tr('Could not read printer settings: {0}', [e]))),
       data: (data) => ListView(
         padding: const EdgeInsets.all(20),
         children: [
           Text(
-            'Printers on this terminal',
+            tr('Printers on this terminal'),
             style: Theme.of(context).textTheme.titleLarge,
           ),
           const SizedBox(height: 6),
           Text(
-            'Each till keeps its own printers, because they are physically '
-            'plugged into it. Set the roll width to match the paper actually '
-            'loaded — an 80mm layout on a 58mm roll loses the price column.',
+            tr('Each till keeps its own printers, because they are physically plugged into it. Set the roll width to match the paper actually loaded — an 80mm layout on a 58mm roll loses the price column.'),
             style: Theme.of(context).textTheme.bodySmall,
           ),
           const SizedBox(height: 16),
@@ -95,11 +94,11 @@ class PrintersPage extends ConsumerWidget {
           if (data.printers.isEmpty)
             Card(
               margin: EdgeInsets.zero,
-              child: const ListTile(
+              child: ListTile(
                 leading: Icon(Icons.print_disabled_outlined),
-                title: Text('No printers yet'),
+                title: Text(tr('No printers yet')),
                 subtitle: Text(
-                  'Add the printer plugged into this till to start.',
+                  tr('Add the printer plugged into this till to start.'),
                   style: TextStyle(fontSize: 12.5),
                 ),
               ),
@@ -111,20 +110,18 @@ class PrintersPage extends ConsumerWidget {
             child: FilledButton.icon(
               onPressed: () => _edit(context, ref, null),
               icon: const Icon(Icons.add),
-              label: const Text('Add a printer'),
+              label: Text(tr('Add a printer')),
             ),
           ),
 
           const SizedBox(height: 30),
           Text(
-            'What prints where',
+            tr('What prints where'),
             style: Theme.of(context).textTheme.titleLarge,
           ),
           const SizedBox(height: 6),
           Text(
-            'Every document can go to its own printer. Anything left on '
-            '"Same as the receipt printer" follows that one, which is how a '
-            'till with a single printer behaves without setting anything here.',
+            tr('Every document can go to its own printer. Anything left on "Same as the receipt printer" follows that one, which is how a till with a single printer behaves without setting anything here.'),
             style: Theme.of(context).textTheme.bodySmall,
           ),
           const SizedBox(height: 14),
@@ -161,10 +158,7 @@ class PrintersPage extends ConsumerWidget {
 
           const SizedBox(height: 16),
           Text(
-            'Products are routed to KP 1 to KP 6 — and to the receipt printer '
-            'if you want a counter copy — in the back office. A station with '
-            'no printer set up here is reported when something routed to it is '
-            'sold, rather than being dropped quietly.',
+            tr('Products are routed to KP 1 to KP 6 — and to the receipt printer if you want a counter copy — in the back office. A station with no printer set up here is reported when something routed to it is sold, rather than being dropped quietly.'),
             style: Theme.of(context).textTheme.bodySmall,
           ),
           const SizedBox(height: 24),
@@ -203,22 +197,22 @@ class PrintersPage extends ConsumerWidget {
     final go = await showDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
-        title: Text('Remove ${printer.name}?'),
+        title: Text(tr('Remove {0}?', [printer.name])),
         content: Text(
           jobs.isEmpty
-              ? 'Nothing is set to print on it, so nothing changes.'
+              ? tr('Nothing is set to print on it, so nothing changes.')
               : 'These will have no printer until you set another: '
                     '${jobs.join(', ')}.',
         ),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(context, false),
-            child: const Text('Keep it'),
+            child: Text(tr('Keep it')),
           ),
           FilledButton(
             style: FilledButton.styleFrom(backgroundColor: Pos.red),
             onPressed: () => Navigator.pop(context, true),
-            child: const Text('Remove'),
+            child: Text(tr('Remove')),
           ),
         ],
       ),
@@ -240,21 +234,21 @@ class PrintersPage extends ConsumerWidget {
       final builder = await ReceiptBuilder.forPrinter(printer);
       await PrinterTransport.of(printer).send(builder.testSlip(printer));
       if (context.mounted) {
-        PosMessenger.success(context, 'Test sent to ${printer.name}.');
+        PosMessenger.success(context, tr('Test sent to {0}.', [printer.name]));
       }
     } catch (e) {
       if (context.mounted) {
         showDialog<void>(
           context: context,
           builder: (context) => AlertDialog(
-            title: Text('${printer.name} did not print'),
+            title: Text(tr('{0} did not print', [printer.name])),
             content: SingleChildScrollView(
               child: Text('$e', style: const TextStyle(fontSize: 13)),
             ),
             actions: [
               TextButton(
                 onPressed: () => Navigator.pop(context),
-                child: const Text('Close'),
+                child: Text(tr('Close')),
               ),
             ],
           ),
@@ -313,7 +307,7 @@ class _PrinterCard extends StatelessWidget {
                   ),
                 ),
                 Chip(
-                  label: Text(printer.paperWidthMm == 72 ? '80mm, wide margins' : '${printer.paperWidthMm}mm'),
+                  label: Text(printer.paperWidthMm == 72 ? tr('80mm, wide margins') : '${printer.paperWidthMm}mm'),
                   visualDensity: VisualDensity.compact,
                 ),
               ],
@@ -340,8 +334,8 @@ class _PrinterCard extends StatelessWidget {
                 Expanded(
                   child: Text(
                     printer.isDirect
-                        ? 'Direct — no Windows spooler'
-                        : 'Raw, but queued through the Windows spooler',
+                        ? tr('Direct — no Windows spooler')
+                        : tr('Raw, but queued through the Windows spooler'),
                     style: theme.textTheme.bodySmall?.copyWith(
                       color: printer.isDirect
                           ? Pos.green
@@ -361,14 +355,14 @@ class _PrinterCard extends StatelessWidget {
             if (!printer.isComplete) ...[
               const SizedBox(height: 4),
               Text(
-                'Not finished — this printer has nothing to send to.',
+                tr('Not finished — this printer has nothing to send to.'),
                 style: theme.textTheme.bodySmall?.copyWith(color: Pos.red),
               ),
             ],
             if (usedFor.isNotEmpty) ...[
               const SizedBox(height: 8),
               Text(
-                'Prints: ${usedFor.join(', ')}',
+                tr('Prints: {0}', [usedFor.join(', ')]),
                 style: theme.textTheme.bodySmall?.copyWith(
                   color: scheme.onSurfaceVariant,
                 ),
@@ -381,17 +375,17 @@ class _PrinterCard extends StatelessWidget {
                 TextButton.icon(
                   onPressed: onTest,
                   icon: const Icon(Icons.receipt_long, size: 18),
-                  label: const Text('Test print'),
+                  label: Text(tr('Test print')),
                 ),
                 IconButton(
                   onPressed: onEdit,
                   icon: const Icon(Icons.edit_outlined),
-                  tooltip: 'Edit',
+                  tooltip: tr('Edit'),
                 ),
                 IconButton(
                   onPressed: onRemove,
                   icon: const Icon(Icons.delete_outline),
-                  tooltip: 'Remove',
+                  tooltip: tr('Remove'),
                 ),
               ],
             ),
@@ -407,8 +401,8 @@ String _modeSummary(PrintOptions options) {
   final r = options.resolve();
   final how = '${r.cut.label}, ${r.feedLines} line${r.feedLines == 1 ? '' : 's'} fed first';
   return options.custom
-      ? 'Custom: $how${r.gentle ? ', sent gently' : ''}'
-      : 'Standard: $how (the venue\'s choice)';
+      ? tr('Custom: {0}{1}', [how, r.gentle ? ', sent gently' : ''])
+      : tr('Standard: {0} (the venue\'s choice)', [how]);
 }
 
 /// One document, and the printer it comes out of.
@@ -451,9 +445,9 @@ class _TargetRow extends ConsumerWidget {
       subtitle: Text(
         switch ((effective, inherited)) {
           (null, _) when target.isKitchenStation =>
-            'No printer — anything routed here is reported, not printed.',
-          (null, _) => 'No printer set up.',
-          (final p?, true) => 'Follows ${p.name}.',
+            tr('No printer — anything routed here is reported, not printed.'),
+          (null, _) => tr('No printer set up.'),
+          (final p?, true) => tr('Follows {0}.', [p.name]),
           (final p?, false) => '${p.name} · ${p.connectionSummary}',
         },
         style: const TextStyle(fontSize: 12.5),
@@ -472,7 +466,7 @@ class _TargetRow extends ConsumerWidget {
             DropdownMenuItem<String?>(
               value: null,
               child: Text(
-                target.fallback == null ? 'Not set' : 'Same as receipt',
+                target.fallback == null ? tr('Not set') : tr('Same as receipt'),
                 style: const TextStyle(fontSize: 13),
               ),
             ),
@@ -515,7 +509,7 @@ class _MerchantCopyCard extends ConsumerWidget {
                 const Icon(Icons.content_copy, color: Pos.brandDeep),
                 const SizedBox(width: 10),
                 Text(
-                  'Merchant copy',
+                  tr('Merchant copy'),
                   style: Theme.of(
                     context,
                   ).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w700),
@@ -525,7 +519,7 @@ class _MerchantCopyCard extends ConsumerWidget {
             const SizedBox(height: 8),
             Text(
               target == null
-                  ? 'Set a printer for the merchant copy above to use this.'
+                  ? tr('Set a printer for the merchant copy above to use this.')
                   : 'The venue\'s own copy of a sale, printed on '
                         '${target.name} and marked MERCHANT COPY so it cannot '
                         'be handed over by mistake.',
@@ -564,7 +558,7 @@ class _PrinterDialog extends StatefulWidget {
 
 class _PrinterDialogState extends State<_PrinterDialog> {
   late final _name = TextEditingController(
-    text: widget.existing?.name ?? 'Printer',
+    text: widget.existing?.name ?? tr('Printer'),
   );
   late final _host = TextEditingController(text: widget.existing?.host ?? '');
   late final _port = TextEditingController(
@@ -653,7 +647,7 @@ class _PrinterDialogState extends State<_PrinterDialog> {
     final kinds = PrinterKind.values.where((k) => k.isAvailableHere).toList();
 
     return AlertDialog(
-      title: Text(widget.existing == null ? 'Add a printer' : 'Edit printer'),
+      title: Text(widget.existing == null ? tr('Add a printer') : tr('Edit printer')),
       content: SizedBox(
         width: 460,
         child: SingleChildScrollView(
@@ -663,20 +657,20 @@ class _PrinterDialogState extends State<_PrinterDialog> {
             children: [
               TextField(
                 controller: _name,
-                decoration: const InputDecoration(
-                  labelText: 'Name',
-                  helperText: 'What this printer is called on this till',
+                decoration: InputDecoration(
+                  labelText: tr('Name'),
+                  helperText: tr('What this printer is called on this till'),
                 ),
                 onChanged: (_) => setState(() {}),
               ),
               const SizedBox(height: 16),
 
-              Text('Roll width', style: theme.textTheme.labelLarge),
+              Text(tr('Roll width'), style: theme.textTheme.labelLarge),
               const SizedBox(height: 6),
               SegmentedButton<int>(
-                segments: const [
+                segments: [
                   ButtonSegment(value: 80, label: Text('80mm')),
-                  ButtonSegment(value: 72, label: Text('80mm, wide margins')),
+                  ButtonSegment(value: 72, label: Text(tr('80mm, wide margins'))),
                   ButtonSegment(value: 58, label: Text('58mm')),
                 ],
                 selected: {_width},
@@ -685,11 +679,9 @@ class _PrinterDialogState extends State<_PrinterDialog> {
               const SizedBox(height: 6),
               Text(
                 switch (_width) {
-                  58 => 'Narrow roll — 32 characters per line.',
-                  72 => 'An 80mm roll on a printer with wider margins — 42 '
-                      'characters per line. Choose this if lines wrap onto a '
-                      'second line (print a test page to check).',
-                  _ => 'Standard receipt roll — 48 characters per line.',
+                  58 => tr('Narrow roll — 32 characters per line.'),
+                  72 => tr('An 80mm roll on a printer with wider margins — 42 characters per line. Choose this if lines wrap onto a second line (print a test page to check).'),
+                  _ => tr('Standard receipt roll — 48 characters per line.'),
                 },
                 style: theme.textTheme.bodySmall,
               ),
@@ -699,7 +691,7 @@ class _PrinterDialogState extends State<_PrinterDialog> {
               // "#" than a guaranteed "£", which is why it is a dropdown with
               // the right answer already in it rather than a decision anybody
               // has to make.
-              Text('Character set', style: theme.textTheme.labelLarge),
+              Text(tr('Character set'), style: theme.textTheme.labelLarge),
               const SizedBox(height: 6),
               DropdownButtonFormField<String>(
                 initialValue: _codePage,
@@ -720,17 +712,13 @@ class _PrinterDialogState extends State<_PrinterDialog> {
               const SizedBox(height: 6),
               Text(
                 _codePage == escPosGbp
-                    ? 'Draws the pound on any printer, whatever code page it is '
-                          'set to. The one cost is that a real # prints as '
-                          '"No." — change this only if you need the # itself.'
-                    : 'Reaches the pound through this code page, which the '
-                          'printer has to agree about. If the test slip shows '
-                          'anything but £, go back to “Always draws £”.',
+                    ? tr('Draws the pound on any printer, whatever code page it is set to. The one cost is that a real # prints as "No." — change this only if you need the # itself.')
+                    : tr('Reaches the pound through this code page, which the printer has to agree about. If the test slip shows anything but £, go back to “Always draws £”.'),
                 style: theme.textTheme.bodySmall,
               ),
               const SizedBox(height: 18),
 
-              Text('Connection', style: theme.textTheme.labelLarge),
+              Text(tr('Connection'), style: theme.textTheme.labelLarge),
               const SizedBox(height: 6),
               // Wrapped rather than a SegmentedButton: four connections do not
               // fit across a dialog on a narrow till screen.
@@ -793,11 +781,11 @@ class _PrinterDialogState extends State<_PrinterDialog> {
       actions: [
         TextButton(
           onPressed: () => Navigator.pop(context),
-          child: const Text('Cancel'),
+          child: Text(tr('Cancel')),
         ),
         FilledButton(
           onPressed: _canSave ? _save : null,
-          child: const Text('Save'),
+          child: Text(tr('Save')),
         ),
       ],
     );
@@ -807,8 +795,8 @@ class _PrinterDialogState extends State<_PrinterDialog> {
     PrinterKind.network => [
       TextField(
         controller: _host,
-        decoration: const InputDecoration(
-          labelText: 'IP address',
+        decoration: InputDecoration(
+          labelText: tr('IP address'),
           hintText: '192.168.1.50',
         ),
         onChanged: (_) => setState(() {}),
@@ -817,9 +805,9 @@ class _PrinterDialogState extends State<_PrinterDialog> {
       TextField(
         controller: _port,
         keyboardType: TextInputType.number,
-        decoration: const InputDecoration(
-          labelText: 'Port',
-          helperText: 'Thermal printers normally use 9100',
+        decoration: InputDecoration(
+          labelText: tr('Port'),
+          helperText: tr('Thermal printers normally use 9100'),
         ),
       ),
     ],
@@ -827,8 +815,8 @@ class _PrinterDialogState extends State<_PrinterDialog> {
       TextField(
         controller: _serial,
         decoration: InputDecoration(
-          labelText: 'Port',
-          hintText: Platform.isWindows ? 'COM3' : '/dev/tty.usbserial',
+          labelText: tr('Port'),
+          hintText: Platform.isWindows ? tr('COM3') : tr('/dev/tty.usbserial'),
         ),
         onChanged: (_) => setState(() {}),
       ),
@@ -841,19 +829,16 @@ class _PrinterDialogState extends State<_PrinterDialog> {
       TextField(
         controller: _baud,
         keyboardType: TextInputType.number,
-        decoration: const InputDecoration(labelText: 'Baud rate'),
+        decoration: InputDecoration(labelText: tr('Baud rate')),
       ),
     ],
     PrinterKind.usb => [
       _DeviceList<UsbPrinterDevice>(
-        title: 'USB printers plugged in now',
+        title: tr('USB printers plugged in now'),
         scanning: _scanning,
         devices: _usbDevices,
         emptyMessage:
-            'No USB printer found. Check it is plugged in and switched '
-            'on, and that Windows has installed it once. A printer with a '
-            'vendor driver that does not expose a direct USB interface has to '
-            'use the Windows printer option instead.',
+            tr('No USB printer found. Check it is plugged in and switched on, and that Windows has installed it once. A printer with a vendor driver that does not expose a direct USB interface has to use the Windows printer option instead.'),
         isSelected: (d) => d.devicePath == _usbPath,
         labelOf: (d) => d.label,
         detailOf: (d) => d.devicePath,
@@ -882,15 +867,14 @@ class _PrinterDialogState extends State<_PrinterDialog> {
     ],
     PrinterKind.windowsQueue => [
       _DeviceList<WindowsPrintQueue>(
-        title: 'Printers set up in Windows',
+        title: tr('Printers set up in Windows'),
         scanning: _scanning,
         devices: _queues,
         emptyMessage:
-            'Windows has no printers installed. Add one in Windows '
-            'Settings first, then come back.',
+            tr('Windows has no printers installed. Add one in Windows Settings first, then come back.'),
         isSelected: (q) => q.name == _queue,
         labelOf: (q) => q.name,
-        detailOf: (q) => q.isShared ? 'Shared from ${q.server}' : 'Local',
+        detailOf: (q) => q.isShared ? tr('Shared from {0}', [q.server]) : tr('Local'),
         onPick: (q) => setState(() {
           _queue = q.name;
           if (_name.text.trim().isEmpty || _name.text == 'Printer') {
@@ -914,18 +898,18 @@ class _PrinterDialogState extends State<_PrinterDialog> {
           child: Text(t, style: theme.textTheme.labelLarge),
         );
     return [
-      Text('Print mode', style: theme.textTheme.labelLarge),
+      Text(tr('Print mode'), style: theme.textTheme.labelLarge),
       const SizedBox(height: 6),
       SegmentedButton<bool>(
-        segments: const [
+        segments: [
           ButtonSegment(
             value: false,
-            label: Text('Standard'),
+            label: Text(tr('Standard')),
             icon: Icon(Icons.check_circle_outline),
           ),
           ButtonSegment(
             value: true,
-            label: Text('Custom'),
+            label: Text(tr('Custom')),
             icon: Icon(Icons.tune),
           ),
         ],
@@ -946,7 +930,7 @@ class _PrinterDialogState extends State<_PrinterDialog> {
       const SizedBox(height: 6),
       Text(
         o.custom
-            ? 'This printer uses its own settings below.'
+            ? tr('This printer uses its own settings below.')
             : 'Recommended. ${venue.cut.label}, ${venue.feedLines} lines fed '
                   'before the cut${venue.kitchenBeep ? ', beeps for kitchen '
                   'tickets' : ''}. Set for every till in the back office: '
@@ -981,7 +965,7 @@ class _PrinterDialogState extends State<_PrinterDialog> {
               setState(() => _options = o.copyWith(feedLines: v.round())),
         ),
         Text(
-          'More if the cut goes through the last line; fewer to save paper.',
+          tr('More if the cut goes through the last line; fewer to save paper.'),
           style: theme.textTheme.bodySmall,
         ),
         if (o.cut != CutStyle.none) ...[
@@ -999,34 +983,33 @@ class _PrinterDialogState extends State<_PrinterDialog> {
           ),
           const SizedBox(height: 4),
           Text(
-            'Try the other one only if the printer prints but never cuts.',
+            tr('Try the other one only if the printer prints but never cuts.'),
             style: theme.textTheme.bodySmall,
           ),
         ],
         const SizedBox(height: 8),
         SwitchListTile(
           contentPadding: EdgeInsets.zero,
-          title: const Text('Send slowly'),
-          subtitle: const Text(
-            'For a printer that prints the top of a slip and then stops. '
-            'Sends the slip in small pieces with a short pause between.',
+          title: Text(tr('Send slowly')),
+          subtitle: Text(
+            tr('For a printer that prints the top of a slip and then stops. Sends the slip in small pieces with a short pause between.'),
           ),
           value: o.gentle,
           onChanged: (v) => setState(() => _options = o.copyWith(gentle: v)),
         ),
         SwitchListTile(
           contentPadding: EdgeInsets.zero,
-          title: const Text('Beep for kitchen tickets'),
-          subtitle: const Text('On a printer with a buzzer.'),
+          title: Text(tr('Beep for kitchen tickets')),
+          subtitle: Text(tr('On a printer with a buzzer.')),
           value: o.kitchenBeep,
           onChanged: (v) =>
               setState(() => _options = o.copyWith(kitchenBeep: v)),
         ),
         label('Cash drawer socket'),
         SegmentedButton<int>(
-          segments: const [
-            ButtonSegment(value: 0, label: Text('Pin 2 (most drawers)')),
-            ButtonSegment(value: 1, label: Text('Pin 5')),
+          segments: [
+            ButtonSegment(value: 0, label: Text(tr('Pin 2 (most drawers)'))),
+            ButtonSegment(value: 1, label: Text(tr('Pin 5'))),
           ],
           selected: {o.openDrawerPin},
           onSelectionChanged: (s) =>
@@ -1040,7 +1023,7 @@ class _PrinterDialogState extends State<_PrinterDialog> {
               () => _options = PrintOptions.standard,
             ),
             icon: const Icon(Icons.restart_alt, size: 18),
-            label: const Text('Back to Standard'),
+            label: Text(tr('Back to Standard')),
           ),
         ),
       ],
@@ -1120,7 +1103,7 @@ class _DeviceList<T> extends StatelessWidget {
                       child: CircularProgressIndicator(strokeWidth: 2),
                     )
                   : const Icon(Icons.refresh, size: 18),
-              label: const Text('Scan again'),
+              label: Text(tr('Scan again')),
             ),
           ],
         ),
@@ -1170,7 +1153,7 @@ class _PortSuggestions extends StatelessWidget {
   Widget build(BuildContext context) {
     if (ports.isEmpty) {
       return Text(
-        'No serial ports found on this machine.',
+        tr('No serial ports found on this machine.'),
         style: Theme.of(context).textTheme.bodySmall,
       );
     }

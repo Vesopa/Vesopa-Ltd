@@ -5,6 +5,7 @@ import 'package:http/http.dart' as http;
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../printing/print_options.dart';
+import 'package:vesopa_epos/l10n/tr.dart';
 
 /// What the venue prints around the sale: logo, address, VAT number, footer
 /// copy and the layout switches the back-office Receipt Designer drives.
@@ -122,7 +123,7 @@ class Branding {
         companyNumber: j['company_number'] as String? ?? '',
         headerNote: j['header_note'] as String? ?? '',
         footerMessage:
-            j['footer_message'] as String? ?? 'Thank you for your custom',
+            j['footer_message'] as String? ?? tr('Thank you for your custom'),
         footerNote: j['footer_note'] as String? ?? '',
         socialLine: j['social_line'] as String? ?? '',
         paperWidthMm: (j['paper_width_mm'] as num?)?.toInt() == 58 ? 58 : 80,

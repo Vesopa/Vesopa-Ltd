@@ -48,6 +48,7 @@ import 'dinein_actions.dart';
 import 'dinein_sheet.dart' show showDineInOrders;
 import 'theme.dart';
 import 'widgets/basket_panel.dart' show money;
+import 'package:vesopa_epos/l10n/tr.dart';
 
 /// Wrap the whole till in this, once.
 ///
@@ -173,9 +174,9 @@ class _ToastStackState extends ConsumerState<_ToastStack> {
       notifications.show(
         NotifyKind.expressOrder,
         // "New order · Kiosk 42 · £12.50", as the back office words it.
-        title: 'New order · Kiosk ${newest.number} · ${money(newest.totalMinor)}',
+        title: tr('New order · Kiosk {0} · {1}', [newest.number, money(newest.totalMinor)]),
         body: fresh.length > 1
-            ? '${fresh.length} kiosk orders paid'
+            ? tr('{0} kiosk orders paid', [fresh.length])
             : '${newest.orderTypeLabel} · ${newest.itemCount} '
                   '${newest.itemCount == 1 ? 'item' : 'items'}',
       ),
@@ -224,10 +225,10 @@ class _ToastStackState extends ConsumerState<_ToastStack> {
         NotifyKind.dineInOrder,
         // "New order · Table 3 · £12.50", as the back office words it.
         title: newest.tableLabel.isEmpty
-            ? 'New order · ${money(newest.totalMinor)}'
-            : 'New order · ${newest.tableLabel} · ${money(newest.totalMinor)}',
+            ? tr('New order · {0}', [money(newest.totalMinor)])
+            : tr('New order · {0} · {1}', [newest.tableLabel, money(newest.totalMinor)]),
         body: fresh.length > 1
-            ? '${fresh.length} orders waiting to be accepted'
+            ? tr('{0} orders waiting to be accepted', [fresh.length])
             : '${newest.itemCount} '
                   '${newest.itemCount == 1 ? 'item' : 'items'}',
       ),
@@ -294,8 +295,8 @@ class _ToastStackState extends ConsumerState<_ToastStack> {
       );
       await service.printDineInArrival(
         where: order.isKioskCounter
-            ? 'Counter order'
-            : (order.tableLabel.isEmpty ? 'A table' : order.tableLabel),
+            ? tr('Counter order')
+            : (order.tableLabel.isEmpty ? tr('A table') : order.tableLabel),
         items: [
           for (final line in order.dishes) (qty: line.qty, name: line.name),
         ],
@@ -497,9 +498,9 @@ class _ToastState extends State<_Toast> with SingleTickerProviderStateMixin {
                           color: Colors.white,
                         ),
                         const SizedBox(width: 8),
-                        const Expanded(
+                        Expanded(
                           child: Text(
-                            'Order from a table',
+                            tr('Order from a table'),
                             style: TextStyle(
                               color: Colors.white,
                               fontSize: 12,
@@ -519,7 +520,7 @@ class _ToastState extends State<_Toast> with SingleTickerProviderStateMixin {
                         // Put aside, not dismissed. The order stays in the list
                         // — this only stops it sitting over the sale screen.
                         IconButton(
-                          tooltip: 'Put aside',
+                          tooltip: tr('Put aside'),
                           visualDensity: VisualDensity.compact,
                           onPressed: widget.onSetAside,
                           icon: const Icon(
@@ -542,7 +543,7 @@ class _ToastState extends State<_Toast> with SingleTickerProviderStateMixin {
                             Expanded(
                               child: Text(
                                 order.tableLabel.isEmpty
-                                    ? 'A table'
+                                    ? tr('A table')
                                     : order.tableLabel,
                                 style: const TextStyle(
                                   fontSize: 16,
@@ -581,7 +582,7 @@ class _ToastState extends State<_Toast> with SingleTickerProviderStateMixin {
                           ),
                         if (order.lines.length > 3)
                           Text(
-                            'and ${order.lines.length - 3} more',
+                            tr('and {0} more', [order.lines.length - 3]),
                             style: TextStyle(
                               fontSize: 12.5,
                               color: theme.colorScheme.onSurfaceVariant,
@@ -638,7 +639,7 @@ class _ToastState extends State<_Toast> with SingleTickerProviderStateMixin {
                                       vertical: 12,
                                     ),
                                   ),
-                                  child: Text(widget.order.isPaidOnline ? 'Cancel & refund' : 'Cannot take it'),
+                                  child: Text(widget.order.isPaidOnline ? tr('Cancel & refund') : tr('Cannot take it')),
                                 ),
                               ),
                               const SizedBox(width: 8),
@@ -646,7 +647,7 @@ class _ToastState extends State<_Toast> with SingleTickerProviderStateMixin {
                                 child: FilledButton.icon(
                                   onPressed: widget.onAccept,
                                   icon: const Icon(Icons.check, size: 18),
-                                  label: const Text('Accept'),
+                                  label: Text(tr('Accept')),
                                   style: FilledButton.styleFrom(
                                     padding: const EdgeInsets.symmetric(
                                       vertical: 12,
@@ -697,7 +698,7 @@ class _MoreLine extends StatelessWidget {
             const Icon(Icons.expand_more, size: 18),
             const SizedBox(width: 8),
             Text(
-              count == 1 ? '1 more waiting' : '$count more waiting',
+              count == 1 ? tr('1 more waiting') : tr('{0} more waiting', [count]),
               style: const TextStyle(fontWeight: FontWeight.w600),
             ),
           ],
@@ -723,7 +724,7 @@ class _MoreKioskLine extends StatelessWidget {
     child: Padding(
       padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 11),
       child: Text(
-        count == 1 ? '1 more kiosk order' : '$count more kiosk orders',
+        count == 1 ? tr('1 more kiosk order') : tr('{0} more kiosk orders', [count]),
         style: const TextStyle(fontWeight: FontWeight.w600),
       ),
     ),
@@ -809,8 +810,8 @@ class _ExpressToastState extends State<ExpressToast>
                         Expanded(
                           child: Text(
                             order.isReady
-                                ? 'Kiosk order ready for collection'
-                                : 'Kiosk order paid',
+                                ? tr('Kiosk order ready for collection')
+                                : tr('Kiosk order paid'),
                             style: const TextStyle(
                               color: Colors.white,
                               fontSize: 12,
@@ -820,7 +821,7 @@ class _ExpressToastState extends State<ExpressToast>
                           ),
                         ),
                         IconButton(
-                          tooltip: 'Put aside',
+                          tooltip: tr('Put aside'),
                           visualDensity: VisualDensity.compact,
                           onPressed: widget.onSetAside,
                           icon: const Icon(
@@ -883,7 +884,7 @@ class _ExpressToastState extends State<ExpressToast>
                           ),
                         if (order.dishes.length > 3)
                           Text(
-                            'and ${order.dishes.length - 3} more',
+                            tr('and {0} more', [order.dishes.length - 3]),
                             style: TextStyle(
                               fontSize: 12.5,
                               color: theme.colorScheme.onSurfaceVariant,
@@ -914,7 +915,7 @@ class _ExpressToastState extends State<ExpressToast>
                                       vertical: 12,
                                     ),
                                   ),
-                                  child: const Text('Collected'),
+                                  child: Text(tr('Collected')),
                                 ),
                               ),
                               const SizedBox(width: 8),
@@ -922,7 +923,7 @@ class _ExpressToastState extends State<ExpressToast>
                                 child: FilledButton.icon(
                                   onPressed: () => widget.onMove('ready'),
                                   icon: const Icon(Icons.check, size: 18),
-                                  label: const Text('Ready'),
+                                  label: Text(tr('Ready')),
                                   style: FilledButton.styleFrom(
                                     padding: const EdgeInsets.symmetric(
                                       vertical: 12,
@@ -936,7 +937,7 @@ class _ExpressToastState extends State<ExpressToast>
                           FilledButton.icon(
                             onPressed: () => widget.onMove('collected'),
                             icon: const Icon(Icons.done_all, size: 18),
-                            label: const Text('Collected'),
+                            label: Text(tr('Collected')),
                             style: FilledButton.styleFrom(
                               padding: const EdgeInsets.symmetric(vertical: 12),
                             ),

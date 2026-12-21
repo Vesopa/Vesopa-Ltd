@@ -5,6 +5,7 @@ import 'dart:typed_data';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
+import 'package:vesopa_go/l10n/tr.dart';
 
 /// Google TVs and Chromecasts on the venue's Wi-Fi, and Vesopa's screens on
 /// them (owner, 2026-12-20: "Chromecast option, like it should find the TV
@@ -85,7 +86,7 @@ class VesopaCast {
   static Future<void> show(CastTv tv, Map<String, Object?> message, {Duration timeout = const Duration(seconds: 20)}) async {
     final link = await _CastLink.open(tv);
     try {
-      await link.launch(appId, namespace, message).timeout(timeout, onTimeout: () => throw const CastFailure('The TV did not answer in time. Check it is on and on the same Wi-Fi.'));
+      await link.launch(appId, namespace, message).timeout(timeout, onTimeout: () => throw CastFailure(tr('The TV did not answer in time. Check it is on and on the same Wi-Fi.')));
     } finally {
       await link.close();
     }
@@ -102,7 +103,7 @@ class CastFailure implements Exception {
 /// One Cast v2 connection to a TV.
 class _CastLink {
   _CastLink(this._socket) {
-    _sub = _socket.listen(_onBytes, onError: (Object _) => _fail('The TV closed the connection.'), onDone: () => _fail('The TV closed the connection.'));
+    _sub = _socket.listen(_onBytes, onError: (Object _) => _fail(tr('The TV closed the connection.')), onDone: () => _fail(tr('The TV closed the connection.')));
   }
 
   static const _sender = 'sender-vesopa';
@@ -123,9 +124,9 @@ class _CastLink {
       final s = await SecureSocket.connect(tv.host, tv.port, timeout: const Duration(seconds: 8), onBadCertificate: (_) => true);
       return _CastLink(s);
     } on SocketException {
-      throw CastFailure('Could not reach ${tv.name}. Check it is on and on the same Wi-Fi as this device.');
+      throw CastFailure(tr('Could not reach {0}. Check it is on and on the same Wi-Fi as this device.', [tv.name]));
     } on HandshakeException {
-      throw CastFailure('${tv.name} would not open a Cast connection.');
+      throw CastFailure(tr('{0} would not open a Cast connection.', [tv.name]));
     }
   }
 
@@ -161,7 +162,7 @@ class _CastLink {
     final status = _inbox.stream.firstWhere((f) {
       final j = f.json;
       if (j == null || f.namespace != _nsReceiver) return false;
-      if (j['type'] == 'LAUNCH_ERROR') throw const CastFailure('The TV would not open Vesopa Play. A TV in the venue must be added in the Google Cast console until Vesopa Play is published.');
+      if (j['type'] == 'LAUNCH_ERROR') throw CastFailure(tr('The TV would not open Vesopa Play. A TV in the venue must be added in the Google Cast console until Vesopa Play is published.'));
       final apps = (j['status'] is Map ? (j['status'] as Map)['applications'] : null);
       return apps is List && apps.any((a) => a is Map && a['appId'] == appId && a['transportId'] != null);
     });
@@ -243,7 +244,7 @@ class CastFrame {
         if (c < 0x80) return v;
         shift += 7;
       }
-      throw const FormatException('cut short');
+      throw FormatException(tr('cut short'));
     }
 
     final strings = <int, String>{};

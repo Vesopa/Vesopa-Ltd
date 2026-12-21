@@ -2,8 +2,14 @@ import 'dart:async';
 import 'dart:io';
 
 import 'package:drift/drift.dart' show OrderingTerm, OrderingMode;
+import 'dart:convert';
+
 import 'package:flutter/material.dart';
+import 'package:flutter_localizations/flutter_localizations.dart';
+import 'package:http/http.dart' as http;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+import 'l10n/tr.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:window_manager/window_manager.dart';
 
@@ -1175,7 +1181,7 @@ Future<void> main() async {
 
   // A Store copy moved to our installer hands its data over here, before
   // anything opens local storage (data/app_update.dart, Handover).
-  await Handover.adopt(r'Vesopa EPOS Limited\Vesopa EPOS');
+  await Handover.adopt(tr('Vesopa EPOS Limited\\Vesopa EPOS'));
 
   // BEFORE anything reads local storage, and before the window is even shown.
   //
@@ -1220,6 +1226,8 @@ Future<void> main() async {
   // Every text box opens the till's keyboard, not only the ones built for it
   // (Pontardawe RFC, 2026-11-24: Settings and custom text had none).
   KeyboardAutoAsk.install();
+  // English or Welsh before the first frame (l10n/tr.dart).
+  await Lang.load();
   runApp(
     ProviderScope(
       overrides: [startupRepairProvider.overrideWithValue(repair)],
@@ -1289,19 +1297,14 @@ class _VesopaEposAppState extends ConsumerState<VesopaEposApp> {
         context: context,
         barrierDismissible: false,
         builder: (context) => AlertDialog(
-          title: const Text('This till started with an empty sales file'),
+          title: Text(tr('This till started with an empty sales file')),
           content: SingleChildScrollView(
             child: Column(
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                const Text(
-                  'Its own copy of recent sales could not be read, so the till has '
-                  'started a new one and is ready to sell.\n\n'
-                  'Any sale on this terminal that had not yet reached the back office '
-                  'may have been in the old file. Sales the back office already has '
-                  'are safe. The old file has been kept, not deleted — send this path '
-                  'to support before anybody clears it:',
+                Text(
+                  tr('Its own copy of recent sales could not be read, so the till has started a new one and is ready to sell.\n\nAny sale on this terminal that had not yet reached the back office may have been in the old file. Sales the back office already has are safe. The old file has been kept, not deleted — send this path to support before anybody clears it:'),
                 ),
                 const SizedBox(height: 10),
                 SelectableText(
@@ -1314,7 +1317,7 @@ class _VesopaEposAppState extends ConsumerState<VesopaEposApp> {
           actions: [
             FilledButton(
               onPressed: () => Navigator.of(context).pop(),
-              child: const Text('I have noted this'),
+              child: Text(tr('I have noted this')),
             ),
           ],
         ),
@@ -1361,8 +1364,25 @@ class _VesopaEposAppState extends ConsumerState<VesopaEposApp> {
     CardLog.instance.token = () => activityToken;
     unawaited(CardLog.instance.flush());
 
-    return MaterialApp(
-      title: 'VesopaEPOS',
+    // The venue's language, as the back office has it (Settings, Language can
+    // override it on this till).
+    if (activityToken != null && activityToken.isNotEmpty) {
+      Lang.refreshVenue(() async {
+        final r = await http.get(Uri.parse('${Api.base}/api/tap/language'),
+            headers: {'Authorization': 'Bearer $activityToken', 'Accept': 'application/json'}).timeout(const Duration(seconds: 10));
+        return r.statusCode == 200 ? jsonDecode(r.body) as Map<String, dynamic> : <String, dynamic>{};
+      });
+    }
+
+    // A change of language rebuilds every page, in the new one (l10n/tr.dart).
+    return ValueListenableBuilder<String>(
+      valueListenable: Lang.current,
+      builder: (context, lang, _) => MaterialApp(
+      key: ValueKey('lang-$lang'),
+      locale: Lang.locale,
+      supportedLocales: const [Locale('en', 'GB'), Locale('cy')],
+      localizationsDelegates: GlobalMaterialLocalizations.delegates,
+      title: tr('VesopaEPOS'),
       navigatorKey: _rootNavigator,
       debugShowCheckedModeBanner: false,
       navigatorObservers: [ActivityLog.instance.observer],
@@ -1405,7 +1425,7 @@ class _VesopaEposAppState extends ConsumerState<VesopaEposApp> {
               // apart now, and even the loading case is given a deadline.
               _ => _StartingUp(session: session),
             },
-    );
+    ));
   }
 }
 

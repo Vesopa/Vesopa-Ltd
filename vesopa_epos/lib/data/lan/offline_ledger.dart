@@ -22,6 +22,7 @@
 ///
 /// Pure Dart, no I/O: see offline_money.dart for the part that talks.
 library;
+import 'package:vesopa_epos/l10n/tr.dart';
 
 /// One move made while offline.
 class LedgerEntry {
@@ -397,40 +398,40 @@ class OfflineLedger {
         final code = '${e.body['code'] ?? ''}';
         final card = giftCard(code);
         final amount = (e.body['amount_minor'] as num?)?.toInt() ?? 0;
-        if (card == null) throw const LedgerRefused('No such gift card');
+        if (card == null) throw LedgerRefused(tr('No such gift card'));
         if (card['redeemable'] != true) throw LedgerRefused('${card['reason'] ?? 'This gift card cannot be used'}');
-        if (amount <= 0) throw const LedgerRefused('Amount must be more than zero');
+        if (amount <= 0) throw LedgerRefused(tr('Amount must be more than zero'));
         if (amount > ((card['available_minor'] as num?)?.toInt() ?? 0)) {
-          throw const LedgerRefused('There is not that much on the card');
+          throw LedgerRefused(tr('There is not that much on the card'));
         }
       case 'gift_load':
         if (((e.body['amount_minor'] as num?)?.toInt() ?? 0) <= 0) {
-          throw const LedgerRefused('Amount must be more than zero');
+          throw LedgerRefused(tr('Amount must be more than zero'));
         }
       case 'points':
         if (e.body['kind'] == 'redeem') {
           final m = memberById('${e.body['customer_id']}');
-          if (m == null) throw const LedgerRefused('No such member');
+          if (m == null) throw LedgerRefused(tr('No such member'));
           final want = (e.body['points'] as num?)?.toDouble() ?? 0;
           if (want > ((m['points_balance'] as num?)?.toDouble() ?? 0) + 1e-6) {
-            throw const LedgerRefused('Not enough points');
+            throw LedgerRefused(tr('Not enough points'));
           }
         }
       case 'voucher':
         final v = voucher('${e.body['code'] ?? ''}', 1 << 30);
-        if (v == null) throw const LedgerRefused('No such voucher');
+        if (v == null) throw LedgerRefused(tr('No such voucher'));
         final reasons = [for (final r in (v['reasons'] as List)) '$r'].where((r) => !r.startsWith('Spend at least'));
         if (reasons.isNotEmpty) throw LedgerRefused(reasons.first);
       case 'staff_issue':
         break;
       case 'staff_drink':
         final slip = staffDrink('${e.body['code'] ?? ''}');
-        if (slip == null) throw const LedgerRefused("That is not one of this venue's staff drink slips.");
-        if (slip['redeemed_at'] != null) throw const LedgerRefused('This slip has already been used.');
+        if (slip == null) throw LedgerRefused(tr('That is not one of this venue\'s staff drink slips.'));
+        if (slip['redeemed_at'] != null) throw LedgerRefused(tr('This slip has already been used.'));
       case 'renew':
         break;
       default:
-        throw LedgerRefused('Unknown move ${e.kind}');
+        throw LedgerRefused(tr('Unknown move {0}', [e.kind]));
     }
     e.seq = nextSeq;
     add(e);

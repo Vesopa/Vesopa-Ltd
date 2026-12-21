@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 import 'widgets/on_screen_keyboard.dart';
 import 'widgets/pos_text_field.dart';
+import 'package:vesopa_epos/l10n/tr.dart';
 
 String _money(int minor) =>
     NumberFormat.currency(locale: 'en_GB', symbol: '£').format(minor / 100);
@@ -31,8 +32,8 @@ class DiscountChoice {
 
   /// "10% off" / "£2.50 off", for a snackbar or a receipt line.
   String get label => mode == DiscountMode.percent
-      ? '${value.toStringAsFixed(value % 1 == 0 ? 0 : 1)}% off'
-      : '${_money(amountMinor)} off';
+      ? tr('{0}% off', [value.toStringAsFixed(value % 1 == 0 ? 0 : 1)])
+      : tr('{0} off', [_money(amountMinor)]);
 }
 
 /// Ask for a discount as either a percentage or a cash amount.
@@ -126,22 +127,22 @@ class _DiscountDialogState extends State<_DiscountDialog> {
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               Text(
-                'On ${_money(widget.subtotalMinor)}',
+                tr('On {0}', [_money(widget.subtotalMinor)]),
                 style: theme.textTheme.bodySmall,
               ),
               const SizedBox(height: 12),
 
               SegmentedButton<DiscountMode>(
-                segments: const [
+                segments: [
                   ButtonSegment(
                     value: DiscountMode.percent,
                     icon: Icon(Icons.percent, size: 17),
-                    label: Text('Percentage'),
+                    label: Text(tr('Percentage')),
                   ),
                   ButtonSegment(
                     value: DiscountMode.amount,
                     icon: Icon(Icons.currency_pound, size: 17),
-                    label: Text('Amount'),
+                    label: Text(tr('Amount')),
                   ),
                 ],
                 selected: {_mode},
@@ -165,7 +166,7 @@ class _DiscountDialogState extends State<_DiscountDialog> {
                 // nine hundred and ninety-nine thousand pounds.
                 mode: PosKeyboardMode.decimal,
                 decoration: InputDecoration(
-                  labelText: percent ? 'Percentage off' : 'Amount off',
+                  labelText: percent ? tr('Percentage off') : tr('Amount off'),
                   prefixText: percent ? null : '£ ',
                   suffixText: percent ? '%' : null,
                   border: const OutlineInputBorder(),
@@ -203,7 +204,7 @@ class _DiscountDialogState extends State<_DiscountDialog> {
                   children: [
                     Row(
                       children: [
-                        const Expanded(child: Text('Comes off the bill')),
+                        Expanded(child: Text(tr('Comes off the bill'))),
                         Text(
                           '-${_money(amount)}',
                           style: const TextStyle(
@@ -218,7 +219,7 @@ class _DiscountDialogState extends State<_DiscountDialog> {
                       children: [
                         Expanded(
                           child: Text(
-                            'Bill after discount',
+                            tr('Bill after discount'),
                             style: theme.textTheme.bodySmall,
                           ),
                         ),
@@ -249,7 +250,7 @@ class _DiscountDialogState extends State<_DiscountDialog> {
       actions: [
         TextButton(
           onPressed: () => Navigator.pop(context),
-          child: const Text('Cancel'),
+          child: Text(tr('Cancel')),
         ),
         // Clearing is a real action: a discount agreed and then withdrawn has
         // to be removable without abandoning the whole sale.
@@ -263,11 +264,11 @@ class _DiscountDialogState extends State<_DiscountDialog> {
                 amountMinor: 0,
               ),
             ),
-            child: const Text('Remove'),
+            child: Text(tr('Remove')),
           ),
         FilledButton(
           onPressed: amount > 0 ? _apply : null,
-          child: Text(amount > 0 ? 'Take ${_money(amount)} off' : 'Apply'),
+          child: Text(amount > 0 ? tr('Take {0} off', [_money(amount)]) : tr('Apply')),
         ),
       ],
     );

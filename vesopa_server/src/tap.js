@@ -1548,6 +1548,9 @@ function tapRoutes({ pool, secret, fetchImpl, verifyIdToken, signInDevice }) {
     } catch (e) { send(res, e, next); }
   });
 
+  // The venue's language, English or Welsh (src/venue_language.js).
+  router.use(require('./venue_language').venueLanguageRoutes({ pool, terminal, guard, officeOf }));
+
   // ---- The back office ----------------------------------------------------------
 
   router.get('/api/tap/settings', guard('commerce.tender'), async (req, res, next) => {

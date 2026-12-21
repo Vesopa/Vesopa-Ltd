@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import 'theme.dart';
+import 'package:vesopa_epos/l10n/tr.dart';
 
 /// A section that exists in the navigation but is driven from the back office
 /// rather than the till. Rather than a blank "not built" screen, it says what
@@ -94,14 +95,13 @@ class PlaceholderPage extends StatelessWidget {
                     color: Pos.brandSoft,
                     borderRadius: BorderRadius.circular(10),
                   ),
-                  child: const Row(
+                  child: Row(
                     children: [
                       Icon(Icons.settings_ethernet, size: 18, color: Pos.brandDeep),
                       SizedBox(width: 10),
                       Expanded(
                         child: Text(
-                          'Configured in the Vesopa Back Office. Changes appear '
-                          'here immediately — no restart needed.',
+                          tr('Configured in the Vesopa Back Office. Changes appear here immediately — no restart needed.'),
                           style: TextStyle(fontSize: 13, height: 1.4),
                         ),
                       ),

@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:url_launcher/url_launcher.dart';
 
 import 'payment_provider.dart';
+import 'package:vesopa_epos/l10n/tr.dart';
 
 /// How the desktop till is currently able to take a card.
 enum DesktopCardMode {
@@ -149,8 +150,7 @@ class DesktopDojoProvider implements PaymentProvider {
             amountMinor: amountMinor,
             reference: intent.id,
             message:
-                'Dojo did not return a checkout link for this payment. Attach '
-                'a card reader in Settings, or contact Dojo support.',
+                tr('Dojo did not return a checkout link for this payment. Attach a card reader in Settings, or contact Dojo support.'),
           );
         }
         final opened = await (openCheckout ?? _launch)(url);
@@ -159,7 +159,7 @@ class DesktopDojoProvider implements PaymentProvider {
             approved: false,
             amountMinor: amountMinor,
             reference: intent.id,
-            message: 'Could not open the card payment window.',
+            message: tr('Could not open the card payment window.'),
           );
         }
       }
@@ -218,7 +218,7 @@ class DesktopDojoProvider implements PaymentProvider {
             reference: intentId,
             outcome: CardOutcome.approved,
             acquirerStatus: intent?['status'] as String?,
-            message: 'Payment approved.',
+            message: tr('Payment approved.'),
           );
         }
         if (DojoProvider.failedStatuses.contains(status)) {
@@ -230,8 +230,8 @@ class DesktopDojoProvider implements PaymentProvider {
             outcome: cancelled ? CardOutcome.cancelled : CardOutcome.declined,
             acquirerStatus: intent?['status'] as String?,
             message: cancelled
-                ? 'The payment was cancelled. No money was taken.'
-                : 'The card was declined ($status). No money was taken.',
+                ? tr('The payment was cancelled. No money was taken.')
+                : tr('The card was declined ({0}). No money was taken.', [status]),
           );
         }
 
@@ -245,7 +245,7 @@ class DesktopDojoProvider implements PaymentProvider {
               outcome: CardOutcome.cancelled,
               acquirerStatus: intent?['status'] as String?,
               message:
-                  'The payment was cancelled on the till. No money was taken.',
+                  tr('The payment was cancelled on the till. No money was taken.'),
             );
           }
           // Timed out with the intent still open. This is NOT a decline — the
@@ -258,8 +258,7 @@ class DesktopDojoProvider implements PaymentProvider {
             outcome: CardOutcome.unknown,
             uncertainty: PaymentUncertainty.checkTerminal,
             message:
-                'Timed out waiting for the card. Check the payment status '
-                'before trying again: it may still have gone through.',
+                tr('Timed out waiting for the card. Check the payment status before trying again: it may still have gone through.'),
           );
         }
 

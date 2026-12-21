@@ -24,6 +24,7 @@ import 'lan/lan_service.dart';
 
 import 'local/database.dart';
 import 'modifier_layout.dart';
+import 'package:vesopa_epos/l10n/tr.dart';
 
 
 /// One item on a kitchen ticket.
@@ -237,12 +238,11 @@ class KitchenScreenResult {
 
   /// One line for the till's status chip.
   String get summary {
-    if (delivered) return 'Sent to the kitchen screens.';
+    if (delivered) return tr('Sent to the kitchen screens.');
     if (queued) {
-      return 'Kitchen screens are unreachable — the ticket will be sent when '
-          'the link comes back.';
+      return tr('Kitchen screens are unreachable — the ticket will be sent when the link comes back.');
     }
-    return 'Could not reach the kitchen screens: ${error ?? 'unknown error'}';
+    return tr('Could not reach the kitchen screens: {0}', [error ?? 'unknown error']);
   }
 }
 
@@ -407,7 +407,7 @@ class KitchenScreenSender {
       case KitchenPost.rejected:
         return KitchenScreenResult(
           stations: stations,
-          error: 'the back office rejected it',
+          error: tr('the back office rejected it'),
         );
       case KitchenPost.retry:
         // Kept and tried again: a 502 while the server restarts used to lose
@@ -418,7 +418,7 @@ class KitchenScreenSender {
           // On the screens already when the local link carried it.
           delivered: onLink,
           queued: true,
-          error: error == null ? 'the back office is busy' : '$error',
+          error: error == null ? tr('the back office is busy') : '$error',
         );
     }
   }

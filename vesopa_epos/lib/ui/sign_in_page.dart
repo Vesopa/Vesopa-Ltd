@@ -6,6 +6,7 @@ import '../data/vesopa_sso.dart';
 import '../main.dart';
 import 'theme.dart';
 import 'widgets/vesopa_mark.dart';
+import 'package:vesopa_epos/l10n/tr.dart';
 
 /// Commissioning the terminal. Shown once, on first run, and again after a
 /// verified sign-out.
@@ -174,24 +175,23 @@ class _SignInPageState extends ConsumerState<SignInPage> {
       context: context,
       barrierDismissible: false,
       builder: (dialog) => AlertDialog(
-        title: const Text('Which site is this till for?'),
+        title: Text(tr('Which site is this till for?')),
         content: SizedBox(
           width: 420,
           child: ListView(
             shrinkWrap: true,
             children: [
-              const Padding(
+              Padding(
                 padding: EdgeInsets.only(bottom: 8),
                 child: Text(
-                  'Your login manages more than one site. The till sells from '
-                  'the site you choose, and uses one of its till licences.',
+                  tr('Your login manages more than one site. The till sells from the site you choose, and uses one of its till licences.'),
                 ),
               ),
               for (final site in sites)
                 ListTile(
                   leading: Icon(site.home ? Icons.home_outlined : Icons.storefront_outlined),
                   title: Text(site.name),
-                  subtitle: site.home ? const Text('Your own site') : null,
+                  subtitle: site.home ? Text(tr('Your own site')) : null,
                   onTap: () => Navigator.of(dialog).pop(site.id),
                 ),
             ],
@@ -200,7 +200,7 @@ class _SignInPageState extends ConsumerState<SignInPage> {
         actions: [
           TextButton(
             onPressed: () => Navigator.of(dialog).pop(),
-            child: const Text('Cancel'),
+            child: Text(tr('Cancel')),
           ),
         ],
       ),
@@ -246,20 +246,15 @@ class _SignInPageState extends ConsumerState<SignInPage> {
                     ),
                     const SizedBox(height: 28),
                     Text(
-                      'Sign in to this terminal',
+                      tr('Sign in to this terminal'),
                       textAlign: TextAlign.center,
                       style: Theme.of(context).textTheme.titleMedium,
                     ),
                     const SizedBox(height: 6),
                     Text(
                       _vesopaOnly
-                          ? 'Sign in with your Vesopa account. The till will '
-                                'load your venue\'s products, deals and floor '
-                                'plan.\n\nStaff are added by your manager in '
-                                'the back office — this is not the same as '
-                                'signing on to sell.'
-                          : 'Use your back office account. The till will load '
-                                'your venue\'s products, deals and floor plan.',
+                          ? tr('Sign in with your Vesopa account. The till will load your venue\'s products, deals and floor plan.\n\nStaff are added by your manager in the back office — this is not the same as signing on to sell.')
+                          : tr('Use your back office account. The till will load your venue\'s products, deals and floor plan.'),
                       textAlign: TextAlign.center,
                       style: TextStyle(
                         fontSize: 12.5,
@@ -280,8 +275,8 @@ class _SignInPageState extends ConsumerState<SignInPage> {
                         enabled: !_busy,
                         autofocus: true,
                         keyboardType: TextInputType.number,
-                        decoration: const InputDecoration(
-                          labelText: 'Venue code',
+                        decoration: InputDecoration(
+                          labelText: tr('Venue code'),
                           prefixIcon: Icon(Icons.store_outlined),
                           border: OutlineInputBorder(),
                         ),
@@ -291,8 +286,8 @@ class _SignInPageState extends ConsumerState<SignInPage> {
                         controller: _terminalNumber,
                         enabled: !_busy,
                         keyboardType: TextInputType.number,
-                        decoration: const InputDecoration(
-                          labelText: 'Terminal number',
+                        decoration: InputDecoration(
+                          labelText: tr('Terminal number'),
                           prefixIcon: Icon(Icons.point_of_sale_outlined),
                           border: OutlineInputBorder(),
                         ),
@@ -303,10 +298,10 @@ class _SignInPageState extends ConsumerState<SignInPage> {
                         enabled: !_busy,
                         textCapitalization: TextCapitalization.characters,
                         onSubmitted: (_) => _busy ? null : _licenseWithKey(),
-                        decoration: const InputDecoration(
-                          labelText: 'Access key',
-                          hintText: 'VES-TILL-0000-0000-0000-0000',
-                          helperText: 'From Terminals in the back office. Typed once on this machine.',
+                        decoration: InputDecoration(
+                          labelText: tr('Access key'),
+                          hintText: tr('VES-TILL-0000-0000-0000-0000'),
+                          helperText: tr('From Terminals in the back office. Typed once on this machine.'),
                           helperMaxLines: 2,
                           prefixIcon: Icon(Icons.vpn_key_outlined),
                           border: OutlineInputBorder(),
@@ -315,7 +310,7 @@ class _SignInPageState extends ConsumerState<SignInPage> {
                       const SizedBox(height: 14),
                       FilledButton(
                         onPressed: _busy ? null : _licenseWithKey,
-                        child: const Text('License this till'),
+                        child: Text(tr('License this till')),
                       ),
                     ],
                     Align(
@@ -327,7 +322,7 @@ class _SignInPageState extends ConsumerState<SignInPage> {
                                   _useAccessKey = !_useAccessKey;
                                   _error = null;
                                 }),
-                        child: Text(_useAccessKey ? 'Sign in instead' : 'Use an access key'),
+                        child: Text(_useAccessKey ? tr('Sign in instead') : tr('Use an access key')),
                       ),
                     ),
 
@@ -338,8 +333,8 @@ class _SignInPageState extends ConsumerState<SignInPage> {
                       autofocus: true,
                       keyboardType: TextInputType.emailAddress,
                       autofillHints: const [AutofillHints.username],
-                      decoration: const InputDecoration(
-                        labelText: 'Email',
+                      decoration: InputDecoration(
+                        labelText: tr('Email'),
                         prefixIcon: Icon(Icons.alternate_email),
                         border: OutlineInputBorder(),
                       ),
@@ -352,11 +347,11 @@ class _SignInPageState extends ConsumerState<SignInPage> {
                       autofillHints: const [AutofillHints.password],
                       onSubmitted: (_) => _busy ? null : _submit(),
                       decoration: InputDecoration(
-                        labelText: 'Password',
+                        labelText: tr('Password'),
                         prefixIcon: const Icon(Icons.lock_outline),
                         border: const OutlineInputBorder(),
                         suffixIcon: IconButton(
-                          tooltip: _revealPassword ? 'Hide password' : 'Show password',
+                          tooltip: _revealPassword ? tr('Hide password') : tr('Show password'),
                           icon: Icon(_revealPassword ? Icons.visibility_off_outlined : Icons.visibility_outlined),
                           onPressed: () => setState(() => _revealPassword = !_revealPassword),
                         ),
@@ -370,12 +365,11 @@ class _SignInPageState extends ConsumerState<SignInPage> {
                         enabled: !_busy,
                         textCapitalization: TextCapitalization.characters,
                         onSubmitted: (_) => _busy ? null : _submit(),
-                        decoration: const InputDecoration(
-                          labelText: 'Licence key',
-                          hintText: 'VES-TILL-0000-0000-0000-0000',
+                        decoration: InputDecoration(
+                          labelText: tr('Licence key'),
+                          hintText: tr('VES-TILL-0000-0000-0000-0000'),
                           helperText:
-                              'Only if Vesopa issued this till one. It is typed '
-                              'once and remembered on this machine.',
+                              tr('Only if Vesopa issued this till one. It is typed once and remembered on this machine.'),
                           helperMaxLines: 2,
                           prefixIcon: Icon(Icons.vpn_key_outlined),
                           border: OutlineInputBorder(),
@@ -389,7 +383,7 @@ class _SignInPageState extends ConsumerState<SignInPage> {
                           onPressed: _busy
                               ? null
                               : () => setState(() => _showLicence = true),
-                          child: const Text('I have a licence key'),
+                          child: Text(tr('I have a licence key')),
                         ),
                       ),
                     ],
@@ -442,8 +436,8 @@ class _SignInPageState extends ConsumerState<SignInPage> {
                                   color: Pos.onBrand,
                                 ),
                               )
-                            : const Text(
-                                'Sign in',
+                            : Text(
+                                tr('Sign in'),
                                 style: TextStyle(
                                   fontSize: 15,
                                   fontWeight: FontWeight.w600,
@@ -508,8 +502,8 @@ class _SignInPageState extends ConsumerState<SignInPage> {
                                       ),
                                     )
                                   : const VesopaMark(size: 20),
-                              label: const Text(
-                                'Continue with Vesopa',
+                              label: Text(
+                                tr('Continue with Vesopa'),
                                 style: TextStyle(
                                   fontSize: 15,
                                   fontWeight: FontWeight.w600,
@@ -523,8 +517,8 @@ class _SignInPageState extends ConsumerState<SignInPage> {
                               ),
                               onPressed: _busy ? null : _vesopaSignIn,
                               icon: const VesopaMark(size: 18),
-                              label: const Text(
-                                'Continue with Vesopa',
+                              label: Text(
+                                tr('Continue with Vesopa'),
                                 style: TextStyle(
                                   fontSize: 15,
                                   fontWeight: FontWeight.w600,
@@ -537,7 +531,7 @@ class _SignInPageState extends ConsumerState<SignInPage> {
                       if (_opened != null) ...[
                         const SizedBox(height: 12),
                         SelectableText(
-                          'Finish in the browser, or open:\n${_opened!.origin}',
+                          tr('Finish in the browser, or open:\n{0}', [_opened!.origin]),
                           textAlign: TextAlign.center,
                           style: TextStyle(
                             fontSize: 11.5,

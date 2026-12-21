@@ -30,6 +30,7 @@ import 'widgets/pos_message.dart';
 import 'price_level_sheet.dart';
 import 'dinein_sheet.dart';
 import 'kitchen_remote_page.dart';
+import 'package:vesopa_epos/l10n/tr.dart';
 
 /// Till functions — the actions a clerk reaches for that are not part of ringing
 /// up a sale: park the current bill, reprint, open the drawer for a no-sale, and
@@ -78,29 +79,28 @@ class FunctionsPage extends ConsumerWidget {
     // flat grid means reading all eight labels every time; four short groups
     // means reading one heading.
     final groups = <_Group>[
-      _Group('This sale', [
+      _Group(tr('This sale'), [
         _Function(
-          'Save to Table',
+          tr('Save to Table'),
           Icons.table_restaurant,
           Pos.teal,
-          'Park this bill so you can start another.',
+          tr('Park this bill so you can start another.'),
           () => _saveToTable(context, ref),
         ),
         _Function(
-          'Tables',
+          tr('Tables'),
           Icons.grid_view,
           Pos.purple,
-          'Recall a parked bill, transfer or split it.',
+          tr('Recall a parked bill, transfer or split it.'),
           onGoToTables,
         ),
         // Nicky, 2026-11-18: no item box on the bill. Highlight one or more
         // items and press Discount; with none highlighted it is the bill.
         _Function(
-          'Discount',
+          tr('Discount'),
           Icons.percent,
           Pos.green,
-          'Money off the highlighted items, or off the whole bill when none '
-              'are highlighted. As a percentage or an amount.',
+          tr('Money off the highlighted items, or off the whole bill when none are highlighted. As a percentage or an amount.'),
           () => unawaited(_discount(context, ref)),
         ),
       ]),
@@ -108,133 +108,129 @@ class FunctionsPage extends ConsumerWidget {
       // draws nothing when the list is empty — which is right, a permanent zero
       // is noise — so without an entry here a clerk who wanted to check would
       // have nowhere to look.
-      _Group('Dine-in', [
+      _Group(tr('Dine-in'), [
         _Function(
-          'Table Orders',
+          tr('Table Orders'),
           Icons.qr_code_2,
           Pos.amber,
-          'What customers have sent from the codes on their tables.',
+          tr('What customers have sent from the codes on their tables.'),
           () => unawaited(showDineInOrders(context)),
         ),
       ]),
       // The kitchen screen, run from the till (2026-10-17): for a kitchen TV
       // nobody can touch. Size, touch, widgets, and bump, recall and rush.
-      _Group('Kitchen', [
+      _Group(tr('Kitchen'), [
         _Function(
-          'Kitchen Screen',
+          tr('Kitchen Screen'),
           Icons.soup_kitchen_outlined,
           Pos.orange,
-          'Run the kitchen screen: orders, size, touch and widgets.',
+          tr('Run the kitchen screen: orders, size, touch and widgets.'),
           () => unawaited(showKitchenRemote(context)),
         ),
       ]),
-      _Group('Receipts', [
+      _Group(tr('Receipts'), [
         _Function(
-          'Reprint Last',
+          tr('Reprint Last'),
           Icons.receipt_long,
           Pos.indigo,
-          'Another copy of the most recent sale.',
+          tr('Another copy of the most recent sale.'),
           () => TillActions.reprintLastReceipt(context, ref),
         ),
         _Function(
-          'Receipt History',
+          tr('Receipt History'),
           Icons.history,
           Pos.cyan,
-          'Browse and reprint any earlier sale.',
+          tr('Browse and reprint any earlier sale.'),
           onGoToReceipts,
         ),
         // A drink bought for staff prints a slip with a code (2026-10-30);
         // this is where the code is typed when the slip will not scan.
         _Function(
-          'Staff Drink',
+          tr('Staff Drink'),
           Icons.local_bar,
           Pos.green,
-          'Redeem a staff drink slip by typing its code.',
+          tr('Redeem a staff drink slip by typing its code.'),
           () => unawaited(redeemStaffDrink(context, ref)),
         ),
       ]),
-      _Group('Cash & card', [
+      _Group(tr('Cash & card'), [
         // The float has been on the session and printed on the Z since sessions
         // existed, and there has never been a way to enter it. It was always
         // zero, so "cash expected" was always the takings rather than what
         // should actually be in the drawer.
         _Function(
-          'Float',
+          tr('Float'),
           Icons.savings_outlined,
           Pos.teal,
-          'What is being put in the drawer to start the shift.',
+          tr('What is being put in the drawer to start the shift.'),
           () => unawaited(_setFloat(context, ref)),
         ),
         // Money out of the drawer. Under the refund key, and the no-receipt
         // path under a manager's on top of it — see RefundPage.
         _Function(
-          'Refund',
+          tr('Refund'),
           Icons.undo,
           Pos.red,
-          'Give money back, off a receipt or without one.',
+          tr('Give money back, off a receipt or without one.'),
           () => unawaited(showRefund(context, ref)),
         ),
         _Function(
-          'No Sale',
+          tr('No Sale'),
           Icons.point_of_sale,
           Pos.amber,
-          'Open the drawer without ringing up a sale.',
+          tr('Open the drawer without ringing up a sale.'),
           () => TillActions.openCashDrawer(context, ref),
         ),
         // The other way money leaves the drawer without a sale. Recorded as
         // an expense so the Z's cash-expected line comes down by it, and sent
         // up for the Expenses report -- see paid_out_sheet.dart.
         _Function(
-          'Paid Out',
+          tr('Paid Out'),
           Icons.payments_outlined,
           Pos.red,
-          'Pay somebody out of the drawer — the window cleaner, a taxi — and '
-              'record who and why.',
+          tr('Pay somebody out of the drawer — the window cleaner, a taxi — and record who and why.'),
           () => unawaited(showPaidOut(context, ref)),
         ),
         // And the other way: money put in that is not a sale (2026-10-26).
         _Function(
-          'Paid In',
+          tr('Paid In'),
           Icons.savings_outlined,
           Pos.green,
-          'Put money into the drawer that is not a sale — change from the '
-              'bank, a float top-up — so the Z expects it.',
+          tr('Put money into the drawer that is not a sale — change from the bank, a float top-up — so the Z expects it.'),
           () => unawaited(showPaidIn(context, ref)),
         ),
         // The card machine's own end of day can only be started from the till
         // on an integrated reader, so it needs a key of its own or the venue
         // cannot cash the machine up.
         _Function(
-          'Card Machine',
+          tr('Card Machine'),
           Icons.contactless,
           Pos.brandDeep,
-          'End of day, balances and refunds on the PDQ.',
+          tr('End of day, balances and refunds on the PDQ.'),
           () => Navigator.of(context).push(
             MaterialPageRoute<void>(builder: (_) => const CardMachinePage()),
           ),
         ),
       ]),
-      _Group('Stock', [
+      _Group(tr('Stock'), [
         // Wastage is seen at the counter and forgotten by the back office,
         // which is why the key is here. The till moves no stock itself; the
         // event goes up and the back office takes it off the shelf.
         _Function(
-          'Wastage',
+          tr('Wastage'),
           Icons.delete_sweep_outlined,
           Pos.amber,
-          'Record something dropped, spilled or sent back, so it comes off '
-              'the stock and onto the Wastage Report.',
+          tr('Record something dropped, spilled or sent back, so it comes off the stock and onto the Wastage Report.'),
           () => unawaited(showWastage(context, ref)),
         ),
       ]),
-      _Group('Terminal', [
+      _Group(tr('Terminal'), [
         // Vesopa Play (2026-12-19): the venue's Spotify / Apple Music and the speakers.
         _Function(
-          'Vesopa Play',
+          tr('Vesopa Play'),
           Icons.queue_music,
           Pos.green,
-          'The venue\'s music: choose songs and playlists, and which speaker '
-              'plays them.',
+          tr('The venue\'s music: choose songs and playlists, and which speaker plays them.'),
           () => Navigator.of(context).push(
             MaterialPageRoute<void>(builder: (_) => const PlayPage()),
           ),
@@ -244,15 +240,14 @@ class FunctionsPage extends ConsumerWidget {
         // asking why it has not changed, and Settings is three taps and a
         // different mental mode away.
         _Function(
-          'Refresh Data',
+          tr('Refresh Data'),
           Icons.sync,
           Pos.teal,
-          'Pull the latest products, prices, deals and staff from the back '
-              'office, and send anything this till still has queued.',
+          tr('Pull the latest products, prices, deals and staff from the back office, and send anything this till still has queued.'),
           () => TillActions.refreshData(context, ref),
         ),
       ]),
-      _Group('Pricing', [
+      _Group(tr('Pricing'), [
         // "…or a setting on the till in functions to swap price levels."
         // This is that setting, in the place it was asked for.
         // The key says which level the till is ON, in the venue's own words.
@@ -263,25 +258,23 @@ class FunctionsPage extends ConsumerWidget {
           _priceLevelKeyLabel(ref),
           Icons.sell_outlined,
           Pos.teal,
-          'Switch this terminal between the six prices a product can carry — a '
-              'happy hour, a function tariff, a staff rate. Bills already open '
-              'keep what they were rung up at.',
+          tr('Switch this terminal between the six prices a product can carry — a happy hour, a function tariff, a staff rate. Bills already open keep what they were rung up at.'),
           () => showPriceLevelSheet(context, ref),
         ),
       ]),
-      _Group('End of day', [
+      _Group(tr('End of day'), [
         _Function(
-          'X Report',
+          tr('X Report'),
           Icons.refresh,
           Pos.blue,
-          "Read the period's takings without closing it.",
+          tr('Read the period\'s takings without closing it.'),
           onGoToReports,
         ),
         _Function(
-          'Z Report',
+          tr('Z Report'),
           Icons.lock_clock,
           Pos.red,
-          'Close the trading period and reset the totals.',
+          tr('Close the trading period and reset the totals.'),
           onGoToReports,
         ),
         // A Z is the document a venue hands their accountant, and it is printed
@@ -290,10 +283,10 @@ class FunctionsPage extends ConsumerWidget {
         // Tuesday's again" are all ordinary Monday mornings, and until now none
         // of them had an answer.
         _Function(
-          'Reprint Z',
+          tr('Reprint Z'),
           Icons.print,
           Pos.indigo,
-          'Another copy of a Z report from the last few days.',
+          tr('Another copy of a Z report from the last few days.'),
           () => showReprintZSheet(context, ref),
         ),
       ]),
@@ -309,29 +302,26 @@ class FunctionsPage extends ConsumerWidget {
 
     if (usesSignOn) {
       groups.add(
-        _Group('Shift', [
+        _Group(tr('Shift'), [
           // Offered whether or not somebody is on, and that is the change: the
           // common case mid-service is a colleague stepping in for one sale,
           // and making them lock the till, wait for the screensaver and type
           // into it was three steps for something that should be one.
           _Function(
-            'Sign On',
+            tr('Sign On'),
             Icons.login,
             Pos.brandDeep,
             staffSession.signedOn
-                ? 'Hand the till to somebody else. The bill on screen is left '
-                      'exactly as it is.'
-                : 'Enter your PIN to start a shift. Everything you ring up is '
-                      'recorded against your name.',
+                ? tr('Hand the till to somebody else. The bill on screen is left exactly as it is.')
+                : tr('Enter your PIN to start a shift. Everything you ring up is recorded against your name.'),
             () => showSignOnPad(context, ref),
           ),
           if (staffSession.signedOn)
             _Function(
-              'Sign Off',
+              tr('Sign Off'),
               Icons.how_to_reg_outlined,
               Pos.graphite,
-              'Lock the till and hand it to the next member of staff. '
-                  'The bill on screen is left exactly as it is.',
+              tr('Lock the till and hand it to the next member of staff. The bill on screen is left exactly as it is.'),
               () => ref.read(staffSessionProvider.notifier).signOff(),
             ),
           // The shift itself. A different question from the two above, and the
@@ -347,11 +337,10 @@ class FunctionsPage extends ConsumerWidget {
           // venue asked for exactly this split — "the list you got now would be
           // good for managers to see a full list in the functions screen".
           _Function(
-            'Staff On Shift',
+            tr('Staff On Shift'),
             Icons.groups_outlined,
             Pos.graphite,
-            'Everybody at the venue and who is currently clocked in. To start '
-                'or end your own shift, use the Clock key on the bar.',
+            tr('Everybody at the venue and who is currently clocked in. To start or end your own shift, use the Clock key on the bar.'),
             () => showClockSheet(context, ref),
           ),
           // Taking somebody on, from the counter. Asked for by name: "ability
@@ -359,12 +348,10 @@ class FunctionsPage extends ConsumerWidget {
           // group because it is the same subject as the two keys above it, and
           // it needs a manager for the same reason a void does.
           _Function(
-            'Add Staff',
+            tr('Add Staff'),
             Icons.person_add_alt,
             Pos.brandDeep,
-            'Take somebody on and give them a PIN or a card, without walking '
-                'to the back office. A card that has been lost can be '
-                'replaced here too.',
+            tr('Take somebody on and give them a PIN or a card, without walking to the back office. A card that has been lost can be replaced here too.'),
             () => unawaited(showStaffAdmin(context, ref)),
           ),
         ]),
@@ -383,7 +370,7 @@ class FunctionsPage extends ConsumerWidget {
               Padding(
                 padding: const EdgeInsets.only(left: 4, bottom: 4),
                 child: Text(
-                  'Functions',
+                  tr('Functions'),
                   style: TextStyle(
                     fontSize: phone ? 22 : 26,
                     fontWeight: FontWeight.w700,
@@ -393,7 +380,7 @@ class FunctionsPage extends ConsumerWidget {
               Padding(
                 padding: const EdgeInsets.only(left: 4, bottom: 18),
                 child: Text(
-                  'Everything that is not ringing up a sale.',
+                  tr('Everything that is not ringing up a sale.'),
                   style: TextStyle(
                     color: Theme.of(context).colorScheme.onSurfaceVariant,
                   ),
@@ -459,7 +446,7 @@ class FunctionsPage extends ConsumerWidget {
   Future<void> _setFloat(BuildContext context, WidgetRef ref) async {
     final minor = await showFloatSheet(context, ref);
     if (minor == null || !context.mounted) return;
-    PosMessenger.success(context, 'Float set to ${money(minor)}.');
+    PosMessenger.success(context, tr('Float set to {0}.', [money(minor)]));
   }
 
   /// Discount the highlighted lines, or the bill when none are highlighted.
@@ -474,7 +461,7 @@ class FunctionsPage extends ConsumerWidget {
     final lines = await repo.watchLines(orderId).first;
     if (!context.mounted) return;
     if (lines.isEmpty) {
-      _toast(context, 'Nothing to discount — this bill is empty.');
+      _toast(context, tr('Nothing to discount — this bill is empty.'));
       return;
     }
     final picked = ref.read(selectedLinesProvider.notifier).forOrder(orderId);
@@ -491,7 +478,7 @@ class FunctionsPage extends ConsumerWidget {
       final choice = await showDiscountDialog(
         context,
         subtotalMinor: base,
-        title: 'Discount the bill',
+        title: tr('Discount the bill'),
         current: order.manualDiscountMinor > 0
             ? DiscountChoice(
                 mode: DiscountMode.amount,
@@ -503,7 +490,7 @@ class FunctionsPage extends ConsumerWidget {
       if (choice == null || !context.mounted) return;
       await repo.applyDiscount(orderId, choice.amountMinor);
       if (!context.mounted) return;
-      _toast(context, choice.amountMinor > 0 ? '${choice.label} the bill.' : 'Discount taken off the bill.');
+      _toast(context, choice.amountMinor > 0 ? tr('{0} the bill.', [choice.label]) : tr('Discount taken off the bill.'));
       onGoToSale?.call();
       return;
     }
@@ -513,8 +500,8 @@ class FunctionsPage extends ConsumerWidget {
       context,
       subtotalMinor: base,
       title: chosen.length == 1
-          ? 'Discount ${chosen.first.name}'
-          : 'Discount ${chosen.length} items',
+          ? tr('Discount {0}', [chosen.first.name])
+          : tr('Discount {0} items', [chosen.length]),
     );
     if (choice == null || !context.mounted) return;
     var left = choice.amountMinor.clamp(0, base);
@@ -537,7 +524,7 @@ class FunctionsPage extends ConsumerWidget {
       context,
       choice.amountMinor > 0
           ? '${choice.label} ${chosen.length == 1 ? chosen.first.name : '${chosen.length} items'}.'
-          : 'Discount taken off.',
+          : tr('Discount taken off.'),
     );
     onGoToSale?.call();
   }
@@ -546,7 +533,7 @@ class FunctionsPage extends ConsumerWidget {
     final lines = await ref.read(orderRepositoryProvider).watchLines(orderId).first;
     if (!context.mounted) return;
     if (lines.isEmpty) {
-      _toast(context, 'Nothing to save — this bill is empty.');
+      _toast(context, tr('Nothing to save — this bill is empty.'));
       return;
     }
 
@@ -558,7 +545,7 @@ class FunctionsPage extends ConsumerWidget {
     // falls back to finding the number on the plan, as it always did.
     await ref.read(tableRepositoryProvider).park(orderId, number);
     if (!context.mounted) return;
-    _toast(context, 'Saved to table $number.');
+    _toast(context, tr('Saved to table {0}.', [number]));
     onGoToTables();
   }
 
@@ -567,23 +554,23 @@ class FunctionsPage extends ConsumerWidget {
     return showDialog<int>(
       context: context,
       builder: (context) => AlertDialog(
-        title: const Text('Save to which table?'),
+        title: Text(tr('Save to which table?')),
         content: TextField(
           controller: controller,
           autofocus: true,
           keyboardType: TextInputType.number,
-          decoration: const InputDecoration(labelText: 'Table number'),
+          decoration: InputDecoration(labelText: tr('Table number')),
           onSubmitted: (v) => Navigator.pop(context, int.tryParse(v)),
         ),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(context),
-            child: const Text('Cancel'),
+            child: Text(tr('Cancel')),
           ),
           FilledButton(
             onPressed: () =>
                 Navigator.pop(context, int.tryParse(controller.text)),
-            child: const Text('Save'),
+            child: Text(tr('Save')),
           ),
         ],
       ),
@@ -714,5 +701,5 @@ class _FunctionTile extends StatelessWidget {
 String _priceLevelKeyLabel(WidgetRef ref) {
   final level = ref.watch(currentPriceLevelProvider);
   final named = ref.watch(priceLevelNamesProvider).nameFor(level);
-  return named == 'Price $level' ? 'Price Level' : 'Price Level — $named';
+  return named == 'Price $level' ? tr('Price Level') : tr('Price Level — {0}', [named]);
 }

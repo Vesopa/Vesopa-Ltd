@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
+import 'package:vesopa_epos/l10n/tr.dart';
 
 /// Tells phones on this network that a printer is here (multicast DNS).
 ///
@@ -33,8 +34,8 @@ Map<String, String> airPrintTxt({required String name, required String path, req
   'qtotal': '1',
   'rp': path,
   'ty': name,
-  'note': 'Vesopa',
-  'product': '(Vesopa Print)',
+  'note': tr('Vesopa'),
+  'product': tr('(Vesopa Print)'),
   'pdl': 'application/pdf,image/urf,image/jpeg,image/png',
   'URF': 'CP1,MT1,RS300,SRGB24,W8,DM1,IS1',
   'Color': 'T',

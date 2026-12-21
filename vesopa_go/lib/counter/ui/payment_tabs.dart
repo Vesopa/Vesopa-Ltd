@@ -8,6 +8,7 @@ import '../../ui/tv.dart' show GoDevice;
 import '../../payments/payment_service.dart';
 import '../../ui/theme.dart';
 import '../data/lite_state.dart';
+import 'package:vesopa_go/l10n/tr.dart';
 
 /// How this device takes a card, chosen on the device (owner, 2026-12-20:
 /// "a changing option from the devices ... like 3 top tab bar"):
@@ -77,21 +78,21 @@ class _PaymentTabsState extends ConsumerState<PaymentTabs> {
 
     // Why a tab cannot be used here; null when it can.
     final String? tapWhy = GoDevice.isTv
-        ? 'A TV takes cards on a card machine.'
+        ? tr('A TV takes cards on a card machine.')
         : iPad && !c.testVenue
-            ? 'Apple offers Tap to Pay on iPhone only, not iPad.'
+            ? tr('Apple offers Tap to Pay on iPhone only, not iPad.')
             : !tapToPayOnThisPlatform
-                ? 'Tap to Pay is not in this build of Vesopa Go for this device.'
+                ? tr('Tap to Pay is not in this build of Vesopa Go for this device.')
                 : !stripeHere
-                    ? 'Vesopa Tap to Pay needs Vesopa Pay set up for the venue (back office, Card Payments).'
+                    ? tr('Vesopa Tap to Pay needs Vesopa Pay set up for the venue (back office, Card Payments).')
                     : null;
     final String? qrWhy = c.qrPay.known && !c.qrPay.available
-        ? 'QR Pay needs an online card key: back office, Card Payments, Online checkout.'
+        ? tr('QR Pay needs an online card key: back office, Card Payments, Online checkout.')
         : null;
     String? machineWhy(String p) => switch (p) {
-          'teya' when !(m.teya || c.teya.any) => 'Teya is not set up for this venue.',
-          'dojo' when !m.dojo => 'Dojo is not set up for this venue.',
-          'stripe' when !stripeHere => 'Vesopa Pay is not set up for this venue.',
+          'teya' when !(m.teya || c.teya.any) => tr('Teya is not set up for this venue.'),
+          'dojo' when !m.dojo => tr('Dojo is not set up for this venue.'),
+          'stripe' when !stripeHere => tr('Vesopa Pay is not set up for this venue.'),
           _ => null,
         };
 
@@ -116,15 +117,15 @@ class _PaymentTabsState extends ConsumerState<PaymentTabs> {
     return Padding(
       padding: const EdgeInsets.fromLTRB(12, 12, 12, 8),
       child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-        Text('How this device takes a card', style: t.titleSmall),
+        Text(tr('How this device takes a card'), style: t.titleSmall),
         const SizedBox(height: 8),
         SegmentedButton<String>(
           key: const ValueKey('pay-tabs'),
           showSelectedIcon: false,
           segments: [
-            ButtonSegment(value: 'tap', icon: const Icon(Icons.contactless_rounded), label: const Text('Tap to Pay'), enabled: tapWhy == null),
-            const ButtonSegment(value: 'machine', icon: Icon(Icons.point_of_sale_rounded), label: Text('Card Machines')),
-            ButtonSegment(value: 'qr', icon: const Icon(Icons.qr_code_2_rounded), label: const Text('QR Pay'), enabled: qrWhy == null),
+            ButtonSegment(value: 'tap', icon: const Icon(Icons.contactless_rounded), label: Text(tr('Tap to Pay')), enabled: tapWhy == null),
+            ButtonSegment(value: 'machine', icon: Icon(Icons.point_of_sale_rounded), label: Text(tr('Card Machines'))),
+            ButtonSegment(value: 'qr', icon: const Icon(Icons.qr_code_2_rounded), label: Text(tr('QR Pay')), enabled: qrWhy == null),
           ],
           selected: {tab},
           onSelectionChanged: _busy ? null : (v) => pickTab(v.first),
@@ -144,20 +145,20 @@ class _PaymentTabsState extends ConsumerState<PaymentTabs> {
           const SizedBox(height: 6),
           Text(
             machine == 'stripe'
-                ? 'Cards go to the Vesopa Reader (Vesopa Pay).'
-                : 'Cards go to the venue\'s ${_machineNames[machine]} card machine.',
+                ? tr('Cards go to the Vesopa Reader (Vesopa Pay).')
+                : tr('Cards go to the venue\'s {0} card machine.', [_machineNames[machine]]),
             style: t.bodySmall?.copyWith(color: context.goMuted),
           ),
         ] else
           Text(
             tab == 'tap'
-                ? 'Customers tap a card, phone or watch on this device (Vesopa Tap to Pay).'
-                : 'The customer scans the bill\'s QR code and pays on their own phone.',
+                ? tr('Customers tap a card, phone or watch on this device (Vesopa Tap to Pay).')
+                : tr('The customer scans the bill\'s QR code and pays on their own phone.'),
             style: t.bodySmall?.copyWith(color: context.goMuted),
           ),
         // Every greyed tab says why, on every device, so the same three tabs
         // are always there (owner: the same settings on Android and iPad).
-        for (final w in {if (tapWhy != null) 'Tap to Pay: $tapWhy', if (qrWhy != null) 'QR Pay: $qrWhy'})
+        for (final w in {if (tapWhy != null) tr('Tap to Pay: {0}', [tapWhy]), if (qrWhy != null) tr('QR Pay: {0}', [qrWhy])})
           Padding(
             padding: const EdgeInsets.only(top: 4),
             child: Text(w, style: t.bodySmall?.copyWith(color: context.goMuted)),
@@ -179,7 +180,7 @@ class _PaymentTabsState extends ConsumerState<PaymentTabs> {
                       if (m.own.isNotEmpty && !await _saveMachine('')) return;
                       await store.set(cardVia: '');
                     },
-              child: const Text('Use the venue\'s choice'),
+              child: Text(tr('Use the venue\'s choice')),
             ),
           ),
       ]),

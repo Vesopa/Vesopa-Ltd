@@ -11,6 +11,7 @@ import 'local/database.dart';
 import 'price_levels.dart';
 import 'product_extras.dart';
 import 'lan/lan_catalogue.dart';
+import 'package:vesopa_epos/l10n/tr.dart';
 
 /// A snapshot of the terminal's link to the back office, for the till's
 /// online/offline badge.
@@ -47,7 +48,7 @@ class SyncEvent {
   final int seq;
 
   @override
-  String toString() => 'SyncEvent($type, #$seq)';
+  String toString() => tr('SyncEvent({0}, #{1})', [type, seq]);
 }
 
 /// Drains the outbox to the server and receives live updates from it.
@@ -379,7 +380,7 @@ class SyncService {
           _pending = _pending > 0 ? _pending - 1 : 0;
           _emit();
         } else {
-          await _recordFailure(entry, 'HTTP ${res.statusCode}');
+          await _recordFailure(entry, tr('HTTP {0}', [res.statusCode]));
         }
       } catch (e) {
         // Offline or the server is down: keep the entry and try again later,

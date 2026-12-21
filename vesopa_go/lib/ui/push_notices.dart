@@ -24,6 +24,7 @@ import '../modes/device_mode.dart';
 import 'go_frame.dart' show goNavigator;
 import 'pages/connection_page.dart';
 import 'tv.dart';
+import 'package:vesopa_go/l10n/tr.dart';
 
 class GoNotices extends ConsumerStatefulWidget {
   const GoNotices({super.key, required this.child});
@@ -55,8 +56,8 @@ class _GoNoticesState extends ConsumerState<GoNotices> {
 
   /// The screen this kind of notice opens, if Go has one.
   (String, Widget)? _pageFor(String kind) => switch (kind) {
-        'sales' || 'refunds' => ('Sales', const SalesPage()),
-        'daily' => ('Reports', const ReportsPage()),
+        'sales' || 'refunds' => (tr('Sales'), const SalesPage()),
+        'daily' => (tr('Reports'), const ReportsPage()),
         'offline' => ('', const ConnectionPage()),
         _ => null,
       };
@@ -97,7 +98,7 @@ class _GoNoticesState extends ConsumerState<GoNotices> {
         content: Text(text),
         behavior: SnackBarBehavior.floating,
         duration: const Duration(seconds: 5),
-        action: canOpen ? SnackBarAction(label: 'Open', onPressed: () => _open(n)) : null,
+        action: canOpen ? SnackBarAction(label: tr('Open'), onPressed: () => _open(n)) : null,
       ));
   }
 

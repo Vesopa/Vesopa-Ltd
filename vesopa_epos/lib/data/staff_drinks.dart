@@ -22,6 +22,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'lan/lan_link.dart' show LanUnavailable;
 import 'lan/offline_ledger.dart' show LedgerRefused;
 import 'lan/offline_money.dart';
+import 'package:vesopa_epos/l10n/tr.dart';
 
 /// Every staff drink code starts with this, so a scan is known without asking
 /// anybody: `SD` and eight letters and digits.
@@ -152,7 +153,7 @@ class StaffDrinksApi {
 
   Map<String, String> get _headers => {
         'Content-Type': 'application/json',
-        if ((terminalToken ?? '').isNotEmpty) 'Authorization': 'Bearer $terminalToken',
+        if ((terminalToken ?? '').isNotEmpty) 'Authorization': tr('Bearer {0}', [terminalToken]),
       };
 
   /// Send a paid bill's slips; kept on this till and sent later when the back
@@ -235,7 +236,7 @@ class StaffDrinksApi {
   Future<StaffDrinkRedeem> redeem(String code, {String? by, String? terminal}) async {
     final c = cleanStaffDrinkCode(code);
     if (!isStaffDrinkCode(c)) {
-      return const StaffDrinkRefused('That is not a staff drink code. They start SD and have eight more letters and numbers.');
+      return StaffDrinkRefused(tr('That is not a staff drink code. They start SD and have eight more letters and numbers.'));
     }
     await flush();
     try {

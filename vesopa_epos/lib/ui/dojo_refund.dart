@@ -19,6 +19,7 @@ import 'card_payment_dialog.dart';
 import 'permission_gate.dart';
 import 'teya_refund.dart';
 import 'theme.dart';
+import 'package:vesopa_epos/l10n/tr.dart';
 
 String _money(int minor) =>
     NumberFormat.currency(locale: 'en_GB', symbol: '£').format(minor / 100);
@@ -124,12 +125,11 @@ Future<int> refundDojoPayment(
     await showDialog<void>(
       context: context,
       builder: (dialog) => AlertDialog(
-        title: const Text('Refund it on the card terminal'),
-        content: const Text(
-          'This card payment was taken on a Vesopa Go card terminal. Open Vesopa Go on that device, '
-          'go to More, Card payments on this phone, and refund it there.',
+        title: Text(tr('Refund it on the card terminal')),
+        content: Text(
+          tr('This card payment was taken on a Vesopa Go card terminal. Open Vesopa Go on that device, go to More, Card payments on this phone, and refund it there.'),
         ),
-        actions: [TextButton(onPressed: () => Navigator.of(dialog).pop(), child: const Text('OK'))],
+        actions: [TextButton(onPressed: () => Navigator.of(dialog).pop(), child: Text(tr('OK')))],
       ),
     );
     return 0;
@@ -150,7 +150,7 @@ Future<int> refundDojoPayment(
   }
   final dojo = tillDojo(ref);
   if (dojo == null) {
-    _say(context, 'Card payments are not set up on this till.');
+    _say(context, tr('Card payments are not set up on this till.'));
     return 0;
   }
   if (!await allowed(context, ref, TillPermission.refund)) return 0;
@@ -161,14 +161,14 @@ Future<int> refundDojoPayment(
   try {
     status = await _busy(
       context,
-      'Checking the payment with Dojo…',
+      tr('Checking the payment with Dojo…'),
       dojo.paymentStatus(intentId),
     );
   } catch (e) {
     if (context.mounted) {
       _say(
         context,
-        e is DojoException ? e.clerkMessage : 'Could not reach Dojo: $e',
+        e is DojoException ? e.clerkMessage : tr('Could not reach Dojo: {0}', [e]),
       );
     }
     return 0;
@@ -195,7 +195,7 @@ Future<int> refundDojoPayment(
           ? 'This card payment has already been refunded in full '
                 '(${_money(gone)} of ${_money(paid)} went back). It cannot be '
                 'refunded again.'
-          : 'Nothing left to refund on this payment (${status.summary}).',
+          : tr('Nothing left to refund on this payment ({0}).', [status.summary]),
     );
     return 0;
   }
@@ -236,7 +236,7 @@ Future<int> refundDojoPayment(
       try {
         final id = await _busy(
           context,
-          'Sending the refund to Dojo…',
+          tr('Sending the refund to Dojo…'),
           dojo.refundToCard(
             intentId,
             amountMinor: amount,
@@ -254,8 +254,8 @@ Future<int> refundDojoPayment(
           amountMinor: amount,
           reference: intentId,
           outcome: CardOutcome.approved,
-          acquirerStatus: 'Refunded',
-          message: 'Refunded ${_money(amount)} to the card. Refund $id.',
+          acquirerStatus: tr('Refunded'),
+          message: tr('Refunded {0} to the card. Refund {1}.', [_money(amount), id]),
         );
       } on DojoException catch (e) {
         outcome = PaymentResult(
@@ -263,7 +263,7 @@ Future<int> refundDojoPayment(
           amountMinor: amount,
           reference: intentId,
           outcome: CardOutcome.failed,
-          acquirerStatus: e.statusCode == null ? null : 'HTTP ${e.statusCode}',
+          acquirerStatus: e.statusCode == null ? null : tr('HTTP {0}', [e.statusCode]),
           message: e.clerkMessage,
         );
       } catch (e) {
@@ -272,7 +272,7 @@ Future<int> refundDojoPayment(
           amountMinor: amount,
           reference: intentId,
           outcome: CardOutcome.failed,
-          message: 'Could not reach Dojo: $e',
+          message: tr('Could not reach Dojo: {0}', [e]),
         );
       }
     } else {
@@ -345,12 +345,12 @@ Future<DojoRefundRoute?> _offerMachine(
   context: context,
   builder: (context) => AlertDialog(
     icon: const Icon(Icons.error_outline, size: 34, color: Pos.red),
-    title: const Text('Dojo did not refund to the card'),
+    title: Text(tr('Dojo did not refund to the card')),
     content: Column(
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text(failed.message ?? 'The refund was not accepted.'),
+        Text(failed.message ?? tr('The refund was not accepted.')),
         const SizedBox(height: 12),
         Text(
           'Nothing went back. If the customer has the card with them, refund '
@@ -361,7 +361,7 @@ Future<DojoRefundRoute?> _offerMachine(
     actions: [
       TextButton(
         onPressed: () => Navigator.pop(context),
-        child: const Text('Cancel'),
+        child: Text(tr('Cancel')),
       ),
       FilledButton.icon(
         icon: const Icon(Icons.point_of_sale),
@@ -371,7 +371,7 @@ Future<DojoRefundRoute?> _offerMachine(
               ? DojoRefundRoute.machineMatched
               : DojoRefundRoute.machineUnlinked,
         ),
-        label: const Text('Refund on the card machine'),
+        label: Text(tr('Refund on the card machine')),
       ),
     ],
   ),
@@ -426,7 +426,7 @@ Future<PaymentResult> runRefundOnMachine(
   final payment = ValueNotifier<CardPaymentState>(
     CardPaymentState(
       step: CardStep.starting,
-      readerPrompt: 'Starting the refund on the card machine…',
+      readerPrompt: tr('Starting the refund on the card machine…'),
       partnerLabel: dojo.partnerLabel,
       terminalLabel: dojo.terminalId,
     ),
@@ -438,7 +438,7 @@ Future<PaymentResult> runRefundOnMachine(
   void mirror(CardPaymentState st) {
     final outcome = st.outcome;
     final title = outcome == null
-        ? (st.step == CardStep.signature ? 'Signature' : 'Refund')
+        ? (st.step == CardStep.signature ? tr('Signature') : tr('Refund'))
         // Neutral words on the customer's screen, as for payments.
         : outcome.customerTitle.replaceAll('Payment', 'Refund');
     unawaited(display?.showCard({
@@ -490,8 +490,7 @@ Future<PaymentResult> runRefundOnMachine(
     if (id == null && !matched) {
       if (!auto) {
         payment.value = payment.value.copyWith(
-          checkNote: 'The refund never reached Dojo, so there is nothing to '
-              'look up. Check the card machine screen.',
+          checkNote: tr('The refund never reached Dojo, so there is nothing to look up. Check the card machine screen.'),
         );
       }
       return false;
@@ -529,7 +528,7 @@ Future<PaymentResult> runRefundOnMachine(
         checking: false,
         checkSaysPaid: done,
         checkNote: done
-            ? 'Dojo confirms the refund went through ($word).'
+            ? tr('Dojo confirms the refund went through ({0}).', [word])
             : over
             ? 'Dojo says the refund did not go through ($word). Nothing went '
                   'back. It is safe to try again.'
@@ -546,8 +545,8 @@ Future<PaymentResult> runRefundOnMachine(
         checkNote: auto
             ? payment.value.checkNote
             : e is DojoException
-            ? 'Could not check: ${e.clerkMessage}'
-            : 'Could not reach Dojo. Check the card machine screen.',
+            ? tr('Could not check: {0}', [e.clerkMessage])
+            : tr('Could not reach Dojo. Check the card machine screen.'),
       );
       return false;
     }
@@ -561,13 +560,13 @@ Future<PaymentResult> runRefundOnMachine(
       valueListenable: payment,
       builder: (_, state, _) => CardPaymentView(
         state: state,
-        heading: 'Card refund',
+        heading: tr('Card refund'),
         refund: true,
         amountLabel: _money(amountMinor),
         onCancel: () {
           payment.value = payment.value.copyWith(
             cancelling: true,
-            cancelNote: 'Asking the card machine to cancel the refund…',
+            cancelNote: tr('Asking the card machine to cancel the refund…'),
           );
           dojo.requestCancel();
         },
@@ -629,7 +628,7 @@ Future<PaymentResult> runRefundOnMachine(
         amountMinor: amountMinor,
         reference: intentId,
         outcome: e.statusCode == 409 ? CardOutcome.busy : CardOutcome.failed,
-        acquirerStatus: e.statusCode == null ? null : 'HTTP ${e.statusCode}',
+        acquirerStatus: e.statusCode == null ? null : tr('HTTP {0}', [e.statusCode]),
         message: e.clerkMessage,
       );
     } catch (e) {
@@ -642,8 +641,7 @@ Future<PaymentResult> runRefundOnMachine(
         sessionId: sessionId,
         outcome: CardOutcome.unknown,
         uncertainty: PaymentUncertainty.checkTerminal,
-        message: 'Lost contact with Dojo while sending the refund. Check the '
-            'card machine screen and the refund status before trying again.',
+        message: tr('Lost contact with Dojo while sending the refund. Check the card machine screen and the refund status before trying again.'),
       );
     }
 
@@ -684,8 +682,7 @@ Future<PaymentResult> runRefundOnMachine(
           set(payment.value.copyWith(
             outcome: CardOutcome.approved,
             step: CardStep.done,
-            resultMessage: 'Dojo confirmed the refund went through. It is '
-                'recorded as refunded.',
+            resultMessage: tr('Dojo confirmed the refund went through. It is recorded as refunded.'),
             secondsLeft: seconds,
           ));
           countDown(_RefundEnding.recordRefunded);
@@ -707,7 +704,7 @@ Future<PaymentResult> runRefundOnMachine(
     signature = null;
     set(CardPaymentState(
       step: CardStep.starting,
-      readerPrompt: 'Starting the refund on the card machine again…',
+      readerPrompt: tr('Starting the refund on the card machine again…'),
       partnerLabel: dojo.partnerLabel,
       terminalLabel: dojo.terminalId,
     ));
@@ -729,7 +726,7 @@ Future<PaymentResult> runRefundOnMachine(
       return r.copyWith(
         approved: true,
         outcome: CardOutcome.approved,
-        message: 'Dojo confirmed the refund went through.',
+        message: tr('Dojo confirmed the refund went through.'),
       );
     }
     // The machine showed it approved but Dojo never said so. On the record,
@@ -738,7 +735,7 @@ Future<PaymentResult> runRefundOnMachine(
       approved: true,
       outcome: CardOutcome.approved,
       acquirerStatus: recordedManually,
-      message: 'Recorded as refunded after checking the card machine.',
+      message: tr('Recorded as refunded after checking the card machine.'),
     );
   }
   return r;
@@ -754,7 +751,7 @@ void _answer(
   signature.complete(accepted);
   payment.value = payment.value.copyWith(
     step: CardStep.processing,
-    readerPrompt: accepted ? 'Finishing the refund' : 'Rejecting the signature',
+    readerPrompt: accepted ? tr('Finishing the refund') : tr('Rejecting the signature'),
   );
 }
 
@@ -810,7 +807,7 @@ Future<void> showRefundResult(BuildContext context, PaymentResult r) async {
       valueListenable: payment,
       builder: (_, state, _) => CardPaymentView(
         state: state,
-        heading: 'Card refund',
+        heading: tr('Card refund'),
         refund: true,
         amountLabel: _money(r.amountMinor),
         onClose: () {
@@ -886,7 +883,7 @@ class _RefundDialogState extends State<_RefundDialog> {
 
     return AlertDialog(
       icon: const Icon(Icons.undo, size: 30),
-      title: const Text('Refund a card payment'),
+      title: Text(tr('Refund a card payment')),
       content: SizedBox(
         width: 440,
         child: SingleChildScrollView(
@@ -908,14 +905,14 @@ class _RefundDialogState extends State<_RefundDialog> {
               ],
               const SizedBox(height: 4),
               Text(
-                'Up to ${_money(widget.refundableMinor)} can go back.',
+                tr('Up to {0} can go back.', [_money(widget.refundableMinor)]),
                 style: TextStyle(fontSize: 12, color: hint),
               ),
               const SizedBox(height: 14),
               SegmentedButton<bool>(
-                segments: const [
-                  ButtonSegment(value: true, label: Text('Full refund')),
-                  ButtonSegment(value: false, label: Text('Part refund')),
+                segments: [
+                  ButtonSegment(value: true, label: Text(tr('Full refund'))),
+                  ButtonSegment(value: false, label: Text(tr('Part refund'))),
                 ],
                 selected: {_full},
                 onSelectionChanged: (v) => setState(() => _full = v.first),
@@ -929,10 +926,10 @@ class _RefundDialogState extends State<_RefundDialog> {
                     decimal: true,
                   ),
                   decoration: InputDecoration(
-                    labelText: 'Amount to refund',
+                    labelText: tr('Amount to refund'),
                     prefixText: '£ ',
                     errorText: _amount.text.isNotEmpty && !_valid
-                        ? 'Between £0.01 and ${_money(widget.refundableMinor)}'
+                        ? tr('Between £0.01 and {0}', [_money(widget.refundableMinor)])
                         : null,
                     border: const OutlineInputBorder(),
                   ),
@@ -965,13 +962,13 @@ class _RefundDialogState extends State<_RefundDialog> {
       actions: [
         TextButton(
           onPressed: () => Navigator.pop(context),
-          child: const Text('Cancel'),
+          child: Text(tr('Cancel')),
         ),
         FilledButton(
           onPressed: _valid
               ? () => Navigator.pop(context, (amount: _minor, route: _route))
               : null,
-          child: Text('Refund ${_valid ? _money(_minor) : ''}'),
+          child: Text(tr('Refund {0}', [_valid ? _money(_minor) : ''])),
         ),
       ],
     );
@@ -1012,7 +1009,7 @@ void _say(BuildContext context, String text) {
       actions: [
         FilledButton(
           onPressed: () => Navigator.pop(context),
-          child: const Text('OK'),
+          child: Text(tr('OK')),
         ),
       ],
     ),

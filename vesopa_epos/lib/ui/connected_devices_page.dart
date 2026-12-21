@@ -24,6 +24,7 @@ import 'printers_page.dart' show printerSettingsProvider;
 import 'theme.dart';
 import 'widgets/pos_text_field.dart';
 import 'widgets/on_screen_keyboard.dart' show PosKeyboardMode;
+import 'package:vesopa_epos/l10n/tr.dart';
 
 /// Ask for the day's code, then open the page.
 Future<void> openConnectedDevices(BuildContext context) async {
@@ -31,20 +32,20 @@ Future<void> openConnectedDevices(BuildContext context) async {
   final ok = await showDialog<bool>(
     context: context,
     builder: (context) => AlertDialog(
-      title: const Text('Vesopa support'),
+      title: Text(tr('Vesopa support')),
       content: SizedBox(
         width: 360,
         child: PosTextField(
           controller: code,
           autofocus: true,
           mode: PosKeyboardMode.number,
-          decoration: const InputDecoration(labelText: "Today's support code"),
+          decoration: InputDecoration(labelText: tr('Today\'s support code')),
           onSubmitted: (_) => Navigator.pop(context, true),
         ),
       ),
       actions: [
-        TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('Cancel')),
-        FilledButton(onPressed: () => Navigator.pop(context, true), child: const Text('Open')),
+        TextButton(onPressed: () => Navigator.pop(context, false), child: Text(tr('Cancel'))),
+        FilledButton(onPressed: () => Navigator.pop(context, true), child: Text(tr('Open'))),
       ],
     ),
   );
@@ -53,9 +54,9 @@ Future<void> openConnectedDevices(BuildContext context) async {
     await showDialog<void>(
       context: context,
       builder: (context) => AlertDialog(
-        title: const Text('That code is not right'),
-        content: const Text('Support codes change every day.'),
-        actions: [TextButton(onPressed: () => Navigator.pop(context), child: const Text('OK'))],
+        title: Text(tr('That code is not right')),
+        content: Text(tr('Support codes change every day.')),
+        actions: [TextButton(onPressed: () => Navigator.pop(context), child: Text(tr('OK')))],
       ),
     );
     return;
@@ -68,7 +69,7 @@ Future<void> openConnectedDevices(BuildContext context) async {
 /// Whether a network printer answers, and how fast. Others are on this PC.
 Future<Map<String, Object?>> testPrinter(PrinterConfig p) async {
   final row = <String, Object?>{'name': p.name, 'kind': p.kind.name, 'where': p.connectionSummary};
-  if (p.kind != PrinterKind.network) return {...row, 'ok': null, 'note': 'Not on the network'};
+  if (p.kind != PrinterKind.network) return {...row, 'ok': null, 'note': tr('Not on the network')};
   final clock = Stopwatch()..start();
   try {
     final s = await Socket.connect(p.host, p.port, timeout: const Duration(seconds: 3));
@@ -169,8 +170,8 @@ class _ConnectedDevicesPageState extends ConsumerState<ConnectedDevicesPage> {
         title: Text(name),
         content: Text(question),
         actions: [
-          TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('Cancel')),
-          FilledButton(onPressed: () => Navigator.pop(context, true), child: const Text('Yes')),
+          TextButton(onPressed: () => Navigator.pop(context, false), child: Text(tr('Cancel'))),
+          FilledButton(onPressed: () => Navigator.pop(context, true), child: Text(tr('Yes'))),
         ],
       ),
     );
@@ -253,8 +254,8 @@ class _ConnectedDevicesPageState extends ConsumerState<ConnectedDevicesPage> {
     final offline = [for (final d in devices) if (d.route == _Route.offline) d];
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Connected devices'),
-        actions: [IconButton(icon: const Icon(Icons.refresh), tooltip: 'Check again', onPressed: _load)],
+        title: Text(tr('Connected devices')),
+        actions: [IconButton(icon: const Icon(Icons.refresh), tooltip: tr('Check again'), onPressed: _load)],
       ),
       body: ListView(
         padding: const EdgeInsets.all(16),
@@ -267,7 +268,7 @@ class _ConnectedDevicesPageState extends ConsumerState<ConnectedDevicesPage> {
                 ListTile(
                   leading: Icon(node?.isHub == true ? Icons.star : Icons.lan, color: Pos.brandDeep),
                   title: Text(node == null
-                      ? 'Local link not running'
+                      ? tr('Local link not running')
                       : '${node.identity.name}: ${node.isHub ? 'the main till' : (node.linked ? 'linked to the main till' : 'not linked')}'),
                   subtitle: FutureBuilder<List<String>>(
                     future: LanNode.localAddresses(),
@@ -286,7 +287,7 @@ class _ConnectedDevicesPageState extends ConsumerState<ConnectedDevicesPage> {
                     alignment: Alignment.centerLeft,
                     child: FilledButton.icon(
                       icon: const Icon(Icons.checklist),
-                      label: Text(_checking ? 'Checking everything…' : 'Full check of everything'),
+                      label: Text(_checking ? tr('Checking everything…') : tr('Full check of everything')),
                       onPressed: _checking ? null : _fullCheck,
                     ),
                   ),
@@ -299,9 +300,9 @@ class _ConnectedDevicesPageState extends ConsumerState<ConnectedDevicesPage> {
               ],
             ),
           ),
-          _section('On the local link', local, emptyText: 'No other device on the local link right now.'),
-          _section('Internet only', internet, emptyText: 'None: nothing is reaching the back office without the local link.'),
-          _section('Known, not heard from', offline, emptyText: 'None.'),
+          _section(tr('On the local link'), local, emptyText: tr('No other device on the local link right now.')),
+          _section(tr('Internet only'), internet, emptyText: tr('None: nothing is reaching the back office without the local link.')),
+          _section(tr('Known, not heard from'), offline, emptyText: tr('None.')),
           _printers(),
         ],
       ),
@@ -311,8 +312,8 @@ class _ConnectedDevicesPageState extends ConsumerState<ConnectedDevicesPage> {
   String _fullText(Map<String, Object?> r) {
     if (r['error'] != null) return '${r['error']}';
     final out = <String>[
-      r['internet_ms'] == null ? 'Internet: FAILED' : 'Internet: OK, ${r['internet_ms']} ms',
-      'Local link: ${r['is_hub'] == true ? 'this is the main till' : (r['linked'] == true ? 'linked' : 'NOT linked')}',
+      r['internet_ms'] == null ? tr('Internet: FAILED') : tr('Internet: OK, {0} ms', [r['internet_ms']]),
+      tr('Local link: {0}', [r['is_hub'] == true ? 'this is the main till' : (r['linked'] == true ? 'linked' : tr('NOT linked'))]),
     ];
     for (final d in (r['devices'] as List? ?? const [])) {
       final m = d as Map;
@@ -347,23 +348,23 @@ class _ConnectedDevicesPageState extends ConsumerState<ConnectedDevicesPage> {
     final node = LanService.instance.node;
     final live = d.route == _Route.local;
     final facts = <String>[
-      'Connection: ${switch (d.route) {
+      tr('Connection: {0}', [switch (d.route) {
         _Route.local => d.connected ? 'local link, connected to this till' : 'local link, heard on the network',
         _Route.internet => 'internet only, not on the local link',
         _Route.offline => 'not heard from',
-      }}',
-      if (d.address.isNotEmpty) 'Address: ${d.address}',
-      if (d.version.isNotEmpty) 'Version: ${d.version}',
-      if (d.isHub) 'Main till',
-      if ((r['hub'] as Map?)?['direct'] == true) 'Reached directly on TCP (discovery blocked)',
-      if (r['firewall'] != null) 'Firewall: ${r['firewall'] == true ? 'open' : 'closed'}',
-      if (r['network_profile'] != null) 'Windows network: ${r['network_profile']}',
-      if (r['up_s'] is num) 'Running for ${((r['up_s'] as num) / 60).round()} minutes',
-      if (d.ageSeconds != null) 'Last reported: ${_ago(d.ageSeconds!)}',
+      }]),
+      if (d.address.isNotEmpty) tr('Address: {0}', [d.address]),
+      if (d.version.isNotEmpty) tr('Version: {0}', [d.version]),
+      if (d.isHub) tr('Main till'),
+      if ((r['hub'] as Map?)?['direct'] == true) tr('Reached directly on TCP (discovery blocked)'),
+      if (r['firewall'] != null) tr('Firewall: {0}', [r['firewall'] == true ? 'open' : 'closed']),
+      if (r['network_profile'] != null) tr('Windows network: {0}', [r['network_profile']]),
+      if (r['up_s'] is num) tr('Running for {0} minutes', [((r['up_s'] as num) / 60).round()]),
+      if (d.ageSeconds != null) tr('Last reported: {0}', [_ago(d.ageSeconds!)]),
     ];
     Widget action(String label, IconData icon, String key, VoidCallback run) => OutlinedButton.icon(
           icon: Icon(icon, size: 18),
-          label: Text(_running.contains('${d.id}|$key') ? 'Working…' : label),
+          label: Text(_running.contains('${d.id}|$key') ? tr('Working…') : label),
           onPressed: _running.contains('${d.id}|$key') ? null : run,
         );
     return ExpansionTile(
@@ -388,20 +389,20 @@ class _ConnectedDevicesPageState extends ConsumerState<ConnectedDevicesPage> {
             spacing: 8,
             runSpacing: 8,
             children: [
-              action('Test connection', Icons.network_ping, 'ping', () => _act(d.id, 'ping')),
-              action('Test speed', Icons.speed, 'speed', () => _act(d.id, 'speed')),
-              action('Identify', Icons.campaign_outlined, 'identify', () => _act(d.id, 'identify')),
+              action(tr('Test connection'), Icons.network_ping, 'ping', () => _act(d.id, 'ping')),
+              action(tr('Test speed'), Icons.speed, 'speed', () => _act(d.id, 'speed')),
+              action(tr('Identify'), Icons.campaign_outlined, 'identify', () => _act(d.id, 'identify')),
               if (d.role == 'till' && node?.hubId != d.id)
-                action('Make main till', Icons.star_outline, 'takeover',
-                    () => _confirm(d.id, d.name, 'takeover', 'Make this the main till?')),
-              action('Restart app', Icons.restart_alt, 'restart',
-                  () => _confirm(d.id, d.name, 'restart', 'Restart the Vesopa app on this device? Refused during a sale.')),
-              action('Disconnect', Icons.link_off, 'disconnect',
-                  () => _confirm(d.id, d.name, 'disconnect', 'Take this device off the local link for a minute?')),
+                action(tr('Make main till'), Icons.star_outline, 'takeover',
+                    () => _confirm(d.id, d.name, 'takeover', tr('Make this the main till?'))),
+              action(tr('Restart app'), Icons.restart_alt, 'restart',
+                  () => _confirm(d.id, d.name, 'restart', tr('Restart the Vesopa app on this device? Refused during a sale.'))),
+              action(tr('Disconnect'), Icons.link_off, 'disconnect',
+                  () => _confirm(d.id, d.name, 'disconnect', tr('Take this device off the local link for a minute?'))),
             ],
           )
         else
-          const Text('Tests need the device on the local link.'),
+          Text(tr('Tests need the device on the local link.')),
         if (_results[d.id] != null)
           Padding(padding: const EdgeInsets.only(top: 10), child: SelectableText(_results[d.id]!)),
       ],
@@ -424,7 +425,7 @@ class _ConnectedDevicesPageState extends ConsumerState<ConnectedDevicesPage> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        _title('Printers and card machine'),
+        _title(tr('Printers and card machine')),
         Card(
           margin: EdgeInsets.zero,
           child: Column(
@@ -444,15 +445,15 @@ class _ConnectedDevicesPageState extends ConsumerState<ConnectedDevicesPage> {
                                   r['ok'] == true ? 'Answers in ${r['ms']} ms' : 'No answer');
                             }
                           },
-                          child: const Text('Test'),
+                          child: Text(tr('Test')),
                         )
                       : null,
                 ),
               ListTile(
                 leading: const Icon(Icons.credit_card, color: Pos.graphite),
-                title: const Text('Card machine'),
+                title: Text(tr('Card machine')),
                 subtitle: Text(card == null || !card.configured
-                    ? 'Not set up on this till'
+                    ? tr('Not set up on this till')
                     : '${card.platform.name}${card.terminalId.isEmpty ? '' : ' · ${card.terminalId}'}'
                         '${card.sandbox ? ' · sandbox' : ' · live'}'),
               ),

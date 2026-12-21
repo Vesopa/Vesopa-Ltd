@@ -21,6 +21,7 @@ import '../data/session.dart';
 import '../ui/theme.dart';
 import 'advisor_api.dart';
 import 'advisor_widgets.dart';
+import 'package:vesopa_go/l10n/tr.dart';
 
 final advisorApiProvider = Provider<AdvisorApi>((ref) => AdvisorApi(ref.watch(apiProvider)));
 
@@ -47,7 +48,7 @@ Future<void> openVesopaAi(BuildContext context, WidgetRef ref) async {
   final s = ref.read(tapProvider);
   final messenger = ScaffoldMessenger.of(context);
   if (s.demo) {
-    messenger.showSnackBar(const SnackBar(content: Text('Vesopa AI reads your real sales, so it is not in the demo.')));
+    messenger.showSnackBar(SnackBar(content: Text(tr('Vesopa AI reads your real sales, so it is not in the demo.'))));
     return;
   }
   Clerk? manager = s.clerk != null && s.clerk!.can(TillPermission.isManager) ? s.clerk : null;
@@ -56,7 +57,7 @@ Future<void> openVesopaAi(BuildContext context, WidgetRef ref) async {
     if (pin == null) return;
     manager = ref.read(tapProvider.notifier).managerByPin(pin);
     if (manager == null) {
-      messenger.showSnackBar(const SnackBar(content: Text('Vesopa AI is for managers. That is not a manager\'s PIN.')));
+      messenger.showSnackBar(SnackBar(content: Text(tr('Vesopa AI is for managers. That is not a manager\'s PIN.'))));
       return;
     }
   }
@@ -75,18 +76,18 @@ Future<String?> _askPin(BuildContext context) {
   return showDialog<String>(
     context: context,
     builder: (c) => AlertDialog(
-      title: const Row(children: [AiMark(size: 28), SizedBox(width: 10), Text('Vesopa AI')]),
+      title: Row(children: [AiMark(size: 28), SizedBox(width: 10), Text(tr('Vesopa AI'))]),
       content: TextField(
         controller: pin,
         autofocus: true,
         obscureText: true,
         keyboardType: TextInputType.number,
-        decoration: const InputDecoration(labelText: 'Manager\'s PIN'),
+        decoration: InputDecoration(labelText: tr('Manager\'s PIN')),
         onSubmitted: (v) => Navigator.pop(c, v.trim()),
       ),
       actions: [
-        TextButton(onPressed: () => Navigator.pop(c), child: const Text('Cancel')),
-        FilledButton(onPressed: () => Navigator.pop(c, pin.text.trim()), child: const Text('Open')),
+        TextButton(onPressed: () => Navigator.pop(c), child: Text(tr('Cancel'))),
+        FilledButton(onPressed: () => Navigator.pop(c, pin.text.trim()), child: Text(tr('Open'))),
       ],
     ),
   );
@@ -174,7 +175,7 @@ class _AdvisorPageState extends ConsumerState<AdvisorPage> with SingleTickerProv
       });
       _loadConvos();
     } on TapApiError catch (e) {
-      setState(() => _thread[_thread.length - 1] = {'question': question, 'headline': 'That did not work.', 'why': [e.message]});
+      setState(() => _thread[_thread.length - 1] = {'question': question, 'headline': tr('That did not work.'), 'why': [e.message]});
     } finally {
       if (mounted) setState(() => _busy = false);
       _toEnd();
@@ -220,7 +221,7 @@ class _AdvisorPageState extends ConsumerState<AdvisorPage> with SingleTickerProv
             return ListView(controller: scroll, padding: const EdgeInsets.fromLTRB(16, 0, 16, 24), children: [
               Text('${rec['label']}', style: Theme.of(c).textTheme.titleLarge),
               const SizedBox(height: 4),
-              Text('${rows.length} rows · ${r['site']}${r['truncated'] == true ? ' · the latest 300' : ''} · straight from your sales',
+              Text(tr('{0} rows · {1}{2} · straight from your sales', [rows.length, r['site'], r['truncated'] == true ? ' · the latest 300' : '']),
                   style: TextStyle(color: c.goMuted)),
               const SizedBox(height: 12),
               RecordsTable(columns: strings(r['columns']), rows: rows),
@@ -244,17 +245,17 @@ class _AdvisorPageState extends ConsumerState<AdvisorPage> with SingleTickerProv
       context: context,
       builder: (c) => StatefulBuilder(
         builder: (c, set) => AlertDialog(
-          title: const Text('Invite to Vesopa AI'),
+          title: Text(tr('Invite to Vesopa AI')),
           content: SingleChildScrollView(
             child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Text('An email from info@vesopasoftware.com. They see Vesopa AI only, read-only.', style: TextStyle(color: c.goMuted)),
+              Text(tr('An email from info@vesopasoftware.com. They see Vesopa AI only, read-only.'), style: TextStyle(color: c.goMuted)),
               const SizedBox(height: 12),
-              TextField(controller: email, keyboardType: TextInputType.emailAddress, decoration: const InputDecoration(labelText: 'Email')),
+              TextField(controller: email, keyboardType: TextInputType.emailAddress, decoration: InputDecoration(labelText: tr('Email'))),
               const SizedBox(height: 10),
-              TextField(controller: name, decoration: const InputDecoration(labelText: 'Name (optional)')),
+              TextField(controller: name, decoration: InputDecoration(labelText: tr('Name (optional)'))),
               if (sites.length > 1) ...[
                 const SizedBox(height: 10),
-                const Text('Sites', style: TextStyle(fontWeight: FontWeight.w700)),
+                Text(tr('Sites'), style: TextStyle(fontWeight: FontWeight.w700)),
                 for (final s in sites)
                   CheckboxListTile(
                     contentPadding: EdgeInsets.zero,
@@ -263,13 +264,13 @@ class _AdvisorPageState extends ConsumerState<AdvisorPage> with SingleTickerProv
                     onChanged: (v) => set(() => v == true ? picked.add((s['id'] as num).toInt()) : picked.remove((s['id'] as num).toInt())),
                   ),
               ],
-              SwitchListTile(contentPadding: EdgeInsets.zero, value: profit, title: const Text('Profit and margins'), onChanged: (v) => set(() => profit = v)),
-              SwitchListTile(contentPadding: EdgeInsets.zero, value: staff, title: const Text('Staff performance'), onChanged: (v) => set(() => staff = v)),
+              SwitchListTile(contentPadding: EdgeInsets.zero, value: profit, title: Text(tr('Profit and margins')), onChanged: (v) => set(() => profit = v)),
+              SwitchListTile(contentPadding: EdgeInsets.zero, value: staff, title: Text(tr('Staff performance')), onChanged: (v) => set(() => staff = v)),
             ]),
           ),
           actions: [
-            TextButton(onPressed: () => Navigator.pop(c, false), child: const Text('Cancel')),
-            FilledButton(onPressed: () => Navigator.pop(c, true), child: const Text('Send')),
+            TextButton(onPressed: () => Navigator.pop(c, false), child: Text(tr('Cancel'))),
+            FilledButton(onPressed: () => Navigator.pop(c, true), child: Text(tr('Send'))),
           ],
         ),
       ),
@@ -284,7 +285,7 @@ class _AdvisorPageState extends ConsumerState<AdvisorPage> with SingleTickerProv
         profit: profit,
         staff: staff,
       );
-      messenger.showSnackBar(SnackBar(content: Text(r['sent'] == true ? 'Invitation sent to ${email.text.trim()}' : 'The email did not send. Link: ${r['link']}')));
+      messenger.showSnackBar(SnackBar(content: Text(r['sent'] == true ? tr('Invitation sent to {0}', [email.text.trim()]) : tr('The email did not send. Link: {0}', [r['link']]))));
     } on TapApiError catch (e) {
       messenger.showSnackBar(SnackBar(content: Text(e.message)));
     }
@@ -297,11 +298,11 @@ class _AdvisorPageState extends ConsumerState<AdvisorPage> with SingleTickerProv
     return Scaffold(
       appBar: AppBar(
         titleSpacing: 8,
-        title: const Row(children: [AiMark(size: 28), SizedBox(width: 10), Text('Vesopa AI')]),
+        title: Row(children: [AiMark(size: 28), SizedBox(width: 10), Text(tr('Vesopa AI'))]),
         actions: [
           if (sites.length > 1)
             PopupMenuButton<String>(
-              tooltip: 'Site',
+              tooltip: tr('Site'),
               icon: const Icon(Icons.storefront_rounded),
               onSelected: (v) {
                 setState(() {
@@ -312,11 +313,11 @@ class _AdvisorPageState extends ConsumerState<AdvisorPage> with SingleTickerProv
                 _load();
               },
               itemBuilder: (_) => [
-                CheckedPopupMenuItem(value: '', checked: _site == null, child: Text(_me?['all_sites'] == true ? 'All sites' : 'All your sites')),
+                CheckedPopupMenuItem(value: '', checked: _site == null, child: Text(_me?['all_sites'] == true ? tr('All sites') : tr('All your sites'))),
                 for (final s in sites) CheckedPopupMenuItem(value: '${s['id']}', checked: _site == '${s['id']}', child: Text('${s['name']}')),
               ],
             ),
-          if (can['invite'] == true) IconButton(tooltip: 'Invite people', icon: const Icon(Icons.person_add_alt_1_rounded), onPressed: _invite),
+          if (can['invite'] == true) IconButton(tooltip: tr('Invite people'), icon: const Icon(Icons.person_add_alt_1_rounded), onPressed: _invite),
         ],
         bottom: TabBar(
           controller: _tabs,
@@ -325,7 +326,7 @@ class _AdvisorPageState extends ConsumerState<AdvisorPage> with SingleTickerProv
           indicatorColor: Tp.lime,
           labelColor: context.aiInk,
           labelStyle: const TextStyle(fontWeight: FontWeight.w800),
-          tabs: const [Tab(text: 'Briefing'), Tab(text: 'Ask'), Tab(text: 'Sales'), Tab(text: 'Stock'), Tab(text: 'Profit'), Tab(text: 'Team')],
+          tabs: [Tab(text: tr('Briefing')), Tab(text: tr('Ask')), Tab(text: tr('Sales')), Tab(text: tr('Stock')), Tab(text: tr('Profit')), Tab(text: tr('Team'))],
         ),
       ),
       body: _error != null
@@ -335,7 +336,7 @@ class _AdvisorPageState extends ConsumerState<AdvisorPage> with SingleTickerProv
               _ask(),
               for (final name in _sections.keys)
                 name == 'Profit' && can['profit'] != true
-                    ? const _Problem(message: 'Profit figures are not shared with you.')
+                    ? _Problem(message: tr('Profit figures are not shared with you.'))
                     : _section(name, can),
             ]),
     );
@@ -345,7 +346,7 @@ class _AdvisorPageState extends ConsumerState<AdvisorPage> with SingleTickerProv
 
   Widget _briefing() {
     final b = _brief;
-    if (b == null) return const _Thinking(text: 'Reading today\'s figures…');
+    if (b == null) return _Thinking(text: tr('Reading today\'s figures…'));
     final t = Theme.of(context).textTheme;
     final tiles = maps(b['tiles']);
     final alerts = maps(b['alerts']);
@@ -381,7 +382,7 @@ class _AdvisorPageState extends ConsumerState<AdvisorPage> with SingleTickerProv
               child: Padding(
                 padding: const EdgeInsets.fromLTRB(16, 14, 16, 8),
                 child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-                  Text('Needs your attention', style: t.titleMedium?.copyWith(fontWeight: FontWeight.w800)),
+                  Text(tr('Needs your attention'), style: t.titleMedium?.copyWith(fontWeight: FontWeight.w800)),
                   const SizedBox(height: 6),
                   for (final a in alerts)
                     ListTile(
@@ -390,16 +391,16 @@ class _AdvisorPageState extends ConsumerState<AdvisorPage> with SingleTickerProv
                       minLeadingWidth: 12,
                       title: Text('${a['title']}', style: const TextStyle(fontWeight: FontWeight.w700)),
                       subtitle: Text('${a['body']}'),
-                      trailing: Text('Ask why ›', style: TextStyle(color: context.aiInk, fontWeight: FontWeight.w800)),
+                      trailing: Text(tr('Ask why ›'), style: TextStyle(color: context.aiInk, fontWeight: FontWeight.w800)),
                       onTap: () => _send('${a['ask']}'),
                     ),
                 ]),
               ),
             ),
           const SizedBox(height: 12),
-          AnswerCard(answer: {...b, 'headline': 'What you could do', 'why': const []}, onRecords: _records),
+          AnswerCard(answer: {...b, 'headline': tr('What you could do'), 'why': const []}, onRecords: _records),
           const SizedBox(height: 16),
-          Text('Ask Vesopa AI', style: t.titleMedium?.copyWith(fontWeight: FontWeight.w800)),
+          Text(tr('Ask Vesopa AI'), style: t.titleMedium?.copyWith(fontWeight: FontWeight.w800)),
           const SizedBox(height: 8),
           SuggestionChips(questions: strings(b['follow_ups']), onAsk: _send),
           const SizedBox(height: 24),
@@ -419,15 +420,15 @@ class _AdvisorPageState extends ConsumerState<AdvisorPage> with SingleTickerProv
                 const SizedBox(height: 24),
                 const Center(child: AiMark(size: 52)),
                 const SizedBox(height: 12),
-                Text('Ask about your business', textAlign: TextAlign.center, style: Theme.of(context).textTheme.titleLarge?.copyWith(fontWeight: FontWeight.w800)),
+                Text(tr('Ask about your business'), textAlign: TextAlign.center, style: Theme.of(context).textTheme.titleLarge?.copyWith(fontWeight: FontWeight.w800)),
                 const SizedBox(height: 6),
-                Text('Every answer is worked out from your own sales, with the period, the site and the records behind it.',
+                Text(tr('Every answer is worked out from your own sales, with the period, the site and the records behind it.'),
                     textAlign: TextAlign.center, style: TextStyle(color: context.goMuted)),
                 const SizedBox(height: 16),
                 SuggestionChips(questions: _suggested, onAsk: _send),
                 if (!wide && _convos.isNotEmpty) ...[
                   const SizedBox(height: 24),
-                  Text('Earlier conversations', style: TextStyle(color: context.goMuted, fontWeight: FontWeight.w700)),
+                  Text(tr('Earlier conversations'), style: TextStyle(color: context.goMuted, fontWeight: FontWeight.w700)),
                   for (final c in _convos.take(6)) _convoTile(c),
                 ],
               ])
@@ -447,7 +448,7 @@ class _AdvisorPageState extends ConsumerState<AdvisorPage> with SingleTickerProv
                         child: Text('${a['question'] ?? ''}', style: TextStyle(color: Tp.onLime, fontWeight: FontWeight.w700)),
                       ),
                     ),
-                    if (a['pending'] == true) const _Thinking(text: 'Working it out from your sales…', small: true) else AnswerCard(answer: a, onAsk: _send, onRecords: _records),
+                    if (a['pending'] == true) _Thinking(text: tr('Working it out from your sales…'), small: true) else AnswerCard(answer: a, onAsk: _send, onRecords: _records),
                     const SizedBox(height: 8),
                   ]);
                 },
@@ -482,7 +483,7 @@ class _AdvisorPageState extends ConsumerState<AdvisorPage> with SingleTickerProv
                   textInputAction: TextInputAction.send,
                   minLines: 1,
                   maxLines: 3,
-                  decoration: const InputDecoration(hintText: 'Why did sales drop yesterday?', contentPadding: EdgeInsets.symmetric(horizontal: 14, vertical: 14)),
+                  decoration: InputDecoration(hintText: tr('Why did sales drop yesterday?'), contentPadding: EdgeInsets.symmetric(horizontal: 14, vertical: 14)),
                   onSubmitted: (v) {
                     _input.clear();
                     _send(v);
@@ -492,7 +493,7 @@ class _AdvisorPageState extends ConsumerState<AdvisorPage> with SingleTickerProv
               const SizedBox(width: 8),
               IconButton.filled(
                 style: IconButton.styleFrom(backgroundColor: Tp.lime, foregroundColor: Tp.onLime, minimumSize: const Size(52, 52)),
-                tooltip: 'Ask',
+                tooltip: tr('Ask'),
                 icon: _busy ? SizedBox(width: 20, height: 20, child: CircularProgressIndicator(strokeWidth: 2.5, color: Tp.onLime)) : const Icon(Icons.arrow_upward_rounded),
                 onPressed: _busy
                     ? null
@@ -515,17 +516,17 @@ class _AdvisorPageState extends ConsumerState<AdvisorPage> with SingleTickerProv
           decoration: BoxDecoration(border: Border(right: BorderSide(color: context.goLine))),
           child: ListView(padding: const EdgeInsets.all(12), children: [
             Row(children: [
-              Expanded(child: Text('Conversations', style: Theme.of(context).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w800))),
+              Expanded(child: Text(tr('Conversations'), style: Theme.of(context).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w800))),
               TextButton.icon(
                 icon: const Icon(Icons.add_rounded),
-                label: const Text('New'),
+                label: Text(tr('New')),
                 onPressed: () => setState(() {
                   _convo = null;
                   _thread.clear();
                 }),
               ),
             ]),
-            if (_convos.isEmpty) Padding(padding: const EdgeInsets.all(8), child: Text('Your questions are kept here, for you only.', style: TextStyle(color: context.goMuted))),
+            if (_convos.isEmpty) Padding(padding: const EdgeInsets.all(8), child: Text(tr('Your questions are kept here, for you only.'), style: TextStyle(color: context.goMuted))),
             for (final c in _convos) _convoTile(c),
           ]),
         ),
@@ -589,7 +590,7 @@ class _Tile extends StatelessWidget {
           FittedBox(fit: BoxFit.scaleDown, alignment: Alignment.centerLeft, child: Text(moneyText((tile['value'] as num?) ?? 0), style: const TextStyle(fontSize: 24, fontWeight: FontWeight.w800, fontFeatures: Tp.tabular))),
           const SizedBox(height: 2),
           Text(
-            change == null ? 'no comparison' : '${change >= 0 ? '▲' : '▼'} ${change.abs()}%',
+            change == null ? tr('no comparison') : '${change >= 0 ? '▲' : '▼'} ${change.abs()}%',
             style: TextStyle(fontWeight: FontWeight.w700, fontSize: 13, color: change == null ? context.goMuted : change >= 0 ? Tp.green : Tp.danger),
           ),
           Text('${tile['sub'] ?? ''}', style: TextStyle(fontSize: 12, color: context.goMuted)),
@@ -627,7 +628,7 @@ class _Problem extends StatelessWidget {
             const AiMark(size: 44),
             const SizedBox(height: 12),
             Text(message, textAlign: TextAlign.center),
-            if (onRetry != null) ...[const SizedBox(height: 12), OutlinedButton(onPressed: onRetry, child: const Text('Try again'))],
+            if (onRetry != null) ...[const SizedBox(height: 12), OutlinedButton(onPressed: onRetry, child: Text(tr('Try again')))],
           ]),
         ),
       );
@@ -647,8 +648,8 @@ class VesopaAiTile extends ConsumerWidget {
         child: ListTile(
           contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
           leading: const AiMark(size: 44),
-          title: const Text('Vesopa AI', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 17)),
-          subtitle: const Text('Your business, explained: today\'s briefing, and answers about sales, stock, profit and the team'),
+          title: Text(tr('Vesopa AI'), style: TextStyle(fontWeight: FontWeight.w800, fontSize: 17)),
+          subtitle: Text(tr('Your business, explained: today\'s briefing, and answers about sales, stock, profit and the team')),
           trailing: const Icon(Icons.chevron_right_rounded),
           onTap: () => openVesopaAi(context, ref),
         ),

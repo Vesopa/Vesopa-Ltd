@@ -22,6 +22,7 @@ import '../ui/theme.dart';
 import '../ui/tv.dart';
 import 'smart_tap.dart';
 import 'staff_card.dart';
+import 'package:vesopa_go/l10n/tr.dart';
 
 const _useCamera = '\u0000camera';
 
@@ -191,10 +192,10 @@ class _CardReadSheetState extends State<_CardReadSheet> with SingleTickerProvide
   }
 
   String get _status => switch (_state) {
-        _Reading.starting => 'Getting ready',
-        _Reading.listening => 'Ready to read',
-        _Reading.read => 'Card read',
-        _Reading.off => Platform.isIOS ? 'Not reading' : 'NFC is off or not on this phone',
+        _Reading.starting => tr('Getting ready'),
+        _Reading.listening => tr('Ready to read'),
+        _Reading.read => tr('Card read'),
+        _Reading.off => Platform.isIOS ? tr('Not reading') : tr('NFC is off or not on this phone'),
       };
 
   @override
@@ -238,9 +239,9 @@ class _CardReadSheetState extends State<_CardReadSheet> with SingleTickerProvide
           const SizedBox(height: 4),
           Text(
             _readerName != null && _state != _Reading.read
-                ? 'Tap the card on $_readerName${_state == _Reading.off ? '' : ', or hold it against the phone'}.'
+                ? tr('Tap the card on {0}{1}.', [_readerName, _state == _Reading.off ? '' : ', or hold it against the phone'])
                 : _state == _Reading.off
-                    ? (widget.camera ? 'Use the camera or type the number instead.' : 'Turn NFC on in the phone\'s settings, then try again.')
+                    ? (widget.camera ? tr('Use the camera or type the number instead.') : tr('Turn NFC on in the phone\'s settings, then try again.'))
                     : widget.hint,
             style: t.bodyMedium?.copyWith(color: context.goMuted),
             textAlign: TextAlign.center,
@@ -255,14 +256,14 @@ class _CardReadSheetState extends State<_CardReadSheet> with SingleTickerProvide
                   unawaited(_listen());
                 },
                 icon: const Icon(Icons.refresh_rounded),
-                label: const Text('Try again'),
+                label: Text(tr('Try again')),
               ),
             ),
           if (widget.camera)
             OutlinedButton.icon(
               onPressed: () => _finish(_useCamera),
               icon: const Icon(Icons.qr_code_scanner_rounded),
-              label: const Text('Scan the code with the camera'),
+              label: Text(tr('Scan the code with the camera')),
             ),
           if (widget.typing) ...[
             const SizedBox(height: 10),
@@ -271,9 +272,9 @@ class _CardReadSheetState extends State<_CardReadSheet> with SingleTickerProvide
               textInputAction: TextInputAction.done,
               onSubmitted: (v) => v.trim().isEmpty ? null : _finish(v.trim()),
               decoration: InputDecoration(
-                labelText: 'Or type the number',
+                labelText: tr('Or type the number'),
                 suffixIcon: IconButton(
-                  tooltip: 'Use this number',
+                  tooltip: tr('Use this number'),
                   icon: const Icon(Icons.arrow_forward_rounded),
                   onPressed: () => _typed.text.trim().isEmpty ? null : _finish(_typed.text.trim()),
                 ),
@@ -281,7 +282,7 @@ class _CardReadSheetState extends State<_CardReadSheet> with SingleTickerProvide
             ),
           ],
           const SizedBox(height: 4),
-          TextButton(onPressed: () => _finish(null), child: const Text('Cancel')),
+          TextButton(onPressed: () => _finish(null), child: Text(tr('Cancel'))),
         ]),
       ),
     );

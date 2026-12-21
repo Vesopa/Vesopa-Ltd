@@ -31,6 +31,7 @@ import 'dart:convert';
 import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:vesopa_epos/l10n/tr.dart';
 
 /// Something the back office refused, or could not be asked.
 ///
@@ -160,12 +161,12 @@ enum MemberState {
   };
 
   String get label => switch (this) {
-    MemberState.none => 'Not a member',
-    MemberState.pending => 'Waiting for approval',
-    MemberState.active => 'Active',
-    MemberState.frozen => 'Frozen',
-    MemberState.expired => 'Expired',
-    MemberState.cancelled => 'Cancelled',
+    MemberState.none => tr('Not a member'),
+    MemberState.pending => tr('Waiting for approval'),
+    MemberState.active => tr('Active'),
+    MemberState.frozen => tr('Frozen'),
+    MemberState.expired => tr('Expired'),
+    MemberState.cancelled => tr('Cancelled'),
   };
 }
 
@@ -541,13 +542,12 @@ class MembershipsRepository {
     final token = terminalToken;
     if (token == null || token.isEmpty) {
       throw MembershipsException(
-        'This till has no terminal token, so it cannot reach memberships. '
-        'Sign it in to the venue again.',
+        tr('This till has no terminal token, so it cannot reach memberships. Sign it in to the venue again.'),
       );
     }
     final uri = Uri.parse('$apiBase$path');
     final headers = {
-      'Authorization': 'Bearer $token',
+      'Authorization': tr('Bearer {0}', [token]),
       if (body != null) 'Content-Type': 'application/json',
     };
     final http.Response res;
@@ -562,7 +562,7 @@ class MembershipsRepository {
           .timeout(_timeout);
     } catch (_) {
       throw MembershipsException(
-        'The till could not reach the back office. Nothing was changed.',
+        tr('The till could not reach the back office. Nothing was changed.'),
       );
     }
     Object? decoded;
@@ -576,8 +576,8 @@ class MembershipsRepository {
       throw MembershipsException(
         said ??
             (res.statusCode == 404
-                ? 'Memberships are not switched on for this venue.'
-                : 'The back office refused that (${res.statusCode}).'),
+                ? tr('Memberships are not switched on for this venue.')
+                : tr('The back office refused that ({0}).', [res.statusCode])),
         status: res.statusCode,
       );
     }
@@ -587,7 +587,7 @@ class MembershipsRepository {
   Member _member(Object? raw) {
     final m = Member.fromJson(raw);
     if (m == null) {
-      throw MembershipsException('The back office sent back no member.');
+      throw MembershipsException(tr('The back office sent back no member.'));
     }
     return m;
   }
@@ -698,7 +698,7 @@ class MembershipsRepository {
     final s = ClassSession.fromJson(
       await _send('GET', '/till/classes/sessions/$id'),
     );
-    if (s == null) throw MembershipsException('No such class.');
+    if (s == null) throw MembershipsException(tr('No such class.'));
     return s;
   }
 

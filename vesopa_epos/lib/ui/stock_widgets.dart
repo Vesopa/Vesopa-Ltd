@@ -19,6 +19,7 @@ import 'package:flutter/services.dart';
 
 import '../data/stock_api.dart';
 import 'theme.dart';
+import 'package:vesopa_epos/l10n/tr.dart';
 
 /// A search box that shows products the moment it has focus.
 class ProductFinder extends StatefulWidget {
@@ -122,7 +123,7 @@ class _ProductFinderState extends State<ProductFinder> {
         child: rows.isEmpty
             ? Padding(
                 padding: const EdgeInsets.all(18),
-                child: Text('Nothing matches “${_text.text.trim()}”.', textAlign: TextAlign.center),
+                child: Text(tr('Nothing matches “{0}”.', [_text.text.trim()]), textAlign: TextAlign.center),
               )
             : ListView(
                 key: const Key('product-finder-list'),
@@ -133,8 +134,8 @@ class _ProductFinderState extends State<ProductFinder> {
                     padding: const EdgeInsets.fromLTRB(14, 8, 14, 4),
                     child: Text(
                       all.length > _max
-                          ? '${all.length} match — showing $_max. Keep typing, or use Choose products.'
-                          : '${all.length} product${all.length == 1 ? '' : 's'}${_text.text.trim().isEmpty ? ' — type to narrow' : ''}',
+                          ? tr('{0} match — showing {1}. Keep typing, or use Choose products.', [all.length, _max])
+                          : tr('{0} product{1}{2}', [all.length, all.length == 1 ? '' : 's', _text.text.trim().isEmpty ? ' — type to narrow' : '']),
                       style: theme.textTheme.bodySmall,
                     ),
                   ),
@@ -143,7 +144,7 @@ class _ProductFinderState extends State<ProductFinder> {
                       key: Key('finder-${p.pluId}'),
                       dense: true,
                       title: Text(p.name, style: const TextStyle(fontWeight: FontWeight.w700)),
-                      subtitle: Text('${p.shelf} · PLU ${p.pluId}'),
+                      subtitle: Text(tr('{0} · PLU {1}', [p.shelf, p.pluId])),
                       trailing: _Tag(p.caseLabel),
                       onTap: () {
                         widget.onPick(p);
@@ -271,7 +272,7 @@ class _ChooserState extends State<_Chooser> {
             TextField(
               key: const Key('chooser-search'),
               controller: _q,
-              decoration: const InputDecoration(prefixIcon: Icon(Icons.search), hintText: 'Search a name, PLU or barcode', border: OutlineInputBorder()),
+              decoration: InputDecoration(prefixIcon: Icon(Icons.search), hintText: tr('Search a name, PLU or barcode'), border: OutlineInputBorder()),
               onChanged: (_) => setState(() {}),
             ),
             const SizedBox(height: 8),
@@ -281,9 +282,9 @@ class _ChooserState extends State<_Chooser> {
                   key: const Key('chooser-dept'),
                   initialValue: _dept,
                   isExpanded: true,
-                  decoration: const InputDecoration(labelText: 'Department', border: OutlineInputBorder()),
+                  decoration: InputDecoration(labelText: tr('Department'), border: OutlineInputBorder()),
                   items: [
-                    const DropdownMenuItem(value: null, child: Text('All departments')),
+                    DropdownMenuItem(value: null, child: Text(tr('All departments'))),
                     for (final d in depts) DropdownMenuItem(value: d, child: Text(d)),
                   ],
                   onChanged: (v) => setState(() {
@@ -298,9 +299,9 @@ class _ChooserState extends State<_Chooser> {
                   key: ValueKey('chooser-group-$_dept'),
                   initialValue: _group,
                   isExpanded: true,
-                  decoration: const InputDecoration(labelText: 'Sub-department', border: OutlineInputBorder()),
+                  decoration: InputDecoration(labelText: tr('Sub-department'), border: OutlineInputBorder()),
                   items: [
-                    const DropdownMenuItem(value: null, child: Text('All sub-departments')),
+                    DropdownMenuItem(value: null, child: Text(tr('All sub-departments'))),
                     for (final g in groups) DropdownMenuItem(value: g, child: Text(g)),
                   ],
                   onChanged: (v) => setState(() => _group = v),
@@ -309,7 +310,7 @@ class _ChooserState extends State<_Chooser> {
             ]),
             Row(children: [
               Checkbox(key: const Key('chooser-stock-only'), value: _stockOnly, onChanged: (v) => setState(() => _stockOnly = v ?? false)),
-              const Text('Stock items only'),
+              Text(tr('Stock items only')),
               const Spacer(),
               Checkbox(
                 key: const Key('chooser-all'),
@@ -320,15 +321,15 @@ class _ChooserState extends State<_Chooser> {
                   }
                 }),
               ),
-              Text('Select all shown (${shown.length})'),
+              Text(tr('Select all shown ({0})', [shown.length])),
             ]),
             const Divider(height: 1),
             Expanded(
               child: shown.isEmpty
                   ? Center(
                       child: Text(_stockOnly
-                          ? 'No stock items match. Untick “Stock items only”, or give products a case size.'
-                          : 'Nothing matches.'),
+                          ? tr('No stock items match. Untick “Stock items only”, or give products a case size.')
+                          : tr('Nothing matches.')),
                     )
                   : ListView.builder(
                       itemCount: shown.length,
@@ -340,7 +341,7 @@ class _ChooserState extends State<_Chooser> {
                           value: _chosen.contains(p.pluId),
                           onChanged: (v) => setState(() => v == true ? _chosen.add(p.pluId) : _chosen.remove(p.pluId)),
                           title: Text(p.name),
-                          subtitle: Text('${p.shelf} · PLU ${p.pluId}'),
+                          subtitle: Text(tr('{0} · PLU {1}', [p.shelf, p.pluId])),
                           secondary: _Tag(p.caseLabel),
                         );
                       },
@@ -350,13 +351,13 @@ class _ChooserState extends State<_Chooser> {
         ),
       ),
       actions: [
-        TextButton(onPressed: () => Navigator.pop(context), child: const Text('Cancel')),
+        TextButton(onPressed: () => Navigator.pop(context), child: Text(tr('Cancel'))),
         FilledButton(
           key: const Key('chooser-ok'),
           onPressed: _chosen.isEmpty
               ? null
               : () => Navigator.pop(context, [for (final p in widget.products) if (_chosen.contains(p.pluId)) p]),
-          child: Text(_chosen.isEmpty ? 'Add' : 'Add ${_chosen.length} product${_chosen.length == 1 ? '' : 's'}'),
+          child: Text(_chosen.isEmpty ? tr('Add') : tr('Add {0} product{1}', [_chosen.length, _chosen.length == 1 ? '' : 's'])),
         ),
       ],
     );
@@ -424,15 +425,15 @@ class _CasesUnitsFieldState extends State<CasesUnitsField> {
       children: [
         Row(mainAxisSize: MainAxisSize.min, children: [
           if (hasCase) ...[
-            box('Cases', _cases, (v) => line.cases = v, key: Key('cases-${line.product.pluId}')),
+            box(tr('Cases'), _cases, (v) => line.cases = v, key: Key('cases-${line.product.pluId}')),
             const SizedBox(width: 6),
           ],
-          box('Units', _units, (v) => line.units = v, key: Key('units-${line.product.pluId}')),
+          box(tr('Units'), _units, (v) => line.units = v, key: Key('units-${line.product.pluId}')),
         ]),
         if (hasCase && q != null)
           Padding(
             padding: const EdgeInsets.only(top: 3),
-            child: Text('= ${fmtQty(q.abs())} units', key: Key('total-${line.product.pluId}'), style: Theme.of(context).textTheme.bodySmall),
+            child: Text(tr('= {0} units', [fmtQty(q.abs())]), key: Key('total-${line.product.pluId}'), style: Theme.of(context).textTheme.bodySmall),
           ),
       ],
     );
@@ -456,10 +457,10 @@ class CaseSizeDropdown extends StatelessWidget {
       // Fills its box and shortens a long name rather than pushing the row
       // off the side of a narrow till.
       isExpanded: true,
-      hint: const Text('No case size', overflow: TextOverflow.ellipsis),
+      hint: Text(tr('No case size'), overflow: TextOverflow.ellipsis),
       onChanged: enabled ? onChanged : null,
       items: [
-        const DropdownMenuItem<int?>(value: null, child: Text('No case size', overflow: TextOverflow.ellipsis)),
+        DropdownMenuItem<int?>(value: null, child: Text(tr('No case size'), overflow: TextOverflow.ellipsis)),
         for (final k in packs) DropdownMenuItem<int?>(value: k.id, child: Text(k.label, overflow: TextOverflow.ellipsis)),
       ],
     );

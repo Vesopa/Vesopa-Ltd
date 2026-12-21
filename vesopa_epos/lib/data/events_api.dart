@@ -24,6 +24,7 @@ import 'dart:convert';
 
 import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
+import 'package:vesopa_epos/l10n/tr.dart';
 
 /// Something the back office refused, or could not be asked.
 ///
@@ -109,7 +110,7 @@ class TicketEvent {
     if (id == null) return null;
     return TicketEvent(
       id: id,
-      title: _text(raw['title']) ?? 'Event $id',
+      title: _text(raw['title']) ?? tr('Event {0}', [id]),
       startsAt: _moment(raw['starts_at']),
       types: [
         for (final t
@@ -234,13 +235,12 @@ class EventsRepository {
     final token = terminalToken;
     if (token == null || token.isEmpty) {
       throw TicketsException(
-        'This till has no terminal token, so it cannot check tickets. '
-        'Sign it in to the venue again.',
+        tr('This till has no terminal token, so it cannot check tickets. Sign it in to the venue again.'),
       );
     }
     final uri = Uri.parse('$apiBase$path');
     final headers = {
-      'Authorization': 'Bearer $token',
+      'Authorization': tr('Bearer {0}', [token]),
       if (body != null) 'Content-Type': 'application/json',
     };
     try {
@@ -251,9 +251,8 @@ class EventsRepository {
     } catch (_) {
       throw TicketsException(
         method == 'GET'
-            ? 'The till could not reach the back office.'
-            : 'The till could not reach the back office, so the ticket was '
-                  'NOT checked. Try again, or check it on another till.',
+            ? tr('The till could not reach the back office.')
+            : tr('The till could not reach the back office, so the ticket was NOT checked. Try again, or check it on another till.'),
       );
     }
   }
@@ -273,8 +272,8 @@ class EventsRepository {
     return TicketsException(
       said ??
           (res.statusCode == 404
-              ? 'Events & tickets is not switched on for this venue.'
-              : 'The back office refused that (${res.statusCode}).'),
+              ? tr('Events & tickets is not switched on for this venue.')
+              : tr('The back office refused that ({0}).', [res.statusCode])),
       status: res.statusCode,
     );
   }
@@ -311,7 +310,7 @@ class EventsRepository {
       return result;
     }
     if (res.statusCode >= 400) throw _refusal(res, decoded);
-    throw TicketsException('The back office sent back no answer for that.');
+    throw TicketsException(tr('The back office sent back no answer for that.'));
   }
 }
 

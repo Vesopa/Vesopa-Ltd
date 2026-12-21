@@ -50,6 +50,7 @@ import '../data/price_level_controller.dart';
 import 'price_level_sheet.dart';
 import 'display_lock.dart';
 import 'staff_drink_dialog.dart';
+import 'package:vesopa_epos/l10n/tr.dart';
 
 /// Live catalogue, straight from the local database so the grid renders with
 /// no network at all.
@@ -286,7 +287,7 @@ class SalePage extends ConsumerWidget {
         if (context.mounted) {
           PosMessenger.info(
             context,
-            '${p.name} goes onto an item. Ring the item up first.',
+            tr('{0} goes onto an item. Ring the item up first.', [p.name]),
           );
         }
         return;
@@ -308,12 +309,12 @@ class SalePage extends ConsumerWidget {
       );
       if (!context.mounted) return;
       if (!ok) {
-        PosMessenger.error(context, 'That line is no longer on the bill.');
+        PosMessenger.error(context, tr('That line is no longer on the bill.'));
         return;
       }
       // Said out loud because the item lands *under* the line rather than at
       // the bottom of the bill, which is not where a clerk's eye is.
-      PosMessenger.success(context, '${p.name} added to ${target.name}.');
+      PosMessenger.success(context, tr('{0} added to {1}.', [p.name, target.name]));
     }
 
     /// Ring an item — the one way onto the bill, whichever grid the key was
@@ -352,16 +353,16 @@ class SalePage extends ConsumerWidget {
         final listed = p.priceAt(ref.read(currentPriceLevelProvider));
         final typed = await _fieldDialog(
           context,
-          '${p.name}: how much?',
+          tr('{0}: how much?', [p.name]),
           initial: listed > 0 ? (listed / 100).toStringAsFixed(2) : '',
-          hint: 'For example 4.50',
+          hint: tr('For example 4.50'),
           mode: PosKeyboardMode.decimal,
         );
         if (typed == null) return;
         final pounds = double.tryParse(typed.trim().replaceAll('£', ''));
         if (pounds == null || pounds <= 0) {
           if (context.mounted) {
-            PosMessenger.error(context, 'Type the price, for example 4.50.');
+            PosMessenger.error(context, tr('Type the price, for example 4.50.'));
           }
           return;
         }
@@ -370,14 +371,14 @@ class SalePage extends ConsumerWidget {
           if (!context.mounted) return;
           final said = await _fieldDialog(
             context,
-            'What is ${money((pounds * 100).round())} for?',
-            hint: 'For example Kids meal, table 4',
+            tr('What is {0} for?', [money((pounds * 100).round())]),
+            hint: tr('For example Kids meal, table 4'),
           );
           if (said == null) return;
           note = said.trim();
           if (note.isEmpty) {
             if (context.mounted) {
-              PosMessenger.error(context, 'Say what it was for, so the bill makes sense later.');
+              PosMessenger.error(context, tr('Say what it was for, so the bill makes sense later.'));
             }
             return;
           }
@@ -400,14 +401,14 @@ class SalePage extends ConsumerWidget {
       if (extras.isWeighted) {
         final typed = await _fieldDialog(
           context,
-          '${p.name}: weight in kg',
-          hint: 'For example 0.350',
+          tr('{0}: weight in kg', [p.name]),
+          hint: tr('For example 0.350'),
           mode: PosKeyboardMode.decimal,
         );
         final kg = double.tryParse((typed ?? '').trim());
         if (kg == null || kg <= 0) {
           if (typed != null && context.mounted) {
-            PosMessenger.error(context, 'Type the weight in kg, for example 0.350.');
+            PosMessenger.error(context, tr('Type the weight in kg, for example 0.350.'));
           }
           return;
         }
@@ -489,7 +490,7 @@ class SalePage extends ConsumerWidget {
       final items = lines.where((l) => l.parentLineId == null).toList();
       if (items.isEmpty) {
         if (context.mounted) {
-          PosMessenger.info(context, 'Ring something up first.');
+          PosMessenger.info(context, tr('Ring something up first.'));
         }
         return;
       }
@@ -527,7 +528,7 @@ class SalePage extends ConsumerWidget {
             ref.read(sessionProvider).name,
       );
       if (!ok && context.mounted) {
-        PosMessenger.error(context, 'That line is no longer on the bill.');
+        PosMessenger.error(context, tr('That line is no longer on the bill.'));
       }
     }
 
@@ -759,7 +760,7 @@ class SalePage extends ConsumerWidget {
                         currentOrderId: orderId,
                         currentOrder: order,
                         totalMinor: total,
-                        screenName: programmed?.name ?? 'Sale',
+                        screenName: programmed?.name ?? tr('Sale'),
                         screenId: programmed?.id,
                         onSwitchOrder: onSwitchOrder,
                         allowEmptyPay:
@@ -902,7 +903,7 @@ class SalePage extends ConsumerWidget {
                                       ref,
                                       order?.customerName,
                                     ),
-                                    emptyMessage: 'Ring up an item to start',
+                                    emptyMessage: tr('Ring up an item to start'),
                                     selectedLineIds: selectedLines,
                                     // Tap picks the line out for Void; tap it
                                     // again and it goes back. Symmetric, because
@@ -976,7 +977,7 @@ class SalePage extends ConsumerWidget {
                         currentOrderId: orderId,
                         currentOrder: order,
                         totalMinor: total,
-                        screenName: programmed?.name ?? 'Sale',
+                        screenName: programmed?.name ?? tr('Sale'),
                         screenId: programmed?.id,
                         onSwitchOrder: onSwitchOrder,
                         allowEmptyPay:
@@ -1000,7 +1001,7 @@ class SalePage extends ConsumerWidget {
                     )
                   else
                   PosActionBar(
-                    primaryLabel: 'Pay',
+                    primaryLabel: tr('Pay'),
                     // What the clerk is about to charge, on the key they press
                     // to charge it.
                     primaryValue: total == 0 ? null : money(total),
@@ -1035,7 +1036,7 @@ class SalePage extends ConsumerWidget {
                       // and burying either in "More" is how a mis-rung item ends
                       // up being fixed by cancelling the whole check.
                       PosAction(
-                        label: 'Void',
+                        label: tr('Void'),
                         icon: Icons.backspace_outlined,
                         color: Pos.red,
                         onTap: () => _voidSelected(
@@ -1046,7 +1047,7 @@ class SalePage extends ConsumerWidget {
                         ),
                       ),
                       PosAction(
-                        label: 'Cancel',
+                        label: tr('Cancel'),
                         icon: Icons.block,
                         color: Pos.red,
                         onTap: () => _cancelCheck(context, ref, lines: lines),
@@ -1063,8 +1064,8 @@ class SalePage extends ConsumerWidget {
                       // one case the tap cannot serve: moving the bill.
                       PosAction(
                         label: order?.tableNumber == null
-                            ? 'Save Table'
-                            : 'Save to ${ref.watch(tableNamerProvider)(order!.tableNumber, roomId: order.roomId)}',
+                            ? tr('Save Table')
+                            : tr('Save to {0}', [ref.watch(tableNamerProvider)(order!.tableNumber, roomId: order.roomId)]),
                         icon: Icons.table_restaurant,
                         onTap: () => _saveTable(context, ref, order),
                         onLongPress: order?.tableNumber == null
@@ -1072,17 +1073,17 @@ class SalePage extends ConsumerWidget {
                             : () => _promptTable(context, ref),
                       ),
                       PosAction(
-                        label: 'Covers',
+                        label: tr('Covers'),
                         icon: Icons.people,
                         onTap: () => _promptCovers(context, ref),
                       ),
                       PosAction(
-                        label: 'Customer',
+                        label: tr('Customer'),
                         icon: Icons.person,
                         onTap: () => _promptCustomer(context, ref),
                       ),
                       PosAction(
-                        label: 'Notes',
+                        label: tr('Notes'),
                         icon: Icons.edit_note,
                         onTap: () => _noteSelected(
                           context,
@@ -1092,18 +1093,18 @@ class SalePage extends ConsumerWidget {
                         ),
                       ),
                       PosAction(
-                        label: 'No Sale',
+                        label: tr('No Sale'),
                         icon: Icons.point_of_sale,
                         onTap: () => TillActions.openCashDrawer(context, ref),
                       ),
                       PosAction(
-                        label: 'Print',
+                        label: tr('Print'),
                         icon: Icons.print,
                         onTap: () =>
                             TillActions.printCurrentBill(context, ref, orderId),
                       ),
                       PosAction(
-                        label: 'Last Bill',
+                        label: tr('Last Bill'),
                         icon: Icons.receipt_long,
                         onTap: () =>
                             TillActions.reprintLastReceipt(context, ref),
@@ -1161,7 +1162,7 @@ class SalePage extends ConsumerWidget {
         await tables.recall(existing.id);
         onSwitchOrder(existing.id);
         if (!context.mounted) return;
-        PosMessenger.info(context, 'Table $number recalled — add the items.');
+        PosMessenger.info(context, tr('Table {0} recalled — add the items.', [number]));
         return;
       }
 
@@ -1187,8 +1188,8 @@ class SalePage extends ConsumerWidget {
       PosMessenger.success(
         context,
         lines.length == 1
-            ? 'Added ${lines.first.name} to table $number.'
-            : 'Added ${lines.length} items to table $number.',
+            ? tr('Added {0} to table {1}.', [lines.first.name, number])
+            : tr('Added {0} items to table {1}.', [lines.length, number]),
       );
       return;
     }
@@ -1215,7 +1216,7 @@ class SalePage extends ConsumerWidget {
 
     if (lines.isEmpty) {
       if (!context.mounted) return;
-      PosMessenger.error(context, 'Ring up some items first.');
+      PosMessenger.error(context, tr('Ring up some items first.'));
       return;
     }
 
@@ -1249,10 +1250,10 @@ class SalePage extends ConsumerWidget {
     PosMessenger.success(
       context,
       unsent == 0
-          ? 'Saved to table $number.'
+          ? tr('Saved to table {0}.', [number])
           : unsent == 1
-          ? 'Added 1 item to table $number.'
-          : 'Added $unsent items to table $number.',
+          ? tr('Added 1 item to table {0}.', [number])
+          : tr('Added {0} items to table {1}.', [unsent, number]),
     );
   }
 
@@ -1278,7 +1279,7 @@ class SalePage extends ConsumerWidget {
     if (await repo.amountPaid(orderId) > 0) return false;
     if (lines.isEmpty) {
       if (order.tableNumber == null) return false;
-      await repo.voidOrder(orderId, reason: 'Empty');
+      await repo.voidOrder(orderId, reason: tr('Empty'));
     } else {
       final session = await ref.read(sessionRepositoryProvider).current();
       await repo.closeIfPaid(
@@ -1295,8 +1296,8 @@ class SalePage extends ConsumerWidget {
       PosMessenger.success(
         context,
         order.tableNumber == null
-            ? 'Closed at £0.00.'
-            : 'Table ${order.tableNumber} closed at £0.00.',
+            ? tr('Closed at £0.00.')
+            : tr('Table {0} closed at £0.00.', [order.tableNumber]),
       );
     }
     return true;
@@ -1356,7 +1357,7 @@ class SalePage extends ConsumerWidget {
         if (selected.isEmpty) {
           PosMessenger.error(
             context,
-            'Tap the item(s) on the bill first, then Void.',
+            tr('Tap the item(s) on the bill first, then Void.'),
           );
           return;
         }
@@ -1371,7 +1372,7 @@ class SalePage extends ConsumerWidget {
       case 'cancel':
         // Same order, and the same reason: an empty bill is nothing to cancel.
         if (lines.isEmpty) {
-          PosMessenger.error(context, 'There is nothing on this bill yet.');
+          PosMessenger.error(context, tr('There is nothing on this bill yet.'));
           return;
         }
         // Cancelling a whole check is a void of every line on it, so it asks
@@ -1405,7 +1406,7 @@ class SalePage extends ConsumerWidget {
           // No shell around this page. Said plainly rather than doing nothing,
           // because a key that appears dead is one a clerk presses again and
           // then asks somebody about.
-          PosMessenger.info(context, 'That section is not open from here.');
+          PosMessenger.info(context, tr('That section is not open from here.'));
           return;
         }
         go(label);
@@ -1484,7 +1485,7 @@ class SalePage extends ConsumerWidget {
         if (order == null || lines.isEmpty) {
           PosMessenger.info(
             context,
-            'There is nothing on this bill to transfer.',
+            tr('There is nothing on this bill to transfer.'),
           );
           return;
         }
@@ -1497,7 +1498,7 @@ class SalePage extends ConsumerWidget {
       // decision across a screen boundary.
       case 'split':
         if (order == null || order.totalMinor == 0) {
-          PosMessenger.info(context, 'There is nothing on this bill to split.');
+          PosMessenger.info(context, tr('There is nothing on this bill to split.'));
           return;
         }
         await Navigator.of(context).push(
@@ -1536,7 +1537,7 @@ class SalePage extends ConsumerWidget {
           // No way to ring from here. Said plainly rather than silently
           // dropping the item the clerk just went looking for.
           if (context.mounted) {
-            PosMessenger.info(context, 'Items cannot be rung up from here.');
+            PosMessenger.info(context, tr('Items cannot be rung up from here.'));
           }
           return;
         }
@@ -1551,13 +1552,13 @@ class SalePage extends ConsumerWidget {
       // being avoided.
       case 'price_override':
         if (selected.isEmpty) {
-          PosMessenger.info(context, 'Pick a line on the bill first.');
+          PosMessenger.info(context, tr('Pick a line on the bill first.'));
           return;
         }
         if (selected.length > 1) {
           PosMessenger.info(
             context,
-            'One line at a time — a price override is a price, not a rule.',
+            tr('One line at a time — a price override is a price, not a rule.'),
           );
           return;
         }
@@ -1589,8 +1590,8 @@ class SalePage extends ConsumerWidget {
           context,
           ref,
           ReasonFor.noSale,
-          title: 'Opening the drawer',
-          subtitle: 'This is recorded on the Z report with the voids.',
+          title: tr('Opening the drawer'),
+          subtitle: tr('This is recorded on the Z report with the voids.'),
         );
         if (!context.mounted) return;
         return TillActions.openCashDrawer(context, ref, reason: why);
@@ -1602,10 +1603,10 @@ class SalePage extends ConsumerWidget {
       // again, and then asks somebody about.
       case 'qty':
         if (selected.isEmpty) {
-          PosMessenger.info(context, 'Pick a line on the bill first.');
+          PosMessenger.info(context, tr('Pick a line on the bill first.'));
           return;
         }
-        final typed = await _numberDialog(context, 'Quantity');
+        final typed = await _numberDialog(context, tr('Quantity'));
         if (typed == null || typed <= 0) return;
         final repo = ref.read(orderRepositoryProvider);
         for (final id in selected) {
@@ -1621,13 +1622,13 @@ class SalePage extends ConsumerWidget {
         if (!context.mounted) return;
         PosMessenger.error(
           context,
-          'This till does not support that button yet. Update it.',
+          tr('This till does not support that button yet. Update it.'),
         );
     }
   }
 
   Future<void> _promptCovers(BuildContext context, WidgetRef ref) async {
-    final value = await _numberDialog(context, 'Covers');
+    final value = await _numberDialog(context, tr('Covers'));
     if (value != null) {
       await ref.read(orderRepositoryProvider).setCovers(orderId, value);
     }
@@ -1712,8 +1713,8 @@ class SalePage extends ConsumerWidget {
         member: member,
         apiBase: ref.read(apiBaseProvider),
         footnote: customer.hasDiscount
-            ? 'On this bill with ${customer.discountLabel}.'
-            : 'On this bill.',
+            ? tr('On this bill with {0}.', [customer.discountLabel])
+            : tr('On this bill.'),
       );
       return;
     }
@@ -1721,7 +1722,7 @@ class SalePage extends ConsumerWidget {
     if (customer.hasDiscount) {
       PosMessenger.success(
         context,
-        '${customer.name} attached — ${customer.discountLabel} applied.',
+        tr('{0} attached — {1} applied.', [customer.name, customer.discountLabel]),
       );
     } else if (scheme != null && scheme.rewardType != 'none') {
       PosMessenger.success(
@@ -1743,24 +1744,24 @@ class SalePage extends ConsumerWidget {
     String? customerName,
   ) async {
     final name = (customerName ?? '').trim().isEmpty
-        ? 'The customer'
+        ? tr('The customer')
         : customerName!.trim();
 
     final yes = await showDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
-        title: const Text('Take the customer off this bill?'),
+        title: Text(tr('Take the customer off this bill?')),
         content: Text(
-          '$name comes off, and any discount they carry goes with them.',
+          tr('{0} comes off, and any discount they carry goes with them.', [name]),
         ),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(context, false),
-            child: const Text('Keep'),
+            child: Text(tr('Keep')),
           ),
           FilledButton(
             onPressed: () => Navigator.pop(context, true),
-            child: const Text('Take off'),
+            child: Text(tr('Take off')),
           ),
         ],
       ),
@@ -1772,7 +1773,7 @@ class SalePage extends ConsumerWidget {
           revertLevel: ref.read(currentPriceLevelProvider),
         );
     if (context.mounted) {
-      PosMessenger.success(context, 'Customer taken off the bill.');
+      PosMessenger.success(context, tr('Customer taken off the bill.'));
     }
   }
 
@@ -1790,7 +1791,7 @@ class SalePage extends ConsumerWidget {
     if (selected.isEmpty) {
       PosMessenger.error(
         context,
-        'Tap the item(s) on the bill first, then Void.',
+        tr('Tap the item(s) on the bill first, then Void.'),
       );
       return;
     }
@@ -1830,8 +1831,8 @@ class SalePage extends ConsumerWidget {
     PosMessenger.success(
       context,
       going.length == 1
-          ? 'Voided ${going.first.name} · ${money(removed)}'
-          : 'Voided ${going.length} items · ${money(removed)}',
+          ? tr('Voided {0} · {1}', [going.first.name, money(removed)])
+          : tr('Voided {0} items · {1}', [going.length, money(removed)]),
     );
   }
 
@@ -1865,7 +1866,7 @@ class SalePage extends ConsumerWidget {
 
     // Nothing on the bill: clear silently, no reason needed.
     if (lines.isEmpty) {
-      await repo.voidOrder(orderId, reason: 'Empty');
+      await repo.voidOrder(orderId, reason: tr('Empty'));
       ref.read(selectedLinesProvider.notifier).clear();
       onNewOrder();
       return;
@@ -1898,7 +1899,7 @@ class SalePage extends ConsumerWidget {
     if (selected.isEmpty) {
       PosMessenger.error(
         context,
-        'Tap the item(s) on the bill first, then Notes.',
+        tr('Tap the item(s) on the bill first, then Notes.'),
       );
       return;
     }
@@ -1914,10 +1915,10 @@ class SalePage extends ConsumerWidget {
     final note = await _textDialog(
       context,
       target.length == 1
-          ? 'Note on ${target.first.name}'
-          : 'Note on ${target.length} items',
+          ? tr('Note on {0}', [target.first.name])
+          : tr('Note on {0} items', [target.length]),
       initial: existing ?? '',
-      hint: 'e.g. no ice, well done',
+      hint: tr('e.g. no ice, well done'),
     );
     if (note == null) return;
 
@@ -1933,11 +1934,11 @@ class SalePage extends ConsumerWidget {
       context,
       note.isEmpty
           ? (target.length == 1
-                ? 'Note cleared on ${target.first.name}'
-                : 'Note cleared on ${target.length} items')
+                ? tr('Note cleared on {0}', [target.first.name])
+                : tr('Note cleared on {0} items', [target.length]))
           : (target.length == 1
-                ? 'Note added to ${target.first.name}'
-                : 'Note added to ${target.length} items'),
+                ? tr('Note added to {0}', [target.first.name])
+                : tr('Note added to {0} items', [target.length])),
     );
   }
 }
@@ -2075,7 +2076,7 @@ class _FieldDialogState extends State<_FieldDialog> {
               OnScreenKeyboard(
                 controller: widget.controller,
                 mode: widget.mode,
-                submitLabel: 'Save',
+                submitLabel: tr('Save'),
                 onSubmit: _canSubmit ? _submit : null,
               ),
             ],
@@ -2085,11 +2086,11 @@ class _FieldDialogState extends State<_FieldDialog> {
       actions: [
         TextButton(
           onPressed: () => Navigator.pop(context),
-          child: const Text('Cancel'),
+          child: Text(tr('Cancel')),
         ),
         FilledButton(
           onPressed: _canSubmit ? _submit : null,
-          child: const Text('OK'),
+          child: Text(tr('OK')),
         ),
       ],
     );
@@ -2128,7 +2129,7 @@ class _ScreenCrumb extends StatelessWidget {
           TextButton.icon(
             onPressed: onHome,
             icon: const Icon(Icons.arrow_back, size: 18),
-            label: Text(homeName == null ? 'Back' : 'Back to $homeName'),
+            label: Text(homeName == null ? tr('Back') : tr('Back to {0}', [homeName])),
             style: TextButton.styleFrom(foregroundColor: pal.ink),
           ),
           const SizedBox(width: 8),
@@ -2219,8 +2220,8 @@ class _ProductGrid extends StatelessWidget {
                 Flexible(
                   child: Text(
                     products.length == 1
-                        ? '1 product'
-                        : '${products.length} products',
+                        ? tr('1 product')
+                        : tr('{0} products', [products.length]),
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: TextStyle(color: pal.inkMuted, fontSize: 13),
@@ -2238,7 +2239,7 @@ class _ProductGrid extends StatelessWidget {
     if (products.isEmpty) {
       return Center(
         child: Text(
-          'No products in this category.',
+          tr('No products in this category.'),
           style: TextStyle(color: PayPalette.of(context).inkMuted),
         ),
       );
@@ -2555,7 +2556,7 @@ class _BasketBar extends StatelessWidget {
               const Icon(Icons.expand_less),
               const SizedBox(width: 8),
               Text(
-                lineCount == 1 ? '1 item' : '$lineCount items',
+                lineCount == 1 ? tr('1 item') : tr('{0} items', [lineCount]),
                 style: const TextStyle(fontSize: 15),
               ),
               const Spacer(),
@@ -2738,7 +2739,7 @@ class _QuantityStepperState extends State<_QuantityStepper> {
                   ),
                 ),
                 Text(
-                  'Quantity',
+                  tr('Quantity'),
                   style: TextStyle(
                     fontSize: 11.5,
                     color: scheme.onSurfaceVariant,
@@ -2834,7 +2835,7 @@ class _SelectionBar extends StatelessWidget {
             const SizedBox(width: 8),
             Expanded(
               child: Text(
-                count == 1 ? '1 item selected' : '$count items selected',
+                count == 1 ? tr('1 item selected') : tr('{0} items selected', [count]),
                 style: TextStyle(
                   fontWeight: FontWeight.w700,
                   color: scheme.onSurface,
@@ -2842,10 +2843,10 @@ class _SelectionBar extends StatelessWidget {
               ),
             ),
             Text(
-              'Void removes these',
+              tr('Void removes these'),
               style: TextStyle(fontSize: 12, color: scheme.onSurfaceVariant),
             ),
-            TextButton(onPressed: onClear, child: const Text('Clear')),
+            TextButton(onPressed: onClear, child: Text(tr('Clear'))),
             const SizedBox(width: 6),
           ],
         ),
@@ -2890,7 +2891,7 @@ Future<void> _showBasketSheet(
                 ),
                 Expanded(
                   child: lines.isEmpty
-                      ? const Center(child: Text('No items'))
+                      ? Center(child: Text(tr('No items')))
                       : ListView.builder(
                           controller: controller,
                           itemCount: lines.length,
@@ -2961,8 +2962,8 @@ Future<void> _showBasketSheet(
                   child: Row(
                     mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     children: [
-                      const Text(
-                        'Total',
+                      Text(
+                        tr('Total'),
                         style: TextStyle(
                           fontSize: 20,
                           fontWeight: FontWeight.bold,

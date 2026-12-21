@@ -8,6 +8,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../data/session.dart';
+import 'package:vesopa_go/l10n/tr.dart';
 
 /// The till's built-in lists, by the back office's `applies_to` key.
 const _fallback = <String, List<String>>{
@@ -27,7 +28,7 @@ Future<List<String>> reasonsFor(WidgetRef ref, String action) async {
     final list = await ref.read(apiProvider).reasons(action);
     if (list.isNotEmpty) return _cache[action] = list;
   } catch (_) {}
-  return _fallback[action] ?? const ['Other'];
+  return _fallback[action] ?? [tr('Other')];
 }
 
 /// Asks why, with the venue's reasons; null when the clerk backs out.
@@ -54,7 +55,7 @@ Future<String?> askReason(BuildContext context, WidgetRef ref, String action, {r
           ),
         ]),
       ),
-      actions: [TextButton(onPressed: () => Navigator.pop(c), child: const Text('Keep it'))],
+      actions: [TextButton(onPressed: () => Navigator.pop(c), child: Text(tr('Keep it')))],
     ),
   );
 }
