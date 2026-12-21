@@ -1014,7 +1014,7 @@ router.get('/dl/:id/:sig/:file', async (req, res, next) => {
 // ---- Versions: which version each venue runs --------------------------------
 
 // Loyalty is a member's own app, not a venue's: it has a default and no venues.
-const VERSION_APPS = releases.APPS;
+const VERSION_APPS = releases.WINDOWS_APPS; // Go's phone apps are not pinned per venue
 
 /**
  * What a venue is set to and how its devices compare. `target` is the version

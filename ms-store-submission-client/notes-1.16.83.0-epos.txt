@@ -1,0 +1,3 @@
+Version 1.16.83.0 - Welsh (Cymraeg)
+
+The till now works in Welsh. Choose Cymraeg under Settings, Language, or let the till follow the venue's language set in the back office. Includes the Vesopa Play speaker and Spotify improvements from 1.16.78 to 1.16.82.
