@@ -17,6 +17,7 @@ import '../ui/app_version.dart';
 import '../ui/theme.dart';
 import '../ui/tv.dart';
 import 'device_mode.dart';
+import 'package:vesopa_go/l10n/tr.dart';
 
 /// A manager's PIN, as the till asks for one; true when it is right.
 ///
@@ -29,7 +30,7 @@ Future<bool> askManagerPin(BuildContext context, WidgetRef ref, {required String
     if (typed == null) return false;
     final manager = ref.read(tapProvider.notifier).managerByPin(typed, TillPermission.isManager);
     if (manager == null && context.mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text("That is not a manager's PIN.")));
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(tr('That is not a manager\'s PIN.'))));
     }
     return manager != null;
   }
@@ -48,14 +49,14 @@ Future<bool> askManagerPin(BuildContext context, WidgetRef ref, {required String
             obscureText: true,
             keyboardType: TextInputType.number,
             inputFormatters: [FilteringTextInputFormatter.digitsOnly],
-            decoration: const InputDecoration(labelText: "A manager's PIN"),
+            decoration: InputDecoration(labelText: tr('A manager\'s PIN')),
             onSubmitted: (_) => Navigator.pop(c, true),
           ),
         ),
       ),
       actions: [
-        adaptiveAction(c, label: 'Cancel', onPressed: () => Navigator.pop(c, false)),
-        adaptiveAction(c, label: 'Continue', primary: true, onPressed: () => Navigator.pop(c, true)),
+        adaptiveAction(c, label: tr('Cancel'), onPressed: () => Navigator.pop(c, false)),
+        adaptiveAction(c, label: tr('Continue'), primary: true, onPressed: () => Navigator.pop(c, true)),
       ],
     ),
   );
@@ -63,7 +64,7 @@ Future<bool> askManagerPin(BuildContext context, WidgetRef ref, {required String
   final manager = ref.read(tapProvider.notifier).managerByPin(pin.text.trim(), TillPermission.isManager);
   if (manager == null && context.mounted) {
     HapticFeedback.vibrate();
-    ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text("That is not a manager's PIN.")));
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(tr('That is not a manager\'s PIN.'))));
   }
   return manager != null;
 }
@@ -73,7 +74,7 @@ Future<bool> askManagerPin(BuildContext context, WidgetRef ref, {required String
 /// [unlocked]: opened from Vesopa Go on a phone, which asked for a manager's
 /// PIN itself (lib/remote/remote_page.dart).
 Future<void> showModeSettings(BuildContext context, WidgetRef ref, {List<Widget> extra = const [], bool unlocked = false}) async {
-  if (!unlocked && !await askManagerPin(context, ref, why: 'Settings')) return;
+  if (!unlocked && !await askManagerPin(context, ref, why: tr('Settings'))) return;
   if (!context.mounted) return;
   await showModalBottomSheet<void>(
     context: context,
@@ -87,15 +88,15 @@ Future<void> showModeSettings(BuildContext context, WidgetRef ref, {List<Widget>
       return SingleChildScrollView(
         padding: const EdgeInsets.fromLTRB(20, 0, 20, 24),
         child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-          Text('Settings', style: t.titleLarge?.copyWith(fontWeight: FontWeight.w700)),
+          Text(tr('Settings'), style: t.titleLarge?.copyWith(fontWeight: FontWeight.w700)),
           if (venue.isNotEmpty) Text(venue, style: t.bodySmall),
           const SizedBox(height: 12),
           ...extra,
           Card(
             child: ListTile(
               leading: Icon(m.mode?.icon ?? Icons.devices_rounded),
-              title: Text('Runs as ${m.mode?.label ?? '…'}'),
-              subtitle: Text(m.fixed ? 'Set for this device in the back office (Devices).' : 'Change what this device is used for.'),
+              title: Text(tr('Runs as {0}', [m.mode?.label ?? '…'])),
+              subtitle: Text(m.fixed ? tr('Set for this device in the back office (Devices).') : tr('Change what this device is used for.')),
               trailing: m.fixed ? const Icon(Icons.lock_rounded) : const Icon(Icons.chevron_right_rounded),
               onTap: m.fixed
                   ? null
@@ -124,8 +125,8 @@ Future<void> showModeSettings(BuildContext context, WidgetRef ref, {List<Widget>
           Card(
             child: ListTile(
               leading: const Icon(Icons.refresh_rounded),
-              title: const Text('Check the back office again'),
-              subtitle: const Text('For a change made on the Devices page just now.'),
+              title: Text(tr('Check the back office again')),
+              subtitle: Text(tr('For a change made on the Devices page just now.')),
               onTap: () {
                 Navigator.pop(c);
                 ref.read(deviceModeProvider.notifier).load(again: true);
@@ -155,7 +156,7 @@ Widget modeSwitchTile(BuildContext context, WidgetRef ref, DeviceMode mode, {req
       key: ValueKey('switch-${mode.name}-locked'),
       enabled: false,
       leading: Icon(mode.icon),
-      title: Text('Switch to ${mode.label}'),
+      title: Text(tr('Switch to {0}', [mode.label])),
       subtitle: Text('${DeviceMode.lockNote}. ${mode.detail}'),
       trailing: Icon(Icons.lock_rounded, color: muted),
     );
@@ -165,7 +166,7 @@ Widget modeSwitchTile(BuildContext context, WidgetRef ref, DeviceMode mode, {req
     key: ValueKey('switch-${mode.name}${noNfc ? '-no-nfc' : ''}'),
     enabled: !noNfc,
     leading: Icon(mode.icon),
-    title: Text('Switch to ${mode.label}'),
+    title: Text(tr('Switch to {0}', [mode.label])),
     subtitle: problem == null
         ? Text(mode.detail)
         : Text.rich(TextSpan(children: [
@@ -178,7 +179,7 @@ Widget modeSwitchTile(BuildContext context, WidgetRef ref, DeviceMode mode, {req
               await DevicePrefs.openNfcSettings();
               ref.invalidate(nfcStateProvider);
             },
-            child: const Text('NFC settings'),
+            child: Text(tr('NFC settings')),
           )
         : null,
     onTap: noNfc ? null : onTap,
@@ -269,7 +270,7 @@ class _RemotePinDialogState extends State<RemotePinDialog> {
         content: SizedBox(
           width: 520,
           child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-            Text("A manager's PIN", style: t.titleMedium),
+            Text(tr('A manager\'s PIN'), style: t.titleMedium),
             const SizedBox(height: 16),
             Row(mainAxisAlignment: MainAxisAlignment.center, children: [
               for (var i = 0; i < _pin.length; i++)
@@ -293,12 +294,11 @@ class _RemotePinDialogState extends State<RemotePinDialog> {
             ]),
             const SizedBox(height: 18),
             Text(
-              'Type it with the number buttons on the remote. No number buttons? Up and Down choose a digit, '
-              'Right adds it, Left deletes. OK unlocks. Back cancels.',
+              tr('Type it with the number buttons on the remote. No number buttons? Up and Down choose a digit, Right adds it, Left deletes. OK unlocks. Back cancels.'),
               style: t.bodyMedium?.copyWith(color: context.goMuted, height: 1.35),
             ),
             const SizedBox(height: 6),
-            Text('Or unlock it from Vesopa Go on a phone or tablet: Screens and TVs, then this screen.',
+            Text(tr('Or unlock it from Vesopa Go on a phone or tablet: Screens and TVs, then this screen.'),
                 style: t.bodySmall?.copyWith(color: context.goMuted)),
           ]),
         ),

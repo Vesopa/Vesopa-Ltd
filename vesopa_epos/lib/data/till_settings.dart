@@ -6,6 +6,7 @@ import '../printing/print_targets.dart';
 import 'notifications.dart';
 import 'page_highlight.dart';
 import 'price_levels.dart';
+import 'package:vesopa_epos/l10n/tr.dart';
 
 /// When the sale screen shows the till's own "Back to <home>" strip above a
 /// programmed page (2026-10-08).
@@ -413,7 +414,7 @@ class TillSettings {
       idleImageUrl: url == null || url.isEmpty ? null : url,
       idleAfterSale: _flag(j['idle_after_sale']),
       idleRequirePin: _flag(j['idle_require_pin']),
-      idleMessage: j['idle_message'] as String? ?? 'Touch to begin',
+      idleMessage: j['idle_message'] as String? ?? tr('Touch to begin'),
       // Clamped here as well as on the server: a terminal must not lock itself
       // every five seconds because a bad row reached the database by some other
       // route. 0 stays 0 — that is "switched off", not a mistake.
@@ -548,8 +549,7 @@ class KitchenDeliveryClient {
     final token = terminalToken;
     if (token == null) {
       throw StateError(
-        'This till needs to be signed in again before it can change where the '
-        'kitchen stations deliver.',
+        tr('This till needs to be signed in again before it can change where the kitchen stations deliver.'),
       );
     }
 
@@ -584,7 +584,7 @@ class KitchenDeliveryClient {
     } catch (_) {
       // Not JSON; fall through to the status.
     }
-    return 'The back office refused the change (HTTP $status).';
+    return tr('The back office refused the change (HTTP {0}).', [status]);
   }
 }
 

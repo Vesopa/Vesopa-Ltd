@@ -41,6 +41,7 @@ import 'staff_drink_dialog.dart';
 import 'sale_page.dart' show productsProvider;
 import 'widgets/on_screen_keyboard.dart';
 import 'widgets/pos_message.dart';
+import 'package:vesopa_epos/l10n/tr.dart';
 
 /// The product this barcode names, or null.
 ///
@@ -75,15 +76,15 @@ Future<bool> _offerGiftCard(BuildContext context, WidgetRef ref, String code) as
     context: context,
     builder: (context) => AlertDialog(
       icon: const Icon(Icons.card_giftcard_outlined, size: 30),
-      title: const Text('Gift card'),
+      title: Text(tr('Gift card')),
       content: Text(card.redeemable
           ? '${money.format(card.spendableMinor / 100)} to spend on this card.\n\n'
               'Ring up the order, then press Pay and Gift Card: it will be filled in.'
-          : (card.reason ?? (card.expired ? 'This card has expired.' : 'There is nothing left to spend on this card.'))),
+          : (card.reason ?? (card.expired ? tr('This card has expired.') : tr('There is nothing left to spend on this card.')))),
       actions: [
-        TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('Close')),
+        TextButton(onPressed: () => Navigator.pop(context, false), child: Text(tr('Close'))),
         if (card.redeemable)
-          FilledButton(onPressed: () => Navigator.pop(context, true), child: const Text('Use when paying')),
+          FilledButton(onPressed: () => Navigator.pop(context, true), child: Text(tr('Use when paying'))),
       ],
     ),
   );
@@ -119,7 +120,7 @@ Future<Product?> handleScannedBarcode(
   final wanted = await showDialog<bool>(
     context: context,
     builder: (context) => AlertDialog(
-      title: const Text('Not on the till yet'),
+      title: Text(tr('Not on the till yet')),
       content: Text(
         'Nothing on this till has the barcode $code.\n\n'
         'Add it to the catalogue now? It goes to the back office, so every '
@@ -128,11 +129,11 @@ Future<Product?> handleScannedBarcode(
       actions: [
         TextButton(
           onPressed: () => Navigator.pop(context, false),
-          child: const Text('Not now'),
+          child: Text(tr('Not now')),
         ),
         FilledButton(
           onPressed: () => Navigator.pop(context, true),
-          child: const Text('Add it'),
+          child: Text(tr('Add it')),
         ),
       ],
     ),
@@ -165,7 +166,7 @@ Future<Product?> _createOnServer(
   if (token == null || token.isEmpty) {
     PosMessenger.error(
       context,
-      'This terminal is not commissioned, so it cannot add to the catalogue.',
+      tr('This terminal is not commissioned, so it cannot add to the catalogue.'),
     );
     return null;
   }
@@ -195,7 +196,7 @@ Future<Product?> _createOnServer(
         _ => null,
       };
       if (context.mounted) {
-        PosMessenger.error(context, why ?? 'Could not add it (${res.statusCode}).');
+        PosMessenger.error(context, why ?? tr('Could not add it ({0}).', [res.statusCode]));
       }
       return null;
     }
@@ -208,8 +209,8 @@ Future<Product?> _createOnServer(
       PosMessenger.success(
         context,
         product == null
-            ? '${made.name} added. It will appear when the till next refreshes.'
-            : '${made.name} added to the catalogue.',
+            ? tr('{0} added. It will appear when the till next refreshes.', [made.name])
+            : tr('{0} added to the catalogue.', [made.name]),
       );
     }
     return product;
@@ -219,7 +220,7 @@ Future<Product?> _createOnServer(
       // which: a clerk who reads "could not add" reaches for the barcode again.
       PosMessenger.error(
         context,
-        'Could not reach the back office, so nothing was added. $e',
+        tr('Could not reach the back office, so nothing was added. {0}', [e]),
       );
     }
     return null;
@@ -314,7 +315,7 @@ class _NewProductDialogState extends ConsumerState<_NewProductDialog> {
       ..sort();
 
     return AlertDialog(
-      title: const Text('New product'),
+      title: Text(tr('New product')),
       content: SizedBox(
         width: KeyboardSize.dialogWidth(context, 460),
         child: SingleChildScrollView(
@@ -323,7 +324,7 @@ class _NewProductDialogState extends ConsumerState<_NewProductDialog> {
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               Text(
-                'Barcode ${widget.barcode}',
+                tr('Barcode {0}', [widget.barcode]),
                 style: TextStyle(fontSize: 13, color: scheme.onSurfaceVariant),
               ),
               const SizedBox(height: 14),
@@ -332,8 +333,8 @@ class _NewProductDialogState extends ConsumerState<_NewProductDialog> {
                 autofocus: true,
                 keyboardType: TextInputType.none,
                 onTap: () => setState(() => _focused = _name),
-                decoration: const InputDecoration(
-                  labelText: 'Name',
+                decoration: InputDecoration(
+                  labelText: tr('Name'),
                   border: OutlineInputBorder(),
                 ),
               ),
@@ -342,8 +343,8 @@ class _NewProductDialogState extends ConsumerState<_NewProductDialog> {
                 controller: _price,
                 keyboardType: TextInputType.none,
                 onTap: () => setState(() => _focused = _price),
-                decoration: const InputDecoration(
-                  labelText: 'Price',
+                decoration: InputDecoration(
+                  labelText: tr('Price'),
                   prefixText: '£ ',
                   border: OutlineInputBorder(),
                 ),
@@ -351,22 +352,22 @@ class _NewProductDialogState extends ConsumerState<_NewProductDialog> {
               const SizedBox(height: 10),
               DropdownButtonFormField<double>(
                 initialValue: _tax,
-                decoration: const InputDecoration(
-                  labelText: 'Tax rate',
+                decoration: InputDecoration(
+                  labelText: tr('Tax rate'),
                   border: OutlineInputBorder(),
                 ),
-                items: const [
-                  DropdownMenuItem(value: 20.0, child: Text('20% — standard')),
-                  DropdownMenuItem(value: 5.0, child: Text('5% — reduced')),
-                  DropdownMenuItem(value: 0.0, child: Text('0% — zero rated')),
+                items: [
+                  DropdownMenuItem(value: 20.0, child: Text(tr('20% — standard'))),
+                  DropdownMenuItem(value: 5.0, child: Text(tr('5% — reduced'))),
+                  DropdownMenuItem(value: 0.0, child: Text(tr('0% — zero rated'))),
                 ],
                 onChanged: (v) => setState(() => _tax = v ?? 20),
               ),
               const SizedBox(height: 10),
               DropdownButtonFormField<String>(
                 initialValue: _department,
-                decoration: const InputDecoration(
-                  labelText: 'Department',
+                decoration: InputDecoration(
+                  labelText: tr('Department'),
                   border: OutlineInputBorder(),
                 ),
                 items: [
@@ -383,8 +384,8 @@ class _NewProductDialogState extends ConsumerState<_NewProductDialog> {
               const SizedBox(height: 10),
               DropdownButtonFormField<String>(
                 initialValue: _group,
-                decoration: const InputDecoration(
-                  labelText: 'Sub department',
+                decoration: InputDecoration(
+                  labelText: tr('Sub department'),
                   border: OutlineInputBorder(),
                 ),
                 items: [
@@ -398,7 +399,7 @@ class _NewProductDialogState extends ConsumerState<_NewProductDialog> {
                 mode: _focused == _price
                     ? PosKeyboardMode.decimal
                     : PosKeyboardMode.text,
-                submitLabel: 'Add',
+                submitLabel: tr('Add'),
                 onSubmit: _canSave ? _save : null,
               ),
             ],
@@ -408,11 +409,11 @@ class _NewProductDialogState extends ConsumerState<_NewProductDialog> {
       actions: [
         TextButton(
           onPressed: () => Navigator.pop(context),
-          child: const Text('Cancel'),
+          child: Text(tr('Cancel')),
         ),
         FilledButton(
           onPressed: _canSave ? _save : null,
-          child: const Text('Add'),
+          child: Text(tr('Add')),
         ),
       ],
     );

@@ -28,6 +28,7 @@ import '../data/models.dart';
 import '../data/session.dart';
 import 'product_photo.dart' show photoUrl;
 import 'theme.dart';
+import 'package:vesopa_go/l10n/tr.dart';
 
 /// The section's photo: the online menu section's of the same name, else the
 /// first photo among its products.
@@ -100,8 +101,8 @@ class PhotoTile extends ConsumerWidget {
                 child: Stack(fit: StackFit.expand, children: [
                   _Photo(url: photoOf(s, p), tint: tint),
                   if (p.allergens.isNotEmpty)
-                    const Positioned(left: 6, top: 6, child: Icon(Icons.back_hand_rounded, size: 16, color: Tp.amber, semanticLabel: 'Has allergens')),
-                  Positioned(right: 6, bottom: 6, child: _PriceChip(text: p.outOfStock ? 'Sold out' : money(p.priceMinor))),
+                    Positioned(left: 6, top: 6, child: Icon(Icons.back_hand_rounded, size: 16, color: Tp.amber, semanticLabel: tr('Has allergens'))),
+                  Positioned(right: 6, bottom: 6, child: _PriceChip(text: p.outOfStock ? tr('Sold out') : money(p.priceMinor))),
                 ]),
               ),
             Padding(
@@ -319,7 +320,7 @@ class _ProductEditSheetState extends ConsumerState<_ProductEditSheet> {
                 alignment: Alignment.topRight,
                 child: Padding(
                   padding: const EdgeInsets.all(8),
-                  child: IconButton.filledTonal(tooltip: 'Close', onPressed: () => Navigator.pop(c), icon: const Icon(Icons.close_rounded)),
+                  child: IconButton.filledTonal(tooltip: tr('Close'), onPressed: () => Navigator.pop(c), icon: const Icon(Icons.close_rounded)),
                 ),
               ),
             ),
@@ -340,7 +341,7 @@ class _ProductEditSheetState extends ConsumerState<_ProductEditSheet> {
       final bytes = await f.readAsBytes();
       setState(() => _newBytes = bytes);
     } on PlatformException catch (e) {
-      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Could not open the ${source == ImageSource.camera ? 'camera' : 'photos'}: ${e.message ?? e.code}')));
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(tr('Could not open the {0}: {1}', [source == ImageSource.camera ? 'camera' : 'photos', e.message ?? e.code]))));
     }
   }
 
@@ -353,7 +354,7 @@ class _ProductEditSheetState extends ConsumerState<_ProductEditSheet> {
       builder: (c) => SizedBox(
         height: 420,
         child: all.isEmpty
-            ? const Center(child: Text('The venue has no menu photos yet.'))
+            ? Center(child: Text(tr('The venue has no menu photos yet.')))
             : GridView.extent(
                 maxCrossAxisExtent: 132,
                 padding: const EdgeInsets.all(12),
@@ -389,7 +390,7 @@ class _ProductEditSheetState extends ConsumerState<_ProductEditSheet> {
     final p = widget.product;
     final pounds = double.tryParse(_price.text.trim().replaceAll('£', ''));
     if (pounds == null || pounds < 0 || p.plu == null) {
-      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Give the product a price, like 4.50.')));
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(tr('Give the product a price, like 4.50.'))));
       return;
     }
     setState(() => _saving = true);
@@ -397,7 +398,7 @@ class _ProductEditSheetState extends ConsumerState<_ProductEditSheet> {
     final s = ref.read(tapProvider);
     try {
       if (s.demo) {
-        messenger.showSnackBar(const SnackBar(content: Text('Demo: not saved')));
+        messenger.showSnackBar(SnackBar(content: Text(tr('Demo: not saved'))));
         if (mounted) Navigator.pop(context);
         return;
       }
@@ -410,7 +411,7 @@ class _ProductEditSheetState extends ConsumerState<_ProductEditSheet> {
       await api.updateProduct(p.plu!, price: pounds, imageUrl: photoChanged ? url : null);
       if (photoChanged) await api.menuPhoto(p.plu!, url).catchError((Object _) {});
       await ref.read(tapProvider.notifier).refresh();
-      messenger.showSnackBar(SnackBar(content: Text('${p.name} saved: the tills and the online menu have it too')));
+      messenger.showSnackBar(SnackBar(content: Text(tr('{0} saved: the tills and the online menu have it too', [p.name]))));
       if (mounted) Navigator.pop(context);
     } on TapApiError catch (e) {
       messenger.showSnackBar(SnackBar(content: Text(e.message)));
@@ -432,7 +433,7 @@ class _ProductEditSheetState extends ConsumerState<_ProductEditSheet> {
               Container(
                 padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 2),
                 decoration: BoxDecoration(color: Tp.lime, borderRadius: BorderRadius.circular(999)),
-                child: Text('Manager', style: TextStyle(color: Tp.onLime, fontWeight: FontWeight.w800, fontSize: 12)),
+                child: Text(tr('Manager'), style: TextStyle(color: Tp.onLime, fontWeight: FontWeight.w800, fontSize: 12)),
               ),
             ]),
             const SizedBox(height: 12),
@@ -443,7 +444,7 @@ class _ProductEditSheetState extends ConsumerState<_ProductEditSheet> {
               Expanded(
                 child: Semantics(
                   button: true,
-                  label: 'See the whole photo',
+                  label: tr('See the whole photo'),
                   child: GestureDetector(
                     onTap: _hasPhoto ? _seeWhole : null,
                     child: AspectRatio(
@@ -453,13 +454,13 @@ class _ProductEditSheetState extends ConsumerState<_ProductEditSheet> {
                         child: Stack(fit: StackFit.expand, children: [
                           _picture(BoxFit.cover),
                           if (_hasPhoto)
-                            const Positioned(
+                            Positioned(
                               right: 8,
                               bottom: 8,
-                              child: _Pill(icon: Icons.zoom_out_map_rounded, label: 'View'),
+                              child: _Pill(icon: Icons.zoom_out_map_rounded, label: tr('View')),
                             ),
                           if (_changed)
-                            const Positioned(left: 8, top: 8, child: _Pill(icon: Icons.fiber_new_rounded, label: 'Not saved yet')),
+                            Positioned(left: 8, top: 8, child: _Pill(icon: Icons.fiber_new_rounded, label: tr('Not saved yet'))),
                         ]),
                       ),
                     ),
@@ -468,7 +469,7 @@ class _ProductEditSheetState extends ConsumerState<_ProductEditSheet> {
               ),
               const SizedBox(width: 12),
               Column(mainAxisSize: MainAxisSize.min, children: [
-                Text('On the key', style: t.bodySmall),
+                Text(tr('On the key'), style: t.bodySmall),
                 const SizedBox(height: 4),
                 SizedBox(
                   width: 96,
@@ -508,15 +509,15 @@ class _ProductEditSheetState extends ConsumerState<_ProductEditSheet> {
                             _photo = _original;
                           }),
                   icon: const Icon(Icons.undo_rounded, size: 18),
-                  label: const Text('Put the old photo back'),
+                  label: Text(tr('Put the old photo back')),
                 ),
               ),
             const SizedBox(height: 12),
             Row(children: [
               for (final (icon, label, onTap) in [
-                (Icons.photo_camera_rounded, 'Take a photo', () => _pick(ImageSource.camera)),
-                (Icons.photo_library_rounded, 'Choose from Photos', () => _pick(ImageSource.gallery)),
-                (Icons.restaurant_menu_rounded, 'Use a menu photo', _menuPhoto),
+                (Icons.photo_camera_rounded, tr('Take a photo'), () => _pick(ImageSource.camera)),
+                (Icons.photo_library_rounded, tr('Choose from Photos'), () => _pick(ImageSource.gallery)),
+                (Icons.restaurant_menu_rounded, tr('Use a menu photo'), _menuPhoto),
               ])
                 Expanded(
                   child: Padding(
@@ -534,12 +535,12 @@ class _ProductEditSheetState extends ConsumerState<_ProductEditSheet> {
               controller: _price,
               keyboardType: const TextInputType.numberWithOptions(decimal: true),
               style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w800, fontFeatures: Tp.tabular),
-              decoration: const InputDecoration(labelText: 'Price', prefixText: '£ '),
+              decoration: InputDecoration(labelText: tr('Price'), prefixText: '£ '),
             ),
             const SizedBox(height: 8),
-            Text('Saved to the back office: the tills, every Vesopa Go device and the online menu change at once.', style: t.bodySmall),
+            Text(tr('Saved to the back office: the tills, every Vesopa Go device and the online menu change at once.'), style: t.bodySmall),
             const SizedBox(height: 14),
-            FilledButton(onPressed: _saving ? null : _save, child: Text(_saving ? 'Saving…' : 'Save')),
+            FilledButton(onPressed: _saving ? null : _save, child: Text(_saving ? tr('Saving…') : tr('Save'))),
           ]),
         ),
       ),

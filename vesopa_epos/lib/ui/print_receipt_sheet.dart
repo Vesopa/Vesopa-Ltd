@@ -15,6 +15,7 @@ import 'printers_page.dart' show printerSettingsProvider;
 import 'receipt_pdf.dart';
 import 'receipt_pdf_view.dart';
 import 'widgets/pos_message.dart';
+import 'package:vesopa_epos/l10n/tr.dart';
 
 /// What the clerk chose to do with a finished sale.
 enum PrintChoice { customerReceipt, kitchenTicket, both, none }
@@ -164,9 +165,9 @@ class _PrintReceiptSheetState extends ConsumerState<PrintReceiptSheet> {
           footer: widget.branding.footerMessage,
           logo: widget.branding.showLogo ? widget.branding.logoBytes : null,
           heading: switch (target) {
-            PrintTarget.merchantCopy => 'MERCHANT COPY',
-            _ when widget.isBill => 'BILL - NOT A RECEIPT',
-            _ when widget.isReprint => 'REPRINT',
+            PrintTarget.merchantCopy => tr('MERCHANT COPY'),
+            _ when widget.isBill => tr('BILL - NOT A RECEIPT'),
+            _ when widget.isReprint => tr('REPRINT'),
             _ => null,
           },
         ),
@@ -175,13 +176,13 @@ class _PrintReceiptSheetState extends ConsumerState<PrintReceiptSheet> {
       // The merchant copy is an extra, not the outcome: printing one must not
       // close the sheet before the customer's copy has been dealt with.
       if (target == PrintTarget.merchantCopy) {
-        PosMessenger.success(context, 'Merchant copy printed.');
+        PosMessenger.success(context, tr('Merchant copy printed.'));
       } else {
         Navigator.of(context).pop(PrintChoice.customerReceipt);
       }
     } catch (e) {
       if (mounted) {
-        PosMessenger.error(context, 'Could not print on ${printer.name}.\n\n$e');
+        PosMessenger.error(context, tr('Could not print on {0}.\n\n{1}', [printer.name, e]));
       }
     } finally {
       if (mounted) setState(() => _busy = false);
@@ -255,8 +256,8 @@ class _PrintReceiptSheetState extends ConsumerState<PrintReceiptSheet> {
                     child: Text(
                       widget.title ??
                           (widget.isBill
-                              ? 'Bill for the customer'
-                              : 'Paid — print receipt?'),
+                              ? tr('Bill for the customer')
+                              : tr('Paid — print receipt?')),
                       style: theme.textTheme.titleLarge
                           ?.copyWith(fontWeight: FontWeight.w700),
                     ),
@@ -311,8 +312,8 @@ class _PrintReceiptSheetState extends ConsumerState<PrintReceiptSheet> {
                             icon: const Icon(Icons.close),
                             label: Text(
                               widget.isBill || widget.isReprint
-                                  ? 'Done'
-                                  : 'No receipt',
+                                  ? tr('Done')
+                                  : tr('No receipt'),
                             ),
                           ),
                         ),
@@ -338,7 +339,7 @@ class _PrintReceiptSheetState extends ConsumerState<PrintReceiptSheet> {
                                         strokeWidth: 2),
                                   )
                                 : const Icon(Icons.print),
-                            label: const Text('Print receipt'),
+                            label: Text(tr('Print receipt')),
                           ),
                         ),
                       ),
@@ -359,7 +360,7 @@ class _PrintReceiptSheetState extends ConsumerState<PrintReceiptSheet> {
                                 : () =>
                                       _printDirect(PrintTarget.merchantCopy),
                             icon: const Icon(Icons.content_copy, size: 18),
-                            label: const Text('Merchant copy'),
+                            label: Text(tr('Merchant copy')),
                           ),
                         ),
                       if (widget.showKitchenOption)
@@ -374,7 +375,7 @@ class _PrintReceiptSheetState extends ConsumerState<PrintReceiptSheet> {
                               Icons.soup_kitchen_outlined,
                               size: 18,
                             ),
-                            label: const Text('Kitchen ticket'),
+                            label: Text(tr('Kitchen ticket')),
                           ),
                         ),
                       Expanded(
@@ -382,7 +383,7 @@ class _PrintReceiptSheetState extends ConsumerState<PrintReceiptSheet> {
                           onPressed: _busy ? null : () => _printViaWindows(),
                           icon: const Icon(Icons.desktop_windows_outlined,
                               size: 18),
-                          label: const Text('Windows / PDF'),
+                          label: Text(tr('Windows / PDF')),
                         ),
                       ),
                       // Share or save the PDF: a till with no printer, or one
@@ -398,7 +399,7 @@ class _PrintReceiptSheetState extends ConsumerState<PrintReceiptSheet> {
                                       widget.isBill ? 'bill.pdf' : 'receipt.pdf',
                                 ),
                           icon: const Icon(Icons.share, size: 18),
-                          label: const Text('Share'),
+                          label: Text(tr('Share')),
                         ),
                       ),
                     ],
@@ -430,8 +431,7 @@ class _PrintReceiptSheetState extends ConsumerState<PrintReceiptSheet> {
                     Padding(
                       padding: const EdgeInsets.only(top: 2),
                       child: Text(
-                        'No receipt printer set up on this till, so this opens '
-                        'the Windows print dialog.',
+                        tr('No receipt printer set up on this till, so this opens the Windows print dialog.'),
                         textAlign: TextAlign.center,
                         style: theme.textTheme.bodySmall,
                       ),

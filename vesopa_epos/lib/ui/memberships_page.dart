@@ -47,6 +47,7 @@ import 'sale_page.dart' show productsProvider;
 import 'theme.dart';
 import 'widgets/pos_message.dart';
 import 'widgets/pos_text_field.dart';
+import 'package:vesopa_epos/l10n/tr.dart';
 
 String _money(int minor) => '£${(minor / 100).toStringAsFixed(2)}';
 
@@ -104,8 +105,7 @@ bool _refusedInTraining(BuildContext context, WidgetRef ref) {
   if (!ref.read(trainingModeProvider)) return false;
   PosMessenger.error(
     context,
-    'Not in training mode. This changes a real membership, so practice '
-    'cannot do it.',
+    tr('Not in training mode. This changes a real membership, so practice cannot do it.'),
   );
   return true;
 }
@@ -138,11 +138,11 @@ class _MembershipsPageState extends ConsumerState<MembershipsPage> {
       length: 2,
       child: Column(
         children: [
-          const Material(
+          Material(
             child: TabBar(
               tabs: [
-                Tab(icon: Icon(Icons.card_membership), text: 'Members'),
-                Tab(icon: Icon(Icons.event), text: 'Classes today'),
+                Tab(icon: Icon(Icons.card_membership), text: tr('Members')),
+                Tab(icon: Icon(Icons.event), text: tr('Classes today')),
               ],
             ),
           ),
@@ -167,7 +167,7 @@ class _ModuleOff extends StatelessWidget {
   const _ModuleOff();
 
   @override
-  Widget build(BuildContext context) => const Center(
+  Widget build(BuildContext context) => Center(
     child: Padding(
       padding: EdgeInsets.all(40),
       child: Column(
@@ -176,14 +176,12 @@ class _ModuleOff extends StatelessWidget {
           Icon(Icons.card_membership, size: 56, color: Pos.graphite),
           SizedBox(height: 16),
           Text(
-            'Memberships are switched off',
+            tr('Memberships are switched off'),
             style: TextStyle(fontSize: 20, fontWeight: FontWeight.w700),
           ),
           SizedBox(height: 8),
           Text(
-            'A manager switches the Memberships module on in the back office '
-            'under Modules. This page appears on every till in the venue when '
-            'they do.',
+            tr('A manager switches the Memberships module on in the back office under Modules. This page appears on every till in the venue when they do.'),
             textAlign: TextAlign.center,
             style: TextStyle(fontSize: 13.5, color: Pos.graphite),
           ),
@@ -301,9 +299,9 @@ class _MembersTabState extends ConsumerState<_MembersTab> {
                   controller: _search,
                   onChanged: _typed,
                   onSubmitted: (_) => _load(),
-                  submitLabel: 'Search',
-                  decoration: const InputDecoration(
-                    hintText: 'Search name, card, phone or email',
+                  submitLabel: tr('Search'),
+                  decoration: InputDecoration(
+                    hintText: tr('Search name, card, phone or email'),
                     prefixIcon: Icon(Icons.search),
                     border: OutlineInputBorder(),
                   ),
@@ -313,7 +311,7 @@ class _MembersTabState extends ConsumerState<_MembersTab> {
               FilledButton.icon(
                 onPressed: _join,
                 icon: const Icon(Icons.person_add),
-                label: const Text('Join'),
+                label: Text(tr('Join')),
                 style: FilledButton.styleFrom(
                   minimumSize: const Size(0, 52),
                 ),
@@ -321,7 +319,7 @@ class _MembersTabState extends ConsumerState<_MembersTab> {
               IconButton(
                 onPressed: _load,
                 icon: const Icon(Icons.refresh),
-                tooltip: 'Refresh',
+                tooltip: tr('Refresh'),
               ),
             ],
           ),
@@ -336,8 +334,8 @@ class _MembersTabState extends ConsumerState<_MembersTab> {
                 ? _Message(
                     icon: Icons.person_search,
                     text: _search.text.trim().isEmpty
-                        ? 'No members yet. Press Join to add the first.'
-                        : 'Nobody matches "${_search.text.trim()}".',
+                        ? tr('No members yet. Press Join to add the first.')
+                        : tr('Nobody matches "{0}".', [_search.text.trim()]),
                   )
                 : RefreshIndicator(
                     onRefresh: _load,
@@ -533,14 +531,14 @@ class _MemberSheetState extends ConsumerState<_MemberSheet> {
     if (plan == null) {
       PosMessenger.error(
         context,
-        '${m.name} has no plan. Change it in the back office first.',
+        tr('{0} has no plan. Change it in the back office first.', [m.name]),
       );
       return;
     }
     if (plan.feeMinor <= 0) {
       await _do(
         () => _api.renew(m.id, amountMinor: 0, staff: _staff),
-        done: 'Renewed. There is no fee on ${plan.name}.',
+        done: tr('Renewed. There is no fee on {0}.', [plan.name]),
       );
       return;
     }
@@ -562,13 +560,13 @@ class _MemberSheetState extends ConsumerState<_MemberSheet> {
   Future<void> _freeze(Member m) async {
     final left = m.freezeDaysLeft;
     if ((m.plan?.freezeDaysPerYear ?? 0) <= 0) {
-      PosMessenger.error(context, '${m.plan?.name ?? 'This plan'} does not allow freezing.');
+      PosMessenger.error(context, tr('{0} does not allow freezing.', [m.plan?.name ?? tr('This plan')]));
       return;
     }
     if (left <= 0) {
       PosMessenger.error(
         context,
-        'All ${m.plan!.freezeDaysPerYear} freeze days this year have been used.',
+        tr('All {0} freeze days this year have been used.', [m.plan!.freezeDaysPerYear]),
       );
       return;
     }
@@ -582,8 +580,8 @@ class _MemberSheetState extends ConsumerState<_MemberSheet> {
         start: today,
         end: today.add(Duration(days: (left - 1).clamp(0, 13))),
       ),
-      helpText: 'Freeze from and to ($left day${left == 1 ? '' : 's'} left)',
-      saveText: 'Freeze',
+      helpText: tr('Freeze from and to ({0} day{1} left)', [left, left == 1 ? '' : 's']),
+      saveText: tr('Freeze'),
     );
     if (range == null || !mounted) return;
     await _do(
@@ -603,27 +601,27 @@ class _MemberSheetState extends ConsumerState<_MemberSheet> {
     final now = await showDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
-        title: Text('Cancel ${m.name}\'s membership?'),
+        title: Text(tr('Cancel {0}\'s membership?', [m.name])),
         content: Text(
           m.expiry == null
-              ? 'Ending it at once is the only choice: there is no expiry date.'
+              ? tr('Ending it at once is the only choice: there is no expiry date.')
               : 'Let it run to ${_date(m.expiry)} and stop there, or end it '
                     'today. Nothing is refunded here.',
         ),
         actions: [
           TextButton(
             onPressed: () => Navigator.of(context).pop(),
-            child: const Text('Keep it'),
+            child: Text(tr('Keep it')),
           ),
           if (m.expiry != null)
             OutlinedButton(
               onPressed: () => Navigator.of(context).pop(false),
-              child: Text('At ${_date(m.expiry)}'),
+              child: Text(tr('At {0}', [_date(m.expiry)])),
             ),
           FilledButton(
             style: FilledButton.styleFrom(backgroundColor: Pos.red),
             onPressed: () => Navigator.of(context).pop(true),
-            child: const Text('End today'),
+            child: Text(tr('End today')),
           ),
         ],
       ),
@@ -636,8 +634,8 @@ class _MemberSheetState extends ConsumerState<_MemberSheet> {
     await _do(
       () => _api.cancel(m.id, now: now, staff: _staff),
       done: now
-          ? 'Cancelled. The card stops working today.'
-          : 'Cancelled. The card works until ${_date(m.expiry)}.',
+          ? tr('Cancelled. The card stops working today.')
+          : tr('Cancelled. The card works until {0}.', [_date(m.expiry)]),
     );
   }
 
@@ -648,7 +646,7 @@ class _MemberSheetState extends ConsumerState<_MemberSheet> {
     await _do(() async {
       await _api.join(familyHeadId: m.id, customerId: c.id, staff: _staff);
       return _api.member(m.id);
-    }, done: '${c.name} is on ${m.name}\'s family plan.');
+    }, done: tr('{0} is on {1}\'s family plan.', [c.name, m.name]));
   }
 
   @override
@@ -697,34 +695,34 @@ class _MemberSheetState extends ConsumerState<_MemberSheet> {
   Widget _card(Member m) {
     final plan = m.plan;
     final rows = <(String, String)>[
-      if (m.memberNumber != null) ('Member no.', m.memberNumber!),
-      ('Plan', plan == null ? 'None' : plan.name),
+      if (m.memberNumber != null) (tr('Member no.'), m.memberNumber!),
+      (tr('Plan'), plan == null ? tr('None') : plan.name),
       if (plan != null)
         (
-          'Fee',
+          tr('Fee'),
           '${_money(plan.feeMinor)} / ${plan.termMonths} month'
               '${plan.termMonths == 1 ? '' : 's'}',
         ),
-      ('Expires', _date(m.expiry)),
+      (tr('Expires'), _date(m.expiry)),
       if (m.daysLeft != null && m.state == MemberState.active)
-        ('Days left', '${m.daysLeft}'),
+        (tr('Days left'), '${m.daysLeft}'),
       if (m.frozenFrom != null)
-        ('Frozen', '${_date(m.frozenFrom)} to ${_date(m.frozenUntil)}'),
+        (tr('Frozen'), '${_date(m.frozenFrom)} to ${_date(m.frozenUntil)}'),
       if ((plan?.freezeDaysPerYear ?? 0) > 0)
         (
-          'Freeze days',
+          tr('Freeze days'),
           '${m.freezeDaysLeft} of ${plan!.freezeDaysPerYear} left this year',
         ),
       if (plan != null)
         (
-          'Includes',
+          tr('Includes'),
           [
             if (plan.includesGym) 'gym',
             if (plan.includesClasses) 'classes',
           ].join(' and ').ifEmpty('neither gym nor classes'),
         ),
-      if (m.phone != null) ('Phone', m.phone!),
-      if (m.email != null) ('Email', m.email!),
+      if (m.phone != null) (tr('Phone'), m.phone!),
+      if (m.email != null) (tr('Email'), m.email!),
     ];
     return Card(
       margin: EdgeInsets.zero,
@@ -748,20 +746,18 @@ class _MemberSheetState extends ConsumerState<_MemberSheet> {
               ],
             ),
             if (m.freezeScheduled)
-              const Padding(
+              Padding(
                 padding: EdgeInsets.only(top: 6),
                 child: Text(
-                  'A freeze is booked to start later.',
+                  tr('A freeze is booked to start later.'),
                   style: TextStyle(color: Pos.blue),
                 ),
               ),
             if (m.isFamilyMember)
-              const Padding(
+              Padding(
                 padding: EdgeInsets.only(top: 6),
                 child: Text(
-                  'On a family plan. Renewing, freezing and cancelling are '
-                  'done on the payer, and everybody on the plan moves '
-                  'together.',
+                  tr('On a family plan. Renewing, freezing and cancelling are done on the payer, and everybody on the plan moves together.'),
                   style: TextStyle(color: Pos.graphite, fontSize: 12.5),
                 ),
               ),
@@ -803,7 +799,7 @@ class _MemberSheetState extends ConsumerState<_MemberSheet> {
         FilledButton.icon(
           onPressed: _busy ? null : () => _renew(m),
           icon: const Icon(Icons.autorenew),
-          label: Text(fee > 0 ? 'Renew — ${_money(fee)}' : 'Renew'),
+          label: Text(fee > 0 ? tr('Renew — {0}', [_money(fee)]) : tr('Renew')),
         ),
       if (s == MemberState.pending)
         FilledButton.tonalIcon(
@@ -811,10 +807,10 @@ class _MemberSheetState extends ConsumerState<_MemberSheet> {
               ? null
               : () => _do(
                   () => _api.reinstate(m.id, staff: _staff),
-                  done: '${m.name} is approved.',
+                  done: tr('{0} is approved.', [m.name]),
                 ),
           icon: const Icon(Icons.verified),
-          label: const Text('Approve'),
+          label: Text(tr('Approve')),
         ),
       if (s == MemberState.cancelled)
         FilledButton.tonalIcon(
@@ -822,10 +818,10 @@ class _MemberSheetState extends ConsumerState<_MemberSheet> {
               ? null
               : () => _do(
                   () => _api.reinstate(m.id, staff: _staff),
-                  done: '${m.name}\'s membership is back on.',
+                  done: tr('{0}\'s membership is back on.', [m.name]),
                 ),
           icon: const Icon(Icons.restore),
-          label: const Text('Reinstate'),
+          label: Text(tr('Reinstate')),
         ),
       if (frozen)
         OutlinedButton.icon(
@@ -833,29 +829,29 @@ class _MemberSheetState extends ConsumerState<_MemberSheet> {
               ? null
               : () => _do(
                   () => _api.unfreeze(m.id, staff: _staff),
-                  done: 'Unfrozen. Any days not used come off the expiry.',
+                  done: tr('Unfrozen. Any days not used come off the expiry.'),
                 ),
           icon: const Icon(Icons.wb_sunny_outlined),
-          label: const Text('Unfreeze'),
+          label: Text(tr('Unfreeze')),
         ),
       if (!frozen && (s == MemberState.active || s == MemberState.expired))
         OutlinedButton.icon(
           onPressed: _busy ? null : () => _freeze(m),
           icon: const Icon(Icons.ac_unit),
-          label: const Text('Freeze'),
+          label: Text(tr('Freeze')),
         ),
       if (m.familyHasRoom && s != MemberState.cancelled)
         OutlinedButton.icon(
           onPressed: _busy ? null : () => _addFamily(m),
           icon: const Icon(Icons.group_add),
-          label: const Text('Add family'),
+          label: Text(tr('Add family')),
         ),
       if (s != MemberState.cancelled && s != MemberState.none)
         OutlinedButton.icon(
           style: OutlinedButton.styleFrom(foregroundColor: Pos.red),
           onPressed: _busy ? null : () => _cancel(m),
           icon: const Icon(Icons.cancel_outlined),
-          label: const Text('Cancel'),
+          label: Text(tr('Cancel')),
         ),
     ];
     return Wrap(spacing: 10, runSpacing: 10, children: buttons);
@@ -865,7 +861,7 @@ class _MemberSheetState extends ConsumerState<_MemberSheet> {
     crossAxisAlignment: CrossAxisAlignment.start,
     children: [
       Text(
-        'Family (${m.family.length} of ${m.plan?.familySize ?? m.family.length})',
+        tr('Family ({0} of {1})', [m.family.length, m.plan?.familySize ?? m.family.length]),
         style: const TextStyle(fontWeight: FontWeight.w700),
       ),
       const SizedBox(height: 6),
@@ -889,7 +885,7 @@ class _MemberSheetState extends ConsumerState<_MemberSheet> {
   Widget _history(Member m) => Column(
     crossAxisAlignment: CrossAxisAlignment.start,
     children: [
-      const Text('History', style: TextStyle(fontWeight: FontWeight.w700)),
+      Text(tr('History'), style: TextStyle(fontWeight: FontWeight.w700)),
       const SizedBox(height: 6),
       for (final e in m.history.take(8))
         Padding(
@@ -960,8 +956,7 @@ Future<String?> joinMembership(
   if (plans.isEmpty) {
     PosMessenger.error(
       context,
-      'There are no plans taking new members. Add one in the back office '
-      'under Memberships.',
+      tr('There are no plans taking new members. Add one in the back office under Memberships.'),
     );
     return null;
   }
@@ -969,7 +964,7 @@ Future<String?> joinMembership(
   final plan = await showDialog<MemberPlan>(
     context: context,
     builder: (context) => SimpleDialog(
-      title: const Text('Which plan?'),
+      title: Text(tr('Which plan?')),
       children: [
         for (final p in plans)
           SimpleDialogOption(
@@ -1022,7 +1017,7 @@ Future<String?> joinMembership(
         staff: ref.read(servedByProvider),
       );
       if (context.mounted) {
-        PosMessenger.success(context, '${m.name} has joined ${plan.name}.');
+        PosMessenger.success(context, tr('{0} has joined {1}.', [m.name, plan.name]));
       }
       return m.id;
     } on MembershipsException catch (e) {
@@ -1086,7 +1081,7 @@ Future<bool> chargeMembershipOnBill(
       lines.any((l) => membershipLineIntent(l.notes) != null)) {
     PosMessenger.error(
       context,
-      'There is already a membership fee on this bill.',
+      tr('There is already a membership fee on this bill.'),
     );
     return false;
   }
@@ -1250,7 +1245,7 @@ class _ClassesTabState extends ConsumerState<_ClassesTab> {
               IconButton(
                 onPressed: _load,
                 icon: const Icon(Icons.refresh),
-                tooltip: 'Refresh',
+                tooltip: tr('Refresh'),
               ),
             ],
           ),
@@ -1261,11 +1256,10 @@ class _ClassesTabState extends ConsumerState<_ClassesTab> {
                       ? _Message(icon: Icons.wifi_off, text: _error!)
                       : const Center(child: CircularProgressIndicator()))
                 : sessions.isEmpty
-                ? const _Message(
+                ? _Message(
                     icon: Icons.event_busy,
                     text:
-                        'No classes today. The timetable is set in the back '
-                        'office under Classes.',
+                        tr('No classes today. The timetable is set in the back office under Classes.'),
                   )
                 : RefreshIndicator(
                     onRefresh: _load,
@@ -1408,7 +1402,7 @@ class _SessionSheetState extends ConsumerState<_SessionSheet> {
         final yes = await showDialog<bool>(
           context: context,
           builder: (context) => AlertDialog(
-            title: Text('$name as a drop-in?'),
+            title: Text(tr('{0} as a drop-in?', [name])),
             content: Text(
               'Their membership does not cover ${s.name}.'
               '${price > 0 ? ' The drop-in, ${_money(price)}, goes on the current bill.' : ''}',
@@ -1416,11 +1410,11 @@ class _SessionSheetState extends ConsumerState<_SessionSheet> {
             actions: [
               TextButton(
                 onPressed: () => Navigator.of(context).pop(false),
-                child: const Text('No'),
+                child: Text(tr('No')),
               ),
               FilledButton(
                 onPressed: () => Navigator.of(context).pop(true),
-                child: Text(price > 0 ? 'Drop-in — ${_money(price)}' : 'Drop-in'),
+                child: Text(price > 0 ? tr('Drop-in — {0}', [_money(price)]) : tr('Drop-in')),
               ),
             ],
           ),
@@ -1496,7 +1490,7 @@ class _SessionSheetState extends ConsumerState<_SessionSheet> {
     setState(() => _busy = true);
     try {
       await _api.unbook(widget.sessionId, b.customerId);
-      if (mounted) PosMessenger.info(context, '${b.name}\'s booking is cancelled.');
+      if (mounted) PosMessenger.info(context, tr('{0}\'s booking is cancelled.', [b.name]));
       await _load();
     } on MembershipsException catch (e) {
       if (mounted) PosMessenger.error(context, e.message);
@@ -1552,19 +1546,19 @@ class _SessionSheetState extends ConsumerState<_SessionSheet> {
                       FilledButton.icon(
                         onPressed: _busy ? null : () => _find(checkIn: true),
                         icon: const Icon(Icons.how_to_reg),
-                        label: const Text('Check in'),
+                        label: Text(tr('Check in')),
                       ),
                       OutlinedButton.icon(
                         onPressed: _busy || _waitingForCard ? null : _swipe,
                         icon: const Icon(Icons.credit_card),
                         label: Text(
-                          _waitingForCard ? 'Swipe the card now…' : 'Swipe card',
+                          _waitingForCard ? tr('Swipe the card now…') : tr('Swipe card'),
                         ),
                       ),
                       OutlinedButton.icon(
                         onPressed: _busy ? null : () => _find(checkIn: false),
                         icon: const Icon(Icons.event_available),
-                        label: const Text('Book a place'),
+                        label: Text(tr('Book a place')),
                       ),
                     ],
                   ),
@@ -1574,10 +1568,10 @@ class _SessionSheetState extends ConsumerState<_SessionSheet> {
                   ],
                   const SizedBox(height: 16),
                   if (s.bookings.isEmpty)
-                    const Padding(
+                    Padding(
                       padding: EdgeInsets.symmetric(vertical: 24),
                       child: Text(
-                        'Nobody is booked yet.',
+                        tr('Nobody is booked yet.'),
                         textAlign: TextAlign.center,
                         style: TextStyle(color: Pos.graphite),
                       ),
@@ -1620,10 +1614,10 @@ class _SessionSheetState extends ConsumerState<_SessionSheet> {
                                             b.name,
                                             checkIn: true,
                                           ),
-                                    child: const Text('Check in'),
+                                    child: Text(tr('Check in')),
                                   ),
                                 IconButton(
-                                  tooltip: 'Cancel booking',
+                                  tooltip: tr('Cancel booking'),
                                   onPressed: _busy ? null : () => _unbook(b),
                                   icon: const Icon(Icons.close),
                                 ),

@@ -16,6 +16,7 @@ library;
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
+import 'package:vesopa_go/l10n/tr.dart';
 
 /// The sketch's colours for Day or Night.
 @immutable
@@ -75,7 +76,7 @@ class IdleSketch extends StatelessWidget {
                   color: p.wordmark,
                   colorBlendMode: BlendMode.srcIn,
                   filterQuality: FilterQuality.medium,
-                  semanticLabel: 'Vesopa',
+                  semanticLabel: tr('Vesopa'),
                 ),
                 SizedBox(height: w * 0.06),
                 // A short lime underline, as if ruled by hand under the name.

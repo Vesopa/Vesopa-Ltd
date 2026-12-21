@@ -30,6 +30,7 @@ import '../../nfc/nfc_state.dart';
 import '../device_prefs.dart';
 import '../theme.dart';
 import '../tv.dart';
+import 'package:vesopa_go/l10n/tr.dart';
 
 const _orange = Color(0xFFFF9F0A); // Apple's system orange
 const _blue = Color(0xFF0A84FF); // Apple's system blue
@@ -127,8 +128,8 @@ class _SetupPageState extends ConsumerState<SetupPage> with TickerProviderStateM
       tint: Tp.lime,
       loop: _loop,
       tall: wide,
-      title: 'EPOS',
-      body: 'Take orders and payments: the same tables, bills and menu as your tills.',
+      title: tr('EPOS'),
+      body: tr('Take orders and payments: the same tables, bills and menu as your tills.'),
       onTap: () => _pick(VenueMode.connected, DeviceMode.epos),
     );
     final kitchen = _ModeCard(
@@ -137,8 +138,8 @@ class _SetupPageState extends ConsumerState<SetupPage> with TickerProviderStateM
       tint: _orange,
       loop: _loop,
       tall: wide,
-      title: 'Vesopa Kitchen',
-      body: 'The kitchen\'s tickets from every till, to cook and mark done.',
+      title: tr('Vesopa Kitchen'),
+      body: tr('The kitchen\'s tickets from every till, to cook and mark done.'),
       lockNote: locked.contains(DeviceMode.kitchen) ? DeviceMode.lockNote : null,
       onTap: () => _pick(VenueMode.connected, DeviceMode.kitchen),
     );
@@ -148,8 +149,8 @@ class _SetupPageState extends ConsumerState<SetupPage> with TickerProviderStateM
       tint: _blue,
       loop: _loop,
       tall: wide,
-      title: 'Customer display',
-      body: 'Faces the customer: their bill as it is rung up, how to pay, and your adverts.',
+      title: tr('Customer display'),
+      body: tr('Faces the customer: their bill as it is rung up, how to pay, and your adverts.'),
       lockNote: locked.contains(DeviceMode.display) ? DeviceMode.lockNote : null,
       onTap: () => _pick(VenueMode.connected, DeviceMode.display),
     );
@@ -158,8 +159,8 @@ class _SetupPageState extends ConsumerState<SetupPage> with TickerProviderStateM
       scene: _Scene.own,
       tint: _grey,
       loop: _loop,
-      title: 'On its own',
-      body: 'No tills needed: a simple menu or a typed amount, and card payments on the $kind. Every sale is in your back office.',
+      title: tr('On its own'),
+      body: tr('No tills needed: a simple menu or a typed amount, and card payments on the {0}. Every sale is in your back office.', [kind]),
       onTap: () => _pick(VenueMode.standalone, null),
     );
     Widget label(String s) => Padding(
@@ -184,12 +185,12 @@ class _SetupPageState extends ConsumerState<SetupPage> with TickerProviderStateM
                     padding: EdgeInsets.symmetric(horizontal: wide ? 40 : 20, vertical: wide ? 40 : 24),
                     children: [
                       rise(0, Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                        Text('Signed in to ${venue?.name ?? 'your venue'}', style: t.titleMedium?.copyWith(color: Tp.lime)),
+                        Text(tr('Signed in to {0}', [venue?.name ?? 'your venue']), style: t.titleMedium?.copyWith(color: Tp.lime)),
                         const SizedBox(height: 6),
-                        Text('How will this $kind be used?',
+                        Text(tr('How will this {0} be used?', [kind]),
                             style: t.headlineLarge?.copyWith(fontWeight: FontWeight.w800, letterSpacing: -0.5, color: Colors.white)),
                         const SizedBox(height: 8),
-                        Text('Pick one. A manager can change it later in Settings, or set it for this device in the back office.',
+                        Text(tr('Pick one. A manager can change it later in Settings, or set it for this device in the back office.'),
                             style: t.bodyLarge?.copyWith(color: Colors.white70)),
                       ])),
                       SizedBox(height: wide ? 32 : 24),
@@ -226,7 +227,7 @@ class _SetupPageState extends ConsumerState<SetupPage> with TickerProviderStateM
                       rise(5, Center(
                         child: TextButton(
                           onPressed: () => ref.read(tapProvider.notifier).forgetPhone(),
-                          child: const Text('Not this venue? Sign out'),
+                          child: Text(tr('Not this venue? Sign out')),
                         ),
                       )),
                     ],
@@ -331,7 +332,7 @@ class _AnimatedModeChooserState extends State<AnimatedModeChooser> with TickerPr
                   key: const ValueKey('open-nfc-settings'),
                   onPressed: widget.onOpenNfc,
                   icon: const Icon(Icons.nfc_rounded, size: 18),
-                  label: const Text('Open NFC settings'),
+                  label: Text(tr('Open NFC settings')),
                 )
               : null,
           onTap: () {
@@ -362,12 +363,12 @@ class _AnimatedModeChooserState extends State<AnimatedModeChooser> with TickerPr
                     padding: EdgeInsets.symmetric(horizontal: wide ? 40 : 20, vertical: wide ? 40 : 24),
                     children: [
                       rise(0, Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                        Text('Signed in to ${widget.venue}', style: t.titleMedium?.copyWith(color: Tp.lime)),
+                        Text(tr('Signed in to {0}', [widget.venue]), style: t.titleMedium?.copyWith(color: Tp.lime)),
                         const SizedBox(height: 6),
-                        Text('How will this $kind be used?',
+                        Text(tr('How will this {0} be used?', [kind]),
                             style: t.headlineLarge?.copyWith(fontWeight: FontWeight.w800, letterSpacing: -0.5, color: Colors.white)),
                         const SizedBox(height: 8),
-                        Text('Choose one. A manager can change it later in Settings, or set it for this device in the back office.',
+                        Text(tr('Choose one. A manager can change it later in Settings, or set it for this device in the back office.'),
                             style: t.bodyLarge?.copyWith(color: Colors.white70)),
                       ])),
                       SizedBox(height: wide ? 32 : 24),
@@ -381,7 +382,7 @@ class _AnimatedModeChooserState extends State<AnimatedModeChooser> with TickerPr
                         for (final (i, c) in cards.indexed) ...[if (i > 0) const SizedBox(height: 12), rise(i + 1, c)],
                       const SizedBox(height: 28),
                       rise(cards.length + 1, Center(
-                        child: Text('Not sure? Choose EPOS: it is what most devices are.',
+                        child: Text(tr('Not sure? Choose EPOS: it is what most devices are.'),
                             style: t.bodySmall?.copyWith(color: Colors.white60)),
                       )),
                     ],
@@ -758,12 +759,11 @@ class _NeedsTillPlan extends StatelessWidget {
         Row(children: [
           Icon(Icons.lock_outline_rounded, color: Tp.lime, size: 20),
           const SizedBox(width: 8),
-          Expanded(child: Text('Kitchen and customer display need a till plan', style: t.titleMedium?.copyWith(fontWeight: FontWeight.w700))),
+          Expanded(child: Text(tr('Kitchen and customer display need a till plan'), style: t.titleMedium?.copyWith(fontWeight: FontWeight.w700))),
         ]),
         const SizedBox(height: 8),
         Text(
-          'This venue was registered with Vesopa Go, which runs on phones and tablets. '
-          'A TV can show the kitchen or the customer display once the venue has a till plan.',
+          tr('This venue was registered with Vesopa Go, which runs on phones and tablets. A TV can show the kitchen or the customer display once the venue has a till plan.'),
           style: t.bodyMedium?.copyWith(color: Colors.white70, height: 1.4),
         ),
         const SizedBox(height: 12),
@@ -772,7 +772,7 @@ class _NeedsTillPlan extends StatelessWidget {
             key: const ValueKey('see-plans'),
             onPressed: () => launchUrl(Uri.parse(plans), mode: LaunchMode.externalApplication).catchError((Object _) => false),
             icon: const Icon(Icons.open_in_new_rounded, size: 18),
-            label: const Text('See plans'),
+            label: Text(tr('See plans')),
           ),
           Text('vesopaepos.com/pricing', style: t.bodyMedium?.copyWith(color: Tp.lime)),
         ]),

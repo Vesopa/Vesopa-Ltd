@@ -12,6 +12,7 @@ import 'printers_page.dart';
 import 'receipts_page.dart' show receiptListProvider;
 import 'widgets/pos_message.dart';
 import 'widgets/print_status.dart';
+import 'package:vesopa_epos/l10n/tr.dart';
 
 /// The till functions that touch hardware or reprint paper.
 ///
@@ -41,7 +42,7 @@ abstract final class TillActions {
     // practice is not a reason to open it.
     if (ref.read(trainingModeProvider)) {
       if (context.mounted) {
-        _toast(context, 'Training: the drawer was not opened.');
+        _toast(context, tr('Training: the drawer was not opened.'));
       }
       return;
     }
@@ -55,10 +56,8 @@ abstract final class TillActions {
       if (context.mounted) {
         _explain(
           context,
-          'No receipt printer',
-          'The cash drawer opens through the receipt printer it is plugged '
-              'into, so one has to be set up before this key can work.\n\n'
-              'Settings › Printing › Set up printers.',
+          tr('No receipt printer'),
+          tr('The cash drawer opens through the receipt printer it is plugged into, so one has to be set up before this key can work.\n\nSettings › Printing › Set up printers.'),
         );
       }
       return;
@@ -78,13 +77,13 @@ abstract final class TillActions {
             note: reason,
           );
 
-      if (context.mounted) _toast(context, 'Drawer opened.');
+      if (context.mounted) _toast(context, tr('Drawer opened.'));
     } catch (e) {
       if (context.mounted) {
         _explain(
           context,
-          'Could not open the drawer',
-          'The till could not reach ${printer.name}.\n\n$e',
+          tr('Could not open the drawer'),
+          tr('The till could not reach {0}.\n\n{1}', [printer.name, e]),
         );
       }
     }
@@ -150,7 +149,7 @@ abstract final class TillActions {
     // skipped, so a trainee learns that this is where the kitchen would hear.
     final order = await ref.read(orderRepositoryProvider).orderOnce(orderId);
     if (order != null && order.training) {
-      status.note('Training: nothing was sent to the kitchen.');
+      status.note(tr('Training: nothing was sent to the kitchen.'));
       return;
     }
 
@@ -179,7 +178,7 @@ abstract final class TillActions {
     // reported by `finished` below.
     final expectsAKitchen =
         printers.stations.isNotEmpty || settings.usesKitchenScreens;
-    if (expectsAKitchen) status.printing('Sending to the kitchen…');
+    if (expectsAKitchen) status.printing(tr('Sending to the kitchen…'));
     try {
       final result = await ref
           .read(kitchenPrintingProvider)
@@ -196,7 +195,7 @@ abstract final class TillActions {
           );
       status.finished(result);
     } catch (e) {
-      status.failed('Kitchen printing: $e');
+      status.failed(tr('Kitchen printing: {0}', [e]));
     }
   }
 
@@ -257,12 +256,12 @@ abstract final class TillActions {
   static Future<void> refreshData(BuildContext context, WidgetRef ref) async {
     try {
       await ref.read(syncServiceProvider).resync();
-      if (context.mounted) _toast(context, 'Data refreshed.');
+      if (context.mounted) _toast(context, tr('Data refreshed.'));
     } catch (e) {
       if (context.mounted) {
         _explain(
           context,
-          'Could not refresh',
+          tr('Could not refresh'),
           'The till could not reach the back office. It carries on selling '
               'from the copy it already has.\n\n$e',
         );
@@ -283,7 +282,7 @@ abstract final class TillActions {
     final list = await ref.read(receiptListProvider.future);
     if (!context.mounted) return;
     if (list.isEmpty) {
-      _toast(context, 'No receipts yet on this till.');
+      _toast(context, tr('No receipts yet on this till.'));
       return;
     }
 
@@ -300,7 +299,7 @@ abstract final class TillActions {
       if (context.mounted) {
         _explain(
           context,
-          'Could not load the last receipt',
+          tr('Could not load the last receipt'),
           'Receipt history lives on the server, so this needs the network.'
               '\n\n$e',
         );
@@ -317,7 +316,7 @@ abstract final class TillActions {
       // A reprint is stamped as one: a second copy that looks identical to the
       // original can be passed off as a second sale.
       isReprint: true,
-      title: 'Last receipt',
+      title: tr('Last receipt'),
       showKitchenOption: false,
     );
   }
@@ -367,8 +366,8 @@ abstract final class TillActions {
       _toast(
         context,
         onlyLines == null
-            ? 'Nothing on this bill yet.'
-            : 'Nothing on that share yet.',
+            ? tr('Nothing on this bill yet.')
+            : tr('Nothing on that share yet.'),
       );
       return;
     }
@@ -410,7 +409,7 @@ abstract final class TillActions {
       venueName: session.venueName,
       branding: ref.read(brandingProvider),
       isBill: true,
-      title: title ?? 'Customer bill',
+      title: title ?? tr('Customer bill'),
       showKitchenOption: order.tableNumber != null,
     );
   }
@@ -430,7 +429,7 @@ abstract final class TillActions {
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(context),
-            child: const Text('Close'),
+            child: Text(tr('Close')),
           ),
         ],
       ),

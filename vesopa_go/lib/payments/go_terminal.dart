@@ -17,6 +17,7 @@ import '../data/api.dart';
 import '../data/session.dart';
 import '../ui/theme.dart';
 import 'payment_service.dart';
+import 'package:vesopa_go/l10n/tr.dart';
 
 /// The card terminal this device sends its card payments to, if any.
 class GoTerminalChoice {
@@ -71,12 +72,12 @@ PaymentOutcome terminalOutcome(Map<String, dynamic> r) {
   final id = r['payment_id'] as String?;
   return switch ('${r['status']}') {
     'paid' => PaymentOutcome(PayResult.paid, paymentId: id),
-    'declined' => PaymentOutcome(PayResult.declined, paymentId: id, message: message ?? 'The card was declined.'),
-    'cancelled' => PaymentOutcome(PayResult.cancelled, message: message ?? 'Cancelled.'),
-    'expired' => PaymentOutcome(PayResult.unavailable, message: message ?? 'The card terminal did not answer. Nothing was taken.'),
+    'declined' => PaymentOutcome(PayResult.declined, paymentId: id, message: message ?? tr('The card was declined.')),
+    'cancelled' => PaymentOutcome(PayResult.cancelled, message: message ?? tr('Cancelled.')),
+    'expired' => PaymentOutcome(PayResult.unavailable, message: message ?? tr('The card terminal did not answer. Nothing was taken.')),
     _ => r['uncertain'] == true
-        ? PaymentOutcome(PayResult.uncertain, paymentId: id, message: message ?? 'No answer from the card terminal. Check it before taking the payment again.')
-        : PaymentOutcome(PayResult.unavailable, message: message ?? 'The card terminal could not take the payment.'),
+        ? PaymentOutcome(PayResult.uncertain, paymentId: id, message: message ?? tr('No answer from the card terminal. Check it before taking the payment again.'))
+        : PaymentOutcome(PayResult.unavailable, message: message ?? tr('The card terminal could not take the payment.')),
   };
 }
 
@@ -122,11 +123,11 @@ Future<PaymentOutcome> takeOnGoTerminal(
       silent = 0;
     } on TapApiError catch (e) {
       if (e.status == 404) {
-        return PaymentOutcome(PayResult.uncertain, message: 'The card terminal lost this payment. Check it before taking it again.');
+        return PaymentOutcome(PayResult.uncertain, message: tr('The card terminal lost this payment. Check it before taking it again.'));
       }
       // No signal on this device. The terminal may still be taking the card.
       if (++silent > 90) {
-        return PaymentOutcome(PayResult.uncertain, message: 'No answer from the card terminal. Check it before taking the payment again.');
+        return PaymentOutcome(PayResult.uncertain, message: tr('No answer from the card terminal. Check it before taking the payment again.'));
       }
       continue;
     }
@@ -303,7 +304,7 @@ class _GoTerminalPickPageState extends ConsumerState<GoTerminalPickPage> {
     if (!mounted) return;
     setState(() {});
     ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-      content: Text(choice == null ? 'Card payments are taken on this device again.' : 'Card payments now go to ${choice.name}.'),
+      content: Text(choice == null ? tr('Card payments are taken on this device again.') : tr('Card payments now go to {0}.', [choice.name])),
     ));
   }
 
@@ -313,13 +314,12 @@ class _GoTerminalPickPageState extends ConsumerState<GoTerminalPickPage> {
     final mine = GoTerminalChoice.current;
     final others = [for (final f in _found) if (f['device_id'] != mine?.deviceId) f];
     return Scaffold(
-      appBar: AppBar(title: const Text('Card terminal')),
+      appBar: AppBar(title: Text(tr('Card terminal'))),
       body: RefreshIndicator(
         onRefresh: _load,
         child: ListView(padding: const EdgeInsets.all(16), children: [
           Text(
-            'Pair this device with another Vesopa Go in Card terminal mode, with NFC. '
-            'Card payments then go there and the customer taps on it; the sale stays here.',
+            tr('Pair this device with another Vesopa Go in Card terminal mode, with NFC. Card payments then go there and the customer taps on it; the sale stays here.'),
             style: t.bodyLarge?.copyWith(color: context.goMuted, height: 1.4),
           ),
           const SizedBox(height: 16),
@@ -330,13 +330,13 @@ class _GoTerminalPickPageState extends ConsumerState<GoTerminalPickPage> {
               child: ListTile(
                 leading: Icon(Icons.contactless_rounded, color: _pairedOnline ? Tp.green : Tp.amber),
                 title: Text(mine.name, style: const TextStyle(fontWeight: FontWeight.w700)),
-                subtitle: Text(_pairedOnline ? 'Paired · card payments go here' : 'Paired · asleep or switched off just now'),
-                trailing: TextButton(onPressed: _unpair, child: const Text('Unpair')),
+                subtitle: Text(_pairedOnline ? tr('Paired · card payments go here') : tr('Paired · asleep or switched off just now')),
+                trailing: TextButton(onPressed: _unpair, child: Text(tr('Unpair'))),
               ),
             ),
           if (others.isNotEmpty) ...[
             const SizedBox(height: 12),
-            Text(mine == null ? 'Card terminals awake' : 'Pair another instead', style: t.titleSmall?.copyWith(fontWeight: FontWeight.w700)),
+            Text(mine == null ? tr('Card terminals awake') : tr('Pair another instead'), style: t.titleSmall?.copyWith(fontWeight: FontWeight.w700)),
             const SizedBox(height: 6),
           ],
           for (final f in others)
@@ -346,10 +346,10 @@ class _GoTerminalPickPageState extends ConsumerState<GoTerminalPickPage> {
                 title: Text('${f['name']}', style: const TextStyle(fontWeight: FontWeight.w700)),
                 subtitle: Text(f['ready'] == false
                     ? '${f['why'] ?? 'Cannot take cards yet'}'
-                    : (f['busy'] == true ? 'Taking a payment' : 'Ready')),
+                    : (f['busy'] == true ? tr('Taking a payment') : tr('Ready'))),
                 trailing: FilledButton.tonal(
                   onPressed: _pairing ? null : () => _pair(f),
-                  child: const Text('Pair'),
+                  child: Text(tr('Pair')),
                 ),
               ),
             ),
@@ -359,11 +359,10 @@ class _GoTerminalPickPageState extends ConsumerState<GoTerminalPickPage> {
               child: Column(children: [
                 Icon(Icons.contactless_outlined, size: 56, color: context.goMuted),
                 const SizedBox(height: 12),
-                Text('No card terminal is awake', style: t.titleMedium),
+                Text(tr('No card terminal is awake'), style: t.titleMedium),
                 const SizedBox(height: 6),
                 Text(
-                  'On the other device open Vesopa Go, then Settings, and switch it to Card terminal. It appears here within a few seconds. '
-                  'Tap Pair, then type the code it shows.',
+                  tr('On the other device open Vesopa Go, then Settings, and switch it to Card terminal. It appears here within a few seconds. Tap Pair, then type the code it shows.'),
                   textAlign: TextAlign.center,
                   style: t.bodyMedium?.copyWith(color: context.goMuted),
                 ),
@@ -382,13 +381,12 @@ class _GoTerminalPickPageState extends ConsumerState<GoTerminalPickPage> {
     final mine = GoTerminalChoice.current;
     final listed = _found.any((f) => f['device_id'] == mine?.deviceId);
     return Scaffold(
-      appBar: AppBar(title: const Text('Card terminal')),
+      appBar: AppBar(title: Text(tr('Card terminal'))),
       body: RefreshIndicator(
         onRefresh: _load,
         child: ListView(padding: const EdgeInsets.all(16), children: [
           Text(
-            'Send this device\'s card payments to another device running Vesopa Go as a Card terminal. '
-            'The customer taps there; the sale stays here.',
+            tr('Send this device\'s card payments to another device running Vesopa Go as a Card terminal. The customer taps there; the sale stays here.'),
             style: t.bodyLarge?.copyWith(color: context.goMuted, height: 1.4),
           ),
           const SizedBox(height: 16),
@@ -398,8 +396,8 @@ class _GoTerminalPickPageState extends ConsumerState<GoTerminalPickPage> {
               child: ListTile(
                 leading: const Icon(Icons.contactless_rounded, color: Tp.amber),
                 title: Text(mine.name, style: const TextStyle(fontWeight: FontWeight.w700)),
-                subtitle: const Text('In use here · asleep or switched off just now'),
-                trailing: TextButton(onPressed: () => _choose(null), child: const Text('Stop using')),
+                subtitle: Text(tr('In use here · asleep or switched off just now')),
+                trailing: TextButton(onPressed: () => _choose(null), child: Text(tr('Stop using'))),
               ),
             ),
           for (final f in _found)
@@ -409,12 +407,12 @@ class _GoTerminalPickPageState extends ConsumerState<GoTerminalPickPage> {
                 title: Text('${f['name']}', style: const TextStyle(fontWeight: FontWeight.w700)),
                 subtitle: Text(f['ready'] == false
                     ? '${f['why'] ?? 'Cannot take cards yet'}'
-                    : (f['busy'] == true ? 'Taking a payment' : 'Ready')),
+                    : (f['busy'] == true ? tr('Taking a payment') : tr('Ready'))),
                 trailing: f['device_id'] == mine?.deviceId
-                    ? TextButton(onPressed: () => _choose(null), child: const Text('Stop using'))
+                    ? TextButton(onPressed: () => _choose(null), child: Text(tr('Stop using')))
                     : FilledButton.tonal(
                         onPressed: () => _choose(GoTerminalChoice('${f['device_id']}', '${f['name']}')),
-                        child: const Text('Use here'),
+                        child: Text(tr('Use here')),
                       ),
               ),
             ),
@@ -424,10 +422,10 @@ class _GoTerminalPickPageState extends ConsumerState<GoTerminalPickPage> {
               child: Column(children: [
                 Icon(Icons.contactless_outlined, size: 56, color: context.goMuted),
                 const SizedBox(height: 12),
-                Text('No card terminal is awake', style: t.titleMedium),
+                Text(tr('No card terminal is awake'), style: t.titleMedium),
                 const SizedBox(height: 6),
                 Text(
-                  'On the other device open Vesopa Go, then Settings, and switch it to Card terminal. It appears here within a few seconds.',
+                  tr('On the other device open Vesopa Go, then Settings, and switch it to Card terminal. It appears here within a few seconds.'),
                   textAlign: TextAlign.center,
                   style: t.bodyMedium?.copyWith(color: context.goMuted),
                 ),
@@ -490,9 +488,9 @@ class _PairCodeDialogState extends State<_PairCodeDialog> {
   @override
   Widget build(BuildContext context) {
     return AlertDialog(
-      title: Text('Pair with ${widget.name}'),
+      title: Text(tr('Pair with {0}', [widget.name])),
       content: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
-        Text('${widget.name} now shows a six-digit code. Type it here.'),
+        Text(tr('{0} now shows a six-digit code. Type it here.', [widget.name])),
         const SizedBox(height: 14),
         TextField(
           key: const ValueKey('go-terminal-code'),
@@ -512,8 +510,8 @@ class _PairCodeDialogState extends State<_PairCodeDialog> {
         ],
       ]),
       actions: [
-        TextButton(onPressed: _busy ? null : () => Navigator.of(context).pop(), child: Text(_ended ? 'Close' : 'Cancel')),
-        if (!_ended) FilledButton(onPressed: _busy ? null : _send, child: const Text('Pair')),
+        TextButton(onPressed: _busy ? null : () => Navigator.of(context).pop(), child: Text(_ended ? tr('Close') : tr('Cancel'))),
+        if (!_ended) FilledButton(onPressed: _busy ? null : _send, child: Text(tr('Pair'))),
       ],
     );
   }

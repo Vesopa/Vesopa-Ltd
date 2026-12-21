@@ -4,6 +4,7 @@ import '../payments/connect_pac.dart';
 import '../payments/dojo_desktop.dart';
 import '../payments/payment_provider.dart';
 import 'widgets/wallet_qr.dart';
+import 'package:vesopa_epos/l10n/tr.dart';
 
 /// The steps a card sale walks through, in the order a customer experiences
 /// them. This is the clerk's view of the reader, not Dojo's state machine —
@@ -44,13 +45,13 @@ enum CardStep {
 /// conversation, not the clerk's.
 extension CardStepCustomerText on CardStep {
   String get customerDetail => switch (this) {
-    CardStep.starting => 'Getting the card machine ready',
-    CardStep.present => 'Tap, insert or swipe your card on the card machine',
-    CardStep.pin => 'Enter your PIN on the card machine',
-    CardStep.processing => 'Authorising with your bank, please wait',
-    CardStep.signature => 'Please wait while your signature is checked',
-    CardStep.removeCard => 'Please remove your card',
-    CardStep.done => 'Payment approved. Thank you',
+    CardStep.starting => tr('Getting the card machine ready'),
+    CardStep.present => tr('Tap, insert or swipe your card on the card machine'),
+    CardStep.pin => tr('Enter your PIN on the card machine'),
+    CardStep.processing => tr('Authorising with your bank, please wait'),
+    CardStep.signature => tr('Please wait while your signature is checked'),
+    CardStep.removeCard => tr('Please remove your card'),
+    CardStep.done => tr('Payment approved. Thank you'),
   };
 }
 
@@ -59,25 +60,25 @@ extension CardOutcomeCustomerText on CardOutcome {
   /// for the clerk's screen, and in big red letters in front of everybody it
   /// embarrasses the customer (Nicki, Pontardawe RFC, 2026-10-15).
   String get customerTitle => switch (this) {
-    CardOutcome.approved => 'Payment approved',
+    CardOutcome.approved => tr('Payment approved'),
     CardOutcome.declined ||
     CardOutcome.failed ||
     CardOutcome.cancelled ||
-    CardOutcome.signatureRejected => 'Payment not completed',
-    CardOutcome.busy => 'One moment',
-    CardOutcome.expired || CardOutcome.unknown => 'Checking your payment',
+    CardOutcome.signatureRejected => tr('Payment not completed'),
+    CardOutcome.busy => tr('One moment'),
+    CardOutcome.expired || CardOutcome.unknown => tr('Checking your payment'),
   };
 
   String get customerDetail => switch (this) {
-    CardOutcome.approved => 'Thank you. Your payment has been approved.',
-    CardOutcome.declined => 'Please try again, or pay another way. No money has been taken.',
-    CardOutcome.cancelled => 'The payment was cancelled. No money has been taken.',
+    CardOutcome.approved => tr('Thank you. Your payment has been approved.'),
+    CardOutcome.declined => tr('Please try again, or pay another way. No money has been taken.'),
+    CardOutcome.cancelled => tr('The payment was cancelled. No money has been taken.'),
     CardOutcome.signatureRejected =>
-      'The payment was cancelled. No money has been taken.',
-    CardOutcome.busy => 'The card machine is busy. Please wait a moment.',
+      tr('The payment was cancelled. No money has been taken.'),
+    CardOutcome.busy => tr('The card machine is busy. Please wait a moment.'),
     CardOutcome.expired ||
-    CardOutcome.unknown => 'Please wait while we check your payment.',
-    CardOutcome.failed => 'Please try again, or pay another way. No money has been taken.',
+    CardOutcome.unknown => tr('Please wait while we check your payment.'),
+    CardOutcome.failed => tr('Please try again, or pay another way. No money has been taken.'),
   };
 }
 
@@ -320,7 +321,7 @@ class CardPaymentView extends StatelessWidget {
         (outcome != null && outcome != CardOutcome.approved);
 
     final rawTitle =
-        outcome?.title ?? (state.error != null ? 'Payment failed' : step.label);
+        outcome?.title ?? (state.error != null ? tr('Payment failed') : step.label);
     final title = refund
         ? rawTitle.replaceAll('Payment', 'Refund').replaceAll('payment', 'refund')
         : rawTitle;
@@ -408,7 +409,7 @@ class CardPaymentView extends StatelessWidget {
                           const SizedBox(height: 16),
                           _Note(
                             icon: Icons.hourglass_top,
-                            text: state.cancelNote ?? 'Asking the card machine to cancel…',
+                            text: state.cancelNote ?? tr('Asking the card machine to cancel…'),
                           ),
                         ],
                         if (state.checking || state.checkNote != null) ...[
@@ -420,7 +421,7 @@ class CardPaymentView extends StatelessWidget {
                                 ? Icons.verified
                                 : Icons.info_outline,
                             text: state.checking
-                                ? 'Asking Dojo what happened to this payment…'
+                                ? tr('Asking Dojo what happened to this payment…')
                                 : state.checkNote!,
                             good: state.checkSaysPaid,
                           ),
@@ -430,7 +431,7 @@ class CardPaymentView extends StatelessWidget {
                         if (!failed && !state.finished) _StepTimeline(step: step),
                         if (state.finished && state.secondsLeft != null)
                           Text(
-                            'Closing in ${state.secondsLeft}s',
+                            tr('Closing in {0}s', [state.secondsLeft]),
                             style: theme.textTheme.bodySmall?.copyWith(
                               color: scheme.onSurfaceVariant,
                             ),
@@ -487,15 +488,15 @@ class CardPaymentView extends StatelessWidget {
                                 icon: const Icon(Icons.stop_circle_outlined),
                                 label: Text(
                                   refund
-                                      ? 'Stop waiting and check the refund'
-                                      : 'Stop waiting and check the payment',
+                                      ? tr('Stop waiting and check the refund')
+                                      : tr('Stop waiting and check the payment'),
                                 ),
                               )
                             : OutlinedButton.icon(
                                 onPressed: state.cancelling ? null : onCancel,
                                 icon: const Icon(Icons.close),
                                 label: Text(
-                                  refund ? 'Cancel refund' : 'Cancel payment',
+                                  refund ? tr('Cancel refund') : tr('Cancel payment'),
                                 ),
                               ),
                       ),
@@ -573,7 +574,7 @@ class _ResultActions extends StatelessWidget {
               child: FilledButton.icon(
                 onPressed: state.checking ? null : onCheckStatus,
                 icon: const Icon(Icons.manage_search),
-                label: Text(refund ? 'Check refund status' : 'Check payment status'),
+                label: Text(refund ? tr('Check refund status') : tr('Check payment status')),
               ),
             ),
           if (uncertain && onRecordPaid != null)
@@ -584,10 +585,10 @@ class _ResultActions extends StatelessWidget {
                 icon: const Icon(Icons.task_alt),
                 label: Text(
                   refund
-                      ? 'Machine says approved: record as refunded'
+                      ? tr('Machine says approved: record as refunded')
                       : state.checkSaysPaid
-                      ? 'Record as paid'
-                      : 'Machine says approved: record as paid',
+                      ? tr('Record as paid')
+                      : tr('Machine says approved: record as paid'),
                 ),
               ),
             ),
@@ -597,7 +598,7 @@ class _ResultActions extends StatelessWidget {
               child: OutlinedButton.icon(
                 onPressed: state.checking ? null : onRetry,
                 icon: const Icon(Icons.refresh),
-                label: const Text('Try again'),
+                label: Text(tr('Try again')),
               ),
             ),
           SizedBox(
@@ -605,7 +606,7 @@ class _ResultActions extends StatelessWidget {
             child: (approved ? FilledButton.icon : OutlinedButton.icon)(
               onPressed: state.checking ? null : onClose,
               icon: const Icon(Icons.check),
-              label: Text(approved ? 'Done' : 'Close'),
+              label: Text(approved ? tr('Done') : tr('Close')),
             ),
           ),
         ],
@@ -864,7 +865,7 @@ class _SignatureActions extends StatelessWidget {
                 onPressed: onRejected,
                 style: OutlinedButton.styleFrom(foregroundColor: scheme.error),
                 icon: const Icon(Icons.close),
-                label: const Text('Reject'),
+                label: Text(tr('Reject')),
               ),
             ),
           ),
@@ -876,7 +877,7 @@ class _SignatureActions extends StatelessWidget {
               child: FilledButton.icon(
                 onPressed: onAccepted,
                 icon: const Icon(Icons.check),
-                label: const Text('Signature OK'),
+                label: Text(tr('Signature OK')),
               ),
             ),
           ),
@@ -909,7 +910,7 @@ class _PayQr extends StatelessWidget {
         ),
         const SizedBox(height: 12),
         Text(
-          'Scan to pay by card, Apple Pay or Google Pay',
+          tr('Scan to pay by card, Apple Pay or Google Pay'),
           textAlign: TextAlign.center,
           style: theme.textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w600),
         ),

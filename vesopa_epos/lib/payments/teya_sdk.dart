@@ -5,6 +5,7 @@ import 'dart:io';
 import 'package:crypto/crypto.dart' show sha256;
 import 'package:flutter/foundation.dart' show visibleForTesting;
 import 'package:path_provider/path_provider.dart';
+import 'package:vesopa_epos/l10n/tr.dart';
 
 /// Teya's Windows ePOS SDK app, run by the till (2026-10-19).
 ///
@@ -92,7 +93,7 @@ class TeyaSdk {
 
   /// What the till's Settings shows about the SDK. Every change is also sent
   /// on [statusChanges], so a screen shows Teya stopping on its own.
-  String _status = 'Not started';
+  String _status = tr('Not started');
   String get status => _status;
   set status(String v) {
     _status = v;
@@ -209,10 +210,10 @@ class TeyaSdk {
       '-NoProfile',
       '-NonInteractive',
       '-Command',
-      "(Get-AuthenticodeSignature -LiteralPath '$escaped').SignerCertificate.Thumbprint",
+      tr('(Get-AuthenticodeSignature -LiteralPath \'{0}\').SignerCertificate.Thumbprint', [escaped]),
     ]).timeout(const Duration(seconds: 90), onTimeout: () {
       log('signature check timed out');
-      throw TeyaSdkException('Windows did not finish checking Teya\'s signature. Try again.');
+      throw TeyaSdkException(tr('Windows did not finish checking Teya\'s signature. Try again.'));
     });
     log('signature: ${'${r.stdout}'.trim()} (exit ${r.exitCode})');
     return '${r.stdout}'.trim().toUpperCase();
@@ -283,13 +284,13 @@ class TeyaSdk {
       final res = await req.close();
       if (res.statusCode != 200)
         throw TeyaSdkException(
-          'Teya\'s download answered ${res.statusCode}. Try again later.',
+          tr('Teya\'s download answered {0}. Try again later.', [res.statusCode]),
         );
       await res.pipe(zip.openWrite());
     } on TeyaSdkException {
       rethrow;
     } catch (e) {
-      throw TeyaSdkException('Could not download Teya: $e');
+      throw TeyaSdkException(tr('Could not download Teya: {0}', [e]));
     } finally {
       client.close(force: true);
     }
@@ -302,11 +303,11 @@ class TeyaSdk {
         '-NoProfile',
         '-NonInteractive',
         '-Command',
-        "Expand-Archive -LiteralPath '${zipPath.replaceAll("'", "''")}' -DestinationPath '${into.replaceAll("'", "''")}' -Force",
+        tr('Expand-Archive -LiteralPath \'{0}\' -DestinationPath \'{1}\' -Force', [zipPath.replaceAll("'", "''"), into.replaceAll("'", "''")]),
       ]);
       if (r.exitCode != 0)
         throw TeyaSdkException(
-          'Could not unpack Teya: ${'${r.stderr}'.trim()}',
+          tr('Could not unpack Teya: {0}', ['${r.stderr}'.trim()]),
         );
     }
 
@@ -324,7 +325,7 @@ class TeyaSdk {
     }
     final exe = await _findExe(Directory(app));
     if (exe == null)
-      throw TeyaSdkException('The Teya download did not contain the Teya app.');
+      throw TeyaSdkException(tr('The Teya download did not contain the Teya app.'));
 
     // Teya sign the executable; a file that is not theirs is never run.
     if (info.thumbprint.isNotEmpty) {
@@ -333,7 +334,7 @@ class TeyaSdk {
       if (got != info.thumbprint) {
         await tmp.delete(recursive: true);
         throw TeyaSdkException(
-          'The Teya download is not signed by Teya, so it was not used.',
+          tr('The Teya download is not signed by Teya, so it was not used.'),
         );
       }
     }
@@ -344,7 +345,7 @@ class TeyaSdk {
     } catch (_) {}
     final placed = await _findExe(dir);
     if (placed == null)
-      throw TeyaSdkException('Teya could not be installed on this till.');
+      throw TeyaSdkException(tr('Teya could not be installed on this till.'));
     say('Teya installed');
     return placed;
   }
@@ -400,7 +401,7 @@ class TeyaSdk {
     } catch (e) {
       log('taskkill: $e');
     }
-    status = 'Starting Teya…';
+    status = tr('Starting Teya…');
     onStatus?.call(status);
     final p = await Process.start(
       exe,
@@ -430,11 +431,11 @@ class TeyaSdk {
         'eposInstanceId': eposInstanceId,
     }, const Duration(seconds: 60));
     if (r['type'] != 'initialize->ack')
-      throw TeyaSdkException('Teya did not start properly.');
+      throw TeyaSdkException(tr('Teya did not start properly.'));
     appVersion = '${r['integrationsAppVersion'] ?? r['integrations_app_version'] ?? ''}';
     log('initialized, Teya app $appVersion, ${info.pairing ? 'pairing' : 'sign-in'}, ${info.production ? 'live' : 'sandbox'}');
     _initializedFor = key;
-    status = 'Teya started';
+    status = tr('Teya started');
     onStatus?.call(status);
   }
 
@@ -497,10 +498,10 @@ class TeyaSdk {
     if (_process == null) return;
     _process = null;
     _initializedFor = null;
-    status = 'Teya stopped';
+    status = tr('Teya stopped');
     for (final c in _pending.values) {
       if (!c.isCompleted)
-        c.completeError(TeyaSdkException('Teya stopped unexpectedly.'));
+        c.completeError(TeyaSdkException(tr('Teya stopped unexpectedly.')));
     }
     _pending.clear();
   }
@@ -519,7 +520,7 @@ class TeyaSdk {
     Duration timeout,
   ) async {
     final p = _process;
-    if (p == null) throw TeyaSdkException('Teya is not running on this till.');
+    if (p == null) throw TeyaSdkException(tr('Teya is not running on this till.'));
     final id = '${_nextId++}';
     final c = Completer<Map<String, dynamic>>();
     _pending[id] = c;
@@ -538,7 +539,7 @@ class TeyaSdk {
       timeout,
       onTimeout: () {
         _pending.remove(id);
-        throw TeyaSdkException('Teya did not answer in time.');
+        throw TeyaSdkException(tr('Teya did not answer in time.'));
       },
     );
   }
@@ -553,7 +554,7 @@ class TeyaSdk {
     if (r['response'] == 'SUCCESS') {
       store = r['store'] as Map<String, dynamic>?;
       terminal = r['terminal'] as Map<String, dynamic>?;
-      status = 'Ready';
+      status = tr('Ready');
     }
     return r;
   }
@@ -564,7 +565,7 @@ class TeyaSdk {
     await _call('clearDeviceLink', null, const Duration(seconds: 30));
     store = null;
     terminal = null;
-    status = 'Not paired';
+    status = tr('Not paired');
   }
 
   /// Forget everything Teya's app holds on this till.
@@ -572,7 +573,7 @@ class TeyaSdk {
     await _call('clearUserAuth', null, const Duration(seconds: 30));
     store = null;
     terminal = null;
-    status = 'Not paired';
+    status = tr('Not paired');
   }
 
   /// The card machines of the linked store (forceRefresh asks Teya again).
@@ -602,7 +603,7 @@ class TeyaSdk {
             (receiptId == null || n['receiptId'] == receiptId) &&
             finals.contains(n['status']))
         .first
-        .timeout(const Duration(minutes: 2), onTimeout: () => {'status': 'FAILED', 'printFailure': 'OTHER', 'errorMessage': 'The card machine did not finish printing in time.'});
+        .timeout(const Duration(minutes: 2), onTimeout: () => {'status': 'FAILED', 'printFailure': 'OTHER', 'errorMessage': tr('The card machine did not finish printing in time.')});
     return done;
   }
 

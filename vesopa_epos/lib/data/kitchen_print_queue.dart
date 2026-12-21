@@ -30,6 +30,7 @@ import 'local/database.dart';
 import 'printer_settings.dart';
 import 'terminal_identity.dart';
 import 'till_settings.dart';
+import 'package:vesopa_epos/l10n/tr.dart';
 
 /// A line of a Go ticket, as the claim sends it.
 @immutable
@@ -109,7 +110,7 @@ class GoTicketClaim {
 
   /// What prints under the station name, so the kitchen can tell a saved table
   /// from a paid sale, and knows the phone it came from.
-  String get headline => kind == 'table' ? 'Table saved - Vesopa Go' : 'Sale - Vesopa Go';
+  String get headline => kind == 'table' ? tr('Table saved - Vesopa Go') : tr('Sale - Vesopa Go');
 
   /// The ticket for one station, in the shape the till's own tickets are
   /// printed from. A choice follows the dish printed last before it.
@@ -172,7 +173,7 @@ class KitchenPrintService {
 
   bool get canAsk => terminalToken != null;
 
-  Map<String, String> get _headers => {'Content-Type': 'application/json', 'Authorization': 'Bearer $terminalToken'};
+  Map<String, String> get _headers => {'Content-Type': 'application/json', 'Authorization': tr('Bearer {0}', [terminalToken])};
 
   /// What is waiting for a printer.
   Future<List<({String ticketId, List<String> stations})>> queue() async {
@@ -262,7 +263,7 @@ class GoKitchenPrinter {
         await _once();
       } while (_again);
     } catch (e) {
-      debugPrint('Go tickets: $e');
+      debugPrint(tr('Go tickets: {0}', [e]));
     } finally {
       _running = false;
     }

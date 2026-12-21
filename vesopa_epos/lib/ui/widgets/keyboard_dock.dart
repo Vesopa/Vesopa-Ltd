@@ -42,6 +42,7 @@ import 'package:flutter/services.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../theme.dart';
+import 'package:vesopa_epos/l10n/tr.dart';
 
 /// How big the till's on-screen keyboard is, chosen on the till (2026-10-21,
 /// Pontardawe RFC: "make the keyboard on the message screen slightly
@@ -550,10 +551,10 @@ final _numbers = <List<_Spec>>[
     const _Spec(_Do.toSymbols, label: '#+=', units: 1.4),
   ],
   [
-    const _Spec(_Do.toLetters, label: 'ABC', units: 2.0),
+    _Spec(_Do.toLetters, label: tr('ABC'), units: 2.0),
     const _Spec(_Do.space, units: 5.0),
     const _Spec(_Do.undo, label: 'undo', units: 1.4),
-    const _Spec(_Do.toLetters, label: 'ABC', units: 2.0),
+    _Spec(_Do.toLetters, label: tr('ABC'), units: 2.0),
     _hide,
   ],
 ];
@@ -567,10 +568,10 @@ final _symbols = <List<_Spec>>[
     const _Spec(_Do.toNumbers, label: '123', units: 1.4),
   ],
   [
-    const _Spec(_Do.toLetters, label: 'ABC', units: 2.0),
+    _Spec(_Do.toLetters, label: tr('ABC'), units: 2.0),
     const _Spec(_Do.space, units: 5.0),
     const _Spec(_Do.redo, label: 'redo', units: 1.4),
-    const _Spec(_Do.toLetters, label: 'ABC', units: 2.0),
+    _Spec(_Do.toLetters, label: tr('ABC'), units: 2.0),
     _hide,
   ],
 ];
@@ -663,12 +664,12 @@ class _PutAwayBar extends StatelessWidget {
       child: Padding(
         padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 4),
         child: Row(mainAxisSize: MainAxisSize.min, children: [
-          IconButton(tooltip: 'Undo', onPressed: dock.undo, icon: const Icon(Icons.undo_rounded)),
-          IconButton(tooltip: 'Redo', onPressed: dock.redo, icon: const Icon(Icons.redo_rounded)),
-          IconButton(tooltip: 'Paste', onPressed: () => _Edit(request.controller).paste(), icon: const Icon(Icons.content_paste_rounded)),
+          IconButton(tooltip: tr('Undo'), onPressed: dock.undo, icon: const Icon(Icons.undo_rounded)),
+          IconButton(tooltip: tr('Redo'), onPressed: dock.redo, icon: const Icon(Icons.redo_rounded)),
+          IconButton(tooltip: tr('Paste'), onPressed: () => _Edit(request.controller).paste(), icon: const Icon(Icons.content_paste_rounded)),
           const SizedBox(width: 4),
           IconButton.filledTonal(
-            tooltip: 'Keyboard',
+            tooltip: tr('Keyboard'),
             iconSize: 30,
             onPressed: () => dock.setHidden(false),
             icon: const Icon(Icons.keyboard_rounded),
@@ -980,7 +981,7 @@ class _BoardState extends State<_Board> {
             fill: Colors.transparent,
             ink: ink,
             icon: Icons.backspace_outlined,
-            semantic: 'Delete',
+            semantic: tr('Delete'),
             flat: true,
             onTap: () => _act(const _Spec(_Do.back)),
             onHoldStart: () {
@@ -1019,12 +1020,12 @@ class _BoardState extends State<_Board> {
       child: Column(children: [
         SizedBox(
           height: d,
-          child: _KeyCap(fill: functionFill, ink: ink, label: 'Clear', word: true, onTap: () => _act(const _Spec(_Do.clear))),
+          child: _KeyCap(fill: functionFill, ink: ink, label: tr('Clear'), word: true, onTap: () => _act(const _Spec(_Do.clear))),
         ),
         SizedBox(height: gap),
         SizedBox(
           height: d,
-          child: _KeyCap(fill: functionFill, ink: ink, icon: Icons.keyboard_hide_outlined, semantic: 'Hide keyboard', onTap: () => _act(_hide)),
+          child: _KeyCap(fill: functionFill, ink: ink, icon: Icons.keyboard_hide_outlined, semantic: tr('Hide keyboard'), onTap: () => _act(_hide)),
         ),
         SizedBox(height: gap),
         Expanded(
@@ -1222,28 +1223,28 @@ class _Bar extends StatelessWidget {
         builder: (context, _) {
           final hasSelection = edit.selected.isNotEmpty;
           return Row(children: [
-            b('Undo', Icons.undo_rounded, dock.canUndo() ? dock.undo : null),
-            b('Redo', Icons.redo_rounded, dock.canRedo() ? dock.redo : null),
+            b(tr('Undo'), Icons.undo_rounded, dock.canUndo() ? dock.undo : null),
+            b(tr('Redo'), Icons.redo_rounded, dock.canRedo() ? dock.redo : null),
             if (!compact) ...[
-              b('Cut', Icons.content_cut_rounded, hasSelection ? edit.cut : null),
-              b('Copy', Icons.content_copy_rounded, hasSelection ? edit.copy : null),
+              b(tr('Cut'), Icons.content_cut_rounded, hasSelection ? edit.cut : null),
+              b(tr('Copy'), Icons.content_copy_rounded, hasSelection ? edit.copy : null),
             ],
-            b('Paste', Icons.content_paste_rounded, edit.paste),
-            if (!compact) b('Select all', Icons.select_all_rounded, request.controller.text.isEmpty ? null : edit.selectAll),
+            b(tr('Paste'), Icons.content_paste_rounded, edit.paste),
+            if (!compact) b(tr('Select all'), Icons.select_all_rounded, request.controller.text.isEmpty ? null : edit.selectAll),
             const Spacer(),
-            b('Smaller keys', Icons.text_decrease_rounded, KeyboardSize.canShrink ? KeyboardSize.shrink : null),
-            b('Bigger keys', Icons.text_increase_rounded, KeyboardSize.canGrow ? KeyboardSize.grow : null),
+            b(tr('Smaller keys'), Icons.text_decrease_rounded, KeyboardSize.canShrink ? KeyboardSize.shrink : null),
+            b(tr('Bigger keys'), Icons.text_increase_rounded, KeyboardSize.canGrow ? KeyboardSize.grow : null),
             PopupMenuButton<KeyboardLayout>(
-              tooltip: 'Keyboard layout',
+              tooltip: tr('Keyboard layout'),
               icon: Icon(Icons.keyboard_alt_outlined, color: ink),
               initialValue: dock.layout.value,
               onSelected: dock.setLayout,
               itemBuilder: (_) => [
-                for (final (l, name, icon) in const [
-                  (KeyboardLayout.docked, 'Dock', Icons.vertical_align_bottom_rounded),
-                  (KeyboardLayout.undocked, 'Undock', Icons.unfold_less_rounded),
-                  (KeyboardLayout.split, 'Split', Icons.vertical_split_outlined),
-                  (KeyboardLayout.floating, 'Floating', Icons.picture_in_picture_alt_outlined),
+                for (final (l, name, icon) in [
+                  (KeyboardLayout.docked, tr('Dock'), Icons.vertical_align_bottom_rounded),
+                  (KeyboardLayout.undocked, tr('Undock'), Icons.unfold_less_rounded),
+                  (KeyboardLayout.split, tr('Split'), Icons.vertical_split_outlined),
+                  (KeyboardLayout.floating, tr('Floating'), Icons.picture_in_picture_alt_outlined),
                 ])
                   CheckedPopupMenuItem(value: l, checked: dock.layout.value == l, child: Row(children: [Icon(icon, size: 20), const SizedBox(width: 10), Text(name)])),
               ],
@@ -1485,7 +1486,7 @@ class KeyboardAutoAsk {
       controller: controller,
       mode: mode,
       autoCapitalise: mode == PosKeyboardMode.text && field.textCapitalization != TextCapitalization.none,
-      submitLabel: 'Done',
+      submitLabel: tr('Done'),
       onSubmit: () {
         field.onSubmitted?.call(controller.text);
         // Done means finished with this box: the keyboard goes with it.

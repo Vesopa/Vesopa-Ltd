@@ -30,6 +30,7 @@ import 'dart:async';
 import 'dart:convert';
 
 import 'package:http/http.dart' as http;
+import 'package:vesopa_epos/l10n/tr.dart';
 
 /// A bill sitting somewhere in the venue, as this terminal last heard of it.
 class RemoteBill {
@@ -263,7 +264,7 @@ class TerminalService {
 
   Map<String, String> get _headers => {
     'Content-Type': 'application/json',
-    'Authorization': 'Bearer $terminalToken',
+    'Authorization': tr('Bearer {0}', [terminalToken]),
   };
 
   static const _quick = Duration(seconds: 8);
@@ -398,8 +399,7 @@ class TerminalService {
   Future<RemoteBill> claimBill(String id) async {
     if (!canShare) {
       throw TerminalUnavailable(
-        'This terminal was set up before shared tables existed. Sign the till '
-        'in again from Settings to enable them.',
+        tr('This terminal was set up before shared tables existed. Sign the till in again from Settings to enable them.'),
       );
     }
     late final http.Response res;
@@ -413,18 +413,16 @@ class TerminalService {
           .timeout(_quick);
     } catch (_) {
       throw TerminalUnavailable(
-        'Could not reach the other tills. This one is offline, so it can only '
-        'open bills it is holding itself.',
+        tr('Could not reach the other tills. This one is offline, so it can only open bills it is holding itself.'),
       );
     }
     if (res.statusCode == 404) {
       throw TerminalUnavailable(
-        'That bill is no longer open — it has been settled or cancelled on '
-        'another terminal.',
+        tr('That bill is no longer open — it has been settled or cancelled on another terminal.'),
       );
     }
     if (res.statusCode != 200) {
-      throw TerminalUnavailable('The server refused that (${res.statusCode}).');
+      throw TerminalUnavailable(tr('The server refused that ({0}).', [res.statusCode]));
     }
     return RemoteBill.fromJson(jsonDecode(res.body) as Map<String, dynamic>);
   }
@@ -534,8 +532,7 @@ class TerminalService {
   Future<String> punch({required int staffId, required String staffName}) async {
     if (!canShare) {
       throw TerminalUnavailable(
-        'This terminal was set up before the time clock existed. Sign the till '
-        'in again from Settings to enable it.',
+        tr('This terminal was set up before the time clock existed. Sign the till in again from Settings to enable it.'),
       );
     }
     late final http.Response res;
@@ -553,12 +550,11 @@ class TerminalService {
           .timeout(_quick);
     } catch (_) {
       throw TerminalUnavailable(
-        'Could not reach the back office, so nothing was recorded. Try again '
-        'when the till is back online.',
+        tr('Could not reach the back office, so nothing was recorded. Try again when the till is back online.'),
       );
     }
     if (res.statusCode != 200) {
-      throw TerminalUnavailable('The server refused that (${res.statusCode}).');
+      throw TerminalUnavailable(tr('The server refused that ({0}).', [res.statusCode]));
     }
     return (jsonDecode(res.body) as Map<String, dynamic>)['state'] as String;
   }

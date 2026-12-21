@@ -12,6 +12,7 @@ import 'pin_dialog.dart' show maxPinLength;
 import 'staff_handover.dart';
 import 'theme.dart';
 import 'widgets/staff_pin_pad.dart';
+import 'package:vesopa_epos/l10n/tr.dart';
 
 /// The screen saver, and the way back in.
 ///
@@ -395,12 +396,10 @@ class _IdleScreenState extends ConsumerState<IdleScreen> {
                 // precisely what stops them reaching Settings. A screen that
                 // states a fix it also prevents is worse than no message.
                 if (staff.isEmpty) ...[
-                  const _Notice(
+                  _Notice(
                     icon: Icons.info_outline,
                     text:
-                        'No staff have been set up yet. Add them in the back '
-                        'office under People › Staff — this till picks them up '
-                        'on its own, straight away.',
+                        tr('No staff have been set up yet. Add them in the back office under People › Staff — this till picks them up on its own, straight away.'),
                   ),
                   const SizedBox(height: 18),
                   SizedBox(
@@ -417,8 +416,8 @@ class _IdleScreenState extends ConsumerState<IdleScreen> {
                         ),
                       ),
                       icon: const Icon(Icons.login, size: 18),
-                      label: const Text(
-                        'Continue to till',
+                      label: Text(
+                        tr('Continue to till'),
                         style: TextStyle(
                           fontSize: 16,
                           fontWeight: FontWeight.w700,

@@ -21,6 +21,7 @@ import '../../config/constants.dart' show goAppVersion;
 import '../../data/api.dart';
 import '../../data/session.dart';
 import '../theme.dart';
+import 'package:vesopa_go/l10n/tr.dart';
 
 /// The payment SDKs built into the app that are not open source: listed so
 /// the Open source tab is complete about what the app contains.
@@ -79,12 +80,12 @@ class LicencesPage extends StatelessWidget {
         length: 4,
         child: Scaffold(
           appBar: AppBar(
-            title: const Text('Licences'),
-            bottom: const TabBar(isScrollable: true, tabs: [
-              Tab(text: 'Open source'),
-              Tab(text: 'This device'),
-              Tab(text: 'Certifications'),
-              Tab(text: 'Terms & privacy'),
+            title: Text(tr('Licences')),
+            bottom: TabBar(isScrollable: true, tabs: [
+              Tab(text: tr('Open source')),
+              Tab(text: tr('This device')),
+              Tab(text: tr('Certifications')),
+              Tab(text: tr('Terms & privacy')),
             ]),
           ),
           body: const TabBarView(children: [_OpenSource(), _ThisDevice(), _Certifications(), _Terms()]),
@@ -131,29 +132,29 @@ class _OpenSourceState extends State<_OpenSource> with AutomaticKeepAliveClientM
               'each under its own licence.', style: t.bodyMedium),
           const SizedBox(height: 12),
           TextField(
-            decoration: const InputDecoration(prefixIcon: Icon(Icons.search_rounded), hintText: 'Find a package'),
+            decoration: InputDecoration(prefixIcon: Icon(Icons.search_rounded), hintText: tr('Find a package')),
             onChanged: (v) => setState(() => _filter = v.trim().toLowerCase()),
           ),
           const SizedBox(height: 12),
-          Text('Payment software built in', style: t.titleSmall?.copyWith(fontWeight: FontWeight.w800)),
+          Text(tr('Payment software built in'), style: t.titleSmall?.copyWith(fontWeight: FontWeight.w800)),
           for (final s in nativeSdks)
             ListTile(
               contentPadding: EdgeInsets.zero,
               leading: const Icon(Icons.lock_outline_rounded),
               title: Text(s.version.isEmpty ? s.name : '${s.name} ${s.version}'),
-              subtitle: Text('By ${s.maker}. Not open source: used under ${s.terms}.'),
+              subtitle: Text(tr('By {0}. Not open source: used under {1}.', [s.maker, s.terms])),
               trailing: const Icon(Icons.open_in_new_rounded, size: 18),
               onTap: () => _open(s.url),
             ),
           const Divider(height: 24),
-          Text(snap.hasData ? '${all.length} open-source packages' : 'Reading the licences…',
+          Text(snap.hasData ? tr('{0} open-source packages', [all.length]) : tr('Reading the licences…'),
               style: t.titleSmall?.copyWith(fontWeight: FontWeight.w800)),
           if (!snap.hasData) const Padding(padding: EdgeInsets.all(24), child: Center(child: CircularProgressIndicator())),
           for (final e in shown)
             ListTile(
               contentPadding: EdgeInsets.zero,
               title: Text(e.key),
-              subtitle: Text(e.value.length == 1 ? '1 licence' : '${e.value.length} licences'),
+              subtitle: Text(e.value.length == 1 ? tr('1 licence') : tr('{0} licences', [e.value.length])),
               trailing: const Icon(Icons.chevron_right_rounded),
               onTap: () => Navigator.of(context).push(MaterialPageRoute<void>(
                 builder: (_) => Scaffold(
@@ -225,27 +226,27 @@ class _ThisDeviceState extends ConsumerState<_ThisDevice> {
       child: ListView(padding: const EdgeInsets.all(16), children: [
         if (_error != null) Padding(padding: const EdgeInsets.only(bottom: 12), child: Text(_error!, style: t.bodyMedium?.copyWith(color: Tp.danger))),
         if (lic == null && _error == null) const Padding(padding: EdgeInsets.all(24), child: Center(child: CircularProgressIndicator())),
-        _Row('Venue', '${lic?['venue'] ?? s.venue?.name ?? ''}'),
-        _Row('Product', '${lic?['product'] ?? 'Vesopa Go'}'),
-        _Row('Plan', '${lic?['plan'] ?? '–'}'),
-        _Row('Status', switch (status) {
+        _Row(tr('Venue'), '${lic?['venue'] ?? s.venue?.name ?? ''}'),
+        _Row(tr('Product'), '${lic?['product'] ?? 'Vesopa Go'}'),
+        _Row(tr('Plan'), '${lic?['plan'] ?? '–'}'),
+        _Row(tr('Status'), switch (status) {
           'active' => 'Active',
           'trialing' || 'trial' => 'Trial',
           '' => lic == null ? '' : 'Included with the venue',
           _ => status[0].toUpperCase() + status.substring(1),
         }),
-        if (lic?['ends_at'] != null) _Row(status == 'active' ? 'Renews' : 'Ends', _date(lic!['ends_at'])),
-        if (lic?['renew_by'] != null) _Row('Renew by', _date(lic!['renew_by'])),
-        _Row('Devices in use', seats['in_use'] == null ? '–' : '${seats['in_use']}${seats['limit'] == null ? '' : ' of ${seats['limit']}'}'),
-        if (lic?['key_prefix'] != null) _Row('Licence key', '${lic!['key_prefix']}… (the full key is never shown on a device)'),
+        if (lic?['ends_at'] != null) _Row(status == 'active' ? tr('Renews') : tr('Ends'), _date(lic!['ends_at'])),
+        if (lic?['renew_by'] != null) _Row(tr('Renew by'), _date(lic!['renew_by'])),
+        _Row(tr('Devices in use'), seats['in_use'] == null ? '–' : '${seats['in_use']}${seats['limit'] == null ? '' : ' of ${seats['limit']}'}'),
+        if (lic?['key_prefix'] != null) _Row(tr('Licence key'), '${lic!['key_prefix']}… (the full key is never shown on a device)'),
         const Divider(height: 28),
-        Text('This device', style: t.titleSmall?.copyWith(fontWeight: FontWeight.w800)),
-        _Row('Name', '${seat['device_name'] ?? ref.read(tapProvider.notifier).terminalName}'),
-        _Row('Device id', '${lic?['device_id'] ?? ref.read(tapProvider.notifier).deviceId}'),
-        if (seat['signed_in_at'] != null) _Row('Signed in', '${_date(seat['signed_in_at'])}${seat['signed_in_by'] == null ? '' : ' by ${seat['signed_in_by']}'}'),
-        _Row('App version', goAppVersion),
+        Text(tr('This device'), style: t.titleSmall?.copyWith(fontWeight: FontWeight.w800)),
+        _Row(tr('Name'), '${seat['device_name'] ?? ref.read(tapProvider.notifier).terminalName}'),
+        _Row(tr('Device id'), '${lic?['device_id'] ?? ref.read(tapProvider.notifier).deviceId}'),
+        if (seat['signed_in_at'] != null) _Row(tr('Signed in'), '${_date(seat['signed_in_at'])}${seat['signed_in_by'] == null ? '' : ' by ${seat['signed_in_by']}'}'),
+        _Row(tr('App version'), goAppVersion),
         const SizedBox(height: 12),
-        Text('Licences are managed in the back office (Devices, Apps & licences). Signing this device out gives its licence back.',
+        Text(tr('Licences are managed in the back office (Devices, Apps & licences). Signing this device out gives its licence back.'),
             style: t.bodySmall),
       ]),
     );
@@ -260,19 +261,19 @@ class _Certifications extends ConsumerWidget {
     final t = Theme.of(context).textTheme;
     final config = ref.watch(tapProvider.select((s) => s.config));
     return ListView(padding: const EdgeInsets.all(16), children: [
-      Text('Vesopa Software Ltd integrates with these payment providers. A payment provider may ask for these details.',
+      Text(tr('Vesopa Software Ltd integrates with these payment providers. A payment provider may ask for these details.'),
           style: t.bodyMedium),
       const SizedBox(height: 12),
       for (final c in teyaCertifications) _CertCard(c),
-      _CertCard(Certification('Dojo', 'Card machines (Dojo Connect)', 'Software House partner',
+      _CertCard(Certification('Dojo', tr('Card machines (Dojo Connect)'), 'Software House partner',
           detail: [
             if (config.softwareHouseId.isNotEmpty) 'Software House ID ${config.softwareHouseId}' else 'Software House ID SL942X04',
             if (config.resellerId.isNotEmpty) 'Reseller ID ${config.resellerId}',
           ].join(' · '))),
-      const _CertCard(Certification('Stripe', 'Stripe Terminal and Tap to Pay (Vesopa Pay)', 'Stripe Connect platform',
-          detail: 'Card payments are processed by Stripe under the Stripe Services Agreement.')),
+      _CertCard(Certification('Stripe', tr('Stripe Terminal and Tap to Pay (Vesopa Pay)'), 'Stripe Connect platform',
+          detail: tr('Card payments are processed by Stripe under the Stripe Services Agreement.'))),
       const SizedBox(height: 12),
-      Text('Card data never passes through Vesopa: the card machine or the provider\'s own software reads the card and talks to the bank.',
+      Text(tr('Card data never passes through Vesopa: the card machine or the provider\'s own software reads the card and talks to the bank.'),
           style: t.bodySmall),
     ]);
   }
@@ -310,7 +311,7 @@ class _Terms extends StatelessWidget {
   Widget build(BuildContext context) {
     final t = Theme.of(context).textTheme;
     return ListView(padding: const EdgeInsets.all(16), children: [
-      Text('Vesopa Go is made by Vesopa Software Ltd.', style: t.bodyMedium),
+      Text(tr('Vesopa Go is made by Vesopa Software Ltd.'), style: t.bodyMedium),
       const SizedBox(height: 8),
       for (final (label, url) in legalLinks)
         ListTile(

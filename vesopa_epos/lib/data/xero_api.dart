@@ -15,6 +15,7 @@ import 'package:http/http.dart' as http;
 
 import '../main.dart';
 import 'session_controller.dart';
+import 'package:vesopa_epos/l10n/tr.dart';
 
 class XeroException implements Exception {
   XeroException(this.message, {this.status});
@@ -66,11 +67,11 @@ class XeroDay {
   bool get needsLook => status == 'held' || status == 'failed' || status == 'removed';
 
   String get label => switch (status) {
-    'sent' => 'Sent',
-    'held' => 'Needs a look',
-    'failed' => 'Failed',
-    'empty' => 'No sales',
-    'removed' => 'Removed in Xero',
+    'sent' => tr('Sent'),
+    'held' => tr('Needs a look'),
+    'failed' => tr('Failed'),
+    'empty' => tr('No sales'),
+    'removed' => tr('Removed in Xero'),
     _ => status,
   };
 
@@ -156,7 +157,7 @@ class XeroRepository {
   bool get available => (terminalToken ?? '').isNotEmpty;
 
   Map<String, String> _headers({bool json = false}) => {
-    'Authorization': 'Bearer ${terminalToken ?? ''}',
+    'Authorization': tr('Bearer {0}', [terminalToken ?? '']),
     if (json) 'Content-Type': 'application/json',
   };
 
@@ -188,7 +189,7 @@ class XeroRepository {
   /// a day the back office held because it did not add up.
   Future<List<XeroDay>> send({String? day, bool force = false}) async {
     if (!available) {
-      throw XeroException('This till has no terminal token. Sign it in to the venue again.');
+      throw XeroException(tr('This till has no terminal token. Sign it in to the venue again.'));
     }
     final http.Response res;
     try {
@@ -200,13 +201,13 @@ class XeroRepository {
           )
           .timeout(const Duration(seconds: 60));
     } catch (_) {
-      throw XeroException('The till could not reach the back office. Nothing was sent.');
+      throw XeroException(tr('The till could not reach the back office. Nothing was sent.'));
     }
     final decoded = _decode(res);
     if (res.statusCode >= 400) {
       throw XeroException(
         (decoded is Map ? _text(decoded['error']) : null) ??
-            'The back office refused that (${res.statusCode}).',
+            tr('The back office refused that ({0}).', [res.statusCode]),
         status: res.statusCode,
       );
     }

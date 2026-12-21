@@ -18,6 +18,7 @@ import 'dojo_refund.dart' show cardLogRefunded;
 import 'permission_gate.dart';
 import 'printers_page.dart' show printerSettingsProvider;
 import 'theme.dart';
+import 'package:vesopa_epos/l10n/tr.dart';
 
 String _money(int minor) =>
     NumberFormat.currency(locale: 'en_GB', symbol: '£').format(minor / 100);
@@ -51,12 +52,12 @@ Future<int> refundTeyaPayment(
       : isGoTerminalReference(reference)
       ? (token == null || token.isEmpty
             ? null
-            : GoTerminalProvider(apiBase: ref.read(apiBaseProvider), token: token, deviceId: '', deviceName: 'Vesopa Go card terminal'))
+            : GoTerminalProvider(apiBase: ref.read(apiBaseProvider), token: token, deviceId: '', deviceName: tr('Vesopa Go card terminal')))
       : ref.read(teyaProvider);
   if (teya == null) {
     _say(context, isBarclaycardReference(reference)
-        ? 'This till is not signed in, so a Barclaycard payment cannot be refunded here.'
-        : 'This till is not set up for Teya, so a Teya payment cannot be refunded here.');
+        ? tr('This till is not signed in, so a Barclaycard payment cannot be refunded here.')
+        : tr('This till is not set up for Teya, so a Teya payment cannot be refunded here.'));
     return 0;
   }
   final brand = teya.brand;
@@ -71,8 +72,8 @@ Future<int> refundTeyaPayment(
   if (!context.mounted) return 0;
   if (refundable <= 0) {
     _say(context, gone > 0
-        ? 'This card payment has already been refunded in full (${_money(gone)} went back).'
-        : 'Nothing left to refund on this payment.');
+        ? tr('This card payment has already been refunded in full ({0} went back).', [_money(gone)])
+        : tr('Nothing left to refund on this payment.'));
     return 0;
   }
   if (!context.mounted) return 0;
@@ -93,7 +94,7 @@ Future<int> refundTeyaPayment(
       content: Row(children: [
         const SizedBox(width: 22, height: 22, child: CircularProgressIndicator(strokeWidth: 2.5)),
         const SizedBox(width: 16),
-        Expanded(child: Text('Sending the refund to $brand…')),
+        Expanded(child: Text(tr('Sending the refund to {0}…', [brand]))),
       ]),
     ),
   );
@@ -105,9 +106,9 @@ Future<int> refundTeyaPayment(
     amountMinor: amount,
     reference: reference,
     outcome: r.ok ? CardOutcome.approved : CardOutcome.failed,
-    acquirerStatus: r.ok ? 'Refunded' : 'Refund failed',
+    acquirerStatus: r.ok ? tr('Refunded') : tr('Refund failed'),
     message: r.ok
-        ? 'Refunded ${_money(amount)} to the card.${r.refundId == null ? '' : ' Refund ${r.refundId}.'}'
+        ? tr('Refunded {0} to the card.{1}', [_money(amount), r.refundId == null ? '' : tr(' Refund {0}.', [r.refundId])])
         : r.message,
   );
   await CardLog.instance.add(CardLogEntry.fromResult(
@@ -124,14 +125,14 @@ Future<int> refundTeyaPayment(
     context: context,
     builder: (dialog) => AlertDialog(
       icon: Icon(r.ok ? Icons.check_circle : Icons.error_outline, color: r.ok ? Pos.green : Pos.red, size: 40),
-      title: Text(r.ok ? 'Refund approved' : 'Refund not taken'),
+      title: Text(r.ok ? tr('Refund approved') : tr('Refund not taken')),
       content: Text(outcome.message ?? ''),
       actions: [
         // Teya's refund test: a receipt printed from the till with the
         // refund's outcome, approved or not (2026-12-14).
         TextButton.icon(
           icon: const Icon(Icons.print_outlined),
-          label: const Text('Print refund receipt'),
+          label: Text(tr('Print refund receipt')),
           onPressed: () => printRefundReceipt(
             dialog,
             ref,
@@ -145,7 +146,7 @@ Future<int> refundTeyaPayment(
             orderId: orderId,
           ),
         ),
-        FilledButton(onPressed: () => Navigator.pop(dialog), child: const Text('Done')),
+        FilledButton(onPressed: () => Navigator.pop(dialog), child: Text(tr('Done'))),
       ],
     ),
   );
@@ -167,7 +168,7 @@ Future<void> printRefundReceipt(
   List<String> itemNames = const [],
   String? orderId,
 }) async {
-  final outcome = approved ? 'REFUND APPROVED' : 'REFUND NOT TAKEN${failure == null || failure.isEmpty ? '' : ': $failure'}';
+  final outcome = approved ? tr('REFUND APPROVED') : tr('REFUND NOT TAKEN{0}', [failure == null || failure.isEmpty ? '' : ': $failure']);
   final staff = ref.read(servedByProvider);
   final till = ref.read(terminalNameProvider);
   final b = ref.read(brandingProvider);
@@ -196,12 +197,12 @@ Future<void> printRefundReceipt(
         staff: staff,
         tillName: till,
       );
-      if (context.mounted) _say(context, 'Refund receipt printed.');
+      if (context.mounted) _say(context, tr('Refund receipt printed.'));
       return;
     }
     final sdk = TeyaSdk.instance;
     if (!sdk.running || sdk.terminal == null) {
-      if (context.mounted) _say(context, 'No receipt printer is set up, and the Teya card machine is not ready to print.');
+      if (context.mounted) _say(context, tr('No receipt printer is set up, and the Teya card machine is not ready to print.'));
       return;
     }
     final rows = teyaReceiptRows(
@@ -214,7 +215,7 @@ Future<void> printRefundReceipt(
         footer: [if (reason != null && reason.isNotEmpty) 'Reason: $reason', if (itemNames.isNotEmpty) 'Items: ${itemNames.join(', ')}', if (receiptRef != null) 'For receipt $receiptRef'].join('  ·  '),
         logoPath: b.showLogo ? await teyaLogoFile(b.logoBytes) : null,
       ),
-      heading: 'REFUND',
+      heading: tr('REFUND'),
       at: DateTime.now(),
       totalMinor: -amountMinor,
       reference: refundId,
@@ -225,11 +226,11 @@ Future<void> printRefundReceipt(
     final p = await sdk.printCustomTemplate(rows);
     if (context.mounted) {
       _say(context, p['status'] == 'PRINTED'
-          ? 'Refund receipt printed on the card machine.'
-          : 'The card machine could not print the refund receipt (${p['printFailure'] ?? p['errorMessage'] ?? 'unknown'}).');
+          ? tr('Refund receipt printed on the card machine.')
+          : tr('The card machine could not print the refund receipt ({0}).', [p['printFailure'] ?? p['errorMessage'] ?? 'unknown']));
     }
   } catch (e) {
-    if (context.mounted) _say(context, 'Could not print the refund receipt: $e');
+    if (context.mounted) _say(context, tr('Could not print the refund receipt: {0}', [e]));
   }
 }
 
@@ -264,7 +265,7 @@ class _TeyaRefundDialogState extends State<_TeyaRefundDialog> {
   @override
   Widget build(BuildContext context) {
     return AlertDialog(
-      title: Text('Refund with ${widget.brand}'),
+      title: Text(tr('Refund with {0}', [widget.brand])),
       content: SizedBox(
         width: 380,
         child: Column(
@@ -275,9 +276,9 @@ class _TeyaRefundDialogState extends State<_TeyaRefundDialog> {
                 '${widget.alreadyRefundedMinor > 0 ? ' (${_money(widget.alreadyRefundedMinor)} already refunded)' : ''}.'),
             const SizedBox(height: 12),
             SegmentedButton<bool>(
-              segments: const [
-                ButtonSegment(value: true, label: Text('Full')),
-                ButtonSegment(value: false, label: Text('Part')),
+              segments: [
+                ButtonSegment(value: true, label: Text(tr('Full'))),
+                ButtonSegment(value: false, label: Text(tr('Part'))),
               ],
               selected: {_full},
               onSelectionChanged: (s) => setState(() => _full = s.first),
@@ -288,7 +289,7 @@ class _TeyaRefundDialogState extends State<_TeyaRefundDialog> {
                 controller: _amount,
                 autofocus: true,
                 keyboardType: const TextInputType.numberWithOptions(decimal: true),
-                decoration: const InputDecoration(prefixText: '£ ', labelText: 'Amount to refund'),
+                decoration: InputDecoration(prefixText: '£ ', labelText: tr('Amount to refund')),
                 onChanged: (_) => setState(() {}),
               ),
             ],
@@ -296,11 +297,11 @@ class _TeyaRefundDialogState extends State<_TeyaRefundDialog> {
         ),
       ),
       actions: [
-        TextButton(onPressed: () => Navigator.pop(context), child: const Text('Cancel')),
+        TextButton(onPressed: () => Navigator.pop(context), child: Text(tr('Cancel'))),
         FilledButton(
           onPressed: _valid ? () => Navigator.pop(context, _minor) : null,
           style: FilledButton.styleFrom(backgroundColor: Pos.red),
-          child: Text('Refund ${_valid ? _money(_minor) : ''}'),
+          child: Text(tr('Refund {0}', [_valid ? _money(_minor) : ''])),
         ),
       ],
     );

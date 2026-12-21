@@ -17,6 +17,7 @@ library;
 import 'dart:convert';
 
 import 'package:flutter/painting.dart' show Color;
+import 'package:vesopa_epos/l10n/tr.dart';
 
 class LoyaltyScheme {
   const LoyaltyScheme({
@@ -92,9 +93,9 @@ class LoyaltyScheme {
         : ' ${discountDepartments.length <= 2 ? discountDepartments.join(' and ') : '${discountDepartments.length} departments'}';
     return switch (rewardType) {
       'percent' => '$discountValue% off$where',
-      'amount' => '£${(discountValue / 100).toStringAsFixed(2)} off$where',
-      'price_level' => 'Price ${priceLevel ?? 2}',
-      _ => earnPoints ? 'Points' : 'No rewards',
+      'amount' => tr('£{0} off{1}', [(discountValue / 100).toStringAsFixed(2), where]),
+      'price_level' => tr('Price {0}', [priceLevel ?? 2]),
+      _ => earnPoints ? tr('Points') : tr('No rewards'),
     };
   }
 

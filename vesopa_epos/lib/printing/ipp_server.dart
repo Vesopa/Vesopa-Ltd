@@ -4,6 +4,7 @@ import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:image/image.dart' as img;
+import 'package:vesopa_epos/l10n/tr.dart';
 
 /// A printer phones can print to (Internet Printing Protocol).
 ///
@@ -281,7 +282,7 @@ class IppPrinter {
 /// page. Throws [FormatException] on anything else.
 List<Uint8List> urfToPngs(Uint8List b) {
   if (b.length < 12 || latin1.decode(b.sublist(0, 7)) != 'UNIRAST') {
-    throw const FormatException('Not a UNIRAST document');
+    throw FormatException(tr('Not a UNIRAST document'));
   }
   final data = ByteData.sublistView(b);
   final pages = data.getUint32(8);
@@ -295,7 +296,7 @@ List<Uint8List> urfToPngs(Uint8List b) {
     at += 32;
     final bytes = bits ~/ 8;
     if (bytes != 1 && bytes != 3 || width == 0 || width > 20000 || height > 30000) {
-      throw const FormatException('Unsupported raster page');
+      throw FormatException(tr('Unsupported raster page'));
     }
     final image = img.Image(width: width, height: height);
     void put(int x, int y, List<int> px) {

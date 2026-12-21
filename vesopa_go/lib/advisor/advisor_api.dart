@@ -14,6 +14,7 @@ import 'dart:convert';
 import 'package:http/http.dart' as http;
 
 import '../data/api.dart';
+import 'package:vesopa_go/l10n/tr.dart';
 
 class AdvisorApi {
   AdvisorApi(this.tap, {http.Client? client}) : _client = client ?? http.Client();
@@ -54,7 +55,7 @@ class AdvisorApi {
     try {
       res = await http.Response.fromStream(await _client.send(req).timeout(const Duration(seconds: 45)));
     } catch (_) {
-      throw const TapApiError(0, 'No connection to Vesopa. Check the wifi or mobile data.');
+      throw TapApiError(0, tr('No connection to Vesopa. Check the wifi or mobile data.'));
     }
     dynamic j;
     try {
@@ -65,7 +66,7 @@ class AdvisorApi {
     if (res.statusCode == 401) signOut();
     if (res.statusCode >= 400) {
       final msg = j is Map ? j['error'] as String? : null;
-      throw TapApiError(res.statusCode, msg ?? 'Vesopa answered ${res.statusCode}.');
+      throw TapApiError(res.statusCode, msg ?? tr('Vesopa answered {0}.', [res.statusCode]));
     }
     return j;
   }

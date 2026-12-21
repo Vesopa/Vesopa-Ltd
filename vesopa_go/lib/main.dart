@@ -16,6 +16,7 @@ library;
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'counter/data/journal.dart';
@@ -47,6 +48,7 @@ import 'ui/venue_font.dart';
 import 'ui/pages/onboarding.dart' show OnboardingPage, onboardingGateProvider, holdForSignup;
 import 'ui/pages/setup.dart';
 import 'ui/theme.dart';
+import 'l10n/tr.dart';
 import 'ui/tv.dart';
 import 'ui/resume_cover.dart';
 import 'ui/pages/play_page.dart' show PlayOverlay;
@@ -67,7 +69,8 @@ void main() {
   // Whether this is a television, before the first frame: a TV draws its
   // focus ring from the start and opens on a code, not a sign-in page.
   GoTerminalChoice.load();
-  GoDevice.load().whenComplete(() => runApp(const ProviderScope(child: GoApp())));
+  // English or Welsh before the first frame (l10n/tr.dart).
+  Future.wait([GoDevice.load(), Lang.load()]).whenComplete(() => runApp(const ProviderScope(child: GoApp())));
 }
 
 /// The demo venue: The Vesopa Kitchen's menu at the counter, and a floor of
@@ -108,6 +111,8 @@ class GoApp extends ConsumerWidget {
     final signedOn = phase == Phase.locked || phase == Phase.ready;
     final modes = signedOn && !demo && venueMode == VenueMode.connected;
     if (signedOn) Future.microtask(() => ref.read(deviceModeProvider.notifier).load());
+    // The venue's language, as the back office has it (Settings, Language can override it here).
+    if (signedOn && !demo) Lang.refreshVenue(() => ref.read(apiProvider).tapLanguage());
     Widget orMode(Widget epos) {
       if (!modes) return epos;
       if (!device.loaded) return const Scaffold(key: ValueKey('mode-boot'), body: Center(child: GoMark(size: 72)));
@@ -124,9 +129,16 @@ class GoApp extends ConsumerWidget {
     // no EPOS, no other mode before then (owner, 2026-11-17).
     final signup = signedOn && !demo && holdForSignup(ref.watch(onboardingGateProvider).value);
     // The focus ring comes on with the first key from a remote (ui/tv.dart).
-    return ValueListenableBuilder<bool>(
+    // A change of language rebuilds every page, in the new one (l10n/tr.dart).
+    return ValueListenableBuilder<String>(
+      valueListenable: Lang.current,
+      builder: (context, lang, _) => ValueListenableBuilder<bool>(
+      key: ValueKey('lang-$lang'),
       valueListenable: GoDevice.remote,
       builder: (context, _, _) => MaterialApp(
+      locale: Lang.locale,
+      supportedLocales: const [Locale('en', 'GB'), Locale('cy')],
+      localizationsDelegates: GlobalMaterialLocalizations.delegates,
       navigatorKey: goNavigator,
       // Signed on: the licence, offline and idle rules over every page.
       // The start animation over the first screen, then the frame's rules.
@@ -172,6 +184,6 @@ class GoApp extends ConsumerWidget {
         },
       ),
       ),
-    ));
+    )));
   }
 }

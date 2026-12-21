@@ -11,6 +11,7 @@ import 'price_levels.dart';
 import 'pricing_engine.dart';
 import 'split_portions.dart' show encodeLineIds;
 import 'commerce.dart';
+import 'package:vesopa_epos/l10n/tr.dart';
 
 /// Owns the sale lifecycle. Every write lands in the local database first and
 /// is queued for the server second, both inside one transaction: the till is
@@ -799,7 +800,7 @@ class OrderRepository {
           kind: 'void',
           sessionId: order.sessionId ?? '',
           amountMinor: order.totalMinor,
-          note: '$reason — whole bill',
+          note: tr('{0} — whole bill', [reason]),
           staffName: order.staffName,
         );
       }
@@ -1377,7 +1378,7 @@ class OrderRepository {
   Future<bool> clearIfEmpty(String orderId) async {
     if ((await linesOnce(orderId)).isNotEmpty) return false;
     if (await amountPaid(orderId) > 0) return false;
-    await voidOrder(orderId, reason: 'Empty');
+    await voidOrder(orderId, reason: tr('Empty'));
     return true;
   }
 

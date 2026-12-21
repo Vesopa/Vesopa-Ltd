@@ -19,6 +19,7 @@ import 'here_bar.dart';
 import '../dinein_sheet.dart';
 import 'open_bills_strip.dart';
 import 'print_status.dart';
+import 'package:vesopa_epos/l10n/tr.dart';
 
 /// What the bar needs to know about the sale it is sitting on.
 ///
@@ -575,7 +576,7 @@ class _BarKey extends ConsumerWidget {
 
     final Widget body = switch (key) {
       'order_total' => _twoLine(
-        button.label ?? 'Total',
+        button.label ?? tr('Total'),
         money(live.totalMinor),
         ink,
         big: true,
@@ -1252,7 +1253,7 @@ class _StaffNameKey extends StatelessWidget {
         context: context,
         builder: (c) => AlertDialog(
           icon: CircleAvatar(radius: 26, child: Text(_initials, style: const TextStyle(fontWeight: FontWeight.w800))),
-          title: Text(name ?? 'Not signed on'),
+          title: Text(name ?? tr('Not signed on')),
           actions: [
             if (onSignOff != null)
               TextButton(
@@ -1260,16 +1261,16 @@ class _StaffNameKey extends StatelessWidget {
                   Navigator.pop(c);
                   onSignOff!();
                 },
-                child: const Text('Sign off'),
+                child: Text(tr('Sign off')),
               ),
-            FilledButton(onPressed: () => Navigator.pop(c), child: const Text('Done')),
+            FilledButton(onPressed: () => Navigator.pop(c), child: Text(tr('Done'))),
           ],
         ),
       );
 
   @override
   Widget build(BuildContext context) => LayoutBuilder(builder: (context, box) {
-        final text = name ?? 'Not signed on';
+        final text = name ?? tr('Not signed on');
         const style = TextStyle(fontSize: 13.5, fontWeight: FontWeight.w700);
         final p = TextPainter(text: TextSpan(text: text, style: style), textDirection: TextDirection.ltr, maxLines: 1)..layout();
         final fits = p.width + 22 <= box.maxWidth;

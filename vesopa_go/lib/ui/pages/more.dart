@@ -29,6 +29,7 @@ import '../app_version.dart';
 import 'onboarding.dart';
 import 'features_page.dart';
 import '../../remote/remote_page.dart';
+import 'package:vesopa_go/l10n/tr.dart';
 
 /// What More shows: everything (the phone's More tab), or on a tablet only the
 /// card part (Cards › Card payments and refunds); the rest is under Settings.
@@ -58,13 +59,11 @@ class _MorePageState extends ConsumerState<MorePage> {
     final ok = await showDialog<bool>(
       context: context,
       builder: (c) => AlertDialog(
-        title: const Text('Delete your Vesopa account?'),
-        content: const Text('Your Vesopa account is the one you sign in with on every Vesopa app. '
-            'Deleting it removes your sign-in and your personal details. A venue\'s sales records are kept '
-            'for as long as the law requires. You confirm it on Vesopa\'s account page, which opens next.'),
+        title: Text(tr('Delete your Vesopa account?')),
+        content: Text(tr('Your Vesopa account is the one you sign in with on every Vesopa app. Deleting it removes your sign-in and your personal details. A venue\'s sales records are kept for as long as the law requires. You confirm it on Vesopa\'s account page, which opens next.')),
         actions: [
-          TextButton(onPressed: () => Navigator.pop(c, false), child: const Text('Cancel')),
-          FilledButton(onPressed: () => Navigator.pop(c, true), child: const Text('Continue')),
+          TextButton(onPressed: () => Navigator.pop(c, false), child: Text(tr('Cancel'))),
+          FilledButton(onPressed: () => Navigator.pop(c, true), child: Text(tr('Continue'))),
         ],
       ),
     );
@@ -72,8 +71,8 @@ class _MorePageState extends ConsumerState<MorePage> {
     final opened = await launchUrl(Uri.parse('$authIssuer/delete-account'), mode: LaunchMode.externalApplication)
         .catchError((_) => false);
     if (!opened && context.mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
-        content: Text('Open auth.vesopa.com/delete-account in a browser to delete your Vesopa account.'),
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+        content: Text(tr('Open auth.vesopa.com/delete-account in a browser to delete your Vesopa account.')),
       ));
     }
   }
@@ -82,29 +81,29 @@ class _MorePageState extends ConsumerState<MorePage> {
   Future<void> _refund(RecentPayment r) async {
     final amount = TextEditingController(text: ((r.totalMinor - r.refundedMinor) / 100).toStringAsFixed(2));
     final pin = TextEditingController();
-    final reason = TextEditingController(text: 'Refund');
+    final reason = TextEditingController(text: tr('Refund'));
     final ok = await showDialog<bool>(
       context: context,
       builder: (c) => AlertDialog(
-        title: Text('Refund ${r.billName}'),
+        title: Text(tr('Refund {0}', [r.billName])),
         content: Column(mainAxisSize: MainAxisSize.min, children: [
-          TextField(controller: amount, keyboardType: const TextInputType.numberWithOptions(decimal: true), decoration: const InputDecoration(labelText: 'Amount (£)')),
+          TextField(controller: amount, keyboardType: const TextInputType.numberWithOptions(decimal: true), decoration: InputDecoration(labelText: tr('Amount (£)'))),
           const SizedBox(height: 10),
-          TextField(controller: reason, decoration: const InputDecoration(labelText: 'Reason')),
+          TextField(controller: reason, decoration: InputDecoration(labelText: tr('Reason'))),
           const SizedBox(height: 10),
           TextField(
             controller: pin,
             obscureText: true,
             keyboardType: TextInputType.number,
             decoration: InputDecoration(
-              labelText: 'Manager\'s PIN',
-              helperText: canTapStaff(ref) ? 'Or leave it empty and tap a manager card on the reader' : null,
+              labelText: tr('Manager\'s PIN'),
+              helperText: canTapStaff(ref) ? tr('Or leave it empty and tap a manager card on the reader') : null,
             ),
           ),
         ]),
         actions: [
-          TextButton(onPressed: () => Navigator.pop(c, false), child: const Text('Cancel')),
-          FilledButton(onPressed: () => Navigator.pop(c, true), child: const Text('Refund to card')),
+          TextButton(onPressed: () => Navigator.pop(c, false), child: Text(tr('Cancel'))),
+          FilledButton(onPressed: () => Navigator.pop(c, true), child: Text(tr('Refund to card'))),
         ],
       ),
     );
@@ -114,7 +113,7 @@ class _MorePageState extends ConsumerState<MorePage> {
     final self = (ref.read(tapProvider).clerk?.can(TillPermission.refund) ?? false) && pin.text.trim().isEmpty;
     // No PIN, no refund key of their own, and a Vesopa Reader here: "Manager approval: tap card".
     final byCard = !self && pin.text.trim().isEmpty && canTapStaff(ref);
-    final detail = 'Refund £${amount.text.trim()} on ${r.billName}';
+    final detail = tr('Refund £{0} on {1}', [amount.text.trim(), r.billName]);
     final manager = self
         ? ref.read(tapProvider).clerk
         : byCard
@@ -124,29 +123,29 @@ class _MorePageState extends ConsumerState<MorePage> {
     if (manager != null && !self && !byCard) logPinApproval(ref, TillPermission.refund, manager, detail: detail);
     if (byCard && manager == null) return;
     if (manager == null) {
-      messenger.showSnackBar(const SnackBar(content: Text('That is not a manager\'s PIN. Nothing was refunded.')));
+      messenger.showSnackBar(SnackBar(content: Text(tr('That is not a manager\'s PIN. Nothing was refunded.'))));
       return;
     }
     final minor = ((double.tryParse(amount.text.trim()) ?? 0) * 100).round();
     if (ref.read(tapProvider).demo) {
       notifier.refunded(r.paymentId, r.refundedMinor + minor);
-      messenger.showSnackBar(SnackBar(content: Text('Demo: refunded ${money(minor)}')));
+      messenger.showSnackBar(SnackBar(content: Text(tr('Demo: refunded {0}', [money(minor)]))));
       return;
     }
     try {
       final res = await ref.read(apiProvider).refund(r.paymentId, amountMinor: minor, approvedBy: manager.name, reason: reason.text.trim());
       notifier.refunded(r.paymentId, (res['refunded_minor'] as num?)?.toInt() ?? r.refundedMinor + minor);
-      messenger.showSnackBar(SnackBar(content: Text('Refunded ${money(minor)} to the card')));
+      messenger.showSnackBar(SnackBar(content: Text(tr('Refunded {0} to the card', [money(minor)]))));
     } on TapApiError catch (e) {
       messenger.showSnackBar(SnackBar(content: Text(e.message)));
     }
   }
 
   Future<void> _readCard() async {
-    final id = await readCard(context, title: 'Read a staff card', camera: false);
+    final id = await readCard(context, title: tr('Read a staff card'), camera: false);
     if (!mounted) return;
     ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-      content: Text(id == null ? 'No card read' : 'Card $id: put this under the person\'s Staff card in the back office.'),
+      content: Text(id == null ? tr('No card read') : tr('Card {0}: put this under the person\'s Staff card in the back office.', [id])),
     ));
   }
 
@@ -160,14 +159,14 @@ class _MorePageState extends ConsumerState<MorePage> {
       return ListView(padding: const EdgeInsets.all(16), children: [
         if (!s.config.bdQrOnly) _TapToPayCard(status: _tapStatus),
         if (s.recent.isEmpty)
-          const Card(child: ListTile(leading: Icon(Icons.credit_card_off_rounded), title: Text('No card payments on this device yet'))),
+          Card(child: ListTile(leading: Icon(Icons.credit_card_off_rounded), title: Text(tr('No card payments on this device yet')))),
         for (final r in s.recent)
           Card(
             child: ListTile(
               title: Text('${r.billName} · ${money(r.totalMinor)}'),
               subtitle: Text('${TimeOfDay.fromDateTime(r.at).format(context)} · ${r.clerk}'
                   '${r.refundedMinor > 0 ? ' · refunded ${money(r.refundedMinor)}' : ''}'),
-              trailing: r.refundedMinor >= r.totalMinor ? const Text('Refunded') : const Icon(Icons.undo_rounded),
+              trailing: r.refundedMinor >= r.totalMinor ? Text(tr('Refunded')) : const Icon(Icons.undo_rounded),
               onTap: r.refundedMinor >= r.totalMinor ? null : () => _refund(r),
             ),
           ),
@@ -181,10 +180,10 @@ class _MorePageState extends ConsumerState<MorePage> {
           leading: const SizedBox(width: 48, height: 48, child: Center(child: VenueMark(height: 44, maxWidth: 48))),
           title: Text(s.venue?.name ?? ''),
           subtitle: Text(s.demo
-              ? 'Demo: nothing is real'
+              ? tr('Demo: nothing is real')
               : s.venue?.mode == VenueMode.standalone
-                  ? 'Vesopa Go on its own'
-                  : 'With Vesopa EPOS'),
+                  ? tr('Vesopa Go on its own')
+                  : tr('With Vesopa EPOS')),
         ),
       ),
       // A venue that signed up in Go or on go.vesopa.com: its identity,
@@ -198,14 +197,14 @@ class _MorePageState extends ConsumerState<MorePage> {
           color: pending > 0 ? Tp.amber.withValues(alpha: 0.12) : null,
           child: ListTile(
             leading: Icon(pending > 0 ? Icons.schedule_rounded : Icons.verified_user_rounded, color: pending > 0 ? Tp.amber : null),
-            title: const Text('Account checks'),
+            title: Text(tr('Account checks')),
             subtitle: Text(pending > 0
                 ? s.config.bangladesh
-                    ? '$pending step${pending == 1 ? '' : 's'} still to come. QR payments are practice until Vesopa approves the venue.'
-                    : '$pending check${pending == 1 ? '' : 's'} left for later. Card payments stay limited until they are done.'
+                    ? tr('{0} step{1} still to come. QR payments are practice until Vesopa approves the venue.', [pending, pending == 1 ? '' : 's'])
+                    : tr('{0} check{1} left for later. Card payments stay limited until they are done.', [pending, pending == 1 ? '' : 's'])
                 : s.config.bangladesh
-                    ? 'Your identity, business and payout account, approved by Vesopa'
-                    : 'Your identity, business, bank and licence, for live card payments'),
+                    ? tr('Your identity, business and payout account, approved by Vesopa')
+                    : tr('Your identity, business, bank and licence, for live card payments')),
             trailing: const Icon(Icons.chevron_right_rounded),
             onTap: () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const OnboardingPage())),
           ),
@@ -220,8 +219,8 @@ class _MorePageState extends ConsumerState<MorePage> {
             child: ListTile(
               key: const ValueKey('request-features'),
               leading: const Icon(Icons.add_circle_outline_rounded),
-              title: const Text('Request more features'),
-              subtitle: const Text('Tables, kitchen screens, customers and loyalty, stock and more'),
+              title: Text(tr('Request more features')),
+              subtitle: Text(tr('Tables, kitchen screens, customers and loyalty, stock and more')),
               trailing: const Icon(Icons.chevron_right_rounded),
               onTap: () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const FeaturesPage())),
             ),
@@ -235,8 +234,8 @@ class _MorePageState extends ConsumerState<MorePage> {
       Card(
         child: ListTile(
           leading: const Icon(Icons.badge_rounded),
-          title: const Text('Read a staff card'),
-          subtitle: const Text('Find a card or fob\'s id to give someone in the back office'),
+          title: Text(tr('Read a staff card')),
+          subtitle: Text(tr('Find a card or fob\'s id to give someone in the back office')),
           onTap: _readCard,
         ),
       ),
@@ -245,8 +244,8 @@ class _MorePageState extends ConsumerState<MorePage> {
         Card(
           child: ListTile(
             leading: const Icon(Icons.qr_code_scanner_rounded),
-            title: const Text('Connect a screen or TV'),
-            subtitle: const Text('Scan the code a new screen shows to add it to this venue'),
+            title: Text(tr('Connect a screen or TV')),
+            subtitle: Text(tr('Scan the code a new screen shows to add it to this venue')),
             trailing: const Icon(Icons.chevron_right_rounded),
             onTap: () => connectScreen(context, ref),
           ),
@@ -255,8 +254,8 @@ class _MorePageState extends ConsumerState<MorePage> {
         Card(
           child: ListTile(
             leading: const Icon(Icons.settings_remote_rounded),
-            title: const Text('Control a screen or TV'),
-            subtitle: const Text('Use this device as the remote for a kitchen TV or customer display'),
+            title: Text(tr('Control a screen or TV')),
+            subtitle: Text(tr('Use this device as the remote for a kitchen TV or customer display')),
             trailing: const Icon(Icons.chevron_right_rounded),
             onTap: () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const ScreensRemotePage())),
           ),
@@ -266,7 +265,7 @@ class _MorePageState extends ConsumerState<MorePage> {
       Card(
         child: ListTile(
           leading: const Icon(Icons.sync_rounded),
-          title: const Text('Refresh staff and menu'),
+          title: Text(tr('Refresh staff and menu')),
           subtitle: Text([
             s.online ? 'Up to date with the back office' : 'Offline: showing the last copy',
             if (s.pendingSync > 0) '${s.pendingSync} waiting to send',
@@ -278,8 +277,8 @@ class _MorePageState extends ConsumerState<MorePage> {
       Card(
         child: ListTile(
           leading: const Icon(Icons.queue_music_rounded),
-          title: const Text('Vesopa Play (Music)'),
-          subtitle: const Text('Spotify and Apple Music: choose the music and the speaker'),
+          title: Text(tr('Vesopa Play (Music)')),
+          subtitle: Text(tr('Spotify and Apple Music: choose the music and the speaker')),
           trailing: const Icon(Icons.chevron_right_rounded),
           onTap: () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const PlayPage())),
         ),
@@ -288,15 +287,15 @@ class _MorePageState extends ConsumerState<MorePage> {
       Card(
         child: ListTile(
           leading: const Icon(Icons.router_rounded),
-          title: const Text('Network and hardware'),
-          subtitle: const Text('Wi-Fi, the back office, the venue network, the card reader and printer'),
+          title: Text(tr('Network and hardware')),
+          subtitle: Text(tr('Wi-Fi, the back office, the venue network, the card reader and printer')),
           trailing: const Icon(Icons.chevron_right_rounded),
           onTap: () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const ConnectionPage())),
         ),
       ),
       if (s.recent.isNotEmpty) ...[
         const SizedBox(height: 20),
-        Text('Card payments on this phone', style: t.titleMedium),
+        Text(tr('Card payments on this phone'), style: t.titleMedium),
         const SizedBox(height: 8),
         for (final r in s.recent)
           Card(
@@ -304,7 +303,7 @@ class _MorePageState extends ConsumerState<MorePage> {
               title: Text('${r.billName} · ${money(r.totalMinor)}'),
               subtitle: Text('${TimeOfDay.fromDateTime(r.at).format(context)} · ${r.clerk}'
                   '${r.refundedMinor > 0 ? ' · refunded ${money(r.refundedMinor)}' : ''}'),
-              trailing: r.refundedMinor >= r.totalMinor ? const Text('Refunded') : const Icon(Icons.undo_rounded),
+              trailing: r.refundedMinor >= r.totalMinor ? Text(tr('Refunded')) : const Icon(Icons.undo_rounded),
               onTap: r.refundedMinor >= r.totalMinor ? null : () => _refund(r),
             ),
           ),
@@ -313,7 +312,7 @@ class _MorePageState extends ConsumerState<MorePage> {
       OutlinedButton.icon(
         onPressed: () => ref.read(tapProvider.notifier).lock(),
         icon: const Icon(Icons.lock_rounded),
-        label: const Text('Sign off'),
+        label: Text(tr('Sign off')),
       ),
       const SizedBox(height: 10),
       if (!s.demo)
@@ -322,19 +321,19 @@ class _MorePageState extends ConsumerState<MorePage> {
             if (s.pendingSync > 0) {
               // Never switch away from sales the back office has not had yet.
               ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-                content: Text('${s.pendingSync} sales are still waiting to send. Switch once they have (Refresh staff and menu).'),
+                content: Text(tr('{0} sales are still waiting to send. Switch once they have (Refresh staff and menu).', [s.pendingSync])),
               ));
               return;
             }
             final ok = await showDialog<bool>(
               context: context,
               builder: (c) => AlertDialog(
-                title: const Text('Switch venue or account?'),
+                title: Text(tr('Switch venue or account?')),
                 content: Text('This phone signs out of ${s.venue?.name ?? 'this venue'} and gives its till licence back. '
                     'Then choose the Vesopa account and venue to sign in to.'),
                 actions: [
-                  TextButton(onPressed: () => Navigator.pop(c, false), child: const Text('Cancel')),
-                  FilledButton(onPressed: () => Navigator.pop(c, true), child: const Text('Switch')),
+                  TextButton(onPressed: () => Navigator.pop(c, false), child: Text(tr('Cancel'))),
+                  FilledButton(onPressed: () => Navigator.pop(c, true), child: Text(tr('Switch'))),
                 ],
               ),
             );
@@ -343,7 +342,7 @@ class _MorePageState extends ConsumerState<MorePage> {
             await ref.read(tapProvider.notifier).forgetPhone();
           },
           icon: const Icon(Icons.switch_account_rounded),
-          label: const Text('Switch venue or account'),
+          label: Text(tr('Switch venue or account')),
         ),
       const SizedBox(height: 10),
       TextButton(
@@ -351,17 +350,17 @@ class _MorePageState extends ConsumerState<MorePage> {
           final ok = await showDialog<bool>(
             context: context,
             builder: (c) => AlertDialog(
-              title: const Text('Sign this phone out of the venue?'),
-              content: const Text('It stops being one of the venue\'s tills. A manager signs it in again with Vesopa.'),
+              title: Text(tr('Sign this phone out of the venue?')),
+              content: Text(tr('It stops being one of the venue\'s tills. A manager signs it in again with Vesopa.')),
               actions: [
-                TextButton(onPressed: () => Navigator.pop(c, false), child: const Text('Cancel')),
-                FilledButton(onPressed: () => Navigator.pop(c, true), child: const Text('Sign out')),
+                TextButton(onPressed: () => Navigator.pop(c, false), child: Text(tr('Cancel'))),
+                FilledButton(onPressed: () => Navigator.pop(c, true), child: Text(tr('Sign out'))),
               ],
             ),
           );
           if (ok == true) await ref.read(tapProvider.notifier).forgetPhone();
         },
-        child: Text('Sign this phone out of ${s.venue?.name ?? 'the venue'}', style: t.bodyMedium?.copyWith(color: Tp.danger)),
+        child: Text(tr('Sign this phone out of {0}', [s.venue?.name ?? 'the venue']), style: t.bodyMedium?.copyWith(color: Tp.danger)),
       ),
       // Both stores ask that an account made in the app can be deleted from it
       // (App Review 5.1.1(v); Google Play's account deletion policy). Vesopa
@@ -369,7 +368,7 @@ class _MorePageState extends ConsumerState<MorePage> {
       if (!s.demo)
         TextButton(
           onPressed: () => _deleteAccount(context),
-          child: Text('Delete my Vesopa account', style: t.bodyMedium?.copyWith(color: Tp.danger)),
+          child: Text(tr('Delete my Vesopa account'), style: t.bodyMedium?.copyWith(color: Tp.danger)),
         ),
       const AppVersionLine(),
     ]);
@@ -404,10 +403,10 @@ class _TapToPayCardState extends ConsumerState<_TapToPayCard> {
       return Card(
         child: ListTile(
           leading: Icon(Icons.contactless_rounded, color: context.goLimeInk),
-          title: const Text('Vesopa Tap to Pay'),
+          title: Text(tr('Vesopa Tap to Pay')),
           subtitle: Text(_iPhone && ref.watch(cardGatewayProvider) != CardGateway.stripe
-              ? 'Tap to Pay on iPhone works on iPhone only, not iPad. Use the card machine or QR Pay here.'
-              : (widget.status ?? 'Checking…')),
+              ? tr('Tap to Pay on iPhone works on iPhone only, not iPad. Use the card machine or QR Pay here.')
+              : (widget.status ?? tr('Checking…'))),
           trailing: const GatewayBadge(label: ''),
         ),
       );
@@ -419,17 +418,17 @@ class _TapToPayCardState extends ConsumerState<_TapToPayCard> {
           Row(children: [
             TapToPayMark(size: 30, color: context.goLimeInk),
             const SizedBox(width: 14),
-            Expanded(child: Text('Tap to Pay on iPhone', style: t.titleMedium?.copyWith(fontWeight: FontWeight.w700))),
+            Expanded(child: Text(tr('Tap to Pay on iPhone'), style: t.titleMedium?.copyWith(fontWeight: FontWeight.w700))),
           ]),
           const SizedBox(height: 8),
-          const GatewayBadge(label: 'Card payments by'),
+          GatewayBadge(label: tr('Card payments by')),
           const SizedBox(height: 8),
           Text(
             _linked == true
-                ? 'Set up. Customers tap a contactless card, iPhone, Android phone or watch on the top of this iPhone.'
+                ? tr('Set up. Customers tap a contactless card, iPhone, Android phone or watch on the top of this iPhone.')
                 : _linked == false
-                    ? "Not set up yet. The venue's account holder accepts Apple's terms once, then any iPhone at the venue can take payments."
-                    : (widget.status ?? 'Checking…'),
+                    ? tr('Not set up yet. The venue\'s account holder accepts Apple\'s terms once, then any iPhone at the venue can take payments.')
+                    : (widget.status ?? tr('Checking…')),
             style: t.bodyMedium,
           ),
           if (_note != null) Padding(padding: const EdgeInsets.only(top: 6), child: Text(_note!, style: t.bodySmall?.copyWith(color: context.goMuted))),
@@ -454,7 +453,7 @@ class _TapToPayCardState extends ConsumerState<_TapToPayCard> {
                       });
                     },
               icon: const TapToPayMark(size: 20),
-              label: const Text('Set up Tap to Pay on this iPhone'),
+              label: Text(tr('Set up Tap to Pay on this iPhone')),
             ),
           ],
         ]),

@@ -17,6 +17,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:http/http.dart' as http;
 
 import '../main.dart' show apiBaseProvider, sessionProvider;
+import 'package:vesopa_epos/l10n/tr.dart';
 
 enum SeatStatus {
   /// Signed in and holding a licence (or on a server without licences).
@@ -46,7 +47,7 @@ class TillSeat {
   String? get describe => switch (status) {
     SeatStatus.held when limit != null => '$inUse of $limit till licences in use',
     SeatStatus.held => '$inUse ${inUse == 1 ? 'till' : 'tills'} signed in',
-    SeatStatus.signedOut => 'Signed out from the back office',
+    SeatStatus.signedOut => tr('Signed out from the back office'),
     SeatStatus.unknown => null,
   };
 }

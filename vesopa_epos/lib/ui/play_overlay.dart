@@ -14,6 +14,7 @@ import 'package:url_launcher/url_launcher.dart';
 import '../data/play_api.dart';
 import 'play_page.dart';
 import 'theme.dart';
+import 'package:vesopa_epos/l10n/tr.dart';
 
 class TillPlayNow {
   const TillPlayNow({this.connected = false, this.playing = false, this.item, this.device, this.progressMs = 0, this.at, this.volume});
@@ -217,8 +218,8 @@ class _TillBar extends ConsumerWidget {
           ),
           IconButton(iconSize: 30, onPressed: () => n.toggle(), icon: Icon(now.playing ? Icons.pause : Icons.play_arrow)),
           IconButton(iconSize: 30, onPressed: () => n.next(), icon: const Icon(Icons.skip_next)),
-          IconButton(tooltip: 'All controls', onPressed: () => showTillPlayCard(context, onOpenPage), icon: const Icon(Icons.open_in_full)),
-          IconButton(tooltip: 'Make small', onPressed: () => _wide.value = false, icon: const Icon(Icons.close_fullscreen)),
+          IconButton(tooltip: tr('All controls'), onPressed: () => showTillPlayCard(context, onOpenPage), icon: const Icon(Icons.open_in_full)),
+          IconButton(tooltip: tr('Make small'), onPressed: () => _wide.value = false, icon: const Icon(Icons.close_fullscreen)),
           const SizedBox(width: 6),
         ]),
       ),
@@ -276,7 +277,7 @@ class _TillPlayCardState extends ConsumerState<_TillPlayCard> {
           padding: const EdgeInsets.all(22),
           child: Column(mainAxisSize: MainAxisSize.min, children: [
             Row(children: [
-              Image.asset(Theme.of(context).brightness == Brightness.dark ? 'assets/play/spotify-logo-white.png' : 'assets/play/spotify-logo-black.png', height: 24, semanticLabel: 'Spotify'),
+              Image.asset(Theme.of(context).brightness == Brightness.dark ? 'assets/play/spotify-logo-white.png' : 'assets/play/spotify-logo-black.png', height: 24, semanticLabel: tr('Spotify')),
               const Spacer(),
               IconButton(onPressed: () => Navigator.pop(context), icon: const Icon(Icons.close)),
             ]),
@@ -286,7 +287,7 @@ class _TillPlayCardState extends ConsumerState<_TillPlayCard> {
               Text('${item['name']}', style: Theme.of(context).textTheme.titleLarge, textAlign: TextAlign.center),
               Text(((item['artists'] as List?) ?? const []).join(', '), style: const TextStyle(color: Pos.graphite)),
               if (item['link'] != null)
-                TextButton(onPressed: () => launchUrl(Uri.parse(item['link'] as String), mode: LaunchMode.externalApplication), child: const Text('PLAY ON SPOTIFY')),
+                TextButton(onPressed: () => launchUrl(Uri.parse(item['link'] as String), mode: LaunchMode.externalApplication), child: Text(tr('PLAY ON SPOTIFY'))),
               if (dur > 0) ...[
                 Slider(
                   value: pos.clamp(0, dur).toDouble(),
@@ -316,12 +317,12 @@ class _TillPlayCardState extends ConsumerState<_TillPlayCard> {
               OutlinedButton.icon(
                 onPressed: () { Navigator.pop(context); widget.onOpenPage(); },
                 icon: const Icon(Icons.speaker_group),
-                label: Text(now.device == null ? 'Choose a speaker' : '${now.device!['name']}'),
+                label: Text(now.device == null ? tr('Choose a speaker') : '${now.device!['name']}'),
               ),
               FilledButton.tonalIcon(
                 onPressed: () { Navigator.pop(context); widget.onOpenPage(); },
                 icon: const Icon(Icons.library_music),
-                label: const Text('Library and search'),
+                label: Text(tr('Library and search')),
               ),
             ]),
           ]),

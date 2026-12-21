@@ -21,6 +21,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import 'package:vesopa_go/ui/theme.dart';
+import 'package:vesopa_go/l10n/tr.dart';
 
 const Curve _emph = Cubic(0.2, 0.0, 0.0, 1.0);
 const _sceneLength = Duration(milliseconds: 5200);
@@ -33,12 +34,12 @@ class IntroScene {
 }
 
 final introScenes = <IntroScene>[
-  IntroScene('Tap to Pay on iPhone', 'Cards, Apple Pay and Google Pay on the phone in your hand. No card machine needed.', (t) => _TapToPay(t)),
-  IntroScene('QR Pay', 'The bill on the customer\'s own phone, every item listed. Paid in seconds, closed by itself.', (t) => _QrPay(t)),
-  IntroScene('The venue\'s card machine', 'Send the amount to the Dojo or Teya machine from any device, tips and split bills too.', (t) => _CardMachine(t)),
-  IntroScene('Tables and the kitchen', 'Seat a table, take the order, and the ticket is in the kitchen before you turn round.', (t) => _Tables(t)),
-  IntroScene('One with your tills', 'Go, the tills and the kitchen talk over the venue network, even when the internet drops.', (t) => _Network(t)),
-  IntroScene('Live in the back office', 'Every sale, every member of staff and the whole menu, the moment it happens.', (t) => _BackOffice(t)),
+  IntroScene(tr('Tap to Pay on iPhone'), tr('Cards, Apple Pay and Google Pay on the phone in your hand. No card machine needed.'), (t) => _TapToPay(t)),
+  IntroScene(tr('QR Pay'), tr('The bill on the customer\'s own phone, every item listed. Paid in seconds, closed by itself.'), (t) => _QrPay(t)),
+  IntroScene(tr('The venue\'s card machine'), tr('Send the amount to the Dojo or Teya machine from any device, tips and split bills too.'), (t) => _CardMachine(t)),
+  IntroScene(tr('Tables and the kitchen'), tr('Seat a table, take the order, and the ticket is in the kitchen before you turn round.'), (t) => _Tables(t)),
+  IntroScene(tr('One with your tills'), tr('Go, the tills and the kitchen talk over the venue network, even when the internet drops.'), (t) => _Network(t)),
+  IntroScene(tr('Live in the back office'), tr('Every sale, every member of staff and the whole menu, the moment it happens.'), (t) => _BackOffice(t)),
 ];
 
 /// The tour: the scene, its words, and the dots.
@@ -260,7 +261,7 @@ class _VesopaSignInButtonState extends State<VesopaSignInButton> {
                     : const CustomPaint(size: Size(26, 26), painter: VesopaMarkPainter()),
               ),
               Expanded(
-                child: Text(widget.busy ? 'Opening Vesopa…' : widget.label,
+                child: Text(widget.busy ? tr('Opening Vesopa…') : widget.label,
                     textAlign: TextAlign.center,
                     style: const TextStyle(color: Color(0xFF111111), fontSize: 17, fontWeight: FontWeight.w700, letterSpacing: -0.1)),
               ),
@@ -618,7 +619,7 @@ class _Tables extends CustomPainter {
       final start = Rect.fromCenter(center: positions[4], width: s * 0.06, height: s * 0.08);
       final r = Rect.lerp(start, ticketTo, fly)!;
       canvas.drawRRect(_rr(r, s * 0.012), Paint()..color = const Color(0xFFF6F7F0));
-      final lines = ['Table 4', '2× Burger', '1× Fish & chips', '1× Salad'];
+      final lines = [tr('Table 4'), tr('2× Burger'), tr('1× Fish & chips'), tr('1× Salad')];
       for (var k = 0; k < lines.length; k++) {
         _text(canvas, lines[k], Offset(r.left + r.width * 0.08, r.top + r.height * (0.16 + k * 0.2)), s * 0.017 * r.width / ticketTo.width,
             k == 0 ? Tp.ink : const Color(0xFF444640), align: TextAlign.left, opacity: _seg(fly, 0.7, 1), weight: k == 0 ? FontWeight.w900 : FontWeight.w600);
@@ -659,8 +660,8 @@ class _Network extends CustomPainter {
     final nodes = <(String, Offset)>[
       ('Go', c + Offset(-s * 0.34, -s * 0.24)),
       ('Go', c + Offset(s * 0.34, -s * 0.24)),
-      ('Kitchen', c + Offset(-s * 0.36, s * 0.24)),
-      ('Display', c + Offset(s * 0.36, s * 0.24)),
+      (tr('Kitchen'), c + Offset(-s * 0.36, s * 0.24)),
+      (tr('Display'), c + Offset(s * 0.36, s * 0.24)),
       ('Go', c + Offset(0, s * 0.38)),
     ];
     final line = Paint()..strokeWidth = s * 0.006..strokeCap = StrokeCap.round;

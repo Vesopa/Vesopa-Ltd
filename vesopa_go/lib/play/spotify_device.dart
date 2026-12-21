@@ -13,6 +13,7 @@ import 'package:flutter/foundation.dart';
 import 'package:spotify_sdk/spotify_sdk.dart';
 
 import '../config/constants.dart' show spotifyClientId, spotifySdkRedirect;
+import 'package:vesopa_go/l10n/tr.dart';
 
 class SpotifyOnDevice {
   SpotifyOnDevice._();
@@ -35,7 +36,7 @@ class SpotifyOnDevice {
   /// starts (empty: the last song), as Spotify's iOS app always starts playing
   /// when it is woken.
   static Future<String?> connect({String uri = ''}) async {
-    if (!supported) return 'Spotify on this device needs Android, iPhone or iPad.';
+    if (!supported) return tr('Spotify on this device needs Android, iPhone or iPad.');
     try {
       final ok = await SpotifySdk.connectToSpotifyRemote(
         clientId: spotifyClientId,
@@ -44,16 +45,16 @@ class SpotifyOnDevice {
         playerName: 'Vesopa Go',
         scope: 'app-remote-control,user-modify-playback-state,user-read-playback-state,user-read-currently-playing',
       );
-      return ok ? null : 'Spotify did not connect. Open the Spotify app once and try again.';
+      return ok ? null : tr('Spotify did not connect. Open the Spotify app once and try again.');
     } catch (e) {
       final text = '$e';
       if (text.contains('NotInstalled') || text.toLowerCase().contains('not installed')) {
-        return 'Install the Spotify app on this device first, then try again.';
+        return tr('Install the Spotify app on this device first, then try again.');
       }
       if (text.contains('UserNotAuthorized') || text.contains('AUTHENTICATION')) {
-        return 'Spotify was not allowed. Try again and choose Agree in the Spotify app.';
+        return tr('Spotify was not allowed. Try again and choose Agree in the Spotify app.');
       }
-      return 'Spotify did not connect: $text';
+      return tr('Spotify did not connect: {0}', [text]);
     }
   }
 

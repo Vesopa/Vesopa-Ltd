@@ -34,6 +34,7 @@ import 'printers_page.dart' show printerSettingsProvider;
 import 'stock_widgets.dart';
 import 'theme.dart';
 import 'widgets/pos_message.dart';
+import 'package:vesopa_epos/l10n/tr.dart';
 
 String _money(int minor) => NumberFormat.currency(locale: 'en_GB', symbol: '£').format(minor / 100);
 
@@ -145,7 +146,7 @@ class _StockPageState extends ConsumerState<StockPage> {
     if (_kind.counting) sortForCount(_doc);
     setState(() {});
     if (added + already > 1) {
-      PosMessenger.info(context, 'Added $added product${added == 1 ? '' : 's'}${already > 0 ? ' · $already already on it' : ''}.');
+      PosMessenger.info(context, tr('Added {0} product{1}{2}.', [added, added == 1 ? '' : 's', already > 0 ? ' · $already already on it' : '']));
     }
   }
 
@@ -155,7 +156,7 @@ class _StockPageState extends ConsumerState<StockPage> {
       await _load();
       if (!mounted) return;
       final now = _products.where((p) => p.pluId == line.product.pluId).firstOrNull;
-      PosMessenger.success(context, '${line.product.name}: case size ${packId == null ? 'removed' : 'now ${now?.packName ?? ''}'}.');
+      PosMessenger.success(context, tr('{0}: case size {1}.', [line.product.name, packId == null ? 'removed' : 'now ${now?.packName ?? ''}']));
     } catch (e) {
       if (mounted) PosMessenger.error(context, '$e');
     }
@@ -164,23 +165,23 @@ class _StockPageState extends ConsumerState<StockPage> {
   Future<void> _complete() async {
     // Practice never moves real stock, as practice never books a real sale.
     if (ref.read(staffSessionProvider).staff?.training ?? false) {
-      return PosMessenger.error(context, 'Not in training mode. Stock takes, wastage and adjustments change the real stock, so practice cannot complete one.');
+      return PosMessenger.error(context, tr('Not in training mode. Stock takes, wastage and adjustments change the real stock, so practice cannot complete one.'));
     }
-    if (_doc.isEmpty) return PosMessenger.error(context, 'Add at least one product.');
+    if (_doc.isEmpty) return PosMessenger.error(context, tr('Add at least one product.'));
     final missing = _doc.where((l) => l.quantity == null).toList();
     if (missing.isNotEmpty) {
-      return PosMessenger.error(context, '${missing.first.product.name}: give a ${_kind.counting ? 'count' : 'quantity'}.');
+      return PosMessenger.error(context, tr('{0}: give a {1}.', [missing.first.product.name, _kind.counting ? 'count' : 'quantity']));
     }
     final ok = await showDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
-        title: Text('Complete this ${_kind.title.toLowerCase()}?'),
+        title: Text(tr('Complete this {0}?', [_kind.title.toLowerCase()])),
         content: Text(_kind.counting
-            ? 'Set the count of ${_doc.length} product${_doc.length == 1 ? '' : 's'} to what you typed? The difference goes on the stock ledger.'
-            : 'Apply this ${_kind.title.toLowerCase()} to the stock ledger? ${_doc.length} product${_doc.length == 1 ? '' : 's'} will move.'),
+            ? tr('Set the count of {0} product{1} to what you typed? The difference goes on the stock ledger.', [_doc.length, _doc.length == 1 ? '' : 's'])
+            : tr('Apply this {0} to the stock ledger? {1} product{2} will move.', [_kind.title.toLowerCase(), _doc.length, _doc.length == 1 ? '' : 's'])),
         actions: [
-          TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('Cancel')),
-          FilledButton(key: const Key('stock-confirm'), onPressed: () => Navigator.pop(context, true), child: const Text('Complete')),
+          TextButton(onPressed: () => Navigator.pop(context, false), child: Text(tr('Cancel'))),
+          FilledButton(key: const Key('stock-confirm'), onPressed: () => Navigator.pop(context, true), child: Text(tr('Complete'))),
         ],
       ),
     );
@@ -194,7 +195,7 @@ class _StockPageState extends ConsumerState<StockPage> {
         _doc.clear();
         _notes[_kind]!.clear();
       });
-      PosMessenger.success(context, r['completed'] == true ? '${_kind.title} completed and applied to stock.' : '${_kind.title} saved.');
+      PosMessenger.success(context, r['completed'] == true ? tr('{0} completed and applied to stock.', [_kind.title]) : tr('{0} saved.', [_kind.title]));
       _offerPrint(printed);
       await _load();
     } catch (e) {
@@ -208,11 +209,11 @@ class _StockPageState extends ConsumerState<StockPage> {
     final yes = await showDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
-        title: const Text('Print a copy?'),
-        content: const Text('A record of what was completed, on the receipt printer.'),
+        title: Text(tr('Print a copy?')),
+        content: Text(tr('A record of what was completed, on the receipt printer.')),
         actions: [
-          TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('No')),
-          FilledButton(onPressed: () => Navigator.pop(context, true), child: const Text('Print')),
+          TextButton(onPressed: () => Navigator.pop(context, false), child: Text(tr('No'))),
+          FilledButton(onPressed: () => Navigator.pop(context, true), child: Text(tr('Print'))),
         ],
       ),
     );
@@ -221,7 +222,7 @@ class _StockPageState extends ConsumerState<StockPage> {
 
   /// A count sheet (blank figures) or a record of a document.
   Future<void> _print(List<StockLine> lines, {required bool blank}) async {
-    if (lines.isEmpty) return PosMessenger.error(context, 'Nothing to print yet.');
+    if (lines.isEmpty) return PosMessenger.error(context, tr('Nothing to print yet.'));
     final bySection = <String, List<({String label, String value})>>{};
     for (final l in lines) {
       final q = l.quantity;
@@ -243,14 +244,14 @@ class _StockPageState extends ConsumerState<StockPage> {
         ),
       );
       await service.printStockSheet(
-        title: blank ? '${_kind.title} count sheet' : _kind.title,
+        title: blank ? tr('{0} count sheet', [_kind.title]) : _kind.title,
         subtitle: ref.read(servedByProvider),
         sections: [for (final e in bySection.entries) (heading: e.key, rows: e.value)],
         footer: [if (!blank) '${lines.length} line${lines.length == 1 ? '' : 's'} · applied to stock'],
       );
-      if (mounted) PosMessenger.success(context, 'Printed.');
+      if (mounted) PosMessenger.success(context, tr('Printed.'));
     } catch (e) {
-      if (mounted) PosMessenger.error(context, 'Could not print: $e');
+      if (mounted) PosMessenger.error(context, tr('Could not print: {0}', [e]));
     }
   }
 
@@ -263,7 +264,7 @@ class _StockPageState extends ConsumerState<StockPage> {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           Row(children: [
-            Text('Stock', style: theme.textTheme.headlineSmall?.copyWith(fontWeight: FontWeight.w800)),
+            Text(tr('Stock'), style: theme.textTheme.headlineSmall?.copyWith(fontWeight: FontWeight.w800)),
             const SizedBox(width: 16),
             Expanded(
               child: SingleChildScrollView(
@@ -276,7 +277,7 @@ class _StockPageState extends ConsumerState<StockPage> {
                 ),
               ),
             ),
-            IconButton(tooltip: 'Refresh', onPressed: _loading ? null : _load, icon: const Icon(Icons.refresh)),
+            IconButton(tooltip: tr('Refresh'), onPressed: _loading ? null : _load, icon: const Icon(Icons.refresh)),
           ]),
           const SizedBox(height: 12),
           Expanded(child: _body(theme)),
@@ -298,9 +299,9 @@ class _StockPageState extends ConsumerState<StockPage> {
         child: Column(mainAxisSize: MainAxisSize.min, children: [
           const Icon(Icons.lock_outline, size: 48),
           const SizedBox(height: 8),
-          const Text('Stock needs a manager, or the wastage key for Wastage.'),
+          Text(tr('Stock needs a manager, or the wastage key for Wastage.')),
           const SizedBox(height: 12),
-          FilledButton(onPressed: () { setState(() => _locked = false); _gate(); }, child: const Text('Ask a manager')),
+          FilledButton(onPressed: () { setState(() => _locked = false); _gate(); }, child: Text(tr('Ask a manager'))),
         ]),
       );
     }
@@ -312,7 +313,7 @@ class _StockPageState extends ConsumerState<StockPage> {
           const SizedBox(height: 8),
           Text(_error!, textAlign: TextAlign.center),
           const SizedBox(height: 12),
-          FilledButton(onPressed: _load, child: const Text('Try again')),
+          FilledButton(onPressed: _load, child: Text(tr('Try again'))),
         ]),
       );
     }
@@ -344,12 +345,12 @@ class _StockPageState extends ConsumerState<StockPage> {
               products: _products,
               exclude: {for (final l in lines) l.product.pluId},
               stockOnly: _kind.counting,
-              title: 'Add to ${_kind.title.toLowerCase()}',
+              title: tr('Add to {0}', [_kind.title.toLowerCase()]),
             );
             if (chosen.isNotEmpty) _add(chosen);
           },
           icon: const Icon(Icons.checklist),
-          label: const Text('Choose products'),
+          label: Text(tr('Choose products')),
         ),
         if (_kind.counting) ...[
           OutlinedButton(
@@ -357,22 +358,22 @@ class _StockPageState extends ConsumerState<StockPage> {
             onPressed: () {
               final items = _products.where((p) => p.stockItem).toList();
               if (items.isEmpty) {
-                return PosMessenger.error(context, 'No stock items yet — give products a case size first.');
+                return PosMessenger.error(context, tr('No stock items yet — give products a case size first.'));
               }
               _add(items);
             },
-            child: const Text('Add all stock items'),
+            child: Text(tr('Add all stock items')),
           ),
-          _AddGroup(label: 'Add a department', options: depts, onPick: (d) => _add(_products.where((p) => p.department == d && p.stockItem))),
-          _AddGroup(label: 'Add a sub-department', options: shelves, onPick: (s) => _add(_products.where((p) => p.shelf == s && p.stockItem))),
+          _AddGroup(label: tr('Add a department'), options: depts, onPick: (d) => _add(_products.where((p) => p.department == d && p.stockItem))),
+          _AddGroup(label: tr('Add a sub-department'), options: shelves, onPick: (s) => _add(_products.where((p) => p.shelf == s && p.stockItem))),
         ],
       ]),
       const SizedBox(height: 8),
       TextField(
         controller: _notes[_kind],
         decoration: InputDecoration(
-          labelText: 'Notes',
-          hintText: _kind.counting ? 'Sunday count, cellar only…' : 'What happened',
+          labelText: tr('Notes'),
+          hintText: _kind.counting ? tr('Sunday count, cellar only…') : tr('What happened'),
           isDense: true,
           border: const OutlineInputBorder(),
         ),
@@ -383,8 +384,8 @@ class _StockPageState extends ConsumerState<StockPage> {
             ? Center(
                 child: Text(
                   _kind.counting
-                      ? 'Tap the box above to add products, or add a department, a sub-department or every stock item.'
-                      : 'Tap the box above to add what was ${_kind == StockDocKind.wastage ? 'wasted' : 'found or lost'}.',
+                      ? tr('Tap the box above to add products, or add a department, a sub-department or every stock item.')
+                      : tr('Tap the box above to add what was {0}.', [_kind == StockDocKind.wastage ? 'wasted' : 'found or lost']),
                   textAlign: TextAlign.center,
                 ),
               )
@@ -392,23 +393,23 @@ class _StockPageState extends ConsumerState<StockPage> {
       ),
       const Divider(),
       Row(children: [
-        Text('${lines.length} line${lines.length == 1 ? '' : 's'} · ${_kind == StockDocKind.wastage ? 'cost' : 'value'} ${_money(value.abs().round())}'),
+        Text(tr('{0} line{1} · {2} {3}', [lines.length, lines.length == 1 ? '' : 's', _kind == StockDocKind.wastage ? 'cost' : 'value', _money(value.abs().round())])),
         const Spacer(),
         if (_kind.counting)
           OutlinedButton.icon(
             key: const Key('stock-print-sheet'),
             onPressed: lines.isEmpty ? null : () => _print(lines, blank: true),
             icon: const Icon(Icons.print),
-            label: const Text('Print count sheet'),
+            label: Text(tr('Print count sheet')),
           ),
         const SizedBox(width: 8),
         if (lines.isNotEmpty)
-          TextButton(onPressed: () => setState(lines.clear), child: const Text('Clear')),
+          TextButton(onPressed: () => setState(lines.clear), child: Text(tr('Clear'))),
         const SizedBox(width: 8),
         FilledButton(
           key: const Key('stock-complete'),
           onPressed: _busy || lines.isEmpty ? null : _complete,
-          child: Text(_busy ? 'Saving…' : 'Complete'),
+          child: Text(_busy ? tr('Saving…') : tr('Complete')),
         ),
       ]),
     ]);
@@ -425,7 +426,7 @@ class _StockPageState extends ConsumerState<StockPage> {
           key: Key('shelf-$lastShelf'),
           color: theme.colorScheme.surfaceContainerHighest,
           padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-          child: Text('${lastShelf.toUpperCase()}   $n line${n == 1 ? '' : 's'}',
+          child: Text(tr('{0}   {1} line{2}', [lastShelf.toUpperCase(), n, n == 1 ? '' : 's']),
               style: theme.textTheme.labelMedium?.copyWith(fontWeight: FontWeight.w700)),
         ));
       }
@@ -490,7 +491,7 @@ class _LineRow extends StatelessWidget {
           flex: 3,
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
             Text(p.name, style: const TextStyle(fontWeight: FontWeight.w700)),
-            Text('PLU ${p.pluId}${kind.counting ? '' : ' · ${p.shelf}'}', style: theme.textTheme.bodySmall),
+            Text(tr('PLU {0}{1}', [p.pluId, kind.counting ? '' : ' · ${p.shelf}']), style: theme.textTheme.bodySmall),
           ]),
         ),
         Expanded(flex: 2, child: CaseSizeDropdown(product: p, packs: packs, onChanged: onCase)),
@@ -498,7 +499,7 @@ class _LineRow extends StatelessWidget {
           SizedBox(
             width: 110,
             child: Column(crossAxisAlignment: CrossAxisAlignment.end, children: [
-              Text(p.tracked ? fmtQty(expected) : 'Not tracked', key: Key('expected-${p.pluId}')),
+              Text(p.tracked ? fmtQty(expected) : tr('Not tracked'), key: Key('expected-${p.pluId}')),
               if (p.tracked && p.hasCase) Text(qtyWords(expected, p.packUnits), style: theme.textTheme.bodySmall),
             ]),
           ),
@@ -534,12 +535,12 @@ class _LineRow extends StatelessWidget {
             width: 160,
             child: TextFormField(
               initialValue: line.reason,
-              decoration: const InputDecoration(labelText: 'Reason', isDense: true, border: OutlineInputBorder()),
+              decoration: InputDecoration(labelText: tr('Reason'), isDense: true, border: OutlineInputBorder()),
               onChanged: (v) => line.reason = v,
             ),
           ),
         ],
-        IconButton(tooltip: 'Remove', onPressed: onRemove, icon: const Icon(Icons.delete_outline, color: Pos.red)),
+        IconButton(tooltip: tr('Remove'), onPressed: onRemove, icon: const Icon(Icons.delete_outline, color: Pos.red)),
       ]),
     );
   }

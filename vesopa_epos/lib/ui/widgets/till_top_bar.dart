@@ -17,6 +17,7 @@ import 'print_status.dart';
 import 'clock_punch_button.dart';
 import '../dinein_sheet.dart';
 import '../display_lock.dart';
+import 'package:vesopa_epos/l10n/tr.dart';
 
 /// The one bar the till wears, on every screen.
 ///
@@ -273,7 +274,7 @@ class PageSelector extends ConsumerWidget {
               )
             : null,
         child: Tooltip(
-          message: 'Menu',
+          message: tr('Menu'),
           child: InkWell(
             borderRadius: BorderRadius.circular(onBarCanvas ? 10 : 8),
             onTap: menu,

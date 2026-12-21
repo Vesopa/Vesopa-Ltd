@@ -498,14 +498,37 @@
         cur.value = was;
       }
     });
-    const lang = el('select', { class: 'v2-dev-select', 'aria-label': 'Language' }, el('option', { value: 'en-GB', text: 'English (UK)' }));
+    // English or Cymraeg (owner, 2026-12-20): this browser's own choice, or the
+    // venue's (public/i18n.js, src/venue_language.js). The names of the
+    // languages are never translated (data-no-tr).
+    const L = window.vesopaLang;
+    const lang = el('select', { class: 'v2-dev-select', 'aria-label': 'Language', 'data-no-tr': '' },
+      el('option', { value: '', text: 'Venue language / Iaith y lleoliad' }),
+      el('option', { value: 'en', text: 'English' }),
+      el('option', { value: 'cy', text: 'Cymraeg' }));
+    lang.value = L ? L.mine() : '';
+    lang.addEventListener('change', () => { if (L) L.setMine(lang.value); });
+    const venueLang = el('select', { class: 'v2-dev-select', 'aria-label': 'Venue language', 'data-no-tr': '' },
+      el('option', { value: 'en', text: 'English' }),
+      el('option', { value: 'cy', text: 'Cymraeg' }));
+    venueLang.value = L ? L.venue() : 'en';
+    venueLang.addEventListener('change', async () => {
+      const was = L ? L.venue() : 'en';
+      try {
+        await api('/venue/language', { method: 'PUT', body: JSON.stringify({ language: venueLang.value }) });
+        if (L) L.noteVenue(venueLang.value);
+      } catch (e) {
+        venueLang.value = was;
+      }
+    });
     const fs = el('button', { type: 'button', class: 'v2-pill soft', text: fullOn() ? 'Leave' : 'Go full screen' });
     fs.addEventListener('click', () => { toggleFull(); setTimeout(() => { fs.textContent = fullOn() ? 'Leave' : 'Go full screen'; }, 300); });
     return el('section', { class: 'v2-dev', 'aria-label': 'This device' },
       el('h4', { text: 'This device' }),
       row('Appearance', seg),
       installed() ? null : row('Full screen', fs),
-      row('Language', lang),
+      row('Language', lang, el('small', { class: 'v2-dev-note', text: 'This browser only' })),
+      row('Venue language', venueLang, el('small', { class: 'v2-dev-note', text: 'The back office, Vesopa Go and the tills, for the whole venue' })),
       row('Currency', cur, el('small', { class: 'v2-dev-note', text: 'How money is written across the back office, for the whole venue' })));
   }
   const fullOn = () => !!(document.fullscreenElement || document.webkitFullscreenElement);

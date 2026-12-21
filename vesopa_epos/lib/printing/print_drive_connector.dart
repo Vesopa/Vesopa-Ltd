@@ -11,6 +11,7 @@ import 'package:printing/printing.dart';
 import 'ipp_server.dart';
 import 'mdns_responder.dart';
 import 'printer_transport.dart';
+import 'package:vesopa_epos/l10n/tr.dart';
 
 /// This till is the way out for its printers' online drives
 /// (vesopa_server/src/print_drive.js).
@@ -83,7 +84,7 @@ class PrintDriveConnector {
   final _ipp = IppServer();
   final _mdns = MdnsResponder();
 
-  Map<String, String> get _auth => {'Authorization': 'Bearer $token'};
+  Map<String, String> get _auth => {'Authorization': tr('Bearer {0}', [token])};
 
   void start() {
     _timer?.cancel();
@@ -111,7 +112,7 @@ class PrintDriveConnector {
       final d = raw as Map<String, dynamic>;
       final id = (d['id'] as num).toInt();
       final printerId = d['printer_id'] as String;
-      final name = 'Vesopa ${d['name']}';
+      final name = tr('Vesopa {0}', [d['name']]);
       final path = 'ipp/print/$id';
       // Stable across restarts, so a phone does not see a new printer each time.
       final uuid = 'f0e0d0c0-0000-4000-8000-${id.toRadixString(16).padLeft(12, '0')}';
@@ -139,7 +140,7 @@ class PrintDriveConnector {
     String? error;
     try {
       final printer = (await printers()).where((p) => p.id == printerId).firstOrNull;
-      if (printer == null) throw StateError('This till no longer has that printer.');
+      if (printer == null) throw StateError(tr('This till no longer has that printer.'));
       await (printPage ?? _print)(printer, await _phoneDocument(bytes, format));
     } catch (e) {
       error = '$e';
@@ -220,7 +221,7 @@ class PrintDriveConnector {
       final mine = await printers();
       final wanted = job['printer_id'] as String?;
       final printer = mine.where((p) => p.id == wanted).firstOrNull;
-      if (printer == null) throw StateError('This till no longer has that printer.');
+      if (printer == null) throw StateError(tr('This till no longer has that printer.'));
       final pdf = await _phoneDocument(res.bodyBytes, job['mime'] as String? ?? 'application/pdf');
       await (printPage ?? _print)(printer, pdf);
     } catch (e) {
@@ -250,7 +251,7 @@ class PrintDriveConnector {
         printer: Printer(url: printer.windowsQueueName ?? printer.name),
         onLayout: (_) async => pdf,
       );
-      if (!ok) throw StateError('Windows would not print it.');
+      if (!ok) throw StateError(tr('Windows would not print it.'));
       return;
     }
     final dots = dotsFor(printer.paperWidthMm);

@@ -14,6 +14,7 @@ import 'dart:async';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
+import 'package:vesopa_go/l10n/tr.dart';
 
 class NsdScreen {
   const NsdScreen({required this.id, required this.name, required this.mode, required this.host, required this.port});
@@ -45,13 +46,13 @@ class GoNsd {
           final host = '${a['host'] ?? ''}';
           final id = '${a['id'] ?? ''}';
           if (host.isEmpty || port <= 0 || id.isEmpty) return null;
-          debugPrint('go.nsd: found ${a['name']} ($id) at $host:$port');
+          debugPrint(tr('go.nsd: found {0} ({1}) at {2}:{3}', [a['name'], id, host, port]));
           final found = NsdScreen(id: id, name: '${a['name'] ?? ''}', mode: '${a['mode'] ?? ''}', host: host, port: port);
           for (final l in [..._listeners]) {
             l(found);
           }
         case 'log':
-          debugPrint('go.nsd: ${a['line']}');
+          debugPrint(tr('go.nsd: {0}', [a['line']]));
           onLog?.call('${a['line']}');
       }
       return null;
@@ -68,7 +69,7 @@ class GoNsd {
       final ok = await _channel.invokeMethod<bool>('register', {'id': id, 'name': name, 'mode': mode, 'port': port});
       if (ok == true) _advertised = sig;
     } catch (e) {
-      debugPrint('go.nsd: announce not available: $e');
+      debugPrint(tr('go.nsd: announce not available: {0}', [e]));
     }
   }
 
@@ -79,7 +80,7 @@ class GoNsd {
     try {
       return await _channel.invokeMethod<bool>('discover') ?? false;
     } catch (e) {
-      debugPrint('go.nsd: search not available: $e');
+      debugPrint(tr('go.nsd: search not available: {0}', [e]));
       return false;
     }
   }

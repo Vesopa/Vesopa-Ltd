@@ -1,6 +1,7 @@
 import 'dart:convert';
 
 import 'package:http/http.dart' as http;
+import 'package:vesopa_epos/l10n/tr.dart';
 
 /// A `DATE` from the back office, as a plain calendar day on this terminal.
 ///
@@ -101,7 +102,7 @@ class TillCustomer {
 
   String get discountLabel => switch (discountType) {
         'percent' => '$discountValue% off',
-        'amount' => '£${(discountValue / 100).toStringAsFixed(2)} off',
+        'amount' => tr('£{0} off', [(discountValue / 100).toStringAsFixed(2)]),
         _ => '',
       };
 
@@ -152,7 +153,7 @@ class CustomerRepository {
 
   Map<String, String> _headers({bool json = false}) => {
         if (json) 'Content-Type': 'application/json',
-        if ((terminalToken ?? '').isNotEmpty) 'Authorization': 'Bearer $terminalToken',
+        if ((terminalToken ?? '').isNotEmpty) 'Authorization': tr('Bearer {0}', [terminalToken]),
       };
 
   Future<List<TillCustomer>> search(String query) async {

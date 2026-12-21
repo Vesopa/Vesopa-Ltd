@@ -17,6 +17,7 @@ import '../../counter/data/lite_state.dart';
 import '../pay_motion.dart';
 import '../theme.dart';
 import '../gateway_mark.dart';
+import 'package:vesopa_go/l10n/tr.dart';
 
 class PaySheet extends ConsumerStatefulWidget {
   const PaySheet({super.key, required this.bill, required this.amountMinor, this.items = const {}});
@@ -88,11 +89,11 @@ class _PaySheetState extends ConsumerState<PaySheet> {
       builder: (c) {
         final ctl = TextEditingController();
         return AlertDialog(
-          title: const Text('Email a receipt'),
-          content: TextField(controller: ctl, keyboardType: TextInputType.emailAddress, autofocus: true, decoration: const InputDecoration(labelText: 'Email address')),
+          title: Text(tr('Email a receipt')),
+          content: TextField(controller: ctl, keyboardType: TextInputType.emailAddress, autofocus: true, decoration: InputDecoration(labelText: tr('Email address'))),
           actions: [
-            TextButton(onPressed: () => Navigator.pop(c), child: const Text('Cancel')),
-            FilledButton(onPressed: () => Navigator.pop(c, ctl.text.trim()), child: const Text('Send')),
+            TextButton(onPressed: () => Navigator.pop(c), child: Text(tr('Cancel'))),
+            FilledButton(onPressed: () => Navigator.pop(c, ctl.text.trim()), child: Text(tr('Send'))),
           ],
         );
       },
@@ -100,14 +101,14 @@ class _PaySheetState extends ConsumerState<PaySheet> {
     if (email == null || email.isEmpty || !mounted) return;
     final messenger = ScaffoldMessenger.of(context);
     if (ref.read(tapProvider).demo) {
-      messenger.showSnackBar(SnackBar(content: Text('Demo: a receipt would go to $email')));
+      messenger.showSnackBar(SnackBar(content: Text(tr('Demo: a receipt would go to {0}', [email]))));
       return;
     }
     try {
       // The sale is the bill's own id; give the outbox a moment to deliver it.
       await Future<void>.delayed(const Duration(seconds: 2));
       await ref.read(apiProvider).emailReceipt(widget.bill.id, email);
-      messenger.showSnackBar(SnackBar(content: Text('Receipt sent to $email')));
+      messenger.showSnackBar(SnackBar(content: Text(tr('Receipt sent to {0}', [email]))));
     } on TapApiError catch (e) {
       messenger.showSnackBar(SnackBar(content: Text(e.message)));
     }
@@ -125,12 +126,12 @@ class _PaySheetState extends ConsumerState<PaySheet> {
       return _Result(
         icon: Icons.check_circle_rounded,
         colour: Tp.lime,
-        title: _cash ? 'Cash ${money(widget.amountMinor)}' : 'Paid ${money(total)}',
-        body: tip > 0 ? 'Including a ${money(tip)} tip. Thank you!' : 'Thank you!',
+        title: _cash ? tr('Cash {0}', [money(widget.amountMinor)]) : tr('Paid {0}', [money(total)]),
+        body: tip > 0 ? tr('Including a {0} tip. Thank you!', [money(tip)]) : tr('Thank you!'),
         badge: _cash ? null : const GatewayBadge(),
-        action: FilledButton(onPressed: () => Navigator.pop(context, true), child: const Text('Done')),
+        action: FilledButton(onPressed: () => Navigator.pop(context, true), child: Text(tr('Done'))),
         secondary: _closesBill && config.receiptEmail
-            ? OutlinedButton.icon(onPressed: _receipt, icon: const Icon(Icons.receipt_rounded), label: const Text('Email a receipt'))
+            ? OutlinedButton.icon(onPressed: _receipt, icon: const Icon(Icons.receipt_rounded), label: Text(tr('Email a receipt')))
             : null,
       );
     }
@@ -145,16 +146,16 @@ class _PaySheetState extends ConsumerState<PaySheet> {
     }
     if (_step != null) {
       final label = switch (_step!) {
-        PayStep.preparing => 'Getting ready…',
-        PayStep.activating => 'Setting up Tap to Pay on this phone…',
-        PayStep.linking => 'Linking the venue\'s account…',
-        PayStep.waitingForCard => 'Hold the card or phone near the top of this phone',
-        PayStep.onMachine => 'Follow the card machine',
-        PayStep.pin => 'The customer is entering their PIN',
-        PayStep.signature => "Check the customer's signature",
-        PayStep.cancelling => 'Cancelling on the card machine…',
-        PayStep.confirming => 'Confirming with Dojo…',
-        PayStep.done => 'Done',
+        PayStep.preparing => tr('Getting ready…'),
+        PayStep.activating => tr('Setting up Tap to Pay on this phone…'),
+        PayStep.linking => tr('Linking the venue\'s account…'),
+        PayStep.waitingForCard => tr('Hold the card or phone near the top of this phone'),
+        PayStep.onMachine => tr('Follow the card machine'),
+        PayStep.pin => tr('The customer is entering their PIN'),
+        PayStep.signature => tr('Check the customer\'s signature'),
+        PayStep.cancelling => tr('Cancelling on the card machine…'),
+        PayStep.confirming => tr('Confirming with Dojo…'),
+        PayStep.done => tr('Done'),
       };
       return SafeArea(
         child: Padding(
@@ -166,7 +167,7 @@ class _PaySheetState extends ConsumerState<PaySheet> {
             const SizedBox(height: 28),
             Text(label, textAlign: TextAlign.center, style: t.titleMedium),
             if (total > contactlessLimitMinor && _step == PayStep.waitingForCard)
-              Padding(padding: const EdgeInsets.only(top: 8), child: Text('Over £100: the card will ask for its PIN on this screen.', style: t.bodySmall)),
+              Padding(padding: const EdgeInsets.only(top: 8), child: Text(tr('Over £100: the card will ask for its PIN on this screen.'), style: t.bodySmall)),
           ]),
         ),
       );
@@ -180,7 +181,7 @@ class _PaySheetState extends ConsumerState<PaySheet> {
           Money(total, style: t.displaySmall?.copyWith(fontWeight: FontWeight.w900)),
           if (config.tips) ...[
             const SizedBox(height: 16),
-            Text('Add a tip?', style: t.titleSmall),
+            Text(tr('Add a tip?'), style: t.titleSmall),
             const SizedBox(height: 8),
             Row(children: [
               for (final p in [0.0, ...config.tipPercents])
@@ -188,7 +189,7 @@ class _PaySheetState extends ConsumerState<PaySheet> {
                   child: Padding(
                     padding: const EdgeInsets.symmetric(horizontal: 3),
                     child: ChoiceChip(
-                      label: SizedBox(width: double.infinity, child: Text(p == 0 ? 'No tip' : '${p % 1 == 0 ? p.toInt() : p}%', textAlign: TextAlign.center)),
+                      label: SizedBox(width: double.infinity, child: Text(p == 0 ? tr('No tip') : '${p % 1 == 0 ? p.toInt() : p}%', textAlign: TextAlign.center)),
                       selected: _tipPercent == p,
                       onSelected: (_) => setState(() => _tipPercent = p),
                     ),
@@ -200,10 +201,10 @@ class _PaySheetState extends ConsumerState<PaySheet> {
             const SizedBox(height: 16),
             Text(
               switch (outcome.result) {
-                PayResult.declined => 'Declined${outcome.message != null ? ': ${outcome.message}' : ''}. Try another card.',
-                PayResult.cancelled => 'Cancelled. Nothing was taken.',
-                PayResult.uncertain => outcome.message ?? 'Not sure yet.',
-                PayResult.unavailable => outcome.message ?? 'Tap to Pay is not available.',
+                PayResult.declined => tr('Declined{0}. Try another card.', [outcome.message != null ? ': ${outcome.message}' : '']),
+                PayResult.cancelled => tr('Cancelled. Nothing was taken.'),
+                PayResult.uncertain => outcome.message ?? tr('Not sure yet.'),
+                PayResult.unavailable => outcome.message ?? tr('Tap to Pay is not available.'),
                 PayResult.paid => '',
               },
               style: t.bodyMedium?.copyWith(color: outcome.result == PayResult.uncertain ? Tp.amber : Tp.danger),
@@ -215,8 +216,8 @@ class _PaySheetState extends ConsumerState<PaySheet> {
           Builder(builder: (context) {
             final via = cardVia(ref.watch(liteSettingsProvider), config, tablet: MediaQuery.sizeOf(context).shortestSide >= 600);
             return via == 'tap'
-                ? FilledButton.icon(onPressed: () => _card('tap'), icon: const Icon(Icons.contactless_rounded), label: const Text('Tap to Pay on this device'))
-                : FilledButton.icon(onPressed: () => _card('machine'), icon: const Icon(Icons.point_of_sale_rounded), label: const Text('Pay on the card machine'));
+                ? FilledButton.icon(onPressed: () => _card('tap'), icon: const Icon(Icons.contactless_rounded), label: Text(tr('Tap to Pay on this device')))
+                : FilledButton.icon(onPressed: () => _card('machine'), icon: const Icon(Icons.point_of_sale_rounded), label: Text(tr('Pay on the card machine')));
           }),
           const SizedBox(height: 10),
           Row(children: [
@@ -226,7 +227,7 @@ class _PaySheetState extends ConsumerState<PaySheet> {
                 return OutlinedButton.icon(
                   onPressed: () => _card(tap ? 'machine' : 'tap'),
                   icon: Icon(tap ? Icons.point_of_sale_rounded : Icons.contactless_rounded),
-                  label: Text(tap ? 'Card machine' : 'Tap to Pay'),
+                  label: Text(tap ? tr('Card machine') : tr('Tap to Pay')),
                 );
               }),
             ),
@@ -239,7 +240,7 @@ class _PaySheetState extends ConsumerState<PaySheet> {
                     setState(() => _cash = true);
                   },
                   icon: const Icon(Icons.payments_rounded),
-                  label: const Text('Cash'),
+                  label: Text(tr('Cash')),
                 ),
               ),
             ],

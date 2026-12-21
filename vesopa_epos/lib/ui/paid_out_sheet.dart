@@ -24,6 +24,7 @@ import 'void_dialog.dart';
 import 'widgets/basket_panel.dart' show money;
 import 'widgets/on_screen_keyboard.dart';
 import 'widgets/pos_message.dart';
+import 'package:vesopa_epos/l10n/tr.dart';
 
 Future<void> showPaidOut(BuildContext context, WidgetRef ref) async {
   if (!await allowed(context, ref, TillPermission.expense)) return;
@@ -42,7 +43,7 @@ Future<void> showPaidOut(BuildContext context, WidgetRef ref) async {
     context,
     ref,
     ReasonFor.expense,
-    title: 'What is ${money(entry.minor)} to ${entry.paidTo} for?',
+    title: tr('What is {0} to {1} for?', [money(entry.minor), entry.paidTo]),
   );
   if (!context.mounted) return;
 
@@ -141,7 +142,7 @@ class _PaidOutDialogState extends State<_PaidOutDialog> {
   @override
   Widget build(BuildContext context) {
     return AlertDialog(
-      title: Text(widget.into ? 'Paid into the drawer' : 'Paid out of the drawer'),
+      title: Text(widget.into ? tr('Paid into the drawer') : tr('Paid out of the drawer')),
       content: SizedBox(
         width: KeyboardSize.dialogWidth(context, 420),
         child: SingleChildScrollView(
@@ -170,8 +171,8 @@ class _PaidOutDialogState extends State<_PaidOutDialog> {
                 keyboardType: TextInputType.none,
                 onTap: () => setState(() => _focused = _paidTo),
                 decoration: InputDecoration(
-                  labelText: widget.into ? 'What it is' : 'Paid to',
-                  hintText: widget.into ? 'Change from the bank, float top-up' : 'Who the money went to',
+                  labelText: widget.into ? tr('What it is') : tr('Paid to'),
+                  hintText: widget.into ? tr('Change from the bank, float top-up') : tr('Who the money went to'),
                   border: const OutlineInputBorder(),
                 ),
               ),
@@ -180,7 +181,7 @@ class _PaidOutDialogState extends State<_PaidOutDialog> {
                 mode: _focused == _amount
                     ? PosKeyboardMode.decimal
                     : PosKeyboardMode.text,
-                submitLabel: 'Continue',
+                submitLabel: tr('Continue'),
                 onSubmit: _canPay ? _submit : null,
               ),
             ],
@@ -190,11 +191,11 @@ class _PaidOutDialogState extends State<_PaidOutDialog> {
       actions: [
         TextButton(
           onPressed: () => Navigator.pop(context),
-          child: const Text('Cancel'),
+          child: Text(tr('Cancel')),
         ),
         FilledButton(
           onPressed: _canPay ? _submit : null,
-          child: const Text('Continue'),
+          child: Text(tr('Continue')),
         ),
       ],
     );

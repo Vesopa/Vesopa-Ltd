@@ -37,6 +37,7 @@ import 'pin_dialog.dart' show maxPinLength;
 import 'staff_handover.dart';
 import 'widgets/pos_message.dart';
 import 'widgets/staff_pin_pad.dart';
+import 'package:vesopa_epos/l10n/tr.dart';
 
 /// Offer the till to somebody else.
 ///
@@ -49,8 +50,7 @@ Future<String?> showSignOnPad(BuildContext context, WidgetRef ref) async {
   if (!ref.read(canSignOnProvider)) {
     PosMessenger.info(
       context,
-      'Nobody is set up to sign on at this venue yet, or this terminal has not '
-      'downloaded the staff list. Settings › Staff.',
+      tr('Nobody is set up to sign on at this venue yet, or this terminal has not downloaded the staff list. Settings › Staff.'),
     );
     return null;
   }
@@ -181,7 +181,7 @@ class _SignOnPadState extends ConsumerState<_SignOnPad> {
             pin: _pin,
             onKey: _key,
             onCancel: _checking ? () {} : () => Navigator.of(context).pop(),
-            prompt: 'Type your PIN to take the till',
+            prompt: tr('Type your PIN to take the till'),
             error: _error,
             busy: _checking,
             rejections: _rejections,

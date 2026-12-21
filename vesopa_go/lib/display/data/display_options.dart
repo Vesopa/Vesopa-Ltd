@@ -12,6 +12,7 @@ library;
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'control.dart';
+import 'package:vesopa_go/l10n/tr.dart';
 
 /// The tiles a screen can carry, in the Windows display's order and words.
 const displayTiles = <String, String>{
@@ -159,12 +160,12 @@ class DisplayOptions {
   /// the Windows display's defaults.
   TillControl applyTo(TillControl? c) {
     final till = c ??
-        const TillControl(
+        TillControl(
           advertFolder: '',
           idleSeconds: 45,
           dwellSeconds: 12,
           showPrices: true,
-          thankYou: 'Thank you',
+          thankYou: tr('Thank you'),
           thankYouSeconds: 20,
           screenKey: '',
           fullScreen: true,
@@ -174,7 +175,7 @@ class DisplayOptions {
           fillScreen: true,
           standingMessage: '',
           customerQr: '',
-          customerQrCaption: 'Scan to join',
+          customerQrCaption: tr('Scan to join'),
           childLock: false,
         );
     String or(String mine, String theirs) => mine.trim().isEmpty ? theirs : mine.trim();

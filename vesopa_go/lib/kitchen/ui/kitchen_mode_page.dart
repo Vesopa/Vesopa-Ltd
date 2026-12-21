@@ -40,6 +40,7 @@ import '../data/screen_profile.dart';
 import '../data/ticket.dart';
 import '../kitchen_printer.dart';
 import '../../remote/go_remote.dart';
+import 'package:vesopa_go/l10n/tr.dart';
 
 const _amber = Color(0xFFFF9F0A);
 const _red = Color(0xFFFF453A);
@@ -314,8 +315,8 @@ class _KitchenModePageState extends ConsumerState<KitchenModePage> {
           ),
         ),
         actions: [
-          TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Cancel')),
-          TextButton(onPressed: () => Navigator.pop(ctx, c.text.trim()), child: const Text('Save')),
+          TextButton(onPressed: () => Navigator.pop(ctx), child: Text(tr('Cancel'))),
+          TextButton(onPressed: () => Navigator.pop(ctx, c.text.trim()), child: Text(tr('Save'))),
         ],
       ),
     );
@@ -333,8 +334,8 @@ class _KitchenModePageState extends ConsumerState<KitchenModePage> {
     final s = ref.read(kitchenSessionProvider).value;
     if (s == null) return;
     final board = s.screen;
-    final name = await _askText(board.isBuiltIn ? 'Name this kitchen' : 'Rename kitchen',
-        initial: board.isBuiltIn ? '' : board.name, hint: 'Main kitchen, Lounge kitchen, Pizza oven');
+    final name = await _askText(board.isBuiltIn ? tr('Name this kitchen') : tr('Rename kitchen'),
+        initial: board.isBuiltIn ? '' : board.name, hint: tr('Main kitchen, Lounge kitchen, Pizza oven'));
     if (name == null) return;
     try {
       final n = ref.read(kitchenSessionProvider.notifier);
@@ -379,7 +380,7 @@ class _KitchenModePageState extends ConsumerState<KitchenModePage> {
   }
 
   Future<void> _addKitchen() async {
-    final name = await _askText('New kitchen', hint: 'Lounge kitchen');
+    final name = await _askText(tr('New kitchen'), hint: tr('Lounge kitchen'));
     if (name == null) return;
     try {
       await ref.read(kitchenSessionProvider.notifier).addScreen(name);
@@ -397,7 +398,7 @@ class _KitchenModePageState extends ConsumerState<KitchenModePage> {
       builder: (ctx) {
         final c = TextEditingController(text: now);
         return AlertDialog.adaptive(
-          title: const Text('Kitchen printer'),
+          title: Text(tr('Kitchen printer')),
           content: Padding(
             padding: const EdgeInsets.only(top: 12),
             child: Material(
@@ -407,17 +408,17 @@ class _KitchenModePageState extends ConsumerState<KitchenModePage> {
                   controller: c,
                   autofocus: true,
                   keyboardType: TextInputType.url,
-                  decoration: const InputDecoration(labelText: 'Address on the Wi-Fi', hintText: '192.168.1.60 or 192.168.1.60:9100'),
+                  decoration: InputDecoration(labelText: tr('Address on the Wi-Fi'), hintText: tr('192.168.1.60 or 192.168.1.60:9100')),
                 ),
                 const SizedBox(height: 8),
-                const Text('A network kitchen printer (ESC/POS, port 9100), as the till uses. Empty: this device\'s own printing (AirPrint, Android printing).',
+                Text(tr('A network kitchen printer (ESC/POS, port 9100), as the till uses. Empty: this device\'s own printing (AirPrint, Android printing).'),
                     style: TextStyle(fontSize: 12)),
               ]),
             ),
           ),
           actions: [
-            TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Cancel')),
-            TextButton(onPressed: () => Navigator.pop(ctx, c.text.trim()), child: const Text('Save')),
+            TextButton(onPressed: () => Navigator.pop(ctx), child: Text(tr('Cancel'))),
+            TextButton(onPressed: () => Navigator.pop(ctx, c.text.trim()), child: Text(tr('Save'))),
           ],
         );
       },
@@ -441,28 +442,28 @@ class _KitchenModePageState extends ConsumerState<KitchenModePage> {
     final lan = LanService.instance;
     final updated = board.lastUpdated;
     return [
-      ConnSection('How tickets arrive', [
-        ConnRow(Icons.lan_rounded, 'From the tills, over the Wi-Fi',
+      ConnSection(tr('How tickets arrive'), [
+        ConnRow(Icons.lan_rounded, tr('From the tills, over the Wi-Fi'),
             lan.node == null
                 ? 'Not started'
                 : lan.linked
                     ? 'Linked: tickets land in milliseconds, with or without the internet'
                     : 'Looking for the main till on this network',
             ok: lan.linked),
-        ConnRow(Icons.cloud_sync_rounded, 'From the back office, live',
+        ConnRow(Icons.cloud_sync_rounded, tr('From the back office, live'),
             board.online
                 ? 'Live${updated == null ? '' : ', updated ${TimeOfDay.fromDateTime(updated).format(context)}'}'
                 : 'Reconnecting: the tills still reach this kitchen over the Wi-Fi',
             ok: board.online),
-        ConnRow(Icons.outbox_rounded, 'Waiting to send', board.queuedActions == 0 ? 'Nothing' : '${board.queuedActions} done or recalled, sent when back',
+        ConnRow(Icons.outbox_rounded, tr('Waiting to send'), board.queuedActions == 0 ? 'Nothing' : '${board.queuedActions} done or recalled, sent when back',
             ok: board.queuedActions == 0),
       ], warnings: [
-        if (!board.online && !lan.linked) 'This kitchen can hear neither the back office nor the tills. Check the Wi-Fi.',
+        if (!board.online && !lan.linked) tr('This kitchen can hear neither the back office nor the tills. Check the Wi-Fi.'),
       ]),
-      ConnSection('This kitchen', [
-        ConnRow(Icons.soup_kitchen_rounded, 'Name', s.screen.isBuiltIn ? 'Not named (every station)' : s.screen.name, neutral: true, onTap: _rename),
-        ConnRow(Icons.store_mall_directory_rounded, 'Sites it cooks for', s.sitesLabel, neutral: true, onTap: _chooseSites),
-        ConnRow(Icons.view_column_rounded, 'Stations',
+      ConnSection(tr('This kitchen'), [
+        ConnRow(Icons.soup_kitchen_rounded, tr('Name'), s.screen.isBuiltIn ? 'Not named (every station)' : s.screen.name, neutral: true, onTap: _rename),
+        ConnRow(Icons.store_mall_directory_rounded, tr('Sites it cooks for'), s.sitesLabel, neutral: true, onTap: _chooseSites),
+        ConnRow(Icons.view_column_rounded, tr('Stations'),
             s.screen.stations.isEmpty ? 'Every station' : s.screen.stations.map(s.labelFor).join(', '), neutral: true),
       ]),
     ];
@@ -476,9 +477,9 @@ class _KitchenModePageState extends ConsumerState<KitchenModePage> {
       showDragHandle: true,
       useSafeArea: true,
       builder: (c) => ListView(shrinkWrap: true, padding: const EdgeInsets.fromLTRB(16, 0, 16, 24), children: [
-        Text('Which board is this?', style: Theme.of(c).textTheme.titleLarge?.copyWith(fontWeight: FontWeight.w700)),
+        Text(tr('Which board is this?'), style: Theme.of(c).textTheme.titleLarge?.copyWith(fontWeight: FontWeight.w700)),
         const SizedBox(height: 4),
-        Text('Its tickets, from the stations the back office gave it.', style: Theme.of(c).textTheme.bodySmall),
+        Text(tr('Its tickets, from the stations the back office gave it.'), style: Theme.of(c).textTheme.bodySmall),
         const SizedBox(height: 12),
         for (final p in session.choices)
           Card(
@@ -517,8 +518,8 @@ class _KitchenModePageState extends ConsumerState<KitchenModePage> {
             child: Column(children: [
               ListTile(
                 leading: const Icon(Icons.soup_kitchen_rounded),
-                title: Text(s.screen.isBuiltIn ? 'Name this kitchen' : s.screen.name),
-                subtitle: Text(s.screen.isBuiltIn ? 'So the tills and the back office can send to it by name.' : 'Rename this kitchen'),
+                title: Text(s.screen.isBuiltIn ? tr('Name this kitchen') : s.screen.name),
+                subtitle: Text(s.screen.isBuiltIn ? tr('So the tills and the back office can send to it by name.') : tr('Rename this kitchen')),
                 trailing: const Icon(Icons.edit_rounded),
                 onTap: () => go(_rename),
               ),
@@ -526,8 +527,8 @@ class _KitchenModePageState extends ConsumerState<KitchenModePage> {
               StatefulBuilder(
                 builder: (c2, set) => ListTile(
                   leading: const Icon(Icons.notifications_active_rounded),
-                  title: const Text('New orders fill the screen'),
-                  subtitle: Text(_popupSecs == 0 ? 'Off' : 'For $_popupSecs seconds, with the chime. OK to change.'),
+                  title: Text(tr('New orders fill the screen')),
+                  subtitle: Text(_popupSecs == 0 ? tr('Off') : tr('For {0} seconds, with the chime. OK to change.', [_popupSecs])),
                   trailing: const Icon(Icons.timer_rounded),
                   onTap: () async {
                     const steps = [0, 5, 10, 15, 20, 30, 60];
@@ -540,15 +541,15 @@ class _KitchenModePageState extends ConsumerState<KitchenModePage> {
               const Divider(height: 1),
               ListTile(
                 leading: const Icon(Icons.store_mall_directory_rounded),
-                title: const Text('Sites it cooks for'),
-                subtitle: Text(s.sites.isEmpty ? 'Every site (the venue has no sites set up)' : s.sitesLabel),
+                title: Text(tr('Sites it cooks for')),
+                subtitle: Text(s.sites.isEmpty ? tr('Every site (the venue has no sites set up)') : s.sitesLabel),
                 trailing: const Icon(Icons.chevron_right_rounded),
                 onTap: () => go(_chooseSites),
               ),
               const Divider(height: 1),
               ListTile(
                 leading: const Icon(Icons.view_column_rounded),
-                title: const Text('Which kitchen this device shows'),
+                title: Text(tr('Which kitchen this device shows')),
                 subtitle: Text(s.screen.name),
                 trailing: const Icon(Icons.chevron_right_rounded),
                 onTap: () => go(_pickBoard),
@@ -556,8 +557,8 @@ class _KitchenModePageState extends ConsumerState<KitchenModePage> {
               const Divider(height: 1),
               ListTile(
                 leading: const Icon(Icons.add_rounded),
-                title: const Text('Add a kitchen'),
-                subtitle: const Text('Another kitchen, for other sites or stations'),
+                title: Text(tr('Add a kitchen')),
+                subtitle: Text(tr('Another kitchen, for other sites or stations')),
                 onTap: () => go(_addKitchen),
               ),
             ]),
@@ -567,10 +568,10 @@ class _KitchenModePageState extends ConsumerState<KitchenModePage> {
           child: Column(children: [
             ListTile(
               leading: const Icon(Icons.print_rounded),
-              title: const Text('Kitchen printer'),
+              title: Text(tr('Kitchen printer')),
               subtitle: FutureBuilder<String>(
                 future: kitchenPrinter(),
-                builder: (_, v) => Text((v.data ?? '').isEmpty ? 'This device\'s own printing' : v.data!),
+                builder: (_, v) => Text((v.data ?? '').isEmpty ? tr('This device\'s own printing') : v.data!),
               ),
               trailing: const Icon(Icons.chevron_right_rounded),
               onTap: () {
@@ -585,7 +586,7 @@ class _KitchenModePageState extends ConsumerState<KitchenModePage> {
                 var on = v.data ?? false;
                 return SwitchListTile(
                   secondary: const Icon(Icons.receipt_long_rounded),
-                  title: const Text('Print each new ticket'),
+                  title: Text(tr('Print each new ticket')),
                   value: on,
                   onChanged: (x) async {
                     await setKitchenAutoPrint(x);
@@ -600,8 +601,8 @@ class _KitchenModePageState extends ConsumerState<KitchenModePage> {
         Card(
           child: ListTile(
             leading: const Icon(Icons.router_rounded),
-            title: const Text('Network and hardware'),
-            subtitle: const Text('How tickets reach this kitchen: the tills over Wi-Fi, the back office, the printer'),
+            title: Text(tr('Network and hardware')),
+            subtitle: Text(tr('How tickets reach this kitchen: the tills over Wi-Fi, the back office, the printer')),
             trailing: const Icon(Icons.chevron_right_rounded),
             onTap: () {
               Navigator.pop(context);
@@ -614,7 +615,7 @@ class _KitchenModePageState extends ConsumerState<KitchenModePage> {
           return Card(
             child: SwitchListTile(
               secondary: const Icon(Icons.notifications_active_rounded),
-              title: const Text('Chime for new tickets'),
+              title: Text(tr('Chime for new tickets')),
               value: s?.sound ?? true,
               onChanged: (v) => ref.read(kitchenSessionProvider.notifier).setSound(v),
             ),
@@ -648,22 +649,22 @@ class _KitchenModePageState extends ConsumerState<KitchenModePage> {
     if (_problem != null && board.tickets.isEmpty) {
       body = _Message(
         icon: Icons.cloud_off_rounded,
-        title: 'The kitchen board could not start',
+        title: tr('The kitchen board could not start'),
         words: _problem!,
-        action: FilledButton.icon(onPressed: _start, icon: const Icon(Icons.refresh_rounded), label: const Text('Try again')),
+        action: FilledButton.icon(onPressed: _start, icon: const Icon(Icons.refresh_rounded), label: Text(tr('Try again'))),
       );
     } else if (board.loading && board.tickets.isEmpty) {
       body = const Center(child: CircularProgressIndicator());
     } else {
       body = switch (_tab) {
         _Tab.open => open.isEmpty
-            ? const _Message(icon: Icons.check_circle_outline_rounded, title: 'All caught up', words: 'New tickets appear here the moment a till sends them.')
+            ? _Message(icon: Icons.check_circle_outline_rounded, title: tr('All caught up'), words: 'New tickets appear here the moment a till sends them.')
             : _OpenBoard(tickets: open, session: session ?? KitchenSession.empty, now: board.now, profile: profile, flash: _flash, phone: phone),
         _Tab.done => done.isEmpty
-            ? _Message(icon: Icons.history_rounded, title: 'Nothing finished yet', words: 'Finished tickets stay here for ${profile.recallWindow.inMinutes} minutes, to recall.')
+            ? _Message(icon: Icons.history_rounded, title: tr('Nothing finished yet'), words: 'Finished tickets stay here for ${profile.recallWindow.inMinutes} minutes, to recall.')
             : _DoneList(tickets: done, session: session ?? KitchenSession.empty, now: board.now),
         _Tab.orders => orders.isEmpty
-            ? const _Message(icon: Icons.phone_iphone_rounded, title: 'No orders from phones', words: 'Orders from the venue\'s online menu appear here.')
+            ? _Message(icon: Icons.phone_iphone_rounded, title: tr('No orders from phones'), words: 'Orders from the venue\'s online menu appear here.')
             : _OrdersList(orders: orders),
       };
     }
@@ -677,7 +678,7 @@ class _KitchenModePageState extends ConsumerState<KitchenModePage> {
         title: TvTap(
           onTap: _pickBoard,
           radius: 10,
-          label: 'Choose the board',
+          label: tr('Choose the board'),
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
             Text(profile.name, style: t.titleMedium?.copyWith(color: Colors.white, fontWeight: FontWeight.w800)),
             Text(
@@ -692,7 +693,7 @@ class _KitchenModePageState extends ConsumerState<KitchenModePage> {
           _LiveDot(online: board.online, queued: board.queuedActions),
           const SizedBox(width: 6),
           _Clock(now: board.now),
-          IconButton(tooltip: 'Settings', icon: const Icon(Icons.settings_rounded), onPressed: _settings),
+          IconButton(tooltip: tr('Settings'), icon: const Icon(Icons.settings_rounded), onPressed: _settings),
         ],
         bottom: PreferredSize(
           preferredSize: const Size.fromHeight(52),
@@ -707,9 +708,9 @@ class _KitchenModePageState extends ConsumerState<KitchenModePage> {
                 showSelectedIcon: false,
                 // Open | Closed | Phone orders (owner, 2026-11-27).
                 segments: [
-                  ButtonSegment(value: _Tab.open, label: Text('Open ${open.length}')),
-                  ButtonSegment(value: _Tab.done, label: Text(phone ? 'Closed' : 'Closed ${done.length}')),
-                  ButtonSegment(value: _Tab.orders, label: Text(orders.any((o) => o.isWaiting) ? 'Phone orders •' : 'Phone orders')),
+                  ButtonSegment(value: _Tab.open, label: Text(tr('Open {0}', [open.length]))),
+                  ButtonSegment(value: _Tab.done, label: Text(phone ? tr('Closed') : tr('Closed {0}', [done.length]))),
+                  ButtonSegment(value: _Tab.orders, label: Text(orders.any((o) => o.isWaiting) ? tr('Phone orders •') : tr('Phone orders'))),
                 ],
                 selected: {_tab},
                 onSelectionChanged: (s) {
@@ -772,7 +773,7 @@ class _NewOrderCard extends StatelessWidget {
                 Row(children: [
                   Icon(Icons.notifications_active_rounded, color: Tp.lime, size: 34),
                   const SizedBox(width: 10),
-                  Expanded(child: Text('New order', style: t.headlineMedium?.copyWith(color: Colors.white, fontWeight: FontWeight.w900))),
+                  Expanded(child: Text(tr('New order'), style: t.headlineMedium?.copyWith(color: Colors.white, fontWeight: FontWeight.w900))),
                   TweenAnimationBuilder<double>(
                     tween: Tween(begin: 1, end: 0),
                     duration: Duration(seconds: seconds),
@@ -786,7 +787,7 @@ class _NewOrderCard extends StatelessWidget {
                 const SizedBox(height: 12),
                 Flexible(child: SingleChildScrollView(child: _TicketCard(ticket: ticket, session: session, now: now, profile: profile, onDone: onClose))),
                 const SizedBox(height: 10),
-                Text('Press OK to close · say "mark it done" on Vesopa Go', textAlign: TextAlign.center, style: t.bodyMedium?.copyWith(color: Colors.white60)),
+                Text(tr('Press OK to close · say "mark it done" on Vesopa Go'), textAlign: TextAlign.center, style: t.bodyMedium?.copyWith(color: Colors.white60)),
               ]),
             ),
           ),
@@ -842,8 +843,8 @@ class _OpenBoard extends ConsumerWidget {
           return Dismissible(
             key: ValueKey('t-${ticket.id}'),
             // Left: done (the main action, as Mail's archive); right: rush.
-            background: _SwipeBack(colour: _amber, icon: Icons.bolt_rounded, label: ticket.rushed ? 'Unrush' : 'Rush', left: true),
-            secondaryBackground: _SwipeBack(colour: Tp.lime, icon: Icons.check_rounded, label: 'Done', left: false),
+            background: _SwipeBack(colour: _amber, icon: Icons.bolt_rounded, label: ticket.rushed ? tr('Unrush') : tr('Rush'), left: true),
+            secondaryBackground: _SwipeBack(colour: Tp.lime, icon: Icons.check_rounded, label: tr('Done'), left: false),
             confirmDismiss: (dir) async {
               HapticFeedback.mediumImpact();
               if (dir == DismissDirection.startToEnd) {
@@ -929,7 +930,7 @@ Future<void> showFullTicket(BuildContext context, {required Ticket ticket, requi
                       ref.read(ticketBoardProvider.notifier).rush(live, !live.rushed);
                     },
                     icon: const Icon(Icons.bolt_rounded, color: _amber),
-                    label: Text(live.rushed ? 'Take off rush' : 'Rush'),
+                    label: Text(live.rushed ? tr('Take off rush') : tr('Rush')),
                   ),
                 ),
                 const SizedBox(width: 10),
@@ -945,7 +946,7 @@ Future<void> showFullTicket(BuildContext context, {required Ticket ticket, requi
                       }
                     },
                     icon: const Icon(Icons.print_rounded),
-                    label: const Text('Print'),
+                    label: Text(tr('Print')),
                   ),
                 ),
               ]),
@@ -1107,7 +1108,7 @@ class _TicketCard extends ConsumerWidget {
                       Container(
                         padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
                         decoration: BoxDecoration(color: _amber, borderRadius: BorderRadius.circular(99)),
-                        child: const Text('RUSH', style: TextStyle(color: Colors.black, fontWeight: FontWeight.w900, fontSize: 12)),
+                        child: Text(tr('RUSH'), style: TextStyle(color: Colors.black, fontWeight: FontWeight.w900, fontSize: 12)),
                       ),
                     ],
                   ]),
@@ -1140,7 +1141,7 @@ class _TicketCard extends ConsumerWidget {
               onDone?.call();
             },
             icon: const Icon(Icons.check_rounded),
-            label: const Text('Done', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 17)),
+            label: Text(tr('Done'), style: TextStyle(fontWeight: FontWeight.w800, fontSize: 17)),
           ),
         ),
       ]),
@@ -1158,7 +1159,7 @@ class _TicketCard extends ConsumerWidget {
         child: Column(mainAxisSize: MainAxisSize.min, children: [
           ListTile(
             leading: const Icon(Icons.bolt_rounded, color: _amber),
-            title: Text(ticket.rushed ? 'Take off rush' : 'Rush it to the front'),
+            title: Text(ticket.rushed ? tr('Take off rush') : tr('Rush it to the front')),
             onTap: () {
               Navigator.pop(c);
               board.rush(ticket, !ticket.rushed);
@@ -1167,7 +1168,7 @@ class _TicketCard extends ConsumerWidget {
           if (onOpen != null)
             ListTile(
               leading: const Icon(Icons.open_in_full_rounded),
-              title: const Text('See the whole ticket'),
+              title: Text(tr('See the whole ticket')),
               onTap: () {
                 Navigator.pop(c);
                 onOpen!();
@@ -1175,7 +1176,7 @@ class _TicketCard extends ConsumerWidget {
             ),
           ListTile(
             leading: Icon(Icons.check_circle_rounded, color: Tp.lime),
-            title: const Text('Mark it done'),
+            title: Text(tr('Mark it done')),
             onTap: () {
               Navigator.pop(c);
               board.bump(ticket);
@@ -1240,7 +1241,7 @@ class _ClippedState extends State<_Clipped> {
             key: const ValueKey('ticket-more'),
             onTap: widget.onOpen,
             radius: 0,
-            label: 'See the whole ticket',
+            label: tr('See the whole ticket'),
             child: Container(
               padding: const EdgeInsets.fromLTRB(14, 22, 14, 6),
               decoration: const BoxDecoration(
@@ -1259,7 +1260,7 @@ class _ClippedState extends State<_Clipped> {
                     const Icon(Icons.unfold_more_rounded, size: 16, color: Colors.white),
                     const SizedBox(width: 4),
                     Flexible(
-                      child: Text(GoDevice.remote.value ? 'More · press OK to see all' : 'More · tap to see all',
+                      child: Text(GoDevice.remote.value ? tr('More · press OK to see all') : tr('More · tap to see all'),
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
                           style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w700, fontSize: 13)),
@@ -1306,7 +1307,7 @@ class _DoneList extends ConsumerWidget {
                 HapticFeedback.mediumImpact();
                 board.recall(ticket);
               },
-              child: const Text('Recall'),
+              child: Text(tr('Recall')),
             ),
           ),
         );
@@ -1358,7 +1359,7 @@ class _OrdersList extends ConsumerWidget {
                   final problem = await ref.read(dineInInboxProvider.notifier).move(o, next);
                   if (problem != null && context.mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(problem)));
                 },
-                child: Text(switch (next) { 'accepted' => 'Accept', 'ready' => 'Ready', _ => 'Served' }),
+                child: Text(switch (next) { 'accepted' => tr('Accept'), 'ready' => tr('Ready'), _ => tr('Served') }),
               ),
             ]),
           ),
@@ -1375,7 +1376,7 @@ class _LiveDot extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Tooltip(
-        message: online ? 'Live' : (queued > 0 ? 'Offline: $queued waiting to send' : 'Offline: the tills still reach this screen'),
+        message: online ? tr('Live') : (queued > 0 ? tr('Offline: {0} waiting to send', [queued]) : tr('Offline: the tills still reach this screen')),
         child: Row(mainAxisSize: MainAxisSize.min, children: [
           AnimatedContainer(
             duration: const Duration(milliseconds: 300),
@@ -1444,9 +1445,9 @@ class _SitesSheetState extends State<_SitesSheet> {
     final t = Theme.of(context).textTheme;
     return SafeArea(
       child: ListView(shrinkWrap: true, padding: const EdgeInsets.fromLTRB(16, 0, 16, 16), children: [
-        Text('Sites for ${widget.kitchen}', style: t.titleLarge?.copyWith(fontWeight: FontWeight.w700)),
+        Text(tr('Sites for {0}', [widget.kitchen]), style: t.titleLarge?.copyWith(fontWeight: FontWeight.w700)),
         const SizedBox(height: 4),
-        Text('Orders from these sites\' tills come to this kitchen. None ticked: every site.', style: t.bodySmall),
+        Text(tr('Orders from these sites\' tills come to this kitchen. None ticked: every site.'), style: t.bodySmall),
         const SizedBox(height: 8),
         for (final s in widget.sites)
           CheckboxListTile(
@@ -1460,7 +1461,7 @@ class _SitesSheetState extends State<_SitesSheet> {
         FilledButton(
           key: const ValueKey('sites-save'),
           onPressed: () => Navigator.pop(context, _on),
-          child: Text(_on.isEmpty ? 'Every site' : 'Save ${_on.length} site${_on.length == 1 ? '' : 's'}'),
+          child: Text(_on.isEmpty ? tr('Every site') : tr('Save {0} site{1}', [_on.length, _on.length == 1 ? '' : 's'])),
         ),
       ]),
     );

@@ -26,6 +26,7 @@ import '../main.dart';
 import 'go_terminal_provider.dart';
 import 'payment_provider.dart';
 import 'teya_provider.dart';
+import 'package:vesopa_epos/l10n/tr.dart';
 
 /// The prefix a test payment on the reader hardware carries in the till's
 /// records. Such a sale is a training sale: no money was taken.
@@ -58,7 +59,7 @@ class VesopaReaderInfo {
   /// The hardware takes test payments only.
   bool get testOnly => kind == 'reader';
 
-  String get kindLabel => isGo ? 'Vesopa Go · Tap to Pay' : 'Vesopa Reader hardware · test payments only';
+  String get kindLabel => isGo ? tr('Vesopa Go · Tap to Pay') : tr('Vesopa Reader hardware · test payments only');
 
   factory VesopaReaderInfo.fromJson(Map<String, dynamic> j) => VesopaReaderInfo(
         kind: '${j['kind'] ?? 'go'}' == 'reader' ? 'reader' : 'go',
@@ -167,11 +168,11 @@ class VesopaReaderController extends AsyncNotifier<VesopaReaderState> {
   Future<Map<String, dynamic>> _call(String method, String path, {Map<String, Object?>? body}) async {
     final token = ref.read(sessionProvider).terminalToken;
     if (token == null || token.isEmpty) {
-      throw VesopaReaderException('This till is not signed in to the back office.');
+      throw VesopaReaderException(tr('This till is not signed in to the back office.'));
     }
     final till = await terminalDeviceId();
     final uri = Uri.parse('${ref.read(apiBaseProvider)}$path');
-    final headers = {'Authorization': 'Bearer $token', 'Content-Type': 'application/json'};
+    final headers = {'Authorization': tr('Bearer {0}', [token]), 'Content-Type': 'application/json'};
     final payload = jsonEncode({'till_id': till, 'till_name': ref.read(terminalNameProvider), ...?body});
     final http.Response res;
     try {
@@ -182,7 +183,7 @@ class VesopaReaderController extends AsyncNotifier<VesopaReaderState> {
       })
           .timeout(const Duration(seconds: 12));
     } catch (_) {
-      throw VesopaReaderException('Could not reach the Vesopa server. Check the internet connection.');
+      throw VesopaReaderException(tr('Could not reach the Vesopa server. Check the internet connection.'));
     }
     Map<String, dynamic> j = const {};
     try {
@@ -274,7 +275,7 @@ class VesopaHardwareProvider implements CloudStatusCard {
   final http.Client _http;
 
   @override
-  String get brand => 'Vesopa Reader';
+  String get brand => tr('Vesopa Reader');
 
   @override
   String get method => 'card';
@@ -311,7 +312,7 @@ class VesopaHardwareProvider implements CloudStatusCard {
     _abandoned = true;
   }
 
-  Map<String, String> get _headers => {'Authorization': 'Bearer $token', 'Content-Type': 'application/json'};
+  Map<String, String> get _headers => {'Authorization': tr('Bearer {0}', [token]), 'Content-Type': 'application/json'};
 
   Future<Map<String, dynamic>> _send(String method, String path, {Object? body}) async {
     final uri = Uri.parse('$apiBase$path');
@@ -320,7 +321,7 @@ class VesopaHardwareProvider implements CloudStatusCard {
       res = await (method == 'POST' ? _http.post(uri, headers: _headers, body: jsonEncode(body ?? {})) : _http.get(uri, headers: _headers))
           .timeout(const Duration(seconds: 12));
     } catch (_) {
-      throw TeyaException('Could not reach the Vesopa server. Check the internet connection.');
+      throw TeyaException(tr('Could not reach the Vesopa server. Check the internet connection.'));
     }
     Map<String, dynamic> j = const {};
     try {
@@ -353,12 +354,12 @@ class VesopaHardwareProvider implements CloudStatusCard {
       finalState: done,
       outcome: outcome,
       message: switch (outcome) {
-        'paid' => 'Test payment approved. No money was taken${last4 == null ? '' : ' (card ending $last4)'}.',
-        'declined' => 'Not approved${result?['message'] == null ? '' : ': ${result!['message']}'}',
-        'cancelled' => 'Cancelled. No money was taken.',
-        'expired' => 'No card was tapped in time.',
+        'paid' => tr('Test payment approved. No money was taken{0}.', [last4 == null ? '' : tr(' (card ending {0})', [last4])]),
+        'declined' => tr('Not approved{0}', [result?['message'] == null ? '' : ': ${result!['message']}']),
+        'cancelled' => tr('Cancelled. No money was taken.'),
+        'expired' => tr('No card was tapped in time.'),
         'failed' => '${result?['message'] ?? 'The reader could not read the card.'}',
-        _ => job['state'] == 'sent' ? 'Ask the customer to tap their card on the Vesopa Reader.' : 'Waking the Vesopa Reader…',
+        _ => job['state'] == 'sent' ? tr('Ask the customer to tap their card on the Vesopa Reader.') : tr('Waking the Vesopa Reader…'),
       },
       gatewayPaymentId: id,
       cardLast4: last4,
@@ -378,7 +379,7 @@ class VesopaHardwareProvider implements CloudStatusCard {
     _abandoned = false;
     final id = const Uuid().v4().replaceAll('-', '').substring(0, 24);
     _job = id;
-    onProgress?.call(null, 'Sending to $readerName…');
+    onProgress?.call(null, tr('Sending to {0}…', [readerName]));
     try {
       await _send('POST', '/api/go/readers/${Uri.encodeComponent(readerId)}/jobs', body: {
         'id': id,
@@ -404,7 +405,7 @@ class VesopaHardwareProvider implements CloudStatusCard {
         cancelSent = true;
         try {
           await _send('POST', '/api/go/readers/${Uri.encodeComponent(readerId)}/jobs/$id/cancel');
-          onCancelAnswered?.call(true, 'Asked the reader to stop.');
+          onCancelAnswered?.call(true, tr('Asked the reader to stop.'));
         } on TeyaException catch (e) {
           onCancelAnswered?.call(false, e.message);
         }
@@ -449,7 +450,7 @@ class VesopaHardwareProvider implements CloudStatusCard {
       approved: false,
       amountMinor: amountMinor,
       sessionId: _job,
-      message: 'No answer from $readerName. It was a test payment: no money was taken.',
+      message: tr('No answer from {0}. It was a test payment: no money was taken.', [readerName]),
       outcome: CardOutcome.failed,
     );
   }
@@ -457,5 +458,5 @@ class VesopaHardwareProvider implements CloudStatusCard {
   /// Nothing to give back: no money was taken.
   @override
   Future<({bool ok, String message, String? refundId})> refund(String reference, int amountMinor) async =>
-      (ok: true, message: 'That was a test payment on the Vesopa Reader: no money was taken, so there is nothing to refund.', refundId: null);
+      (ok: true, message: tr('That was a test payment on the Vesopa Reader: no money was taken, so there is nothing to refund.'), refundId: null);
 }

@@ -8,6 +8,7 @@ import '../../data/commerce.dart';
 import '../../data/local/database.dart';
 import '../../data/tender_engine.dart';
 import '../theme.dart';
+import 'package:vesopa_epos/l10n/tr.dart';
 
 String _money(int minor) =>
     NumberFormat.currency(locale: 'en_GB', symbol: '£').format(minor / 100);
@@ -163,8 +164,8 @@ class TenderColumn extends StatelessWidget {
         _label(
           context,
           state.isSplit
-              ? 'SHARE ${state.activeShare + 1} OF ${state.shares.length}'
-              : 'LEFT TO PAY',
+              ? tr('SHARE {0} OF {1}', [state.activeShare + 1, state.shares.length])
+              : tr('LEFT TO PAY'),
           v,
         ),
         SizedBox(height: 6 * v),
@@ -243,11 +244,11 @@ class TenderColumn extends StatelessWidget {
       children: [
         Row(
           children: [
-            Expanded(child: _label(context, 'TENDERED', v)),
+            Expanded(child: _label(context, tr('TENDERED'), v)),
             // The way back out of a mis-tap, sitting with the money it undoes.
             if (state.tenders.isNotEmpty && onUndo != null)
               _TextKey(
-                label: 'Undo',
+                label: tr('Undo'),
                 scale: v,
                 colour: pay.dangerInk,
                 onTap: onUndo,
@@ -258,7 +259,7 @@ class TenderColumn extends StatelessWidget {
 
         if (state.tenders.isEmpty)
           Text(
-            'Nothing taken yet',
+            tr('Nothing taken yet'),
             style: TextStyle(fontSize: 18 * v, color: pay.inkDim),
           )
         else
@@ -267,7 +268,7 @@ class TenderColumn extends StatelessWidget {
               children: [
                 Expanded(
                   child: Text(
-                    t.entryMode == 'manual' ? '${t.label} (keyed)' : t.label,
+                    t.entryMode == 'manual' ? tr('{0} (keyed)', [t.label]) : t.label,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: TextStyle(fontSize: 19 * v, color: pay.inkSoft),
@@ -313,7 +314,7 @@ class TenderColumn extends StatelessWidget {
               children: [
                 Expanded(
                   child: Text(
-                    'Change',
+                    tr('Change'),
                     style:
                         TextStyle(fontSize: 15 * v, color: pay.changeLabel),
                   ),
@@ -361,7 +362,7 @@ class TenderColumn extends StatelessWidget {
             ),
           if (onClearSplit != null)
             _TextKey(
-              label: 'Un-split',
+              label: tr('Un-split'),
               scale: v,
               colour: pay.inkMuted,
               onTap: onClearSplit,
@@ -380,8 +381,8 @@ class TenderColumn extends StatelessWidget {
       children: [
         Expanded(
           child: _BigKey(
-            caption: 'TENDER',
-            label: 'Cash',
+            caption: tr('TENDER'),
+            label: tr('Cash'),
             scale: v,
             fill: pay.cash,
             ink: pay.onCash,
@@ -391,8 +392,8 @@ class TenderColumn extends StatelessWidget {
         SizedBox(width: 16 * v),
         Expanded(
           child: _BigKey(
-            caption: 'TENDER',
-            label: _isPartial && settings.allowPartialCard ? 'Part card' : 'Card',
+            caption: tr('TENDER'),
+            label: _isPartial && settings.allowPartialCard ? tr('Part card') : tr('Card'),
             scale: v,
             fill: pay.card,
             ink: pay.onCard,
@@ -413,7 +414,7 @@ class TenderColumn extends StatelessWidget {
       children: [
         Expanded(
           child: _FlatKey(
-            label: 'Manual card',
+            label: tr('Manual card'),
             scale: v,
             fontSize: 22 * v,
             onTap: _cardAmount == null
@@ -425,7 +426,7 @@ class TenderColumn extends StatelessWidget {
           SizedBox(width: 16 * v),
           Expanded(
             child: _FlatKey(
-              label: 'Cashback',
+              label: tr('Cashback'),
               scale: v,
               fontSize: 22 * v,
               onTap: _cardAmount == null ? null : () => onCashback!(_cardAmount!),
@@ -435,7 +436,7 @@ class TenderColumn extends StatelessWidget {
         SizedBox(width: 16 * v),
         Expanded(
           child: _FlatKey(
-            label: redeemLabel ?? 'Redeem points',
+            label: redeemLabel ?? tr('Redeem points'),
             scale: v,
             fontSize: 20 * v,
             highlighted: redeemHighlighted,
@@ -446,7 +447,7 @@ class TenderColumn extends StatelessWidget {
           SizedBox(width: 16 * v),
           Expanded(
             child: _FlatKey(
-              label: state.isSplit ? 'Shares' : 'Split bill',
+              label: state.isSplit ? tr('Shares') : tr('Split bill'),
               scale: v,
               fontSize: 22 * v,
               onTap: onSplit,
@@ -470,37 +471,37 @@ class TenderColumn extends StatelessWidget {
 
     final keys = <Widget>[
       _FlatKey(
-        label: 'Gift Card',
+        label: tr('Gift Card'),
         scale: v,
         fontSize: 19 * v,
         onTap: due > 0 ? () => onTender(TenderKind.giftCard, _amount) : null,
       ),
       _FlatKey(
-        label: 'Voucher',
+        label: tr('Voucher'),
         scale: v,
         fontSize: 19 * v,
         onTap: () => onTender(TenderKind.voucher, _amount),
       ),
       _FlatKey(
-        label: 'Deposit',
+        label: tr('Deposit'),
         scale: v,
         fontSize: 19 * v,
         onTap: due > 0 ? () => onTender(TenderKind.deposit, _amount) : null,
       ),
       _FlatKey(
-        label: 'Points',
+        label: tr('Points'),
         scale: v,
         fontSize: 19 * v,
         onTap: () => onTender(TenderKind.points, _amount),
       ),
       _FlatKey(
-        label: 'Discount',
+        label: tr('Discount'),
         scale: v,
         fontSize: 19 * v,
         onTap: onDiscount,
       ),
       _FlatKey(
-        label: 'Customer',
+        label: tr('Customer'),
         scale: v,
         fontSize: 19 * v,
         onTap: onCustomer,
@@ -509,15 +510,15 @@ class TenderColumn extends StatelessWidget {
         // The key says what it will do, and what it already did — a clerk who
         // has added service needs to see that from across the counter.
         label: state.totals.gratuityMinor > 0
-            ? 'Service ${_money(state.totals.gratuityMinor)}'
-            : 'Gratuity',
+            ? tr('Service {0}', [_money(state.totals.gratuityMinor)])
+            : tr('Gratuity'),
         scale: v,
         fontSize: 19 * v,
         highlighted: state.totals.gratuityMinor > 0,
         onTap: settings.gratuityEnabled ? onGratuity : null,
       ),
       _FlatKey(
-        label: 'Print bill',
+        label: tr('Print bill'),
         scale: v,
         fontSize: 19 * v,
         onTap: onPrintBill,
@@ -635,7 +636,7 @@ class PayKeypad extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           Text(
-            keyed ? 'TAKING' : 'AMOUNT',
+            keyed ? tr('TAKING') : tr('AMOUNT'),
             style: TextStyle(
               fontSize: 14 * v,
               letterSpacing: 2 * v,
@@ -669,7 +670,7 @@ class PayKeypad extends StatelessWidget {
               padding: EdgeInsets.only(top: 6 * v),
               child: Text(
                 settings.allowPartialCard
-                    ? '${_money(state.dueNowMinor - amountMinor)} more needed'
+                    ? tr('{0} more needed', [_money(state.dueNowMinor - amountMinor)])
                     : '${_money(state.dueNowMinor - amountMinor)} more needed '
                         '— card must cover the whole bill',
                 textAlign: TextAlign.right,
@@ -703,7 +704,7 @@ class PayKeypad extends StatelessWidget {
               if (i > 0) SizedBox(width: 12 * v),
               Expanded(
                 child: _QuickKey(
-                  label: amounts[i] == due ? 'Exact' : _money(amounts[i]),
+                  label: amounts[i] == due ? tr('Exact') : _money(amounts[i]),
                   scale: v,
                   onTap: () => onTender(TenderKind.cash, amounts[i]),
                 ),
@@ -753,7 +754,7 @@ class PayKeypad extends StatelessWidget {
                             // is the one a clerk hits fastest when a customer
                             // changes their mind. It is coloured as such.
                             ? _PadKey(
-                                label: 'CL',
+                                label: tr('CL'),
                                 scale: v,
                                 fill: pay.dangerFill,
                                 ink: pay.dangerInk,

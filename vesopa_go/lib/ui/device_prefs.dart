@@ -11,6 +11,7 @@ import 'package:permission_handler/permission_handler.dart' show openAppSettings
 import 'package:nfc_manager/nfc_manager.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:wakelock_plus/wakelock_plus.dart';
+import 'package:vesopa_go/l10n/tr.dart';
 
 class DevicePrefs {
   DevicePrefs._();
@@ -149,9 +150,9 @@ enum NfcState {
   /// The reason, in words a clerk can act on; null when it is on.
   String? get problem => switch (this) {
         NfcState.on => null,
-        NfcState.off => 'NFC is switched off. Switch it on in the device\'s settings to tap cards here.',
-        NfcState.none => 'This device has no NFC, so cards cannot be tapped on it.',
-        NfcState.unknown => 'NFC could not be checked on this device.',
+        NfcState.off => tr('NFC is switched off. Switch it on in the device\'s settings to tap cards here.'),
+        NfcState.none => tr('This device has no NFC, so cards cannot be tapped on it.'),
+        NfcState.unknown => tr('NFC could not be checked on this device.'),
       };
 
   /// Whether Go can open the settings page where NFC is switched on: Android

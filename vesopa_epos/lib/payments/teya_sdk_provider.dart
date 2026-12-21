@@ -4,6 +4,7 @@ import 'payment_provider.dart';
 import 'teya_provider.dart';
 import 'teya_receipt.dart';
 import 'teya_sdk.dart';
+import 'package:vesopa_epos/l10n/tr.dart';
 
 /// Card payments through Teya's own Windows SDK app (teya_sdk.dart), the way
 /// Teya require on Windows. With Vesopa's pairing app (2026-12-11) the till
@@ -36,7 +37,7 @@ class TeyaSdkProvider implements TeyaCard {
   final TeyaSdk _sdk;
 
   @override
-  String get brand => 'Teya';
+  String get brand => tr('Teya');
 
   @override
   void Function(String url)? onPayLink;
@@ -93,14 +94,14 @@ class TeyaSdkProvider implements TeyaCard {
           });
         }
         onCancelAnswered?.call(result == 'CANCELLING_PAYMENT', switch (result) {
-          'CANCELLING_PAYMENT' => 'Cancelling on the card machine…',
-          'PAYMENT_NOT_YET_CREATED' => 'Cancelling before it reaches the card machine…',
+          'CANCELLING_PAYMENT' => tr('Cancelling on the card machine…'),
+          'PAYMENT_NOT_YET_CREATED' => tr('Cancelling before it reaches the card machine…'),
           'PAYMENT_ALREADY_FINISHED' =>
-            'Too late to cancel: the payment has finished.',
+            tr('Too late to cancel: the payment has finished.'),
           'NETWORK_ERROR' =>
-            'Could not reach Teya to cancel. Check the internet.',
+            tr('Could not reach Teya to cancel. Check the internet.'),
           _ =>
-            'The card machine could not cancel now; the payment may still finish.',
+            tr('The card machine could not cancel now; the payment may still finish.'),
         });
       } catch (e) {
         onCancelAnswered?.call(false, '$e');
@@ -132,8 +133,8 @@ class TeyaSdkProvider implements TeyaCard {
     );
     if (_sdk.terminal == null) {
       onStatus?.call(info.pairing
-          ? 'Pairing code on the Teya window. On the card machine: Menu, POS integrations, turn on Integrated mode, Enter pairing code.'
-          : 'Sign in to Teya on the window that opens…');
+          ? tr('Pairing code on the Teya window. On the card machine: Menu, POS integrations, turn on Integrated mode, Enter pairing code.')
+          : tr('Sign in to Teya on the window that opens…'));
       final r = await _sdk.setup();
       switch (r['response']) {
         case 'SUCCESS':
@@ -145,11 +146,11 @@ class TeyaSdkProvider implements TeyaCard {
           break;
         case 'CANCELED':
           throw TeyaSdkException(info.pairing
-              ? 'Pairing was cancelled. Card payments need this till paired with a Teya card machine once.'
-              : 'Teya sign-in was cancelled. Card payments need it once on this till.');
+              ? tr('Pairing was cancelled. Card payments need this till paired with a Teya card machine once.')
+              : tr('Teya sign-in was cancelled. Card payments need it once on this till.'));
         default:
           throw TeyaSdkException(
-            'Teya could not set up this till (${r['debugErrorMessage'] ?? r['response'] ?? 'no answer'}).',
+            tr('Teya could not set up this till ({0}).', [r['debugErrorMessage'] ?? r['response'] ?? 'no answer']),
           );
       }
     }
@@ -180,7 +181,7 @@ class TeyaSdkProvider implements TeyaCard {
     _abandoned = false;
     _abandonReason = null;
     _cancelWatch?.cancel();
-    onProgress?.call(null, 'Starting Teya…');
+    onProgress?.call(null, tr('Starting Teya…'));
     try {
       await ready(onStatus: (s) => onProgress?.call(null, s));
     } catch (e) {
@@ -196,7 +197,7 @@ class TeyaSdkProvider implements TeyaCard {
       return PaymentResult(
         approved: false,
         amountMinor: amountMinor,
-        message: 'Cancelled before it reached the card machine.',
+        message: tr('Cancelled before it reached the card machine.'),
         outcome: CardOutcome.cancelled,
       );
     }
@@ -225,7 +226,7 @@ class TeyaSdkProvider implements TeyaCard {
       if (!reached && !done.isCompleted) {
         onProgress?.call(
           'PENDING',
-          'The card machine has not picked up the payment. Check it is on, online and in Integrated mode (Menu, POS integrations), or cancel.',
+          tr('The card machine has not picked up the payment. Check it is on, online and in Integrated mode (Menu, POS integrations), or cancel.'),
         );
       }
     });
@@ -236,7 +237,7 @@ class TeyaSdkProvider implements TeyaCard {
       if (!reached && !done.isCompleted && !_cancelRequested) {
         onProgress?.call(
           'PENDING',
-          'The card machine never picked up the payment. Cancelling it…',
+          tr('The card machine never picked up the payment. Cancelling it…'),
         );
         requestCancel();
       }
@@ -283,7 +284,7 @@ class TeyaSdkProvider implements TeyaCard {
       if (last['stalled'] == true) {
         final again = await _recover(tx, const Duration(seconds: 30));
         if (again != null) return _result(again, amountMinor, tx);
-        return _uncertain(amountMinor, tx, 'The card machine stopped answering.');
+        return _uncertain(amountMinor, tx, tr('The card machine stopped answering.'));
       }
       if (last['abandoned'] == true) {
         // One quick look: the cancel may have landed just now.
@@ -292,7 +293,7 @@ class TeyaSdkProvider implements TeyaCard {
         return _uncertain(
           amountMinor,
           tx,
-          _abandonReason ?? 'Stopped waiting for the card machine.',
+          _abandonReason ?? tr('Stopped waiting for the card machine.'),
         );
       }
       if (last['state'] == 'COMMUNICATION_FAILED' &&
@@ -304,7 +305,7 @@ class TeyaSdkProvider implements TeyaCard {
     } on TimeoutException {
       final again = await _recover(tx);
       if (again != null) return _result(again, amountMinor, tx);
-      return _uncertain(amountMinor, tx, 'No answer from the card machine.');
+      return _uncertain(amountMinor, tx, tr('No answer from the card machine.'));
     } catch (e) {
       // Teya's app stopped or the line dropped: ask it where the payment got
       // to before calling it unknown.
@@ -330,7 +331,7 @@ class TeyaSdkProvider implements TeyaCard {
 
   Future<Map<String, dynamic>?> _recover(String tx, [Duration wait = const Duration(minutes: 3)]) async {
     try {
-      onProgress?.call(null, 'Checking with Teya where the payment got to…');
+      onProgress?.call(null, tr('Checking with Teya where the payment got to…'));
       await _sdk.start(info, version: appVersion, eposInstanceId: eposInstanceId);
       try {
         await _sdk.call('unsubscribeAll', {'transactionId': tx});
@@ -370,7 +371,7 @@ class TeyaSdkProvider implements TeyaCard {
     reference: '$teyaRefPrefix$tx',
     sessionId: tx,
     message:
-        '$why Check the card machine\'s screen before trying again: the payment may still have gone through.',
+        tr('{0} Check the card machine\'s screen before trying again: the payment may still have gone through.', [why]),
     uncertainty: PaymentUncertainty.checkTerminal,
     outcome: CardOutcome.unknown,
   );
@@ -378,41 +379,41 @@ class TeyaSdkProvider implements TeyaCard {
   static String _message(Map<String, dynamic> s) {
     final state = '${s['state'] ?? ''}';
     final reason = '${s['reason'] ?? ''}';
-    if (state == 'SUCCESSFUL') return 'Approved';
-    if (state == 'CANCELLING') return 'Cancelling…';
+    if (state == 'SUCCESSFUL') return tr('Approved');
+    if (state == 'CANCELLING') return tr('Cancelling…');
     if (state == 'CANCELED') {
       return reason == 'CANCELED_BY_EPOS'
-          ? 'Cancelled from the till.'
+          ? tr('Cancelled from the till.')
           : reason == 'EXPIRED'
-          ? 'The payment expired. No money was taken.'
-          : 'Cancelled on the card machine.';
+          ? tr('The payment expired. No money was taken.')
+          : tr('Cancelled on the card machine.');
     }
     if (state == 'PROCESSING_FAILED') {
       return switch (reason) {
         'PROCESSING_FAILED_DECLINED_ONLINE' ||
-        'PROCESSING_FAILED_DECLINED_OFFLINE' => 'Card declined.',
+        'PROCESSING_FAILED_DECLINED_OFFLINE' => tr('Card declined.'),
         'PROCESSING_FAILED_TIMEOUT' =>
-          'The card machine timed out. No money was taken.',
+          tr('The card machine timed out. No money was taken.'),
         _ =>
-          'Payment failed (${reason.toLowerCase().replaceAll('_', ' ')}). No money was taken.',
+          tr('Payment failed ({0}). No money was taken.', [reason.toLowerCase().replaceAll('_', ' ')]),
       };
     }
     if (state == 'COMMUNICATION_FAILED') {
       return reason == 'COMMUNICATION_FAILED_AUTH_REQUIRED'
-          ? 'Teya needs you to sign in again on this till (Settings, Teya).'
-          : 'Lost contact with the card machine.';
+          ? tr('Teya needs you to sign in again on this till (Settings, Teya).')
+          : tr('Lost contact with the card machine.');
     }
     return switch ('${s['inProgressState'] ?? ''}') {
-      'SENT_TO_PAYMENT_APP' || 'RECEIVED' => 'Sent to the card machine…',
-      'WAITING_FOR_CARD_ENTRY' => 'Present card',
-      'INSERT_CARD' => 'Insert card',
-      'CARD_PRESENTED' => 'Card read…',
-      'PIN_ENTRY' => 'Enter PIN',
-      'TIP_SELECTION' => 'Customer is choosing a tip',
-      'DCC_SELECTION' => 'Customer is choosing a currency',
-      'APP_SELECTION' => 'Customer is choosing a card account',
-      'REMOVE_CARD' => 'Remove card',
-      _ => 'Waiting for the card machine…',
+      'SENT_TO_PAYMENT_APP' || 'RECEIVED' => tr('Sent to the card machine…'),
+      'WAITING_FOR_CARD_ENTRY' => tr('Present card'),
+      'INSERT_CARD' => tr('Insert card'),
+      'CARD_PRESENTED' => tr('Card read…'),
+      'PIN_ENTRY' => tr('Enter PIN'),
+      'TIP_SELECTION' => tr('Customer is choosing a tip'),
+      'DCC_SELECTION' => tr('Customer is choosing a currency'),
+      'APP_SELECTION' => tr('Customer is choosing a card account'),
+      'REMOVE_CARD' => tr('Remove card'),
+      _ => tr('Waiting for the card machine…'),
     };
   }
 
@@ -477,7 +478,7 @@ class TeyaSdkProvider implements TeyaCard {
       return (
         ok: false,
         message:
-            'This payment has no Teya payment id, so it cannot be refunded to the card from here.',
+            tr('This payment has no Teya payment id, so it cannot be refunded to the card from here.'),
         refundId: null,
       );
     }
@@ -492,17 +493,17 @@ class TeyaSdkProvider implements TeyaCard {
       return (
         ok: result == 'SUCCESS',
         message: switch (result) {
-          'SUCCESS' => 'Refunded to the card.',
+          'SUCCESS' => tr('Refunded to the card.'),
           'AMOUNT_EXCEEDS_ALLOWED' =>
-            'That is more than is left to refund on this payment.',
+            tr('That is more than is left to refund on this payment.'),
           'INVALID_AMOUNT_OR_PAYMENT_ID' =>
-            'Teya does not recognise this payment or amount.',
-          'DECLINED' => 'Teya declined the refund.',
+            tr('Teya does not recognise this payment or amount.'),
+          'DECLINED' => tr('Teya declined the refund.'),
           'NETWORK_ERROR' =>
-            'Could not reach Teya. Check the internet and try again.',
-          'CANCELLED' => 'The refund was cancelled.',
+            tr('Could not reach Teya. Check the internet and try again.'),
+          'CANCELLED' => tr('The refund was cancelled.'),
           _ =>
-            'The refund failed${r['debugErrorMessage'] == null ? '' : ' (${r['debugErrorMessage']})'}.',
+            tr('The refund failed{0}.', [r['debugErrorMessage'] == null ? '' : ' (${r['debugErrorMessage']})']),
         },
         refundId: r['gatewayRefundId'] as String?,
       );

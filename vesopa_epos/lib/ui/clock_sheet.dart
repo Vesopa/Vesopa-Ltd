@@ -22,6 +22,7 @@ import '../data/terminal_service.dart';
 import '../main.dart';
 import 'pin_dialog.dart';
 import 'widgets/pos_message.dart';
+import 'package:vesopa_epos/l10n/tr.dart';
 
 /// How long a shift has run, as somebody standing at a counter reads it.
 String shiftLength(Duration d) {
@@ -38,8 +39,7 @@ Future<void> showClockSheet(BuildContext context, WidgetRef ref) async {
   if (!terminals.canShare) {
     PosMessenger.error(
       context,
-      'This terminal was set up before the time clock existed. Sign the till '
-      'in again from Settings to enable it.',
+      tr('This terminal was set up before the time clock existed. Sign the till in again from Settings to enable it.'),
     );
     return;
   }
@@ -83,9 +83,9 @@ class _ClockSheetState extends ConsumerState<_ClockSheet> {
                 children: [
                   const Icon(Icons.schedule),
                   const SizedBox(width: 10),
-                  const Expanded(
+                  Expanded(
                     child: Text(
-                      'Clock in / out',
+                      tr('Clock in / out'),
                       style: TextStyle(
                         fontSize: 20,
                         fontWeight: FontWeight.w700,
@@ -102,19 +102,17 @@ class _ClockSheetState extends ConsumerState<_ClockSheet> {
             Padding(
               padding: const EdgeInsets.fromLTRB(20, 0, 20, 12),
               child: Text(
-                'Your shift, not the till. Signing on and off during service '
-                'does not touch this.',
+                tr('Your shift, not the till. Signing on and off during service does not touch this.'),
                 style: TextStyle(
                   color: Theme.of(context).colorScheme.onSurfaceVariant,
                 ),
               ),
             ),
             if (staff.isEmpty)
-              const Padding(
+              Padding(
                 padding: EdgeInsets.fromLTRB(20, 8, 20, 28),
                 child: Text(
-                  'Nobody is set up to sign on at this venue yet. Add staff in '
-                  'the back office under Programming › Staff.',
+                  tr('Nobody is set up to sign on at this venue yet. Add staff in the back office under Programming › Staff.'),
                 ),
               )
             else
@@ -154,7 +152,7 @@ class _ClockSheetState extends ConsumerState<_ClockSheet> {
         on
             ? 'On since ${TimeOfDay.fromDateTime(open.clockedInAt).format(context)}'
                   ' — ${shiftLength(open.worked)}'
-            : 'Not clocked in',
+            : tr('Not clocked in'),
       ),
       trailing: _busy == who.id
           ? const SizedBox(
@@ -172,7 +170,7 @@ class _ClockSheetState extends ConsumerState<_ClockSheet> {
                     )
                   : null,
               onPressed: _busy != null ? null : () => _punch(who),
-              child: Text(on ? 'Clock out' : 'Clock in'),
+              child: Text(on ? tr('Clock out') : tr('Clock in')),
             ),
     );
   }
@@ -183,7 +181,7 @@ class _ClockSheetState extends ConsumerState<_ClockSheet> {
     // clock rather than a sheet of paper by the door.
     final pin = await askForPin(
       context,
-      'Your PIN, ${who.name}',
+      tr('Your PIN, {0}', [who.name]),
       isWholePin: ref.read(staffRepositoryProvider).isWholePin,
     );
     if (pin == null || !mounted) return;
@@ -191,7 +189,7 @@ class _ClockSheetState extends ConsumerState<_ClockSheet> {
     final matched = await ref.read(staffRepositoryProvider).byPin(pin);
     if (!mounted) return;
     if (matched == null || matched.id != who.id) {
-      PosMessenger.error(context, 'That PIN does not match ${who.name}.');
+      PosMessenger.error(context, tr('That PIN does not match {0}.', [who.name]));
       return;
     }
 
@@ -205,8 +203,8 @@ class _ClockSheetState extends ConsumerState<_ClockSheet> {
       PosMessenger.success(
         context,
         state == 'in'
-            ? '${who.name} clocked in.'
-            : '${who.name} clocked out.',
+            ? tr('{0} clocked in.', [who.name])
+            : tr('{0} clocked out.', [who.name]),
       );
     } on TerminalUnavailable catch (e) {
       if (mounted) PosMessenger.error(context, e.message);

@@ -30,6 +30,7 @@ library;
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
+import 'package:vesopa_go/l10n/tr.dart';
 
 /// This application's version, as reported to the till.
 ///
@@ -158,7 +159,7 @@ class TillControl {
       idleSeconds: _int(raw['idle_seconds'], 45),
       dwellSeconds: _int(raw['dwell_seconds'], 12),
       showPrices: _bool(raw['show_prices'], fallback: true),
-      thankYou: _str(raw['thank_you'], 'Thank you'),
+      thankYou: _str(raw['thank_you'], tr('Thank you')),
       // Absent on a till that predates this, which reads as the venue's
       // twenty seconds rather than zero — zero would hold the thank-you on
       // screen for ever and look like the display had frozen.
@@ -171,7 +172,7 @@ class TillControl {
       fillScreen: _bool(raw['fill_screen'], fallback: false),
       standingMessage: _str(raw['standing_message'], ''),
       customerQr: _str(raw['customer_qr'], ''),
-      customerQrCaption: _str(raw['customer_qr_caption'], 'Scan to join'),
+      customerQrCaption: _str(raw['customer_qr_caption'], tr('Scan to join')),
       // Absent means unlocked. A till on an older build has never heard of
       // this, and the wrong way to read its silence is as "lock the screen".
       childLock: _bool(raw['child_lock'], fallback: false),

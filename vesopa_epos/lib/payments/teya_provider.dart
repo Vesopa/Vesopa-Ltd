@@ -15,6 +15,7 @@ import 'payment_provider.dart';
 import 'teya_sdk.dart';
 import 'teya_sdk_provider.dart';
 import 'vesopa_reader_till.dart';
+import 'package:vesopa_epos/l10n/tr.dart';
 
 /// Teya card machines, the second acquirer beside Dojo (2026-10-19).
 ///
@@ -208,7 +209,7 @@ Future<void> reportTeyaLink(
 Future<void> setTillCardProvider(TeyaRead read, String provider) async {
   final token = read(sessionProvider).terminalToken;
   if (token == null || token.isEmpty) {
-    throw TeyaException('This till is not signed in to the back office, so its card provider is chosen there.');
+    throw TeyaException(tr('This till is not signed in to the back office, so its card provider is chosen there.'));
   }
   final http.Response res;
   try {
@@ -220,10 +221,10 @@ Future<void> setTillCardProvider(TeyaRead read, String provider) async {
         )
         .timeout(const Duration(seconds: 15));
   } catch (_) {
-    throw TeyaException('Could not reach the Vesopa server, so nothing changed. Try again when the internet is back.');
+    throw TeyaException(tr('Could not reach the Vesopa server, so nothing changed. Try again when the internet is back.'));
   }
   if (res.statusCode != 200) {
-    throw TeyaException(_errorOf(res, 'The back office did not save it (HTTP ${res.statusCode}).'));
+    throw TeyaException(_errorOf(res, tr('The back office did not save it (HTTP {0}).', [res.statusCode])));
   }
   await read(teyaConfigProvider.notifier).refresh();
 }
@@ -302,7 +303,7 @@ class TeyaTerminalController extends AsyncNotifier<String> {
     final session = ref.read(sessionProvider);
     final token = session.terminalToken;
     if (token == null || token.isEmpty) {
-      throw TeyaException('This till is not signed in, so its card machine is chosen in the back office.');
+      throw TeyaException(tr('This till is not signed in, so its card machine is chosen in the back office.'));
     }
     final http.Response res;
     try {
@@ -314,10 +315,10 @@ class TeyaTerminalController extends AsyncNotifier<String> {
           )
           .timeout(const Duration(seconds: 15));
     } catch (_) {
-      throw TeyaException('Could not reach the Vesopa server, so nothing changed. Try again when the internet is back.');
+      throw TeyaException(tr('Could not reach the Vesopa server, so nothing changed. Try again when the internet is back.'));
     }
     if (res.statusCode != 200) {
-      var msg = 'The back office did not save it (HTTP ${res.statusCode}).';
+      var msg = tr('The back office did not save it (HTTP {0}).', [res.statusCode]);
       try {
         final j = jsonDecode(res.body);
         if (j is Map && j['error'] != null) msg = '${j['error']}';
@@ -451,7 +452,7 @@ class TeyaProvider implements CloudStatusCard {
   final http.Client _http;
 
   @override
-  String get brand => 'Teya';
+  String get brand => tr('Teya');
 
   @override
   void Function(String url)? onPayLink;
@@ -484,7 +485,7 @@ class TeyaProvider implements CloudStatusCard {
   }
 
   Map<String, String> get _headers => {
-    'Authorization': 'Bearer $token',
+    'Authorization': tr('Bearer {0}', [token]),
     'Content-Type': 'application/json',
     'Accept': 'application/json',
   };
@@ -508,10 +509,10 @@ class TeyaProvider implements CloudStatusCard {
                   : _http.get(uri, headers: _headers))
               .timeout(timeout);
     } on TimeoutException {
-      throw TeyaException('The Vesopa server did not answer in time.');
+      throw TeyaException(tr('The Vesopa server did not answer in time.'));
     } catch (_) {
       throw TeyaException(
-        'Could not reach the Vesopa server. Check the internet connection.',
+        tr('Could not reach the Vesopa server. Check the internet connection.'),
       );
     }
     Map<String, dynamic> json = const {};
@@ -565,7 +566,7 @@ class TeyaProvider implements CloudStatusCard {
     _cancelRequested = false;
     _cancelSent = false;
     _abandoned = false;
-    onProgress?.call(null, 'Sending to the card machine…');
+    onProgress?.call(null, tr('Sending to the card machine…'));
     final reference =
         'vesopa-${orderId ?? 'sale'}-${DateTime.now().millisecondsSinceEpoch.toRadixString(36)}'
             .replaceAll(RegExp(r'[^A-Za-z0-9_.:-]'), '');
@@ -585,7 +586,7 @@ class TeyaProvider implements CloudStatusCard {
         },
       );
       id = '${created['id'] ?? ''}';
-      if (id.isEmpty) throw TeyaException('Teya did not accept the payment.');
+      if (id.isEmpty) throw TeyaException(tr('Teya did not accept the payment.'));
     } on TeyaException catch (e) {
       // Nothing reached the machine: a clean failure, safe to try again.
       return PaymentResult(
@@ -640,7 +641,7 @@ class TeyaProvider implements CloudStatusCard {
       reference: '$teyaRefPrefix$id',
       sessionId: id,
       message:
-          'No answer from the card machine. Check its screen before trying again: the payment may still have gone through.',
+          tr('No answer from the card machine. Check its screen before trying again: the payment may still have gone through.'),
       uncertainty: PaymentUncertainty.checkTerminal,
       outcome: CardOutcome.unknown,
       acquirerStatus: last?.status,
@@ -798,7 +799,7 @@ final teyaRemoteCommandsProvider = Provider<void>((ref) {
     if (config == null || config.deviceId == null || msg['device_id'] != config.deviceId) return;
     final card = ref.read(teyaProvider);
     if (card is! TeyaSdkProvider) {
-      unawaited(reportTeyaLink(ref.read, state: 'error', note: 'This till is not set to Teya, or it is not a Windows till.').catchError((Object _) {}));
+      unawaited(reportTeyaLink(ref.read, state: 'error', note: tr('This till is not set to Teya, or it is not a Windows till.')).catchError((Object _) {}));
       return;
     }
     try {

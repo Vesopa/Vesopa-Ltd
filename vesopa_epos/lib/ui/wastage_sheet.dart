@@ -25,6 +25,7 @@ import 'void_dialog.dart';
 import 'widgets/on_screen_keyboard.dart';
 import 'widgets/pos_message.dart';
 import 'widgets/pos_text_field.dart';
+import 'package:vesopa_epos/l10n/tr.dart';
 
 Future<void> showWastage(BuildContext context, WidgetRef ref) async {
   if (!await allowed(context, ref, TillPermission.wastage)) return;
@@ -56,7 +57,7 @@ Future<void> showWastage(BuildContext context, WidgetRef ref) async {
     context,
     ref,
     ReasonFor.wastage,
-    title: 'Why was ${_qty(quantity)} × ${product.name} wasted?',
+    title: tr('Why was {0} × {1} wasted?', [_qty(quantity), product.name]),
   );
   if (!context.mounted) return;
 
@@ -108,7 +109,7 @@ class _WastageQuantityDialogState extends State<WastageQuantityDialog> {
   Widget build(BuildContext context) {
     final total = _total;
     return AlertDialog(
-      title: Text('How many ${widget.name}?'),
+      title: Text(tr('How many {0}?', [widget.name])),
       // Scrolls: the on-screen keyboard under a box can make it taller than a
       // short till screen.
       content: SingleChildScrollView(
@@ -117,13 +118,13 @@ class _WastageQuantityDialogState extends State<WastageQuantityDialog> {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           if (_hasCase) ...[
-            Text('${widget.packName ?? 'A case'} = ${fmtQty(widget.packUnits!)} units', style: Theme.of(context).textTheme.bodySmall),
+            Text(tr('{0} = {1} units', [widget.packName ?? tr('A case'), fmtQty(widget.packUnits!)]), style: Theme.of(context).textTheme.bodySmall),
             const SizedBox(height: 8),
             PosTextField(
               key: const Key('wastage-cases'),
               controller: _cases,
               mode: PosKeyboardMode.decimal,
-              decoration: const InputDecoration(labelText: 'Cases'),
+              decoration: InputDecoration(labelText: tr('Cases')),
               onChanged: (_) => setState(() {}),
             ),
             const SizedBox(height: 8),
@@ -133,23 +134,23 @@ class _WastageQuantityDialogState extends State<WastageQuantityDialog> {
             controller: _units,
             mode: PosKeyboardMode.decimal,
             autofocus: !_hasCase,
-            decoration: const InputDecoration(labelText: 'Units'),
+            decoration: InputDecoration(labelText: tr('Units')),
             onChanged: (_) => setState(() {}),
           ),
           if (_hasCase && total != null)
             Padding(
               padding: const EdgeInsets.only(top: 8),
-              child: Text('= ${fmtQty(total)} units (${qtyWords(total, widget.packUnits)})', key: const Key('wastage-total')),
+              child: Text(tr('= {0} units ({1})', [fmtQty(total), qtyWords(total, widget.packUnits)]), key: const Key('wastage-total')),
             ),
         ],
         ),
       ),
       actions: [
-        TextButton(onPressed: () => Navigator.pop(context), child: const Text('Cancel')),
+        TextButton(onPressed: () => Navigator.pop(context), child: Text(tr('Cancel'))),
         FilledButton(
           key: const Key('wastage-continue'),
           onPressed: total == null || total <= 0 ? null : () => Navigator.pop(context, total),
-          child: const Text('Continue'),
+          child: Text(tr('Continue')),
         ),
       ],
     );

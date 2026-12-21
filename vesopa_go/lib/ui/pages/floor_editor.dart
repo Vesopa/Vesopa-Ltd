@@ -14,6 +14,7 @@ import '../../data/api.dart';
 import '../../data/models.dart';
 import '../../data/session.dart';
 import '../theme.dart';
+import 'package:vesopa_go/l10n/tr.dart';
 
 class FloorEditorPage extends ConsumerStatefulWidget {
   const FloorEditorPage({super.key, required this.area});
@@ -44,7 +45,7 @@ class _FloorEditorPageState extends ConsumerState<FloorEditorPage> {
         await ref.read(tapProvider.notifier).refresh();
       }
       if (mounted) Navigator.pop(context);
-      messenger.showSnackBar(SnackBar(content: Text('${widget.area} saved: the tills have it too')));
+      messenger.showSnackBar(SnackBar(content: Text(tr('{0} saved: the tills have it too', [widget.area]))));
     } on TapApiError catch (e) {
       messenger.showSnackBar(SnackBar(content: Text(e.message)));
     } finally {
@@ -60,13 +61,13 @@ class _FloorEditorPageState extends ConsumerState<FloorEditorPage> {
     final rows = math.max(16, _tables.fold<int>(0, (m, t) => math.max(m, t.y + t.height + 2)));
     return Scaffold(
       appBar: AppBar(
-        title: Text('Arrange ${widget.area}'),
-        actions: [FilledButton(onPressed: _saving ? null : _save, child: const Text('Save')), const SizedBox(width: 12)],
+        title: Text(tr('Arrange {0}', [widget.area])),
+        actions: [FilledButton(onPressed: _saving ? null : _save, child: Text(tr('Save'))), const SizedBox(width: 12)],
       ),
       body: Column(children: [
-        const Padding(
+        Padding(
           padding: EdgeInsets.fromLTRB(16, 8, 16, 0),
-          child: Text('Drag a table to move it. Tap one to change its shape, size and seats.'),
+          child: Text(tr('Drag a table to move it. Tap one to change its shape, size and seats.')),
         ),
         Expanded(
           child: Padding(
@@ -112,7 +113,7 @@ class _FloorEditorPageState extends ConsumerState<FloorEditorPage> {
                                 padding: const EdgeInsets.all(4),
                                 child: Column(mainAxisSize: MainAxisSize.min, children: [
                                   Text(t.name, style: const TextStyle(fontWeight: FontWeight.w800)),
-                                  Text('${t.seats} seats', style: TextStyle(fontSize: 11, color: context.goMuted)),
+                                  Text(tr('{0} seats', [t.seats]), style: TextStyle(fontSize: 11, color: context.goMuted)),
                                 ]),
                               ),
                             ),
@@ -137,17 +138,17 @@ class _FloorEditorPageState extends ConsumerState<FloorEditorPage> {
                       Text(picked.name, style: Theme.of(context).textTheme.titleMedium),
                       SegmentedButton<bool>(
                         showSelectedIcon: false,
-                        segments: const [ButtonSegment(value: false, label: Text('Square')), ButtonSegment(value: true, label: Text('Round'))],
+                        segments: [ButtonSegment(value: false, label: Text(tr('Square'))), ButtonSegment(value: true, label: Text(tr('Round')))],
                         selected: {picked.round},
                         onSelectionChanged: (v) => _change((x) => x.moved(round: v.first)),
                       ),
-                      IconButton.filledTonal(tooltip: 'Wider', onPressed: () => _change((x) => x.moved(width: (x.width + 1).clamp(1, 20))), icon: const Icon(Icons.keyboard_double_arrow_right_rounded)),
-                      IconButton.filledTonal(tooltip: 'Narrower', onPressed: () => _change((x) => x.moved(width: (x.width - 1).clamp(1, 20))), icon: const Icon(Icons.keyboard_double_arrow_left_rounded)),
-                      IconButton.filledTonal(tooltip: 'Taller', onPressed: () => _change((x) => x.moved(height: (x.height + 1).clamp(1, 20))), icon: const Icon(Icons.keyboard_double_arrow_down_rounded)),
-                      IconButton.filledTonal(tooltip: 'Shorter', onPressed: () => _change((x) => x.moved(height: (x.height - 1).clamp(1, 20))), icon: const Icon(Icons.keyboard_double_arrow_up_rounded)),
-                      IconButton.filledTonal(tooltip: 'Fewer seats', onPressed: () => _change((x) => x.moved(seats: (x.seats - 1).clamp(0, 99))), icon: const Icon(Icons.remove_rounded)),
-                      Text('${picked.seats} seats'),
-                      IconButton.filledTonal(tooltip: 'More seats', onPressed: () => _change((x) => x.moved(seats: (x.seats + 1).clamp(0, 99))), icon: const Icon(Icons.add_rounded)),
+                      IconButton.filledTonal(tooltip: tr('Wider'), onPressed: () => _change((x) => x.moved(width: (x.width + 1).clamp(1, 20))), icon: const Icon(Icons.keyboard_double_arrow_right_rounded)),
+                      IconButton.filledTonal(tooltip: tr('Narrower'), onPressed: () => _change((x) => x.moved(width: (x.width - 1).clamp(1, 20))), icon: const Icon(Icons.keyboard_double_arrow_left_rounded)),
+                      IconButton.filledTonal(tooltip: tr('Taller'), onPressed: () => _change((x) => x.moved(height: (x.height + 1).clamp(1, 20))), icon: const Icon(Icons.keyboard_double_arrow_down_rounded)),
+                      IconButton.filledTonal(tooltip: tr('Shorter'), onPressed: () => _change((x) => x.moved(height: (x.height - 1).clamp(1, 20))), icon: const Icon(Icons.keyboard_double_arrow_up_rounded)),
+                      IconButton.filledTonal(tooltip: tr('Fewer seats'), onPressed: () => _change((x) => x.moved(seats: (x.seats - 1).clamp(0, 99))), icon: const Icon(Icons.remove_rounded)),
+                      Text(tr('{0} seats', [picked.seats])),
+                      IconButton.filledTonal(tooltip: tr('More seats'), onPressed: () => _change((x) => x.moved(seats: (x.seats + 1).clamp(0, 99))), icon: const Icon(Icons.add_rounded)),
                     ]),
                   ),
                 ),

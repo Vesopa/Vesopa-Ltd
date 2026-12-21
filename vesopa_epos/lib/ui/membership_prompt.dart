@@ -20,6 +20,7 @@ import 'package:flutter/material.dart';
 import '../data/commerce.dart';
 import '../data/customer_repository.dart';
 import 'theme.dart';
+import 'package:vesopa_epos/l10n/tr.dart';
 
 String _money(int minor) => '£${(minor / 100).toStringAsFixed(2)}';
 
@@ -244,7 +245,7 @@ Future<MembershipChoice?> showExpiredMembership(
   return showDialog<MembershipChoice>(
     context: context,
     builder: (context) => AlertDialog(
-      title: const Text('That membership has run out'),
+      title: Text(tr('That membership has run out')),
       content: Column(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -271,12 +272,12 @@ Future<MembershipChoice?> showExpiredMembership(
                     ),
                     if (expiry != null)
                       Text(
-                        'Expired ${_day(expiry)}',
+                        tr('Expired {0}', [_day(expiry)]),
                         style: TextStyle(color: Pos.red),
                       ),
                     if (member.cardNumber != null)
                       Text(
-                        'Card ${member.cardNumber}',
+                        tr('Card {0}', [member.cardNumber]),
                         style: Theme.of(context).textTheme.bodySmall,
                       ),
                   ],
@@ -294,7 +295,7 @@ Future<MembershipChoice?> showExpiredMembership(
           ),
           const SizedBox(height: 8),
           Text(
-            'Until it is renewed, this card cannot be used.',
+            tr('Until it is renewed, this card cannot be used.'),
             style: Theme.of(context).textTheme.bodySmall,
           ),
         ],
@@ -303,15 +304,15 @@ Future<MembershipChoice?> showExpiredMembership(
         TextButton(
           onPressed: () =>
               Navigator.of(context).pop(MembershipChoice.notNow),
-          child: const Text('Not now'),
+          child: Text(tr('Not now')),
         ),
         FilledButton.icon(
           onPressed: () => Navigator.of(context).pop(MembershipChoice.renew),
           icon: const Icon(Icons.card_membership),
           label: Text(
             member.membershipFeeMinor > 0
-                ? 'Renew — ${_money(member.membershipFeeMinor)}'
-                : 'Renew',
+                ? tr('Renew — {0}', [_money(member.membershipFeeMinor)])
+                : tr('Renew'),
           ),
         ),
       ],
@@ -362,7 +363,7 @@ Future<void> showMemberOnBill(
                     ),
                     if (expiry != null)
                       Text(
-                        'Member until ${_day(expiry)}',
+                        tr('Member until {0}', [_day(expiry)]),
                         style: Theme.of(context).textTheme.bodySmall,
                       ),
                   ],
@@ -379,7 +380,7 @@ Future<void> showMemberOnBill(
       actions: [
         FilledButton(
           onPressed: () => Navigator.of(context).pop(),
-          child: const Text('OK'),
+          child: Text(tr('OK')),
         ),
       ],
     ),

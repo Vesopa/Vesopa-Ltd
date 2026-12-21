@@ -1,6 +1,7 @@
 import 'dart:convert';
 
 import 'package:http/http.dart' as http;
+import 'package:vesopa_epos/l10n/tr.dart';
 
 /// Running the kitchen screen from the till (2026-10-17).
 ///
@@ -26,13 +27,13 @@ class KitchenRemote {
 
   Map<String, String> get _headers => {
     'Content-Type': 'application/json',
-    'Authorization': 'Bearer $terminalToken',
+    'Authorization': tr('Bearer {0}', [terminalToken]),
   };
 
   Future<dynamic> _send(String method, String path, [Object? body]) async {
     if (terminalToken == null) {
       throw StateError(
-        'This till needs to be signed in again before it can run the kitchen screen.',
+        tr('This till needs to be signed in again before it can run the kitchen screen.'),
       );
     }
     final uri = Uri.parse('$apiBase$path');
@@ -41,7 +42,7 @@ class KitchenRemote {
     final streamed = await _client.send(req).timeout(const Duration(seconds: 10));
     final res = await http.Response.fromStream(streamed);
     if (res.statusCode < 200 || res.statusCode >= 300) {
-      String message = 'The back office refused that (HTTP ${res.statusCode}).';
+      String message = tr('The back office refused that (HTTP {0}).', [res.statusCode]);
       try {
         final m = (jsonDecode(res.body) as Map<String, dynamic>)['error'];
         if (m is String && m.isNotEmpty) message = m;
@@ -273,9 +274,9 @@ class RemoteTicket {
   final bool open;
 
   String get title {
-    if (tableNumber != null && tableNumber!.isNotEmpty) return 'Table $tableNumber';
+    if (tableNumber != null && tableNumber!.isNotEmpty) return tr('Table {0}', [tableNumber]);
     final k = (kind ?? '').trim();
-    if (k.isEmpty) return 'Order';
+    if (k.isEmpty) return tr('Order');
     return k[0].toUpperCase() + k.substring(1);
   }
 

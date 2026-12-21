@@ -16,6 +16,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../data/api.dart';
 import 'payment_service.dart';
 import 'teya_sdk_mobile.dart' show TeyaSdkConfig, TeyaMobileSdk;
+import 'package:vesopa_go/l10n/tr.dart';
 
 const _teyaMachineKey = 'go_teya_machine';
 
@@ -105,7 +106,7 @@ class TeyaCardMachine implements PaymentService {
 
   @override
   Future<String?> whyUnavailable() async =>
-      await _machine() == null ? 'No Teya card machine is chosen. Pick one on the Card machine page or in the back office.' : null;
+      await _machine() == null ? tr('No Teya card machine is chosen. Pick one on the Card machine page or in the back office.') : null;
 
   @override
   Future<PaymentOutcome> take({
@@ -120,7 +121,7 @@ class TeyaCardMachine implements PaymentService {
     onStep?.call(PayStep.preparing);
     final machine = await _machine();
     if (machine == null) {
-      return const PaymentOutcome(PayResult.unavailable, message: 'No Teya card machine is chosen. Pick one on the Card machine page.');
+      return PaymentOutcome(PayResult.unavailable, message: tr('No Teya card machine is chosen. Pick one on the Card machine page.'));
     }
     final reference = 'vesopa-${billRef ?? 'go'}-${DateTime.now().millisecondsSinceEpoch.toRadixString(36)}'
         .replaceAll(RegExp(r'[^A-Za-z0-9_.:-]'), '');
@@ -171,7 +172,7 @@ class TeyaCardMachine implements PaymentService {
     }
     return PaymentOutcome(PayResult.uncertain,
         paymentId: '$teyaRefPrefix$id',
-        message: 'No answer from the Teya card machine. Check its screen before trying again: the payment may still have gone through.');
+        message: tr('No answer from the Teya card machine. Check its screen before trying again: the payment may still have gone through.'));
   }
 
   /// Stop a payment still waiting on the machine (too late once the card is read).
@@ -186,8 +187,8 @@ PaymentOutcome teyaOutcome(Map<String, dynamic> st) {
   final message = '${st['message'] ?? ''}';
   return switch ('${st['outcome'] ?? ''}') {
     'approved' => PaymentOutcome(PayResult.paid, paymentId: ref),
-    'declined' => PaymentOutcome(PayResult.declined, paymentId: ref, message: message.isEmpty ? 'Declined' : message),
+    'declined' => PaymentOutcome(PayResult.declined, paymentId: ref, message: message.isEmpty ? tr('Declined') : message),
     'cancelled' => PaymentOutcome(PayResult.cancelled, paymentId: ref),
-    _ => PaymentOutcome(PayResult.declined, paymentId: ref, message: message.isEmpty ? 'The card machine could not take it.' : message),
+    _ => PaymentOutcome(PayResult.declined, paymentId: ref, message: message.isEmpty ? tr('The card machine could not take it.') : message),
   };
 }

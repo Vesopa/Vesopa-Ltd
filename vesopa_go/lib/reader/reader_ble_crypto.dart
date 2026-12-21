@@ -24,6 +24,7 @@ import 'dart:math';
 import 'package:crypto/crypto.dart' as hashes;
 import 'package:cryptography/dart.dart';
 import 'package:cryptography/cryptography.dart';
+import 'package:vesopa_go/l10n/tr.dart';
 
 class ReaderBleCrypto {
   ReaderBleCrypto._(this.readerId, this.hello, this._key, this._readerPk, this._goPk);
@@ -50,7 +51,7 @@ class ReaderBleCrypto {
   /// [FormatException] if that is not a 32-byte key.
   static Future<ReaderBleCrypto> start(String readerId, String readerPkB64, {List<int>? seed}) async {
     final readerPk = base64.decode(readerPkB64);
-    if (readerPk.length != 32) throw const FormatException('The reader\'s key is not 32 bytes.');
+    if (readerPk.length != 32) throw FormatException(tr('The reader\'s key is not 32 bytes.'));
     final pair = await _x25519.newKeyPairFromSeed(seed ?? List<int>.generate(32, (_) => _random.nextInt(256)));
     final goPk = (await pair.extractPublicKey()).bytes;
     final shared = await (await _x25519.sharedSecretKey(
@@ -58,7 +59,7 @@ class ReaderBleCrypto {
       remotePublicKey: SimplePublicKey(readerPk, type: KeyPairType.x25519),
     ))
         .extractBytes();
-    if (shared.every((b) => b == 0)) throw const FormatException('The reader\'s key is not usable.');
+    if (shared.every((b) => b == 0)) throw FormatException(tr('The reader\'s key is not usable.'));
     return ReaderBleCrypto._(
       readerId,
       {'op': 'hello', 'pk': base64.encode(goPk)},

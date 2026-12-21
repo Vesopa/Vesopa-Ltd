@@ -12,6 +12,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../ui/theme.dart';
 import 'receipt_print.dart';
+import 'package:vesopa_go/l10n/tr.dart';
 
 /// Addresses on this device's IPv4 networks (a /24 each) with port [port] open.
 Future<List<String>> scanPrinters({int port = 9100, void Function(double done)? progress}) async {
@@ -81,9 +82,9 @@ class _ScanSheetState extends ConsumerState<_ScanSheet> {
       ]));
       await s.flush();
       await s.close();
-      messenger.showSnackBar(SnackBar(content: Text('Test print sent to $ip')));
+      messenger.showSnackBar(SnackBar(content: Text(tr('Test print sent to {0}', [ip]))));
     } catch (e) {
-      messenger.showSnackBar(SnackBar(content: Text('$ip did not take the test print')));
+      messenger.showSnackBar(SnackBar(content: Text(tr('{0} did not take the test print', [ip]))));
     } finally {
       if (mounted) setState(() => _testing = null);
     }
@@ -97,24 +98,24 @@ class _ScanSheetState extends ConsumerState<_ScanSheet> {
       child: Padding(
         padding: const EdgeInsets.fromLTRB(20, 0, 20, 20),
         child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-          Text('Receipt printers on this Wi-Fi', style: t.titleLarge),
+          Text(tr('Receipt printers on this Wi-Fi'), style: t.titleLarge),
           const SizedBox(height: 12),
           if (found == null) ...[
             LinearProgressIndicator(value: _progress == 0 ? null : _progress),
             const SizedBox(height: 8),
-            Text('Looking… ${(100 * _progress).round()}%', style: t.bodySmall),
+            Text(tr('Looking… {0}%', [(100 * _progress).round()]), style: t.bodySmall),
           ] else if (found.isEmpty)
-            const Text('No receipt printer answered. Check it is on, on this Wi-Fi, and set to a network (Ethernet or Wi-Fi) address.')
+            Text(tr('No receipt printer answered. Check it is on, on this Wi-Fi, and set to a network (Ethernet or Wi-Fi) address.'))
           else
             for (final ip in found)
               Card(
                 child: ListTile(
                   leading: Icon(Icons.print_rounded, color: context.goLimeInk),
                   title: Text(ip, style: const TextStyle(fontWeight: FontWeight.w700, fontFeatures: Tp.tabular)),
-                  subtitle: const Text('ESC/POS on port 9100'),
+                  subtitle: Text(tr('ESC/POS on port 9100')),
                   trailing: Row(mainAxisSize: MainAxisSize.min, children: [
-                    TextButton(onPressed: _testing == null ? () => _test(ip) : null, child: Text(_testing == ip ? 'Printing…' : 'Test')),
-                    FilledButton(onPressed: () => Navigator.pop(context, ip), child: const Text('Use')),
+                    TextButton(onPressed: _testing == null ? () => _test(ip) : null, child: Text(_testing == ip ? tr('Printing…') : tr('Test'))),
+                    FilledButton(onPressed: () => Navigator.pop(context, ip), child: Text(tr('Use'))),
                   ]),
                 ),
               ),

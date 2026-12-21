@@ -11,6 +11,7 @@
 library;
 
 import 'floor_repository.dart';
+import 'package:vesopa_epos/l10n/tr.dart';
 
 String tableName(List<FloorRoom> rooms, int? number, {int? roomId}) {
   if (number == null) return '';
@@ -34,5 +35,5 @@ String tableName(List<FloorRoom> rooms, int? number, {int? roomId}) {
     final name = room.name.trim();
     if (rooms.length > 1 && name.isNotEmpty) return '$name $number';
   }
-  return 'Table $number';
+  return tr('Table {0}', [number]);
 }

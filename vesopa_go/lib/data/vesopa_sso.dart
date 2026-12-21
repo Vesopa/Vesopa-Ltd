@@ -8,6 +8,7 @@ import 'package:http/http.dart' as http;
 import 'package:flutter/services.dart' show PlatformException;
 import 'package:flutter_web_auth_2/flutter_web_auth_2.dart';
 import 'package:url_launcher/url_launcher.dart';
+import 'package:vesopa_go/l10n/tr.dart';
 
 /// Continue with Vesopa, on a phone.
 ///
@@ -82,9 +83,9 @@ class VesopaSso {
         url,
         mode: Platform.isIOS ? LaunchMode.inAppBrowserView : LaunchMode.externalApplication,
       );
-      if (!opened) throw const SsoFailed('Could not open the Vesopa sign-in page.');
+      if (!opened) throw SsoFailed(tr('Could not open the Vesopa sign-in page.'));
 
-      final request = await server.first.timeout(_wait, onTimeout: () => throw const SsoFailed('Sign-in timed out. Try again.'));
+      final request = await server.first.timeout(_wait, onTimeout: () => throw SsoFailed(tr('Sign-in timed out. Try again.')));
       final q = request.uri.queryParameters;
       request.response
         ..statusCode = 200
@@ -95,10 +96,10 @@ class VesopaSso {
       await request.response.close();
       if (Platform.isIOS) unawaited(closeInAppWebView());
 
-      if (q['state'] != state) throw const SsoFailed('The sign-in answer did not match. Try again.');
-      if (q['error'] != null) throw SsoFailed(q['error_description'] ?? 'Sign-in was cancelled.');
+      if (q['state'] != state) throw SsoFailed(tr('The sign-in answer did not match. Try again.'));
+      if (q['error'] != null) throw SsoFailed(q['error_description'] ?? tr('Sign-in was cancelled.'));
       final code = q['code'];
-      if (code == null) throw const SsoFailed('Vesopa sent no sign-in code.');
+      if (code == null) throw SsoFailed(tr('Vesopa sent no sign-in code.'));
 
       final res = await _client.post(Uri.parse('$issuer/oauth/token'), body: {
         'grant_type': 'authorization_code',
@@ -107,9 +108,9 @@ class VesopaSso {
         'client_id': clientId,
         'code_verifier': verifier,
       }).timeout(const Duration(seconds: 20));
-      if (res.statusCode != 200) throw SsoFailed('Vesopa refused the sign-in (${res.statusCode}).');
+      if (res.statusCode != 200) throw SsoFailed(tr('Vesopa refused the sign-in ({0}).', [res.statusCode]));
       final idToken = (jsonDecode(res.body) as Map<String, dynamic>)['id_token'] as String?;
-      if (idToken == null) throw const SsoFailed('Vesopa sent no ID token.');
+      if (idToken == null) throw SsoFailed(tr('Vesopa sent no ID token.'));
       return idToken;
     } finally {
       await server.close(force: true);
@@ -131,16 +132,16 @@ class VesopaSso {
     final String answer;
     try {
       answer = await FlutterWebAuth2.authenticate(url: url.toString(), callbackUrlScheme: 'com.vesopa.go')
-          .timeout(_wait, onTimeout: () => throw const SsoFailed('Sign-in timed out. Try again.'));
+          .timeout(_wait, onTimeout: () => throw SsoFailed(tr('Sign-in timed out. Try again.')));
     } on PlatformException catch (e) {
-      if (e.code == 'CANCELED') throw const SsoFailed('Sign-in was cancelled.');
+      if (e.code == 'CANCELED') throw SsoFailed(tr('Sign-in was cancelled.'));
       throw const _NoSignInPage();
     }
     final q = Uri.parse(answer).queryParameters;
-    if (q['state'] != state) throw const SsoFailed('The sign-in answer did not match. Try again.');
-    if (q['error'] != null) throw SsoFailed(q['error_description'] ?? 'Sign-in was cancelled.');
+    if (q['state'] != state) throw SsoFailed(tr('The sign-in answer did not match. Try again.'));
+    if (q['error'] != null) throw SsoFailed(q['error_description'] ?? tr('Sign-in was cancelled.'));
     final code = q['code'];
-    if (code == null) throw const SsoFailed('Vesopa sent no sign-in code.');
+    if (code == null) throw SsoFailed(tr('Vesopa sent no sign-in code.'));
     final res = await _client.post(Uri.parse('$issuer/oauth/token'), body: {
       'grant_type': 'authorization_code',
       'code': code,
@@ -148,9 +149,9 @@ class VesopaSso {
       'client_id': clientId,
       'code_verifier': verifier,
     }).timeout(const Duration(seconds: 20));
-    if (res.statusCode != 200) throw SsoFailed('Vesopa refused the sign-in (${res.statusCode}).');
+    if (res.statusCode != 200) throw SsoFailed(tr('Vesopa refused the sign-in ({0}).', [res.statusCode]));
     final idToken = (jsonDecode(res.body) as Map<String, dynamic>)['id_token'] as String?;
-    if (idToken == null) throw const SsoFailed('Vesopa sent no ID token.');
+    if (idToken == null) throw SsoFailed(tr('Vesopa sent no ID token.'));
     return idToken;
   }
 }

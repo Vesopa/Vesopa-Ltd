@@ -10,6 +10,7 @@ import 'widgets/on_screen_keyboard.dart';
 import 'widgets/pos_text_field.dart';
 import 'room_walls.dart';
 import 'widgets/basket_panel.dart' show money;
+import 'package:vesopa_epos/l10n/tr.dart';
 
 /// Pick a table to save the current sale onto, from the actual floor plan
 /// rather than a blind number entry. This is the picker a waiter reaches for at
@@ -77,15 +78,15 @@ class _TablePickerDialog extends ConsumerWidget {
         height: 560,
         child: plan.when(
           loading: () => const Center(child: CircularProgressIndicator()),
-          error: (e, _) => _NoPlanFallback(reason: 'Could not load the plan.'),
+          error: (e, _) => _NoPlanFallback(reason: tr('Could not load the plan.')),
           data: (rooms) {
             final withTables = rooms.where((r) => r.tables.isNotEmpty).toList();
 
             // No plan drawn: don't dead-end the clerk — fall back to typing a
             // number, exactly what the old picker did.
             if (withTables.isEmpty) {
-              return const _NoPlanFallback(
-                reason: 'No floor plan has been drawn yet.',
+              return _NoPlanFallback(
+                reason: tr('No floor plan has been drawn yet.'),
               );
             }
 
@@ -98,8 +99,8 @@ class _TablePickerDialog extends ConsumerWidget {
                     padding: const EdgeInsets.fromLTRB(16, 12, 8, 0),
                     child: Row(
                       children: [
-                        const Text(
-                          'Save to table',
+                        Text(
+                          tr('Save to table'),
                           style: TextStyle(
                             fontSize: 20,
                             fontWeight: FontWeight.w600,
@@ -107,7 +108,7 @@ class _TablePickerDialog extends ConsumerWidget {
                         ),
                         const Spacer(),
                         IconButton(
-                          tooltip: 'Close',
+                          tooltip: tr('Close'),
                           icon: const Icon(Icons.close),
                           onPressed: () => Navigator.pop(context),
                         ),
@@ -157,10 +158,10 @@ class _Legend extends StatelessWidget {
       padding: const EdgeInsets.fromLTRB(16, 4, 16, 8),
       child: Row(
         children: [
-          _swatch(Theme.of(context).posIdle, 'Free', context),
+          _swatch(Theme.of(context).posIdle, tr('Free'), context),
           const SizedBox(width: 20),
           // Says what a tap will do, now that booked tables accept one.
-          _swatch(Pos.brand, 'Booked — tap to add to the bill', context),
+          _swatch(Pos.brand, tr('Booked — tap to add to the bill'), context),
         ],
       ),
     );
@@ -206,7 +207,7 @@ class _NoPlanFallback extends StatelessWidget {
           ),
           const SizedBox(height: 4),
           Text(
-            'Enter a table number to save this sale.',
+            tr('Enter a table number to save this sale.'),
             textAlign: TextAlign.center,
             style: Theme.of(context).textTheme.bodyMedium,
           ),
@@ -215,9 +216,9 @@ class _NoPlanFallback extends StatelessWidget {
             controller: controller,
             mode: PosKeyboardMode.number,
             autofocus: true,
-            submitLabel: 'Open',
-            decoration: const InputDecoration(
-              hintText: 'Table number',
+            submitLabel: tr('Open'),
+            decoration: InputDecoration(
+              hintText: tr('Table number'),
               border: OutlineInputBorder(),
             ),
             onSubmitted: (v) {
@@ -231,7 +232,7 @@ class _NoPlanFallback extends StatelessWidget {
             children: [
               TextButton(
                 onPressed: () => Navigator.pop(context),
-                child: const Text('Cancel'),
+                child: Text(tr('Cancel')),
               ),
               const SizedBox(width: 8),
               FilledButton(
@@ -242,7 +243,7 @@ class _NoPlanFallback extends StatelessWidget {
                     n == null ? null : (number: n, roomId: null),
                   );
                 },
-                child: const Text('Save'),
+                child: Text(tr('Save')),
               ),
             ],
           ),
@@ -422,7 +423,7 @@ class _PickableTable extends StatelessWidget {
                   )
                 else
                   Text(
-                    '${table.seats} seats',
+                    tr('{0} seats', [table.seats]),
                     style: TextStyle(
                       color: Theme.of(context).hintColor,
                       fontSize: 11,

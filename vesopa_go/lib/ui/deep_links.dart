@@ -18,6 +18,7 @@ import '../data/session.dart';
 import 'go_frame.dart' show goNavigator;
 import 'pages/link_screen_page.dart' show connectScreenCode, linkCodeFrom;
 import 'tv.dart';
+import 'package:vesopa_go/l10n/tr.dart';
 
 class GoLinks extends ConsumerStatefulWidget {
   const GoLinks({super.key, required this.child});
@@ -70,8 +71,8 @@ class _GoLinksState extends ConsumerState<GoLinks> {
     final context = goNavigator.currentState?.overlay?.context;
     if (context == null) return;
     if (s.demo || (s.phase != Phase.ready && s.phase != Phase.locked)) {
-      ScaffoldMessenger.maybeOf(context)?.showSnackBar(const SnackBar(
-        content: Text('Sign in to your venue in Vesopa Go first, then scan the screen\'s code again.'),
+      ScaffoldMessenger.maybeOf(context)?.showSnackBar(SnackBar(
+        content: Text(tr('Sign in to your venue in Vesopa Go first, then scan the screen\'s code again.')),
       ));
       _waiting = null;
       return;

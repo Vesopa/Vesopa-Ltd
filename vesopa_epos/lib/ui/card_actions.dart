@@ -76,6 +76,7 @@ import 'widgets/on_screen_keyboard.dart';
 import 'widgets/pos_text_field.dart';
 import 'widgets/scheme_picker.dart';
 import '../data/price_level_controller.dart';
+import 'package:vesopa_epos/l10n/tr.dart';
 
 /// Deal with [card].
 ///
@@ -185,7 +186,7 @@ Future<void> handleSwipedCard(
       if (!context.mounted) return;
       await _explain(
         context,
-        title: 'The gym is switched off',
+        title: tr('The gym is switched off'),
         message:
             'Card ${card.number} is a gym card, but this venue does not '
             'currently run a gym.\n\nSwitch it on in the back office under '
@@ -207,7 +208,7 @@ Future<void> handleSwipedCard(
           // on, and saying so beats a scan that appears to do nothing.
           PosMessenger.info(
             context,
-            '${product.name} — go to the sale screen to ring it up.',
+            tr('{0} — go to the sale screen to ring it up.', [product.name]),
           );
         }
       }
@@ -244,7 +245,7 @@ Future<void> handleSwipedCard(
       if (!context.mounted) return;
       await _explain(
         context,
-        title: 'Not a card or a product',
+        title: tr('Not a card or a product'),
         message:
             'That reads ${card.number}. It does not start with any of this '
             'venue\'s card prefixes and no product carries it as a barcode. '
@@ -302,7 +303,7 @@ Future<void> _gymCard(
       ),
     );
     await service.printGymExpirySlip(
-      memberName: answer.memberName ?? 'Unknown member',
+      memberName: answer.memberName ?? tr('Unknown member'),
       memberNumber: answer.memberNo?.toString(),
       cardNumber: card.number,
       expiredOn: answer.membershipExpiry,
@@ -333,7 +334,7 @@ Future<void> _signOnWithCard(
   if (staff == null) {
     await _explain(
       context,
-      title: 'That staff card was not recognised',
+      title: tr('That staff card was not recognised'),
       message:
           'Card ${card.number} does not belong to anybody on this venue\'s '
           'staff list. It may have been issued to somebody who has since been '
@@ -392,7 +393,7 @@ Future<void> _loyaltyCard(
     // half of the mix-up.
     await _explain(
       context,
-      title: 'Could not look that card up',
+      title: tr('Could not look that card up'),
       message:
           'The till could not reach the back office, so it cannot say who holds '
           'card ${card.number}. Ring the sale up as normal — the points can be '
@@ -409,11 +410,9 @@ Future<void> _loyaltyCard(
     if (card.isCustomerId) {
       await _explain(
         context,
-        title: 'Not a member here',
+        title: tr('Not a member here'),
         message:
-            'That QR code is a member card, but not one of this venue\'s '
-            'members. It may belong to another venue, or the member may have '
-            'been deleted.',
+            tr('That QR code is a member card, but not one of this venue\'s members. It may belong to another venue, or the member may have been deleted.'),
       );
       return;
     }
@@ -437,9 +436,8 @@ Future<void> _loyaltyCard(
       member: profile,
       apiBase: apiBase,
       footnote: profile.membershipExpired
-          ? 'This membership has run out. Open a bill and swipe again to '
-                'renew it.'
-          : 'Open a bill and swipe again to put them on it.',
+          ? tr('This membership has run out. Open a bill and swipe again to renew it.')
+          : tr('Open a bill and swipe again to put them on it.'),
     );
     return;
   }
@@ -554,7 +552,7 @@ Future<void> _offerToEnrol(
   if (!settings.autoEnrol) {
     await _explain(
       context,
-      title: 'Not a member',
+      title: tr('Not a member'),
       message:
           'Card ${card.number} is a loyalty card, but nobody holds it yet. It '
           'can be given to a member in the back office.',
@@ -565,7 +563,7 @@ Future<void> _offerToEnrol(
   final enrol = await showDialog<bool>(
     context: context,
     builder: (context) => AlertDialog(
-      title: const Text('New member for this card?'),
+      title: Text(tr('New member for this card?')),
       content: Text(
         'Nobody holds card ${card.number}.\n\n'
         'Would you like to create a member for it now?',
@@ -573,11 +571,11 @@ Future<void> _offerToEnrol(
       actions: [
         TextButton(
           onPressed: () => Navigator.of(context).pop(false),
-          child: const Text('Not now'),
+          child: Text(tr('Not now')),
         ),
         FilledButton(
           onPressed: () => Navigator.of(context).pop(true),
-          child: const Text('Create a member'),
+          child: Text(tr('Create a member')),
         ),
       ],
     ),
@@ -645,7 +643,7 @@ Future<void> _offerToEnrol(
     if (!context.mounted) return;
     await _explain(
       context,
-      title: 'Could not create that member',
+      title: tr('Could not create that member'),
       message: '$e',
     );
   }
@@ -671,7 +669,7 @@ Future<({String name, String phone, int? schemeId})?> _askForMember(
     context: context,
     builder: (context) => StatefulBuilder(
       builder: (context, setState) => AlertDialog(
-        title: const Text('New member'),
+        title: Text(tr('New member')),
         content: SizedBox(
           width: schemes.isEmpty ? 340 : 520,
           child: SingleChildScrollView(
@@ -691,8 +689,8 @@ Future<({String name, String phone, int? schemeId})?> _askForMember(
                   controller: name,
                   autofocus: true,
                   textCapitalization: TextCapitalization.words,
-                  decoration: const InputDecoration(labelText: 'Name'),
-                  submitLabel: 'Next',
+                  decoration: InputDecoration(labelText: tr('Name')),
+                  submitLabel: tr('Next'),
                 ),
                 const SizedBox(height: 12),
                 PosTextField(
@@ -700,9 +698,9 @@ Future<({String name, String phone, int? schemeId})?> _askForMember(
                   // Digits, because a phone number is digits and a QWERTY under
                   // one is four rows of keys nobody is going to press.
                   mode: PosKeyboardMode.number,
-                  decoration: const InputDecoration(
-                    labelText: 'Phone',
-                    helperText: 'How they are found if they forget the card.',
+                  decoration: InputDecoration(
+                    labelText: tr('Phone'),
+                    helperText: tr('How they are found if they forget the card.'),
                   ),
                 ),
               ],
@@ -712,7 +710,7 @@ Future<({String name, String phone, int? schemeId})?> _askForMember(
         actions: [
           TextButton(
             onPressed: () => Navigator.of(context).pop(),
-            child: const Text('Cancel'),
+            child: Text(tr('Cancel')),
           ),
           FilledButton(
             onPressed: () {
@@ -721,7 +719,7 @@ Future<({String name, String phone, int? schemeId})?> _askForMember(
               if (n.isEmpty || p.isEmpty) return;
               Navigator.of(context).pop((name: n, phone: p, schemeId: schemeId));
             },
-            child: const Text('Create'),
+            child: Text(tr('Create')),
           ),
         ],
       ),
@@ -747,12 +745,12 @@ Future<void> _giftCard(
     // swiping a new gift card ask to create a new one and able to top up").
     if (!e.message.toLowerCase().contains('no such gift card')) {
       if (!context.mounted) return;
-      await _explain(context, title: 'Could not read that gift card', message: e.message);
+      await _explain(context, title: tr('Could not read that gift card'), message: e.message);
       return;
     }
   } on Object catch (e) {
     if (!context.mounted) return;
-    await _explain(context, title: 'Could not read that gift card', message: '$e');
+    await _explain(context, title: tr('Could not read that gift card'), message: '$e');
     return;
   }
   if (!context.mounted) return;
@@ -768,11 +766,10 @@ Future<void> _giftCard(
     builder: (context) => AlertDialog(
       icon: const Icon(Icons.redeem_outlined, size: 30),
       title: Text(isNew
-          ? 'New gift card ${card.number}'
-          : (gift!.label == null ? 'Gift Card ${card.number}' : '${gift.label} · ${card.number}')),
+          ? tr('New gift card {0}', [card.number])
+          : (gift!.label == null ? tr('Gift Card {0}', [card.number]) : '${gift.label} · ${card.number}')),
       content: Text(isNew
-          ? 'This card has not been sold yet. Create it and put money on it? The '
-              'amount goes on this bill, and the card is loaded when the bill is paid.'
+          ? tr('This card has not been sold yet. Create it and put money on it? The amount goes on this bill, and the card is loaded when the bill is paid.')
           : [
               '${_money(gift!.balanceMinor)} on the card.',
               if (gift.spendableMinor < gift.balanceMinor)
@@ -782,11 +779,11 @@ Future<void> _giftCard(
               'To spend it, take the payment and choose Gift Card. Or top it up now.',
             ].join('\n')),
       actions: [
-        TextButton(onPressed: () => Navigator.pop(context, false), child: Text(isNew ? 'Cancel' : 'Close')),
+        TextButton(onPressed: () => Navigator.pop(context, false), child: Text(isNew ? tr('Cancel') : tr('Close'))),
         if (orderId != null)
           FilledButton(
             onPressed: () => Navigator.pop(context, true),
-            child: Text(isNew ? 'Create and top up' : 'Top up'),
+            child: Text(isNew ? tr('Create and top up') : tr('Top up')),
           ),
       ],
     ),
@@ -806,7 +803,7 @@ Future<void> _giftCard(
   if (!context.mounted) return;
   PosMessenger.success(
     context,
-    '${_money(amount)} for gift card ${card.number} is on the bill. It goes on the card when the bill is paid.',
+    tr('{0} for gift card {1} is on the bill. It goes on the card when the bill is paid.', [_money(amount), card.number]),
   );
 }
 
@@ -815,7 +812,7 @@ Future<int?> _askTopUp(BuildContext context) async {
   final chosen = await showDialog<int>(
     context: context,
     builder: (context) => SimpleDialog(
-      title: const Text('How much on the card?'),
+      title: Text(tr('How much on the card?')),
       children: [
         for (final p in const [1000, 2000, 2500, 5000])
           SimpleDialogOption(
@@ -824,7 +821,7 @@ Future<int?> _askTopUp(BuildContext context) async {
           ),
         SimpleDialogOption(
           onPressed: () => Navigator.pop(context, -1),
-          child: const Text('Another amount', style: TextStyle(fontSize: 18)),
+          child: Text(tr('Another amount'), style: TextStyle(fontSize: 18)),
         ),
       ],
     ),
@@ -836,20 +833,20 @@ Future<int?> _askTopUp(BuildContext context) async {
   final typed = await showDialog<String>(
     context: context,
     builder: (context) => AlertDialog(
-      title: const Text('Amount for the gift card'),
+      title: Text(tr('Amount for the gift card')),
       content: SizedBox(
         width: 360,
         child: PosTextField(
           controller: field,
           autofocus: true,
           mode: PosKeyboardMode.decimal,
-          decoration: const InputDecoration(prefixText: '£ ', hintText: 'For example 15.00'),
+          decoration: InputDecoration(prefixText: '£ ', hintText: tr('For example 15.00')),
           onSubmitted: (v) => Navigator.pop(context, v),
         ),
       ),
       actions: [
-        TextButton(onPressed: () => Navigator.pop(context), child: const Text('Cancel')),
-        FilledButton(onPressed: () => Navigator.pop(context, field.text), child: const Text('Add')),
+        TextButton(onPressed: () => Navigator.pop(context), child: Text(tr('Cancel'))),
+        FilledButton(onPressed: () => Navigator.pop(context, field.text), child: Text(tr('Add'))),
       ],
     ),
   );
@@ -878,7 +875,7 @@ Future<void> _explain(
     actions: [
       FilledButton(
         onPressed: () => Navigator.of(context).pop(),
-        child: const Text('OK'),
+        child: Text(tr('OK')),
       ),
     ],
   ),

@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../data/licence.dart';
+import 'package:vesopa_epos/l10n/tr.dart';
 
 /// The Licence section, the same in every product's settings.
 ///
@@ -39,15 +40,15 @@ class LicencePanel extends StatelessWidget {
      */
     if (s == null) {
       return _Card(
-        title: 'Licence',
+        title: tr('Licence'),
         children: [
           Text(
-            'The back office could not be asked about this licence just now.',
+            tr('The back office could not be asked about this licence just now.'),
             style: theme.textTheme.bodyMedium,
           ),
           if (onRefresh != null) ...[
             const SizedBox(height: 12),
-            OutlinedButton(onPressed: onRefresh, child: const Text('Check again')),
+            OutlinedButton(onPressed: onRefresh, child: Text(tr('Check again'))),
           ],
         ],
       );
@@ -56,7 +57,7 @@ class LicencePanel extends StatelessWidget {
     final rows = <Widget>[];
 
     rows.add(_Row(
-      label: 'Licence key',
+      label: tr('Licence key'),
       // A venue with no key is counted rather than keyed, which is most of them
       // and is not something to apologise for.
       value: s.keyPrefix == null ? 'Not issued' : '${s.keyPrefix}…',
@@ -64,32 +65,32 @@ class LicencePanel extends StatelessWidget {
     ));
 
     rows.add(_Row(
-      label: 'Registered device',
+      label: tr('Registered device'),
       value: s.device ?? 'Not registered to a machine',
     ));
 
     if (s.hasSubscription) {
       final ends = s.endsAt;
       rows.add(_Row(
-        label: 'Subscription',
+        label: tr('Subscription'),
         value: s.status == 'active'
             ? 'Active'
             : '${s.status![0].toUpperCase()}${s.status!.substring(1)}',
-        note: ends == null ? null : 'Ends ${_day(ends)}',
+        note: ends == null ? null : tr('Ends {0}', [_day(ends)]),
       ));
     } else {
-      rows.add(const _Row(
-        label: 'Subscription',
+      rows.add(_Row(
+        label: tr('Subscription'),
         value: 'No limit set for this venue',
       ));
     }
 
     if (s.limit != null) {
-      rows.add(_Row(label: 'Licensed devices', value: '${s.limit}'));
+      rows.add(_Row(label: tr('Licensed devices'), value: '${s.limit}'));
     }
 
     return _Card(
-      title: 'Licence',
+      title: tr('Licence'),
       children: [
         ...rows,
         // The warning, and only while there is something to warn about. A
@@ -115,7 +116,7 @@ class LicencePanel extends StatelessWidget {
         ],
         if (onRefresh != null) ...[
           const SizedBox(height: 14),
-          OutlinedButton(onPressed: onRefresh, child: const Text('Check again')),
+          OutlinedButton(onPressed: onRefresh, child: Text(tr('Check again'))),
         ],
       ],
     );
@@ -206,8 +207,8 @@ class LicenceLockedPage extends StatelessWidget {
               children: [
                 Text(
                   state.held
-                      ? '${state.label} is ${state.paused == 'removed' ? 'removed' : 'paused'}'
-                      : '${state.label} is locked',
+                      ? tr('{0} is {1}', [state.label, state.paused == 'removed' ? 'removed' : 'paused'])
+                      : tr('{0} is locked', [state.label]),
                   style: theme.textTheme.headlineMedium,
                 ),
                 const SizedBox(height: 14),
@@ -220,21 +221,20 @@ class LicenceLockedPage extends StatelessWidget {
                 const SizedBox(height: 10),
                 Text(
                   state.held
-                      ? 'This screen unlocks itself as soon as Vesopa turns it back on.'
-                      : 'Renew it in the Vesopa back office, or contact Vesopa. '
-                          'This screen unlocks itself as soon as the subscription is active again.',
+                      ? tr('This screen unlocks itself as soon as Vesopa turns it back on.')
+                      : tr('Renew it in the Vesopa back office, or contact Vesopa. This screen unlocks itself as soon as the subscription is active again.'),
                   style: theme.textTheme.bodyMedium,
                 ),
                 if (state.endsAt != null && !state.held) ...[
                   const SizedBox(height: 10),
                   Text(
-                    'Ended ${LicencePanel._day(state.endsAt!)}.',
+                    tr('Ended {0}.', [LicencePanel._day(state.endsAt!)]),
                     style: theme.textTheme.bodySmall,
                   ),
                 ],
                 if (onRetry != null) ...[
                   const SizedBox(height: 26),
-                  FilledButton(onPressed: onRetry, child: const Text('Check again')),
+                  FilledButton(onPressed: onRetry, child: Text(tr('Check again'))),
                 ],
               ],
             ),

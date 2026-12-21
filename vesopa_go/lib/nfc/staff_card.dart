@@ -23,6 +23,7 @@ import 'package:nfc_manager/nfc_manager_android.dart';
 import 'package:nfc_manager/nfc_manager_ios.dart';
 
 import 'smart_tap.dart';
+import 'package:vesopa_go/l10n/tr.dart';
 
 class StaffCardReader {
   /// Whether the phone has NFC and it is switched on.
@@ -44,13 +45,13 @@ class StaffCardReader {
     try {
       await NfcManager.instance.startSession(
         pollingOptions: {NfcPollingOption.iso14443},
-        alertMessageIos: 'Hold the card, phone or watch near the top of the iPhone',
+        alertMessageIos: tr('Hold the card, phone or watch near the top of the iPhone'),
         onDiscovered: (tag) async {
           final member = await _memberCode(tag);
           final id = member == null ? _idOf(tag) : null;
           final value = member ?? (id == null ? null : hex(id));
           if (!done.isCompleted) done.complete(value);
-          await NfcManager.instance.stopSession(alertMessageIos: value == null ? null : 'Card read');
+          await NfcManager.instance.stopSession(alertMessageIos: value == null ? null : tr('Card read'));
         },
       );
     } catch (_) {

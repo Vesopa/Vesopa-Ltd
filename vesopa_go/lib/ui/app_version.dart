@@ -5,6 +5,7 @@ library;
 import 'package:flutter/material.dart';
 
 import '../config/constants.dart' show goAppVersion;
+import 'package:vesopa_go/l10n/tr.dart';
 
 class AppVersionLine extends StatelessWidget {
   const AppVersionLine({super.key});
@@ -13,7 +14,7 @@ class AppVersionLine extends StatelessWidget {
   Widget build(BuildContext context) => Padding(
     padding: const EdgeInsets.only(top: 8),
     child: Text(
-      'Vesopa Go $goAppVersion',
+      tr('Vesopa Go {0}', [goAppVersion]),
       key: const ValueKey('app-version'),
       textAlign: TextAlign.center,
       style: Theme.of(context).textTheme.bodySmall,

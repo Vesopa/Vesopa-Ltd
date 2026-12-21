@@ -34,6 +34,7 @@ import '../data/local/database.dart';
 import '../main.dart' show staffRepositoryProvider;
 import '../data/swipe_cards.dart';
 import 'pin_dialog.dart';
+import 'package:vesopa_epos/l10n/tr.dart';
 
 /// Where a swiped card goes while an approval is waiting for one.
 ///
@@ -216,7 +217,7 @@ class _ManagerPromptState extends State<_ManagerPrompt> {
     actions: [
       TextButton(
         onPressed: () => Navigator.of(context).pop(),
-        child: const Text('Cancel'),
+        child: Text(tr('Cancel')),
       ),
     ],
   );
@@ -240,7 +241,7 @@ class _WaitingForCard extends StatelessWidget {
         const SizedBox(width: 9),
         Flexible(
           child: Text(
-            'or swipe your manager card',
+            tr('or swipe your manager card'),
             style: TextStyle(fontSize: 12.5, color: ink),
           ),
         ),

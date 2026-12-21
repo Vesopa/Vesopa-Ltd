@@ -18,6 +18,7 @@ import 'dart:async';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:vesopa_epos/l10n/tr.dart';
 
 /// How an order announces itself here.
 enum OrderAlerts {
@@ -41,22 +42,20 @@ enum OrderAlerts {
   bool get showsBadge => this == topBar || this == both;
 
   String get label => switch (this) {
-    OrderAlerts.toasts => 'Notifications',
-    OrderAlerts.topBar => 'A count on the bar',
-    OrderAlerts.both => 'Both',
-    OrderAlerts.off => 'Nothing',
+    OrderAlerts.toasts => tr('Notifications'),
+    OrderAlerts.topBar => tr('A count on the bar'),
+    OrderAlerts.both => tr('Both'),
+    OrderAlerts.off => tr('Nothing'),
   };
 
   String get blurb => switch (this) {
     OrderAlerts.toasts =>
-      'Slides in from the side with Accept and Cancel on it, and stays until '
-          'one of them is pressed.',
+      tr('Slides in from the side with Accept and Cancel on it, and stays until one of them is pressed.'),
     OrderAlerts.topBar =>
-      'A quiet count on the top bar. Nothing ever covers the sale screen.',
-    OrderAlerts.both => 'The notification and the count.',
+      tr('A quiet count on the top bar. Nothing ever covers the sale screen.'),
+    OrderAlerts.both => tr('The notification and the count.'),
     OrderAlerts.off =>
-      'This till is not told at all. Orders still arrive and are still under '
-          'Functions — nobody here is shown them.',
+      tr('This till is not told at all. Orders still arrive and are still under Functions — nobody here is shown them.'),
   };
 
   static OrderAlerts fromName(String? name) => OrderAlerts.values.firstWhere(

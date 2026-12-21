@@ -13,6 +13,7 @@ library;
 import 'package:local_auth/local_auth.dart';
 
 import 'models.dart';
+import 'package:vesopa_go/l10n/tr.dart';
 
 class ClerkAuth {
   ClerkAuth({LocalAuthentication? local}) : _local = local ?? LocalAuthentication();
@@ -63,7 +64,7 @@ class ClerkAuth {
   Future<bool> unlockWithBiometrics(Clerk clerk) async {
     try {
       return await _local.authenticate(
-        localizedReason: 'Sign in to Vesopa Go as ${clerk.name}',
+        localizedReason: tr('Sign in to Vesopa Go as {0}', [clerk.name]),
         biometricOnly: true,
         persistAcrossBackgrounding: true,
       );

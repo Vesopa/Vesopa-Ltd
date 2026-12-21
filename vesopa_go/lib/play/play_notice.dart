@@ -15,6 +15,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'play_state.dart';
+import 'package:vesopa_go/l10n/tr.dart';
 
 class _PlayHandler extends BaseAudioHandler {
   _PlayHandler(this._now);
@@ -81,10 +82,10 @@ class PlayNotice {
         try {
           _handler = await AudioService.init(
             builder: () => _PlayHandler(() => ref.read(playNowProvider.notifier)),
-            config: const AudioServiceConfig(
+            config: AudioServiceConfig(
               androidNotificationChannelId: 'com.vesopa.go.play',
               androidNotificationChannelName: 'Vesopa Play',
-              androidNotificationChannelDescription: 'The venue\'s music: what is playing, with back, play and next.',
+              androidNotificationChannelDescription: tr('The venue\'s music: what is playing, with back, play and next.'),
               androidNotificationIcon: 'mipmap/ic_launcher',
               androidStopForegroundOnPause: true,
             ),

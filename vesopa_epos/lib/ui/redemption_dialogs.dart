@@ -5,6 +5,7 @@ import '../data/commerce.dart';
 import 'widgets/on_screen_keyboard.dart';
 import 'widgets/pos_text_field.dart';
 import 'widgets/scheme_picker.dart';
+import 'package:vesopa_epos/l10n/tr.dart';
 
 String _money(int minor) =>
     NumberFormat.currency(locale: 'en_GB', symbol: '£').format(minor / 100);
@@ -181,7 +182,7 @@ class _GiftCardDialogState extends State<_GiftCardDialog> {
     final heldElsewhere = card == null ? 0 : card.balanceMinor - card.spendableMinor;
 
     return AlertDialog(
-      title: const Text('Gift Card'),
+      title: Text(tr('Gift Card')),
       content: SizedBox(
         width: 380,
         child: Column(
@@ -193,10 +194,10 @@ class _GiftCardDialogState extends State<_GiftCardDialog> {
               autofocus: true,
               textCapitalization: TextCapitalization.characters,
               decoration: InputDecoration(
-                labelText: 'Card code',
+                labelText: tr('Card code'),
                 // Typed with or without dashes, or scanned: the card's QR
                 // (a Wallet pass or printed card) is found too.
-                hintText: 'Scan the card, or type its code',
+                hintText: tr('Scan the card, or type its code'),
                 suffixIcon: IconButton(
                   icon: _busy
                       ? const SizedBox(
@@ -217,7 +218,7 @@ class _GiftCardDialogState extends State<_GiftCardDialog> {
               _BalanceCard(
                 // A voucher for one thing says what it is for, so the clerk
                 // rings up the Sunday lunch rather than guessing.
-                title: card.label ?? 'Balance on card',
+                title: card.label ?? tr('Balance on card'),
                 amountMinor: card.spendableMinor,
                 subtitle: _giftCardSubtitle(card, heldElsewhere),
               ),
@@ -226,7 +227,7 @@ class _GiftCardDialogState extends State<_GiftCardDialog> {
                 message: take < widget.outstandingMinor
                     ? 'Takes ${_money(take)} — '
                         '${_money(widget.outstandingMinor - take)} still to pay'
-                    : 'Takes ${_money(take)} and settles the bill',
+                    : tr('Takes {0} and settles the bill', [_money(take)]),
                 isError: false,
               ),
             ],
@@ -236,7 +237,7 @@ class _GiftCardDialogState extends State<_GiftCardDialog> {
       actions: [
         TextButton(
           onPressed: () => Navigator.pop(context),
-          child: const Text('Cancel'),
+          child: Text(tr('Cancel')),
         ),
         FilledButton(
           onPressed: card != null && card.redeemable && take > 0
@@ -245,7 +246,7 @@ class _GiftCardDialogState extends State<_GiftCardDialog> {
                     RedemptionResult(amountMinor: take, reference: card.code),
                   )
               : null,
-          child: Text(take > 0 ? 'Take ${_money(take)}' : 'Take'),
+          child: Text(take > 0 ? tr('Take {0}', [_money(take)]) : tr('Take')),
         ),
       ],
     );
@@ -320,7 +321,7 @@ class _VoucherDialogState extends State<_VoucherDialog> {
   Widget build(BuildContext context) {
     final check = _check;
     return AlertDialog(
-      title: const Text('Voucher'),
+      title: Text(tr('Voucher')),
       content: SizedBox(
         width: 380,
         child: Column(
@@ -332,7 +333,7 @@ class _VoucherDialogState extends State<_VoucherDialog> {
               autofocus: true,
               textCapitalization: TextCapitalization.characters,
               decoration: InputDecoration(
-                labelText: 'Voucher code',
+                labelText: tr('Voucher code'),
                 suffixIcon: IconButton(
                   icon: _busy
                       ? const SizedBox(
@@ -351,9 +352,9 @@ class _VoucherDialogState extends State<_VoucherDialog> {
             if (check != null && check.valid) ...[
               const SizedBox(height: 14),
               _BalanceCard(
-                title: check.name ?? 'Voucher',
+                title: check.name ?? tr('Voucher'),
                 amountMinor: check.discountMinor,
-                subtitle: 'Comes off the bill',
+                subtitle: tr('Comes off the bill'),
               ),
             ],
           ],
@@ -362,7 +363,7 @@ class _VoucherDialogState extends State<_VoucherDialog> {
       actions: [
         TextButton(
           onPressed: () => Navigator.pop(context),
-          child: const Text('Cancel'),
+          child: Text(tr('Cancel')),
         ),
         FilledButton(
           onPressed: check != null && check.valid && check.discountMinor > 0
@@ -374,7 +375,7 @@ class _VoucherDialogState extends State<_VoucherDialog> {
                     ),
                   )
               : null,
-          child: const Text('Apply'),
+          child: Text(tr('Apply')),
         ),
       ],
     );
@@ -456,7 +457,7 @@ class _DepositDialogState extends State<_DepositDialog> {
             : widget.outstandingMinor;
 
     return AlertDialog(
-      title: const Text('Redeem deposit'),
+      title: Text(tr('Redeem deposit')),
       content: SizedBox(
         width: 380,
         child: Column(
@@ -468,8 +469,8 @@ class _DepositDialogState extends State<_DepositDialog> {
               autofocus: true,
               textCapitalization: TextCapitalization.characters,
               decoration: InputDecoration(
-                labelText: 'Deposit reference',
-                hintText: 'DEP-123456',
+                labelText: tr('Deposit reference'),
+                hintText: tr('DEP-123456'),
                 suffixIcon: IconButton(
                   icon: _busy
                       ? const SizedBox(
@@ -488,7 +489,7 @@ class _DepositDialogState extends State<_DepositDialog> {
             if (deposit != null && deposit.redeemable) ...[
               const SizedBox(height: 14),
               _BalanceCard(
-                title: deposit.customerName ?? 'Deposit',
+                title: deposit.customerName ?? tr('Deposit'),
                 amountMinor: deposit.remainingMinor,
                 subtitle: deposit.description,
               ),
@@ -499,7 +500,7 @@ class _DepositDialogState extends State<_DepositDialog> {
       actions: [
         TextButton(
           onPressed: () => Navigator.pop(context),
-          child: const Text('Cancel'),
+          child: Text(tr('Cancel')),
         ),
         FilledButton(
           onPressed: deposit != null && deposit.redeemable && take > 0
@@ -511,7 +512,7 @@ class _DepositDialogState extends State<_DepositDialog> {
                     ),
                   )
               : null,
-          child: Text(take > 0 ? 'Redeem ${_money(take)}' : 'Redeem'),
+          child: Text(take > 0 ? tr('Redeem {0}', [_money(take)]) : tr('Redeem')),
         ),
       ],
     );
@@ -711,7 +712,7 @@ class _LoyaltyDialogState extends State<_LoyaltyDialog> {
     final spentPoints = customer?.pointsForMinor(chosen) ?? 0;
 
     return AlertDialog(
-      title: Text(widget.redeem ? 'Loyalty points' : 'Attach customer'),
+      title: Text(widget.redeem ? tr('Loyalty points') : tr('Attach customer')),
       content: SizedBox(
         width: _enrolling && _schemes.isNotEmpty ? 520 : 430,
         child: SingleChildScrollView(
@@ -725,10 +726,10 @@ class _LoyaltyDialogState extends State<_LoyaltyDialog> {
               PosTextField(
                 controller: _search,
                 autofocus: true,
-                submitLabel: 'Search',
+                submitLabel: tr('Search'),
                 decoration: InputDecoration(
-                  labelText: 'Phone, name or card number',
-                  hintText: 'Search the loyalty scheme',
+                  labelText: tr('Phone, name or card number'),
+                  hintText: tr('Search the loyalty scheme'),
                   suffixIcon: IconButton(
                     icon: _busy
                         ? const SizedBox(
@@ -745,7 +746,7 @@ class _LoyaltyDialogState extends State<_LoyaltyDialog> {
               // the first, which is how the wrong customer gets the points.
               if (_matches.isNotEmpty) ...[
                 const SizedBox(height: 10),
-                Text('${_matches.length} members match',
+                Text(tr('{0} members match', [_matches.length]),
                     style: theme.textTheme.bodySmall),
                 ConstrainedBox(
                   constraints: const BoxConstraints(maxHeight: 220),
@@ -779,8 +780,8 @@ class _LoyaltyDialogState extends State<_LoyaltyDialog> {
 
               if (_enrolling) ...[
                 const SizedBox(height: 12),
-                const _Banner(
-                  message: 'Not a member yet — sign them up?',
+                _Banner(
+                  message: tr('Not a member yet — sign them up?'),
                   isError: false,
                 ),
                 const SizedBox(height: 10),
@@ -795,19 +796,19 @@ class _LoyaltyDialogState extends State<_LoyaltyDialog> {
                 PosTextField(
                   controller: _name,
                   textCapitalization: TextCapitalization.words,
-                  decoration: const InputDecoration(labelText: 'Name'),
+                  decoration: InputDecoration(labelText: tr('Name')),
                 ),
                 const SizedBox(height: 10),
                 PosTextField(
                   controller: _phone,
                   mode: PosKeyboardMode.number,
-                  decoration: const InputDecoration(labelText: 'Phone number'),
+                  decoration: InputDecoration(labelText: tr('Phone number')),
                 ),
                 const SizedBox(height: 10),
                 FilledButton.tonalIcon(
                   onPressed: _busy ? null : _enrol,
                   icon: const Icon(Icons.person_add_alt),
-                  label: const Text('Enrol this customer'),
+                  label: Text(tr('Enrol this customer')),
                 ),
               ] else if (_error != null) ...[
                 const SizedBox(height: 12),
@@ -824,8 +825,8 @@ class _LoyaltyDialogState extends State<_LoyaltyDialog> {
                 if (widget.redeem) ...[
                   const SizedBox(height: 14),
                   if (!customer.enabled)
-                    const _Banner(
-                      message: 'The loyalty scheme is switched off.',
+                    _Banner(
+                      message: tr('The loyalty scheme is switched off.'),
                       isError: true,
                     )
                   else if (max <= 0)
@@ -851,7 +852,7 @@ class _LoyaltyDialogState extends State<_LoyaltyDialog> {
       actions: [
         TextButton(
           onPressed: () => Navigator.pop(context),
-          child: const Text('Cancel'),
+          child: Text(tr('Cancel')),
         ),
         // Attaching without redeeming still earns points on the sale, which is
         // the whole reason a customer gives their number at the counter.
@@ -865,7 +866,7 @@ class _LoyaltyDialogState extends State<_LoyaltyDialog> {
                 customer: customer,
               ),
             ),
-            child: const Text('Earn only'),
+            child: Text(tr('Earn only')),
           ),
         FilledButton(
           onPressed: customer == null
@@ -892,10 +893,10 @@ class _LoyaltyDialogState extends State<_LoyaltyDialog> {
                       : null,
           child: Text(
             !widget.redeem
-                ? 'Attach'
+                ? tr('Attach')
                 : worth > 0
-                    ? 'Take off ${_money(worth)}'
-                    : 'Spend points',
+                    ? tr('Take off {0}', [_money(worth)])
+                    : tr('Spend points'),
           ),
         ),
       ],
@@ -909,19 +910,19 @@ class _LoyaltyDialogState extends State<_LoyaltyDialog> {
 /// (2026-10-20, a Freddo against a 100-point minimum).
 String _whyNoRedeem(LoyaltyCustomer c, int outstandingMinor) {
   if (c.pointValueMinor <= 0) {
-    return 'Points have no value set yet. Set "Value of 1 point" in the back office, Loyalty Settings.';
+    return tr('Points have no value set yet. Set "Value of 1 point" in the back office, Loyalty Settings.');
   }
   if (c.pointsBalance < c.minRedeemPoints) {
-    return '${c.minRedeemPoints} points are needed to redeem — they have ${c.pointsLabel}.';
+    return tr('{0} points are needed to redeem — they have {1}.', [c.minRedeemPoints, c.pointsLabel]);
   }
-  if (outstandingMinor <= 0) return 'Nothing left to pay on this bill.';
+  if (outstandingMinor <= 0) return tr('Nothing left to pay on this bill.');
   if (outstandingMinor < c.minRedeemMinor) {
     return 'The smallest redemption is ${_money(c.minRedeemMinor)}, '
         'more than the ${_money(outstandingMinor)} left on this bill. '
         'Lower "Minimum to redeem" in the back office, Loyalty Settings, to allow it.';
   }
-  if (!c.redeemable) return 'Points cannot be spent on this membership right now.';
-  return 'Nothing left to redeem against this bill.';
+  if (!c.redeemable) return tr('Points cannot be spent on this membership right now.');
+  return tr('Nothing left to redeem against this bill.');
 }
 
 /// Who the member is and where they stand — balance, tier, and what this sale
@@ -986,7 +987,7 @@ class _MemberCard extends StatelessWidget {
           ),
           if (customer.memberNumber != null)
             Text(
-              'Member ${customer.memberNumber}',
+              tr('Member {0}', [customer.memberNumber]),
               style: theme.textTheme.bodyMedium?.copyWith(
                 fontWeight: FontWeight.w700,
                 color: scheme.onPrimaryContainer,
@@ -1012,7 +1013,7 @@ class _MemberCard extends StatelessWidget {
               Padding(
                 padding: const EdgeInsets.only(bottom: 3),
                 child: Text(
-                  'points · worth ${_money(customer.pointsValueMinor)}',
+                  tr('points · worth {0}', [_money(customer.pointsValueMinor)]),
                   style: theme.textTheme.bodySmall,
                 ),
               ),
@@ -1021,7 +1022,7 @@ class _MemberCard extends StatelessWidget {
           if (willEarn > 0) ...[
             const SizedBox(height: 4),
             Text(
-              'This sale earns $willEarn more.',
+              tr('This sale earns {0} more.', [willEarn]),
               style: theme.textTheme.bodySmall?.copyWith(
                 fontWeight: FontWeight.w600,
               ),
@@ -1069,7 +1070,7 @@ class _PointsChooser extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Text('How much off the bill?', style: theme.textTheme.labelLarge),
+        Text(tr('How much off the bill?'), style: theme.textTheme.labelLarge),
         const SizedBox(height: 8),
 
         // The amount that clears the bill is first and preselected: one tap
@@ -1083,7 +1084,7 @@ class _PointsChooser extends StatelessWidget {
               for (final minor in options)
                 ChoiceChip(
                   label: Text(minor == max
-                      ? 'Clear ${_money(minor)}'
+                      ? tr('Clear {0}', [_money(minor)])
                       : _money(minor)),
                   selected: selectedMinor == minor,
                   onSelected: (_) => onChanged(minor),
@@ -1115,7 +1116,7 @@ class _PointsChooser extends StatelessWidget {
                   Text(_money(options.first), style: theme.textTheme.bodySmall),
                   TextButton(
                     onPressed: () => onChanged(max),
-                    child: const Text('Clear the bill'),
+                    child: Text(tr('Clear the bill')),
                   ),
                   Text(_money(max), style: theme.textTheme.bodySmall),
                 ],
@@ -1134,7 +1135,7 @@ class _PointsChooser extends StatelessWidget {
             children: [
               Row(
                 children: [
-                  const Expanded(child: Text('Comes off the bill')),
+                  Expanded(child: Text(tr('Comes off the bill'))),
                   Text(
                     '-${_money(selectedMinor)}',
                     style: const TextStyle(
@@ -1146,7 +1147,7 @@ class _PointsChooser extends StatelessWidget {
               Row(
                 children: [
                   Expanded(
-                    child: Text('Points spent / left',
+                    child: Text(tr('Points spent / left'),
                         style: theme.textTheme.bodySmall),
                   ),
                   Text('${pts(spent)} / ${pts(left)}',
@@ -1210,14 +1211,14 @@ class _GratuityDialogState extends State<_GratuityDialog> {
     final customMinor = (double.tryParse(_custom.text) ?? 0) * 100;
 
     return AlertDialog(
-      title: const Text('Gratuity'),
+      title: Text(tr('Gratuity')),
       content: SizedBox(
         width: 380,
         child: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Text('On ${_money(widget.baseMinor)}',
+            Text(tr('On {0}', [_money(widget.baseMinor)]),
                 style: Theme.of(context).textTheme.bodySmall),
             const SizedBox(height: 12),
             Wrap(
@@ -1235,7 +1236,7 @@ class _GratuityDialogState extends State<_GratuityDialog> {
                     }),
                   ),
                 ChoiceChip(
-                  label: const Text('None'),
+                  label: Text(tr('None')),
                   selected: _bp == 0,
                   onSelected: (_) => setState(() {
                     _bp = 0;
@@ -1248,8 +1249,8 @@ class _GratuityDialogState extends State<_GratuityDialog> {
             PosTextField(
               controller: _custom,
               mode: PosKeyboardMode.decimal,
-              decoration: const InputDecoration(
-                labelText: 'Or a set amount (£)',
+              decoration: InputDecoration(
+                labelText: tr('Or a set amount (£)'),
                 prefixText: '£ ',
               ),
               onChanged: (_) => setState(() {
@@ -1268,7 +1269,7 @@ class _GratuityDialogState extends State<_GratuityDialog> {
               ),
               child: Row(
                 children: [
-                  const Expanded(child: Text('Gratuity')),
+                  Expanded(child: Text(tr('Gratuity'))),
                   Text(
                     _money(customMinor > 0 ? customMinor.round() : amount),
                     style: const TextStyle(
@@ -1283,11 +1284,11 @@ class _GratuityDialogState extends State<_GratuityDialog> {
       actions: [
         TextButton(
           onPressed: () => Navigator.pop(context),
-          child: const Text('Cancel'),
+          child: Text(tr('Cancel')),
         ),
         FilledButton(
           onPressed: () => Navigator.pop(context, _bp),
-          child: const Text('Apply'),
+          child: Text(tr('Apply')),
         ),
       ],
     );

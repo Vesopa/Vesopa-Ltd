@@ -26,6 +26,7 @@ import '../data/terminal_identity.dart';
 import '../main.dart';
 import 'payment_provider.dart';
 import 'teya_provider.dart';
+import 'package:vesopa_epos/l10n/tr.dart';
 
 /// The prefix such a payment's reference carries in the till's records.
 const goTerminalRefPrefix = 'goterm:';
@@ -191,7 +192,7 @@ typedef GoTerminalLanCall = Future<Object?> Function(String method, Map<String, 
 /// server is used.
 GoTerminalLanCall goTerminalLan(String deviceId) => (method, data, timeout) {
       final link = LanService.instance;
-      if (!link.linked) throw const LanUnavailable('Not on the local link');
+      if (!link.linked) throw LanUnavailable(tr('Not on the local link'));
       return link.call('go-$deviceId', method, data, timeout: timeout);
     };
 
@@ -226,7 +227,7 @@ class GoTerminalProvider implements CloudStatusCard {
   final http.Client _http;
 
   @override
-  String get brand => 'Vesopa Go';
+  String get brand => tr('Vesopa Go');
 
   @override
   String get method => 'card';
@@ -264,7 +265,7 @@ class GoTerminalProvider implements CloudStatusCard {
   }
 
   Map<String, String> get _headers => {
-    'Authorization': 'Bearer $token',
+    'Authorization': tr('Bearer {0}', [token]),
     'Content-Type': 'application/json',
     'Accept': 'application/json',
   };
@@ -278,9 +279,9 @@ class GoTerminalProvider implements CloudStatusCard {
               : _http.get(uri, headers: _headers))
           .timeout(const Duration(seconds: 15));
     } on TimeoutException {
-      throw TeyaException('The Vesopa server did not answer in time.');
+      throw TeyaException(tr('The Vesopa server did not answer in time.'));
     } catch (_) {
-      throw TeyaException('Could not reach the Vesopa server. Check the internet connection.');
+      throw TeyaException(tr('Could not reach the Vesopa server. Check the internet connection.'));
     }
     Map<String, dynamic> json = const {};
     try {
@@ -295,13 +296,13 @@ class GoTerminalProvider implements CloudStatusCard {
 
   /// The words for each step the phone reports, as the till's clerk reads them.
   static String wordsFor(String status, String? step) {
-    if (status == 'waiting') return 'Waking the card terminal…';
+    if (status == 'waiting') return tr('Waking the card terminal…');
     return switch (step) {
-      'waitingForCard' => 'Ask the customer to hold their card or phone to the card terminal.',
-      'pin' => 'The customer is entering their PIN.',
-      'confirming' => 'Authorising with the bank.',
-      'cancelling' => 'Cancelling on the card terminal…',
-      _ => 'Getting the card terminal ready…',
+      'waitingForCard' => tr('Ask the customer to hold their card or phone to the card terminal.'),
+      'pin' => tr('The customer is entering their PIN.'),
+      'confirming' => tr('Authorising with the bank.'),
+      'cancelling' => tr('Cancelling on the card terminal…'),
+      _ => tr('Getting the card terminal ready…'),
     };
   }
 
@@ -314,7 +315,7 @@ class GoTerminalProvider implements CloudStatusCard {
       id: '${r['id'] ?? ''}',
       status: status == 'paid' ? 'SUCCESSFUL' : status.toUpperCase(),
       progress: r['step'] as String?,
-      reason: uncertain ? 'UNCERTAIN' : status.toUpperCase(),
+      reason: uncertain ? tr('UNCERTAIN') : status.toUpperCase(),
       // A failure nobody can vouch for is not final: the clerk must check.
       finalState: done && !uncertain,
       outcome: status,
@@ -337,7 +338,7 @@ class GoTerminalProvider implements CloudStatusCard {
     _cancelRequested = false;
     _cancelSent = false;
     _abandoned = false;
-    onProgress?.call(null, 'Sending to $deviceName…');
+    onProgress?.call(null, tr('Sending to {0}…', [deviceName]));
     // Named here, so the same payment sent over the local link and then the
     // server is still one payment (src/go_terminal.js).
     final id = const Uuid().v4();
@@ -346,7 +347,7 @@ class GoTerminalProvider implements CloudStatusCard {
       'device_id': deviceId,
       'amount_minor': amountMinor,
       'reference': orderId,
-      'from': tillName ?? 'Till',
+      'from': tillName ?? tr('Till'),
     };
 
     // 1. The venue's own network first (2026-12-15): milliseconds, and no
@@ -377,7 +378,7 @@ class GoTerminalProvider implements CloudStatusCard {
     if (!local) {
       try {
         final created = await _send('POST', '/api/go/terminal/pay', body: ask);
-        if ('${created['id'] ?? ''}'.isEmpty) throw TeyaException('The card terminal did not take the request.');
+        if ('${created['id'] ?? ''}'.isEmpty) throw TeyaException(tr('The card terminal did not take the request.'));
       } on TeyaException catch (e) {
         // Refused before the phone heard of it: nothing was taken.
         return PaymentResult(
@@ -402,20 +403,20 @@ class GoTerminalProvider implements CloudStatusCard {
           try {
             await lanCall('term.cancel', {'id': id}, const Duration(seconds: 3));
             asked = true;
-            onCancelAnswered?.call(true, 'Asked the card terminal to stop.');
+            onCancelAnswered?.call(true, tr('Asked the card terminal to stop.'));
           } catch (_) {}
         }
         if (!asked) {
           try {
             final r = await _send('POST', '/api/go/terminal/requests/${Uri.encodeComponent(id)}/cancel');
             final stopped = r['status'] == 'cancelled';
-            onCancelAnswered?.call(true, stopped ? 'Cancelled. No money was taken.' : 'Asked the card terminal to stop.');
+            onCancelAnswered?.call(true, stopped ? tr('Cancelled. No money was taken.') : tr('Asked the card terminal to stop.'));
             if (stopped) {
               return PaymentResult(
                 approved: false,
                 amountMinor: amountMinor,
                 sessionId: id,
-                message: 'Cancelled. No money was taken.',
+                message: tr('Cancelled. No money was taken.'),
                 outcome: CardOutcome.cancelled,
               );
             }
@@ -465,7 +466,7 @@ class GoTerminalProvider implements CloudStatusCard {
       approved: false,
       amountMinor: amountMinor,
       sessionId: id,
-      message: 'No answer from $deviceName. Look at its screen before trying again: the payment may have gone through.',
+      message: tr('No answer from {0}. Look at its screen before trying again: the payment may have gone through.', [deviceName]),
       uncertainty: PaymentUncertainty.checkTerminal,
       outcome: CardOutcome.unknown,
     );
@@ -518,8 +519,7 @@ class GoTerminalProvider implements CloudStatusCard {
     if (!pi.startsWith('pi_')) {
       return (
         ok: false,
-        message: 'This card payment was taken on a Vesopa Go card terminal. Refund it on that device: '
-            'Recent payments on the terminal.',
+        message: tr('This card payment was taken on a Vesopa Go card terminal. Refund it on that device: Recent payments on the terminal.'),
         refundId: null,
       );
     }
@@ -532,7 +532,7 @@ class GoTerminalProvider implements CloudStatusCard {
       final ok = r['status'] == 'succeeded' || r['status'] == 'pending';
       return (
         ok: ok,
-        message: ok ? 'Refunded to the card.' : 'Stripe did not refund it (${r['status']}).',
+        message: ok ? tr('Refunded to the card.') : tr('Stripe did not refund it ({0}).', [r['status']]),
         refundId: r['id'] as String?,
       );
     } on TeyaException catch (e) {

@@ -17,6 +17,7 @@ import 'package:http/http.dart' as http;
 import '../config/constants.dart';
 import 'go_options.dart';
 import 'models.dart';
+import 'package:vesopa_go/l10n/tr.dart';
 
 class TapApiError implements Exception {
   const TapApiError(this.status, this.message, [this.body = const {}]);
@@ -53,7 +54,7 @@ class TapApi {
     try {
       res = await http.Response.fromStream(await _client.send(req).timeout(const Duration(seconds: 20)));
     } catch (_) {
-      throw const TapApiError(0, 'No connection to Vesopa. Check the wifi or mobile data.');
+      throw TapApiError(0, tr('No connection to Vesopa. Check the wifi or mobile data.'));
     }
     Map<String, dynamic> j;
     try {
@@ -63,7 +64,7 @@ class TapApi {
       j = {};
     }
     if (res.statusCode >= 400) {
-      throw TapApiError(res.statusCode, (j['error'] as String?) ?? 'Vesopa answered ${res.statusCode}.', j);
+      throw TapApiError(res.statusCode, (j['error'] as String?) ?? tr('Vesopa answered {0}.', [res.statusCode]), j);
     }
     return j;
   }
@@ -96,7 +97,7 @@ class TapApi {
         if (e.status == 0) rethrow;
       }
     }
-    throw const TapApiError(503, 'Continue with Vesopa is not switched on for this back office yet.');
+    throw TapApiError(503, tr('Continue with Vesopa is not switched on for this back office yet.'));
   }
 
   Future<Map<String, dynamic>> commission(String idToken, {required String device, required String deviceId}) =>
@@ -739,7 +740,7 @@ class TapApi {
   Future<String> pairReader({required String readerId, required String name, required String deviceId}) async {
     final j = await _send('POST', '/api/go/readers/pair', {'reader_id': readerId, 'name': name, 'device_id': deviceId});
     final t = j['token'];
-    if (t is! String || t.isEmpty) throw const TapApiError(500, 'Vesopa did not pair the reader. Try again.');
+    if (t is! String || t.isEmpty) throw TapApiError(500, tr('Vesopa did not pair the reader. Try again.'));
     return t;
   }
 
@@ -856,7 +857,7 @@ class TapApi {
   Future<Map<String, dynamic>> refund(String id, {int? amountMinor, required String approvedBy, required String reason}) async {
     final viaSdk = teyaSdkRefund;
     if (id.startsWith('teya:') && viaSdk != null) {
-      if (amountMinor == null || amountMinor <= 0) throw const TapApiError(400, 'Type the amount to refund.');
+      if (amountMinor == null || amountMinor <= 0) throw TapApiError(400, tr('Type the amount to refund.'));
       return viaSdk(id.substring(5), amountMinor);
     }
     // A Teya payment goes back to its card through Teya, as on the till.
@@ -901,7 +902,7 @@ class TapApi {
       'till_name': tillName,
     });
     final id = '${r['id'] ?? ''}';
-    if (id.isEmpty) throw const TapApiError(502, 'Teya did not accept the payment.');
+    if (id.isEmpty) throw TapApiError(502, tr('Teya did not accept the payment.'));
     return id;
   }
 
@@ -914,6 +915,9 @@ class TapApi {
   /// Settings, Licences, This device: the venue's Vesopa Go licence
   /// (vesopa_server go_modes.js GET /api/go/licence).
   Future<Map<String, dynamic>> goLicence() => _send('GET', '/api/go/licence');
+
+  /// The venue's language, English or Welsh (vesopa_server/src/venue_language.js).
+  Future<Map<String, dynamic>> tapLanguage() => _send('GET', '/api/tap/language');
 
   /// The Google Wallet Smart Tap reader key (vesopa_server/src/go_smart_tap.js):
   /// {enabled, collectorId, keyVersion, key (base64 PKCS#8)}.

@@ -8,6 +8,7 @@
 /// two commands joined by "and" or "then" ("show the last order and mark it
 /// done"). [VoiceCommands.help] lists them for the remote's help sheet.
 library;
+import 'package:vesopa_go/l10n/tr.dart';
 
 class VoiceStep {
   const VoiceStep(this.key, {this.text, this.index});
@@ -93,8 +94,8 @@ class VoiceCommands {
     if (has(r'volume down|quieter|turn (?:it )?down|softer')) return ([const VoiceStep('volume_down'), const VoiceStep('volume_down')], 'volume down');
     if (has(r'(?:screen|tv|display) off|turn off|switch off|sleep|go dark')) return ([const VoiceStep('power')], 'screen off');
     if (has(r'(?:screen|tv|display) on|turn on|switch on|wake(?: up)?')) return ([const VoiceStep('ok')], 'screen on');
-    if (has(r'dark mode|night mode|\bnight\b')) return ([const VoiceStep('appearance:dark')], 'Night look');
-    if (has(r'light mode|day mode|\bday\b')) return ([const VoiceStep('appearance:light')], 'Day look');
+    if (has(r'dark mode|night mode|\bnight\b')) return ([const VoiceStep('appearance:dark')], tr('Night look'));
+    if (has(r'light mode|day mode|\bday\b')) return ([const VoiceStep('appearance:light')], tr('Day look'));
     final colour = RegExp(r'(?:colou?r|theme)\s+(?:to\s+)?([a-z ]+)').firstMatch(s);
     if (colour != null) {
       final name = colour.group(1)!.trim();

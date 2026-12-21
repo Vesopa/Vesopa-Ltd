@@ -27,6 +27,7 @@ import '../../ui/pages/reasons.dart' show reasonsFor;
 import 'card_pay_screen.dart';
 import 'receipt_view.dart' show hhmm;
 import 'sales_page.dart' show MachineRefundPage;
+import 'package:vesopa_go/l10n/tr.dart';
 
 /// How a case is carried out from the checklist.
 enum CaseRun { sale, saleTap, refundToCard, refundMatched, refundUnlinked, tapSetUp, tapGuide, manual }
@@ -179,8 +180,8 @@ class _DojoChecklistPageState extends ConsumerState<DojoChecklistPage> {
         final id = _lastPayment;
         if (id == null) return _say('Run a sale first (TS-01 or TTP-04): the refund goes back on it.');
         try {
-          if (!s.demo) await ref.read(apiProvider).refund(id, amountMinor: (_lastAmount / 2).round().clamp(1, _lastAmount), approvedBy: s.clerk?.name ?? 'Checklist', reason: 'Dojo checklist ${c.id}');
-          _record(c, CaseResult(passed: true, at: DateTime.now(), outcome: 'refunded', reference: id, note: 'Half of the sale, back to the card'));
+          if (!s.demo) await ref.read(apiProvider).refund(id, amountMinor: (_lastAmount / 2).round().clamp(1, _lastAmount), approvedBy: s.clerk?.name ?? 'Checklist', reason: tr('Dojo checklist {0}', [c.id]));
+          _record(c, CaseResult(passed: true, at: DateTime.now(), outcome: 'refunded', reference: id, note: tr('Half of the sale, back to the card')));
         } on TapApiError catch (e) {
           _record(c, CaseResult(passed: false, at: DateTime.now(), outcome: 'error', reference: id, note: e.message));
         }
@@ -193,8 +194,8 @@ class _DojoChecklistPageState extends ConsumerState<DojoChecklistPage> {
           fullscreenDialog: true,
           builder: (_) => MachineRefundPage(
             amountMinor: linked ? _lastAmount : c.amountMinor,
-            reason: 'Dojo checklist ${c.id}: ${reasons.isEmpty ? 'Refund' : reasons.first}',
-            approvedBy: s.clerk?.name ?? 'Checklist',
+            reason: tr('Dojo checklist {0}: {1}', [c.id, reasons.isEmpty ? tr('Refund') : reasons.first]),
+            approvedBy: s.clerk?.name ?? tr('Checklist'),
             paymentId: linked ? _lastPayment : null,
           ),
         ));
@@ -212,8 +213,8 @@ class _DojoChecklistPageState extends ConsumerState<DojoChecklistPage> {
             title: Text('${c.id} ${c.title}'),
             content: Text(c.how),
             actions: [
-              adaptiveAction(d, label: 'Not met', destructive: true, onPressed: () => Navigator.pop(d, false)),
-              adaptiveAction(d, label: 'Checked', primary: true, onPressed: () => Navigator.pop(d, true)),
+              adaptiveAction(d, label: tr('Not met'), destructive: true, onPressed: () => Navigator.pop(d, false)),
+              adaptiveAction(d, label: tr('Checked'), primary: true, onPressed: () => Navigator.pop(d, true)),
             ],
           ),
         );
@@ -241,7 +242,7 @@ class _DojoChecklistPageState extends ConsumerState<DojoChecklistPage> {
           ..writeln('== $group');
       }
       final r = _results[c.id];
-      final verdict = r == null ? 'NOT RUN' : (r.passed ? 'PASS' : 'FAIL');
+      final verdict = r == null ? tr('NOT RUN') : (r.passed ? 'PASS' : 'FAIL');
       b.writeln('$verdict  ${c.id}  ${c.title}');
       b.writeln('      ${c.how}');
       if (r != null) {
@@ -266,10 +267,10 @@ class _DojoChecklistPageState extends ConsumerState<DojoChecklistPage> {
     }
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Dojo checklist'),
+        title: Text(tr('Dojo checklist')),
         actions: [
           IconButton(
-            tooltip: 'Share the report',
+            tooltip: tr('Share the report'),
             icon: Icon(defaultTargetPlatform == TargetPlatform.iOS ? Icons.ios_share_rounded : Icons.share_rounded),
             onPressed: () => SharePlus.instance.share(ShareParams(text: _report(), subject: 'Vesopa Go Dojo checklist')),
           ),
@@ -291,11 +292,11 @@ class _DojoChecklistPageState extends ConsumerState<DojoChecklistPage> {
               const SizedBox(width: 16),
               Expanded(
                 child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                  Text('$passed of ${dojoCases.length} passed', style: t.titleMedium),
+                  Text(tr('{0} of {1} passed', [passed, dojoCases.length]), style: t.titleMedium),
                   Text(
                     s.config.environment == 'live'
-                        ? 'Live account: every run here takes or refunds real money.'
-                        : 'Sandbox: nothing here moves real money.',
+                        ? tr('Live account: every run here takes or refunds real money.')
+                        : tr('Sandbox: nothing here moves real money.'),
                     style: t.bodySmall?.copyWith(color: s.config.environment == 'live' ? Tp.danger : null),
                   ),
                 ]),
@@ -344,7 +345,7 @@ class _CaseTile extends StatelessWidget {
         style: t.bodySmall,
       ),
       isThreeLine: true,
-      trailing: TextButton(onPressed: onRun, child: Text(dojoCase.run == CaseRun.manual ? 'Check' : 'Run')),
+      trailing: TextButton(onPressed: onRun, child: Text(dojoCase.run == CaseRun.manual ? tr('Check') : tr('Run'))),
     );
   }
 }
@@ -366,7 +367,7 @@ class _CaseSalePageState extends ConsumerState<_CaseSalePage> {
     ..onCancelRefused = () {
       if (!mounted) return;
       setState(() => _cancelling = false);
-      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('The card is already in, so the card machine finishes the payment (ERR-422).')));
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(tr('The card is already in, so the card machine finishes the payment (ERR-422).'))));
     };
 
   Future<bool> _signature() async {
@@ -374,11 +375,11 @@ class _CaseSalePageState extends ConsumerState<_CaseSalePage> {
       context: context,
       barrierDismissible: false,
       builder: (c) => AlertDialog.adaptive(
-        title: const Text('Check the signature'),
-        content: const Text("Compare the customer's signature on the card machine's slip with the one on the back of their card."),
+        title: Text(tr('Check the signature')),
+        content: Text(tr('Compare the customer\'s signature on the card machine\'s slip with the one on the back of their card.')),
         actions: [
-          adaptiveAction(c, label: 'Decline', destructive: true, onPressed: () => Navigator.pop(c, false)),
-          adaptiveAction(c, label: 'Accept', primary: true, onPressed: () => Navigator.pop(c, true)),
+          adaptiveAction(c, label: tr('Decline'), destructive: true, onPressed: () => Navigator.pop(c, false)),
+          adaptiveAction(c, label: tr('Accept'), primary: true, onPressed: () => Navigator.pop(c, true)),
         ],
       ),
     );
@@ -425,7 +426,7 @@ class _CaseSalePageState extends ConsumerState<_CaseSalePage> {
         machine: machine,
         result: r == null || r.paid ? null : r,
         actions: [
-          if (r != null) (icon: Icons.check_rounded, label: 'Record the result', onPressed: () => Navigator.pop(context, r), primary: true),
+          if (r != null) (icon: Icons.check_rounded, label: tr('Record the result'), onPressed: () => Navigator.pop(context, r), primary: true),
         ],
         onCancel: r == null && machine && const {PayStep.onMachine, PayStep.pin, PayStep.cancelling}.contains(_step)
             ? () {

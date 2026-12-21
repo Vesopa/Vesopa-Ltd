@@ -62,6 +62,7 @@ import 'package:intl/intl.dart';
 import '../main.dart' show notificationsProvider, syncServiceProvider;
 import 'notifications.dart';
 import 'terminal_identity.dart';
+import 'package:vesopa_epos/l10n/tr.dart';
 
 /// One toast, as decided here and shown by [AppNotifications].
 @immutable
@@ -85,7 +86,7 @@ class ActivityToast {
   final bool silent;
 
   @override
-  String toString() => 'ActivityToast($kind, $title | $body)';
+  String toString() => tr('ActivityToast({0}, {1} | {2})', [kind, title, body]);
 }
 
 /// "£4.05", as the back office writes it.
@@ -96,7 +97,7 @@ String pounds(int minor) =>
 String tillLabel(Object? terminal) {
   final s = '${terminal ?? ''}'.trim();
   if (s.isEmpty) return '';
-  return RegExp(r'^\d+$').hasMatch(s) ? 'Till $s' : s;
+  return RegExp(r'^\d+$').hasMatch(s) ? tr('Till {0}', [s]) : s;
 }
 
 String _join(Iterable<String> bits) =>
@@ -194,8 +195,8 @@ class TillActivityToasts {
             : ActivityToast(
                 NotifyKind.sale,
                 b.unknown > 0
-                    ? '${b.count} new sales'
-                    : '${b.count} sales ${pounds(b.sumMinor)} in',
+                    ? tr('{0} new sales', [b.count])
+                    : tr('{0} sales {1} in', [b.count, pounds(b.sumMinor)]),
                 _tillsLine(b.tills),
                 slot: _salesSlot,
                 silent: true,
@@ -209,8 +210,8 @@ class TillActivityToasts {
             : ActivityToast(
                 NotifyKind.refund,
                 b.unknown > 0
-                    ? '${b.count} refunds'
-                    : '${b.count} refunds ${pounds(b.sumMinor)}',
+                    ? tr('{0} refunds', [b.count])
+                    : tr('{0} refunds {1}', [b.count, pounds(b.sumMinor)]),
                 _tillsLine(b.tills),
                 slot: _refundsSlot,
               ),
@@ -246,7 +247,7 @@ class TillActivityToasts {
   final _voids = <String, ({int count, int sum, String reason, Timer timer})>{};
 
   String _tillsLine(Set<String> tills) {
-    if (tills.isEmpty) return 'Other tills';
+    if (tills.isEmpty) return tr('Other tills');
     if (tills.length > 3) return '${tills.length} tills';
     return tills.join(', ');
   }
@@ -272,7 +273,7 @@ class TillActivityToasts {
     } catch (e) {
       // A push shaped differently from what this expects is a toast not shown,
       // never a till that stops.
-      debugPrint('Activity toast skipped: $e');
+      debugPrint(tr('Activity toast skipped: {0}', [e]));
     }
   }
 
@@ -288,7 +289,7 @@ class TillActivityToasts {
     final table = '${msg['table_number'] ?? ''}'.trim();
     final single = ActivityToast(
       NotifyKind.sale,
-      total == null ? 'New sale' : '${pounds(total)} in',
+      total == null ? tr('New sale') : tr('{0} in', [pounds(total)]),
       _join([methods.join(' + '), till, if (table.isNotEmpty) 'T$table']),
       slot: _salesSlot,
       silent: true,
@@ -304,7 +305,7 @@ class TillActivityToasts {
       NotifyKind.refund,
       // No amount (no terminal token, or an older server): still worth
       // saying, without one.
-      amount != null && amount > 0 ? 'Refund ${pounds(amount)}' : 'Refund',
+      amount != null && amount > 0 ? tr('Refund {0}', [pounds(amount)]) : tr('Refund'),
       _join([till, '${msg['reason'] ?? ''}']),
     );
     if (_refunds.take(amount, till, single)) show(single);
@@ -316,7 +317,7 @@ class TillActivityToasts {
     final till = tillLabel(msg['terminal']);
     final reason = '${msg['reason'] ?? ''}'.trim();
     if (amount >= smallVoidMinor) {
-      show(ActivityToast(NotifyKind.refund, 'Void ${pounds(amount)}', _join([till, reason])));
+      show(ActivityToast(NotifyKind.refund, tr('Void {0}', [pounds(amount)]), _join([till, reason])));
       return;
     }
     final key = till;
@@ -335,7 +336,7 @@ class TillActivityToasts {
         if (b == null) return;
         show(ActivityToast(
           NotifyKind.refund,
-          b.count == 1 ? 'Void ${pounds(b.sum)}' : '${b.count} voids ${pounds(b.sum)}',
+          b.count == 1 ? tr('Void {0}', [pounds(b.sum)]) : tr('{0} voids {1}', [b.count, pounds(b.sum)]),
           _join([till, b.count == 1 ? b.reason : 'small voids']),
           slot: slot,
         ));
