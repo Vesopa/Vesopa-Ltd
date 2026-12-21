@@ -75,7 +75,7 @@
     if (nk.indexOf('{n}') >= 0) {
       var parts = nk.split('{n}');
       if (!parts.join('').replace(/[^A-Za-z]/g, '')) return;
-      patterns.push({ re: new RegExp('^' + parts.map(esc).join('(.+?)') + '$'), to: v });
+      patterns.push({ re: new RegExp('^' + parts.map(esc).join('(.*?)') + '$'), to: v });
     } else {
       exact[nk] = v;
     }
@@ -95,7 +95,8 @@
         var m = patterns[i].re.exec(n);
         if (m) {
           var vals = m.slice(1), j = 0;
-          out = patterns[i].to.replace(/\{n\}/g, function () { return vals[j++] || ''; });
+          // {-} takes a value and shows nothing: an English plural ending ("item{n}") Welsh does not use.
+          out = patterns[i].to.replace(/\{n\}|\{-\}/g, function (t) { var v = vals[j++] || ''; return t === '{-}' ? '' : v; });
           break;
         }
       }
