@@ -82,6 +82,8 @@
     return list;
   }
 
+  var ENGLISH_WORD = /^\s*(this|that|these|those|it|them|the|a|an|all|one|each|every|your|my|our|their|his|her|its|here|there)\s*$/i;
+
   function fromTemplate(s) {
     templates = templates || buildTemplates();
     for (var i = 0; i < templates.length; i++) {
@@ -90,7 +92,14 @@
       var m = t.re.exec(s);
       if (!m) continue;
       var values = {};
-      for (var k = 0; k < t.order.length; k++) values[t.order[k]] = m[k + 1] || '';
+      var english = false;
+      for (var k = 0; k < t.order.length; k++) {
+        values[t.order[k]] = m[k + 1] || '';
+        if (ENGLISH_WORD.test(values[t.order[k]])) english = true;
+      }
+      // "Make this the main till?" is not "Make {0} the main till?" with a
+      // value of "this": better left in English than half translated.
+      if (english) continue;
       return t.cy.replace(/\{(\d+)\}/g, function (p, n, at) {
         var v = values[+n] || '';
         // An English plural ending glued to a noun ("item{1}"): Welsh keeps

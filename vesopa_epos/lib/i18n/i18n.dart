@@ -110,6 +110,9 @@ List<_Template> _loadTemplates() {
 }
 
 final _plural = RegExp(r'^(s|es)$');
+final _englishWord = RegExp(
+    r'^\s*(this|that|these|those|it|them|the|a|an|all|one|each|every|your|my|our|their|his|her|its|here|there)\s*$',
+    caseSensitive: false);
 final _letterBefore = RegExp(r'[A-Za-zÀ-ÿŵŷŴŶ]$');
 
 String? _fromTemplate(String s) {
@@ -119,9 +122,15 @@ String? _fromTemplate(String s) {
     final mt = t.re.firstMatch(s);
     if (mt == null) continue;
     final values = <int, String>{};
+    var english = false;
     for (var i = 0; i < t.order.length; i++) {
-      values[t.order[i]] = mt.group(i + 1) ?? '';
+      final v = mt.group(i + 1) ?? '';
+      values[t.order[i]] = v;
+      if (_englishWord.hasMatch(v)) english = true;
     }
+    // "Make this the main till?" is not "Make {0} the main till?" with a
+    // value of "this": better left in English than half translated.
+    if (english) continue;
     return t.cy.replaceAllMapped(RegExp(r'\{(\d+)\}'), (p) {
       final v = values[int.parse(p.group(1)!)] ?? '';
       // English plural endings glued to a noun ("item{1}" -> "items"):
