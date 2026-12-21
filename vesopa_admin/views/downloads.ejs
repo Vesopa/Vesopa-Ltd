@@ -1,6 +1,6 @@
 <%- include('_top') %>
 <% if (error) { %><div class="flash bad">The release list could not be read: <%= error %></div><% } %>
-<p class="muted lead">Our own Windows installers, beside the Microsoft Store, and Vesopa Go for Android (the APK) and iPhone and iPad (TestFlight). Every version stays here, so moving a till back is installing an older one over it. A copy installed from here and a Store copy are separate apps: install one or the other on a machine, and let a till sync its sales before switching.</p>
+<p class="muted lead">Our own Windows installers, beside the Microsoft Store. Every version stays here, so moving a till back is installing an older one over it. A copy installed from here and a Store copy are separate apps: install one or the other on a machine, and let a till sync its sales before switching.</p>
 <% for (const a of apps) { const rows = byApp[a.key] || []; %>
 <section class="card flush">
   <h2 class="pad"><%= a.label %></h2>
@@ -12,7 +12,7 @@
   <% if (rows.length) { %><p class="pad muted small">Full installers (classic setup wizard, works offline), every version:</p><% } %>
   <% } %>
   <% if (!rows.length) { %>
-    <p class="pad muted"><% if (a.kind === 'apk') { %>No APK yet. Each run of <b>Android - Vesopa Go</b> on GitHub puts its APK here.<% } else if (a.kind === 'link') { %>No build yet. Each run of <b>iOS - Vesopa Go</b> lists its TestFlight build here.<% if (a.link) { %> <a href="<%= a.link %>" rel="noopener">Join on TestFlight</a><% } %><% } else { %>No installer yet. Build one on the PC with <code>tool\build-installers.ps1 -Apps <%= a.key %> -Publish</code>.<% } %></p>
+    <p class="pad muted">No installer yet. Build one on the PC with <code>tool\build-installers.ps1 -Apps <%= a.key %> -Publish</code>.</p>
     <div class="pad"></div>
   <% } else { %>
   <table class="list">
@@ -24,10 +24,10 @@
           <% if (r.notes) { %><small class="muted block"><%= r.notes %></small><% } %></td>
         <td><%= when(r.added_at) %><small class="muted block"><%= r.added_by || '' %></small></td>
         <td class="nowrap"><%= r.file ? size(r.size) : '' %></td>
-        <td><% if (a.kind === 'link') { %><span class="muted">TestFlight</span><% } else if (!r.file) { %><span class="muted">Store only</span><% } else if (r.signed) { %><span class="pill green">Vesopa</span><% } else { %><span class="pill amber" title="Windows shows an unknown publisher warning: More info, then Run anyway">unsigned</span><% } %></td>
+        <td><% if (!r.file) { %><span class="muted">Store only</span><% } else if (r.signed) { %><span class="pill green">Vesopa</span><% } else { %><span class="pill amber" title="Windows shows an unknown publisher warning: More info, then Run anyway">unsigned</span><% } %></td>
         <td class="nowrap">
-          <% if (r.file) { %><a class="btn primary" href="/downloads/<%= r.id %>">Download</a><% } else if (a.kind === 'link' && a.link) { %><a class="btn primary" href="<%= a.link %>" rel="noopener">Open in TestFlight</a><% } %>
-          <% if (can('versions.manage') && !a.kind) { %>
+          <% if (r.file) { %><a class="btn primary" href="/downloads/<%= r.id %>">Download</a><% } %>
+          <% if (can('versions.manage')) { %>
           <form method="post" action="/downloads/<%= r.id %>" class="inline">
             <input type="hidden" name="_csrf" value="<%= me.csrf %>">
             <input type="hidden" name="action" value="<%= Number(r.store_live) ? 'store-off' : 'store-on' %>">
@@ -52,7 +52,7 @@
   <form method="post" action="/downloads/store" class="inline">
     <input type="hidden" name="_csrf" value="<%= me.csrf %>">
     <b>A version is live on the Microsoft Store</b>
-    <select name="app" aria-label="App"><% for (const a of apps.filter((x) => !x.kind)) { %><option value="<%= a.key %>"><%= a.short %></option><% } %></select>
+    <select name="app" aria-label="App"><% for (const a of apps) { %><option value="<%= a.key %>"><%= a.short %></option><% } %></select>
     <input name="version" placeholder="1.15.0" aria-label="Version" size="10" required>
     <button class="btn" type="submit">Mark as live</button>
   </form>

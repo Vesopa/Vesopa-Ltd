@@ -587,6 +587,8 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
         ),
         const _AccentPicker(),
         const _MarkRadiusTile(),
+      ]),
+      _group(tr('This device'), [
         // English or Cymraeg on this device; Venue follows the back office
         // (owner, 2026-12-20). The languages' own names are never translated.
         Padding(
@@ -605,8 +607,6 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
             onSelectionChanged: (v) => Lang.setMine(v.first.isEmpty ? null : v.first),
           ),
         ),
-      ]),
-      _group(tr('This device'), [
         SwitchListTile(
           title: Text(tr('Keep the screen on')),
           value: DevicePrefs.keepAwake,

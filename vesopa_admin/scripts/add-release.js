@@ -2,8 +2,7 @@
 /**
  * Register an installer the PC has just copied to this box (2026-10-05).
  *
- *   node scripts/add-release.js <app> <version> <file.exe|file.apk> [--signed] [--notes "..."] [--by email]
- *   node scripts/add-release.js go-ios <version> --link [--notes "TestFlight build 5"] [--by email]
+ *   node scripts/add-release.js <app> <version> <file.exe> [--signed] [--notes "..."] [--by email]
  *
  * Run by tool/publish_installers.py, from the app directory, as the app's
  * user. Copies the file into RELEASES_DIR/<app>/, hashes it and adds the row,
@@ -29,14 +28,6 @@ async function main() {
   if (signed) args.splice(args.indexOf('--signed'), 1);
   const notes = flag('--notes');
   const by = flag('--by');
-  const link = args.includes('--link');
-  if (link) args.splice(args.indexOf('--link'), 1);
-  if (link) {
-    const [app, version] = args;
-    const r = await releases.addLink({ app, version, notes, by });
-    console.log(`listed ${r.app} ${r.version} (installed from its link)`);
-    return;
-  }
   const [app, version, file] = args;
   if (!app || !version || !file) {
     console.error('usage: node scripts/add-release.js <app> <version> <file.exe> [--signed] [--notes "..."] [--by email]');

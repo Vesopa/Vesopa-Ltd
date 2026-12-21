@@ -112,6 +112,10 @@ async function api({ accessToken, method = 'GET', path, query, body, fetchImpl =
     else if (e.reason === 'NO_ACTIVE_DEVICE' || res.status === 404) message = 'No Spotify device is playing. Choose a speaker first.';
     // Spotify's own words for its 5xx are "Server error." (owner's screenshot,
     // 2026-12-20): say what it means instead.
+    // Spotify's app "Vesopa Play" is still in Development Mode: an account not
+    // listed under User Management at developer.spotify.com gets a bare 403
+    // (owner's screenshot, 2026-12-21: "Spotify answered 403").
+    else if (res.status === 403) message = 'Spotify refused this account: the Spotify account connected here is not yet allowed to use Vesopa Play. Vesopa adds it at developer.spotify.com (User Management); then try again.';
     else if (res.status >= 500) message = 'Spotify did not answer properly just now. Choose a speaker, or try again in a moment.';
     throw new SpotifyError(message, res.status, j);
   }

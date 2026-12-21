@@ -266,6 +266,8 @@ class _PlayPageState extends ConsumerState<PlayPage> {
     final actions = [
       if (_spotifyOn && _section != 'apple') IconButton(onPressed: () => showPlayLibrary(context), icon: const Icon(Icons.library_music_rounded), tooltip: tr('Spotify library')),
       if (_spotifyOn && _section != 'apple') IconButton(onPressed: () => showPlaySearch(context), icon: const Icon(Icons.search_rounded), tooltip: tr('Search Spotify')),
+      // Google TV and Chromecast, always at hand (owner, 2026-12-21).
+      if (VesopaCast.supported) const CastSignalButton(),
     ];
     if (s == null) {
       return Scaffold(
@@ -344,17 +346,7 @@ class _PlayPageState extends ConsumerState<PlayPage> {
               title: Text(tr('TVs on this Wi-Fi (Google Cast)')),
               subtitle: Text(tr('Show the Kitchen Display, Customer Display or Now playing on a Google TV or Chromecast')),
               trailing: const Icon(Icons.chevron_right_rounded),
-              onTap: () async {
-                final role = await showModalBottomSheet<String>(
-                  context: context,
-                  showDragHandle: true,
-                  builder: (ctx) => SafeArea(child: Column(mainAxisSize: MainAxisSize.min, children: [
-                    for (final r in const ['kitchen', 'customer', 'nowplaying'])
-                      ListTile(leading: const Icon(Icons.tv_rounded), title: Text(_roleNames[r] ?? r), onTap: () => Navigator.pop(ctx, r)),
-                  ])),
-                );
-                if (role != null && context.mounted) await castScreen(context, ref, role);
-              },
+              onTap: () => pickAndCast(context, ref),
             )),
           ],
         ]);
@@ -928,6 +920,7 @@ class _ApplePlayerCardState extends ConsumerState<_ApplePlayerCard> {
         const Spacer(),
         if (widget.connected) IconButton(onPressed: () => _showAppleLibrary(context), icon: const Icon(Icons.library_music_rounded), tooltip: tr('Apple Music library')),
         if (widget.connected) IconButton(onPressed: () => _showAppleSearch(context), icon: const Icon(Icons.search_rounded), tooltip: tr('Search Apple Music')),
+        if (VesopaCast.supported) const CastSignalButton(),
       ]),
       const SizedBox(height: 8),
       if (!widget.connected) ...[
@@ -1683,6 +1676,119 @@ class _Sidebar extends StatelessWidget {
 }
 
 const _roleNames = {'kitchen': 'Kitchen Display', 'customer': 'Customer Display', 'nowplaying': 'Now playing screen'};
+
+/// Which screen to show, then the TVs on this Wi-Fi to show it on.
+Future<void> pickAndCast(BuildContext context, WidgetRef ref) async {
+  final role = await showModalBottomSheet<String>(
+    context: context,
+    showDragHandle: true,
+    builder: (ctx) => SafeArea(child: Column(mainAxisSize: MainAxisSize.min, children: [
+      Padding(
+        padding: const EdgeInsets.fromLTRB(20, 0, 20, 8),
+        child: Text(tr('Show on a Google TV or Chromecast'), style: Theme.of(ctx).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w800)),
+      ),
+      for (final r in const ['nowplaying', 'kitchen', 'customer'])
+        ListTile(leading: const Icon(Icons.tv_rounded), title: Text(tr(_roleNames[r] ?? r)), onTap: () => Navigator.pop(ctx, r)),
+    ])),
+  );
+  if (role != null && context.mounted) await castScreen(context, ref, role);
+}
+
+/// The cast button: the screen-and-arcs mark with its three arcs lighting in
+/// turn, a signal going out, in the device's accent (Settings, Appearance;
+/// owner, 2026-12-21: "show the signal animation of cast with chosen theme
+/// colour"). Still when the device asks for less motion.
+class CastSignalButton extends ConsumerStatefulWidget {
+  const CastSignalButton({super.key, this.size = 24});
+  final double size;
+
+  @override
+  ConsumerState<CastSignalButton> createState() => _CastSignalButtonState();
+}
+
+class _CastSignalButtonState extends ConsumerState<CastSignalButton> with SingleTickerProviderStateMixin {
+  late final _spin = AnimationController(vsync: this, duration: const Duration(milliseconds: 1600));
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final still = MediaQuery.maybeDisableAnimationsOf(context) ?? false;
+    if (still) {
+      _spin.stop();
+      _spin.value = 1;
+    } else if (!_spin.isAnimating) {
+      _spin.repeat();
+    }
+  }
+
+  @override
+  void dispose() {
+    _spin.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final accent = Theme.of(context).colorScheme.primary;
+    final idle = Theme.of(context).colorScheme.onSurface.withValues(alpha: 0.35);
+    return IconButton(
+      tooltip: tr('Cast to a TV'),
+      onPressed: () => pickAndCast(context, ref),
+      icon: SizedBox.square(
+        dimension: widget.size,
+        child: AnimatedBuilder(
+          animation: _spin,
+          builder: (context, _) => CustomPaint(painter: _CastSignalPainter(_spin.value, accent, idle)),
+        ),
+      ),
+    );
+  }
+}
+
+class _CastSignalPainter extends CustomPainter {
+  _CastSignalPainter(this.t, this.accent, this.idle);
+  final double t;
+  final Color accent;
+  final Color idle;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final w = size.width;
+    final stroke = w * 0.09;
+    final frame = Paint()
+      ..color = accent
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = stroke
+      ..strokeCap = StrokeCap.round;
+    // The screen: its top and right edges, open at the bottom left where the
+    // signal comes from, as the cast mark is drawn.
+    final path = Path()
+      ..moveTo(w * 0.08, w * 0.34)
+      ..lineTo(w * 0.08, w * 0.16)
+      ..lineTo(w * 0.92, w * 0.16)
+      ..lineTo(w * 0.92, w * 0.84)
+      ..lineTo(w * 0.60, w * 0.84);
+    canvas.drawPath(path, frame);
+    // The source dot and three arcs, lit one after another.
+    final origin = Offset(w * 0.08, w * 0.84);
+    canvas.drawCircle(origin, stroke * 0.9, Paint()..color = accent);
+    for (var i = 0; i < 3; i++) {
+      final r = w * (0.20 + i * 0.16);
+      final phase = (t * 4 - i).clamp(0.0, 1.0);
+      final fade = t > 0.75 ? (1 - (t - 0.75) / 0.25) : 1.0;
+      final on = (phase * fade).clamp(0.0, 1.0);
+      final arc = Paint()
+        ..color = Color.lerp(idle, accent, on)!
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = stroke
+        ..strokeCap = StrokeCap.round;
+      canvas.drawArc(Rect.fromCircle(center: origin, radius: r), -1.5708, 1.5708, false, arc);
+    }
+  }
+
+  @override
+  bool shouldRepaint(_CastSignalPainter old) => old.t != t || old.accent != accent || old.idle != idle;
+}
 
 /// One Echo Show screen of the Vesopa Play Alexa skill: what it shows right
 /// now (the same words the Echo Show draws), the Echo Shows linked to it, and

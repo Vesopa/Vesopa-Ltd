@@ -33,17 +33,7 @@ const APPS = [
   { key: 'display', label: 'Vesopa Customer Display', short: 'Display', role: 'epos', online: 'VesopaDisplay-Online.exe' },
   { key: 'express', label: 'Vesopa Express (kiosk)', short: 'Express', role: 'epos', online: 'VesopaExpress-Online.exe' },
   { key: 'loyalty', label: 'Vesopa Loyalty', short: 'Loyalty', role: 'loyalty', online: 'VesopaLoyalty-Online.exe' },
-  // Vesopa Go on phones and tablets (owner, 2026-12-21: "Publish the Android
-  // and iOS app to the admin.vesopa.com"). Android: the signed APK each Go -
-  // Android run builds (.github/workflows/go-android.yml). iPhone and iPad:
-  // Apple allows no installing from a website, so each TestFlight build is a
-  // row with the public TestFlight link (go-ios.yml).
-  { key: 'go-android', label: 'Vesopa Go for Android (APK)', short: 'Go Android', role: 'epos', kind: 'apk' },
-  { key: 'go-ios', label: 'Vesopa Go for iPhone and iPad', short: 'Go iPhone', role: 'epos', kind: 'link',
-    link: 'https://testflight.apple.com/join/zgg5YSn8' },
 ];
-/** The Windows apps: the ones a venue can be set to a version of (Versions) and the Store knows. */
-const WINDOWS_APPS = APPS.filter((a) => !a.kind);
 const BY_KEY = Object.fromEntries(APPS.map((a) => [a.key, a]));
 
 function normalise(v) {
@@ -64,7 +54,7 @@ function byVersion(a, b) {
   return 0;
 }
 
-const safeFile = (name) => /^[A-Za-z0-9][A-Za-z0-9._-]{0,180}\.(exe|apk)$/.test(String(name || ''));
+const safeFile = (name) => /^[A-Za-z0-9][A-Za-z0-9._-]{0,180}\.exe$/.test(String(name || ''));
 
 async function list({ app = null, withdrawn = false } = {}) {
   const where = [];
@@ -123,10 +113,7 @@ async function add({ app, version, source, signed = false, notes = null, by = nu
   const v = normalise(version);
   if (!v) throw new Error(`${version} is not a version number.`);
   const file = path.basename(source);
-  if (!safeFile(file)) throw new Error(`${file}: an installer is a .exe or .apk with a plain name.`);
-  const want = BY_KEY[app].kind === 'apk' ? '.apk' : '.exe';
-  if (BY_KEY[app].kind === 'link') throw new Error(`${BY_KEY[app].short} has no file: add it with --link.`);
-  if (!file.endsWith(want)) throw new Error(`${BY_KEY[app].short} takes a ${want} file, not ${file}.`);
+  if (!safeFile(file)) throw new Error(`${file}: an installer is a .exe with a plain name.`);
   const existing = await db.one('SELECT * FROM adm_releases WHERE app = ? AND version = ?', [app, v]);
   if (existing) throw new Error(`${BY_KEY[app].short} ${v} is already there (added ${existing.added_at}). Bump the version.`);
   const dir = path.join(config.RELEASES_DIR, app);
@@ -164,26 +151,6 @@ async function addStore({ app, version, by = null }) {
   return get(r.insertId);
 }
 
-/**
- * A version that is installed from a link, not a file (Go on iPhone and iPad:
- * TestFlight). Listed on Downloads with the app's link.
- */
-async function addLink({ app, version, notes = null, by = null }) {
-  if (!BY_KEY[app] || BY_KEY[app].kind !== 'link') throw new Error(`${app} is not an app installed from a link.`);
-  const v = normalise(version);
-  if (!v) throw new Error(`${version} is not a version number.`);
-  const existing = await db.one('SELECT * FROM adm_releases WHERE app = ? AND version = ?', [app, v]);
-  if (existing) {
-    if (notes) await db.run('UPDATE adm_releases SET notes = ? WHERE id = ?', [String(notes).slice(0, 4000), existing.id]);
-    return get(existing.id);
-  }
-  const r = await db.run(
-    "INSERT INTO adm_releases (app, version, file, size, sha256, signed, notes, added_by) VALUES (?,?,'',0,'',0,?,?)",
-    [app, v, notes ? String(notes).slice(0, 4000) : null, by]
-  );
-  return get(r.insertId);
-}
-
 async function setStore(id, on) {
   await db.run('UPDATE adm_releases SET store_live = ? WHERE id = ?', [on ? 1 : 0, Number(id)]);
 }
@@ -200,4 +167,4 @@ async function withdraw(id, back = false) {
 
 const size = (bytes) => `${(Number(bytes || 0) / 1048576).toFixed(1)} MB`;
 
-module.exports = { APPS, WINDOWS_APPS, BY_KEY, addLink, normalise, byVersion, list, get, find, fileOf, deviceUrl, signatureOk, sha256Of, add, addStore, setStore, hasFile, reach, withdraw, size, safeFile };
+module.exports = { APPS, BY_KEY, normalise, byVersion, list, get, find, fileOf, deviceUrl, signatureOk, sha256Of, add, addStore, setStore, hasFile, reach, withdraw, size, safeFile };
