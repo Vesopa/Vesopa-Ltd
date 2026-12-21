@@ -380,25 +380,22 @@ jobs:
         run: |
           "$RUNNER_TEMP/asc/bin/python" vesopa_go/tool/testflight.py testflight "$BUILD"
 
-      # The build on admin.vesopa.com/downloads, with the TestFlight link
-      # (owner, 2026-12-21; tool/admin_release.sh). Never fails the release.
-      - name: admin.vesopa.com/downloads
+      # The TestFlight version on go.vesopa.com/install's iPhone section
+      # (owner, 2026-12-21: the page showed only the test IPA's 1.2.96).
+      # vesopa_go/tool/publish_install.py --testflight. Never fails the release.
+      - name: go.vesopa.com/install (TestFlight version)
         if: ${{ !inputs.listing_only && !inputs.adhoc && !inputs.devices_only && !inputs.store_check && !inputs.submit_review }}
         env:
           VESOPA_SSH_PASSWORD: ${{ secrets.VESOPA_SSH_PASSWORD }}
           BUILD: ${{ inputs.testflight_build || steps.asc.outputs.build }}
         run: |
-          [ -n "$VESOPA_SSH_PASSWORD" ] || { echo "::warning::VESOPA_SSH_PASSWORD is not set: the build is not listed on admin.vesopa.com"; exit 0; }
+          [ -n "$VESOPA_SSH_PASSWORD" ] || { echo "::warning::VESOPA_SSH_PASSWORD is not set: the install page keeps its old TestFlight version"; exit 0; }
           mkdir -p ~/.ssh "$RUNNER_TEMP/ssh"
           printf 'Host *\n  StrictHostKeyChecking accept-new\n  ConnectTimeout 20\n' > ~/.ssh/config
           printf '#!/bin/sh\nprintf "%%s\n" "$VESOPA_SSH_PASSWORD"\n' > "$RUNNER_TEMP/ssh/askpass"; chmod 700 "$RUNNER_TEMP/ssh/askpass"
           export SSH_ASKPASS="$RUNNER_TEMP/ssh/askpass" SSH_ASKPASS_REQUIRE=force DISPLAY=':0'
           version=$(sed -n 's/^version:[[:space:]]*\([0-9.]*\).*/\1/p' vesopa_go/pubspec.yaml)
-          if tool/admin_release.sh go-ios "$version" --link "TestFlight build $BUILD"; then
-            echo "Vesopa Go $version (TestFlight build $BUILD) is listed on https://admin.vesopa.com/downloads" >> "$GITHUB_STEP_SUMMARY"
-          else
-            echo "::warning::The build could not be listed on admin.vesopa.com/downloads"
-          fi
+          python3 vesopa_go/tool/publish_install.py --testflight "$version" "$BUILD" || echo "::warning::go.vesopa.com/install was not updated"
           rm -rf "$RUNNER_TEMP/ssh"
 
       # The App Store page: words, category, age rating, price (free),

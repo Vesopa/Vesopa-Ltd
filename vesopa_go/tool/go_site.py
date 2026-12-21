@@ -36,7 +36,8 @@ PAGES = ["/"] + sorted(f"/{p.parent.relative_to(SITE).as_posix()}/" for p in SIT
 # The install page's version labels belong to publish_install.py, which stamps
 # them on the server with each build; an upload of the site keeps the server's.
 INSTALL_LABELS = {
-    "install/index.html": [r'<p class="version">[^<]*</p>', r'<p class="version-android">[^<]*</p>', r'<p class="version-tv">[^<]*</p>'],
+    "install/index.html": [r'<p class="version">[^<]*</p>', r'<p class="version-android">[^<]*</p>', r'<p class="version-tv">[^<]*</p>',
+                           r'<p class="version-testflight">[^<]*</p>'],
     "install/manifest.plist": [r"<key>bundle-version</key><string>[^<]*", r"<key>title</key><string>[^<]*"],
 }
 # --local: from the office PC through paramiko rather than the runner's ssh.

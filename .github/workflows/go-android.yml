@@ -271,26 +271,6 @@ jobs:
           python3 vesopa_go/tool/publish_install.py "$RUNNER_TEMP"/android-apk/VesopaGo-*.apk
           rm -rf "$RUNNER_TEMP/ssh"
 
-      # The same APK on admin.vesopa.com/downloads (owner, 2026-12-21), beside
-      # the till installers (tool/admin_release.sh). Never fails the release.
-      - name: admin.vesopa.com/downloads
-        if: inputs.part != 'tv' && inputs.mode != 'listing' && inputs.mode != 'promote' && inputs.mode != 'status'
-        env:
-          VESOPA_SSH_PASSWORD: ${{ secrets.VESOPA_SSH_PASSWORD }}
-        run: |
-          [ -n "$VESOPA_SSH_PASSWORD" ] || { echo "::warning::VESOPA_SSH_PASSWORD is not set: the APK is not on admin.vesopa.com"; exit 0; }
-          mkdir -p ~/.ssh "$RUNNER_TEMP/ssh"
-          printf 'Host *\n  StrictHostKeyChecking accept-new\n  ConnectTimeout 20\n  ServerAliveInterval 30\n  ControlMaster auto\n  ControlPath %s/cm-%%r@%%h\n  ControlPersist 30m\n' "$RUNNER_TEMP/ssh" > ~/.ssh/config
-          printf '#!/bin/sh\nprintf "%%s\n" "$VESOPA_SSH_PASSWORD"\n' > "$RUNNER_TEMP/ssh/askpass"; chmod 700 "$RUNNER_TEMP/ssh/askpass"
-          export SSH_ASKPASS="$RUNNER_TEMP/ssh/askpass" SSH_ASKPASS_REQUIRE=force DISPLAY=':0'
-          apk=$(ls "$RUNNER_TEMP"/android-apk/VesopaGo-*.apk | head -1)
-          if tool/admin_release.sh go-android "${{ steps.num.outputs.version }}" "$apk" "Build ${{ steps.num.outputs.build }}"; then
-            echo "Vesopa Go ${{ steps.num.outputs.version }} APK is on https://admin.vesopa.com/downloads" >> "$GITHUB_STEP_SUMMARY"
-          else
-            echo "::warning::The APK could not be put on admin.vesopa.com/downloads"
-          fi
-          rm -rf "$RUNNER_TEMP/ssh"
-
       - name: Upload to Google Play
         if: inputs.mode != 'build' && inputs.mode != 'promote' && inputs.mode != 'status'
         env:

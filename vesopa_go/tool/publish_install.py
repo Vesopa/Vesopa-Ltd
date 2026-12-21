@@ -1,6 +1,7 @@
 """Put a development build of Vesopa Go on go.vesopa.com/install, showing its version.
 
     python vesopa_go/tool/publish_install.py path/to/VesopaGo.ipa
+    python vesopa_go/tool/publish_install.py --testflight <version> <build>
     python vesopa_go/tool/publish_install.py path/to/VesopaGo-<version>-<build>.apk
     python vesopa_go/tool/publish_install.py path/to/VesopaReaderSim-<version>-<build>.apk
 
@@ -64,6 +65,11 @@ def publish_apk(apk):
     version, build = apk_version(apk)
     shown = f"{version} ({build})"
     print(f"== Vesopa Go {shown} for Android")
+    # The live page's other labels (iPhone, TestFlight) are kept, not reset to the repo's.
+    connect()
+    _, live_folder = go_site.where()
+    merged, _ = go_site.keep_live_labels("install/index.html", (INSTALL / "index.html").read_bytes(), live_folder)
+    (INSTALL / "index.html").write_bytes(merged)
     stamp(INSTALL / "index.html", [
         (r'<p class="version-android">[^<]*</p>', f'<p class="version-android">Version {shown}</p>'),
         # Android TV takes the same APK (it has the TV launcher entry).
@@ -102,7 +108,32 @@ def publish_reader_sim(apk):
     print(f"Vesopa Reader Sim {shown}: https://{go_site.DOMAIN}/install/?readersim={version}")
 
 
+def publish_testflight(version, build):
+    """The TestFlight version on the iPhone section (iOS - Vesopa Go, 2026-12-21).
+
+    Stamped into the LIVE page, so the Android, TV and test-IPA versions the
+    other runs stamped there stay as they are; the repo's copy is the
+    fallback for a page that has no TestFlight line yet.
+    """
+    shown = f"{version} ({build})"
+    print(f"== Vesopa Go {shown} on TestFlight")
+    connect()
+    user, folder = go_site.where()
+    target = f"{folder}/install"
+    text, _ = go_site.keep_live_labels("install/index.html", (INSTALL / "index.html").read_bytes(), folder)
+    html = text.decode("utf-8")
+    html, n = re.subn(r'<p class="version-testflight">[^<]*</p>', f'<p class="version-testflight">Version {shown}</p>', html)
+    if n < 1:
+        raise SystemExit("! install/index.html has no version-testflight line")
+    go_site.sh(f"cat > {target}/index.html", data=html.encode("utf-8"))
+    go_site.sh(f"chown {user}:{user} {target}/index.html && chmod 644 {target}/index.html")
+    print("  page:", go_site.status(f"https://{go_site.DOMAIN}/install/"))
+
+
 def main():
+    if "--testflight" in sys.argv:
+        args = [a for a in sys.argv[1:] if not a.startswith("--")]
+        return publish_testflight(args[0], args[1])
     path = pathlib.Path(next(a for a in sys.argv[1:] if not a.startswith("--")))
     if path.name.startswith("VesopaReaderSim-"):
         return publish_reader_sim(path)
