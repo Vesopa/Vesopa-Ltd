@@ -1,12 +1,13 @@
 // A Bangladesh venue's QR starter set (owner, 2026-12-10): it starts with
 // QR Pay and everything to sell, and asks Vesopa for the rest from here or
 // from the back office (Features & payouts). Server: venue_features.js.
-import 'package:flutter/material.dart';
+import 'package:flutter/material.dart' hide Text;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../data/session.dart';
 import '../theme.dart';
 
+import 'package:vesopa_go/i18n/i18n.dart';
 class FeaturesPage extends ConsumerStatefulWidget {
   const FeaturesPage({super.key});
   @override
@@ -41,7 +42,7 @@ class _FeaturesPageState extends ConsumerState<FeaturesPage> {
       context: context,
       builder: (c) => AlertDialog(
         title: Text('Ask for ${f['label']}?'),
-        content: TextField(controller: note, decoration: const InputDecoration(labelText: 'Anything Vesopa should know (optional)'), maxLines: 2),
+        content: TextField(controller: note, decoration: InputDecoration(labelText: tr('Anything Vesopa should know (optional)')), maxLines: 2),
         actions: [
           TextButton(onPressed: () => Navigator.pop(c, false), child: const Text('Cancel')),
           FilledButton(onPressed: () => Navigator.pop(c, true), child: const Text('Ask Vesopa')),

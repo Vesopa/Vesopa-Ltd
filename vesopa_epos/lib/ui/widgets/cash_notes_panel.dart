@@ -1,11 +1,12 @@
 import 'dart:math' as math;
 
-import 'package:flutter/material.dart';
+import 'package:flutter/material.dart' hide Text;
 
 import '../../data/cash_tally.dart';
 import '../../data/local/database.dart';
 import '../theme.dart';
 
+import 'package:vesopa_epos/i18n/i18n.dart';
 /// The note keys, as pictures of the actual notes.
 ///
 /// A clerk taking cash is matching what is in their hand to what is on the

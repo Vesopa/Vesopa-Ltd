@@ -35,7 +35,7 @@ library;
 import 'dart:async';
 import 'dart:math' as math;
 
-import 'package:flutter/material.dart';
+import 'package:flutter/material.dart' hide Text;
 import 'package:flutter/rendering.dart';
 import 'package:flutter/scheduler.dart';
 import 'package:flutter/services.dart';
@@ -43,6 +43,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import '../theme.dart';
 
+import 'package:vesopa_epos/i18n/i18n.dart';
 /// How big the till's on-screen keyboard is, chosen on the till (2026-10-21,
 /// Pontardawe RFC: "make the keyboard on the message screen slightly
 /// bigger"). One setting for every keyboard on this till, kept on the till,
@@ -663,12 +664,12 @@ class _PutAwayBar extends StatelessWidget {
       child: Padding(
         padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 4),
         child: Row(mainAxisSize: MainAxisSize.min, children: [
-          IconButton(tooltip: 'Undo', onPressed: dock.undo, icon: const Icon(Icons.undo_rounded)),
-          IconButton(tooltip: 'Redo', onPressed: dock.redo, icon: const Icon(Icons.redo_rounded)),
-          IconButton(tooltip: 'Paste', onPressed: () => _Edit(request.controller).paste(), icon: const Icon(Icons.content_paste_rounded)),
+          IconButton(tooltip: tr('Undo'), onPressed: dock.undo, icon: const Icon(Icons.undo_rounded)),
+          IconButton(tooltip: tr('Redo'), onPressed: dock.redo, icon: const Icon(Icons.redo_rounded)),
+          IconButton(tooltip: tr('Paste'), onPressed: () => _Edit(request.controller).paste(), icon: const Icon(Icons.content_paste_rounded)),
           const SizedBox(width: 4),
           IconButton.filledTonal(
-            tooltip: 'Keyboard',
+            tooltip: tr('Keyboard'),
             iconSize: 30,
             onPressed: () => dock.setHidden(false),
             icon: const Icon(Icons.keyboard_rounded),
@@ -1234,7 +1235,7 @@ class _Bar extends StatelessWidget {
             b('Smaller keys', Icons.text_decrease_rounded, KeyboardSize.canShrink ? KeyboardSize.shrink : null),
             b('Bigger keys', Icons.text_increase_rounded, KeyboardSize.canGrow ? KeyboardSize.grow : null),
             PopupMenuButton<KeyboardLayout>(
-              tooltip: 'Keyboard layout',
+              tooltip: tr('Keyboard layout'),
               icon: Icon(Icons.keyboard_alt_outlined, color: ink),
               initialValue: dock.layout.value,
               onSelected: dock.setLayout,

@@ -21,7 +21,7 @@
 /// two places for the length of an outage. See TerminalService.claimClerk.
 library;
 
-import 'package:flutter/material.dart';
+import 'package:flutter/material.dart' hide Text;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../data/local/database.dart';
@@ -31,6 +31,7 @@ import '../main.dart';
 import 'widgets/basket_panel.dart' show money;
 import 'widgets/pos_message.dart';
 
+import 'package:vesopa_epos/i18n/i18n.dart';
 /// Sign [who] on here, and offer to bring what they were holding.
 ///
 /// Returns the id of the bill the till should switch to, or null to carry on

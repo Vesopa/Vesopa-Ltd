@@ -1,10 +1,11 @@
-import 'package:flutter/material.dart';
+import 'package:flutter/material.dart' hide Text;
 
 import '../payments/connect_pac.dart';
 import '../payments/dojo_desktop.dart';
 import '../payments/payment_provider.dart';
 import 'widgets/wallet_qr.dart';
 
+import 'package:vesopa_epos/i18n/i18n.dart';
 /// The steps a card sale walks through, in the order a customer experiences
 /// them. This is the clerk's view of the reader, not Dojo's state machine —
 /// several Dojo statuses collapse into one step here because they look

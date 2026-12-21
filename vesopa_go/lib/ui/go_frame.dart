@@ -14,7 +14,7 @@ import 'dart:async';
 import 'dart:ui' show ImageFilter;
 
 import 'package:cached_network_image/cached_network_image.dart';
-import 'package:flutter/material.dart';
+import 'package:flutter/material.dart' hide Text;
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:screen_brightness/screen_brightness.dart';
@@ -37,6 +37,7 @@ import 'theme.dart';
 import 'gateway_mark.dart';
 import 'pages/stripe_reader_page.dart' show deviceStripeReader;
 
+import 'package:vesopa_go/i18n/i18n.dart';
 /// The app's navigator, so the frame (which sits above it, in
 /// MaterialApp.builder, and so covers every pushed page too) can tell whether a
 /// page or sheet is open over the main screens.
@@ -94,7 +95,7 @@ class StatusChips extends ConsumerWidget {
       _StatusIcon(
         icon: Icons.print_rounded,
         ok: true,
-        tooltip: 'Receipts',
+        tooltip: tr('Receipts'),
         onTap: () async {
           final printer = await receiptPrinter();
           if (!context.mounted) return;

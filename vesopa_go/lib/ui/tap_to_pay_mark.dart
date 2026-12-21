@@ -6,8 +6,9 @@ library;
 
 import 'dart:math' as math;
 
-import 'package:flutter/material.dart';
+import 'package:flutter/material.dart' hide Text;
 
+import 'package:vesopa_go/i18n/i18n.dart';
 class TapToPayMark extends StatelessWidget {
   const TapToPayMark({super.key, this.size = 22, this.color});
   final double size;

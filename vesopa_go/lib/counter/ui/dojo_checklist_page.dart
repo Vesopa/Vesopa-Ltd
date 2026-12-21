@@ -13,7 +13,7 @@ library;
 import 'dart:convert';
 
 import 'package:flutter/foundation.dart';
-import 'package:flutter/material.dart';
+import 'package:flutter/material.dart' hide Text;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:share_plus/share_plus.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -28,6 +28,7 @@ import 'card_pay_screen.dart';
 import 'receipt_view.dart' show hhmm;
 import 'sales_page.dart' show MachineRefundPage;
 
+import 'package:vesopa_go/i18n/i18n.dart';
 /// How a case is carried out from the checklist.
 enum CaseRun { sale, saleTap, refundToCard, refundMatched, refundUnlinked, tapSetUp, tapGuide, manual }
 
@@ -269,7 +270,7 @@ class _DojoChecklistPageState extends ConsumerState<DojoChecklistPage> {
         title: const Text('Dojo checklist'),
         actions: [
           IconButton(
-            tooltip: 'Share the report',
+            tooltip: tr('Share the report'),
             icon: Icon(defaultTargetPlatform == TargetPlatform.iOS ? Icons.ios_share_rounded : Icons.share_rounded),
             onPressed: () => SharePlus.instance.share(ShareParams(text: _report(), subject: 'Vesopa Go Dojo checklist')),
           ),

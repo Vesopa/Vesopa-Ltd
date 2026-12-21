@@ -9,7 +9,7 @@
 /// tickets).
 library;
 
-import 'package:flutter/material.dart';
+import 'package:flutter/material.dart' hide Text;
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -21,6 +21,7 @@ import '../sounds.dart';
 import '../theme.dart';
 import 'scan_sheet.dart';
 
+import 'package:vesopa_go/i18n/i18n.dart';
 class EventsPage extends ConsumerStatefulWidget {
   const EventsPage({super.key});
   @override
@@ -129,9 +130,9 @@ class _EventsPageState extends ConsumerState<EventsPage> {
                 IconButton(onPressed: () => set(() => qty[(t['id'] as num).toInt()] = qty[(t['id'] as num).toInt()]! + 1), icon: const Icon(Icons.add_circle_outline)),
               ]),
             const SizedBox(height: 8),
-            TextField(controller: name, textCapitalization: TextCapitalization.words, decoration: const InputDecoration(labelText: 'Name on the tickets')),
+            TextField(controller: name, textCapitalization: TextCapitalization.words, decoration: InputDecoration(labelText: tr('Name on the tickets'))),
             const SizedBox(height: 10),
-            TextField(controller: email, keyboardType: TextInputType.emailAddress, decoration: const InputDecoration(labelText: 'Email (the tickets are sent here)')),
+            TextField(controller: email, keyboardType: TextInputType.emailAddress, decoration: InputDecoration(labelText: tr('Email (the tickets are sent here)'))),
             const SizedBox(height: 14),
             FilledButton(onPressed: total > 0 || qty.values.any((n) => n > 0) ? () => Navigator.pop(c, true) : null, child: Text('Sell · ${money(total)}')),
           ]),

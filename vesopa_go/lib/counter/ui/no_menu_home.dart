@@ -19,7 +19,7 @@ library;
 
 import 'dart:async';
 
-import 'package:flutter/material.dart';
+import 'package:flutter/material.dart' hide Text;
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:url_launcher/url_launcher.dart';
@@ -37,6 +37,7 @@ import 'sale_panel.dart';
 import 'receipt_view.dart' show hhmm;
 import 'reports_page.dart' show RollingText;
 
+import 'package:vesopa_go/i18n/i18n.dart';
 /// One payment on the Home's list.
 @immutable
 class HomePayment {

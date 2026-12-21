@@ -23,7 +23,7 @@ library;
 
 import 'dart:async';
 
-import 'package:flutter/material.dart';
+import 'package:flutter/material.dart' hide Text;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../data/customer_display_control.dart';
@@ -33,6 +33,7 @@ import 'theme.dart';
 import 'widgets/pos_message.dart';
 import 'widgets/wallet_qr.dart';
 
+import 'package:vesopa_epos/i18n/i18n.dart';
 /// Show [name]'s cards. [subjectId] is the customer, staff or promotion id.
 Future<void> showWalletPasses(
   BuildContext context,

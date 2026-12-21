@@ -17,7 +17,7 @@
 /// than wrong.
 library;
 
-import 'package:flutter/material.dart';
+import 'package:flutter/material.dart' hide Text;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
 
@@ -29,6 +29,7 @@ import 'reports_page.dart' show printTillReport;
 import 'widgets/basket_panel.dart' show money;
 import 'widgets/pos_message.dart';
 
+import 'package:vesopa_epos/i18n/i18n.dart';
 /// How many days back the list reaches. The venue asked for "the last few
 /// days"; a week covers a Monday morning asking for the previous Tuesday, which
 /// is the case this was built for.

@@ -17420,7 +17420,7 @@ async function teyaLoadPairing() {
     } catch (e) { teyaSay('teya-pair-msg', e.message, false); }
   };
   box.querySelectorAll('[data-teya-pair]').forEach((b) => {
-    b.onclick = () => send(b.dataset.teyaPair, 'pair', b.textContent === 'Pair again'
+    b.onclick = () => send(b.dataset.teyaPair, 'pair', [ 'Pair again', window.VesopaLang ? VesopaLang.t('Pair again') : 'Pair again' ].includes(b.textContent)
       ? { title: 'Pair this till again?', text: 'It forgets its card machine first, then shows a new code.', label: 'Pair again' }
       : null);
   });

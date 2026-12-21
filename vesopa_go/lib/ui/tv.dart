@@ -17,12 +17,13 @@ library;
 
 import 'dart:io';
 
-import 'package:flutter/material.dart';
+import 'package:flutter/material.dart' hide Text;
 import 'package:flutter/scheduler.dart';
 import 'package:flutter/services.dart';
 
 import 'theme.dart';
 
+import 'package:vesopa_go/i18n/i18n.dart';
 class GoDevice {
   static bool _tv = false;
 

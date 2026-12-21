@@ -2,7 +2,7 @@ import 'dart:async';
 // Only used by the disabled webview branches below (`_start()`).
 // import 'dart:io' show Platform;
 
-import 'package:flutter/material.dart';
+import 'package:flutter/material.dart' hide Text;
 import 'package:url_launcher/url_launcher.dart';
 // TEMPORARILY DISABLED — see the note by `_start()` below. Restoring the
 // in-app webview means uncommenting these two imports, the matching packages
@@ -12,6 +12,7 @@ import 'package:url_launcher/url_launcher.dart';
 
 import 'theme.dart';
 
+import 'package:vesopa_epos/i18n/i18n.dart';
 /// The hosted card page, rendered **inside the till**.
 ///
 /// Handing a payment to the system browser works, but it is the wrong shape for
@@ -170,13 +171,13 @@ class _CardCheckoutPageState extends State<CardCheckoutPage> {
         title: Text('${widget.title} · ${widget.amountLabel}'),
         leading: IconButton(
           icon: const Icon(Icons.close),
-          tooltip: 'Close the card page',
+          tooltip: tr('Close the card page'),
           onPressed: () => Navigator.of(context).pop(),
         ),
         actions: [
           IconButton(
             icon: const Icon(Icons.open_in_new),
-            tooltip: 'Open in a browser instead',
+            tooltip: tr('Open in a browser instead'),
             onPressed: _openExternally,
           ),
         ],

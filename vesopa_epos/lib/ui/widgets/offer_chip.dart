@@ -1,8 +1,9 @@
-import 'package:flutter/material.dart';
+import 'package:flutter/material.dart' hide Text;
 
 import '../../data/commerce.dart';
 import '../theme.dart';
 
+import 'package:vesopa_epos/i18n/i18n.dart';
 /// The offer flash on a product button.
 ///
 /// Shared by the catalogue grid and by a venue's own programmed screen, because

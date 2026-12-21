@@ -14,7 +14,7 @@ library;
 
 import 'dart:math' as math;
 
-import 'package:flutter/material.dart';
+import 'package:flutter/material.dart' hide Text;
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:stripe_onboarding/stripe_onboarding.dart';
@@ -25,6 +25,7 @@ import '../../data/session.dart';
 import '../../payments/payment_service.dart' show tapToPayOnThisPlatform;
 import '../theme.dart';
 
+import 'package:vesopa_go/i18n/i18n.dart';
 String _pounds(num minor) {
   final p = minor / 100;
   return p == p.roundToDouble() ? '$moneySymbol${p.toStringAsFixed(0)}' : '$moneySymbol${p.toStringAsFixed(2)}';
@@ -299,7 +300,7 @@ class _OnboardingPageState extends ConsumerState<OnboardingPage> {
         automaticallyImplyLeading: !widget.gate,
         actions: [
           IconButton(
-            tooltip: 'Check again',
+            tooltip: tr('Check again'),
             onPressed: _busy == null ? () => _load(refresh: true) : null,
             icon: const Icon(Icons.refresh_rounded),
           ),
@@ -1239,7 +1240,7 @@ class _BusinessSheetState extends ConsumerState<_BusinessSheet> {
             const SizedBox(height: 12),
             TextFormField(
               controller: _licence,
-              decoration: const InputDecoration(labelText: 'Trade licence number', helperText: 'Optional while Vesopa Go is in testing'),
+              decoration: InputDecoration(labelText: tr('Trade licence number'), helperText: tr('Optional while Vesopa Go is in testing')),
             ),
           ],
           const SizedBox(height: 12),
@@ -1255,7 +1256,7 @@ class _BusinessSheetState extends ConsumerState<_BusinessSheet> {
             controller: _average,
             keyboardType: const TextInputType.numberWithOptions(decimal: true),
             inputFormatters: money,
-            decoration: InputDecoration(labelText: 'Average sale', prefixText: prefix),
+            decoration: InputDecoration(labelText: tr('Average sale'), prefixText: prefix),
             validator: (v) {
               final a = _minor(v ?? '') ?? 0;
               if (a < 50) return 'Roughly how much a customer spends';
@@ -1350,7 +1351,7 @@ class _PayoutSheetState extends ConsumerState<_PayoutSheet> {
           TextFormField(
             controller: _name,
             textCapitalization: TextCapitalization.words,
-            decoration: const InputDecoration(labelText: 'Name the account is in'),
+            decoration: InputDecoration(labelText: tr('Name the account is in')),
             validator: (v) => need(v, 2, 'Fill this in'),
           ),
           const SizedBox(height: 12),
@@ -1359,22 +1360,22 @@ class _PayoutSheetState extends ConsumerState<_PayoutSheet> {
               controller: _wallet,
               keyboardType: TextInputType.phone,
               inputFormatters: digits,
-              decoration: const InputDecoration(labelText: 'Wallet mobile number', hintText: '01712345678'),
+              decoration: InputDecoration(labelText: tr('Wallet mobile number'), hintText: '01712345678'),
               validator: (v) {
                 final d = (v ?? '').replaceAll(RegExp(r'[\s-]'), '').replaceFirst(RegExp(r'^\+?880'), '0');
                 return RegExp(r'^01[3-9]\d{8}$').hasMatch(d) ? null : 'The 11-digit number, like 01712345678';
               },
             )
           else ...[
-            TextFormField(controller: _bank, decoration: const InputDecoration(labelText: 'Bank'), validator: (v) => need(v, 2, 'Fill this in')),
+            TextFormField(controller: _bank, decoration: InputDecoration(labelText: tr('Bank')), validator: (v) => need(v, 2, 'Fill this in')),
             const SizedBox(height: 12),
-            TextFormField(controller: _branch, decoration: const InputDecoration(labelText: 'Branch'), validator: (v) => need(v, 2, 'Fill this in')),
+            TextFormField(controller: _branch, decoration: InputDecoration(labelText: tr('Branch')), validator: (v) => need(v, 2, 'Fill this in')),
             const SizedBox(height: 12),
             TextFormField(
               controller: _routing,
               keyboardType: TextInputType.number,
               inputFormatters: [FilteringTextInputFormatter.digitsOnly],
-              decoration: const InputDecoration(labelText: 'Routing number', helperText: '9 digits'),
+              decoration: InputDecoration(labelText: tr('Routing number'), helperText: tr('9 digits')),
               validator: (v) => RegExp(r'^\d{9}$').hasMatch((v ?? '').trim()) ? null : 'The routing number is 9 digits',
             ),
             const SizedBox(height: 12),
@@ -1382,7 +1383,7 @@ class _PayoutSheetState extends ConsumerState<_PayoutSheet> {
               controller: _account,
               keyboardType: TextInputType.number,
               inputFormatters: [FilteringTextInputFormatter.digitsOnly],
-              decoration: const InputDecoration(labelText: 'Account number'),
+              decoration: InputDecoration(labelText: tr('Account number')),
               validator: (v) => RegExp(r'^\d{6,20}$').hasMatch((v ?? '').trim()) ? null : 'Digits only, 6 to 20',
             ),
           ],
@@ -1442,7 +1443,7 @@ class _OwnerPinSheetState extends ConsumerState<_OwnerPinSheet> {
           TextFormField(
             controller: _name,
             textCapitalization: TextCapitalization.words,
-            decoration: const InputDecoration(labelText: 'Your name, as staff will see it'),
+            decoration: InputDecoration(labelText: tr('Your name, as staff will see it')),
             validator: (v) => (v ?? '').trim().length < 2 ? 'Fill this in' : null,
           ),
           const SizedBox(height: 12),
@@ -1451,7 +1452,7 @@ class _OwnerPinSheetState extends ConsumerState<_OwnerPinSheet> {
             obscureText: true,
             keyboardType: TextInputType.number,
             inputFormatters: digits,
-            decoration: const InputDecoration(labelText: 'PIN (4 to 6 digits)'),
+            decoration: InputDecoration(labelText: tr('PIN (4 to 6 digits)')),
             validator: (v) {
               final p = v ?? '';
               if (!RegExp(r'^\d{4,6}$').hasMatch(p)) return '4 to 6 digits';
@@ -1467,7 +1468,7 @@ class _OwnerPinSheetState extends ConsumerState<_OwnerPinSheet> {
             obscureText: true,
             keyboardType: TextInputType.number,
             inputFormatters: digits,
-            decoration: const InputDecoration(labelText: 'The same PIN again'),
+            decoration: InputDecoration(labelText: tr('The same PIN again')),
             validator: (v) => v != _pin.text ? 'The two PINs are different' : null,
           ),
           const SizedBox(height: 16),

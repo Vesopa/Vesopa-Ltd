@@ -29,11 +29,12 @@ library;
 import 'dart:math' as math;
 import 'dart:ui' show ImageFilter;
 
-import 'package:flutter/material.dart';
+import 'package:flutter/material.dart' hide Text;
 import 'package:flutter/services.dart';
 
 import '../theme.dart';
 
+import 'package:vesopa_epos/i18n/i18n.dart';
 /// The whole pad: prompt, dots, message, keys, and a way out.
 ///
 /// Draws on a dark ground and expects one behind it — the idle screen's

@@ -14,7 +14,7 @@
 /// can punch on anybody's behalf is a time clock that proves nothing.
 library;
 
-import 'package:flutter/material.dart';
+import 'package:flutter/material.dart' hide Text;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../data/local/database.dart';
@@ -23,6 +23,7 @@ import '../main.dart';
 import 'pin_dialog.dart';
 import 'widgets/pos_message.dart';
 
+import 'package:vesopa_epos/i18n/i18n.dart';
 /// How long a shift has run, as somebody standing at a counter reads it.
 String shiftLength(Duration d) {
   final hours = d.inHours;

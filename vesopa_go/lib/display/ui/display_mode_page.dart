@@ -23,7 +23,7 @@ library;
 import 'dart:async';
 import 'dart:math';
 
-import 'package:flutter/material.dart';
+import 'package:flutter/material.dart' hide Text;
 import '../../nfc/card_read_sheet.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -55,6 +55,7 @@ import '../data/local_adverts.dart';
 import '../data/till_link.dart';
 import '../../remote/go_remote.dart';
 
+import 'package:vesopa_go/i18n/i18n.dart';
 const _ease = Cubic(0.2, 0, 0, 1);
 
 class DisplayModePage extends ConsumerStatefulWidget {

@@ -2,7 +2,7 @@
 library;
 
 import 'package:flutter/foundation.dart';
-import 'package:flutter/material.dart';
+import 'package:flutter/material.dart' hide Text;
 import '../../nfc/card_read_sheet.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'link_screen_page.dart';
@@ -30,6 +30,7 @@ import 'onboarding.dart';
 import 'features_page.dart';
 import '../../remote/remote_page.dart';
 
+import 'package:vesopa_go/i18n/i18n.dart';
 /// What More shows: everything (the phone's More tab), or on a tablet only the
 /// card part (Cards › Card payments and refunds); the rest is under Settings.
 enum MoreSection { all, cards }
@@ -88,16 +89,16 @@ class _MorePageState extends ConsumerState<MorePage> {
       builder: (c) => AlertDialog(
         title: Text('Refund ${r.billName}'),
         content: Column(mainAxisSize: MainAxisSize.min, children: [
-          TextField(controller: amount, keyboardType: const TextInputType.numberWithOptions(decimal: true), decoration: const InputDecoration(labelText: 'Amount (£)')),
+          TextField(controller: amount, keyboardType: const TextInputType.numberWithOptions(decimal: true), decoration: InputDecoration(labelText: tr('Amount (£)'))),
           const SizedBox(height: 10),
-          TextField(controller: reason, decoration: const InputDecoration(labelText: 'Reason')),
+          TextField(controller: reason, decoration: InputDecoration(labelText: tr('Reason'))),
           const SizedBox(height: 10),
           TextField(
             controller: pin,
             obscureText: true,
             keyboardType: TextInputType.number,
             decoration: InputDecoration(
-              labelText: 'Manager\'s PIN',
+              labelText: tr('Manager\'s PIN'),
               helperText: canTapStaff(ref) ? 'Or leave it empty and tap a manager card on the reader' : null,
             ),
           ),

@@ -13,7 +13,7 @@
 import 'dart:async';
 import 'dart:io';
 
-import 'package:flutter/material.dart';
+import 'package:flutter/material.dart' hide Text;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:url_launcher/url_launcher.dart';
 
@@ -22,6 +22,7 @@ import '../data/session_controller.dart';
 import 'theme.dart';
 import 'widgets/wallet_qr.dart';
 
+import 'package:vesopa_epos/i18n/i18n.dart';
 class PlayPage extends ConsumerStatefulWidget {
   const PlayPage({super.key});
   @override
@@ -255,7 +256,7 @@ class _PlayPageState extends ConsumerState<PlayPage> {
   Widget _logo(BuildContext context, {double height = 26}) {
     final dark = Theme.of(context).brightness == Brightness.dark;
     return Image.asset(dark ? 'assets/play/spotify-logo-white.png' : 'assets/play/spotify-logo-black.png',
-        height: height, semanticLabel: 'Spotify');
+        height: height, semanticLabel: tr('Spotify'));
   }
 
   Widget _art(String? url, double size) => url == null
@@ -267,7 +268,7 @@ class _PlayPageState extends ConsumerState<PlayPage> {
     final s = _status;
     return Scaffold(
       appBar: AppBar(title: const Text('Vesopa Play'), actions: [
-        IconButton(onPressed: _load, icon: const Icon(Icons.refresh), tooltip: 'Refresh'),
+        IconButton(onPressed: _load, icon: const Icon(Icons.refresh), tooltip: tr('Refresh')),
       ]),
       body: s == null
           ? Center(child: _error == null ? const CircularProgressIndicator() : Padding(padding: const EdgeInsets.all(24), child: Text(_error!, textAlign: TextAlign.center)))
@@ -345,18 +346,18 @@ class _PlayPageState extends ConsumerState<PlayPage> {
       if (item != null && ((item['duration_ms'] as num?) ?? 0) > 0) _position(item, playing),
       const SizedBox(height: 8),
       Row(mainAxisAlignment: MainAxisAlignment.center, children: [
-        IconButton(iconSize: 44, onPressed: () => _act('previous'), icon: const Icon(Icons.skip_previous), tooltip: 'Back'),
+        IconButton(iconSize: 44, onPressed: () => _act('previous'), icon: const Icon(Icons.skip_previous), tooltip: tr('Back')),
         const SizedBox(width: 12),
         IconButton.filled(iconSize: 56, onPressed: () => _act(playing ? 'pause' : 'play', {if (device != null) 'device_id': device['id']}),
             icon: Icon(playing ? Icons.pause : Icons.play_arrow), tooltip: playing ? 'Pause' : 'Play'),
         const SizedBox(width: 12),
-        IconButton(iconSize: 44, onPressed: () => _act('next'), icon: const Icon(Icons.skip_next), tooltip: 'Next'),
+        IconButton(iconSize: 44, onPressed: () => _act('next'), icon: const Icon(Icons.skip_next), tooltip: tr('Next')),
       ]),
       if (device != null && device['supports_volume'] != false)
         Row(mainAxisAlignment: MainAxisAlignment.center, children: [
-          IconButton.filledTonal(iconSize: 32, onPressed: () => _stepVolume(-10), icon: const Icon(Icons.volume_down), tooltip: 'Quieter'),
+          IconButton.filledTonal(iconSize: 32, onPressed: () => _stepVolume(-10), icon: const Icon(Icons.volume_down), tooltip: tr('Quieter')),
           SizedBox(width: 72, child: Text('${_volume ?? '–'}%', textAlign: TextAlign.center, style: const TextStyle(fontSize: 18, fontFeatures: [FontFeature.tabularFigures()]))),
-          IconButton.filledTonal(iconSize: 32, onPressed: () => _stepVolume(10), icon: const Icon(Icons.volume_up), tooltip: 'Louder'),
+          IconButton.filledTonal(iconSize: 32, onPressed: () => _stepVolume(10), icon: const Icon(Icons.volume_up), tooltip: tr('Louder')),
         ]),
     ])));
   }
@@ -443,7 +444,7 @@ class _PlayPageState extends ConsumerState<PlayPage> {
         controller: _search,
         textInputAction: TextInputAction.search,
         onSubmitted: (_) => _runSearch(),
-        decoration: InputDecoration(hintText: 'Search songs, albums, playlists', prefixIcon: const Icon(Icons.search),
+        decoration: InputDecoration(hintText: tr('Search songs, albums, playlists'), prefixIcon: const Icon(Icons.search),
             suffixIcon: IconButton(onPressed: _runSearch, icon: const Icon(Icons.arrow_forward))),
       ),
       for (final t in [...playlists.take(4), ...albums.take(4), ...tracks])
@@ -454,8 +455,8 @@ class _PlayPageState extends ConsumerState<PlayPage> {
           subtitle: Text(_kind(t), maxLines: 1, overflow: TextOverflow.ellipsis),
           trailing: Row(mainAxisSize: MainAxisSize.min, children: [
             if ('${t['uri']}'.startsWith('spotify:track:'))
-              IconButton(tooltip: 'Add to queue', onPressed: () => _queue('${t['uri']}'), icon: const Icon(Icons.queue_music)),
-            IconButton(tooltip: 'Play', onPressed: () => _act('play', {'uri': t['uri']}), icon: const Icon(Icons.play_circle)),
+              IconButton(tooltip: tr('Add to queue'), onPressed: () => _queue('${t['uri']}'), icon: const Icon(Icons.queue_music)),
+            IconButton(tooltip: tr('Play'), onPressed: () => _act('play', {'uri': t['uri']}), icon: const Icon(Icons.play_circle)),
           ]),
         ),
     ])));
@@ -535,7 +536,7 @@ class SpotifyConnectButton extends StatelessWidget {
               child: Row(mainAxisSize: MainAxisSize.min, children: [
                 Text(words, style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w600, fontSize: 17)),
                 const SizedBox(width: 12),
-                Image.asset('assets/play/spotify-logo-green.png', height: 30, semanticLabel: 'Spotify'),
+                Image.asset('assets/play/spotify-logo-green.png', height: 30, semanticLabel: tr('Spotify')),
               ]),
             ),
           ),

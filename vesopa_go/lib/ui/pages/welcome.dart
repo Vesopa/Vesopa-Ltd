@@ -4,7 +4,7 @@ library;
 
 import 'package:flutter/foundation.dart' show kDebugMode;
 import 'package:cached_network_image/cached_network_image.dart';
-import 'package:flutter/material.dart';
+import 'package:flutter/material.dart' hide Text;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../config/constants.dart';
@@ -18,6 +18,7 @@ import 'onboarding.dart';
 import 'sign_in_flow.dart';
 import 'welcome_slides.dart';
 
+import 'package:vesopa_go/i18n/i18n.dart';
 class WelcomePage extends ConsumerStatefulWidget {
   const WelcomePage({super.key});
   @override
@@ -344,20 +345,20 @@ class _RegisterPageState extends ConsumerState<RegisterPage> {
             TextFormField(
               controller: _name,
               textCapitalization: TextCapitalization.words,
-              decoration: const InputDecoration(labelText: 'Venue name'),
+              decoration: InputDecoration(labelText: tr('Venue name')),
               validator: (v) => (v ?? '').trim().length < 2 ? 'Give the venue a name' : null,
             ),
             const SizedBox(height: 14),
             DropdownButtonFormField<String>(
               initialValue: _type,
-              decoration: const InputDecoration(labelText: 'Type of business'),
+              decoration: InputDecoration(labelText: tr('Type of business')),
               items: [for (final t in _types) DropdownMenuItem(value: t, child: Text(t))],
               onChanged: (v) => setState(() => _type = v ?? _type),
             ),
             const SizedBox(height: 14),
             DropdownButtonFormField<String>(
               initialValue: _country,
-              decoration: const InputDecoration(labelText: 'Country'),
+              decoration: InputDecoration(labelText: tr('Country')),
               items: const [
                 DropdownMenuItem(value: 'GB', child: Text('United Kingdom')),
                 DropdownMenuItem(value: 'BD', child: Text('Bangladesh (বাংলাদেশ)')),
@@ -369,7 +370,7 @@ class _RegisterPageState extends ConsumerState<RegisterPage> {
               DropdownButtonFormField<String>(
                 initialValue: _district,
                 isExpanded: true,
-                decoration: const InputDecoration(labelText: 'District'),
+                decoration: InputDecoration(labelText: tr('District')),
                 items: [for (final d in bdDistricts) DropdownMenuItem(value: d, child: Text(d))],
                 onChanged: (v) => setState(() => _district = v),
                 validator: (v) => v == null ? 'Choose the district' : null,
@@ -378,14 +379,14 @@ class _RegisterPageState extends ConsumerState<RegisterPage> {
               TextFormField(
                 controller: _area,
                 textCapitalization: TextCapitalization.words,
-                decoration: const InputDecoration(labelText: 'Area or thana', hintText: 'Gulshan 2'),
+                decoration: InputDecoration(labelText: tr('Area or thana'), hintText: tr('Gulshan 2')),
                 validator: (v) => (v ?? '').trim().length < 2 ? 'Give the area' : null,
               ),
             ] else
               TextFormField(
                 controller: _postcode,
                 textCapitalization: TextCapitalization.characters,
-                decoration: const InputDecoration(labelText: 'Postcode'),
+                decoration: InputDecoration(labelText: tr('Postcode')),
                 validator: (v) => RegExp(r'^[A-Za-z]{1,2}\d[A-Za-z\d]?\s*\d[A-Za-z]{2}$').hasMatch((v ?? '').trim())
                     ? null
                     : 'A UK postcode, like SA8 4EG',

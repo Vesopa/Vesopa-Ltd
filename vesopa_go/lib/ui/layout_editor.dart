@@ -6,7 +6,7 @@
 /// till's layout undoes it.
 library;
 
-import 'package:flutter/material.dart';
+import 'package:flutter/material.dart' hide Text;
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -14,6 +14,7 @@ import '../data/api.dart';
 import '../data/session.dart';
 import 'theme.dart';
 
+import 'package:vesopa_go/i18n/i18n.dart';
 /// `tablet` or `phone`: which of Go's layouts this device uses.
 String formOf(BuildContext context) => MediaQuery.sizeOf(context).shortestSide >= 600 ? 'tablet' : 'phone';
 
@@ -160,7 +161,7 @@ class _LayoutEditorPageState extends ConsumerState<LayoutEditorPage> {
       appBar: AppBar(
         title: Text('Arrange ${widget.screen.name}'),
         actions: [
-          IconButton(tooltip: 'Suggest a layout (DeepSeek)', onPressed: _saving ? null : _suggest, icon: const Icon(Icons.auto_awesome_rounded)),
+          IconButton(tooltip: tr('Suggest a layout (DeepSeek)'), onPressed: _saving ? null : _suggest, icon: const Icon(Icons.auto_awesome_rounded)),
           TextButton(onPressed: _saving ? null : () => _save(reset: true), child: const Text('Back to the till\'s')),
           const SizedBox(width: 8),
           FilledButton(onPressed: _saving ? null : _save, child: const Text('Save')),
@@ -226,10 +227,10 @@ class _LayoutEditorPageState extends ConsumerState<LayoutEditorPage> {
                   child: Padding(
                     padding: const EdgeInsets.fromLTRB(12, 0, 12, 12),
                     child: Wrap(spacing: 8, runSpacing: 8, crossAxisAlignment: WrapCrossAlignment.center, children: [
-                      IconButton.filledTonal(tooltip: 'Wider', onPressed: () => _span(0, 1), icon: const Icon(Icons.keyboard_double_arrow_right_rounded)),
-                      IconButton.filledTonal(tooltip: 'Narrower', onPressed: () => _span(0, -1), icon: const Icon(Icons.keyboard_double_arrow_left_rounded)),
-                      IconButton.filledTonal(tooltip: 'Taller', onPressed: () => _span(1, 0), icon: const Icon(Icons.keyboard_double_arrow_down_rounded)),
-                      IconButton.filledTonal(tooltip: 'Shorter', onPressed: () => _span(-1, 0), icon: const Icon(Icons.keyboard_double_arrow_up_rounded)),
+                      IconButton.filledTonal(tooltip: tr('Wider'), onPressed: () => _span(0, 1), icon: const Icon(Icons.keyboard_double_arrow_right_rounded)),
+                      IconButton.filledTonal(tooltip: tr('Narrower'), onPressed: () => _span(0, -1), icon: const Icon(Icons.keyboard_double_arrow_left_rounded)),
+                      IconButton.filledTonal(tooltip: tr('Taller'), onPressed: () => _span(1, 0), icon: const Icon(Icons.keyboard_double_arrow_down_rounded)),
+                      IconButton.filledTonal(tooltip: tr('Shorter'), onPressed: () => _span(-1, 0), icon: const Icon(Icons.keyboard_double_arrow_up_rounded)),
                       for (final c in _swatches)
                         InkWell(
                           onTap: () => setState(() => _keys[p] = {..._keys[p], 'fill': c == null ? null : '#${(c & 0xFFFFFF).toRadixString(16).padLeft(6, '0')}'}),
@@ -316,7 +317,7 @@ class _SuggestSheetState extends State<_SuggestSheet> {
         TextField(
           controller: widget.goal,
           maxLength: 300,
-          decoration: const InputDecoration(labelText: 'Anything to aim for? (optional)', hintText: 'e.g. draught first, cocktails together'),
+          decoration: InputDecoration(labelText: tr('Anything to aim for? (optional)'), hintText: tr('e.g. draught first, cocktails together')),
         ),
         if (_error != null) Padding(padding: const EdgeInsets.only(bottom: 8), child: Text(_error!, style: const TextStyle(color: Tp.danger))),
         if (a != null) ...[

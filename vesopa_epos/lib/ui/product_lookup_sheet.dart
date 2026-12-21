@@ -20,7 +20,7 @@
 /// it works on the morning the line is down.
 library;
 
-import 'package:flutter/material.dart';
+import 'package:flutter/material.dart' hide Text;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../data/local/database.dart';
@@ -29,6 +29,7 @@ import '../data/price_level_controller.dart';
 import 'widgets/basket_panel.dart' show money;
 import 'widgets/on_screen_keyboard.dart';
 
+import 'package:vesopa_epos/i18n/i18n.dart';
 /// What a tap in the sheet does.
 enum LookupMode {
   /// Answer a question. Nothing is added to the bill.
@@ -188,7 +189,7 @@ class _ProductLookupSheetState extends ConsumerState<ProductLookupSheet> {
                 textInputAction: TextInputAction.search,
                 decoration: InputDecoration(
                   prefixIcon: const Icon(Icons.search),
-                  hintText: 'Name, PLU or barcode',
+                  hintText: tr('Name, PLU or barcode'),
                   border: const OutlineInputBorder(),
                   suffixIcon: _search.text.isEmpty
                       ? null

@@ -18,13 +18,14 @@ library;
 
 import 'dart:math' as math;
 
-import 'package:flutter/material.dart';
+import 'package:flutter/material.dart' hide Text;
 import 'package:flutter/services.dart';
 
 import '../../data/models.dart';
 import '../../payments/payment_service.dart';
 import '../../ui/theme.dart';
 
+import 'package:vesopa_go/i18n/i18n.dart';
 /// The steps a card sale walks through, as the customer meets them.
 enum CardStep {
   starting('Starting'),

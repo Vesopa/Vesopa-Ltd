@@ -13,10 +13,11 @@
 /// means the same on every screen.
 library;
 
-import 'package:flutter/material.dart';
+import 'package:flutter/material.dart' hide Text;
 
 import '../data/models.dart';
 
+import 'package:vesopa_go/i18n/i18n.dart';
 /// An accent the device can wear instead of lime (Settings, Appearance).
 ///
 /// [colour] is the key to press next; [deep] is the same hue dark enough to

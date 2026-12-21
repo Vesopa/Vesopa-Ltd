@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:flutter/material.dart' hide Text;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../data/kitchen_printing.dart';
@@ -13,6 +13,7 @@ import 'receipts_page.dart' show receiptListProvider;
 import 'widgets/pos_message.dart';
 import 'widgets/print_status.dart';
 
+import 'package:vesopa_epos/i18n/i18n.dart';
 /// The till functions that touch hardware or reprint paper.
 ///
 /// Shared between the Functions screen and the sale screen's action bar,

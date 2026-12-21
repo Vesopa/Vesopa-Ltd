@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:flutter/material.dart' hide Text;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../config/constants.dart' show VesopaBrand;
@@ -6,6 +6,7 @@ import '../data/terminal_number.dart';
 import '../main.dart' show apiBaseProvider;
 import 'widgets/pos_message.dart';
 
+import 'package:vesopa_epos/i18n/i18n.dart';
 /// Ask once, after a sign-in, which of the venue's terminals this till is.
 ///
 /// A till licensed with a venue code and terminal number already knows; a
@@ -228,9 +229,9 @@ class _TerminalPickerState extends ConsumerState<_TerminalPicker> {
                           controller: _name,
                           autofocus: false,
                           textCapitalization: TextCapitalization.words,
-                          decoration: const InputDecoration(
-                            labelText: 'Name (optional)',
-                            hintText: 'Bar, Lounge, Patio…',
+                          decoration: InputDecoration(
+                            labelText: tr('Name (optional)'),
+                            hintText: tr('Bar, Lounge, Patio…'),
                           ),
                         ),
                       ),

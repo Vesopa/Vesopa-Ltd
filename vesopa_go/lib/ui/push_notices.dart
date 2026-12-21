@@ -12,7 +12,7 @@ library;
 
 import 'dart:async';
 
-import 'package:flutter/material.dart';
+import 'package:flutter/material.dart' hide Text;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../counter/ui/reports_page.dart';
@@ -25,6 +25,7 @@ import 'go_frame.dart' show goNavigator;
 import 'pages/connection_page.dart';
 import 'tv.dart';
 
+import 'package:vesopa_go/i18n/i18n.dart';
 class GoNotices extends ConsumerStatefulWidget {
   const GoNotices({super.key, required this.child});
 

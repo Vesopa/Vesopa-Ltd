@@ -5,7 +5,7 @@
 /// pour it, or it has been used, with when and where.
 library;
 
-import 'package:flutter/material.dart';
+import 'package:flutter/material.dart' hide Text;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
 
@@ -14,6 +14,7 @@ import '../data/terminal_identity.dart' show terminalNameProvider;
 import '../main.dart';
 import 'sale_page.dart' show askTillField;
 
+import 'package:vesopa_epos/i18n/i18n.dart';
 /// Redeem [code], or ask for it when it was not scanned.
 Future<void> redeemStaffDrink(BuildContext context, WidgetRef ref, {String? code}) async {
   final typed = code ??

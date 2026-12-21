@@ -17,7 +17,7 @@ library;
 
 import 'dart:async';
 
-import 'package:flutter/material.dart';
+import 'package:flutter/material.dart' hide Text;
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -41,6 +41,7 @@ import '../data/ticket.dart';
 import '../kitchen_printer.dart';
 import '../../remote/go_remote.dart';
 
+import 'package:vesopa_go/i18n/i18n.dart';
 const _amber = Color(0xFFFF9F0A);
 const _red = Color(0xFFFF453A);
 
@@ -407,7 +408,7 @@ class _KitchenModePageState extends ConsumerState<KitchenModePage> {
                   controller: c,
                   autofocus: true,
                   keyboardType: TextInputType.url,
-                  decoration: const InputDecoration(labelText: 'Address on the Wi-Fi', hintText: '192.168.1.60 or 192.168.1.60:9100'),
+                  decoration: InputDecoration(labelText: tr('Address on the Wi-Fi'), hintText: tr('192.168.1.60 or 192.168.1.60:9100')),
                 ),
                 const SizedBox(height: 8),
                 const Text('A network kitchen printer (ESC/POS, port 9100), as the till uses. Empty: this device\'s own printing (AirPrint, Android printing).',
@@ -692,7 +693,7 @@ class _KitchenModePageState extends ConsumerState<KitchenModePage> {
           _LiveDot(online: board.online, queued: board.queuedActions),
           const SizedBox(width: 6),
           _Clock(now: board.now),
-          IconButton(tooltip: 'Settings', icon: const Icon(Icons.settings_rounded), onPressed: _settings),
+          IconButton(tooltip: tr('Settings'), icon: const Icon(Icons.settings_rounded), onPressed: _settings),
         ],
         bottom: PreferredSize(
           preferredSize: const Size.fromHeight(52),

@@ -5,10 +5,11 @@
 /// only for a loss.
 library;
 
-import 'package:flutter/material.dart';
+import 'package:flutter/material.dart' hide Text;
 
 import '../ui/theme.dart';
 
+import 'package:vesopa_go/i18n/i18n.dart';
 typedef Json = Map<String, dynamic>;
 
 /// Lime as text: raw lime on a light ground is too pale to read, so Day takes
@@ -258,7 +259,7 @@ class AdvisorChart extends StatelessWidget {
             child: ListView(scrollDirection: Axis.horizontal, children: [
               for (final r in rows)
                 Tooltip(
-                  message: '${r['label']}: ${unitText(unit, v(r))} against ${unitText(unit, v(r, 'compare'))}',
+                  message: tr('${r['label']}: ${unitText(unit, v(r))} against ${unitText(unit, v(r, 'compare'))}'),
                   child: SizedBox(
                     width: chart['type'] == 'pairbars' ? 72 : 40,
                     child: Column(children: [

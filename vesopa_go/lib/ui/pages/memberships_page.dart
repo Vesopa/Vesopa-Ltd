@@ -11,7 +11,7 @@ library;
 
 import 'dart:async';
 
-import 'package:flutter/material.dart';
+import 'package:flutter/material.dart' hide Text;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../counter/data/lite_state.dart';
@@ -21,6 +21,7 @@ import '../../data/models.dart';
 import '../../data/session.dart';
 import '../theme.dart';
 
+import 'package:vesopa_go/i18n/i18n.dart';
 /// May the signed-on clerk do this, by the venue's [mode] (staff | managers)?
 Future<bool> allowedBy(BuildContext context, WidgetRef ref, String mode, String why) async {
   if (mode == 'staff') return true;
@@ -211,11 +212,11 @@ class _MembershipsPageState extends ConsumerState<MembershipsPage> {
                 ),
             ]),
             const SizedBox(height: 12),
-            TextField(controller: name, autofocus: true, textCapitalization: TextCapitalization.words, decoration: const InputDecoration(labelText: 'Name')),
+            TextField(controller: name, autofocus: true, textCapitalization: TextCapitalization.words, decoration: InputDecoration(labelText: tr('Name'))),
             const SizedBox(height: 10),
-            TextField(controller: email, keyboardType: TextInputType.emailAddress, decoration: const InputDecoration(labelText: 'Email')),
+            TextField(controller: email, keyboardType: TextInputType.emailAddress, decoration: InputDecoration(labelText: tr('Email'))),
             const SizedBox(height: 10),
-            TextField(controller: phone, keyboardType: TextInputType.phone, decoration: const InputDecoration(labelText: 'Mobile')),
+            TextField(controller: phone, keyboardType: TextInputType.phone, decoration: InputDecoration(labelText: tr('Mobile'))),
             const SizedBox(height: 14),
             FilledButton(onPressed: () => Navigator.pop(c, true), child: const Text('Join')),
           ]),
@@ -260,7 +261,7 @@ class _MembershipsPageState extends ConsumerState<MembershipsPage> {
             },
             decoration: InputDecoration(
               prefixIcon: const Icon(Icons.search_rounded),
-              hintText: 'Name, member number, card, email or mobile',
+              hintText: tr('Name, member number, card, email or mobile'),
               suffixIcon: _busy ? const Padding(padding: EdgeInsets.all(14), child: SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2))) : null,
             ),
           ),

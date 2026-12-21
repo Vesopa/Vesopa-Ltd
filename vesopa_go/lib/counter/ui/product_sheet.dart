@@ -4,11 +4,12 @@
 /// TouchPoint uses, with the price updating as you choose.
 library;
 
-import 'package:flutter/material.dart';
+import 'package:flutter/material.dart' hide Text;
 import 'package:flutter/services.dart';
 import 'package:vesopa_go/data/models.dart';
 import 'package:vesopa_go/ui/theme.dart';
 
+import 'package:vesopa_go/i18n/i18n.dart';
 typedef Picked = ({List<Choice> choices, int quantity});
 
 Future<Picked?> pickOptions(BuildContext context, Product product) => showModalBottomSheet<Picked>(

@@ -5,7 +5,7 @@
 /// Stripe's test cards (server: stripe_client.js TEST_CARDS).
 library;
 
-import 'package:flutter/material.dart';
+import 'package:flutter/material.dart' hide Text;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../data/models.dart' show money;
@@ -14,6 +14,7 @@ import '../../payments/payment_service.dart';
 import '../../payments/stripe_tap.dart';
 import '../../ui/theme.dart';
 
+import 'package:vesopa_go/i18n/i18n.dart';
 /// One case: what the reader is handed, and what the till must make of it.
 class StripeCase {
   const StripeCase(this.id, this.title, this.detail, this.card, this.expect, {this.cancel = false});

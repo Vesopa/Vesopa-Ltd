@@ -1,6 +1,6 @@
 import 'dart:async';
 
-import 'package:flutter/material.dart';
+import 'package:flutter/material.dart' hide Text;
 import 'package:url_launcher/url_launcher.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
@@ -66,6 +66,7 @@ import 'theme.dart';
 import '../data/till_permissions.dart';
 import 'permission_gate.dart';
 
+import 'package:vesopa_epos/i18n/i18n.dart';
 /// Private so it does not collide with the basket panel's exported `money`,
 /// which sale_page imports.
 String _money(int minor) =>
@@ -1719,7 +1720,7 @@ class _PaymentPageState extends ConsumerState<PaymentPage> {
             TextField(
               controller: typed,
               keyboardType: const TextInputType.numberWithOptions(decimal: true),
-              decoration: const InputDecoration(labelText: 'Other amount (£)', prefixText: '£'),
+              decoration: InputDecoration(labelText: tr('Other amount (£)'), prefixText: '£'),
               onSubmitted: (v) {
                 final pounds = double.tryParse(v.trim());
                 if (pounds != null && pounds > 0) Navigator.pop(dialog, (pounds * 100).round());

@@ -2,7 +2,7 @@
 /// on the sale like any item, so it is paid, reported and refunded the same.
 library;
 
-import 'package:flutter/material.dart';
+import 'package:flutter/material.dart' hide Text;
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:vesopa_go/data/models.dart';
@@ -12,6 +12,7 @@ import '../../data/session.dart';
 import '../data/lite_state.dart';
 import 'pay_page.dart';
 
+import 'package:vesopa_go/i18n/i18n.dart';
 class QuickSalePage extends ConsumerStatefulWidget {
   const QuickSalePage({super.key, this.onAdded, this.qr = false, this.terminal = false, this.tips});
 

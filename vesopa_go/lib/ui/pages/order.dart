@@ -8,7 +8,7 @@
 ///   * a sent line can only come off with a void (the till's rule)
 library;
 
-import 'package:flutter/material.dart';
+import 'package:flutter/material.dart' hide Text;
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -23,6 +23,7 @@ import 'reasons.dart';
 import '../../counter/ui/product_sheet.dart';
 import 'bill.dart';
 
+import 'package:vesopa_go/i18n/i18n.dart';
 class OrderPage extends ConsumerStatefulWidget {
   const OrderPage({super.key, required this.billId});
   final String billId;
@@ -82,7 +83,7 @@ class _OrderPageState extends ConsumerState<OrderPage> {
                 keyboardType: TextInputType.number,
                 maxLength: 8,
                 decoration: InputDecoration(
-                  labelText: 'Manager\'s PIN',
+                  labelText: tr('Manager\'s PIN'),
                   helperText: canTapStaff(ref) ? 'Or leave it empty and tap a manager card on the reader' : null,
                   counterText: '',
                 ),
@@ -183,12 +184,12 @@ class _OrderPageState extends ConsumerState<OrderPage> {
                 label: const Text('Hold mains'),
                 selected: _holdMains,
                 onSelected: (v) => setState(() => _holdMains = v),
-                tooltip: 'Mains go on held, and are fired when the table is ready',
+                tooltip: tr('Mains go on held, and are fired when the table is ready'),
               ),
             ),
           if (bill.covers > 0)
             PopupMenuButton<int>(
-              tooltip: 'Seat',
+              tooltip: tr('Seat'),
               initialValue: _seat,
               onSelected: (v) => setState(() => _seat = v),
               itemBuilder: (_) => [

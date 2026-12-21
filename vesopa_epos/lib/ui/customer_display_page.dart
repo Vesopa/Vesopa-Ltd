@@ -19,7 +19,7 @@ library;
 
 import 'dart:async';
 
-import 'package:flutter/material.dart';
+import 'package:flutter/material.dart' hide Text;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../config/constants.dart';
@@ -33,6 +33,7 @@ import '../data/terminal_identity.dart';
 import '../main.dart';
 import 'theme.dart';
 
+import 'package:vesopa_epos/i18n/i18n.dart';
 class CustomerDisplayPage extends ConsumerStatefulWidget {
   const CustomerDisplayPage({super.key});
 
@@ -678,9 +679,9 @@ class _CustomerDisplayPageState extends ConsumerState<CustomerDisplayPage> {
                 const SizedBox(height: 14),
                 TextField(
                   controller: _adverts,
-                  decoration: const InputDecoration(
-                    labelText: 'Advert folder',
-                    hintText: r'D:\Vesopa\Adverts',
+                  decoration: InputDecoration(
+                    labelText: tr('Advert folder'),
+                    hintText: tr(r'D:\Vesopa\Adverts'),
                     border: OutlineInputBorder(),
                   ),
                   onChanged: (value) =>
@@ -855,10 +856,10 @@ class _CustomerDisplayPageState extends ConsumerState<CustomerDisplayPage> {
                 padding: const EdgeInsets.fromLTRB(16, 4, 16, 8),
                 child: TextField(
                   controller: _standing,
-                  decoration: const InputDecoration(
-                    labelText: 'A line across the bottom of the adverts',
-                    hintText: 'Ask about our loyalty card',
-                    helperText: 'Leave it empty for nothing at all.',
+                  decoration: InputDecoration(
+                    labelText: tr('A line across the bottom of the adverts'),
+                    hintText: tr('Ask about our loyalty card'),
+                    helperText: tr('Leave it empty for nothing at all.'),
                     border: OutlineInputBorder(),
                   ),
                   onChanged: (value) =>
@@ -869,8 +870,8 @@ class _CustomerDisplayPageState extends ConsumerState<CustomerDisplayPage> {
                 padding: const EdgeInsets.fromLTRB(16, 4, 16, 16),
                 child: TextField(
                   controller: _thanks,
-                  decoration: const InputDecoration(
-                    labelText: 'Message after a sale is paid for',
+                  decoration: InputDecoration(
+                    labelText: tr('Message after a sale is paid for'),
                     border: OutlineInputBorder(),
                   ),
                   onChanged: (value) => _push(
@@ -934,12 +935,12 @@ class _CustomerDisplayPageState extends ConsumerState<CustomerDisplayPage> {
                 const SizedBox(height: 14),
                 TextField(
                   controller: _qr,
-                  decoration: const InputDecoration(
-                    labelText: 'What the code opens',
-                    hintText: 'https://…',
-                    helperText: 'A sign-up page, a wallet pass, a review link — '
+                  decoration: InputDecoration(
+                    labelText: tr('What the code opens'),
+                    hintText: tr('https://…'),
+                    helperText: tr('A sign-up page, a wallet pass, a review link — '
                         'anything a phone can open. Leave it empty for no code '
-                        'at all.',
+                        'at all.'),
                     helperMaxLines: 3,
                     border: OutlineInputBorder(),
                   ),
@@ -949,11 +950,11 @@ class _CustomerDisplayPageState extends ConsumerState<CustomerDisplayPage> {
                 const SizedBox(height: 14),
                 TextField(
                   controller: _qrCaption,
-                  decoration: const InputDecoration(
-                    labelText: 'The line under it',
-                    hintText: 'Scan to join',
-                    helperText: 'A code with nothing beside it is a square '
-                        'nobody points a phone at.',
+                  decoration: InputDecoration(
+                    labelText: tr('The line under it'),
+                    hintText: tr('Scan to join'),
+                    helperText: tr('A code with nothing beside it is a square '
+                        'nobody points a phone at.'),
                     helperMaxLines: 2,
                     border: OutlineInputBorder(),
                   ),
@@ -1404,7 +1405,7 @@ class _BigScreen extends StatelessWidget {
             const Text('Zoom', style: TextStyle(fontWeight: FontWeight.w700)),
             const SizedBox(width: 12),
             IconButton.filledTonal(
-              tooltip: 'Smaller',
+              tooltip: tr('Smaller'),
               icon: const Icon(Icons.remove),
               onPressed: c.zoom <= 50 ? null : () => onChanged(c.copyWith(zoom: (c.zoom - 10).clamp(50, 300))),
             ),
@@ -1415,7 +1416,7 @@ class _BigScreen extends StatelessWidget {
                   style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w800)),
             ),
             IconButton.filledTonal(
-              tooltip: 'Bigger',
+              tooltip: tr('Bigger'),
               icon: const Icon(Icons.add),
               onPressed: c.zoom >= 300 ? null : () => onChanged(c.copyWith(zoom: (c.zoom + 10).clamp(50, 300))),
             ),
@@ -1472,7 +1473,7 @@ class _BigScreen extends StatelessWidget {
         const SizedBox(height: 10),
         TextField(
           controller: welcome,
-          decoration: const InputDecoration(labelText: 'Welcome message', hintText: 'Welcome to the club'),
+          decoration: InputDecoration(labelText: tr('Welcome message'), hintText: tr('Welcome to the club')),
           onSubmitted: (v) => onChanged(c.copyWith(welcomeText: v.trim())),
           onTapOutside: (_) {
             if (welcome.text.trim() != c.welcomeText) onChanged(c.copyWith(welcomeText: welcome.text.trim()));
@@ -1481,7 +1482,7 @@ class _BigScreen extends StatelessWidget {
         const SizedBox(height: 8),
         TextField(
           controller: specialTitle,
-          decoration: const InputDecoration(labelText: "Today's special: heading", hintText: 'Sunday roast'),
+          decoration: InputDecoration(labelText: tr("Today's special: heading"), hintText: tr('Sunday roast')),
           onSubmitted: (v) => onChanged(c.copyWith(specialTitle: v.trim())),
           onTapOutside: (_) {
             if (specialTitle.text.trim() != c.specialTitle) onChanged(c.copyWith(specialTitle: specialTitle.text.trim()));
@@ -1491,7 +1492,7 @@ class _BigScreen extends StatelessWidget {
         TextField(
           controller: specialText,
           maxLines: 2,
-          decoration: const InputDecoration(labelText: "Today's special: details", hintText: 'Beef or chicken, £14.95'),
+          decoration: InputDecoration(labelText: tr("Today's special: details"), hintText: tr('Beef or chicken, £14.95')),
           onSubmitted: (v) => onChanged(c.copyWith(specialText: v.trim())),
           onTapOutside: (_) {
             if (specialText.text.trim() != c.specialText) onChanged(c.copyWith(specialText: specialText.text.trim()));

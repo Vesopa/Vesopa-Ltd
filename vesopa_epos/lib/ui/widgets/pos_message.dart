@@ -1,9 +1,10 @@
 import 'dart:async';
 
-import 'package:flutter/material.dart';
+import 'package:flutter/material.dart' hide Text;
 
 import '../theme.dart';
 
+import 'package:vesopa_epos/i18n/i18n.dart';
 /// Transient messages, shown in the middle of the screen.
 ///
 /// These used to be SnackBars. On a till that was wrong twice over: the bar

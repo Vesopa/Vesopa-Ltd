@@ -11,7 +11,7 @@ library;
 import 'dart:async';
 
 import 'package:flutter/foundation.dart';
-import 'package:flutter/material.dart';
+import 'package:flutter/material.dart' hide Text;
 import 'package:flutter/services.dart';
 import 'package:share_plus/share_plus.dart';
 import 'package:url_launcher/url_launcher.dart';
@@ -50,6 +50,7 @@ import 'tender_dialogs.dart';
 import 'till_pay_board.dart';
 import '../../ui/gateway_mark.dart';
 
+import 'package:vesopa_go/i18n/i18n.dart';
 class PayPage extends ConsumerStatefulWidget {
   const PayPage({super.key, required this.billId, this.startQr = false, this.startTap = false, this.tips});
   final String billId;
@@ -1022,7 +1023,7 @@ class _PayPageState extends ConsumerState<PayPage> {
         appBar: AppBar(
           backgroundColor: PayPalette.of(context).canvas,
           title: const Text('Payment'),
-          bottom: const TabBar(tabs: [Tab(text: 'Pay'), Tab(text: 'Check')]),
+          bottom: TabBar(tabs: [Tab(text: tr('Pay')), Tab(text: tr('Check'))]),
         ),
         body: SafeArea(
           child: TabBarView(children: [

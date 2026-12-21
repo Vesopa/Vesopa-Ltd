@@ -7,7 +7,7 @@ library;
 
 import 'dart:async';
 
-import 'package:flutter/material.dart';
+import 'package:flutter/material.dart' hide Text;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../data/api.dart';
@@ -18,6 +18,7 @@ import '../../reader/vesopa_reader.dart';
 import '../../ui/pages/customers_page.dart' show GoCustomer;
 import '../../ui/theme.dart';
 
+import 'package:vesopa_go/i18n/i18n.dart';
 /// A money tender found by a code (a gift card or a deposit): look it up,
 /// show what it holds, take up to what is due. Answers what was taken.
 Future<int?> askCodeTender(
@@ -130,7 +131,7 @@ class _CodeTenderState extends ConsumerState<_CodeTender> {
                         },
                   icon: const Icon(Icons.contactless_rounded),
                 ),
-                IconButton(tooltip: 'Look up', onPressed: _busy ? null : _look, icon: const Icon(Icons.search_rounded)),
+                IconButton(tooltip: tr('Look up'), onPressed: _busy ? null : _look, icon: const Icon(Icons.search_rounded)),
               ]),
             ),
           ),
@@ -220,7 +221,7 @@ class _GratuityState extends State<_Gratuity> {
             controller: _amount,
             keyboardType: const TextInputType.numberWithOptions(decimal: true),
             onChanged: (v) => setState(() => _tip = ((double.tryParse(v.trim()) ?? 0) * 100).round().clamp(0, 1000000)),
-            decoration: const InputDecoration(labelText: 'Or a set amount', prefixText: '£ '),
+            decoration: InputDecoration(labelText: tr('Or a set amount'), prefixText: '£ '),
           ),
           const SizedBox(height: 12),
           Container(
@@ -308,7 +309,7 @@ class _AttachCustomerState extends ConsumerState<_AttachCustomer> {
             autofocus: true,
             onChanged: _typed,
             onSubmitted: (_) => _search(),
-            decoration: const InputDecoration(labelText: 'Phone, name or card number', suffixIcon: Icon(Icons.search_rounded)),
+            decoration: InputDecoration(labelText: tr('Phone, name or card number'), suffixIcon: Icon(Icons.search_rounded)),
           ),
           if (_busy) const LinearProgressIndicator(minHeight: 2),
           if (_error != null) Padding(padding: const EdgeInsets.only(top: 8), child: Text(_error!, style: t.bodySmall?.copyWith(color: Tp.danger))),

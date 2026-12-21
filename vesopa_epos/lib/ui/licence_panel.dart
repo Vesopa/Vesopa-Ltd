@@ -1,7 +1,8 @@
-import 'package:flutter/material.dart';
+import 'package:flutter/material.dart' hide Text;
 
 import '../data/licence.dart';
 
+import 'package:vesopa_epos/i18n/i18n.dart';
 /// The Licence section, the same in every product's settings.
 ///
 /// Four facts, because those are the four questions somebody actually asks:

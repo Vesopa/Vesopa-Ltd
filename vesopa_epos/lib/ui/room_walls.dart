@@ -17,8 +17,9 @@
 // room and must not drift apart: two copies of this is how one of them ends up
 // showing last month's shape.
 
-import 'package:flutter/material.dart';
+import 'package:flutter/material.dart' hide Text;
 
+import 'package:vesopa_epos/i18n/i18n.dart';
 /// A colour the back office wrote, as "#RRGGBB", or null.
 ///
 /// Null for anything that is not exactly that, rather than a guess. These

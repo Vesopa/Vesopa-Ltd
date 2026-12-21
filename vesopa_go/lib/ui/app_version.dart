@@ -2,10 +2,11 @@
 /// 2026-11-07: "in the app settings of any chosen show the version of the app").
 library;
 
-import 'package:flutter/material.dart';
+import 'package:flutter/material.dart' hide Text;
 
 import '../config/constants.dart' show goAppVersion;
 
+import 'package:vesopa_go/i18n/i18n.dart';
 class AppVersionLine extends StatelessWidget {
   const AppVersionLine({super.key});
 

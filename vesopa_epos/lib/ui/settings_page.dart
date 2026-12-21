@@ -3,7 +3,7 @@ import 'dart:io';
 import 'dart:io' show File, Platform, Process, ProcessStartMode;
 
 import 'package:file_selector/file_selector.dart';
-import 'package:flutter/material.dart';
+import 'package:flutter/material.dart' hide Text;
 import 'reports_page.dart' show allTillsReportsKey;
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -48,6 +48,7 @@ import '../data/notifications.dart' show windowsNotifyPrefsProvider;
 import 'widgets/pos_text_field.dart';
 import '../data/update_prefs.dart';
 
+import 'package:vesopa_epos/i18n/i18n.dart';
 /// Terminal settings. Anything that belongs to the venue lives in the back
 /// office; what is here is specific to *this* screen — chiefly how it looks in
 /// the room it stands in.
@@ -137,6 +138,13 @@ class SettingsPage extends ConsumerWidget {
               onSelectionChanged: (v) => ref.read(themeControllerProvider.notifier).set(v.first),
             ),
           ),
+        ),
+
+        const SizedBox(height: 24),
+        const _SectionTitle('Language / Iaith'),
+        const Card(
+          margin: EdgeInsets.zero,
+          child: Padding(padding: EdgeInsets.all(12), child: LanguagePicker()),
         ),
 
         const SizedBox(height: 28),
@@ -783,7 +791,7 @@ class _QueuedSwipesState extends State<_QueuedSwipes> {
       trailing: IconButton(
         onPressed: _count,
         icon: const Icon(Icons.refresh),
-        tooltip: 'Check again',
+        tooltip: tr('Check again'),
       ),
     );
   }
@@ -909,10 +917,10 @@ class _LocalNetworkCardState extends State<_LocalNetworkCard> {
           width: 420,
           child: PosTextField(
             controller: field,
-            decoration: const InputDecoration(
-              labelText: 'Other tills',
+            decoration: InputDecoration(
+              labelText: tr('Other tills'),
               hintText: '192.168.1.190, 192.168.1.247',
-              helperText: 'Only if devices do not find each other by themselves.',
+              helperText: tr('Only if devices do not find each other by themselves.'),
             ),
           ),
         ),
@@ -1568,9 +1576,9 @@ class _TeyaCard extends ConsumerWidget {
                   key: ValueKey('teya-machine-$value'),
                   initialValue: value,
                   isExpanded: true,
-                  decoration: const InputDecoration(
-                    labelText: 'This till\'s card machine',
-                    helperText: 'The same setting as the back office, Card Payments, Teya: change it in either place.',
+                  decoration: InputDecoration(
+                    labelText: tr('This till\'s card machine'),
+                    helperText: tr('The same setting as the back office, Card Payments, Teya: change it in either place.'),
                     border: OutlineInputBorder(),
                   ),
                   items: [
@@ -2766,7 +2774,7 @@ class _DojoEditorState extends State<_DojoEditor> {
                 autofocus: true,
                 keyboardType: TextInputType.url,
                 decoration: InputDecoration(
-                  labelText: '${_platform.label} API URL',
+                  labelText: tr('${_platform.label} API URL'),
                   hintText: connect
                       ? 'https://<account>.connect.paymentsense.cloud'
                       : 'https://api.dojo.tech',
@@ -2792,7 +2800,7 @@ class _DojoEditorState extends State<_DojoEditor> {
               TextField(
                 controller: _key,
                 decoration: InputDecoration(
-                  labelText: 'API key',
+                  labelText: tr('API key'),
                   hintText: connect
                       ? '00000000-0000-0000-0000-000000000000'
                       : 'sk_sandbox_…',
@@ -2819,17 +2827,17 @@ class _DojoEditorState extends State<_DojoEditor> {
               if (connect)
                 TextField(
                   controller: _softwareHouse,
-                  decoration: const InputDecoration(
-                    labelText: 'Software-house id',
+                  decoration: InputDecoration(
+                    labelText: tr('Software-house id'),
                     border: OutlineInputBorder(),
                   ),
                 )
               else
                 InputDecorator(
-                  decoration: const InputDecoration(
-                    labelText: 'Software house id',
-                    helperText: 'Set by Vesopa for Dojo. Sent on every payment, '
-                        'and cannot be changed on the till.',
+                  decoration: InputDecoration(
+                    labelText: tr('Software house id'),
+                    helperText: tr('Set by Vesopa for Dojo. Sent on every payment, '
+                        'and cannot be changed on the till.'),
                     helperMaxLines: 2,
                     border: OutlineInputBorder(),
                     suffixIcon: Icon(Icons.lock_outline, size: 18),
@@ -2866,7 +2874,7 @@ class _DojoEditorState extends State<_DojoEditor> {
                   suffixIcon: _terminal.text.isEmpty
                       ? null
                       : IconButton(
-                          tooltip: 'Use no card machine',
+                          tooltip: tr('Use no card machine'),
                           icon: const Icon(Icons.clear),
                           onPressed: () => setState(_terminal.clear),
                         ),
@@ -2984,8 +2992,8 @@ class _DojoEditorState extends State<_DojoEditor> {
                 const SizedBox(height: 12),
                 TextField(
                   controller: _walletName,
-                  decoration: const InputDecoration(
-                    labelText: 'Merchant name (shown to the customer)',
+                  decoration: InputDecoration(
+                    labelText: tr('Merchant name (shown to the customer)'),
                     border: OutlineInputBorder(),
                   ),
                   onChanged: (_) => setState(() {}),
@@ -2993,17 +3001,17 @@ class _DojoEditorState extends State<_DojoEditor> {
                 const SizedBox(height: 12),
                 TextField(
                   controller: _walletMerchant,
-                  decoration: const InputDecoration(
-                    labelText: 'Google Pay merchant id',
-                    helperText: 'Only required once live',
+                  decoration: InputDecoration(
+                    labelText: tr('Google Pay merchant id'),
+                    helperText: tr('Only required once live'),
                     border: OutlineInputBorder(),
                   ),
                 ),
                 const SizedBox(height: 12),
                 TextField(
                   controller: _walletGateway,
-                  decoration: const InputDecoration(
-                    labelText: 'Dojo gateway merchant id',
+                  decoration: InputDecoration(
+                    labelText: tr('Dojo gateway merchant id'),
                     border: OutlineInputBorder(),
                   ),
                   onChanged: (_) => setState(() {}),
@@ -3336,9 +3344,9 @@ class _FontsCardState extends ConsumerState<_FontsCard> {
               TextField(
                 controller: name,
                 autofocus: true,
-                decoration: const InputDecoration(
-                  labelText: 'What to call it',
-                  helperText: 'How it will read in the back office',
+                decoration: InputDecoration(
+                  labelText: tr('What to call it'),
+                  helperText: tr('How it will read in the back office'),
                 ),
               ),
               const SizedBox(height: 16),
@@ -3465,8 +3473,8 @@ class _FontsCardState extends ConsumerState<_FontsCard> {
                   padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),
                   child: DropdownButtonFormField<String>(
                     initialValue: fonts.bySlug(chosen) == null ? '' : chosen,
-                    decoration: const InputDecoration(
-                      labelText: 'Font',
+                    decoration: InputDecoration(
+                      labelText: tr('Font'),
                       border: OutlineInputBorder(),
                     ),
                     items: [
@@ -3639,7 +3647,7 @@ class _TerminalNameRow extends ConsumerWidget {
               controller: controller,
               autofocus: true,
               maxLength: 40,
-              decoration: const InputDecoration(labelText: 'Name'),
+              decoration: InputDecoration(labelText: tr('Name')),
               onSubmitted: (v) => Navigator.of(dialogContext).pop(v),
             ),
           ],
@@ -3756,7 +3764,7 @@ class _SectionTitle extends StatelessWidget {
       ),
       if (info != null)
         IconButton(
-          tooltip: 'About $text',
+          tooltip: tr('About $text'),
           visualDensity: VisualDensity.compact,
           iconSize: 18,
           icon: Icon(Icons.info_outline, color: Theme.of(context).hintColor),

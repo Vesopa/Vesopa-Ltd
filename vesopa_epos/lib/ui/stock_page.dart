@@ -19,7 +19,7 @@
 /// done. Without the network the page says so and changes nothing.
 library;
 
-import 'package:flutter/material.dart';
+import 'package:flutter/material.dart' hide Text;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
 
@@ -35,6 +35,7 @@ import 'stock_widgets.dart';
 import 'theme.dart';
 import 'widgets/pos_message.dart';
 
+import 'package:vesopa_epos/i18n/i18n.dart';
 String _money(int minor) => NumberFormat.currency(locale: 'en_GB', symbol: '£').format(minor / 100);
 
 class StockPage extends ConsumerStatefulWidget {
@@ -276,7 +277,7 @@ class _StockPageState extends ConsumerState<StockPage> {
                 ),
               ),
             ),
-            IconButton(tooltip: 'Refresh', onPressed: _loading ? null : _load, icon: const Icon(Icons.refresh)),
+            IconButton(tooltip: tr('Refresh'), onPressed: _loading ? null : _load, icon: const Icon(Icons.refresh)),
           ]),
           const SizedBox(height: 12),
           Expanded(child: _body(theme)),
@@ -371,7 +372,7 @@ class _StockPageState extends ConsumerState<StockPage> {
       TextField(
         controller: _notes[_kind],
         decoration: InputDecoration(
-          labelText: 'Notes',
+          labelText: tr('Notes'),
           hintText: _kind.counting ? 'Sunday count, cellar only…' : 'What happened',
           isDense: true,
           border: const OutlineInputBorder(),
@@ -534,12 +535,12 @@ class _LineRow extends StatelessWidget {
             width: 160,
             child: TextFormField(
               initialValue: line.reason,
-              decoration: const InputDecoration(labelText: 'Reason', isDense: true, border: OutlineInputBorder()),
+              decoration: InputDecoration(labelText: tr('Reason'), isDense: true, border: OutlineInputBorder()),
               onChanged: (v) => line.reason = v,
             ),
           ),
         ],
-        IconButton(tooltip: 'Remove', onPressed: onRemove, icon: const Icon(Icons.delete_outline, color: Pos.red)),
+        IconButton(tooltip: tr('Remove'), onPressed: onRemove, icon: const Icon(Icons.delete_outline, color: Pos.red)),
       ]),
     );
   }

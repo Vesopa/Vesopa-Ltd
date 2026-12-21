@@ -7,7 +7,7 @@ library;
 import 'dart:async';
 
 import 'package:cached_network_image/cached_network_image.dart';
-import 'package:flutter/material.dart';
+import 'package:flutter/material.dart' hide Text;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../counter/data/lite_state.dart';
@@ -19,6 +19,7 @@ import '../product_photo.dart' show photoUrl;
 import '../../nfc/card_read_sheet.dart';
 import '../theme.dart';
 
+import 'package:vesopa_go/i18n/i18n.dart';
 /// One customer as `/till/customers` answers.
 @immutable
 class GoCustomer {
@@ -190,11 +191,11 @@ class _CustomersPageState extends ConsumerState<CustomersPage> {
           child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
             Text(c == null ? 'New customer' : 'Edit ${c.name}', style: Theme.of(s).textTheme.titleLarge),
             const SizedBox(height: 12),
-            TextField(controller: name, autofocus: true, textCapitalization: TextCapitalization.words, decoration: const InputDecoration(labelText: 'Name')),
+            TextField(controller: name, autofocus: true, textCapitalization: TextCapitalization.words, decoration: InputDecoration(labelText: tr('Name'))),
             const SizedBox(height: 10),
-            TextField(controller: phone, keyboardType: TextInputType.phone, decoration: const InputDecoration(labelText: 'Mobile')),
+            TextField(controller: phone, keyboardType: TextInputType.phone, decoration: InputDecoration(labelText: tr('Mobile'))),
             const SizedBox(height: 10),
-            TextField(controller: email, keyboardType: TextInputType.emailAddress, decoration: const InputDecoration(labelText: 'Email')),
+            TextField(controller: email, keyboardType: TextInputType.emailAddress, decoration: InputDecoration(labelText: tr('Email'))),
             if (c == null)
               SwitchListTile(
                 contentPadding: EdgeInsets.zero,
@@ -244,12 +245,12 @@ class _CustomersPageState extends ConsumerState<CustomersPage> {
             onSubmitted: (_) => _search(),
             decoration: InputDecoration(
               prefixIcon: const Icon(Icons.search_rounded),
-              hintText: 'Name, mobile, email or card number',
+              hintText: tr('Name, mobile, email or card number'),
               // Their card or the code their app shows: tapped or scanned,
               // and they are on the sale (2026-11-16).
               suffixIcon: _busy
                   ? const Padding(padding: EdgeInsets.all(14), child: SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2)))
-                  : IconButton(tooltip: 'Scan or tap their card', onPressed: _scanCard, icon: const Icon(Icons.qr_code_scanner_rounded)),
+                  : IconButton(tooltip: tr('Scan or tap their card'), onPressed: _scanCard, icon: const Icon(Icons.qr_code_scanner_rounded)),
             ),
           ),
         ),

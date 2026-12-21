@@ -27,7 +27,7 @@
 /// nobody on the bill, which is the refusal the venue asked for.
 library;
 
-import 'package:flutter/material.dart';
+import 'package:flutter/material.dart' hide Text;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../data/local/database.dart';
@@ -41,6 +41,7 @@ import 'membership_prompt.dart';
 import 'sale_page.dart' show productsProvider;
 import 'widgets/pos_message.dart';
 
+import 'package:vesopa_epos/i18n/i18n.dart';
 /// What happened at the gate.
 enum MembershipGate {
   /// Nothing was wrong: no membership, or one that still runs.

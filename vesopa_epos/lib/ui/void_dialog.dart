@@ -1,6 +1,6 @@
 import 'dart:convert';
 
-import 'package:flutter/material.dart';
+import 'package:flutter/material.dart' hide Text;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:http/http.dart' as http;
 
@@ -8,6 +8,7 @@ import '../main.dart';
 import 'theme.dart';
 import 'widgets/on_screen_keyboard.dart';
 
+import 'package:vesopa_epos/i18n/i18n.dart';
 /// The four things a clerk has to explain.
 ///
 /// "Can we have reasons for No Sale, Refunds, Voids and Cancel (Void and
@@ -435,8 +436,8 @@ class _VoidDialogState extends ConsumerState<_VoidDialog> {
                     // hardware keyboard still types into this; this only stops
                     // Windows sliding its own touch keyboard over the top.
                     keyboardType: TextInputType.none,
-                    decoration: const InputDecoration(
-                      hintText: 'Type the reason',
+                    decoration: InputDecoration(
+                      hintText: tr('Type the reason'),
                       border: OutlineInputBorder(),
                     ),
                   ),

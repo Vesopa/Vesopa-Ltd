@@ -30,7 +30,7 @@ library;
 
 import 'dart:async';
 
-import 'package:flutter/material.dart';
+import 'package:flutter/material.dart' hide Text;
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -49,6 +49,7 @@ import 'dinein_sheet.dart' show showDineInOrders;
 import 'theme.dart';
 import 'widgets/basket_panel.dart' show money;
 
+import 'package:vesopa_epos/i18n/i18n.dart';
 /// Wrap the whole till in this, once.
 ///
 /// A Stack rather than an Overlay entry: the toasts belong to the shell, live
@@ -519,7 +520,7 @@ class _ToastState extends State<_Toast> with SingleTickerProviderStateMixin {
                         // Put aside, not dismissed. The order stays in the list
                         // — this only stops it sitting over the sale screen.
                         IconButton(
-                          tooltip: 'Put aside',
+                          tooltip: tr('Put aside'),
                           visualDensity: VisualDensity.compact,
                           onPressed: widget.onSetAside,
                           icon: const Icon(
@@ -820,7 +821,7 @@ class _ExpressToastState extends State<ExpressToast>
                           ),
                         ),
                         IconButton(
-                          tooltip: 'Put aside',
+                          tooltip: tr('Put aside'),
                           visualDensity: VisualDensity.compact,
                           onPressed: widget.onSetAside,
                           icon: const Icon(

@@ -46,7 +46,7 @@
 /// that is the support call nobody can answer over the phone.
 library;
 
-import 'package:flutter/material.dart';
+import 'package:flutter/material.dart' hide Text;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../data/commerce.dart';
@@ -77,6 +77,7 @@ import 'widgets/pos_text_field.dart';
 import 'widgets/scheme_picker.dart';
 import '../data/price_level_controller.dart';
 
+import 'package:vesopa_epos/i18n/i18n.dart';
 /// Deal with [card].
 ///
 /// [orderId] is the bill on screen, or null where there is not one — the till
@@ -691,7 +692,7 @@ Future<({String name, String phone, int? schemeId})?> _askForMember(
                   controller: name,
                   autofocus: true,
                   textCapitalization: TextCapitalization.words,
-                  decoration: const InputDecoration(labelText: 'Name'),
+                  decoration: InputDecoration(labelText: tr('Name')),
                   submitLabel: 'Next',
                 ),
                 const SizedBox(height: 12),
@@ -700,9 +701,9 @@ Future<({String name, String phone, int? schemeId})?> _askForMember(
                   // Digits, because a phone number is digits and a QWERTY under
                   // one is four rows of keys nobody is going to press.
                   mode: PosKeyboardMode.number,
-                  decoration: const InputDecoration(
-                    labelText: 'Phone',
-                    helperText: 'How they are found if they forget the card.',
+                  decoration: InputDecoration(
+                    labelText: tr('Phone'),
+                    helperText: tr('How they are found if they forget the card.'),
                   ),
                 ),
               ],
@@ -843,7 +844,7 @@ Future<int?> _askTopUp(BuildContext context) async {
           controller: field,
           autofocus: true,
           mode: PosKeyboardMode.decimal,
-          decoration: const InputDecoration(prefixText: '£ ', hintText: 'For example 15.00'),
+          decoration: InputDecoration(prefixText: '£ ', hintText: tr('For example 15.00')),
           onSubmitted: (v) => Navigator.pop(context, v),
         ),
       ),

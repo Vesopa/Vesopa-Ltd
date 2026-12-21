@@ -16,7 +16,7 @@
 
 import 'dart:async';
 
-import 'package:flutter/material.dart';
+import 'package:flutter/material.dart' hide Text;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_svg/flutter_svg.dart';
@@ -37,6 +37,7 @@ import '../../play/play_notice.dart';
 import '../../play/videos_page.dart';
 import '../theme.dart';
 
+import 'package:vesopa_go/i18n/i18n.dart';
 List<Map<String, dynamic>> _list(Object? v) => [for (final x in (v as List?) ?? const []) if (x is Map) Map<String, dynamic>.from(x)];
 
 String _clock(int ms) {
@@ -263,8 +264,8 @@ class _PlayPageState extends ConsumerState<PlayPage> {
     final sections = _sections();
     if (!sections.any((x) => x.id == _section)) _section = 'home';
     final actions = [
-      if (_spotifyOn && _section != 'apple') IconButton(onPressed: () => showPlayLibrary(context), icon: const Icon(Icons.library_music_rounded), tooltip: 'Spotify library'),
-      if (_spotifyOn && _section != 'apple') IconButton(onPressed: () => showPlaySearch(context), icon: const Icon(Icons.search_rounded), tooltip: 'Search Spotify'),
+      if (_spotifyOn && _section != 'apple') IconButton(onPressed: () => showPlayLibrary(context), icon: const Icon(Icons.library_music_rounded), tooltip: tr('Spotify library')),
+      if (_spotifyOn && _section != 'apple') IconButton(onPressed: () => showPlaySearch(context), icon: const Icon(Icons.search_rounded), tooltip: tr('Search Spotify')),
     ];
     if (s == null) {
       return Scaffold(
@@ -469,11 +470,11 @@ class _PlayPageState extends ConsumerState<PlayPage> {
       ],
       const SizedBox(height: 6),
       Row(mainAxisAlignment: MainAxisAlignment.center, children: [
-        IconButton(iconSize: 36, onPressed: () => _guard(_now.previous), icon: const Icon(Icons.skip_previous_rounded), tooltip: 'Back'),
+        IconButton(iconSize: 36, onPressed: () => _guard(_now.previous), icon: const Icon(Icons.skip_previous_rounded), tooltip: tr('Back')),
         const SizedBox(width: 8),
         IconButton.filled(iconSize: 44, onPressed: () => _guard(_now.toggle), icon: Icon(now.playing ? Icons.pause_rounded : Icons.play_arrow_rounded), tooltip: now.playing ? 'Pause' : 'Play'),
         const SizedBox(width: 8),
-        IconButton(iconSize: 36, onPressed: () => _guard(_now.next), icon: const Icon(Icons.skip_next_rounded), tooltip: 'Next'),
+        IconButton(iconSize: 36, onPressed: () => _guard(_now.next), icon: const Icon(Icons.skip_next_rounded), tooltip: tr('Next')),
       ]),
       const SizedBox(height: 8),
       if (SpotifyOnDevice.supported)
@@ -495,9 +496,9 @@ class _PlayPageState extends ConsumerState<PlayPage> {
         ),
         if (device != null && device['supports_volume'] != false) ...[
           const SizedBox(width: 8),
-          IconButton.filledTonal(onPressed: () => _now.stepVolume(-10), icon: const Icon(Icons.volume_down_rounded), tooltip: 'Quieter'),
+          IconButton.filledTonal(onPressed: () => _now.stepVolume(-10), icon: const Icon(Icons.volume_down_rounded), tooltip: tr('Quieter')),
           SizedBox(width: 48, child: Text('${now.volume ?? '–'}%', textAlign: TextAlign.center, style: const TextStyle(fontFeatures: Tp.tabular))),
-          IconButton.filledTonal(onPressed: () => _now.stepVolume(10), icon: const Icon(Icons.volume_up_rounded), tooltip: 'Louder'),
+          IconButton.filledTonal(onPressed: () => _now.stepVolume(10), icon: const Icon(Icons.volume_up_rounded), tooltip: tr('Louder')),
         ],
       ]),
     ])));
@@ -754,7 +755,7 @@ class _SearchSheetState extends ConsumerState<_SearchSheet> {
               textInputAction: TextInputAction.search,
               onSubmitted: (_) => _run(),
               decoration: InputDecoration(
-                hintText: 'Search songs, albums, playlists',
+                hintText: tr('Search songs, albums, playlists'),
                 prefixIcon: const Icon(Icons.search_rounded),
                 suffixIcon: _busy
                     ? const Padding(padding: EdgeInsets.all(12), child: SizedBox(width: 20, height: 20, child: CircularProgressIndicator(strokeWidth: 2)))
@@ -772,7 +773,7 @@ class _SearchSheetState extends ConsumerState<_SearchSheet> {
                   trailing: Row(mainAxisSize: MainAxisSize.min, children: [
                     if ('${t['uri']}'.startsWith('spotify:track:'))
                       IconButton(
-                        tooltip: 'Add to queue',
+                        tooltip: tr('Add to queue'),
                         onPressed: () async {
                           try {
                             await ref.read(apiProvider).post('/till/play/spotify/queue', {'uri': t['uri']});
@@ -784,7 +785,7 @@ class _SearchSheetState extends ConsumerState<_SearchSheet> {
                         icon: const Icon(Icons.queue_music_rounded),
                       ),
                     IconButton(
-                      tooltip: 'Play',
+                      tooltip: tr('Play'),
                       onPressed: () async {
                         try {
                           await ref.read(playNowProvider.notifier).play('${t['uri']}');
@@ -925,8 +926,8 @@ class _ApplePlayerCardState extends ConsumerState<_ApplePlayerCard> {
         const SizedBox(width: 10),
         Text('Apple Music', style: Theme.of(context).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w700)),
         const Spacer(),
-        if (widget.connected) IconButton(onPressed: () => _showAppleLibrary(context), icon: const Icon(Icons.library_music_rounded), tooltip: 'Apple Music library'),
-        if (widget.connected) IconButton(onPressed: () => _showAppleSearch(context), icon: const Icon(Icons.search_rounded), tooltip: 'Search Apple Music'),
+        if (widget.connected) IconButton(onPressed: () => _showAppleLibrary(context), icon: const Icon(Icons.library_music_rounded), tooltip: tr('Apple Music library')),
+        if (widget.connected) IconButton(onPressed: () => _showAppleSearch(context), icon: const Icon(Icons.search_rounded), tooltip: tr('Search Apple Music')),
       ]),
       const SizedBox(height: 8),
       if (!widget.connected) ...[
@@ -1058,7 +1059,7 @@ class _AppleSearchSheetState extends ConsumerState<_AppleSearchSheet> {
                 textInputAction: TextInputAction.search,
                 onSubmitted: (_) => _run(),
                 decoration: InputDecoration(
-                  hintText: 'Search Apple Music',
+                  hintText: tr('Search Apple Music'),
                   prefixIcon: const Icon(Icons.search_rounded),
                   suffixIcon: _busy
                       ? const Padding(padding: EdgeInsets.all(12), child: SizedBox(width: 20, height: 20, child: CircularProgressIndicator(strokeWidth: 2)))
@@ -1077,7 +1078,7 @@ class _AppleSearchSheetState extends ConsumerState<_AppleSearchSheet> {
                       ...((t['artists'] as List?) ?? const []).map((a) => '$a'),
                     ].join(' · '), maxLines: 1, overflow: TextOverflow.ellipsis),
                     trailing: PopupMenuButton<String>(
-                      tooltip: 'More',
+                      tooltip: tr('More'),
                       onSelected: (a) async {
                         try {
                           await ref.read(apiProvider).post('/till/play/apple/$a', {'type': '${t['type']}', 'id': '${t['id']}'});
@@ -1155,10 +1156,10 @@ Future<void> showPlayLibrary(BuildContext context) => showModalBottomSheet<void>
       isScrollControlled: true,
       builder: (_) => SizedBox(
         height: MediaQuery.sizeOf(context).height * 0.8,
-        child: const DefaultTabController(
+        child: DefaultTabController(
           length: 4,
           child: Column(children: [
-            TabBar(isScrollable: true, tabs: [Tab(text: 'Liked Songs'), Tab(text: 'Albums'), Tab(text: 'Playlists'), Tab(text: 'Queue')]),
+            TabBar(isScrollable: true, tabs: [Tab(text: tr('Liked Songs')), Tab(text: tr('Albums')), Tab(text: tr('Playlists')), Tab(text: tr('Queue'))]),
             Expanded(child: TabBarView(children: [
               _LibraryList(path: '/till/play/spotify/liked'),
               _LibraryList(path: '/till/play/spotify/albums'),
@@ -1278,7 +1279,7 @@ class _AppleLibraryState extends ConsumerState<_AppleLibrary> {
     return DefaultTabController(
       length: 3,
       child: Column(children: [
-        const TabBar(tabs: [Tab(text: 'Songs'), Tab(text: 'Albums'), Tab(text: 'Playlists')]),
+        TabBar(tabs: [Tab(text: tr('Songs')), Tab(text: tr('Albums')), Tab(text: tr('Playlists'))]),
         Expanded(child: TabBarView(children: [_tab('songs'), _tab('albums'), _tab('playlists')])),
       ]),
     );
@@ -1441,8 +1442,8 @@ class _NowBubble extends ConsumerWidget {
           ),
           IconButton(visualDensity: VisualDensity.compact, onPressed: () => n.toggle(), icon: Icon(now.playing ? Icons.pause_rounded : Icons.play_arrow_rounded)),
           IconButton(visualDensity: VisualDensity.compact, onPressed: () => n.next(), icon: const Icon(Icons.skip_next_rounded)),
-          IconButton(visualDensity: VisualDensity.compact, tooltip: 'All controls', onPressed: () => showPlayCard(context, onOpenPage), icon: const Icon(Icons.open_in_full_rounded)),
-          IconButton(visualDensity: VisualDensity.compact, tooltip: 'Make small', onPressed: () => _bubbleOpen.value = false, icon: const Icon(Icons.close_fullscreen_rounded)),
+          IconButton(visualDensity: VisualDensity.compact, tooltip: tr('All controls'), onPressed: () => showPlayCard(context, onOpenPage), icon: const Icon(Icons.open_in_full_rounded)),
+          IconButton(visualDensity: VisualDensity.compact, tooltip: tr('Make small'), onPressed: () => _bubbleOpen.value = false, icon: const Icon(Icons.close_fullscreen_rounded)),
           const SizedBox(width: 4),
         ]),
       ),
@@ -1505,7 +1506,7 @@ class _PlayCardState extends ConsumerState<_PlayCard> {
             Row(children: [
               spotifyLogo(context, height: 22),
               const Spacer(),
-              IconButton(tooltip: 'Close', onPressed: () => Navigator.pop(context), icon: const Icon(Icons.close_rounded)),
+              IconButton(tooltip: tr('Close'), onPressed: () => Navigator.pop(context), icon: const Icon(Icons.close_rounded)),
             ]),
             if (item != null) ...[
               _art(item['image'] as String?, 220),

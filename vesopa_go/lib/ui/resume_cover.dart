@@ -6,13 +6,14 @@ library;
 
 import 'dart:async';
 
-import 'package:flutter/material.dart';
+import 'package:flutter/material.dart' hide Text;
 import 'package:flutter/services.dart';
 
 import '../counter/ui/brand.dart';
 import 'go_frame.dart';
 import 'theme.dart';
 
+import 'package:vesopa_go/i18n/i18n.dart';
 class ResumeCover extends StatefulWidget {
   const ResumeCover({super.key, required this.child, required this.onResume});
   final Widget child;

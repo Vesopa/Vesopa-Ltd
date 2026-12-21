@@ -34,7 +34,7 @@
 /// once. See tender_engine.dart.
 library;
 
-import 'package:flutter/material.dart';
+import 'package:flutter/material.dart' hide Text;
 import 'package:intl/intl.dart';
 
 import '../data/bill_rounds.dart';
@@ -44,6 +44,7 @@ import '../data/pricing_engine.dart';
 import '../data/split_portions.dart';
 import '../data/tender_engine.dart';
 
+import 'package:vesopa_epos/i18n/i18n.dart';
 String _money(int minor) =>
     NumberFormat.currency(locale: 'en_GB', symbol: '£').format(minor / 100);
 
@@ -458,7 +459,7 @@ class SplitBillSheetState extends State<SplitBillSheet> {
           controller: field,
           autofocus: true,
           textCapitalization: TextCapitalization.words,
-          decoration: const InputDecoration(hintText: 'A name, such as Carys'),
+          decoration: InputDecoration(hintText: tr('A name, such as Carys')),
           onSubmitted: (v) => Navigator.pop(c, v),
         ),
         actions: [
@@ -777,7 +778,7 @@ class SplitBillSheetState extends State<SplitBillSheet> {
             IconButton(
               onPressed: () => Navigator.pop(context),
               icon: const Icon(Icons.close),
-              tooltip: 'Leave the bill as it is',
+              tooltip: tr('Leave the bill as it is'),
             ),
           ],
         ),
@@ -1208,7 +1209,7 @@ class _PoolRow extends StatelessWidget {
                   onPressed: onDivide,
                   visualDensity: VisualDensity.compact,
                   iconSize: 19,
-                  tooltip: 'Split these ${_qty(line.quantity)} up',
+                  tooltip: tr('Split these ${_qty(line.quantity)} up'),
                   icon: const Icon(Icons.call_split),
                 )
               else if (onRejoin != null)
@@ -1216,7 +1217,7 @@ class _PoolRow extends StatelessWidget {
                   onPressed: onRejoin,
                   visualDensity: VisualDensity.compact,
                   iconSize: 19,
-                  tooltip: 'Put these back together',
+                  tooltip: tr('Put these back together'),
                   icon: const Icon(Icons.merge),
                 )
               else
@@ -1303,7 +1304,7 @@ class _ShareCard extends StatelessWidget {
                       onPressed: onAddPicked,
                       visualDensity: VisualDensity.compact,
                       iconSize: 22,
-                      tooltip: 'Add the $pickedCount picked here',
+                      tooltip: tr('Add the $pickedCount picked here'),
                       icon: Icon(Icons.add_circle, color: scheme.primary),
                     ),
                   if (onReturn != null)
@@ -1311,7 +1312,7 @@ class _ShareCard extends StatelessWidget {
                       onPressed: onReturn,
                       visualDensity: VisualDensity.compact,
                       iconSize: 20,
-                      tooltip: 'Put these back',
+                      tooltip: tr('Put these back'),
                       icon: const Icon(Icons.undo),
                     ),
                 ],
@@ -1547,7 +1548,7 @@ class _AmountCard extends StatelessWidget {
             onTap: onRename,
             trailing: onRemove == null
                 ? null
-                : IconButton(icon: Icon(Icons.remove_circle_outline, color: scheme.error), tooltip: 'Take this off', onPressed: onRemove),
+                : IconButton(icon: Icon(Icons.remove_circle_outline, color: scheme.error), tooltip: tr('Take this off'), onPressed: onRemove),
           ),
           Container(
             color: scheme.surfaceContainerHighest,

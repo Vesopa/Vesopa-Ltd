@@ -11,7 +11,7 @@ library;
 import 'dart:async';
 
 import 'package:app_links/app_links.dart';
-import 'package:flutter/material.dart';
+import 'package:flutter/material.dart' hide Text;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../data/session.dart';
@@ -19,6 +19,7 @@ import 'go_frame.dart' show goNavigator;
 import 'pages/link_screen_page.dart' show connectScreenCode, linkCodeFrom;
 import 'tv.dart';
 
+import 'package:vesopa_go/i18n/i18n.dart';
 class GoLinks extends ConsumerStatefulWidget {
   const GoLinks({super.key, required this.child});
   final Widget child;

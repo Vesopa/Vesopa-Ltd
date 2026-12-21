@@ -1,7 +1,7 @@
 import 'dart:io';
 import 'dart:math';
 
-import 'package:flutter/material.dart';
+import 'package:flutter/material.dart' hide Text;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../data/printer_settings.dart';
@@ -15,6 +15,7 @@ import '../printing/windows_printing.dart';
 import 'theme.dart';
 import 'widgets/pos_message.dart';
 
+import 'package:vesopa_epos/i18n/i18n.dart';
 /// The terminal's printers, loaded once and kept in memory.
 final printerSettingsProvider =
     AsyncNotifierProvider<PrinterSettingsController, PrinterSettings>(
@@ -386,12 +387,12 @@ class _PrinterCard extends StatelessWidget {
                 IconButton(
                   onPressed: onEdit,
                   icon: const Icon(Icons.edit_outlined),
-                  tooltip: 'Edit',
+                  tooltip: tr('Edit'),
                 ),
                 IconButton(
                   onPressed: onRemove,
                   icon: const Icon(Icons.delete_outline),
-                  tooltip: 'Remove',
+                  tooltip: tr('Remove'),
                 ),
               ],
             ),
@@ -663,9 +664,9 @@ class _PrinterDialogState extends State<_PrinterDialog> {
             children: [
               TextField(
                 controller: _name,
-                decoration: const InputDecoration(
-                  labelText: 'Name',
-                  helperText: 'What this printer is called on this till',
+                decoration: InputDecoration(
+                  labelText: tr('Name'),
+                  helperText: tr('What this printer is called on this till'),
                 ),
                 onChanged: (_) => setState(() {}),
               ),
@@ -807,8 +808,8 @@ class _PrinterDialogState extends State<_PrinterDialog> {
     PrinterKind.network => [
       TextField(
         controller: _host,
-        decoration: const InputDecoration(
-          labelText: 'IP address',
+        decoration: InputDecoration(
+          labelText: tr('IP address'),
           hintText: '192.168.1.50',
         ),
         onChanged: (_) => setState(() {}),
@@ -817,9 +818,9 @@ class _PrinterDialogState extends State<_PrinterDialog> {
       TextField(
         controller: _port,
         keyboardType: TextInputType.number,
-        decoration: const InputDecoration(
-          labelText: 'Port',
-          helperText: 'Thermal printers normally use 9100',
+        decoration: InputDecoration(
+          labelText: tr('Port'),
+          helperText: tr('Thermal printers normally use 9100'),
         ),
       ),
     ],
@@ -827,7 +828,7 @@ class _PrinterDialogState extends State<_PrinterDialog> {
       TextField(
         controller: _serial,
         decoration: InputDecoration(
-          labelText: 'Port',
+          labelText: tr('Port'),
           hintText: Platform.isWindows ? 'COM3' : '/dev/tty.usbserial',
         ),
         onChanged: (_) => setState(() {}),
@@ -841,7 +842,7 @@ class _PrinterDialogState extends State<_PrinterDialog> {
       TextField(
         controller: _baud,
         keyboardType: TextInputType.number,
-        decoration: const InputDecoration(labelText: 'Baud rate'),
+        decoration: InputDecoration(labelText: tr('Baud rate')),
       ),
     ],
     PrinterKind.usb => [

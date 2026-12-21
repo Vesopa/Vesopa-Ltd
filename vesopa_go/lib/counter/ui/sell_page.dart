@@ -9,7 +9,7 @@ library;
 import 'dart:async';
 
 import 'package:flutter/foundation.dart' show defaultTargetPlatform, TargetPlatform;
-import 'package:flutter/material.dart';
+import 'package:flutter/material.dart' hide Text;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:vesopa_go/data/models.dart';
 import 'package:vesopa_go/data/session.dart';
@@ -35,6 +35,7 @@ import 'pay_page.dart';
 import 'product_sheet.dart';
 import 'sale_panel.dart';
 
+import 'package:vesopa_go/i18n/i18n.dart';
 class SellPage extends ConsumerStatefulWidget {
   const SellPage({super.key});
   @override
@@ -434,7 +435,7 @@ class _SellPageState extends ConsumerState<SellPage> {
           IconButton(
             iconSize: 18,
             visualDensity: VisualDensity.compact,
-            tooltip: 'Arrange this screen',
+            tooltip: tr('Arrange this screen'),
             onPressed: () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => LayoutEditorPage(screen: screen, form: form))),
             icon: const Icon(Icons.dashboard_customize_rounded),
           ),

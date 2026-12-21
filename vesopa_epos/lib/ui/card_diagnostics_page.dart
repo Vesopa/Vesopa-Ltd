@@ -1,6 +1,6 @@
 import 'dart:async';
 
-import 'package:flutter/material.dart';
+import 'package:flutter/material.dart' hide Text;
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -12,6 +12,7 @@ import '../payments/payment_provider.dart';
 import 'card_checkout_page.dart';
 import 'widgets/pos_message.dart';
 
+import 'package:vesopa_epos/i18n/i18n.dart';
 /// One line in the diagnostics log.
 class _Entry {
   _Entry(this.label, this.detail, {this.ok});
@@ -208,7 +209,7 @@ class _CardDiagnosticsPageState extends ConsumerState<CardDiagnosticsPage> {
         title: const Text('Card diagnostics'),
         actions: [
           IconButton(
-            tooltip: 'Copy the log',
+            tooltip: tr('Copy the log'),
             icon: const Icon(Icons.copy_all),
             onPressed: _log.isEmpty
                 ? null

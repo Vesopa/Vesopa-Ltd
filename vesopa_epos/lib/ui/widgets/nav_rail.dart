@@ -1,7 +1,8 @@
-import 'package:flutter/material.dart';
+import 'package:flutter/material.dart' hide Text;
 
 import '../theme.dart';
 
+import 'package:vesopa_epos/i18n/i18n.dart';
 class NavDestination {
   const NavDestination(this.icon, this.label);
   final IconData icon;

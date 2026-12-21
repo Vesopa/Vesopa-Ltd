@@ -1,6 +1,6 @@
 import 'dart:async';
 
-import 'package:flutter/material.dart';
+import 'package:flutter/material.dart' hide Text;
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -51,6 +51,7 @@ import 'price_level_sheet.dart';
 import 'display_lock.dart';
 import 'staff_drink_dialog.dart';
 
+import 'package:vesopa_epos/i18n/i18n.dart';
 /// Live catalogue, straight from the local database so the grid renders with
 /// no network at all.
 /// A product a barcode scan found, waiting to be rung up.

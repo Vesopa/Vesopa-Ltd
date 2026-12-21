@@ -6,7 +6,7 @@ library;
 
 import 'dart:async';
 
-import 'package:flutter/material.dart';
+import 'package:flutter/material.dart' hide Text;
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -17,6 +17,7 @@ import '../../reader/reader_ble.dart';
 import '../../reader/vesopa_reader.dart';
 import '../theme.dart';
 
+import 'package:vesopa_go/i18n/i18n.dart';
 class VesopaReaderPage extends ConsumerStatefulWidget {
   const VesopaReaderPage({super.key});
   @override
@@ -106,7 +107,7 @@ class _VesopaReaderPageState extends ConsumerState<VesopaReaderPage> {
                     subtitle: Text('${_status()}\n${r.id}${r.host == null ? '' : ' at ${r.host}'}'
                         '${_ping?['fw'] != null ? ', firmware ${_ping!['fw']}' : ''}'),
                     isThreeLine: true,
-                    trailing: IconButton(tooltip: 'Check again', icon: const Icon(Icons.refresh_rounded), onPressed: () {
+                    trailing: IconButton(tooltip: tr('Check again'), icon: const Icon(Icons.refresh_rounded), onPressed: () {
                       unawaited(VesopaReaders.rediscover());
                       unawaited(_check());
                     }),
@@ -197,7 +198,7 @@ Future<int?> askAmount(BuildContext context) async {
           autofocus: true,
           keyboardType: const TextInputType.numberWithOptions(decimal: true),
           inputFormatters: [FilteringTextInputFormatter.allow(RegExp(r'[0-9.]'))],
-          decoration: const InputDecoration(prefixText: '£ ', labelText: 'Amount', helperText: 'A test: no money is taken'),
+          decoration: InputDecoration(prefixText: '£ ', labelText: tr('Amount'), helperText: tr('A test: no money is taken')),
           onSubmitted: (_) => Navigator.pop(c, pence()),
         ),
         actions: [
@@ -631,7 +632,7 @@ class _AddReaderPageState extends ConsumerState<AddReaderPage> {
           if (_networks.isNotEmpty)
             DropdownButtonFormField<String>(
               initialValue: _networks.any((n) => n.ssid == _ssid.text) ? _ssid.text : null,
-              decoration: const InputDecoration(labelText: 'Wi-Fi the reader can see'),
+              decoration: InputDecoration(labelText: tr('Wi-Fi the reader can see')),
               items: [
                 for (final n in _networks)
                   DropdownMenuItem(value: n.ssid, child: Text('${n.ssid}${n.open ? ' (open)' : ''}', overflow: TextOverflow.ellipsis)),
@@ -639,13 +640,13 @@ class _AddReaderPageState extends ConsumerState<AddReaderPage> {
               onChanged: (v) => setState(() => _ssid.text = v ?? ''),
             ),
           const SizedBox(height: 8),
-          TextField(controller: _ssid, decoration: const InputDecoration(labelText: 'Wi-Fi name')),
+          TextField(controller: _ssid, decoration: InputDecoration(labelText: tr('Wi-Fi name'))),
           const SizedBox(height: 8),
           TextField(
             controller: _pass,
             obscureText: !_showPass,
             decoration: InputDecoration(
-              labelText: 'Wi-Fi password',
+              labelText: tr('Wi-Fi password'),
               suffixIcon: IconButton(
                 tooltip: _showPass ? 'Hide' : 'Show',
                 icon: Icon(_showPass ? Icons.visibility_off_rounded : Icons.visibility_rounded),

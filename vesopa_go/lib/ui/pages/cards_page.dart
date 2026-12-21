@@ -3,7 +3,7 @@
 /// A card can be tapped on the device (NFC) or its number typed.
 library;
 
-import 'package:flutter/material.dart';
+import 'package:flutter/material.dart' hide Text;
 import '../../nfc/card_read_sheet.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -17,6 +17,7 @@ import '../gateway_mark.dart';
 import 'stripe_reader_page.dart';
 import 'vesopa_reader_page.dart';
 
+import 'package:vesopa_go/i18n/i18n.dart';
 class CardsPage extends ConsumerWidget {
   const CardsPage({super.key});
 
@@ -125,9 +126,9 @@ class CardsPage extends ConsumerWidget {
           controller: ctl,
           autofocus: true,
           decoration: InputDecoration(
-            labelText: 'Card number',
+            labelText: tr('Card number'),
             suffixIcon: IconButton(
-              tooltip: 'Tap the card',
+              tooltip: tr('Tap the card'),
               icon: const Icon(Icons.contactless_rounded),
               onPressed: () async {
                 final id = await readCard(c, title: 'Tap or scan the card');

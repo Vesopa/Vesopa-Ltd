@@ -8,7 +8,7 @@ library;
 
 import 'dart:async';
 
-import 'package:flutter/material.dart';
+import 'package:flutter/material.dart' hide Text;
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -18,6 +18,7 @@ import '../data/session.dart';
 import '../ui/theme.dart';
 import 'payment_service.dart';
 
+import 'package:vesopa_go/i18n/i18n.dart';
 /// The card terminal this device sends its card payments to, if any.
 class GoTerminalChoice {
   const GoTerminalChoice(this.deviceId, this.name);

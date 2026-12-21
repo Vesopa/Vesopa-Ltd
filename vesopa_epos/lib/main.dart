@@ -2,7 +2,7 @@ import 'dart:async';
 import 'dart:io';
 
 import 'package:drift/drift.dart' show OrderingTerm, OrderingMode;
-import 'package:flutter/material.dart';
+import 'package:flutter/material.dart' hide Text;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:window_manager/window_manager.dart';
@@ -76,6 +76,7 @@ import 'ui/theme_controller.dart';
 import 'data/trusted_roots.dart';
 import 'ui/play_overlay.dart' show TillPlayOverlay;
 
+import 'package:vesopa_epos/i18n/i18n.dart';
 /// Where the server lives. Both resolve from [Api], which reads the single
 /// `useLiveServer` switch in `config/constants.dart` — see that file to move
 /// the app between the local and live servers.
@@ -1170,6 +1171,8 @@ final startupRepairProvider = Provider<StartupRepair>((ref) => StartupRepair.ok)
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  // English or Cymraeg, as chosen on this till (lib/i18n/i18n.dart).
+  await Lang.load();
   // Before any request: see data/trusted_roots.dart.
   trustOurServerRoots();
 

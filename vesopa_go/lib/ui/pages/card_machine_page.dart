@@ -4,7 +4,7 @@
 /// shows them (environment, software house id, reseller id).
 library;
 
-import 'package:flutter/material.dart';
+import 'package:flutter/material.dart' hide Text;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -15,6 +15,7 @@ import '../../payments/teya_machine.dart';
 import '../../payments/teya_sdk_mobile.dart';
 import '../theme.dart';
 
+import 'package:vesopa_go/i18n/i18n.dart';
 const _machineKey = 'go_card_machine';
 
 /// This device's card machine (a Dojo terminal id), or null for the venue's.

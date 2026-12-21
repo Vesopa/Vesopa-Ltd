@@ -6,7 +6,7 @@ library;
 
 import 'dart:math' as math;
 
-import 'package:flutter/material.dart';
+import 'package:flutter/material.dart' hide Text;
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -15,6 +15,7 @@ import '../../data/models.dart';
 import '../../data/session.dart';
 import '../theme.dart';
 
+import 'package:vesopa_go/i18n/i18n.dart';
 class FloorEditorPage extends ConsumerStatefulWidget {
   const FloorEditorPage({super.key, required this.area});
   final String area;
@@ -141,13 +142,13 @@ class _FloorEditorPageState extends ConsumerState<FloorEditorPage> {
                         selected: {picked.round},
                         onSelectionChanged: (v) => _change((x) => x.moved(round: v.first)),
                       ),
-                      IconButton.filledTonal(tooltip: 'Wider', onPressed: () => _change((x) => x.moved(width: (x.width + 1).clamp(1, 20))), icon: const Icon(Icons.keyboard_double_arrow_right_rounded)),
-                      IconButton.filledTonal(tooltip: 'Narrower', onPressed: () => _change((x) => x.moved(width: (x.width - 1).clamp(1, 20))), icon: const Icon(Icons.keyboard_double_arrow_left_rounded)),
-                      IconButton.filledTonal(tooltip: 'Taller', onPressed: () => _change((x) => x.moved(height: (x.height + 1).clamp(1, 20))), icon: const Icon(Icons.keyboard_double_arrow_down_rounded)),
-                      IconButton.filledTonal(tooltip: 'Shorter', onPressed: () => _change((x) => x.moved(height: (x.height - 1).clamp(1, 20))), icon: const Icon(Icons.keyboard_double_arrow_up_rounded)),
-                      IconButton.filledTonal(tooltip: 'Fewer seats', onPressed: () => _change((x) => x.moved(seats: (x.seats - 1).clamp(0, 99))), icon: const Icon(Icons.remove_rounded)),
+                      IconButton.filledTonal(tooltip: tr('Wider'), onPressed: () => _change((x) => x.moved(width: (x.width + 1).clamp(1, 20))), icon: const Icon(Icons.keyboard_double_arrow_right_rounded)),
+                      IconButton.filledTonal(tooltip: tr('Narrower'), onPressed: () => _change((x) => x.moved(width: (x.width - 1).clamp(1, 20))), icon: const Icon(Icons.keyboard_double_arrow_left_rounded)),
+                      IconButton.filledTonal(tooltip: tr('Taller'), onPressed: () => _change((x) => x.moved(height: (x.height + 1).clamp(1, 20))), icon: const Icon(Icons.keyboard_double_arrow_down_rounded)),
+                      IconButton.filledTonal(tooltip: tr('Shorter'), onPressed: () => _change((x) => x.moved(height: (x.height - 1).clamp(1, 20))), icon: const Icon(Icons.keyboard_double_arrow_up_rounded)),
+                      IconButton.filledTonal(tooltip: tr('Fewer seats'), onPressed: () => _change((x) => x.moved(seats: (x.seats - 1).clamp(0, 99))), icon: const Icon(Icons.remove_rounded)),
                       Text('${picked.seats} seats'),
-                      IconButton.filledTonal(tooltip: 'More seats', onPressed: () => _change((x) => x.moved(seats: (x.seats + 1).clamp(0, 99))), icon: const Icon(Icons.add_rounded)),
+                      IconButton.filledTonal(tooltip: tr('More seats'), onPressed: () => _change((x) => x.moved(seats: (x.seats + 1).clamp(0, 99))), icon: const Icon(Icons.add_rounded)),
                     ]),
                   ),
                 ),

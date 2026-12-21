@@ -31,7 +31,7 @@
 /// established.
 library;
 
-import 'package:flutter/material.dart';
+import 'package:flutter/material.dart' hide Text;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../data/local/database.dart';
@@ -41,6 +41,7 @@ import '../../main.dart';
 import '../theme.dart';
 import 'pos_message.dart';
 
+import 'package:vesopa_epos/i18n/i18n.dart';
 /// Where the signed-on member of staff stands with the clock.
 @immutable
 class ClockPunch {

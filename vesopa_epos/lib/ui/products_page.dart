@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:flutter/material.dart' hide Text;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
 
@@ -10,6 +10,7 @@ import 'product_editor.dart';
 import 'stock_widgets.dart';
 import 'widgets/pos_message.dart';
 
+import 'package:vesopa_epos/i18n/i18n.dart';
 String _money(int minor) =>
     NumberFormat.currency(locale: 'en_GB', symbol: '£').format(minor / 100);
 
@@ -414,9 +415,9 @@ class _Toolbar extends StatelessWidget {
         children: [
           Expanded(
             child: TextField(
-              decoration: const InputDecoration(
+              decoration: InputDecoration(
                 prefixIcon: Icon(Icons.search),
-                hintText: 'Search by name, PLU or department',
+                hintText: tr('Search by name, PLU or department'),
                 isDense: true,
                 border: OutlineInputBorder(),
               ),
@@ -660,7 +661,7 @@ class _ProductRow extends ConsumerWidget {
               IconButton(
                 onPressed: onStock,
                 icon: const Icon(Icons.add_box_outlined),
-                tooltip: 'Book in stock, or set the count',
+                tooltip: tr('Book in stock, or set the count'),
               ),
             ],
           ),

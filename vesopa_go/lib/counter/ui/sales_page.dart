@@ -8,7 +8,7 @@
 /// takings.
 library;
 
-import 'package:flutter/material.dart';
+import 'package:flutter/material.dart' hide Text;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:uuid/uuid.dart';
 import 'package:vesopa_go/data/api.dart';
@@ -25,6 +25,7 @@ import 'card_pay_screen.dart';
 import 'receipt_print.dart';
 import 'receipt_view.dart';
 
+import 'package:vesopa_go/i18n/i18n.dart';
 class SalesPage extends ConsumerWidget {
   const SalesPage({super.key});
 
@@ -324,13 +325,13 @@ class _RefundSheetState extends State<RefundSheet> {
                 subtitle: Text('${sale.lines[i].quantity} sold · ${money(sale.lines[i].totalMinor)}'),
                 trailing: Row(mainAxisSize: MainAxisSize.min, children: [
                   IconButton(
-                    tooltip: 'One fewer',
+                    tooltip: tr('One fewer'),
                     onPressed: _qty[i] == 0 ? null : () => setState(() => _qty[i]--),
                     icon: const Icon(Icons.remove_circle_outline_rounded),
                   ),
                   SizedBox(width: 24, child: Text('${_qty[i]}', textAlign: TextAlign.center, style: t.titleMedium)),
                   IconButton(
-                    tooltip: 'One more',
+                    tooltip: tr('One more'),
                     onPressed: _qty[i] >= sale.lines[i].quantity ? null : () => setState(() => _qty[i]++),
                     icon: const Icon(Icons.add_circle_outline_rounded),
                   ),

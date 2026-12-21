@@ -24,7 +24,7 @@
 // touches a dozen tables and a write per drag would be a dozen writes and a
 // dozen chances for half of them to land.
 
-import 'package:flutter/material.dart';
+import 'package:flutter/material.dart' hide Text;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../data/floor_repository.dart';
@@ -35,6 +35,7 @@ import 'permission_gate.dart';
 import 'widgets/pos_message.dart';
 import 'room_walls.dart';
 
+import 'package:vesopa_epos/i18n/i18n.dart';
 /// The furniture a room is actually made of.
 ///
 /// Not "a table": a room is two-tops along the window, four-tops in the middle,

@@ -33,7 +33,7 @@ library;
 
 import 'dart:async';
 
-import 'package:flutter/material.dart';
+import 'package:flutter/material.dart' hide Text;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../data/gym.dart';
@@ -41,6 +41,7 @@ import '../main.dart';
 import 'gym_greeting.dart';
 import 'theme.dart';
 
+import 'package:vesopa_epos/i18n/i18n.dart';
 class GymPage extends ConsumerStatefulWidget {
   const GymPage({super.key});
 
@@ -139,7 +140,7 @@ class _GymPageState extends ConsumerState<GymPage> {
                 IconButton(
                   onPressed: _load,
                   icon: const Icon(Icons.refresh),
-                  tooltip: 'Refresh',
+                  tooltip: tr('Refresh'),
                 ),
               ],
             ),

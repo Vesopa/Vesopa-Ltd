@@ -12,7 +12,7 @@ library;
 
 import 'dart:async';
 
-import 'package:flutter/material.dart';
+import 'package:flutter/material.dart' hide Text;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../data/dinein_orders.dart';
@@ -25,6 +25,7 @@ import 'widgets/on_screen_keyboard.dart';
 import 'widgets/pos_message.dart';
 import 'theme.dart';
 
+import 'package:vesopa_epos/i18n/i18n.dart';
 /// What happened, and what to say about it.
 @immutable
 class DineInOutcome {
@@ -468,8 +469,8 @@ class _RefusalDialogState extends State<_RefusalDialog> {
                 // into this; this only stops Windows sliding its own touch
                 // keyboard over the top of ours.
                 keyboardType: TextInputType.none,
-                decoration: const InputDecoration(
-                  hintText: 'Tell them why',
+                decoration: InputDecoration(
+                  hintText: tr('Tell them why'),
                   border: OutlineInputBorder(),
                 ),
               ),

@@ -25,7 +25,7 @@
 /// around by asking the person next to them.
 library;
 
-import 'package:flutter/material.dart';
+import 'package:flutter/material.dart' hide Text;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../data/staff_session.dart';
@@ -33,6 +33,7 @@ import '../data/till_permissions.dart';
 import 'manager_approval.dart';
 import 'widgets/pos_message.dart';
 
+import 'package:vesopa_epos/i18n/i18n.dart';
 /// What the signed-on member of staff may do.
 ///
 /// Unrestricted where nobody is signed on, which sounds wrong and is not: a

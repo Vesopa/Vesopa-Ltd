@@ -14,12 +14,13 @@ library;
 
 import 'dart:async';
 
-import 'package:flutter/material.dart';
+import 'package:flutter/material.dart' hide Text;
 import 'package:flutter/services.dart';
 
 import '../data/stock_api.dart';
 import 'theme.dart';
 
+import 'package:vesopa_epos/i18n/i18n.dart';
 /// A search box that shows products the moment it has focus.
 class ProductFinder extends StatefulWidget {
   const ProductFinder({
@@ -271,7 +272,7 @@ class _ChooserState extends State<_Chooser> {
             TextField(
               key: const Key('chooser-search'),
               controller: _q,
-              decoration: const InputDecoration(prefixIcon: Icon(Icons.search), hintText: 'Search a name, PLU or barcode', border: OutlineInputBorder()),
+              decoration: InputDecoration(prefixIcon: Icon(Icons.search), hintText: tr('Search a name, PLU or barcode'), border: OutlineInputBorder()),
               onChanged: (_) => setState(() {}),
             ),
             const SizedBox(height: 8),
@@ -281,7 +282,7 @@ class _ChooserState extends State<_Chooser> {
                   key: const Key('chooser-dept'),
                   initialValue: _dept,
                   isExpanded: true,
-                  decoration: const InputDecoration(labelText: 'Department', border: OutlineInputBorder()),
+                  decoration: InputDecoration(labelText: tr('Department'), border: OutlineInputBorder()),
                   items: [
                     const DropdownMenuItem(value: null, child: Text('All departments')),
                     for (final d in depts) DropdownMenuItem(value: d, child: Text(d)),
@@ -298,7 +299,7 @@ class _ChooserState extends State<_Chooser> {
                   key: ValueKey('chooser-group-$_dept'),
                   initialValue: _group,
                   isExpanded: true,
-                  decoration: const InputDecoration(labelText: 'Sub-department', border: OutlineInputBorder()),
+                  decoration: InputDecoration(labelText: tr('Sub-department'), border: OutlineInputBorder()),
                   items: [
                     const DropdownMenuItem(value: null, child: Text('All sub-departments')),
                     for (final g in groups) DropdownMenuItem(value: g, child: Text(g)),

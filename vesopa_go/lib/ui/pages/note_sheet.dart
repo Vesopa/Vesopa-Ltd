@@ -3,11 +3,12 @@
 /// dictate. Answers the note, or null when cancelled.
 library;
 
-import 'package:flutter/material.dart';
+import 'package:flutter/material.dart' hide Text;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../data/session.dart';
 
+import 'package:vesopa_go/i18n/i18n.dart';
 Future<String?> askNote(BuildContext context, WidgetRef ref, {required String title, String initial = ''}) {
   final chips = ref.read(tapProvider).config.go.noteChips;
   return showModalBottomSheet<String>(
@@ -64,7 +65,7 @@ class _NoteSheetState extends State<_NoteSheet> {
             textCapitalization: TextCapitalization.sentences,
             maxLength: 200,
             onChanged: (_) => setState(() {}),
-            decoration: const InputDecoration(labelText: 'Instructions', helperText: 'Type, or use the microphone on the keyboard'),
+            decoration: InputDecoration(labelText: tr('Instructions'), helperText: tr('Type, or use the microphone on the keyboard')),
           ),
           const SizedBox(height: 8),
           Row(children: [

@@ -12,7 +12,7 @@ library;
 import 'dart:async';
 import 'dart:convert';
 
-import 'package:flutter/material.dart';
+import 'package:flutter/material.dart' hide Text;
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_svg/flutter_svg.dart';
@@ -28,6 +28,7 @@ import '../../data/session.dart';
 import '../../ui/pay_motion.dart';
 import '../../ui/theme.dart';
 
+import 'package:vesopa_go/i18n/i18n.dart';
 /// What came of a QR payment: the Dojo intent when it was paid, else null.
 typedef QrPaid = ({String intentId, int amountMinor});
 
@@ -208,7 +209,7 @@ class _QrPayPageState extends ConsumerState<QrPayPage> {
           controller: controller,
           autofocus: true,
           keyboardType: TextInputType.emailAddress,
-          decoration: const InputDecoration(labelText: 'Customer\'s email'),
+          decoration: InputDecoration(labelText: tr('Customer\'s email')),
           onSubmitted: (v) => Navigator.pop(c, v.trim()),
         ),
         actions: [

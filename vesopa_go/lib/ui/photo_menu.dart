@@ -18,7 +18,7 @@ library;
 import 'dart:convert';
 
 import 'package:cached_network_image/cached_network_image.dart';
-import 'package:flutter/material.dart';
+import 'package:flutter/material.dart' hide Text;
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:image_picker/image_picker.dart';
@@ -29,6 +29,7 @@ import '../data/session.dart';
 import 'product_photo.dart' show photoUrl;
 import 'theme.dart';
 
+import 'package:vesopa_go/i18n/i18n.dart';
 /// The section's photo: the online menu section's of the same name, else the
 /// first photo among its products.
 String? sectionPhotoOf(TapState s, MenuCategory c) {
@@ -100,7 +101,7 @@ class PhotoTile extends ConsumerWidget {
                 child: Stack(fit: StackFit.expand, children: [
                   _Photo(url: photoOf(s, p), tint: tint),
                   if (p.allergens.isNotEmpty)
-                    const Positioned(left: 6, top: 6, child: Icon(Icons.back_hand_rounded, size: 16, color: Tp.amber, semanticLabel: 'Has allergens')),
+                    Positioned(left: 6, top: 6, child: Icon(Icons.back_hand_rounded, size: 16, color: Tp.amber, semanticLabel: tr('Has allergens'))),
                   Positioned(right: 6, bottom: 6, child: _PriceChip(text: p.outOfStock ? 'Sold out' : money(p.priceMinor))),
                 ]),
               ),
@@ -319,7 +320,7 @@ class _ProductEditSheetState extends ConsumerState<_ProductEditSheet> {
                 alignment: Alignment.topRight,
                 child: Padding(
                   padding: const EdgeInsets.all(8),
-                  child: IconButton.filledTonal(tooltip: 'Close', onPressed: () => Navigator.pop(c), icon: const Icon(Icons.close_rounded)),
+                  child: IconButton.filledTonal(tooltip: tr('Close'), onPressed: () => Navigator.pop(c), icon: const Icon(Icons.close_rounded)),
                 ),
               ),
             ),
@@ -534,7 +535,7 @@ class _ProductEditSheetState extends ConsumerState<_ProductEditSheet> {
               controller: _price,
               keyboardType: const TextInputType.numberWithOptions(decimal: true),
               style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w800, fontFeatures: Tp.tabular),
-              decoration: const InputDecoration(labelText: 'Price', prefixText: '£ '),
+              decoration: InputDecoration(labelText: tr('Price'), prefixText: '£ '),
             ),
             const SizedBox(height: 8),
             Text('Saved to the back office: the tills, every Vesopa Go device and the online menu change at once.', style: t.bodySmall),

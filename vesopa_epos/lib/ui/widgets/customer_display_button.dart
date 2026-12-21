@@ -1,6 +1,6 @@
 import 'dart:async';
 
-import 'package:flutter/material.dart';
+import 'package:flutter/material.dart' hide Text;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../data/display_link.dart';
@@ -9,6 +9,7 @@ import '../../main.dart' show displayPairingProvider;
 import '../customer_display_page.dart';
 import '../permission_gate.dart';
 
+import 'package:vesopa_epos/i18n/i18n.dart';
 /// The customer display, one press from the top bar (2026-10-17).
 ///
 /// The owner: "a quick access button to add to the topbar or bottom bar and

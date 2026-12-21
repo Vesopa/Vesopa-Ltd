@@ -1,5 +1,6 @@
-import 'package:flutter/material.dart';
+import 'package:flutter/material.dart' hide Text;
 
+import 'package:vesopa_go/i18n/i18n.dart';
 /// What somebody typed to license this device.
 class AccessKeyAnswer {
   const AccessKeyAnswer(this.venueCode, this.terminalNumber, this.accessKey);
@@ -61,14 +62,14 @@ class _AccessKeyDialogState extends State<_AccessKeyDialog> {
               autofocus: true,
               keyboardType: TextInputType.number,
               onChanged: (_) => setState(() {}),
-              decoration: const InputDecoration(labelText: 'Venue code'),
+              decoration: InputDecoration(labelText: tr('Venue code')),
             ),
             const SizedBox(height: 12),
             TextField(
               controller: _number,
               keyboardType: TextInputType.number,
               onChanged: (_) => setState(() {}),
-              decoration: const InputDecoration(labelText: 'Terminal number'),
+              decoration: InputDecoration(labelText: tr('Terminal number')),
             ),
             const SizedBox(height: 12),
             TextField(
@@ -76,9 +77,9 @@ class _AccessKeyDialogState extends State<_AccessKeyDialog> {
               textCapitalization: TextCapitalization.characters,
               onChanged: (_) => setState(() {}),
               onSubmitted: (_) => _done(),
-              decoration: const InputDecoration(
-                labelText: 'Access key',
-                helperText: 'From Terminals in the back office.',
+              decoration: InputDecoration(
+                labelText: tr('Access key'),
+                helperText: tr('From Terminals in the back office.'),
               ),
             ),
           ],

@@ -6,9 +6,10 @@
 /// terminal it runs on is usually behind a bar.
 library;
 
-import 'package:flutter/material.dart';
+import 'package:flutter/material.dart' hide Text;
 import 'package:vesopa_go/ui/theme.dart';
 
+import 'package:vesopa_go/i18n/i18n.dart';
 const appName = 'Vesopa Go';
 
 /// Vesopa Go's mark: the V with its speed lines on ink, the app icon itself
@@ -33,7 +34,7 @@ class GoMark extends StatelessWidget {
     ),
     child: ClipRRect(
       borderRadius: BorderRadius.circular(radius ?? size * 0.22),
-      child: Image.asset('assets/brand/go_mark.png', width: size, height: size, filterQuality: FilterQuality.medium, semanticLabel: 'Vesopa'),
+      child: Image.asset('assets/brand/go_mark.png', width: size, height: size, filterQuality: FilterQuality.medium, semanticLabel: tr('Vesopa')),
     ),
   );
 }

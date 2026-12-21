@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:flutter/material.dart' hide Text;
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -21,6 +21,7 @@ import 'dart:async';
 import '../data/lan/lan_service.dart';
 import '../data/xero_api.dart';
 
+import 'package:vesopa_epos/i18n/i18n.dart';
 final xReportProvider = FutureProvider<TillReport>(
   // Who is signed on goes on the report, as it does on the reference one this
   // was matched against: a Z is a handover document, and "who took it" is half
@@ -850,11 +851,11 @@ class _AllTillsDialogState extends ConsumerState<_AllTillsDialog> {
                     ),
                   ),
                   IconButton(
-                    tooltip: 'Ask every till again',
+                    tooltip: tr('Ask every till again'),
                     onPressed: _working || _closed ? null : _load,
                     icon: const Icon(Icons.refresh),
                   ),
-                  IconButton(tooltip: 'Close', onPressed: () => Navigator.pop(context), icon: const Icon(Icons.close)),
+                  IconButton(tooltip: tr('Close'), onPressed: () => Navigator.pop(context), icon: const Icon(Icons.close)),
                 ],
               ),
               if (all != null) ...[

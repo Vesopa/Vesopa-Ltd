@@ -23,11 +23,12 @@
 /// sale looks exactly as it did.
 library;
 
-import 'package:flutter/material.dart';
+import 'package:flutter/material.dart' hide Text;
 
 import '../../data/local/database.dart';
 import '../../data/loyalty_schemes.dart';
 
+import 'package:vesopa_epos/i18n/i18n.dart';
 /// Everything the check knows about the person the bill is for.
 ///
 /// Read from the order, which carries all of it — see `Orders.customerPhone`
@@ -271,7 +272,7 @@ class CustomerCard extends StatelessWidget {
                       IconButton(
                         onPressed: onChange,
                         visualDensity: VisualDensity.compact,
-                        tooltip: 'Change customer',
+                        tooltip: tr('Change customer'),
                         iconSize: 18 * s,
                         icon: Icon(
                           Icons.swap_horiz,
@@ -282,7 +283,7 @@ class CustomerCard extends StatelessWidget {
                       IconButton(
                         onPressed: onRemove,
                         visualDensity: VisualDensity.compact,
-                        tooltip: 'Take off the bill',
+                        tooltip: tr('Take off the bill'),
                         iconSize: 18 * s,
                         icon: Icon(
                           Icons.person_remove_outlined,

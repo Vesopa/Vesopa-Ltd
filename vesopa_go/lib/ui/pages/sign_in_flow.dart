@@ -7,13 +7,14 @@
 /// server gives a ten-minute pass with the refusal, for that and nothing else.
 library;
 
-import 'package:flutter/material.dart';
+import 'package:flutter/material.dart' hide Text;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../data/api.dart';
 import '../../data/session.dart';
 import '../theme.dart';
 
+import 'package:vesopa_go/i18n/i18n.dart';
 /// Sign in with [idToken]. Throws [TapApiError] for anything the person has
 /// to read; returns quietly when they backed out of a question.
 Future<void> commissionDevice(BuildContext context, WidgetRef ref, String idToken) async {

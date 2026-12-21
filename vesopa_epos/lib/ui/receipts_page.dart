@@ -1,7 +1,7 @@
 import 'dart:io';
 import 'dart:typed_data';
 
-import 'package:flutter/material.dart';
+import 'package:flutter/material.dart' hide Text;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
 import 'package:path_provider/path_provider.dart';
@@ -27,6 +27,7 @@ import 'widgets/basket_panel.dart' show money;
 import 'widgets/pos_message.dart';
 import 'widgets/receipt_status_badge.dart';
 
+import 'package:vesopa_epos/i18n/i18n.dart';
 /// Public because the refund screen reads the same receipts. One repository
 /// and one filter, so "the sale I can see" and "the sale I can refund" are the
 /// same list rather than two that can disagree.
@@ -146,7 +147,7 @@ class ReceiptsPage extends ConsumerWidget {
               ),
               const Spacer(),
               IconButton(
-                tooltip: 'Refresh',
+                tooltip: tr('Refresh'),
                 icon: const Icon(Icons.refresh),
                 onPressed: () => ref.invalidate(receiptListProvider),
               ),
@@ -372,12 +373,12 @@ class _ReceiptDialog extends ConsumerWidget {
                   mainAxisAlignment: MainAxisAlignment.end,
                   children: [
                     IconButton(
-                      tooltip: 'Print',
+                      tooltip: tr('Print'),
                       onPressed: () => _printReprint(context, ref, r, pdf),
                       icon: const Icon(Icons.print),
                     ),
                     IconButton(
-                      tooltip: 'Share',
+                      tooltip: tr('Share'),
                       onPressed: () async => Printing.sharePdf(
                         bytes: await pdf(r),
                         filename: 'receipt-${r.summary.id.substring(0, 8)}.pdf',

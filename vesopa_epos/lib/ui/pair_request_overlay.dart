@@ -34,7 +34,7 @@ library;
 
 import 'dart:async';
 
-import 'package:flutter/material.dart';
+import 'package:flutter/material.dart' hide Text;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../config/constants.dart';
@@ -45,6 +45,7 @@ import '../data/terminal_identity.dart';
 import '../main.dart';
 import 'theme.dart';
 
+import 'package:vesopa_epos/i18n/i18n.dart';
 /// Watches for a screen asking to be connected, and puts it in front of
 /// whatever the till is doing.
 class PairRequestOverlay extends ConsumerStatefulWidget {

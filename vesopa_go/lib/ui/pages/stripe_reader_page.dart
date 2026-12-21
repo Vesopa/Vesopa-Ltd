@@ -5,7 +5,7 @@
 /// screen shows, and in the sandbox Stripe's simulated reader.
 library;
 
-import 'package:flutter/material.dart';
+import 'package:flutter/material.dart' hide Text;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -15,6 +15,7 @@ import '../../data/session.dart';
 import '../../payments/stripe_machines.dart';
 import '../theme.dart';
 
+import 'package:vesopa_go/i18n/i18n.dart';
 const _readerKey = 'go_stripe_reader';
 
 /// This device's Stripe reader, or null for the first one online.
@@ -94,9 +95,9 @@ class _StripeReaderPageState extends ConsumerState<StripeReaderPage> {
           content: Column(mainAxisSize: MainAxisSize.min, children: [
             const Text('On the reader: Settings, Generate pairing code. Type the code it shows.'),
             const SizedBox(height: 12),
-            TextField(controller: codeField, autofocus: true, decoration: const InputDecoration(labelText: 'Pairing code')),
+            TextField(controller: codeField, autofocus: true, decoration: InputDecoration(labelText: tr('Pairing code'))),
             const SizedBox(height: 10),
-            TextField(controller: labelField, decoration: const InputDecoration(labelText: 'Name, such as Bar')),
+            TextField(controller: labelField, decoration: InputDecoration(labelText: tr('Name, such as Bar'))),
           ]),
           actions: [
             TextButton(onPressed: () => Navigator.pop(c, false), child: const Text('Cancel')),
@@ -130,7 +131,7 @@ class _StripeReaderPageState extends ConsumerState<StripeReaderPage> {
           autofocus: true,
           maxLength: 60,
           textCapitalization: TextCapitalization.words,
-          decoration: const InputDecoration(labelText: 'Name, such as Bar', helperText: 'Every device at the venue shows this name.'),
+          decoration: InputDecoration(labelText: tr('Name, such as Bar'), helperText: tr('Every device at the venue shows this name.')),
           onSubmitted: (v) => Navigator.pop(c, v.trim()),
         ),
         actions: [
@@ -194,7 +195,7 @@ class _StripeReaderPageState extends ConsumerState<StripeReaderPage> {
                         color: r['status'] == 'online' ? Tp.green : Tp.amber,
                       ),
                       IconButton(
-                        tooltip: 'Rename',
+                        tooltip: tr('Rename'),
                         onPressed: () => _rename(r),
                         icon: const Icon(Icons.edit_rounded),
                       ),

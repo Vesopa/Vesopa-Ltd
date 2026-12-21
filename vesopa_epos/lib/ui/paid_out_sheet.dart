@@ -13,7 +13,7 @@
 /// money out is a key a venue decides who holds.
 library;
 
-import 'package:flutter/material.dart';
+import 'package:flutter/material.dart' hide Text;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../data/till_permissions.dart';
@@ -25,6 +25,7 @@ import 'widgets/basket_panel.dart' show money;
 import 'widgets/on_screen_keyboard.dart';
 import 'widgets/pos_message.dart';
 
+import 'package:vesopa_epos/i18n/i18n.dart';
 Future<void> showPaidOut(BuildContext context, WidgetRef ref) async {
   if (!await allowed(context, ref, TillPermission.expense)) return;
   if (!context.mounted) return;

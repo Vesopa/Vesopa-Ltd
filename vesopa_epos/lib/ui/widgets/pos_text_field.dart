@@ -34,11 +34,12 @@
 /// a field has asked for it — asking is just no longer a day's work.
 library;
 
-import 'package:flutter/material.dart';
+import 'package:flutter/material.dart' hide Text;
 import 'package:flutter/services.dart';
 
 import 'on_screen_keyboard.dart';
 
+import 'package:vesopa_epos/i18n/i18n.dart';
 /// A [TextField] that brings a keyboard with it.
 ///
 /// The parameters are the ones the till's fields actually use. Anything not

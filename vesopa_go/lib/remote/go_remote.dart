@@ -16,7 +16,7 @@ import 'dart:io';
 import 'dart:math';
 import 'dart:ui' show FlutterView;
 
-import 'package:flutter/material.dart';
+import 'package:flutter/material.dart' hide Text;
 import 'package:flutter/services.dart';
 
 import '../config/constants.dart';
@@ -26,6 +26,7 @@ import '../ui/go_frame.dart';
 import 'nsd.dart';
 import '../ui/tv.dart';
 
+import 'package:vesopa_go/i18n/i18n.dart';
 class GoRemote {
   GoRemote._();
 

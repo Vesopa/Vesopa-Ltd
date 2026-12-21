@@ -1,5 +1,6 @@
-import 'package:flutter/material.dart';
+import 'package:flutter/material.dart' hide Text;
 
+import 'package:vesopa_epos/i18n/i18n.dart';
 /// How much room the till has to work with.
 ///
 /// The four-column till (nav + basket + grid + categories) only makes sense on

@@ -10,13 +10,14 @@
 /// still owes, so the shares always add up to the bill to the penny.
 library;
 
-import 'package:flutter/material.dart';
+import 'package:flutter/material.dart' hide Text;
 
 import '../../data/bill_math.dart';
 import '../../data/go_options.dart';
 import '../../data/models.dart';
 import '../../ui/theme.dart';
 
+import 'package:vesopa_go/i18n/i18n.dart';
 enum GoSplitMethod { items, equally, amount }
 
 /// One share: who, which items (units by line), or a set amount.
@@ -158,7 +159,7 @@ class _GoSplitSheetState extends State<GoSplitSheet> {
           controller: field,
           autofocus: true,
           textCapitalization: TextCapitalization.words,
-          decoration: const InputDecoration(hintText: 'A name, such as Carys'),
+          decoration: InputDecoration(hintText: tr('A name, such as Carys')),
           onSubmitted: (v) => Navigator.pop(c, v),
         ),
         actions: [
@@ -348,7 +349,7 @@ class _GoSplitSheetState extends State<GoSplitSheet> {
             subtitle: Text(paid ? 'Paid' : (rest ? 'Whatever is left' : '${i + 1} of $count')),
             onTap: widget.options.splitNames && !rest ? () => _rename(i) : null,
             trailing: itemShare && _picked.isNotEmpty && !_locked
-                ? IconButton(icon: Icon(Icons.add_circle_rounded, color: context.goLimeInk), tooltip: 'Add the picked items here', onPressed: () => _addPicked(i))
+                ? IconButton(icon: Icon(Icons.add_circle_rounded, color: context.goLimeInk), tooltip: tr('Add the picked items here'), onPressed: () => _addPicked(i))
                 : (_p.method == GoSplitMethod.amount && i < _p.shares.length && !_locked
                     ? IconButton(icon: const Icon(Icons.remove_circle_outline_rounded, color: Tp.danger), onPressed: () => setState(() => _p.shares.removeAt(i)))
                     : null),
@@ -364,7 +365,7 @@ class _GoSplitSheetState extends State<GoSplitSheet> {
                     IconButton(
                       visualDensity: VisualDensity.compact,
                       icon: const Icon(Icons.remove_circle_outline_rounded, color: Tp.danger, size: 20),
-                      tooltip: 'One back to the pool',
+                      tooltip: tr('One back to the pool'),
                       onPressed: () => _minus(i, e.key),
                     ),
                 ]),

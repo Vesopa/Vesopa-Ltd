@@ -13,7 +13,7 @@
 /// on a Friday and watching the floor.
 library;
 
-import 'package:flutter/material.dart';
+import 'package:flutter/material.dart' hide Text;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../data/price_level_controller.dart';
@@ -22,6 +22,7 @@ import '../data/till_permissions.dart';
 import 'permission_gate.dart';
 import 'widgets/pos_message.dart';
 
+import 'package:vesopa_epos/i18n/i18n.dart';
 /// Offer the six levels and switch to whichever is chosen.
 Future<void> showPriceLevelSheet(BuildContext context, WidgetRef ref) async {
   // Changing what everything costs is the same kind of act as overriding one

@@ -12,7 +12,7 @@ library;
 
 import 'dart:async';
 
-import 'package:flutter/material.dart';
+import 'package:flutter/material.dart' hide Text;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:vesopa_go/data/api.dart';
 import 'package:vesopa_go/data/models.dart';
@@ -24,6 +24,7 @@ import '../data/journal.dart';
 import 'receipt_print.dart';
 import 'receipt_view.dart';
 
+import 'package:vesopa_go/i18n/i18n.dart';
 class ReportsPage extends ConsumerWidget {
   const ReportsPage({super.key});
 
@@ -401,7 +402,7 @@ class _Hours extends StatelessWidget {
           for (var h = first; h <= last; h++)
             Expanded(
               child: Tooltip(
-                message: '${h.toString().padLeft(2, '0')}:00  ${money(byHour[h] ?? 0)}',
+                message: tr('${h.toString().padLeft(2, '0')}:00  ${money(byHour[h] ?? 0)}'),
                 child: Padding(
                   padding: const EdgeInsets.symmetric(horizontal: 2),
                   child: TweenAnimationBuilder<double>(
@@ -745,7 +746,7 @@ class _AllReportsState extends ConsumerState<_AllReports> {
           autofocus: true,
           obscureText: true,
           keyboardType: TextInputType.number,
-          decoration: const InputDecoration(hintText: 'PIN'),
+          decoration: InputDecoration(hintText: tr('PIN')),
           onSubmitted: (v) => Navigator.pop(c, v),
         ),
         actions: [
@@ -792,7 +793,7 @@ class _AllReportsState extends ConsumerState<_AllReports> {
             DropdownButtonFormField<String>(
               isExpanded: true,
               initialValue: _report,
-              decoration: const InputDecoration(labelText: 'Report'),
+              decoration: InputDecoration(labelText: tr('Report')),
               items: [
                 for (final rep in reports)
                   DropdownMenuItem(
@@ -835,7 +836,7 @@ class _AllReportsState extends ConsumerState<_AllReports> {
               DropdownButtonFormField<String?>(
                 isExpanded: true,
                 initialValue: _terminal,
-                decoration: const InputDecoration(labelText: 'Terminal'),
+                decoration: InputDecoration(labelText: tr('Terminal')),
                 items: [
                   const DropdownMenuItem<String?>(value: null, child: Text('All terminals')),
                   for (final term in terminals) DropdownMenuItem<String?>(value: '${term['value'] ?? term['key'] ?? term['label']}', child: Text('${term['label']}')),

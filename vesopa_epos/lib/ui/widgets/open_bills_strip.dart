@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:flutter/material.dart' hide Text;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../data/local/database.dart';
@@ -7,6 +7,7 @@ import '../tables_page.dart' show parkedOrdersProvider;
 import '../theme.dart';
 import 'basket_panel.dart' show money;
 
+import 'package:vesopa_epos/i18n/i18n.dart';
 /// Every bill currently in play — this one, plus each booked table.
 ///
 /// This *is* the till's top bar. It was written into the sale page as a fixed

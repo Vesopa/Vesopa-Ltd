@@ -7,12 +7,13 @@ library;
 import 'dart:async';
 import 'dart:io';
 
-import 'package:flutter/material.dart';
+import 'package:flutter/material.dart' hide Text;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../ui/theme.dart';
 import 'receipt_print.dart';
 
+import 'package:vesopa_go/i18n/i18n.dart';
 /// Addresses on this device's IPv4 networks (a /24 each) with port [port] open.
 Future<List<String>> scanPrinters({int port = 9100, void Function(double done)? progress}) async {
   final mine = <String>{};

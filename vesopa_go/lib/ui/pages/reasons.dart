@@ -4,11 +4,12 @@
 /// when the venue has none or the network is down.
 library;
 
-import 'package:flutter/material.dart';
+import 'package:flutter/material.dart' hide Text;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../data/session.dart';
 
+import 'package:vesopa_go/i18n/i18n.dart';
 /// The till's built-in lists, by the back office's `applies_to` key.
 const _fallback = <String, List<String>>{
   'void': ['Customer changed their mind', 'Rung up in error', 'Wrong item rung up', 'Kitchen error', 'Other'],

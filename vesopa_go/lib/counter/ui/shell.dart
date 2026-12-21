@@ -12,7 +12,7 @@
 library;
 
 import 'package:flutter/foundation.dart' show defaultTargetPlatform, kIsWeb, TargetPlatform;
-import 'package:flutter/material.dart';
+import 'package:flutter/material.dart' hide Text;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../payments/go_terminal.dart';
 import '../../ui/pages/link_screen_page.dart';
@@ -59,6 +59,7 @@ import '../../ui/pages/play_page.dart';
 import '../../ui/pages/connection_page.dart';
 import 'package:vesopa_go/ui/pages/vesopa_reader_page.dart' show VesopaReaderPage;
 
+import 'package:vesopa_go/i18n/i18n.dart';
 class Shell extends ConsumerStatefulWidget {
   const Shell({super.key});
   @override
@@ -183,7 +184,7 @@ class _ShellState extends ConsumerState<Shell> {
           // Quick sale on the sale screen itself (owner, 2026-10-28).
           if (i == 0)
             IconButton(
-              tooltip: 'Quick sale',
+              tooltip: tr('Quick sale'),
               icon: const Icon(Icons.dialpad_rounded),
               onPressed: () => Navigator.of(context).push(MaterialPageRoute<void>(
                 builder: (c) => Scaffold(
@@ -199,7 +200,7 @@ class _ShellState extends ConsumerState<Shell> {
           ),
           if (side)
             IconButton(
-              tooltip: 'Hide the header',
+              tooltip: tr('Hide the header'),
               icon: const Icon(Icons.keyboard_arrow_up_rounded),
               onPressed: () => setState(() => _headerOpen = false),
             ),
@@ -587,6 +588,9 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
         const _AccentPicker(),
         const _MarkRadiusTile(),
       ]),
+      _group('Language / Iaith', const [
+        Padding(padding: EdgeInsets.all(12), child: LanguagePicker()),
+      ]),
       _group('This device', [
         SwitchListTile(
           title: const Text('Keep the screen on'),
@@ -866,7 +870,7 @@ class _ReceiptPrinterTileState extends State<_ReceiptPrinterTile> {
                 controller: ctl,
                 autofocus: true,
                 keyboardType: TextInputType.url,
-                decoration: const InputDecoration(labelText: 'IP address', hintText: '192.168.1.50 or 192.168.1.50:9100', helperText: 'Empty for none'),
+                decoration: InputDecoration(labelText: tr('IP address'), hintText: tr('192.168.1.50 or 192.168.1.50:9100'), helperText: tr('Empty for none')),
               ),
               actions: [
                 TextButton(onPressed: () => Navigator.pop(c), child: const Text('Cancel')),

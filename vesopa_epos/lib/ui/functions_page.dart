@@ -1,6 +1,6 @@
 import 'dart:async';
 
-import 'package:flutter/material.dart';
+import 'package:flutter/material.dart' hide Text;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../data/staff_session.dart';
@@ -31,6 +31,7 @@ import 'price_level_sheet.dart';
 import 'dinein_sheet.dart';
 import 'kitchen_remote_page.dart';
 
+import 'package:vesopa_epos/i18n/i18n.dart';
 /// Till functions — the actions a clerk reaches for that are not part of ringing
 /// up a sale: park the current bill, reprint, open the drawer for a no-sale, and
 /// jump to the end-of-day reports.
@@ -572,7 +573,7 @@ class FunctionsPage extends ConsumerWidget {
           controller: controller,
           autofocus: true,
           keyboardType: TextInputType.number,
-          decoration: const InputDecoration(labelText: 'Table number'),
+          decoration: InputDecoration(labelText: tr('Table number')),
           onSubmitted: (v) => Navigator.pop(context, int.tryParse(v)),
         ),
         actions: [

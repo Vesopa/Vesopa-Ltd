@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:flutter/material.dart' hide Text;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../data/floor_repository.dart';
@@ -11,6 +11,7 @@ import 'widgets/pos_text_field.dart';
 import 'room_walls.dart';
 import 'widgets/basket_panel.dart' show money;
 
+import 'package:vesopa_epos/i18n/i18n.dart';
 /// Pick a table to save the current sale onto, from the actual floor plan
 /// rather than a blind number entry. This is the picker a waiter reaches for at
 /// the pass, so what's free has to be readable at a glance.
@@ -107,7 +108,7 @@ class _TablePickerDialog extends ConsumerWidget {
                         ),
                         const Spacer(),
                         IconButton(
-                          tooltip: 'Close',
+                          tooltip: tr('Close'),
                           icon: const Icon(Icons.close),
                           onPressed: () => Navigator.pop(context),
                         ),
@@ -216,8 +217,8 @@ class _NoPlanFallback extends StatelessWidget {
             mode: PosKeyboardMode.number,
             autofocus: true,
             submitLabel: 'Open',
-            decoration: const InputDecoration(
-              hintText: 'Table number',
+            decoration: InputDecoration(
+              hintText: tr('Table number'),
               border: OutlineInputBorder(),
             ),
             onSubmitted: (v) {

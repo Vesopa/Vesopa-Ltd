@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:flutter/material.dart' hide Text;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../data/auth_service.dart';
@@ -7,6 +7,7 @@ import '../data/session_controller.dart' show VesopaOption, vesopaOptionProvider
 import '../data/vesopa_sso.dart' show VesopaSsoFailed;
 import 'theme.dart';
 
+import 'package:vesopa_epos/i18n/i18n.dart';
 /// Confirms who is signing out, and refuses to do it while this terminal still
 /// holds sales the server has never seen.
 class LogoutDialog extends ConsumerStatefulWidget {
@@ -232,7 +233,7 @@ class _LogoutDialogState extends ConsumerState<LogoutDialog> {
               autofocus: true,
               onSubmitted: (_) => _busy ? null : _submit(),
               decoration: InputDecoration(
-                labelText: 'Password',
+                labelText: tr('Password'),
                 border: const OutlineInputBorder(),
                 suffixIcon: IconButton(
                   tooltip: _reveal ? 'Hide password' : 'Show password',

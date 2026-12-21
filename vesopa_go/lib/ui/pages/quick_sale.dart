@@ -2,7 +2,7 @@
 /// thing not on the menu. It is still a sale in the back office.
 library;
 
-import 'package:flutter/material.dart';
+import 'package:flutter/material.dart' hide Text;
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -11,6 +11,7 @@ import '../../data/session.dart';
 import '../theme.dart';
 import 'pay_sheet.dart';
 
+import 'package:vesopa_go/i18n/i18n.dart';
 const _quickItem = Product(id: 'quick', name: 'Quick sale', priceMinor: 0, category: '');
 
 class QuickSalePage extends ConsumerStatefulWidget {

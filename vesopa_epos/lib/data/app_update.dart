@@ -7,13 +7,14 @@ import 'dart:io';
 
 import 'package:crypto/crypto.dart';
 import 'package:flutter/foundation.dart';
-import 'package:flutter/material.dart';
+import 'package:flutter/material.dart' hide Text;
 import 'package:flutter/services.dart';
 import 'package:http/http.dart' as http;
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'update_prefs.dart';
 
+import 'package:vesopa_epos/i18n/i18n.dart';
 /// Moving this app to the version its venue is set to (admin.vesopa.com
 /// Versions, 2026-10-05).
 ///

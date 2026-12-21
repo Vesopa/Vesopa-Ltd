@@ -1,0 +1,85 @@
+# Welsh (Cymraeg) in Vesopa EPOS, Vesopa Go and the back office still
+# compiles and every string has its Welsh: flutter analyze and flutter test
+# for the till and Go, and tool/welsh_strings.py --check for the catalogue.
+# Nothing is signed, uploaded or deployed, and no secret is used.
+
+name: Welsh - check
+
+on:
+  pull_request:
+    paths:
+      - 'vesopa_epos/**'
+      - 'vesopa_go/**'
+      - 'vesopa_server/public/**'
+      - 'shared/welsh/**'
+      - 'tool/welsh_*.py'
+      - '.github/workflows/welsh-check.yml'
+  push:
+    branches: ['welsh-*']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: welsh-check-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  catalogue:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - name: Every string has its Welsh, and the built catalogues are current
+        run: |
+          python3 tool/welsh_strings.py --check
+          python3 tool/welsh_strings.py --build
+          git diff --exit-code -- vesopa_epos/lib/i18n vesopa_go/lib/i18n vesopa_server/public/i18n \
+            || { echo "::error::Run python3 tool/welsh_strings.py --build and commit the result"; exit 1; }
+      - name: Back office scripts parse
+        run: for f in vesopa_server/public/i18n.js vesopa_server/public/i18n/cy.js vesopa_server/public/v2.js vesopa_server/public/app.js vesopa_server/public/lan.js; do node --check "$f"; done
+
+  flutter:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        app: [vesopa_epos, vesopa_go]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          flutter-version: 3.47.8
+          cache: true
+      - name: pub get
+        working-directory: ${{ matrix.app }}
+        run: flutter pub get
+      - name: Analyze (errors as annotations)
+        working-directory: ${{ matrix.app }}
+        run: |
+          set +e
+          dart analyze --format=machine > ../analyze.txt 2>&1
+          set -e
+          n=$(grep -c '^ERROR|' ../analyze.txt || true)
+          echo "errors: $n"
+          grep '^ERROR|' ../analyze.txt | head -10 | while IFS='|' read -r sev typ code file line col len msg; do
+            rel="${file#$GITHUB_WORKSPACE/}"
+            echo "::error file=$rel,line=$line,col=$col::[$code] $msg"
+          done
+          grep '^ERROR|' ../analyze.txt | head -60 || true
+          test "$n" = 0
+      - name: Tests
+        working-directory: ${{ matrix.app }}
+        run: |
+          if [ -d test ]; then
+            set +e
+            flutter test --reporter=expanded > ../test.txt 2>&1
+            rc=$?
+            set -e
+            tail -5 ../test.txt
+            grep -E '\[E\]|Some tests failed' ../test.txt | head -10 | while read -r l; do echo "::error::$(echo "$l" | cut -c1-300)"; done
+            exit $rc
+          fi

@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:flutter/material.dart' hide Text;
 
 import '../../data/commerce.dart';
 import '../../data/fonts.dart';
@@ -13,6 +13,7 @@ import 'basket_panel.dart' show money;
 import 'here_bar.dart';
 import 'offer_chip.dart';
 
+import 'package:vesopa_epos/i18n/i18n.dart';
 /// A venue's own sale screen, drawn.
 ///
 /// The alternative to the catalogue-driven grid the till has always shown. Which

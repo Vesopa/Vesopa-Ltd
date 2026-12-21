@@ -3,11 +3,12 @@
 /// red); elsewhere the Material ones.
 library;
 
-import 'package:flutter/cupertino.dart';
-import 'package:flutter/material.dart';
+import 'package:flutter/cupertino.dart' hide Text;
+import 'package:flutter/material.dart' hide Text;
 
 import 'theme.dart';
 
+import 'package:vesopa_go/i18n/i18n.dart';
 /// One button of an [AlertDialog.adaptive].
 Widget adaptiveAction(
   BuildContext context, {

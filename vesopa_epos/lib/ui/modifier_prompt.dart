@@ -33,7 +33,7 @@
 /// leaving a steak on the check that the kitchen will ask about later.
 library;
 
-import 'package:flutter/material.dart';
+import 'package:flutter/material.dart' hide Text;
 
 import '../data/fonts.dart';
 import '../data/local/database.dart';
@@ -42,6 +42,7 @@ import '../data/screens.dart';
 import 'widgets/pos_message.dart';
 import 'widgets/programmed_grid.dart';
 
+import 'package:vesopa_epos/i18n/i18n.dart';
 /// Put every question this product asks, in order.
 ///
 /// Returns the answers, in the order they were asked and chosen — or null if

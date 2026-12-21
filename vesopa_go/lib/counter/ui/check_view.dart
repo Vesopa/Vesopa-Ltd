@@ -8,12 +8,13 @@
 /// and no empty half-screen).
 library;
 
-import 'package:flutter/material.dart';
+import 'package:flutter/material.dart' hide Text;
 
 import '../../data/models.dart';
 import '../../ui/theme.dart';
 import 'till_pay_board.dart' show PayPalette;
 
+import 'package:vesopa_go/i18n/i18n.dart';
 /// One key on the Check tab.
 typedef CheckAction = ({IconData icon, String label, VoidCallback? onTap});
 
@@ -132,7 +133,7 @@ class _Paper extends StatelessWidget {
                 ]),
               ),
               if (onRemoveMember != null && bill.paidMinor == 0)
-                IconButton(tooltip: 'Take the customer off', onPressed: onRemoveMember, icon: const Icon(Icons.person_remove_rounded)),
+                IconButton(tooltip: tr('Take the customer off'), onPressed: onRemoveMember, icon: const Icon(Icons.person_remove_rounded)),
             ]),
           ),
         ],

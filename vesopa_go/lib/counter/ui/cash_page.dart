@@ -14,7 +14,7 @@ library;
 import 'dart:io' show Socket;
 
 import 'package:flutter/foundation.dart' show kIsWeb;
-import 'package:flutter/material.dart';
+import 'package:flutter/material.dart' hide Text;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:uuid/uuid.dart';
 import 'package:vesopa_go/data/api.dart';
@@ -25,6 +25,7 @@ import 'package:vesopa_go/ui/theme.dart';
 import 'receipt_print.dart' show receiptPrinter;
 import 'receipt_view.dart' show askManager;
 
+import 'package:vesopa_go/i18n/i18n.dart';
 const _uuid = Uuid();
 
 class CashPage extends ConsumerWidget {
@@ -89,7 +90,7 @@ class CashPage extends ConsumerWidget {
       builder: (c) => AlertDialog(
         title: Text(out ? 'Paid out of the drawer' : 'Paid into the drawer'),
         content: Column(mainAxisSize: MainAxisSize.min, children: [
-          TextField(controller: amount, autofocus: true, keyboardType: const TextInputType.numberWithOptions(decimal: true), decoration: const InputDecoration(labelText: 'Amount £')),
+          TextField(controller: amount, autofocus: true, keyboardType: const TextInputType.numberWithOptions(decimal: true), decoration: InputDecoration(labelText: tr('Amount £'))),
           const SizedBox(height: 10),
           TextField(controller: reason, decoration: InputDecoration(labelText: out ? 'What for (milk, window cleaner…)' : 'Why (float, change…)')),
         ]),
@@ -127,7 +128,7 @@ class CashPage extends ConsumerWidget {
               displayStringForOption: (p) => p.name,
               optionsBuilder: (v) => v.text.isEmpty ? const [] : s.products.where((p) => p.plu != null && p.name.toLowerCase().contains(v.text.toLowerCase())).take(12),
               onSelected: (p) => set(() => product = p),
-              fieldViewBuilder: (c, ctl, focus, submit) => TextField(controller: ctl, focusNode: focus, decoration: const InputDecoration(labelText: 'Product')),
+              fieldViewBuilder: (c, ctl, focus, submit) => TextField(controller: ctl, focusNode: focus, decoration: InputDecoration(labelText: tr('Product'))),
             ),
             const SizedBox(height: 12),
             Row(children: [

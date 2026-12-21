@@ -16,7 +16,7 @@ library;
 import 'dart:async';
 import 'dart:math' as math;
 
-import 'package:flutter/material.dart';
+import 'package:flutter/material.dart' hide Text;
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -31,6 +31,7 @@ import '../device_prefs.dart';
 import '../theme.dart';
 import '../tv.dart';
 
+import 'package:vesopa_go/i18n/i18n.dart';
 const _orange = Color(0xFFFF9F0A); // Apple's system orange
 const _blue = Color(0xFF0A84FF); // Apple's system blue
 const _grey = Color(0xFF8E8E93);

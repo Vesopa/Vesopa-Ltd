@@ -3,7 +3,7 @@
 library;
 
 import 'package:cached_network_image/cached_network_image.dart';
-import 'package:flutter/material.dart';
+import 'package:flutter/material.dart' hide Text;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:vesopa_go/config/constants.dart' show apiBase;
 import 'package:vesopa_go/data/api.dart';
@@ -13,6 +13,7 @@ import 'package:vesopa_go/ui/theme.dart';
 
 import '../data/journal.dart';
 
+import 'package:vesopa_go/i18n/i18n.dart';
 String hhmm(DateTime d) => '${d.hour.toString().padLeft(2, '0')}:${d.minute.toString().padLeft(2, '0')}';
 String ddmmyy(DateTime d) => '${d.day.toString().padLeft(2, '0')}/${d.month.toString().padLeft(2, '0')}/${d.year % 100}';
 
@@ -134,7 +135,7 @@ Future<void> emailReceipt(BuildContext context, WidgetRef ref, String saleId) as
           controller: ctl,
           keyboardType: TextInputType.emailAddress,
           autofocus: true,
-          decoration: const InputDecoration(labelText: 'Email address'),
+          decoration: InputDecoration(labelText: tr('Email address')),
         ),
         actions: [
           TextButton(onPressed: () => Navigator.pop(c), child: const Text('Cancel')),
@@ -176,7 +177,7 @@ Future<String?> askManager(BuildContext context, WidgetRef ref, {required String
           obscureText: true,
           keyboardType: TextInputType.number,
           maxLength: 8,
-          decoration: const InputDecoration(labelText: 'A manager\'s PIN', counterText: ''),
+          decoration: InputDecoration(labelText: tr('A manager\'s PIN'), counterText: ''),
         ),
         actions: [
           TextButton(onPressed: () => Navigator.pop(c), child: const Text('Cancel')),

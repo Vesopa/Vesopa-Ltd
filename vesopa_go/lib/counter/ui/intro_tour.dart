@@ -17,11 +17,12 @@ library;
 
 import 'dart:math' as math;
 
-import 'package:flutter/material.dart';
+import 'package:flutter/material.dart' hide Text;
 import 'package:flutter/services.dart';
 
 import 'package:vesopa_go/ui/theme.dart';
 
+import 'package:vesopa_go/i18n/i18n.dart';
 const Curve _emph = Cubic(0.2, 0.0, 0.0, 1.0);
 const _sceneLength = Duration(milliseconds: 5200);
 

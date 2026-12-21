@@ -21,11 +21,12 @@
 /// them is always the wrong one.
 library;
 
-import 'package:flutter/material.dart';
+import 'package:flutter/material.dart' hide Text;
 
 import '../data/customer_display_control.dart';
 import 'widgets/pos_message.dart';
 
+import 'package:vesopa_epos/i18n/i18n.dart';
 /// Turn the lock on, or off, and say which happened.
 ///
 /// Reads the current settings before writing rather than holding a copy: this

@@ -18,7 +18,7 @@ library;
 import 'dart:async';
 
 import 'package:flutter/foundation.dart';
-import 'package:flutter/material.dart';
+import 'package:flutter/material.dart' hide Text;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -28,6 +28,7 @@ import '../payments/stripe_tap.dart';
 import 'tap_to_pay_mark.dart';
 import 'theme.dart';
 
+import 'package:vesopa_go/i18n/i18n.dart';
 /// Apple's approved copy (Tap to Pay on iPhone Marketing Guide).
 const ttpHeadline = 'Tap to Pay on iPhone';
 const ttpBody = 'Accept physical debit and credit cards as well as Apple Pay and other digital wallets. Right on your iPhone.';

@@ -2,7 +2,7 @@
 /// as the till's Sign On key does -- the PIN already says who you are.
 library;
 
-import 'package:flutter/material.dart';
+import 'package:flutter/material.dart' hide Text;
 import '../../nfc/card_read_sheet.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -13,6 +13,7 @@ import '../../nfc/staff_card.dart';
 import '../../reader/staff_tap.dart';
 import '../theme.dart';
 
+import 'package:vesopa_go/i18n/i18n.dart';
 class ClerkLockPage extends ConsumerStatefulWidget {
   const ClerkLockPage({super.key});
   @override

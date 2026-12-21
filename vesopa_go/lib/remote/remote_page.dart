@@ -9,7 +9,7 @@ library;
 
 import 'dart:async';
 
-import 'package:flutter/material.dart';
+import 'package:flutter/material.dart' hide Text;
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:speech_to_text/speech_to_text.dart';
@@ -21,6 +21,7 @@ import '../ui/theme.dart';
 import 'remote_link.dart';
 import 'voice.dart';
 
+import 'package:vesopa_go/i18n/i18n.dart';
 /// Opens the remote for [id], adding it to the Connected bar.
 void openRemote(BuildContext context, String id) {
   RemoteLink.connect(id);
@@ -171,12 +172,12 @@ class ConnectedScreensBar extends StatelessWidget {
                         ),
                         if (ids.length > 1)
                           IconButton(
-                            tooltip: 'Other screens',
+                            tooltip: tr('Other screens'),
                             icon: const Icon(Icons.swap_horiz_rounded),
                             onPressed: () => _pickConnected(context, ids, all),
                           ),
-                        IconButton.filledTonal(tooltip: 'Remote', icon: const Icon(Icons.settings_remote_rounded), onPressed: () => openRemote(context, s.id)),
-                        IconButton(tooltip: 'Disconnect', icon: const Icon(Icons.close_rounded), onPressed: () => RemoteLink.disconnect(s.id)),
+                        IconButton.filledTonal(tooltip: tr('Remote'), icon: const Icon(Icons.settings_remote_rounded), onPressed: () => openRemote(context, s.id)),
+                        IconButton(tooltip: tr('Disconnect'), icon: const Icon(Icons.close_rounded), onPressed: () => RemoteLink.disconnect(s.id)),
                       ]),
                     ),
                   ),
@@ -473,7 +474,7 @@ class _RemotePadPageState extends ConsumerState<RemotePadPage> {
           controller: _typed,
           autofocus: true,
           textInputAction: TextInputAction.done,
-          decoration: const InputDecoration(border: OutlineInputBorder(), hintText: 'Type here'),
+          decoration: InputDecoration(border: OutlineInputBorder(), hintText: tr('Type here')),
           onChanged: (v) {
             _typeTimer?.cancel();
             _typeTimer = Timer(const Duration(milliseconds: 250), () => _press('text', text: v));
@@ -773,7 +774,7 @@ class _RemotePadPageState extends ConsumerState<RemotePadPage> {
                 icon: Icon(Icons.power_settings_new_rounded, color: s.state?['off'] == true ? Tp.danger : null),
                 onPressed: () => _press('power'),
               ),
-              IconButton(tooltip: 'More', icon: const Icon(Icons.more_vert_rounded), onPressed: () => _more(s)),
+              IconButton(tooltip: tr('More'), icon: const Icon(Icons.more_vert_rounded), onPressed: () => _more(s)),
             ],
           ),
           body: SafeArea(

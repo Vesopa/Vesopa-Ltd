@@ -11,7 +11,7 @@
 library;
 
 import 'package:cached_network_image/cached_network_image.dart';
-import 'package:flutter/material.dart';
+import 'package:flutter/material.dart' hide Text;
 import 'package:flutter_svg/flutter_svg.dart';
 
 import '../../config/constants.dart' show apiBase;
@@ -20,6 +20,7 @@ import '../../ui/fit_text.dart';
 import '../../ui/tap_to_pay_mark.dart';
 import '../../ui/theme.dart';
 
+import 'package:vesopa_go/i18n/i18n.dart';
 /// A banknote key from the back office (Settings, Cash denominations).
 class CashNote {
   const CashNote({required this.valueMinor, required this.label, this.imageUrl});

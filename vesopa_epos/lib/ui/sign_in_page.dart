@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:flutter/material.dart' hide Text;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../data/session_controller.dart';
@@ -7,6 +7,7 @@ import '../main.dart';
 import 'theme.dart';
 import 'widgets/vesopa_mark.dart';
 
+import 'package:vesopa_epos/i18n/i18n.dart';
 /// Commissioning the terminal. Shown once, on first run, and again after a
 /// verified sign-out.
 ///
@@ -280,8 +281,8 @@ class _SignInPageState extends ConsumerState<SignInPage> {
                         enabled: !_busy,
                         autofocus: true,
                         keyboardType: TextInputType.number,
-                        decoration: const InputDecoration(
-                          labelText: 'Venue code',
+                        decoration: InputDecoration(
+                          labelText: tr('Venue code'),
                           prefixIcon: Icon(Icons.store_outlined),
                           border: OutlineInputBorder(),
                         ),
@@ -291,8 +292,8 @@ class _SignInPageState extends ConsumerState<SignInPage> {
                         controller: _terminalNumber,
                         enabled: !_busy,
                         keyboardType: TextInputType.number,
-                        decoration: const InputDecoration(
-                          labelText: 'Terminal number',
+                        decoration: InputDecoration(
+                          labelText: tr('Terminal number'),
                           prefixIcon: Icon(Icons.point_of_sale_outlined),
                           border: OutlineInputBorder(),
                         ),
@@ -303,10 +304,10 @@ class _SignInPageState extends ConsumerState<SignInPage> {
                         enabled: !_busy,
                         textCapitalization: TextCapitalization.characters,
                         onSubmitted: (_) => _busy ? null : _licenseWithKey(),
-                        decoration: const InputDecoration(
-                          labelText: 'Access key',
-                          hintText: 'VES-TILL-0000-0000-0000-0000',
-                          helperText: 'From Terminals in the back office. Typed once on this machine.',
+                        decoration: InputDecoration(
+                          labelText: tr('Access key'),
+                          hintText: tr('VES-TILL-0000-0000-0000-0000'),
+                          helperText: tr('From Terminals in the back office. Typed once on this machine.'),
                           helperMaxLines: 2,
                           prefixIcon: Icon(Icons.vpn_key_outlined),
                           border: OutlineInputBorder(),
@@ -338,8 +339,8 @@ class _SignInPageState extends ConsumerState<SignInPage> {
                       autofocus: true,
                       keyboardType: TextInputType.emailAddress,
                       autofillHints: const [AutofillHints.username],
-                      decoration: const InputDecoration(
-                        labelText: 'Email',
+                      decoration: InputDecoration(
+                        labelText: tr('Email'),
                         prefixIcon: Icon(Icons.alternate_email),
                         border: OutlineInputBorder(),
                       ),
@@ -352,7 +353,7 @@ class _SignInPageState extends ConsumerState<SignInPage> {
                       autofillHints: const [AutofillHints.password],
                       onSubmitted: (_) => _busy ? null : _submit(),
                       decoration: InputDecoration(
-                        labelText: 'Password',
+                        labelText: tr('Password'),
                         prefixIcon: const Icon(Icons.lock_outline),
                         border: const OutlineInputBorder(),
                         suffixIcon: IconButton(
@@ -370,12 +371,12 @@ class _SignInPageState extends ConsumerState<SignInPage> {
                         enabled: !_busy,
                         textCapitalization: TextCapitalization.characters,
                         onSubmitted: (_) => _busy ? null : _submit(),
-                        decoration: const InputDecoration(
-                          labelText: 'Licence key',
-                          hintText: 'VES-TILL-0000-0000-0000-0000',
+                        decoration: InputDecoration(
+                          labelText: tr('Licence key'),
+                          hintText: tr('VES-TILL-0000-0000-0000-0000'),
                           helperText:
-                              'Only if Vesopa issued this till one. It is typed '
-                              'once and remembered on this machine.',
+                              tr('Only if Vesopa issued this till one. It is typed '
+                              'once and remembered on this machine.'),
                           helperMaxLines: 2,
                           prefixIcon: Icon(Icons.vpn_key_outlined),
                           border: OutlineInputBorder(),

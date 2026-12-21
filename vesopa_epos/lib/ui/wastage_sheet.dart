@@ -12,7 +12,7 @@
 /// Wastage Report where the cost is known.
 library;
 
-import 'package:flutter/material.dart';
+import 'package:flutter/material.dart' hide Text;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../data/stock_api.dart';
@@ -26,6 +26,7 @@ import 'widgets/on_screen_keyboard.dart';
 import 'widgets/pos_message.dart';
 import 'widgets/pos_text_field.dart';
 
+import 'package:vesopa_epos/i18n/i18n.dart';
 Future<void> showWastage(BuildContext context, WidgetRef ref) async {
   if (!await allowed(context, ref, TillPermission.wastage)) return;
   if (!context.mounted) return;
@@ -123,7 +124,7 @@ class _WastageQuantityDialogState extends State<WastageQuantityDialog> {
               key: const Key('wastage-cases'),
               controller: _cases,
               mode: PosKeyboardMode.decimal,
-              decoration: const InputDecoration(labelText: 'Cases'),
+              decoration: InputDecoration(labelText: tr('Cases')),
               onChanged: (_) => setState(() {}),
             ),
             const SizedBox(height: 8),
@@ -133,7 +134,7 @@ class _WastageQuantityDialogState extends State<WastageQuantityDialog> {
             controller: _units,
             mode: PosKeyboardMode.decimal,
             autofocus: !_hasCase,
-            decoration: const InputDecoration(labelText: 'Units'),
+            decoration: InputDecoration(labelText: tr('Units')),
             onChanged: (_) => setState(() {}),
           ),
           if (_hasCase && total != null)

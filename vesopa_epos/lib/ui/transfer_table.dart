@@ -18,7 +18,7 @@
 /// to merge, and then meets a Transfer that refuses, has learned nothing.
 library;
 
-import 'package:flutter/material.dart';
+import 'package:flutter/material.dart' hide Text;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../data/table_repository.dart';
@@ -26,6 +26,7 @@ import '../main.dart';
 import 'table_picker.dart';
 import 'widgets/pos_message.dart';
 
+import 'package:vesopa_epos/i18n/i18n.dart';
 /// Ask which table, move the bill there, and offer to merge if it is taken.
 ///
 /// [orderId] is the bill being moved. Returns the table it ended up on, or

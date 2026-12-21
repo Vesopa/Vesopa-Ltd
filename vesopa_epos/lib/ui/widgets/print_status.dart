@@ -1,6 +1,6 @@
 import 'dart:async';
 
-import 'package:flutter/material.dart';
+import 'package:flutter/material.dart' hide Text;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../data/kitchen_printing.dart';
@@ -8,6 +8,7 @@ import '../../main.dart';
 import '../printers_page.dart' show printerSettingsProvider;
 import '../theme.dart';
 
+import 'package:vesopa_epos/i18n/i18n.dart';
 /// What the till is doing about paper, right now.
 ///
 /// Deliberately not a dialog and not a blocking wait. A kitchen ticket goes out

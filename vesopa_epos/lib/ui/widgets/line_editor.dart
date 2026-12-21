@@ -1,6 +1,6 @@
 import 'dart:async';
 
-import 'package:flutter/material.dart';
+import 'package:flutter/material.dart' hide Text;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../data/local/database.dart';
@@ -12,6 +12,7 @@ import 'pos_text_field.dart';
 import 'basket_panel.dart' show money;
 import 'pos_message.dart';
 
+import 'package:vesopa_epos/i18n/i18n.dart';
 /// Tap a basket line to open this: change the quantity, discount it, note it,
 /// or remove it. One place for everything you can do to a single line, rather
 /// than scattering those across long-press and hidden gestures.
@@ -221,8 +222,8 @@ class _LineEditorState extends ConsumerState<_LineEditor> {
           controller: controller,
           autofocus: true,
           submitLabel: 'Add note',
-          decoration: const InputDecoration(
-            hintText: 'e.g. no ice, well done',
+          decoration: InputDecoration(
+            hintText: tr('e.g. no ice, well done'),
           ),
         ),
         actions: [

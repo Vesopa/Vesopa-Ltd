@@ -5,7 +5,7 @@
 library;
 
 import 'package:cached_network_image/cached_network_image.dart';
-import 'package:flutter/material.dart';
+import 'package:flutter/material.dart' hide Text;
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -15,6 +15,7 @@ import '../data/session.dart';
 import 'product_photo.dart' show photoUrl;
 import 'theme.dart';
 
+import 'package:vesopa_go/i18n/i18n.dart';
 const _avatarColours = [0xFFA5C715, 0xFF4BA3F5, 0xFFF5B301, 0xFF3FBBD6, 0xFFF4633A, 0xFFC2569B, 0xFF2E9E5B, 0xFFBB6BD9];
 
 String initialsOf(String name) {
@@ -61,7 +62,7 @@ class ClerkChip extends ConsumerWidget {
             keyboardType: TextInputType.number,
             maxLength: 8,
             onSubmitted: (v) => Navigator.pop(c, v.trim()),
-            decoration: const InputDecoration(labelText: 'Your PIN', counterText: ''),
+            decoration: InputDecoration(labelText: tr('Your PIN'), counterText: ''),
           ),
           actions: [
             TextButton(onPressed: () => Navigator.pop(c), child: const Text('Cancel')),

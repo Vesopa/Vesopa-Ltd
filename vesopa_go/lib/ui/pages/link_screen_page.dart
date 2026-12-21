@@ -17,7 +17,7 @@ library;
 
 import 'dart:async';
 
-import 'package:flutter/material.dart';
+import 'package:flutter/material.dart' hide Text;
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:qr_flutter/qr_flutter.dart';
@@ -30,6 +30,7 @@ import '../theme.dart';
 import '../tv.dart';
 import 'scan_sheet.dart';
 
+import 'package:vesopa_go/i18n/i18n.dart';
 /// What a screen was let in as, kept until the setup page has opened it there.
 const linkedModeKey = 'go_linked_mode';
 

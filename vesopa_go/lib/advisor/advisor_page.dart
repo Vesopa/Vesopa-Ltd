@@ -12,7 +12,7 @@
 /// and the till's is_manager), or a manager's PIN is asked for.
 library;
 
-import 'package:flutter/material.dart';
+import 'package:flutter/material.dart' hide Text;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../data/api.dart';
@@ -22,6 +22,7 @@ import '../ui/theme.dart';
 import 'advisor_api.dart';
 import 'advisor_widgets.dart';
 
+import 'package:vesopa_go/i18n/i18n.dart';
 final advisorApiProvider = Provider<AdvisorApi>((ref) => AdvisorApi(ref.watch(apiProvider)));
 
 const _suggested = [
@@ -81,7 +82,7 @@ Future<String?> _askPin(BuildContext context) {
         autofocus: true,
         obscureText: true,
         keyboardType: TextInputType.number,
-        decoration: const InputDecoration(labelText: 'Manager\'s PIN'),
+        decoration: InputDecoration(labelText: tr('Manager\'s PIN')),
         onSubmitted: (v) => Navigator.pop(c, v.trim()),
       ),
       actions: [
@@ -249,9 +250,9 @@ class _AdvisorPageState extends ConsumerState<AdvisorPage> with SingleTickerProv
             child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
               Text('An email from info@vesopasoftware.com. They see Vesopa AI only, read-only.', style: TextStyle(color: c.goMuted)),
               const SizedBox(height: 12),
-              TextField(controller: email, keyboardType: TextInputType.emailAddress, decoration: const InputDecoration(labelText: 'Email')),
+              TextField(controller: email, keyboardType: TextInputType.emailAddress, decoration: InputDecoration(labelText: tr('Email'))),
               const SizedBox(height: 10),
-              TextField(controller: name, decoration: const InputDecoration(labelText: 'Name (optional)')),
+              TextField(controller: name, decoration: InputDecoration(labelText: tr('Name (optional)'))),
               if (sites.length > 1) ...[
                 const SizedBox(height: 10),
                 const Text('Sites', style: TextStyle(fontWeight: FontWeight.w700)),
@@ -301,7 +302,7 @@ class _AdvisorPageState extends ConsumerState<AdvisorPage> with SingleTickerProv
         actions: [
           if (sites.length > 1)
             PopupMenuButton<String>(
-              tooltip: 'Site',
+              tooltip: tr('Site'),
               icon: const Icon(Icons.storefront_rounded),
               onSelected: (v) {
                 setState(() {
@@ -316,7 +317,7 @@ class _AdvisorPageState extends ConsumerState<AdvisorPage> with SingleTickerProv
                 for (final s in sites) CheckedPopupMenuItem(value: '${s['id']}', checked: _site == '${s['id']}', child: Text('${s['name']}')),
               ],
             ),
-          if (can['invite'] == true) IconButton(tooltip: 'Invite people', icon: const Icon(Icons.person_add_alt_1_rounded), onPressed: _invite),
+          if (can['invite'] == true) IconButton(tooltip: tr('Invite people'), icon: const Icon(Icons.person_add_alt_1_rounded), onPressed: _invite),
         ],
         bottom: TabBar(
           controller: _tabs,
@@ -325,7 +326,7 @@ class _AdvisorPageState extends ConsumerState<AdvisorPage> with SingleTickerProv
           indicatorColor: Tp.lime,
           labelColor: context.aiInk,
           labelStyle: const TextStyle(fontWeight: FontWeight.w800),
-          tabs: const [Tab(text: 'Briefing'), Tab(text: 'Ask'), Tab(text: 'Sales'), Tab(text: 'Stock'), Tab(text: 'Profit'), Tab(text: 'Team')],
+          tabs: [Tab(text: tr('Briefing')), Tab(text: tr('Ask')), Tab(text: tr('Sales')), Tab(text: tr('Stock')), Tab(text: tr('Profit')), Tab(text: tr('Team'))],
         ),
       ),
       body: _error != null
@@ -482,7 +483,7 @@ class _AdvisorPageState extends ConsumerState<AdvisorPage> with SingleTickerProv
                   textInputAction: TextInputAction.send,
                   minLines: 1,
                   maxLines: 3,
-                  decoration: const InputDecoration(hintText: 'Why did sales drop yesterday?', contentPadding: EdgeInsets.symmetric(horizontal: 14, vertical: 14)),
+                  decoration: InputDecoration(hintText: tr('Why did sales drop yesterday?'), contentPadding: EdgeInsets.symmetric(horizontal: 14, vertical: 14)),
                   onSubmitted: (v) {
                     _input.clear();
                     _send(v);
@@ -492,7 +493,7 @@ class _AdvisorPageState extends ConsumerState<AdvisorPage> with SingleTickerProv
               const SizedBox(width: 8),
               IconButton.filled(
                 style: IconButton.styleFrom(backgroundColor: Tp.lime, foregroundColor: Tp.onLime, minimumSize: const Size(52, 52)),
-                tooltip: 'Ask',
+                tooltip: tr('Ask'),
                 icon: _busy ? SizedBox(width: 20, height: 20, child: CircularProgressIndicator(strokeWidth: 2.5, color: Tp.onLime)) : const Icon(Icons.arrow_upward_rounded),
                 onPressed: _busy
                     ? null

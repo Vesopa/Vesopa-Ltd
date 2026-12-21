@@ -22,7 +22,7 @@
 /// keyboard behind it is the ordinary case, not the exception.
 library;
 
-import 'package:flutter/material.dart';
+import 'package:flutter/material.dart' hide Text;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../data/cash_tally.dart';
@@ -33,6 +33,7 @@ import 'widgets/basket_panel.dart' show money;
 import 'widgets/cash_notes_panel.dart';
 import 'widgets/on_screen_keyboard.dart';
 
+import 'package:vesopa_epos/i18n/i18n.dart';
 /// Ask what is being counted into the drawer, and record it.
 ///
 /// Returns the float in pence when one was set, or null when the sheet was

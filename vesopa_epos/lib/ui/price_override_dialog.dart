@@ -13,12 +13,13 @@
 /// only seen "7.00" on the keypad has been given the wrong figure to say.
 library;
 
-import 'package:flutter/material.dart';
+import 'package:flutter/material.dart' hide Text;
 
 import '../data/local/database.dart';
 import 'widgets/basket_panel.dart' show money;
 import 'widgets/on_screen_keyboard.dart';
 
+import 'package:vesopa_epos/i18n/i18n.dart';
 /// Asks what to charge for [line]. Returns the new unit price in pence, or null.
 Future<int?> showPriceOverride(BuildContext context, OrderLine line) =>
     showDialog<int>(
@@ -102,8 +103,8 @@ class _PriceOverrideDialogState extends State<_PriceOverrideDialog> {
                 // it; this only stops Windows sliding its own touch keyboard
                 // over the top of the one below.
                 keyboardType: TextInputType.none,
-                decoration: const InputDecoration(
-                  labelText: 'New price each',
+                decoration: InputDecoration(
+                  labelText: tr('New price each'),
                   prefixText: '£ ',
                   border: OutlineInputBorder(),
                 ),

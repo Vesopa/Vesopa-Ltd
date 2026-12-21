@@ -3,7 +3,7 @@
 /// settled on the server's confirmation only.
 library;
 
-import 'package:flutter/material.dart';
+import 'package:flutter/material.dart' hide Text;
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -18,6 +18,7 @@ import '../pay_motion.dart';
 import '../theme.dart';
 import '../gateway_mark.dart';
 
+import 'package:vesopa_go/i18n/i18n.dart';
 class PaySheet extends ConsumerStatefulWidget {
   const PaySheet({super.key, required this.bill, required this.amountMinor, this.items = const {}});
   final Bill bill;
@@ -89,7 +90,7 @@ class _PaySheetState extends ConsumerState<PaySheet> {
         final ctl = TextEditingController();
         return AlertDialog(
           title: const Text('Email a receipt'),
-          content: TextField(controller: ctl, keyboardType: TextInputType.emailAddress, autofocus: true, decoration: const InputDecoration(labelText: 'Email address')),
+          content: TextField(controller: ctl, keyboardType: TextInputType.emailAddress, autofocus: true, decoration: InputDecoration(labelText: tr('Email address'))),
           actions: [
             TextButton(onPressed: () => Navigator.pop(c), child: const Text('Cancel')),
             FilledButton(onPressed: () => Navigator.pop(c, ctl.text.trim()), child: const Text('Send')),

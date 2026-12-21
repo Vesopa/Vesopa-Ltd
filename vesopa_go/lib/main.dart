@@ -15,7 +15,7 @@ library;
 
 import 'dart:async';
 
-import 'package:flutter/material.dart';
+import 'package:flutter/material.dart' hide Text;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'counter/data/journal.dart';
@@ -51,6 +51,7 @@ import 'ui/tv.dart';
 import 'ui/resume_cover.dart';
 import 'ui/pages/play_page.dart' show PlayOverlay;
 
+import 'package:vesopa_go/i18n/i18n.dart';
 const demoOnly = bool.fromEnvironment('GO_DEMO_ONLY');
 
 void main() {
@@ -67,7 +68,8 @@ void main() {
   // Whether this is a television, before the first frame: a TV draws its
   // focus ring from the start and opens on a code, not a sign-in page.
   GoTerminalChoice.load();
-  GoDevice.load().whenComplete(() => runApp(const ProviderScope(child: GoApp())));
+  // English or Cymraeg, as chosen on this device (lib/i18n/i18n.dart).
+  Future.wait([GoDevice.load(), Lang.load()]).whenComplete(() => runApp(const ProviderScope(child: GoApp())));
 }
 
 /// The demo venue: The Vesopa Kitchen's menu at the counter, and a floor of

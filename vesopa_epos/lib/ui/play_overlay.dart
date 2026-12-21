@@ -6,7 +6,7 @@
 
 import 'dart:async';
 
-import 'package:flutter/material.dart';
+import 'package:flutter/material.dart' hide Text;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:url_launcher/url_launcher.dart';
@@ -15,6 +15,7 @@ import '../data/play_api.dart';
 import 'play_page.dart';
 import 'theme.dart';
 
+import 'package:vesopa_epos/i18n/i18n.dart';
 class TillPlayNow {
   const TillPlayNow({this.connected = false, this.playing = false, this.item, this.device, this.progressMs = 0, this.at, this.volume});
   final bool connected;
@@ -217,8 +218,8 @@ class _TillBar extends ConsumerWidget {
           ),
           IconButton(iconSize: 30, onPressed: () => n.toggle(), icon: Icon(now.playing ? Icons.pause : Icons.play_arrow)),
           IconButton(iconSize: 30, onPressed: () => n.next(), icon: const Icon(Icons.skip_next)),
-          IconButton(tooltip: 'All controls', onPressed: () => showTillPlayCard(context, onOpenPage), icon: const Icon(Icons.open_in_full)),
-          IconButton(tooltip: 'Make small', onPressed: () => _wide.value = false, icon: const Icon(Icons.close_fullscreen)),
+          IconButton(tooltip: tr('All controls'), onPressed: () => showTillPlayCard(context, onOpenPage), icon: const Icon(Icons.open_in_full)),
+          IconButton(tooltip: tr('Make small'), onPressed: () => _wide.value = false, icon: const Icon(Icons.close_fullscreen)),
           const SizedBox(width: 6),
         ]),
       ),
@@ -276,7 +277,7 @@ class _TillPlayCardState extends ConsumerState<_TillPlayCard> {
           padding: const EdgeInsets.all(22),
           child: Column(mainAxisSize: MainAxisSize.min, children: [
             Row(children: [
-              Image.asset(Theme.of(context).brightness == Brightness.dark ? 'assets/play/spotify-logo-white.png' : 'assets/play/spotify-logo-black.png', height: 24, semanticLabel: 'Spotify'),
+              Image.asset(Theme.of(context).brightness == Brightness.dark ? 'assets/play/spotify-logo-white.png' : 'assets/play/spotify-logo-black.png', height: 24, semanticLabel: tr('Spotify')),
               const Spacer(),
               IconButton(onPressed: () => Navigator.pop(context), icon: const Icon(Icons.close)),
             ]),

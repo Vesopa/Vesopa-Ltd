@@ -1,11 +1,12 @@
 import 'dart:async';
 
-import 'package:flutter/material.dart';
+import 'package:flutter/material.dart' hide Text;
 
 import '../data/hardware.dart';
 import '../data/lan/lan_link.dart' show LanPeer;
 import '../data/lan/lan_service.dart';
 
+import 'package:vesopa_epos/i18n/i18n.dart';
 /// The same file in the till, kitchen and display apps (tool/sync_hardware.py
 /// copies it with data/hardware.dart and the Windows code), so it carries its
 /// own colours rather than each app's theme.
@@ -336,7 +337,7 @@ class _HardwarePageState extends State<HardwarePage> {
       trailing: _busyOr(
         key,
         PopupMenuButton<String>(
-          tooltip: 'Options',
+          tooltip: tr('Options'),
           onSelected: (v) => _adapterAction(a, v),
           itemBuilder: (_) => [
             const PopupMenuItem(value: 'restart', child: Text('Restart adapter')),
@@ -458,10 +459,10 @@ class _HardwarePageState extends State<HardwarePage> {
       builder: (context) => AlertDialog(
         title: const Text('Hotspot name and password'),
         content: Column(mainAxisSize: MainAxisSize.min, children: [
-          TextField(controller: name, decoration: const InputDecoration(labelText: 'Name')),
+          TextField(controller: name, decoration: InputDecoration(labelText: tr('Name'))),
           TextField(
             controller: pass,
-            decoration: const InputDecoration(labelText: 'Password', helperText: 'At least 8 characters.'),
+            decoration: InputDecoration(labelText: tr('Password'), helperText: tr('At least 8 characters.')),
           ),
         ]),
         actions: [
@@ -620,7 +621,7 @@ class _HardwarePageState extends State<HardwarePage> {
           trailing: _busyOr(
             'dev-${d.id}',
             IconButton(
-              tooltip: 'Restart this device',
+              tooltip: tr('Restart this device'),
               icon: const Icon(Icons.restart_alt),
               onPressed: () async {
                 if (!await _confirm('Restart ${d.name}?',

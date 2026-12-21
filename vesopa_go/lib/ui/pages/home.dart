@@ -4,7 +4,7 @@
 ///   On its own         Sell · Bills · More
 library;
 
-import 'package:flutter/material.dart';
+import 'package:flutter/material.dart' hide Text;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../data/models.dart';
@@ -16,6 +16,7 @@ import 'order.dart';
 import 'quick_sale.dart';
 import 'tables.dart';
 
+import 'package:vesopa_go/i18n/i18n.dart';
 class HomePage extends ConsumerStatefulWidget {
   const HomePage({super.key});
   @override
@@ -47,7 +48,7 @@ class _HomePageState extends ConsumerState<HomePage> {
               avatar: const Icon(Icons.person_rounded, size: 18),
               label: Text(s.clerk?.name ?? ''),
               onPressed: () => ref.read(tapProvider.notifier).lock(),
-              tooltip: 'Sign off',
+              tooltip: tr('Sign off'),
             ),
           ),
         ],

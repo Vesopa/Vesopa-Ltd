@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:flutter/material.dart' hide Text;
 import 'package:intl/intl.dart';
 
 import '../../data/bill_rounds.dart';
@@ -9,6 +9,7 @@ import '../../data/tender_engine.dart';
 import '../theme.dart';
 import 'customer_card.dart';
 
+import 'package:vesopa_epos/i18n/i18n.dart';
 String _money(int minor) =>
     NumberFormat.currency(locale: 'en_GB', symbol: '£').format(minor / 100);
 
@@ -379,13 +380,13 @@ class _BillNav extends StatelessWidget {
           children: [
             _NavKey(
               icon: Icons.arrow_downward_rounded,
-              tooltip: 'Next item',
+              tooltip: tr('Next item'),
               onTap: on ? () => _step(1) : null,
             ),
             const SizedBox(width: 6),
             _NavKey(
               icon: Icons.arrow_upward_rounded,
-              tooltip: 'Previous item',
+              tooltip: tr('Previous item'),
               onTap: on ? () => _step(-1) : null,
             ),
           ],

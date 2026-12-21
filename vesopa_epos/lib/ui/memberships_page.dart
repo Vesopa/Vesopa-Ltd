@@ -25,7 +25,7 @@ library;
 
 import 'dart:async';
 
-import 'package:flutter/material.dart';
+import 'package:flutter/material.dart' hide Text;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
 
@@ -48,6 +48,7 @@ import 'theme.dart';
 import 'widgets/pos_message.dart';
 import 'widgets/pos_text_field.dart';
 
+import 'package:vesopa_epos/i18n/i18n.dart';
 String _money(int minor) => '£${(minor / 100).toStringAsFixed(2)}';
 
 String _date(DateTime? d) => d == null ? '—' : DateFormat('d MMM yyyy').format(d);
@@ -302,8 +303,8 @@ class _MembersTabState extends ConsumerState<_MembersTab> {
                   onChanged: _typed,
                   onSubmitted: (_) => _load(),
                   submitLabel: 'Search',
-                  decoration: const InputDecoration(
-                    hintText: 'Search name, card, phone or email',
+                  decoration: InputDecoration(
+                    hintText: tr('Search name, card, phone or email'),
                     prefixIcon: Icon(Icons.search),
                     border: OutlineInputBorder(),
                   ),
@@ -321,7 +322,7 @@ class _MembersTabState extends ConsumerState<_MembersTab> {
               IconButton(
                 onPressed: _load,
                 icon: const Icon(Icons.refresh),
-                tooltip: 'Refresh',
+                tooltip: tr('Refresh'),
               ),
             ],
           ),
@@ -1250,7 +1251,7 @@ class _ClassesTabState extends ConsumerState<_ClassesTab> {
               IconButton(
                 onPressed: _load,
                 icon: const Icon(Icons.refresh),
-                tooltip: 'Refresh',
+                tooltip: tr('Refresh'),
               ),
             ],
           ),
@@ -1623,7 +1624,7 @@ class _SessionSheetState extends ConsumerState<_SessionSheet> {
                                     child: const Text('Check in'),
                                   ),
                                 IconButton(
-                                  tooltip: 'Cancel booking',
+                                  tooltip: tr('Cancel booking'),
                                   onPressed: _busy ? null : () => _unbook(b),
                                   icon: const Icon(Icons.close),
                                 ),

@@ -11,7 +11,7 @@ library;
 import 'dart:async';
 import 'dart:io';
 
-import 'package:flutter/material.dart';
+import 'package:flutter/material.dart' hide Text;
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -23,6 +23,7 @@ import '../ui/tv.dart';
 import 'smart_tap.dart';
 import 'staff_card.dart';
 
+import 'package:vesopa_go/i18n/i18n.dart';
 const _useCamera = '\u0000camera';
 
 /// What a typing reader sent, trimmed, if it looks like a card: at least four
@@ -271,9 +272,9 @@ class _CardReadSheetState extends State<_CardReadSheet> with SingleTickerProvide
               textInputAction: TextInputAction.done,
               onSubmitted: (v) => v.trim().isEmpty ? null : _finish(v.trim()),
               decoration: InputDecoration(
-                labelText: 'Or type the number',
+                labelText: tr('Or type the number'),
                 suffixIcon: IconButton(
-                  tooltip: 'Use this number',
+                  tooltip: tr('Use this number'),
                   icon: const Icon(Icons.arrow_forward_rounded),
                   onPressed: () => _typed.text.trim().isEmpty ? null : _finish(_typed.text.trim()),
                 ),

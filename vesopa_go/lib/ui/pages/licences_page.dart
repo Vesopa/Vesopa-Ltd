@@ -13,7 +13,7 @@
 library;
 
 import 'package:flutter/foundation.dart';
-import 'package:flutter/material.dart';
+import 'package:flutter/material.dart' hide Text;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:url_launcher/url_launcher.dart';
 
@@ -22,6 +22,7 @@ import '../../data/api.dart';
 import '../../data/session.dart';
 import '../theme.dart';
 
+import 'package:vesopa_go/i18n/i18n.dart';
 /// The payment SDKs built into the app that are not open source: listed so
 /// the Open source tab is complete about what the app contains.
 @immutable
@@ -80,11 +81,11 @@ class LicencesPage extends StatelessWidget {
         child: Scaffold(
           appBar: AppBar(
             title: const Text('Licences'),
-            bottom: const TabBar(isScrollable: true, tabs: [
-              Tab(text: 'Open source'),
-              Tab(text: 'This device'),
-              Tab(text: 'Certifications'),
-              Tab(text: 'Terms & privacy'),
+            bottom: TabBar(isScrollable: true, tabs: [
+              Tab(text: tr('Open source')),
+              Tab(text: tr('This device')),
+              Tab(text: tr('Certifications')),
+              Tab(text: tr('Terms & privacy')),
             ]),
           ),
           body: const TabBarView(children: [_OpenSource(), _ThisDevice(), _Certifications(), _Terms()]),
@@ -131,7 +132,7 @@ class _OpenSourceState extends State<_OpenSource> with AutomaticKeepAliveClientM
               'each under its own licence.', style: t.bodyMedium),
           const SizedBox(height: 12),
           TextField(
-            decoration: const InputDecoration(prefixIcon: Icon(Icons.search_rounded), hintText: 'Find a package'),
+            decoration: InputDecoration(prefixIcon: Icon(Icons.search_rounded), hintText: tr('Find a package')),
             onChanged: (v) => setState(() => _filter = v.trim().toLowerCase()),
           ),
           const SizedBox(height: 12),

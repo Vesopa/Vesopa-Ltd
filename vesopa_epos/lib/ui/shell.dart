@@ -2,7 +2,7 @@ import 'licence_panel.dart';
 import 'dart:async';
 import 'dart:convert';
 
-import 'package:flutter/material.dart';
+import 'package:flutter/material.dart' hide Text;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -71,6 +71,7 @@ import '../payments/dojo_config.dart' show dojoConfigProvider;
 import '../printing/printer_transport.dart' show PrinterConfig;
 import 'package:intl/intl.dart';
 
+import 'package:vesopa_epos/i18n/i18n.dart';
 /// The till frame: fixed nav rail on the left, the selected page beside it.
 class PosShell extends ConsumerStatefulWidget {
   const PosShell({super.key});

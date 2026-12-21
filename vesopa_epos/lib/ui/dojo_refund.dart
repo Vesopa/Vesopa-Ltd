@@ -1,6 +1,6 @@
 import 'dart:async';
 
-import 'package:flutter/material.dart';
+import 'package:flutter/material.dart' hide Text;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../payments/go_terminal_provider.dart';
 import 'package:intl/intl.dart';
@@ -20,6 +20,7 @@ import 'permission_gate.dart';
 import 'teya_refund.dart';
 import 'theme.dart';
 
+import 'package:vesopa_epos/i18n/i18n.dart';
 String _money(int minor) =>
     NumberFormat.currency(locale: 'en_GB', symbol: '£').format(minor / 100);
 
@@ -929,7 +930,7 @@ class _RefundDialogState extends State<_RefundDialog> {
                     decimal: true,
                   ),
                   decoration: InputDecoration(
-                    labelText: 'Amount to refund',
+                    labelText: tr('Amount to refund'),
                     prefixText: '£ ',
                     errorText: _amount.text.isNotEmpty && !_valid
                         ? 'Between £0.01 and ${_money(widget.refundableMinor)}'

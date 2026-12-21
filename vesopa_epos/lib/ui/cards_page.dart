@@ -29,7 +29,7 @@ library;
 
 import 'dart:async';
 
-import 'package:flutter/material.dart';
+import 'package:flutter/material.dart' hide Text;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../data/card_repository.dart';
@@ -46,6 +46,7 @@ import 'printers_page.dart' show printerSettingsProvider;
 import 'theme.dart';
 import 'widgets/pos_message.dart';
 
+import 'package:vesopa_epos/i18n/i18n.dart';
 /// The most recent card read on this till, for the reader test below.
 ///
 /// A provider rather than page state, because the swipe that proves the reader
@@ -473,10 +474,10 @@ class _CardsPageState extends ConsumerState<CardsPage> {
             controller: name,
             autofocus: true,
             textCapitalization: TextCapitalization.words,
-            decoration: const InputDecoration(
-              labelText: 'Who is it for (optional)',
-              helperText: 'The card is created empty. Money goes on it when '
-                  'somebody pays for it.',
+            decoration: InputDecoration(
+              labelText: tr('Who is it for (optional)'),
+              helperText: tr('The card is created empty. Money goes on it when '
+                  'somebody pays for it.'),
               helperMaxLines: 3,
             ),
           ),

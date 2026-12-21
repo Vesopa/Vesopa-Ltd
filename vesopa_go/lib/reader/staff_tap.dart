@@ -7,7 +7,7 @@ library;
 
 import 'dart:async';
 
-import 'package:flutter/material.dart';
+import 'package:flutter/material.dart' hide Text;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../data/api.dart';
@@ -15,6 +15,7 @@ import '../data/models.dart';
 import '../data/session.dart';
 import 'vesopa_reader.dart';
 
+import 'package:vesopa_go/i18n/i18n.dart';
 /// The server's name for what is being approved.
 String approvalAction(TillPermission p) => switch (p) {
       TillPermission.refund => 'refund',

@@ -3,13 +3,14 @@
 /// caller decides what the code means.
 library;
 
-import 'package:flutter/material.dart';
+import 'package:flutter/material.dart' hide Text;
 import 'package:flutter/services.dart';
 import 'package:mobile_scanner/mobile_scanner.dart';
 
 import '../theme.dart';
 import '../tv.dart';
 
+import 'package:vesopa_go/i18n/i18n.dart';
 Future<String?> scanCode(BuildContext context, {required String title, String hint = ''}) =>
     showModalBottomSheet<String>(
       context: context,

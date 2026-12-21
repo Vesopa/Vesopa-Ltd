@@ -1,6 +1,6 @@
 import 'dart:async';
 
-import 'package:flutter/material.dart';
+import 'package:flutter/material.dart' hide Text;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../data/kitchen_remote.dart';
@@ -8,6 +8,7 @@ import '../main.dart' show apiBaseProvider, servedByProvider, sessionProvider;
 import 'theme.dart';
 import 'widgets/pos_message.dart';
 
+import 'package:vesopa_epos/i18n/i18n.dart';
 /// The till's client for its venue's kitchen.
 final kitchenRemoteProvider = Provider<KitchenRemote>(
   (ref) => KitchenRemote(
@@ -92,7 +93,7 @@ class _KitchenRemotePageState extends ConsumerState<KitchenRemotePage> {
         title: const Text('Kitchen Screen'),
         actions: [
           IconButton(
-            tooltip: 'Refresh',
+            tooltip: tr('Refresh'),
             icon: const Icon(Icons.refresh),
             onPressed: _load,
           ),
@@ -370,7 +371,7 @@ class _KitchenScreenSettingsCardState
           controller: c,
           autofocus: true,
           maxLength: 80,
-          decoration: const InputDecoration(hintText: 'Main kitchen, Lounge kitchen, Pizza oven'),
+          decoration: InputDecoration(hintText: tr('Main kitchen, Lounge kitchen, Pizza oven')),
           onSubmitted: (v) => Navigator.pop(ctx, v.trim()),
         ),
         actions: [
@@ -579,7 +580,7 @@ class _KitchenScreenSettingsCardState
                   const Text('Zoom', style: TextStyle(fontWeight: FontWeight.w700)),
                   const SizedBox(width: 12),
                   IconButton.filledTonal(
-                    tooltip: 'Smaller',
+                    tooltip: tr('Smaller'),
                     icon: const Icon(Icons.remove),
                     onPressed: _saving || (_effective.zoom ?? 100) <= 50
                         ? null
@@ -594,7 +595,7 @@ class _KitchenScreenSettingsCardState
                     ),
                   ),
                   IconButton.filledTonal(
-                    tooltip: 'Bigger',
+                    tooltip: tr('Bigger'),
                     icon: const Icon(Icons.add),
                     onPressed: _saving || (_effective.zoom ?? 100) >= 300
                         ? null
@@ -648,10 +649,10 @@ class _KitchenScreenSettingsCardState
                     child: TextField(
                       controller: _note,
                       maxLength: 160,
-                      decoration: const InputDecoration(
-                        labelText: 'Note from the front',
-                        hintText: '86 salmon',
-                        helperText: 'Shown when the note widget is on. Empty to clear.',
+                      decoration: InputDecoration(
+                        labelText: tr('Note from the front'),
+                        hintText: tr('86 salmon'),
+                        helperText: tr('Shown when the note widget is on. Empty to clear.'),
                       ),
                       onSubmitted: (v) => _saveWidgets(note: v.trim()),
                     ),

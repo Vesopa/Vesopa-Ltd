@@ -1,10 +1,11 @@
-import 'package:flutter/material.dart';
+import 'package:flutter/material.dart' hide Text;
 import 'package:intl/intl.dart';
 
 import '../../data/receipt_repository.dart';
 import '../theme.dart';
 import 'basket_panel.dart' show money;
 
+import 'package:vesopa_epos/i18n/i18n.dart';
 /// The right-hand side of a receipt row: how it was paid and where it stands.
 ///
 /// "At all the receipts at the right side, dojo paid can be seen card icon or

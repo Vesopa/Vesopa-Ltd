@@ -1,6 +1,6 @@
 import 'dart:async';
 
-import 'package:flutter/material.dart';
+import 'package:flutter/material.dart' hide Text;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
 
@@ -11,6 +11,7 @@ import '../payments/teya_sdk_provider.dart';
 import 'dojo_refund.dart' show tillDojo;
 import 'widgets/basket_panel.dart' show money;
 
+import 'package:vesopa_epos/i18n/i18n.dart';
 /// Card payments and refunds that did not go through, with Dojo's reference
 /// and the reason, kept apart from the paid receipts.
 ///

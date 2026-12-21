@@ -2,7 +2,7 @@
 /// Sale on a phone; a column of its own beside the menu on a tablet.
 library;
 
-import 'package:flutter/material.dart';
+import 'package:flutter/material.dart' hide Text;
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:vesopa_go/data/models.dart';
@@ -13,6 +13,7 @@ import 'package:vesopa_go/ui/theme.dart';
 import '../data/lite_state.dart';
 import 'receipt_view.dart' show askManager;
 
+import 'package:vesopa_go/i18n/i18n.dart';
 class SalePanel extends ConsumerStatefulWidget {
   const SalePanel({super.key, this.onPay, this.inSheet = false});
 
@@ -99,7 +100,7 @@ class _SalePanelState extends ConsumerState<SalePanel> {
               ),
               if (short)
                 IconButton(
-                  tooltip: 'Discount',
+                  tooltip: tr('Discount'),
                   onPressed: bill.paidMinor > 0 ? null : () => _discount(bill),
                   icon: const Icon(Icons.percent_rounded),
                 )
@@ -110,7 +111,7 @@ class _SalePanelState extends ConsumerState<SalePanel> {
                   label: const Text('Discount'),
                 ),
               IconButton(
-                tooltip: 'Clear the sale',
+                tooltip: tr('Clear the sale'),
                 onPressed: bill.paidMinor > 0 || bill.lines.any((l) => l.sent) ? null : () => _clear(),
                 icon: const Icon(Icons.delete_outline_rounded),
               ),
@@ -223,12 +224,12 @@ class _SalePanelState extends ConsumerState<SalePanel> {
                                   ),
                                   const SizedBox(width: 8),
                                   IconButton.filledTonal(
-                                    tooltip: 'One more',
+                                    tooltip: tr('One more'),
                                     onPressed: () => session.changeQuantity(bill.id, l.id, 1),
                                     icon: const Icon(Icons.add_rounded),
                                   ),
                                   const SizedBox(width: 8),
-                                  IconButton.filledTonal(tooltip: 'Note', onPressed: () => _edit(bill, l), icon: const Icon(Icons.edit_note_rounded)),
+                                  IconButton.filledTonal(tooltip: tr('Note'), onPressed: () => _edit(bill, l), icon: const Icon(Icons.edit_note_rounded)),
                                 ],
                               ),
                             ),

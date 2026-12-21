@@ -20,7 +20,7 @@ library;
 
 import 'dart:async';
 
-import 'package:flutter/material.dart';
+import 'package:flutter/material.dart' hide Text;
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:wakelock_plus/wakelock_plus.dart';
@@ -37,6 +37,7 @@ import '../payments/stripe_tap.dart';
 import '../ui/theme.dart';
 import 'mode_settings.dart';
 
+import 'package:vesopa_go/i18n/i18n.dart';
 /// One payment a till has sent.
 @immutable
 class TerminalAsk {
@@ -654,7 +655,7 @@ class _TerminalModePageState extends ConsumerState<TerminalModePage> {
             right: 8,
             top: 4,
             child: IconButton(
-              tooltip: 'Settings',
+              tooltip: tr('Settings'),
               onPressed: () => showModeSettings(context, ref),
               icon: const Icon(Icons.settings_rounded),
             ),

@@ -16,7 +16,7 @@ library;
 import 'dart:convert';
 import 'dart:io';
 
-import 'package:flutter/material.dart';
+import 'package:flutter/material.dart' hide Text;
 import 'package:image_picker/image_picker.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -24,6 +24,7 @@ import 'package:video_player/video_player.dart';
 
 import '../../ui/theme.dart';
 
+import 'package:vesopa_go/i18n/i18n.dart';
 @immutable
 class LocalAdvert {
   const LocalAdvert({required this.path, required this.video, this.seconds = 10, this.name = ''});
@@ -184,7 +185,7 @@ class _LocalAdvertsPageState extends State<LocalAdvertsPage> {
                 alignment: Alignment.topRight,
                 child: Padding(
                   padding: const EdgeInsets.all(8),
-                  child: IconButton.filledTonal(autofocus: true, tooltip: 'Close', onPressed: () => Navigator.pop(c), icon: const Icon(Icons.close_rounded)),
+                  child: IconButton.filledTonal(autofocus: true, tooltip: tr('Close'), onPressed: () => Navigator.pop(c), icon: const Icon(Icons.close_rounded)),
                 ),
               ),
             ),
@@ -259,13 +260,13 @@ class _LocalAdvertsPageState extends State<LocalAdvertsPage> {
                       Row(children: [
                         Text('Shown for ${a.seconds} s', style: t.bodySmall),
                         IconButton(
-                          tooltip: 'Shorter',
+                          tooltip: tr('Shorter'),
                           visualDensity: VisualDensity.compact,
                           onPressed: a.seconds <= 5 ? null : () => _keep([for (final x in _list) x.path == a.path ? x.copyWith(seconds: x.seconds - 5) : x]),
                           icon: const Icon(Icons.remove_circle_outline_rounded),
                         ),
                         IconButton(
-                          tooltip: 'Longer',
+                          tooltip: tr('Longer'),
                           visualDensity: VisualDensity.compact,
                           onPressed: a.seconds >= 120 ? null : () => _keep([for (final x in _list) x.path == a.path ? x.copyWith(seconds: x.seconds + 5) : x]),
                           icon: const Icon(Icons.add_circle_outline_rounded),
@@ -274,7 +275,7 @@ class _LocalAdvertsPageState extends State<LocalAdvertsPage> {
                   ]),
                 ),
                 IconButton(
-                  tooltip: 'Earlier',
+                  tooltip: tr('Earlier'),
                   onPressed: i == 0
                       ? null
                       : () {
@@ -284,7 +285,7 @@ class _LocalAdvertsPageState extends State<LocalAdvertsPage> {
                         },
                   icon: const Icon(Icons.arrow_upward_rounded),
                 ),
-                IconButton(tooltip: 'Remove', onPressed: () => _remove(a), icon: const Icon(Icons.delete_outline_rounded)),
+                IconButton(tooltip: tr('Remove'), onPressed: () => _remove(a), icon: const Icon(Icons.delete_outline_rounded)),
               ]),
             ),
           ),

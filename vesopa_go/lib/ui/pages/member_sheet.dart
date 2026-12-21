@@ -6,7 +6,7 @@ library;
 
 import 'dart:async';
 
-import 'package:flutter/material.dart';
+import 'package:flutter/material.dart' hide Text;
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:mobile_scanner/mobile_scanner.dart';
@@ -17,6 +17,7 @@ import '../../data/session.dart';
 import '../../reader/vesopa_reader.dart';
 import '../theme.dart';
 
+import 'package:vesopa_go/i18n/i18n.dart';
 class MemberSheet extends ConsumerStatefulWidget {
   const MemberSheet({super.key, required this.billId});
   final String billId;
@@ -203,7 +204,7 @@ class _MemberSheetState extends ConsumerState<MemberSheet> {
             TextField(
               controller: _number,
               keyboardType: TextInputType.number,
-              decoration: const InputDecoration(labelText: 'Card or member number'),
+              decoration: InputDecoration(labelText: tr('Card or member number')),
               onSubmitted: _look,
             ),
             const SizedBox(height: 12),
@@ -227,7 +228,7 @@ Future<void> askVoucher(BuildContext context, WidgetRef ref, Bill bill) async {
     context: context,
     builder: (c) => AlertDialog(
       title: const Text('Voucher'),
-      content: TextField(controller: ctl, textCapitalization: TextCapitalization.characters, autofocus: true, decoration: const InputDecoration(labelText: 'Voucher code')),
+      content: TextField(controller: ctl, textCapitalization: TextCapitalization.characters, autofocus: true, decoration: InputDecoration(labelText: tr('Voucher code'))),
       actions: [
         TextButton(onPressed: () => Navigator.pop(c), child: const Text('Cancel')),
         FilledButton(onPressed: () => Navigator.pop(c, ctl.text.trim().toUpperCase()), child: const Text('Check')),

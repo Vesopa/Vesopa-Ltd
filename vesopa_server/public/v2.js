@@ -498,7 +498,12 @@
         cur.value = was;
       }
     });
-    const lang = el('select', { class: 'v2-dev-select', 'aria-label': 'Language' }, el('option', { value: 'en-GB', text: 'English (UK)' }));
+    // English or Cymraeg on this device (public/i18n.js; owner, 2026-12-21).
+    const langs = (window.VesopaLang && VesopaLang.languages) || [['en', 'English (UK)']];
+    const lang = el('select', { class: 'v2-dev-select', 'aria-label': 'Language', translate: 'no' },
+      ...langs.map(([v, t]) => el('option', { value: v, text: t })));
+    lang.value = (window.VesopaLang && VesopaLang.code) || 'en';
+    lang.addEventListener('change', () => { if (window.VesopaLang) VesopaLang.set(lang.value); });
     const fs = el('button', { type: 'button', class: 'v2-pill soft', text: fullOn() ? 'Leave' : 'Go full screen' });
     fs.addEventListener('click', () => { toggleFull(); setTimeout(() => { fs.textContent = fullOn() ? 'Leave' : 'Go full screen'; }, 300); });
     return el('section', { class: 'v2-dev', 'aria-label': 'This device' },

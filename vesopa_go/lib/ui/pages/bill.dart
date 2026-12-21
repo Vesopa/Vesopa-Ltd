@@ -1,7 +1,7 @@
 /// Bills: every open one, and one bill to split and pay at the table.
 library;
 
-import 'package:flutter/material.dart';
+import 'package:flutter/material.dart' hide Text;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../counter/ui/sales_page.dart';
@@ -14,6 +14,7 @@ import 'order.dart';
 import 'member_sheet.dart';
 import 'pay_sheet.dart';
 
+import 'package:vesopa_go/i18n/i18n.dart';
 class BillsPage extends ConsumerWidget {
   const BillsPage({super.key});
 
@@ -42,7 +43,7 @@ class BillsPage extends ConsumerWidget {
     return DefaultTabController(
       length: 2,
       child: Column(children: [
-        const TabBar(tabs: [Tab(text: 'Open'), Tab(text: 'Paid today')]),
+        TabBar(tabs: [Tab(text: tr('Open')), Tab(text: tr('Paid today'))]),
         Expanded(
           child: TabBarView(children: [
             if (bills.isEmpty)
@@ -143,7 +144,7 @@ class BillPage extends ConsumerWidget {
     return Scaffold(
       appBar: AppBar(title: Text(bill.name), actions: [
         IconButton(
-          tooltip: 'Add items',
+          tooltip: tr('Add items'),
           icon: const Icon(Icons.add_shopping_cart_rounded),
           onPressed: () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => OrderPage(billId: bill.id))),
         ),
@@ -165,7 +166,7 @@ class BillPage extends ConsumerWidget {
             Expanded(child: Text('${bill.member!.name}${bill.memberDiscountMinor > 0 ? ' (member discount)' : ''}')),
             if (bill.memberDiscountMinor > 0) Money(-bill.memberDiscountMinor),
             IconButton(
-              tooltip: 'Take the member off',
+              tooltip: tr('Take the member off'),
               icon: const Icon(Icons.close_rounded, size: 18),
               onPressed: () => ref.read(tapProvider.notifier).setMember(bill.id, null),
             ),

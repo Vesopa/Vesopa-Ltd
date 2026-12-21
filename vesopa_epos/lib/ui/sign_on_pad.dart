@@ -28,7 +28,7 @@
 /// terminal they were on and offers to bring the bill they left there.
 library;
 
-import 'package:flutter/material.dart';
+import 'package:flutter/material.dart' hide Text;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../data/local/database.dart';
@@ -38,6 +38,7 @@ import 'staff_handover.dart';
 import 'widgets/pos_message.dart';
 import 'widgets/staff_pin_pad.dart';
 
+import 'package:vesopa_epos/i18n/i18n.dart';
 /// Offer the till to somebody else.
 ///
 /// Returns the id of a bill the caller should switch to — the one the new clerk

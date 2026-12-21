@@ -33,7 +33,7 @@ library;
 
 import 'dart:async';
 
-import 'package:flutter/material.dart';
+import 'package:flutter/material.dart' hide Text;
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
@@ -45,6 +45,7 @@ import 'theme.dart';
 import 'widgets/on_screen_keyboard.dart' show PosKeyboardMode;
 import 'widgets/pos_text_field.dart';
 
+import 'package:vesopa_epos/i18n/i18n.dart';
 String _money(int minor) => '£${(minor / 100).toStringAsFixed(2)}';
 
 /// "Today 19:30", "Tomorrow 14:00", "Sat 18 Oct 19:30".
@@ -327,9 +328,9 @@ class _GateState extends ConsumerState<_Gate> {
             mode: PosKeyboardMode.text,
             textCapitalization: TextCapitalization.characters,
             submitLabel: 'Check',
-            decoration: const InputDecoration(
-              labelText: 'Code',
-              hintText: 'As printed under the QR code',
+            decoration: InputDecoration(
+              labelText: tr('Code'),
+              hintText: tr('As printed under the QR code'),
             ),
             onSubmitted: (v) => Navigator.of(context).pop(v),
           ),
@@ -398,7 +399,7 @@ class _GateState extends ConsumerState<_Gate> {
                   IconButton(
                     onPressed: _load,
                     icon: const Icon(Icons.refresh),
-                    tooltip: 'Refresh',
+                    tooltip: tr('Refresh'),
                   ),
                 ],
               ),
@@ -490,8 +491,8 @@ class _ScanBox extends StatelessWidget {
               ),
             )
           : null,
-      hintText: 'Scan a ticket',
-      helperText: 'The scanner types here. Return checks the ticket.',
+      hintText: tr('Scan a ticket'),
+      helperText: tr('The scanner types here. Return checks the ticket.'),
       border: const OutlineInputBorder(),
       contentPadding: const EdgeInsets.symmetric(vertical: 22, horizontal: 16),
     ),

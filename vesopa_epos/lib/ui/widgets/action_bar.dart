@@ -1,8 +1,9 @@
-import 'package:flutter/material.dart';
+import 'package:flutter/material.dart' hide Text;
 
 import '../layout.dart';
 import '../theme.dart';
 
+import 'package:vesopa_epos/i18n/i18n.dart';
 /// One button on the till's action bar.
 class PosAction {
   const PosAction({

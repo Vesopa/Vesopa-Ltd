@@ -4,7 +4,7 @@
 /// once, then the page opens.
 library;
 
-import 'package:flutter/material.dart';
+import 'package:flutter/material.dart' hide Text;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../counter/ui/receipt_view.dart' show askManager;
@@ -13,6 +13,7 @@ import '../../data/session.dart';
 import 'events_page.dart';
 import 'memberships_page.dart';
 
+import 'package:vesopa_go/i18n/i18n.dart';
 class _Gate extends ConsumerStatefulWidget {
   const _Gate({required this.mode, required this.why, required this.child});
   final String mode;

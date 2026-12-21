@@ -1,6 +1,6 @@
 import 'dart:async';
 
-import 'package:flutter/material.dart';
+import 'package:flutter/material.dart' hide Text;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
 
@@ -13,6 +13,7 @@ import 'theme.dart';
 import '../data/till_permissions.dart';
 import 'permission_gate.dart';
 
+import 'package:vesopa_epos/i18n/i18n.dart';
 String _money(int minor) =>
     NumberFormat.currency(locale: 'en_GB', symbol: '£').format(minor / 100);
 
@@ -184,8 +185,8 @@ class _CardMachinePageState extends ConsumerState<CardMachinePage> {
           controller: controller,
           autofocus: true,
           keyboardType: const TextInputType.numberWithOptions(decimal: true),
-          decoration: const InputDecoration(
-            labelText: 'Amount',
+          decoration: InputDecoration(
+            labelText: tr('Amount'),
             prefixText: '£ ',
             border: OutlineInputBorder(),
           ),
@@ -545,7 +546,7 @@ class _CardPaymentsListState extends ConsumerState<CardPaymentsList> {
             Text('Card payments on this till', style: theme.textTheme.titleMedium),
             const Spacer(),
             IconButton(
-              tooltip: 'Refresh',
+              tooltip: tr('Refresh'),
               onPressed: _load,
               icon: const Icon(Icons.refresh),
             ),

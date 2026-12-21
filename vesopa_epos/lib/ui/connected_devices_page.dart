@@ -13,7 +13,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
-import 'package:flutter/material.dart';
+import 'package:flutter/material.dart' hide Text;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../data/lan/lan_link.dart';
@@ -25,6 +25,7 @@ import 'theme.dart';
 import 'widgets/pos_text_field.dart';
 import 'widgets/on_screen_keyboard.dart' show PosKeyboardMode;
 
+import 'package:vesopa_epos/i18n/i18n.dart';
 /// Ask for the day's code, then open the page.
 Future<void> openConnectedDevices(BuildContext context) async {
   final code = TextEditingController();
@@ -38,7 +39,7 @@ Future<void> openConnectedDevices(BuildContext context) async {
           controller: code,
           autofocus: true,
           mode: PosKeyboardMode.number,
-          decoration: const InputDecoration(labelText: "Today's support code"),
+          decoration: InputDecoration(labelText: tr("Today's support code")),
           onSubmitted: (_) => Navigator.pop(context, true),
         ),
       ),
@@ -254,7 +255,7 @@ class _ConnectedDevicesPageState extends ConsumerState<ConnectedDevicesPage> {
     return Scaffold(
       appBar: AppBar(
         title: const Text('Connected devices'),
-        actions: [IconButton(icon: const Icon(Icons.refresh), tooltip: 'Check again', onPressed: _load)],
+        actions: [IconButton(icon: const Icon(Icons.refresh), tooltip: tr('Check again'), onPressed: _load)],
       ),
       body: ListView(
         padding: const EdgeInsets.all(16),

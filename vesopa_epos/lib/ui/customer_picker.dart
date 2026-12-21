@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:flutter/material.dart' hide Text;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../data/customer_repository.dart';
@@ -10,6 +10,7 @@ import 'widgets/scheme_picker.dart';
 import 'widgets/on_screen_keyboard.dart';
 import 'widgets/pos_text_field.dart';
 
+import 'package:vesopa_epos/i18n/i18n.dart';
 final customerRepoProvider = Provider<CustomerRepository>(
   (ref) => CustomerRepository(
     apiBase: ref.watch(apiBaseProvider),
@@ -112,8 +113,8 @@ class _CustomerPickerState extends ConsumerState<_CustomerPicker> {
                 autofocus: true,
                 onChanged: _query,
                 submitLabel: 'Search',
-                decoration: const InputDecoration(
-                  hintText: 'Search name, member no., phone or email',
+                decoration: InputDecoration(
+                  hintText: tr('Search name, member no., phone or email'),
                   prefixIcon: Icon(Icons.search),
                   border: OutlineInputBorder(),
                 ),
@@ -262,17 +263,17 @@ class _NewCustomerDialogState extends ConsumerState<_NewCustomerDialog> {
                 controller: _name,
                 autofocus: true,
                 textCapitalization: TextCapitalization.words,
-                decoration: const InputDecoration(labelText: 'Name'),
+                decoration: InputDecoration(labelText: tr('Name')),
               ),
               PosTextField(
                 controller: _phone,
                 mode: PosKeyboardMode.number,
-                decoration: const InputDecoration(labelText: 'Phone'),
+                decoration: InputDecoration(labelText: tr('Phone')),
               ),
               PosTextField(
                 controller: _email,
                 textCapitalization: TextCapitalization.none,
-                decoration: const InputDecoration(labelText: 'Email'),
+                decoration: InputDecoration(labelText: tr('Email')),
               ),
               const SizedBox(height: 12),
               Row(
@@ -281,7 +282,7 @@ class _NewCustomerDialogState extends ConsumerState<_NewCustomerDialog> {
                     child: DropdownButtonFormField<String>(
                       initialValue: _discountType,
                       decoration:
-                          const InputDecoration(labelText: 'Discount'),
+                          InputDecoration(labelText: tr('Discount')),
                       items: const [
                         DropdownMenuItem(value: 'none', child: Text('None')),
                         DropdownMenuItem(

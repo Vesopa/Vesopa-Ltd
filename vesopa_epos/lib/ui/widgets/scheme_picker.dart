@@ -12,10 +12,11 @@
 /// it did before schemes existed.
 library;
 
-import 'package:flutter/material.dart';
+import 'package:flutter/material.dart' hide Text;
 
 import '../../data/loyalty_schemes.dart';
 
+import 'package:vesopa_epos/i18n/i18n.dart';
 /// The schemes a clerk may hand out: live, and offered at the till. A scheme
 /// for the committee is one the venue sets in the back office.
 List<LoyaltyScheme> tillSchemes(List<LoyaltyScheme> all) =>

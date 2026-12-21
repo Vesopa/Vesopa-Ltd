@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:flutter/material.dart' hide Text;
 import 'package:intl/intl.dart';
 
 import '../data/commerce.dart';
@@ -6,6 +6,7 @@ import 'widgets/on_screen_keyboard.dart';
 import 'widgets/pos_text_field.dart';
 import 'widgets/scheme_picker.dart';
 
+import 'package:vesopa_epos/i18n/i18n.dart';
 String _money(int minor) =>
     NumberFormat.currency(locale: 'en_GB', symbol: '£').format(minor / 100);
 
@@ -193,10 +194,10 @@ class _GiftCardDialogState extends State<_GiftCardDialog> {
               autofocus: true,
               textCapitalization: TextCapitalization.characters,
               decoration: InputDecoration(
-                labelText: 'Card code',
+                labelText: tr('Card code'),
                 // Typed with or without dashes, or scanned: the card's QR
                 // (a Wallet pass or printed card) is found too.
-                hintText: 'Scan the card, or type its code',
+                hintText: tr('Scan the card, or type its code'),
                 suffixIcon: IconButton(
                   icon: _busy
                       ? const SizedBox(
@@ -332,7 +333,7 @@ class _VoucherDialogState extends State<_VoucherDialog> {
               autofocus: true,
               textCapitalization: TextCapitalization.characters,
               decoration: InputDecoration(
-                labelText: 'Voucher code',
+                labelText: tr('Voucher code'),
                 suffixIcon: IconButton(
                   icon: _busy
                       ? const SizedBox(
@@ -468,8 +469,8 @@ class _DepositDialogState extends State<_DepositDialog> {
               autofocus: true,
               textCapitalization: TextCapitalization.characters,
               decoration: InputDecoration(
-                labelText: 'Deposit reference',
-                hintText: 'DEP-123456',
+                labelText: tr('Deposit reference'),
+                hintText: tr('DEP-123456'),
                 suffixIcon: IconButton(
                   icon: _busy
                       ? const SizedBox(
@@ -727,8 +728,8 @@ class _LoyaltyDialogState extends State<_LoyaltyDialog> {
                 autofocus: true,
                 submitLabel: 'Search',
                 decoration: InputDecoration(
-                  labelText: 'Phone, name or card number',
-                  hintText: 'Search the loyalty scheme',
+                  labelText: tr('Phone, name or card number'),
+                  hintText: tr('Search the loyalty scheme'),
                   suffixIcon: IconButton(
                     icon: _busy
                         ? const SizedBox(
@@ -795,13 +796,13 @@ class _LoyaltyDialogState extends State<_LoyaltyDialog> {
                 PosTextField(
                   controller: _name,
                   textCapitalization: TextCapitalization.words,
-                  decoration: const InputDecoration(labelText: 'Name'),
+                  decoration: InputDecoration(labelText: tr('Name')),
                 ),
                 const SizedBox(height: 10),
                 PosTextField(
                   controller: _phone,
                   mode: PosKeyboardMode.number,
-                  decoration: const InputDecoration(labelText: 'Phone number'),
+                  decoration: InputDecoration(labelText: tr('Phone number')),
                 ),
                 const SizedBox(height: 10),
                 FilledButton.tonalIcon(
@@ -1248,8 +1249,8 @@ class _GratuityDialogState extends State<_GratuityDialog> {
             PosTextField(
               controller: _custom,
               mode: PosKeyboardMode.decimal,
-              decoration: const InputDecoration(
-                labelText: 'Or a set amount (£)',
+              decoration: InputDecoration(
+                labelText: tr('Or a set amount (£)'),
                 prefixText: '£ ',
               ),
               onChanged: (_) => setState(() {

@@ -1,6 +1,6 @@
 import 'dart:typed_data';
 
-import 'package:flutter/material.dart';
+import 'package:flutter/material.dart' hide Text;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:printing/printing.dart';
 
@@ -16,6 +16,7 @@ import 'receipt_pdf.dart';
 import 'receipt_pdf_view.dart';
 import 'widgets/pos_message.dart';
 
+import 'package:vesopa_epos/i18n/i18n.dart';
 /// What the clerk chose to do with a finished sale.
 enum PrintChoice { customerReceipt, kitchenTicket, both, none }
 

@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:flutter/material.dart' hide Text;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
 
@@ -19,6 +19,7 @@ import 'permission_gate.dart';
 import 'printers_page.dart' show printerSettingsProvider;
 import 'theme.dart';
 
+import 'package:vesopa_epos/i18n/i18n.dart';
 String _money(int minor) =>
     NumberFormat.currency(locale: 'en_GB', symbol: '£').format(minor / 100);
 
@@ -288,7 +289,7 @@ class _TeyaRefundDialogState extends State<_TeyaRefundDialog> {
                 controller: _amount,
                 autofocus: true,
                 keyboardType: const TextInputType.numberWithOptions(decimal: true),
-                decoration: const InputDecoration(prefixText: '£ ', labelText: 'Amount to refund'),
+                decoration: InputDecoration(prefixText: '£ ', labelText: tr('Amount to refund')),
                 onChanged: (_) => setState(() {}),
               ),
             ],

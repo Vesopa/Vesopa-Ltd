@@ -27,7 +27,7 @@ library;
 
 import 'dart:async';
 
-import 'package:flutter/material.dart';
+import 'package:flutter/material.dart' hide Text;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../data/local/database.dart';
@@ -35,6 +35,7 @@ import '../main.dart' show staffRepositoryProvider;
 import '../data/swipe_cards.dart';
 import 'pin_dialog.dart';
 
+import 'package:vesopa_epos/i18n/i18n.dart';
 /// Where a swiped card goes while an approval is waiting for one.
 ///
 /// Static because there is one counter and one reader, and because the till's

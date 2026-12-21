@@ -1,9 +1,10 @@
 import 'dart:async';
 import 'dart:typed_data';
 
-import 'package:flutter/material.dart';
+import 'package:flutter/material.dart' hide Text;
 import 'package:printing/printing.dart';
 
+import 'package:vesopa_epos/i18n/i18n.dart';
 /// A receipt PDF on screen, built once and drawn once.
 ///
 /// This replaces `PdfPreview` for receipts, which was the "loading, loading"

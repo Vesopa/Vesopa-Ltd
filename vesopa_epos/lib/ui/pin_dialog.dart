@@ -13,8 +13,9 @@
 /// terminal has no keyboard, and the one it can raise covers the dialog.
 library;
 
-import 'package:flutter/material.dart';
+import 'package:flutter/material.dart' hide Text;
 
+import 'package:vesopa_epos/i18n/i18n.dart';
 /// A staff PIN is 1 to 8 digits, unique per venue (owner, 2026-12-16). A pad
 /// signs on the moment the digits are exactly somebody's PIN
 /// (StaffRepository.isWholePin, which pauses briefly when another PIN starts

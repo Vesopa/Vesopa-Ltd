@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:flutter/material.dart' hide Text;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../data/till_settings.dart';
@@ -11,6 +11,7 @@ import '../main.dart'
 import '../printing/print_targets.dart';
 import 'widgets/pos_message.dart';
 
+import 'package:vesopa_epos/i18n/i18n.dart';
 /// Where each kitchen station's tickets come out: paper, a screen, or both.
 ///
 /// Lives on the printers screen because that is where somebody goes when they
@@ -228,21 +229,21 @@ class _StationRow extends StatelessWidget {
               child: CircularProgressIndicator(strokeWidth: 2),
             )
           : SegmentedButton<KitchenDelivery>(
-              segments: const [
+              segments: [
                 ButtonSegment(
                   value: KitchenDelivery.printer,
                   icon: Icon(Icons.print_outlined),
-                  tooltip: 'Print a ticket at this station',
+                  tooltip: tr('Print a ticket at this station'),
                 ),
                 ButtonSegment(
                   value: KitchenDelivery.screen,
                   icon: Icon(Icons.tv_outlined),
-                  tooltip: 'Show it on the kitchen screen instead',
+                  tooltip: tr('Show it on the kitchen screen instead'),
                 ),
                 ButtonSegment(
                   value: KitchenDelivery.both,
                   icon: Icon(Icons.done_all),
-                  tooltip: 'Both — paper and screen',
+                  tooltip: tr('Both — paper and screen'),
                 ),
               ],
               selected: {mode},

@@ -239,7 +239,7 @@ document.addEventListener('click', async (e) => {
   const pin = e.target.closest && e.target.closest('[data-lan-pin]');
   if (pin) {
     const id = pin.getAttribute('data-lan-pin');
-    const unpin = pin.textContent.trim() === 'Unpin';
+    const unpin = ['Unpin', window.VesopaLang ? VesopaLang.t('Unpin') : 'Unpin'].includes(pin.textContent.trim());
     try {
       await api('/lan/settings', { method: 'PUT', body: JSON.stringify({ preferred_hub: unpin ? null : id }) });
       toast(unpin ? 'No till is pinned; the longest running is the main one.' : 'Pinned. That till becomes the main one within a minute.');

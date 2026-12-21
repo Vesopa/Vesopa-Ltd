@@ -1,6 +1,6 @@
 import 'dart:async';
 
-import 'package:flutter/material.dart';
+import 'package:flutter/material.dart' hide Text;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../data/fonts.dart';
@@ -20,6 +20,7 @@ import '../dinein_sheet.dart';
 import 'open_bills_strip.dart';
 import 'print_status.dart';
 
+import 'package:vesopa_epos/i18n/i18n.dart';
 /// What the bar needs to know about the sale it is sitting on.
 ///
 /// Passed in rather than read from providers here, because these four things

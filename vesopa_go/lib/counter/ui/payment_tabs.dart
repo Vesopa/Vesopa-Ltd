@@ -1,5 +1,5 @@
 import 'package:flutter/foundation.dart' show defaultTargetPlatform, TargetPlatform;
-import 'package:flutter/material.dart';
+import 'package:flutter/material.dart' hide Text;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../data/api.dart';
@@ -9,6 +9,7 @@ import '../../payments/payment_service.dart';
 import '../../ui/theme.dart';
 import '../data/lite_state.dart';
 
+import 'package:vesopa_go/i18n/i18n.dart';
 /// How this device takes a card, chosen on the device (owner, 2026-12-20:
 /// "a changing option from the devices ... like 3 top tab bar"):
 ///

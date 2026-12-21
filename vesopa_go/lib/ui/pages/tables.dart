@@ -4,7 +4,7 @@ library;
 
 import 'dart:math' as math;
 
-import 'package:flutter/material.dart';
+import 'package:flutter/material.dart' hide Text;
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -17,6 +17,7 @@ import '../theme.dart';
 import 'floor_editor.dart';
 import 'scan_sheet.dart';
 
+import 'package:vesopa_go/i18n/i18n.dart';
 class TablesPage extends ConsumerStatefulWidget {
   const TablesPage({super.key});
   @override
@@ -187,7 +188,7 @@ class _TablesPageState extends ConsumerState<TablesPage> {
           controller: field,
           autofocus: true,
           textCapitalization: TextCapitalization.words,
-          decoration: const InputDecoration(hintText: 'A name, or leave it blank'),
+          decoration: InputDecoration(hintText: tr('A name, or leave it blank')),
           onSubmitted: (v) => Navigator.pop(c, v),
         ),
         actions: [
@@ -276,14 +277,14 @@ class _TablesPageState extends ConsumerState<TablesPage> {
           if (s.clerk?.can(TillPermission.isManager) ?? false) ...[
             SizedBox(width: phone ? 0 : 8),
             IconButton.outlined(
-              tooltip: 'Arrange tables',
+              tooltip: tr('Arrange tables'),
               onPressed: area == null ? null : () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => FloorEditorPage(area: area))),
               icon: const Icon(Icons.edit_location_alt_rounded),
             ),
           ],
           if (go.scanTableQr) ...[
             SizedBox(width: phone ? 4 : 8),
-            IconButton.outlined(tooltip: 'Scan table QR', onPressed: _scan, icon: const Icon(Icons.qr_code_scanner_rounded)),
+            IconButton.outlined(tooltip: tr('Scan table QR'), onPressed: _scan, icon: const Icon(Icons.qr_code_scanner_rounded)),
           ],
         ]),
       ),

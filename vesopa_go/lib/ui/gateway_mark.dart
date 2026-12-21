@@ -4,7 +4,7 @@
 /// untouched, so it reads the same in Night and Day.
 library;
 
-import 'package:flutter/material.dart';
+import 'package:flutter/material.dart' hide Text;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 
@@ -16,6 +16,7 @@ import '../payments/teya_sdk_mobile.dart' show TeyaMobilePayments;
 import '../counter/ui/brand.dart' show GoMark;
 import 'theme.dart';
 
+import 'package:vesopa_go/i18n/i18n.dart';
 enum CardGateway {
   // Vesopa's own payments (Stripe underneath): branded Vesopa, never Stripe
   // (owner, 2026-11-18: "Don't brand Stripe directly, brand Vesopa Tap to Pay").

@@ -4,13 +4,14 @@ library;
 
 import 'dart:math' as math;
 
-import 'package:flutter/material.dart';
+import 'package:flutter/material.dart' hide Text;
 
 import '../config/constants.dart' show contactlessLimitMinor;
 import '../data/models.dart';
 import '../payments/payment_service.dart';
 import 'theme.dart';
 
+import 'package:vesopa_go/i18n/i18n.dart';
 /// The card's turn. On this device: waves rolling out from where the card
 /// goes (the top of an iPhone), the amount large. On the card machine: the
 /// machine, and what it is doing.

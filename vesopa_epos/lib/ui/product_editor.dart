@@ -26,7 +26,7 @@ library;
 
 import 'dart:math';
 
-import 'package:flutter/material.dart';
+import 'package:flutter/material.dart' hide Text;
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -40,6 +40,7 @@ import '../data/stock_api.dart';
 import 'theme.dart';
 import 'widgets/pos_message.dart';
 
+import 'package:vesopa_epos/i18n/i18n.dart';
 /// Open the editor; with no [product] it adds one. Resolves true when
 /// something was saved.
 Future<bool> showProductEditor(
@@ -601,14 +602,14 @@ class _ProductEditorState extends ConsumerState<ProductEditor> {
     final names = ref.watch(priceLevelNamesProvider);
     return _pad([
       _pair(
-        TextField(key: const Key('editor-name'), controller: _name, autofocus: _isNew, decoration: const InputDecoration(labelText: 'Name', border: OutlineInputBorder()), onChanged: (_) => setState(() {})),
-        TextField(key: const Key('editor-short'), controller: _short, decoration: const InputDecoration(labelText: 'Short description', hintText: 'e.g. Crisp Italian lager, 5%', border: OutlineInputBorder())),
+        TextField(key: const Key('editor-name'), controller: _name, autofocus: _isNew, decoration: InputDecoration(labelText: tr('Name'), border: OutlineInputBorder()), onChanged: (_) => setState(() {})),
+        TextField(key: const Key('editor-short'), controller: _short, decoration: InputDecoration(labelText: tr('Short description'), hintText: tr('e.g. Crisp Italian lager, 5%'), border: OutlineInputBorder())),
       ),
       _pair(
         DropdownButtonFormField<String?>(
           initialValue: _dept,
           isExpanded: true,
-          decoration: const InputDecoration(labelText: 'Department', border: OutlineInputBorder()),
+          decoration: InputDecoration(labelText: tr('Department'), border: OutlineInputBorder()),
           items: [const DropdownMenuItem(value: null, child: Text('None')), for (final d in depts) DropdownMenuItem(value: d, child: Text(d))],
           onChanged: (v) => setState(() => _dept = v),
         ),
@@ -616,17 +617,17 @@ class _ProductEditorState extends ConsumerState<ProductEditor> {
           key: ValueKey('group-$_dept'),
           initialValue: groups.contains(_group) ? _group : null,
           isExpanded: true,
-          decoration: const InputDecoration(labelText: 'Sub-department', border: OutlineInputBorder()),
+          decoration: InputDecoration(labelText: tr('Sub-department'), border: OutlineInputBorder()),
           items: [const DropdownMenuItem(value: null, child: Text('None')), for (final g in groups) DropdownMenuItem(value: g, child: Text(g))],
           onChanged: (v) => setState(() => _group = v),
         ),
       ),
       _pair(
         TextField(key: const Key('editor-price'), controller: _price, inputFormatters: money, keyboardType: const TextInputType.numberWithOptions(decimal: true), decoration: InputDecoration(labelText: _weighted ? 'Price per kg' : 'Price', prefixText: '£ ', border: const OutlineInputBorder()), onChanged: (_) => setState(() {})),
-        TextField(controller: _vat, inputFormatters: money, keyboardType: const TextInputType.numberWithOptions(decimal: true), decoration: const InputDecoration(labelText: 'VAT rate', suffixText: '%', border: OutlineInputBorder()), onChanged: (_) => setState(() {})),
+        TextField(controller: _vat, inputFormatters: money, keyboardType: const TextInputType.numberWithOptions(decimal: true), decoration: InputDecoration(labelText: tr('VAT rate'), suffixText: '%', border: OutlineInputBorder()), onChanged: (_) => setState(() {})),
       ),
       Row(children: [
-        Expanded(child: TextField(key: const Key('editor-barcode'), controller: _barcode, decoration: const InputDecoration(labelText: 'Barcode', border: OutlineInputBorder()))),
+        Expanded(child: TextField(key: const Key('editor-barcode'), controller: _barcode, decoration: InputDecoration(labelText: tr('Barcode'), border: OutlineInputBorder()))),
         const SizedBox(width: 8),
         OutlinedButton(
           key: const Key('editor-make-ean'),
@@ -643,7 +644,7 @@ class _ProductEditorState extends ConsumerState<ProductEditor> {
               controller: _levels[i],
               inputFormatters: money,
               keyboardType: const TextInputType.numberWithOptions(decimal: true),
-              decoration: InputDecoration(labelText: names.nameFor(i + 2), hintText: 'Uses Price 1', prefixText: '£ ', isDense: true, border: const OutlineInputBorder()),
+              decoration: InputDecoration(labelText: names.nameFor(i + 2), hintText: tr('Uses Price 1'), prefixText: '£ ', isDense: true, border: const OutlineInputBorder()),
             ),
           ),
       ]),
@@ -718,7 +719,7 @@ class _ProductEditorState extends ConsumerState<ProductEditor> {
             key: const Key('editor-case'),
             initialValue: _packs.any((k) => k.id == _packId) ? _packId : null,
             isExpanded: true,
-            decoration: const InputDecoration(labelText: 'Case size', helperText: 'Only products with a case size appear on a stock take.', border: OutlineInputBorder()),
+            decoration: InputDecoration(labelText: tr('Case size'), helperText: tr('Only products with a case size appear on a stock take.'), border: OutlineInputBorder()),
             items: [const DropdownMenuItem(value: null, child: Text('No case size')), for (final k in _packs) DropdownMenuItem(value: k.id, child: Text(k.label))],
             onChanged: (v) => setState(() => _packId = v),
           ),
@@ -729,18 +730,18 @@ class _ProductEditorState extends ConsumerState<ProductEditor> {
             key: const Key('editor-supplier'),
             initialValue: _suppliers.any((s) => s.id == _supplierId) ? _supplierId : null,
             isExpanded: true,
-            decoration: InputDecoration(labelText: 'Supplier', helperText: _suppliers.isEmpty ? 'Add suppliers in the back office.' : null, border: const OutlineInputBorder()),
+            decoration: InputDecoration(labelText: tr('Supplier'), helperText: _suppliers.isEmpty ? 'Add suppliers in the back office.' : null, border: const OutlineInputBorder()),
             items: [const DropdownMenuItem(value: null, child: Text('None')), for (final s in _suppliers.where((s) => s.active || s.id == _supplierId)) DropdownMenuItem(value: s.id, child: Text(s.name))],
             onChanged: (v) => setState(() => _supplierId = v),
           ),
         ),
       ]),
       Row(children: [
-        Expanded(child: TextField(key: const Key('editor-case-cost'), controller: _packCost, inputFormatters: money, keyboardType: const TextInputType.numberWithOptions(decimal: true), decoration: const InputDecoration(labelText: 'Cost of one case', prefixText: '£ ', border: OutlineInputBorder()), onChanged: (_) => setState(() {}))),
+        Expanded(child: TextField(key: const Key('editor-case-cost'), controller: _packCost, inputFormatters: money, keyboardType: const TextInputType.numberWithOptions(decimal: true), decoration: InputDecoration(labelText: tr('Cost of one case'), prefixText: '£ ', border: OutlineInputBorder()), onChanged: (_) => setState(() {}))),
         const SizedBox(width: 12),
-        Expanded(child: TextField(key: const Key('editor-unit-cost'), controller: _unitCost, inputFormatters: money, keyboardType: const TextInputType.numberWithOptions(decimal: true), decoration: const InputDecoration(labelText: 'Unit cost', prefixText: '£ ', border: OutlineInputBorder()), onChanged: (_) => setState(() {}))),
+        Expanded(child: TextField(key: const Key('editor-unit-cost'), controller: _unitCost, inputFormatters: money, keyboardType: const TextInputType.numberWithOptions(decimal: true), decoration: InputDecoration(labelText: tr('Unit cost'), prefixText: '£ ', border: OutlineInputBorder()), onChanged: (_) => setState(() {}))),
         const SizedBox(width: 12),
-        SizedBox(width: 130, child: TextField(controller: _target, inputFormatters: money, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: 'Target GP', hintText: '70', suffixText: '%', border: OutlineInputBorder()), onChanged: (_) => setState(() {}))),
+        SizedBox(width: 130, child: TextField(controller: _target, inputFormatters: money, keyboardType: TextInputType.number, decoration: InputDecoration(labelText: tr('Target GP'), hintText: '70', suffixText: '%', border: OutlineInputBorder()), onChanged: (_) => setState(() {}))),
       ]),
       // The GP calculator.
       Container(
@@ -784,11 +785,11 @@ class _ProductEditorState extends ConsumerState<ProductEditor> {
           },
         ),
       Row(children: [
-        Expanded(child: TextField(key: const Key('editor-supplier-code'), controller: _supplierCode, decoration: const InputDecoration(labelText: 'Supplier code', hintText: 'Their product code', border: OutlineInputBorder()))),
+        Expanded(child: TextField(key: const Key('editor-supplier-code'), controller: _supplierCode, decoration: InputDecoration(labelText: tr('Supplier code'), hintText: tr('Their product code'), border: OutlineInputBorder()))),
         const SizedBox(width: 12),
-        Expanded(child: TextField(key: const Key('editor-min-stock'), controller: _minStock, inputFormatters: money, keyboardType: const TextInputType.numberWithOptions(decimal: true), decoration: const InputDecoration(labelText: 'Min stock', helperText: 'Reorder below this', border: OutlineInputBorder()))),
+        Expanded(child: TextField(key: const Key('editor-min-stock'), controller: _minStock, inputFormatters: money, keyboardType: const TextInputType.numberWithOptions(decimal: true), decoration: InputDecoration(labelText: tr('Min stock'), helperText: tr('Reorder below this'), border: OutlineInputBorder()))),
         const SizedBox(width: 12),
-        Expanded(child: TextField(key: const Key('editor-max-stock'), controller: _maxStock, inputFormatters: money, keyboardType: const TextInputType.numberWithOptions(decimal: true), decoration: const InputDecoration(labelText: 'Max stock', helperText: 'Order up to this', border: OutlineInputBorder()))),
+        Expanded(child: TextField(key: const Key('editor-max-stock'), controller: _maxStock, inputFormatters: money, keyboardType: const TextInputType.numberWithOptions(decimal: true), decoration: InputDecoration(labelText: tr('Max stock'), helperText: tr('Order up to this'), border: OutlineInputBorder()))),
       ]),
       SwitchListTile(
         key: const Key('editor-non-stock'),
@@ -865,14 +866,14 @@ class _ProductEditorState extends ConsumerState<ProductEditor> {
         Expanded(
           flex: 3,
           child: c.kind == 'new'
-              ? TextFormField(key: Key('child-name-$i'), initialValue: c.name, decoration: const InputDecoration(labelText: 'New child product', isDense: true, border: OutlineInputBorder()), onChanged: (v) => c.name = v)
+              ? TextFormField(key: Key('child-name-$i'), initialValue: c.name, decoration: InputDecoration(labelText: tr('New child product'), isDense: true, border: OutlineInputBorder()), onChanged: (v) => c.name = v)
               : Text('${c.name}  ·  PLU ${c.pluId}${c.kind == 'link' ? ' (links on save)' : ''}'),
         ),
         const SizedBox(width: 8),
         SizedBox(
           width: 100,
           child: c.kind == 'new'
-              ? TextFormField(key: Key('child-price-$i'), initialValue: c.price, keyboardType: const TextInputType.numberWithOptions(decimal: true), decoration: const InputDecoration(labelText: 'Price', prefixText: '£', isDense: true, border: OutlineInputBorder()), onChanged: (v) => c.price = v)
+              ? TextFormField(key: Key('child-price-$i'), initialValue: c.price, keyboardType: const TextInputType.numberWithOptions(decimal: true), decoration: InputDecoration(labelText: tr('Price'), prefixText: '£', isDense: true, border: OutlineInputBorder()), onChanged: (v) => c.price = v)
               : Text('£${c.price}', textAlign: TextAlign.right),
         ),
         const SizedBox(width: 8),
@@ -882,13 +883,13 @@ class _ProductEditorState extends ConsumerState<ProductEditor> {
             key: Key('child-ratio-$i'),
             initialValue: c.ratio,
             keyboardType: const TextInputType.numberWithOptions(decimal: true),
-            decoration: const InputDecoration(labelText: 'Uses of this', hintText: '0.5', isDense: true, border: OutlineInputBorder()),
+            decoration: InputDecoration(labelText: tr('Uses of this'), hintText: '0.5', isDense: true, border: OutlineInputBorder()),
             onChanged: (v) => setState(() => c.ratio = v),
           ),
         ),
         SizedBox(width: 72, child: Text(unit != null && (ratio ?? 0) > 0 ? '£${(unit * ratio!).toStringAsFixed(2)}' : '—', textAlign: TextAlign.right)),
         IconButton(
-          tooltip: 'Remove',
+          tooltip: tr('Remove'),
           onPressed: () => setState(() {
             final gone = _children.removeAt(i);
             if (gone.kind == 'linked' && gone.id != null) _unlink.add(gone.id!);
@@ -920,7 +921,7 @@ class _ProductEditorState extends ConsumerState<ProductEditor> {
               child: TextFormField(
                 initialValue: _recipe[i].quantity,
                 keyboardType: const TextInputType.numberWithOptions(decimal: true),
-                decoration: const InputDecoration(labelText: 'Measure', isDense: true, border: OutlineInputBorder()),
+                decoration: InputDecoration(labelText: tr('Measure'), isDense: true, border: OutlineInputBorder()),
                 onChanged: (v) => setState(() {
                   _recipe[i].quantity = v;
                   _recipeChanged = true;
@@ -969,9 +970,9 @@ class _ProductEditorState extends ConsumerState<ProductEditor> {
             leading: CircleAvatar(radius: 14, child: Text('${i + 1}')),
             title: Text(byId[chosen[i]]?.name ?? 'A question that has been deleted'),
             trailing: Row(mainAxisSize: MainAxisSize.min, children: [
-              IconButton(tooltip: 'Up', onPressed: i == 0 ? null : () => change([...chosen]..insert(i - 1, chosen[i])..removeAt(i + 1)), icon: const Icon(Icons.arrow_upward)),
-              IconButton(tooltip: 'Down', onPressed: i == chosen.length - 1 ? null : () => change([...chosen]..insert(i + 2, chosen[i])..removeAt(i)), icon: const Icon(Icons.arrow_downward)),
-              IconButton(tooltip: 'Remove', onPressed: () => change([...chosen]..removeAt(i)), icon: const Icon(Icons.close, color: Pos.red)),
+              IconButton(tooltip: tr('Up'), onPressed: i == 0 ? null : () => change([...chosen]..insert(i - 1, chosen[i])..removeAt(i + 1)), icon: const Icon(Icons.arrow_upward)),
+              IconButton(tooltip: tr('Down'), onPressed: i == chosen.length - 1 ? null : () => change([...chosen]..insert(i + 2, chosen[i])..removeAt(i)), icon: const Icon(Icons.arrow_downward)),
+              IconButton(tooltip: tr('Remove'), onPressed: () => change([...chosen]..removeAt(i)), icon: const Icon(Icons.close, color: Pos.red)),
             ]),
           ),
         ),
@@ -1049,21 +1050,21 @@ class _ProductEditorState extends ConsumerState<ProductEditor> {
         controller: _description,
         minLines: 4,
         maxLines: 8,
-        decoration: const InputDecoration(
-          labelText: 'Description',
-          hintText: 'Ingredients, serving suggestions, what makes it special…',
-          helperText: 'Shown on the QR menu and the kiosk. A blank line starts a new paragraph.',
+        decoration: InputDecoration(
+          labelText: tr('Description'),
+          hintText: tr('Ingredients, serving suggestions, what makes it special…'),
+          helperText: tr('Shown on the QR menu and the kiosk. A blank line starts a new paragraph.'),
           alignLabelWithHint: true,
           border: OutlineInputBorder(),
         ),
       ),
       _pair(
-        TextField(key: const Key('editor-calories'), controller: _calories, keyboardType: TextInputType.number, inputFormatters: [FilteringTextInputFormatter.digitsOnly], decoration: const InputDecoration(labelText: 'Calories', suffixText: 'kcal', border: OutlineInputBorder())),
+        TextField(key: const Key('editor-calories'), controller: _calories, keyboardType: TextInputType.number, inputFormatters: [FilteringTextInputFormatter.digitsOnly], decoration: InputDecoration(labelText: tr('Calories'), suffixText: tr('kcal'), border: OutlineInputBorder())),
         DropdownButtonFormField<int?>(
           key: const Key('editor-place'),
           initialValue: _placeOn,
           isExpanded: true,
-          decoration: const InputDecoration(labelText: 'Add to a till page', helperText: 'A key in the first free space on that page.', border: OutlineInputBorder()),
+          decoration: InputDecoration(labelText: tr('Add to a till page'), helperText: tr('A key in the first free space on that page.'), border: OutlineInputBorder()),
           items: [
             DropdownMenuItem(value: null, child: Text(pages.isEmpty ? 'No sale pages yet' : 'Not now')),
             for (final s in pages) DropdownMenuItem(value: s.id, child: Text(s.name)),

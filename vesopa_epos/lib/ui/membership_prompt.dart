@@ -15,12 +15,13 @@
 /// the bill, so the card genuinely cannot be used.
 library;
 
-import 'package:flutter/material.dart';
+import 'package:flutter/material.dart' hide Text;
 
 import '../data/commerce.dart';
 import '../data/customer_repository.dart';
 import 'theme.dart';
 
+import 'package:vesopa_epos/i18n/i18n.dart';
 String _money(int minor) => '£${(minor / 100).toStringAsFixed(2)}';
 
 String _day(DateTime d) {

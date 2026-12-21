@@ -8,7 +8,7 @@ library;
 import 'dart:async';
 import 'dart:io';
 
-import 'package:flutter/material.dart';
+import 'package:flutter/material.dart' hide Text;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:http/http.dart' as http;
 
@@ -19,6 +19,7 @@ import '../../data/session.dart';
 import '../device_prefs.dart';
 import '../theme.dart';
 
+import 'package:vesopa_go/i18n/i18n.dart';
 /// One line on the page: what it is, how it is, and whether that is good.
 class ConnRow {
   const ConnRow(this.icon, this.label, this.value, {this.ok = true, this.neutral = false, this.onTap, this.trailing});

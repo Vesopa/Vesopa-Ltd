@@ -35,7 +35,7 @@
 /// recorded — the one tender the till can return by itself.
 library;
 
-import 'package:flutter/material.dart';
+import 'package:flutter/material.dart' hide Text;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
 
@@ -55,6 +55,7 @@ import 'dojo_refund.dart';
 import '../payments/teya_provider.dart';
 import 'void_dialog.dart';
 
+import 'package:vesopa_epos/i18n/i18n.dart';
 /// Start a refund. Opens on the receipt list, or straight on [receipt].
 Future<void> showRefund(
   BuildContext context,
@@ -271,7 +272,7 @@ class _RefundPageState extends ConsumerState<RefundPage> {
                     _picked.clear();
                   }),
                   icon: const Icon(Icons.arrow_back),
-                  tooltip: 'Another receipt',
+                  tooltip: tr('Another receipt'),
                 ),
                 Expanded(
                   child: Column(
@@ -857,9 +858,9 @@ class _NoReceiptDialogState extends State<_NoReceiptDialog> {
                 controller: _reason,
                 keyboardType: TextInputType.none,
                 onTap: () => setState(() => _focused = _reason),
-                decoration: const InputDecoration(
-                  labelText: 'Reason',
-                  hintText: 'What is being refunded, and why',
+                decoration: InputDecoration(
+                  labelText: tr('Reason'),
+                  hintText: tr('What is being refunded, and why'),
                   border: OutlineInputBorder(),
                 ),
               ),

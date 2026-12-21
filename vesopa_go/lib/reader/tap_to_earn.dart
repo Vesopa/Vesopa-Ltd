@@ -6,13 +6,14 @@ library;
 
 import 'dart:async';
 
-import 'package:flutter/material.dart';
+import 'package:flutter/material.dart' hide Text;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../data/api.dart';
 import '../data/session.dart';
 import 'vesopa_reader.dart';
 
+import 'package:vesopa_go/i18n/i18n.dart';
 class TapToEarn extends ConsumerStatefulWidget {
   const TapToEarn({super.key, required this.orderId, required this.spendMinor});
   final String orderId;

@@ -24,7 +24,7 @@ library;
 
 import 'dart:async';
 
-import 'package:flutter/material.dart';
+import 'package:flutter/material.dart' hide Text;
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -39,6 +39,7 @@ import 'widgets/pos_message.dart';
 import 'widgets/on_screen_keyboard.dart';
 import 'widgets/pos_text_field.dart';
 
+import 'package:vesopa_epos/i18n/i18n.dart';
 /// A screen waiting for the next card, so it can be given to somebody.
 ///
 /// The same shape as [ManagerCardCapture] and for the same reason: a swipe
@@ -383,8 +384,8 @@ class _AddStaffDialogState extends State<_AddStaffDialog> {
             PosTextField(
               controller: _name,
               autofocus: false,
-              decoration: const InputDecoration(
-                labelText: 'Name',
+              decoration: InputDecoration(
+                labelText: tr('Name'),
                 border: OutlineInputBorder(),
               ),
             ),
@@ -399,8 +400,8 @@ class _AddStaffDialogState extends State<_AddStaffDialog> {
             else
               DropdownButtonFormField<int?>(
                 initialValue: _roleId,
-                decoration: const InputDecoration(
-                  labelText: 'Role',
+                decoration: InputDecoration(
+                  labelText: tr('Role'),
                   border: OutlineInputBorder(),
                 ),
                 items: [
@@ -451,8 +452,8 @@ class _AddStaffDialogState extends State<_AddStaffDialog> {
                   FilteringTextInputFormatter.digitsOnly,
                   LengthLimitingTextInputFormatter(8),
                 ],
-                decoration: const InputDecoration(
-                  labelText: 'PIN — 1 to 8 digits',
+                decoration: InputDecoration(
+                  labelText: tr('PIN — 1 to 8 digits'),
                   border: OutlineInputBorder(),
                 ),
               ),

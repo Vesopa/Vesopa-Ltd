@@ -26,7 +26,7 @@ library;
 
 import 'dart:convert';
 
-import 'package:flutter/material.dart';
+import 'package:flutter/material.dart' hide Text;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:http/http.dart' as http;
 
@@ -42,6 +42,7 @@ import 'sale_page.dart' show productsProvider;
 import 'widgets/on_screen_keyboard.dart';
 import 'widgets/pos_message.dart';
 
+import 'package:vesopa_epos/i18n/i18n.dart';
 /// The product this barcode names, or null.
 ///
 /// Trimmed and compared exactly. A scanner's Return is not part of the code,
@@ -332,8 +333,8 @@ class _NewProductDialogState extends ConsumerState<_NewProductDialog> {
                 autofocus: true,
                 keyboardType: TextInputType.none,
                 onTap: () => setState(() => _focused = _name),
-                decoration: const InputDecoration(
-                  labelText: 'Name',
+                decoration: InputDecoration(
+                  labelText: tr('Name'),
                   border: OutlineInputBorder(),
                 ),
               ),
@@ -342,8 +343,8 @@ class _NewProductDialogState extends ConsumerState<_NewProductDialog> {
                 controller: _price,
                 keyboardType: TextInputType.none,
                 onTap: () => setState(() => _focused = _price),
-                decoration: const InputDecoration(
-                  labelText: 'Price',
+                decoration: InputDecoration(
+                  labelText: tr('Price'),
                   prefixText: '£ ',
                   border: OutlineInputBorder(),
                 ),
@@ -351,8 +352,8 @@ class _NewProductDialogState extends ConsumerState<_NewProductDialog> {
               const SizedBox(height: 10),
               DropdownButtonFormField<double>(
                 initialValue: _tax,
-                decoration: const InputDecoration(
-                  labelText: 'Tax rate',
+                decoration: InputDecoration(
+                  labelText: tr('Tax rate'),
                   border: OutlineInputBorder(),
                 ),
                 items: const [
@@ -365,8 +366,8 @@ class _NewProductDialogState extends ConsumerState<_NewProductDialog> {
               const SizedBox(height: 10),
               DropdownButtonFormField<String>(
                 initialValue: _department,
-                decoration: const InputDecoration(
-                  labelText: 'Department',
+                decoration: InputDecoration(
+                  labelText: tr('Department'),
                   border: OutlineInputBorder(),
                 ),
                 items: [
@@ -383,8 +384,8 @@ class _NewProductDialogState extends ConsumerState<_NewProductDialog> {
               const SizedBox(height: 10),
               DropdownButtonFormField<String>(
                 initialValue: _group,
-                decoration: const InputDecoration(
-                  labelText: 'Sub department',
+                decoration: InputDecoration(
+                  labelText: tr('Sub department'),
                   border: OutlineInputBorder(),
                 ),
                 items: [

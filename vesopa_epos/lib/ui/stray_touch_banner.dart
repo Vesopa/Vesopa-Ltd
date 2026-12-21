@@ -1,11 +1,12 @@
 import 'dart:async';
 import 'dart:io';
 
-import 'package:flutter/material.dart';
+import 'package:flutter/material.dart' hide Text;
 
 import '../data/activity_log.dart';
 import '../data/customer_display_control.dart';
 
+import 'package:vesopa_epos/i18n/i18n.dart';
 /// "Touches are going to the customer screen", over everything, idle screen
 /// included.
 ///
@@ -130,7 +131,7 @@ class _StrayTouchBannerState extends State<StrayTouchBanner> {
                       child: const Text('Fix touch screen'),
                     ),
                     IconButton(
-                      tooltip: 'Hide',
+                      tooltip: tr('Hide'),
                       color: Colors.white,
                       onPressed: () => setState(() => _hidden = true),
                       icon: const Icon(Icons.close),

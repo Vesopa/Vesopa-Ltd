@@ -12,7 +12,7 @@ import 'dart:io' show Socket;
 import 'dart:typed_data';
 
 import 'package:flutter/foundation.dart';
-import 'package:flutter/material.dart';
+import 'package:flutter/material.dart' hide Text;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:pdf/pdf.dart';
 import 'package:pdf/widgets.dart' as pw;
@@ -25,6 +25,7 @@ import '../data/day_report.dart';
 import '../data/journal.dart';
 import 'receipt_view.dart' show ddmmyy, hhmm, payKind;
 
+import 'package:vesopa_go/i18n/i18n.dart';
 const _receiptPrinterKey = 'go_receipt_printer';
 const _cols = 42;
 

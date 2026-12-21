@@ -9,11 +9,12 @@ library;
 
 import 'dart:ui' show lerpDouble;
 
-import 'package:flutter/material.dart';
+import 'package:flutter/material.dart' hide Text;
 
 import '../counter/ui/brand.dart';
 import 'theme.dart';
 
+import 'package:vesopa_go/i18n/i18n.dart';
 class GoSplash extends StatefulWidget {
   const GoSplash({super.key, required this.child});
   final Widget child;
@@ -140,7 +141,7 @@ class _GoSplashState extends State<GoSplash> with SingleTickerProviderStateMixin
                                         'assets/brand/vesopa_wordmark.png',
                                         height: 15,
                                         filterQuality: FilterQuality.high,
-                                        semanticLabel: 'Vesopa',
+                                        semanticLabel: tr('Vesopa'),
                                       ),
                                     ),
                                   ),

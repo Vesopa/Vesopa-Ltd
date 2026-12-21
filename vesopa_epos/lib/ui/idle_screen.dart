@@ -1,7 +1,7 @@
 import 'dart:async';
 import 'dart:io';
 
-import 'package:flutter/material.dart';
+import 'package:flutter/material.dart' hide Text;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../data/local/database.dart';
@@ -13,6 +13,7 @@ import 'staff_handover.dart';
 import 'theme.dart';
 import 'widgets/staff_pin_pad.dart';
 
+import 'package:vesopa_epos/i18n/i18n.dart';
 /// The screen saver, and the way back in.
 ///
 /// Three jobs, in this order of stubbornness:

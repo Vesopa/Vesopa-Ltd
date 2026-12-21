@@ -4,7 +4,7 @@
 /// mode adds of its own.
 library;
 
-import 'package:flutter/material.dart';
+import 'package:flutter/material.dart' hide Text;
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -18,6 +18,7 @@ import '../ui/theme.dart';
 import '../ui/tv.dart';
 import 'device_mode.dart';
 
+import 'package:vesopa_go/i18n/i18n.dart';
 /// A manager's PIN, as the till asks for one; true when it is right.
 ///
 /// On a TV (or a box driven by a remote) there is no touch and no on-screen
@@ -48,7 +49,7 @@ Future<bool> askManagerPin(BuildContext context, WidgetRef ref, {required String
             obscureText: true,
             keyboardType: TextInputType.number,
             inputFormatters: [FilteringTextInputFormatter.digitsOnly],
-            decoration: const InputDecoration(labelText: "A manager's PIN"),
+            decoration: InputDecoration(labelText: tr("A manager's PIN")),
             onSubmitted: (_) => Navigator.pop(c, true),
           ),
         ),

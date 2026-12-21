@@ -1,10 +1,11 @@
-import 'package:flutter/material.dart';
+import 'package:flutter/material.dart' hide Text;
 import 'package:intl/intl.dart';
 
 import '../../data/local/database.dart';
 import '../../data/mix_match_engine.dart';
 import '../theme.dart';
 
+import 'package:vesopa_epos/i18n/i18n.dart';
 String money(int minor) =>
     NumberFormat.currency(locale: 'en_GB', symbol: '£').format(minor / 100);
 

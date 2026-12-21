@@ -5,13 +5,14 @@
 // AVPlayer and AVPictureInPictureController on iOS.
 
 import 'package:better_player_plus/better_player_plus.dart';
-import 'package:flutter/material.dart';
+import 'package:flutter/material.dart' hide Text;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../config/constants.dart' show apiBase;
 import '../data/api.dart';
 import '../data/session.dart';
 
+import 'package:vesopa_go/i18n/i18n.dart';
 /// The venue's films, for the Videos side of Vesopa Play.
 class VenueVideos extends ConsumerStatefulWidget {
   const VenueVideos({super.key});
@@ -108,7 +109,7 @@ class _VideoPlayerPageState extends State<VideoPlayerPage> {
   Widget build(BuildContext context) => Scaffold(
         appBar: AppBar(title: Text(widget.title), actions: [
           IconButton(
-            tooltip: 'Picture-in-picture',
+            tooltip: tr('Picture-in-picture'),
             icon: const Icon(Icons.picture_in_picture_alt_rounded),
             onPressed: () => _c.enablePictureInPicture(_key),
           ),

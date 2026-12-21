@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:flutter/material.dart' hide Text;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../data/floor_repository.dart';
@@ -14,6 +14,7 @@ import 'widgets/pos_message.dart';
 import 'room_walls.dart';
 import 'widgets/basket_panel.dart' show money;
 
+import 'package:vesopa_epos/i18n/i18n.dart';
 final parkedOrdersProvider = StreamProvider<List<Order>>(
   (ref) => ref.watch(tableRepositoryProvider).watchParked(),
 );
@@ -111,7 +112,7 @@ class TablesPage extends ConsumerWidget {
                     const _SharedPlanChip(),
                     const SizedBox(width: 8),
                     IconButton(
-                      tooltip: 'Refresh plan',
+                      tooltip: tr('Refresh plan'),
                       icon: const Icon(Icons.refresh),
                       onPressed: () => ref.invalidate(floorPlanProvider),
                     ),
@@ -120,7 +121,7 @@ class TablesPage extends ConsumerWidget {
                     // parking bills, and a plan a stray finger could rearrange
                     // is a plan that will be rearranged by one.
                     IconButton(
-                      tooltip: 'Lay out the room',
+                      tooltip: tr('Lay out the room'),
                       icon: const Icon(Icons.edit_location_alt_outlined),
                       onPressed: () => openFloorEditor(context, ref),
                     ),
@@ -517,8 +518,8 @@ class _SharedPlanChip extends ConsumerWidget {
     final scheme = Theme.of(context).colorScheme;
     if (status != null && status.independent) {
       return Tooltip(
-        message: 'This till is set to Independent (Settings > Local network): '
-            'its tables are not shared with the other tills.',
+        message: tr('This till is set to Independent (Settings > Local network): '
+            'its tables are not shared with the other tills.'),
         child: Container(
           padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
           decoration: BoxDecoration(

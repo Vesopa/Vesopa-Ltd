@@ -31,9 +31,10 @@ import 'dart:io';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/rendering.dart';
-import 'package:flutter/widgets.dart';
+import 'package:flutter/widgets.dart' hide Text;
 import 'package:http/http.dart' as http;
 
+import 'package:vesopa_epos/i18n/i18n.dart';
 class ActivityLog {
   ActivityLog._();
 

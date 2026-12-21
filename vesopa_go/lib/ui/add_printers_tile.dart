@@ -8,13 +8,14 @@ library;
 
 import 'dart:io';
 
-import 'package:flutter/material.dart';
+import 'package:flutter/material.dart' hide Text;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../data/api.dart';
 import '../data/session.dart';
 
+import 'package:vesopa_go/i18n/i18n.dart';
 class AddPrintersTile extends ConsumerWidget {
   const AddPrintersTile({super.key});
 
