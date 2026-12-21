@@ -1,10 +1,11 @@
 // A pause from admin.vesopa.com, as each device app reads and shows it.
 // ONE FILE, FOUR APPS, like lib/data/licence.dart and lib/ui/licence_panel.dart.
-import 'package:flutter/material.dart';
+import 'package:flutter/material.dart' hide Text;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:vesopa_epos/data/licence.dart';
 import 'package:vesopa_epos/ui/licence_panel.dart';
 
+import 'package:vesopa_epos/i18n/i18n.dart';
 const _notice = 'Till has been paused and stops at Tue 6 Oct, 09:00. Please contact Vesopa.';
 
 Widget _host(Widget child) => MaterialApp(home: Scaffold(body: child));

@@ -1,7 +1,8 @@
-import 'package:flutter/material.dart';
+import 'package:flutter/material.dart' hide Text;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:vesopa_go/ui/fit_text.dart';
 
+import 'package:vesopa_go/i18n/i18n.dart';
 void main() {
   testWidgets('a long word shrinks to fit its key instead of breaking over two lines', (tester) async {
     const style = TextStyle(fontSize: 20, fontWeight: FontWeight.w700);

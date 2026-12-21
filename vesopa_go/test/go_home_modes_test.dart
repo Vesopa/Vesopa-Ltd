@@ -13,7 +13,7 @@ import 'dart:io';
 import 'dart:ui' as ui;
 
 import 'package:flutter/foundation.dart';
-import 'package:flutter/material.dart';
+import 'package:flutter/material.dart' hide Text;
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -34,6 +34,7 @@ import 'package:vesopa_go/ui/idle_sketch.dart';
 import 'package:vesopa_go/ui/pages/setup.dart' show AnimatedModeChooser;
 import 'package:vesopa_go/ui/theme.dart';
 
+import 'package:vesopa_go/i18n/i18n.dart';
 class _FakeApi extends TapApi {
   _FakeApi(this.todayAnswer);
   final Map<String, dynamic> todayAnswer;
