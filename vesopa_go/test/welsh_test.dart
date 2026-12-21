@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart' hide Text;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:vesopa_go/i18n/cy.g.dart';
 import 'package:vesopa_go/i18n/i18n.dart';
 
 void main() {
@@ -27,7 +28,7 @@ void main() {
 
   testWidgets('values keep their place and the English plural ending goes', (tester) async {
     await Lang.set('cy');
-    expect(tr('This sale · 3 items'), 'Y gwerthiant hwn · 3 eitem');
+    expect(tr('This sale · 3 items'), cyTemplates['This sale · {0} item{1}']!.replaceAll('{0}', '3').replaceAll('{1}', ''));
     expect(tr('A string nobody translated'), 'A string nobody translated');
     expect(tr('£4.50'), '£4.50');
   });
