@@ -316,6 +316,25 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
     return ListView(padding: const EdgeInsets.only(bottom: 24), children: [
       // At the top (owner, 2026-12-20): the TV remote, Vesopa Play and the
       // network, which staff look for first; card things stay under Cards.
+      // First in Settings, on every device (owner, 2026-12-21: "where is the
+      // language switch each device?"). Iaith is the Welsh word, for whoever
+      // cannot read the English heading.
+      _group('${tr('Language')} · Iaith', [
+        // English or Cymraeg on this device; Venue follows the back office
+        // (owner, 2026-12-20). The languages' own names are never translated.
+        Padding(
+          padding: const EdgeInsets.fromLTRB(12, 4, 12, 12),
+          child: SegmentedButton<String>(
+            showSelectedIcon: false,
+            segments: [
+              ButtonSegment(value: '', label: Text(tr('Venue'))),
+              for (final e in languageNames.entries) ButtonSegment(value: e.key, label: Text(e.value)),
+            ],
+            selected: {Lang.mine ?? ''},
+            onSelectionChanged: (v) => Lang.setMine(v.first.isEmpty ? null : v.first),
+          ),
+        ),
+      ]),
       _group(tr('TVs, music and network'), [
         if (!s.demo) ...[
           ListTile(
@@ -589,24 +608,6 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
         const _MarkRadiusTile(),
       ]),
       _group(tr('This device'), [
-        // English or Cymraeg on this device; Venue follows the back office
-        // (owner, 2026-12-20). The languages' own names are never translated.
-        Padding(
-          padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),
-          child: Text(tr('Language'), style: Theme.of(context).textTheme.titleSmall),
-        ),
-        Padding(
-          padding: const EdgeInsets.fromLTRB(12, 4, 12, 12),
-          child: SegmentedButton<String>(
-            showSelectedIcon: false,
-            segments: [
-              ButtonSegment(value: '', label: Text(tr('Venue'))),
-              for (final e in languageNames.entries) ButtonSegment(value: e.key, label: Text(e.value)),
-            ],
-            selected: {Lang.mine ?? ''},
-            onSelectionChanged: (v) => Lang.setMine(v.first.isEmpty ? null : v.first),
-          ),
-        ),
         SwitchListTile(
           title: Text(tr('Keep the screen on')),
           value: DevicePrefs.keepAwake,
