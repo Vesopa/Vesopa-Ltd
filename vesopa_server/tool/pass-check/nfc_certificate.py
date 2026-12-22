@@ -1,11 +1,11 @@
 """Apple's "Pass Type ID with NFC" certificate for a Wallet pass type.
 
 Wallet refuses a Hold Near Reader card signed with the ordinary certificate.
-Uses the one already there, or asks for one with passes_and_oauth/
-wallet_passes.csr (the key every pass is signed with stays on the server; a
-request and a certificate are public). Never revokes anything.
+Uses the one already there, or asks for one with CSR_FILE, the request made with
+the key every pass is signed with (Vesopa-Keys; never in the repository). Never
+revokes anything. Run by .github/workflows/print-profile-cert.yml.
 
-    PASS_TYPE=pass.com.example nfc_certificate.py <out.cer>
+    PASS_TYPE=pass.com.example CSR_FILE=pass.csr nfc_certificate.py <out.cer>
 """
 import base64, datetime, json, os, pathlib, sys, time, urllib.error, urllib.parse, urllib.request
 import jwt
@@ -46,7 +46,7 @@ if cert:
 else:
     cert = call("POST", "/v1/certificates", {"data": {
         "type": "certificates",
-        "attributes": {"certificateType": KIND, "csrContent": pathlib.Path("passes_and_oauth/wallet_passes.csr").read_text()},
+        "attributes": {"certificateType": KIND, "csrContent": pathlib.Path(os.environ["CSR_FILE"]).read_text()},
         "relationships": {"passTypeId": {"data": {"type": "passTypeIds", "id": mine["id"]}}}}})["data"]["attributes"]
     print("made", cert["certificateType"], cert["name"], "until", cert["expirationDate"])
 pathlib.Path(sys.argv[1]).write_bytes(base64.b64decode(cert["certificateContent"]))
