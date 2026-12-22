@@ -212,7 +212,7 @@ async function signedIn(pool, client, query, find = require('./backoffice_auth')
   if (!claims.email || claims.email_verified !== true) return { status: 403, error: 'Your Vesopa account has no confirmed email address, so we cannot match it to a venue.' };
   const user = await find(pool, claims);
   if (!user) return { status: 403, error: `There is no back-office login for ${claims.email}. Ask whoever manages your venue to add you.` };
-  if (user.blocked) return { status: 403, error: String(user.blocked).replace(/<[^>]*>/g, '') };
+  if (user.blocked) return { status: 403, error: String(user.blocked) }; // plain text; the pages escape it
   return { user, returnTo };
 }
 
