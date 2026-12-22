@@ -658,7 +658,7 @@ class _PresetButton extends StatelessWidget {
             ),
             const SizedBox(height: 6),
             Text(
-              preset.label,
+              tr(preset.label),
               style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600),
               overflow: TextOverflow.ellipsis,
             ),

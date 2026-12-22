@@ -66,13 +66,8 @@ Future<String?> signOnHere(
       title: Text(tr('Bring your bill with you, {0}?', [who.name])),
       content: Text(
         where == null
-            ? 'You were part-way through a bill: '
-                  '${basket.lineCount} item${basket.lineCount == 1 ? '' : 's'}, '
-                  '${money(basket.totalMinor)}.'
-            : 'You left a bill on $where — '
-                  '${basket.lineCount} item${basket.lineCount == 1 ? '' : 's'}, '
-                  '${money(basket.totalMinor)}.'
-                  '\n\nBringing it here takes it off that terminal.',
+            ? tr('You were part-way through a bill: {0} item{1}, {2}.', [basket.lineCount, basket.lineCount == 1 ? '' : 's', money(basket.totalMinor)])
+            : tr('You left a bill on {0} — {1} item{2}, {3}.\n\nBringing it here takes it off that terminal.', [where, basket.lineCount, basket.lineCount == 1 ? '' : 's', money(basket.totalMinor)]),
       ),
       actions: [
         TextButton(

@@ -22,6 +22,7 @@ import '../../data/models.dart';
 import '../../data/order_flow.dart';
 import '../../data/session.dart';
 import '../../l10n/strings.dart';
+import '../../l10n/tr.dart';
 import '../theme.dart';
 import '../widgets/common.dart';
 import '../widgets/marks.dart';
@@ -123,6 +124,10 @@ class _ReachSpace extends StatelessWidget {
   }
 }
 
+/// Whether customers get the language button: the server offers more than one,
+/// or this kiosk itself is in Welsh, so that an English speaker can change it.
+bool offersLanguages(KioskConfig? c) => c != null && (c.multilingual || AppLang.current.value == 'cy');
+
 /// Venue, eat in / take away, language, accessibility, start again.
 class TopBar extends ConsumerWidget {
   const TopBar({super.key});
@@ -177,9 +182,8 @@ class TopBar extends ConsumerWidget {
               ],
             ),
           ),
-          // Only when there is another language to offer: see strings.dart for
-          // why Welsh is hidden for now.
-          if (config?.multilingual == true)
+          // Where there is another language to offer (l10n/strings.dart).
+          if (offersLanguages(config))
             _BarButton(
               icon: Icons.translate_rounded,
               label: flow.lang == Lang.en ? Lang.cy.label : Lang.en.label,
@@ -226,7 +230,7 @@ class TopBar extends ConsumerWidget {
         final flow = ref.watch(orderFlowProvider);
         final n = ref.read(orderFlowProvider.notifier);
         final s = flow.s;
-        final multilingual = ref.watch(kioskSessionProvider.select((st) => st.config?.multilingual ?? false));
+        final multilingual = ref.watch(kioskSessionProvider.select((st) => offersLanguages(st.config)));
         return SafeArea(
           child: Padding(
             padding: const EdgeInsets.fromLTRB(24, 0, 24, 24),
@@ -483,7 +487,7 @@ class _AttractPageState extends ConsumerState<AttractPage> with SingleTickerProv
                   SizedBox(height: short ? 14 : 26),
                   Row(children: [
                     for (final lang in Lang.values)
-                      if (c.multilingual)
+                      if (offersLanguages(c))
                       Padding(
                         padding: const EdgeInsets.only(right: 12),
                         child: GestureDetector(

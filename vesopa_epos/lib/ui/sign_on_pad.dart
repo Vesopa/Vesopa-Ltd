@@ -144,7 +144,7 @@ class _SignOnPadState extends ConsumerState<_SignOnPad> {
         _pin = '';
         _spent = false;
         _rejections++;
-        _error = 'That PIN was not recognised. Type your PIN again.';
+        _error = tr('That PIN was not recognised. Type your PIN again.');
       });
       return;
     }

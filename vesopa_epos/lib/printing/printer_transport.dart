@@ -439,8 +439,7 @@ void writeSerial(String path, int baud, Uint8List data, {bool gentle = false}) {
       );
       if (wrote <= 0) {
         throw StateError(
-          'The printer on $path stopped accepting data. Check it is switched '
-          'on and has paper.',
+          tr('The printer on {0} stopped accepting data. Check it is switched on and has paper.', [path]),
         );
       }
       offset += wrote;

@@ -1181,8 +1181,7 @@ class DojoProvider implements PaymentProvider {
     while (DateTime.now().isBefore(deadline)) {
       if (_abandoned) {
         return unconfirmed(
-          'The till stopped waiting for the card machine. Check the $noun '
-          'status before trying again: it may have gone through.',
+          tr('The till stopped waiting for the card machine. Check the {0} status before trying again: it may have gone through.', [noun]),
         );
       }
 
@@ -1213,8 +1212,7 @@ class DojoProvider implements PaymentProvider {
       } catch (_) {
         if (DateTime.now().difference(lastHeard) > maxSilence) {
           return unconfirmed(
-            'Lost contact with the card machine. Check the $noun status '
-            'before trying again: it may have gone through.',
+            tr('Lost contact with the card machine. Check the {0} status before trying again: it may have gone through.', [noun]),
           );
         }
         await Future<void>.delayed(pollInterval);
@@ -1316,8 +1314,7 @@ class DojoProvider implements PaymentProvider {
     // Out of time with the session unresolved. The card may still be
     // mid-flight on the reader, so this is "unknown", never a decline.
     return unconfirmed(
-      'Timed out at the card machine. Check the $noun status before trying '
-      'again: it may still have gone through.',
+      tr('Timed out at the card machine. Check the {0} status before trying again: it may still have gone through.', [noun]),
     );
   }
 
@@ -1414,8 +1411,7 @@ class DojoProvider implements PaymentProvider {
       return DojoSettingsCheck(
         ok: false,
         terminals: all,
-        message: 'API key accepted, but card machine $tid is not on this '
-            'Dojo account. Choose one from the list.',
+        message: tr('API key accepted, but card machine {0} is not on this Dojo account. Choose one from the list.', [tid]),
       );
     }
     final status = match.status.toLowerCase();
@@ -1424,16 +1420,14 @@ class DojoProvider implements PaymentProvider {
         ok: false,
         terminals: all,
         terminal: match,
-        message: 'Card machine ${match.label} is ${match.status}. Switch it on '
-            'and connect it, then save again.',
+        message: tr('Card machine {0} is {1}. Switch it on and connect it, then save again.', [match.label, match.status]),
       );
     }
     return DojoSettingsCheck(
       ok: true,
       terminals: all,
       terminal: match,
-      message: 'Connected: API key accepted and card machine ${match.label} '
-          'is ${match.status.toLowerCase()}.',
+      message: tr('Connected: API key accepted and card machine {0} is {1}.', [match.label, match.status.toLowerCase()]),
     );
   }
 

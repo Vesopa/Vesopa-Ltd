@@ -47,6 +47,7 @@ import 'package:flutter/foundation.dart';
 
 import '../data/local/database.dart';
 import '../data/modifier_layout.dart';
+import 'package:vesopa_epos/l10n/tr.dart';
 
 /// A printing category, as the venue set it up.
 @immutable
@@ -81,8 +82,7 @@ class KitchenGroup {
   final List<NestedLine> lines;
 
   @override
-  String toString() => 'KitchenGroup(${heading ?? 'uncategorised'}, '
-      '${lines.length} lines)';
+  String toString() => tr('KitchenGroup({0}, {1} lines)', [heading ?? 'uncategorised', lines.length]);
 }
 
 /// Split [lines] into the groups a kitchen ticket should print.

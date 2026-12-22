@@ -207,8 +207,7 @@ class _RefundPageState extends ConsumerState<RefundPage> {
         child: Padding(
           padding: const EdgeInsets.all(28),
           child: Text(
-            'Could not read the receipts: $e\n\n'
-            'A refund can still be given without one.',
+            tr('Could not read the receipts: {0}\n\nA refund can still be given without one.', [e]),
             textAlign: TextAlign.center,
           ),
         ),
@@ -454,9 +453,7 @@ class _RefundPageState extends ConsumerState<RefundPage> {
         context,
         _remainingMinor <= 0
             ? tr('This receipt has already been refunded in full.')
-            : 'Only ${money(_remainingMinor)} is left to refund on this '
-                  'receipt. ${money(detail.summary.refundedMinor)} has already '
-                  'gone back.',
+            : tr('Only {0} is left to refund on this receipt. {1} has already gone back.', [money(_remainingMinor), money(detail.summary.refundedMinor)]),
       );
       return;
     }
@@ -496,17 +493,10 @@ class _RefundPageState extends ConsumerState<RefundPage> {
     final ok = await _confirm(
       title: tr('Give back {0}?', [money(_refundMinor)]),
       body: toCard > 0
-          ? '${money(toCard)} goes back on the gift card it was paid with.'
-              '${rest > 0 ? '\nThe other ${money(rest)}: it was paid by $_tenderSummary, so hand it back the same way.' : ''}'
-              '\n\n${names.join(', ')}'
+          ? tr('{0} goes back on the gift card it was paid with.{1}\n\n{2}', [money(toCard), rest > 0 ? tr('\nThe other {0}: it was paid by {1}, so hand it back the same way.', [money(rest), _tenderSummary]) : '', names.join(', ')])
           : toDojo > 0
-          ? '${money(toDojo)} was paid by card on $cardBrand. Next you choose how '
-              'it goes back: to the card with no card needed, or on the card '
-              'machine.\n\n${names.join(', ')}'
-          : 'It was paid by $_tenderSummary, so hand it back the same way.\n\n'
-              '${names.join(', ')}\n\n'
-              'A card refund is raised on the card machine itself — this records '
-              'that it happened.',
+          ? tr('{0} was paid by card on {1}. Next you choose how it goes back: to the card with no card needed, or on the card machine.\n\n{2}', [money(toDojo), cardBrand, names.join(', ')])
+          : tr('It was paid by {0}, so hand it back the same way.\n\n{1}\n\nA card refund is raised on the card machine itself — this records that it happened.', [_tenderSummary, names.join(', ')]),
     );
     if (ok != true || !mounted) return;
 
@@ -544,21 +534,18 @@ class _RefundPageState extends ConsumerState<RefundPage> {
             );
         giftBack = back.reversedMinor;
         if (back.reversedMinor > 0) {
-          onCard = '${money(back.reversedMinor)} back on gift card'
-              '${back.codes.length == 1 ? ' ${back.codes.first}' : 's ${back.codes.join(', ')}'}';
+          onCard = tr('{0} back on gift card{1}', [money(back.reversedMinor), back.codes.length == 1 ? ' ${back.codes.first}' : 's ${back.codes.join(', ')}']);
         }
       } on CommerceException catch (e) {
         if (mounted) {
           PosMessenger.error(context,
-              'Could not put ${money(toCard)} back on the gift card: ${e.message} '
-              'Nothing has been refunded.');
+              tr('Could not put {0} back on the gift card: {1} Nothing has been refunded.', [money(toCard), e.message]));
         }
         return;
       } catch (_) {
         if (mounted) {
           PosMessenger.error(context,
-              'The server could not be reached to put ${money(toCard)} back on '
-              'the gift card. Nothing has been refunded; try again.');
+              tr('The server could not be reached to put {0} back on the gift card. Nothing has been refunded; try again.', [money(toCard)]));
         }
         return;
       }
@@ -597,15 +584,13 @@ class _RefundPageState extends ConsumerState<RefundPage> {
       }
       if (!mounted) return;
       if (back > 0) {
-        onDojo = '${money(back)} back to the card via $cardBrand';
+        onDojo = tr('{0} back to the card via {1}', [money(back), cardBrand]);
       } else {
         // Nothing went back on the card. Recording the refund anyway is only
         // right when it was given some other way, so the clerk says so.
         final anyway = await _confirm(
           title: tr('No card refund was made'),
-          body: 'Nothing went back on the card through $cardBrand. Record this '
-              'refund anyway? Only do this if the money was given back some '
-              'other way, for example on the card machine by hand.',
+          body: tr('Nothing went back on the card through {0}. Record this refund anyway? Only do this if the money was given back some other way, for example on the card machine by hand.', [cardBrand]),
         );
         if (anyway != true || !mounted) return;
       }
@@ -653,8 +638,7 @@ class _RefundPageState extends ConsumerState<RefundPage> {
 
     final ok = await _confirm(
       title: tr('Give back {0}?', [money(result.minor)]),
-      body: 'No receipt. ${result.reason}\n\n'
-          'This is recorded on the Z report against your name.',
+      body: tr('No receipt. {0}\n\nThis is recorded on the Z report against your name.', [result.reason]),
     );
     if (ok != true) return;
 
@@ -725,8 +709,7 @@ class _RefundPageState extends ConsumerState<RefundPage> {
     if (!mounted) return;
     PosMessenger.success(
       context,
-      '${money(amountMinor)} refunded${done == null ? '' : ' — $done'}. '
-      'It is on the Z report.',
+      tr('{0} refunded{1}. It is on the Z report.', [money(amountMinor), done == null ? '' : ' — $done']),
     );
     Navigator.of(context).pop();
   }
@@ -758,8 +741,7 @@ class _AlreadyRefunded extends StatelessWidget {
                 child: Text(
                   s.status == ReceiptStatus.refunded
                       ? tr('Refunded in full. This receipt cannot be refunded again.')
-                      : '${money(s.refundedMinor)} already refunded. '
-                            '${money(s.refundableMinor)} can still go back.',
+                      : tr('{0} already refunded. {1} can still go back.', [money(s.refundedMinor), money(s.refundableMinor)]),
                   style: TextStyle(color: look.fg, fontWeight: FontWeight.w700),
                 ),
               ),

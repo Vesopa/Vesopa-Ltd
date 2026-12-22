@@ -212,7 +212,7 @@ class _NavItem extends StatelessWidget {
             ),
             const SizedBox(width: 16),
             Text(
-              destination.label,
+              tr(destination.label),
               style: TextStyle(
                 fontSize: 15,
                 color: active

@@ -153,10 +153,7 @@ class _GymPageState extends ConsumerState<GymPage> {
                 icon: Icons.cloud_off,
                 tone: Pos.amber,
                 text:
-                    '$_queued swipe${_queued == 1 ? '' : 's'} ${_queued == 1 ? 'is' : 'are'} '
-                    'waiting to reach the back office. The door is still '
-                    'working — the board will catch up when the connection '
-                    'returns.',
+                    tr('{0} swipe{1} {2} waiting to reach the back office. The door is still working — the board will catch up when the connection returns.', [_queued, _queued == 1 ? '' : 's', _queued == 1 ? 'is' : 'are']),
               ),
             ],
 
@@ -391,9 +388,7 @@ class _VisitRow extends StatelessWidget {
       subtitle: Text(
         here
             ? tr('In since {0} — {1}', [_clock(visit.enteredAt), _spell(visit.minutes)])
-            : 'In ${_clock(visit.enteredAt)}, out ${_clock(visit.leftAt)}'
-                  '${visit.closedBy == 'auto' ? ' (not swiped out)' : ''}'
-                  ' — ${_spell(visit.minutes)}',
+            : tr('In {0}, out {1}{2} — {3}', [_clock(visit.enteredAt), _clock(visit.leftAt), visit.closedBy == 'auto' ? tr(' (not swiped out)') : '', _spell(visit.minutes)]),
         style: const TextStyle(fontSize: 12.5),
       ),
       // The word, beside the colour. This is the line that makes the board
@@ -468,8 +463,8 @@ String _clock(DateTime? at) {
 }
 
 String _spell(int minutes) {
-  if (minutes <= 0) return 'just now';
-  if (minutes < 60) return '$minutes min';
+  if (minutes <= 0) return tr('just now');
+  if (minutes < 60) return tr('{0} min', [minutes]);
   final hours = minutes ~/ 60;
   final rest = minutes % 60;
   return rest == 0 ? '${hours}h' : '${hours}h ${rest}m';

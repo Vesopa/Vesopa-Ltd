@@ -8,6 +8,7 @@ import 'kitchen_branding.dart';
 import 'screen_profile.dart';
 import 'ticket.dart';
 import 'trusted_roots.dart';
+import 'package:vesopa_epos_kitchen/l10n/tr.dart';
 
 /// Something the server said no to, in words worth showing a chef.
 ///
@@ -222,7 +223,7 @@ class KitchenApi {
 
     final issued = body['token'] as String?;
     if (issued == null) {
-      throw KitchenApiError('The back office did not issue a sign-in.');
+      throw KitchenApiError(tr('The back office did not issue a sign-in.'));
     }
     token = issued;
     return (token: issued, profile: KitchenProfile.fromJson(body));
@@ -280,7 +281,7 @@ class KitchenApi {
     );
     final issued = body['token'] as String?;
     if (issued == null) {
-      throw KitchenApiError('The back office did not set this screen up.');
+      throw KitchenApiError(tr('The back office did not set this screen up.'));
     }
     token = issued;
     return (token: issued, office: body['office'] as String? ?? '');
@@ -313,7 +314,7 @@ class KitchenApi {
     );
     final issued = body['token'] as String?;
     if (issued == null) {
-      throw KitchenApiError('The back office did not set this screen up.');
+      throw KitchenApiError(tr('The back office did not set this screen up.'));
     }
     token = issued;
     return (token: issued, office: body['office'] as String? ?? '');
@@ -525,7 +526,7 @@ class KitchenApi {
     bool authorised = true,
   }) async {
     if (authorised && token == null) {
-      throw KitchenApiError('This screen is not signed in.', signedOut: true);
+      throw KitchenApiError(tr('This screen is not signed in.'), signedOut: true);
     }
 
     final uri = Uri.parse('$apiBase$path');
@@ -545,7 +546,7 @@ class KitchenApi {
       // machine would not accept sent people checking a server that was up
       // (2026-10-12).
       throw KitchenApiError(
-        connectionProblem(e) ?? 'The back office cannot be reached right now.',
+        connectionProblem(e) ?? tr('The back office cannot be reached right now.'),
       );
     }
 
@@ -559,8 +560,7 @@ class KitchenApi {
         // from, instead of "FormatException: Unexpected character" (Pontardawe
         // RFC's screen, 2026-10-13).
         throw KitchenApiError(
-          'The back office sent a page instead of data for ${uri.path} '
-          '(HTTP ${res.statusCode}${_server(res)}). Check the server address under Settings.',
+          tr('The back office sent a page instead of data for {0} (HTTP {1}{2}). Check the server address under Settings.', [uri.path, res.statusCode, _server(res)]),
         );
       }
     }
@@ -588,6 +588,6 @@ class KitchenApi {
     } catch (_) {
       // Not JSON — an nginx error page, most likely. Fall through.
     }
-    return 'The back office refused that (HTTP ${res.statusCode}).';
+    return tr('The back office refused that (HTTP {0}).', [res.statusCode]);
   }
 }

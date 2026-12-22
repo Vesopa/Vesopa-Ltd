@@ -209,8 +209,7 @@ class SessionController extends AsyncNotifier<Session> {
           .timeout(const Duration(seconds: 15));
     } catch (e) {
       throw SignInFailed(
-        'Cannot reach the server at $apiBase.\n'
-        'Check the address and the network, then try again.',
+        tr('Cannot reach the server at {0}.\nCheck the address and the network, then try again.', [apiBase]),
       );
     }
 
@@ -374,8 +373,7 @@ class SessionController extends AsyncNotifier<Session> {
           .timeout(const Duration(seconds: 20));
     } catch (e) {
       throw SignInFailed(
-        'The till could not reach $apiBase to finish.\n'
-        'Check the network and try again.',
+        tr('The till could not reach {0} to finish.\nCheck the network and try again.', [apiBase]),
       );
     }
 

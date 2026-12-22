@@ -262,8 +262,7 @@ abstract final class TillActions {
         _explain(
           context,
           tr('Could not refresh'),
-          'The till could not reach the back office. It carries on selling '
-              'from the copy it already has.\n\n$e',
+          tr('The till could not reach the back office. It carries on selling from the copy it already has.\n\n{0}', [e]),
         );
       }
     }
@@ -300,8 +299,7 @@ abstract final class TillActions {
         _explain(
           context,
           tr('Could not load the last receipt'),
-          'Receipt history lives on the server, so this needs the network.'
-              '\n\n$e',
+          tr('Receipt history lives on the server, so this needs the network.\n\n{0}', [e]),
         );
       }
       return;

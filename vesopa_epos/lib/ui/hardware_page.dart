@@ -129,7 +129,7 @@ class _HardwarePageState extends State<HardwarePage> {
             FilledButton(
               onPressed: () => Navigator.pop(context, true),
               style: danger ? FilledButton.styleFrom(backgroundColor: _C.red) : null,
-              child: Text(yes),
+              child: Text(tr(yes)),
             ),
           ],
         ),
@@ -317,7 +317,7 @@ class _HardwarePageState extends State<HardwarePage> {
   Widget _adapterTile(HardwareSnapshot s, NetAdapter a) {
     final profile = s.sharing.profiles[a.index];
     final details = [
-      a.up ? 'Connected' : 'Not connected',
+      a.up ? tr('Connected') : tr('Not connected'),
       if (a.kind == 'wifi' && a.up && s.wifiSsid != null) '${s.wifiSsid} ${s.wifiSignal ?? 0}%',
       if (a.speedMbps > 0 && a.up) a.speedMbps >= 1000 ? '${a.speedMbps ~/ 1000} Gb/s' : '${a.speedMbps} Mb/s',
       ...a.ips,
@@ -367,7 +367,7 @@ class _HardwarePageState extends State<HardwarePage> {
             danger: false)) {
           return;
         }
-        await _do(key, () => _hw.makePrivate(a.index), 'The network is Private now.');
+        await _do(key, () => _hw.makePrivate(a.index), tr('The network is Private now.'));
     }
   }
 
@@ -380,7 +380,7 @@ class _HardwarePageState extends State<HardwarePage> {
         ListTile(
           leading: const Icon(Icons.wifi_tethering_off, color: _C.graphite),
           title: Text(tr('No hotspot on this PC')),
-          subtitle: Text(tr('Windows says: {0}.', [h.why ?? 'not available'])),
+          subtitle: Text(tr('Windows says: {0}.', [h.why ?? tr('not available')])),
         ),
       ];
     }
@@ -391,10 +391,8 @@ class _HardwarePageState extends State<HardwarePage> {
         title: Text(h.on ? tr('Hotspot on: {0}', [h.ssid]) : tr('Share this till\'s network as Wi-Fi')),
         subtitle: Text(
           h.on
-              ? 'Passing on ${h.shares}. ${h.clients.length} of ${h.maxClients} connected. Go phones, kitchen '
-                  'screens and displays that join it stay on the local link even when the venue Wi-Fi is down.'
-              : 'Go phones and screens join this till directly, e.g. when the venue Wi-Fi fails or puts them '
-                  'on a separate network. Shares ${h.shares}.',
+              ? tr('Passing on {0}. {1} of {2} connected. Go phones, kitchen screens and displays that join it stay on the local link even when the venue Wi-Fi is down.', [h.shares, h.clients.length, h.maxClients])
+              : tr('Go phones and screens join this till directly, e.g. when the venue Wi-Fi fails or puts them on a separate network. Shares {0}.', [h.shares]),
         ),
         value: h.on,
         onChanged: _busy.contains('hotspot')
@@ -403,8 +401,7 @@ class _HardwarePageState extends State<HardwarePage> {
                 if (!on &&
                     h.clients.isNotEmpty &&
                     !await _confirm(tr('Turn the hotspot off?'),
-                        '${h.clients.length} device${h.clients.length == 1 ? ' is' : 's are'} on it and will drop off. '
-                            'Go phones keep their orders and send them when they are back on a network.')) {
+                        tr('{0} device{1} on it and will drop off. Go phones keep their orders and send them when they are back on a network.', [h.clients.length, h.clients.length == 1 ? ' is' : 's are']))) {
                   return;
                 }
                 await _do('hotspot', () => _hw.setHotspot(on: on), on ? tr('Hotspot on.') : tr('Hotspot off.'));
@@ -559,7 +556,7 @@ class _HardwarePageState extends State<HardwarePage> {
                           tr('Bluetooth printers, scanners and card readers paired with this PC stop working until it is back on.'))) {
                     return;
                   }
-                  await _do('bt', () => _hw.setRadio('bluetooth', on), tr('Bluetooth {0}.', [on ? 'on' : 'off']));
+                  await _do('bt', () => _hw.setRadio('bluetooth', on), tr('Bluetooth {0}.', [on ? tr('on') : tr('off')]));
                 },
         ),
       if (adapter != null)

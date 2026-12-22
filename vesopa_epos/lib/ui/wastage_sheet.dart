@@ -73,8 +73,7 @@ Future<void> showWastage(BuildContext context, WidgetRef ref) async {
   if (!context.mounted) return;
   PosMessenger.success(
     context,
-    '${_qty(quantity)} × ${product.name} recorded as wastage. The back '
-    'office takes it off the shelf.',
+    tr('{0} × {1} recorded as wastage. The back office takes it off the shelf.', [_qty(quantity), product.name]),
   );
 }
 

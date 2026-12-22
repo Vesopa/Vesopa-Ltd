@@ -320,14 +320,15 @@ class CardPaymentView extends StatelessWidget {
     final failed = state.error != null ||
         (outcome != null && outcome != CardOutcome.approved);
 
+    // The refund's wording is made from the English, then translated whole.
     final rawTitle =
-        outcome?.title ?? (state.error != null ? tr('Payment failed') : step.label);
-    final title = refund
+        outcome?.title ?? (state.error != null ? 'Payment failed' : step.label);
+    final title = tr(refund
         ? rawTitle.replaceAll('Payment', 'Refund').replaceAll('payment', 'refund')
-        : rawTitle;
-    final detail = outcome != null
+        : rawTitle);
+    final detail = tr(outcome != null
         ? (state.resultMessage ?? '')
-        : state.error ?? state.readerPrompt ?? step.detail;
+        : state.error ?? state.readerPrompt ?? step.detail);
 
     final Color? titleColour = switch (outcome) {
       CardOutcome.approved => Colors.green.shade700,
@@ -641,7 +642,7 @@ class _AmountHeader extends StatelessWidget {
       child: Column(
         children: [
           Text(
-            heading,
+            tr(heading),
             style: theme.textTheme.labelLarge?.copyWith(
               color: scheme.onPrimaryContainer.withValues(alpha: 0.8),
               letterSpacing: 1.1,

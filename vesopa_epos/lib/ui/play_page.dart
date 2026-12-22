@@ -406,7 +406,7 @@ class _PlayPageState extends ConsumerState<PlayPage> {
                 'computer' => Icons.computer, 'smartphone' => Icons.smartphone, 'tablet' => Icons.tablet, 'tv' => Icons.tv,
                 'castaudio' || 'castvideo' => Icons.cast, _ => Icons.speaker }),
               title: Text('${d['name']}'),
-              subtitle: Text([if (d['asleep'] == true) 'Asleep', if (d['active'] == true) 'Playing', if (d['favourite'] == true) 'Favourite', if (d['volume'] != null) '${d['volume']}%'].join(' · ')),
+              subtitle: Text([if (d['asleep'] == true) tr('Asleep'), if (d['active'] == true) tr('Playing'), if (d['favourite'] == true) tr('Favourite'), if (d['volume'] != null) '${d['volume']}%'].join(' · ')),
               trailing: d['active'] == true ? const Icon(Icons.graphic_eq, color: Pos.brand) : (d['favourite'] == true ? const Icon(Icons.star) : null),
               onTap: d['active'] == true || d['restricted'] == true ? null : () => _act('transfer', {'device_id': d['id']}),
             ),
@@ -524,7 +524,7 @@ class SpotifyConnectButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Semantics(
         button: true,
-        label: tr('{0} Spotify', [words]),
+        label: tr('{0} Spotify', [tr(words)]),
         child: Material(
           color: Colors.black,
           shape: const StadiumBorder(side: BorderSide(color: Color(0xFF2A2A2A))),
@@ -534,7 +534,7 @@ class SpotifyConnectButton extends StatelessWidget {
             child: Padding(
               padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 14),
               child: Row(mainAxisSize: MainAxisSize.min, children: [
-                Text(words, style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w600, fontSize: 17)),
+                Text(tr(words), style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w600, fontSize: 17)),
                 const SizedBox(width: 12),
                 Image.asset('assets/play/spotify-logo-green.png', height: 30, semanticLabel: tr('Spotify')),
               ]),

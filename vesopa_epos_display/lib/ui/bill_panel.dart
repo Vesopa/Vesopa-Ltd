@@ -11,6 +11,7 @@ import 'package:flutter/material.dart';
 import '../data/basket_feed.dart';
 import 'customer_qr.dart';
 import 'theme.dart';
+import 'package:vesopa_epos_display/l10n/tr.dart';
 
 class BillPanel extends StatefulWidget {
   const BillPanel({
@@ -90,7 +91,7 @@ class _BillPanelState extends State<BillPanel> {
             child: LayoutBuilder(
               builder: (context, box) => CustomerQr(
                 data: qr,
-                caption: widget.customerQrCaption,
+                caption: tr(widget.customerQrCaption),
                 // As big as the panel allows, within reason. A pole display and
                 // a 27-inch screen are both real, and a code sized for one is
                 // unscannable or absurd on the other.
@@ -120,7 +121,7 @@ class _BillPanelState extends State<BillPanel> {
           // would be worse than no band.
           if (basket.customerName != null)
             _MemberGreeting(
-              greeting: basket.greeting ?? 'Welcome',
+              greeting: basket.greeting ?? tr('Welcome'),
               name: basket.customerName!,
               points: basket.customerPoints,
               detail: basket.customerDetail,
@@ -209,7 +210,7 @@ class _Line extends StatelessWidget {
                   Padding(
                     padding: const EdgeInsets.only(top: 4),
                     child: Text(
-                      'Contains ${line.allergens.join(', ').toLowerCase()}',
+                      tr('Contains {0}', [line.allergens.join(', ').toLowerCase()]),
                       style: const TextStyle(
                         fontSize: 17,
                         fontWeight: FontWeight.w600,
@@ -278,13 +279,13 @@ class _Totals extends StatelessWidget {
           if (basket.hasSale) ...[
             if (basket.discountMinor > 0)
               _Row(
-                label: 'Discount',
+                label: tr('Discount'),
                 value: '-${money(basket.discountMinor)}',
                 size: 20,
                 muted: true,
               ),
             _Row(
-              label: 'Total',
+              label: tr('Total'),
               value: money(basket.totalMinor),
               size: 46,
               bold: true,
@@ -292,12 +293,12 @@ class _Totals extends StatelessWidget {
           ],
           if (paid) ...[
             const SizedBox(height: 10),
-            _Row(label: 'Paid', value: money(basket.paidMinor), size: 24),
+            _Row(label: tr('Paid'), value: money(basket.paidMinor), size: 24),
             // The one moment this screen genuinely earns its keep: a customer
             // checking their change without having to ask.
             if (basket.changeMinor > 0)
               _Row(
-                label: 'Change',
+                label: tr('Change'),
                 value: money(basket.changeMinor),
                 size: 34,
                 bold: true,
@@ -305,7 +306,7 @@ class _Totals extends StatelessWidget {
               ),
             const SizedBox(height: 12),
             Text(
-              basket.message ?? thankYou,
+              basket.message ?? tr(thankYou),
               textAlign: TextAlign.center,
               style: const TextStyle(
                 fontSize: 24,
@@ -330,7 +331,7 @@ class _Totals extends StatelessWidget {
             Center(
               child: CustomerQr(
                 data: customerQr,
-                caption: customerQrCaption,
+                caption: tr(customerQrCaption),
                 size: 116,
               ),
             ),
@@ -457,7 +458,7 @@ class _MemberGreeting extends StatelessWidget {
           if (points != null) ...[
             const SizedBox(height: 2),
             Text(
-              "$points point${points == 1 ? '' : 's'}",
+              tr('{0} point{1}', [points, points == 1 ? '' : 's']),
               style: TextStyle(
                 fontSize: 20,
                 height: 1.2,

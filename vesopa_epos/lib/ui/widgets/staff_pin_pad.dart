@@ -94,7 +94,7 @@ class StaffPinPad extends StatelessWidget {
             mainAxisSize: MainAxisSize.min,
             children: [
               Text(
-                prompt,
+                tr(prompt),
                 textAlign: TextAlign.center,
                 style: const TextStyle(
                   color: Colors.white,

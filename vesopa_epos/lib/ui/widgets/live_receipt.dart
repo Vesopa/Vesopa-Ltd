@@ -220,7 +220,7 @@ class LiveReceipt extends StatelessWidget {
                             // (the owner, 2026-10-30: "like this in Windows").
                             _EmptyBasket(colour: scheme.onSurfaceVariant),
                             const SizedBox(height: 10),
-                            Text(emptyMessage,
+                            Text(tr(emptyMessage),
                                 style: theme.textTheme.bodyMedium
                                     ?.copyWith(color: scheme.onSurfaceVariant)),
                           ],

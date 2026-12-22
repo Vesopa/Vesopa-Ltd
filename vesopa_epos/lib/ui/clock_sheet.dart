@@ -150,8 +150,7 @@ class _ClockSheetState extends ConsumerState<_ClockSheet> {
       title: Text(who.name),
       subtitle: Text(
         on
-            ? 'On since ${TimeOfDay.fromDateTime(open.clockedInAt).format(context)}'
-                  ' — ${shiftLength(open.worked)}'
+            ? tr('On since {0} — {1}', [TimeOfDay.fromDateTime(open.clockedInAt).format(context), shiftLength(open.worked)])
             : tr('Not clocked in'),
       ),
       trailing: _busy == who.id

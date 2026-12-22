@@ -108,7 +108,7 @@ class _SignInPageState extends ConsumerState<SignInPage> {
     if (_venueCode.text.trim().isEmpty ||
         _terminalNumber.text.trim().isEmpty ||
         _accessKey.text.trim().isEmpty) {
-      setState(() => _error = 'Enter the venue code, terminal number and access key.');
+      setState(() => _error = tr('Enter the venue code, terminal number and access key.'));
       return;
     }
 
@@ -136,7 +136,7 @@ class _SignInPageState extends ConsumerState<SignInPage> {
 
   Future<void> _submit() async {
     if (_email.text.trim().isEmpty || _password.text.isEmpty) {
-      setState(() => _error = 'Enter your email and password.');
+      setState(() => _error = tr('Enter your email and password.'));
       return;
     }
 

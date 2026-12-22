@@ -163,8 +163,7 @@ class TeyaSdkProvider implements TeyaCard {
         _sdk.terminal = r['terminal'] as Map<String, dynamic>;
       } else {
         throw TeyaSdkException(
-          'The card machine chosen in the back office is not in this till\'s Teya store '
-          '(${r['failureReason'] ?? 'unknown'}). Check Card Payments, Teya.',
+          tr('The card machine chosen in the back office is not in this till\'s Teya store ({0}). Check Card Payments, Teya.', [r['failureReason'] ?? 'unknown']),
         );
       }
     }

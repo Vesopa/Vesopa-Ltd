@@ -101,13 +101,13 @@ class AboutPage extends StatelessWidget {
         mode: LaunchMode.externalApplication,
       );
       if (!ok && context.mounted) {
-        PosMessenger.info(context, '${contact.label}: ${contact.value}');
+        PosMessenger.info(context, '${tr(contact.label)}: ${contact.value}');
       }
     } catch (_) {
       // A till with no dialler or no browser must not crash on a tap; show the
       // detail instead so the clerk can still act on it.
       if (context.mounted) {
-        PosMessenger.info(context, '${contact.label}: ${contact.value}');
+        PosMessenger.info(context, '${tr(contact.label)}: ${contact.value}');
       }
     }
   }
@@ -183,7 +183,7 @@ class AboutPage extends StatelessWidget {
                     ),
                     const SizedBox(height: 4),
                     Text(
-                      VesopaBrand.slogan,
+                      tr(VesopaBrand.slogan),
                       style: theme.textTheme.bodySmall
                           ?.copyWith(color: scheme.onSurfaceVariant),
                     ),
@@ -281,7 +281,7 @@ class _Hero extends StatelessWidget {
                 const SizedBox(height: 8),
                 // The company's own slogan.
                 Text(
-                  VesopaBrand.slogan,
+                  tr(VesopaBrand.slogan),
                   textAlign: wide ? TextAlign.start : TextAlign.center,
                   style: theme.textTheme.titleMedium?.copyWith(
                     fontWeight: FontWeight.w600,
@@ -446,12 +446,12 @@ class _Features extends StatelessWidget {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     mainAxisSize: MainAxisSize.min,
                     children: [
-                      Text(title,
+                      Text(tr(title),
                           style: theme.textTheme.bodyMedium
                               ?.copyWith(fontWeight: FontWeight.w700)),
                       const SizedBox(height: 2),
                       Text(
-                        detail,
+                        tr(detail),
                         style: theme.textTheme.bodySmall?.copyWith(
                           color: scheme.onSurfaceVariant,
                           height: 1.3,
@@ -506,12 +506,12 @@ class _ContactTile extends StatelessWidget {
                   mainAxisSize: MainAxisSize.min,
                   children: [
                     Text(
-                      contact.label,
+                      tr(contact.label),
                       style: theme.textTheme.labelSmall
                           ?.copyWith(color: scheme.onSurfaceVariant),
                     ),
                     Text(
-                      contact.value,
+                      tr(contact.value),
                       style: theme.textTheme.bodyMedium
                           ?.copyWith(fontWeight: FontWeight.w600),
                       overflow: TextOverflow.ellipsis,

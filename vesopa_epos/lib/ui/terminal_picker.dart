@@ -120,12 +120,12 @@ class _TerminalPickerState extends ConsumerState<_TerminalPicker> {
   }
 
   static String _ago(DateTime? at) {
-    if (at == null) return 'not seen yet';
+    if (at == null) return tr('not seen yet');
     final d = DateTime.now().difference(at);
-    if (d.inMinutes < 2) return 'in use now';
-    if (d.inHours < 1) return '${d.inMinutes} minutes ago';
-    if (d.inDays < 1) return '${d.inHours} hour${d.inHours == 1 ? '' : 's'} ago';
-    if (d.inDays < 60) return '${d.inDays} day${d.inDays == 1 ? '' : 's'} ago';
+    if (d.inMinutes < 2) return tr('in use now');
+    if (d.inHours < 1) return tr('{0} minutes ago', [d.inMinutes]);
+    if (d.inDays < 1) return tr('{0} hour{1} ago', [d.inHours, d.inHours == 1 ? '' : 's']);
+    if (d.inDays < 60) return tr('{0} day{1} ago', [d.inDays, d.inDays == 1 ? '' : 's']);
     return '${at.day}/${at.month}/${at.year}';
   }
 
@@ -216,7 +216,7 @@ class _TerminalPickerState extends ConsumerState<_TerminalPicker> {
                           title: t.label,
                           subtitle: t.mine
                               ? tr('This machine')
-                              : tr('Last on {0} · {1}', [t.deviceName ?? 'another machine', _ago(t.lastSeen)]),
+                              : tr('Last on {0} · {1}', [t.deviceName ?? tr('another machine'), _ago(t.lastSeen)]),
                         ),
                       option(
                         value: 0,

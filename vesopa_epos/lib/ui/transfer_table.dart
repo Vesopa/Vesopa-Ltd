@@ -75,10 +75,7 @@ Future<int?> transferTable(
       builder: (context) => AlertDialog(
         title: Text(tr('Merge table?')),
         content: Text(
-          'Table ${busy.tableNumber} already has a bill on it'
-          '${busy.existing.totalMinor > 0 ? ' for ${_money(busy.existing.totalMinor)}' : ''}.\n\n'
-          'Merging puts this bill’s items onto that one. The covers are '
-          'added together, and this bill closes.',
+          tr('Table {0} already has a bill on it{1}.\n\nMerging puts this bill’s items onto that one. The covers are added together, and this bill closes.', [busy.tableNumber, busy.existing.totalMinor > 0 ? tr(' for {0}', [_money(busy.existing.totalMinor)]) : '']),
         ),
         actions: [
           TextButton(

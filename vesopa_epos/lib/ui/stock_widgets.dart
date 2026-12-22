@@ -135,7 +135,7 @@ class _ProductFinderState extends State<ProductFinder> {
                     child: Text(
                       all.length > _max
                           ? tr('{0} match — showing {1}. Keep typing, or use Choose products.', [all.length, _max])
-                          : tr('{0} product{1}{2}', [all.length, all.length == 1 ? '' : 's', _text.text.trim().isEmpty ? ' — type to narrow' : '']),
+                          : tr('{0} product{1}{2}', [all.length, all.length == 1 ? '' : 's', _text.text.trim().isEmpty ? tr(' — type to narrow') : '']),
                       style: theme.textTheme.bodySmall,
                     ),
                   ),
@@ -178,7 +178,7 @@ class _ProductFinderState extends State<ProductFinder> {
         focusNode: _focus,
         decoration: InputDecoration(
           prefixIcon: const Icon(Icons.search),
-          hintText: widget.hint,
+          hintText: tr(widget.hint),
           border: const OutlineInputBorder(),
         ),
         onChanged: (_) => _overlay?.markNeedsBuild(),
@@ -263,7 +263,7 @@ class _ChooserState extends State<_Chooser> {
     final shown = _shown;
     final allOn = shown.isNotEmpty && shown.every((p) => _chosen.contains(p.pluId));
     return AlertDialog(
-      title: Text(widget.title),
+      title: Text(tr(widget.title)),
       content: SizedBox(
         width: 640,
         height: 520,

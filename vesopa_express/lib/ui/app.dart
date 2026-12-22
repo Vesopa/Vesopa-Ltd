@@ -30,6 +30,8 @@ import 'pages/setup.dart';
 import 'theme.dart';
 import '../data/app_update.dart';
 import '../config/constants.dart';
+import 'package:flutter_localizations/flutter_localizations.dart';
+import '../l10n/tr.dart';
 
 class ExpressApp extends ConsumerWidget {
   const ExpressApp({super.key});
@@ -41,7 +43,10 @@ class ExpressApp extends ConsumerWidget {
     // The activity log sends with the kiosk's own token, read at send time.
     final api = ref.watch(apiProvider);
     ActivityLog.instance.token = () => api.token;
-    return MaterialApp(
+    return LanguageScope(builder: (context) => MaterialApp(
+      locale: AppLang.locale,
+      supportedLocales: const [Locale('en', 'GB'), Locale('cy')],
+      localizationsDelegates: GlobalMaterialLocalizations.delegates,
       title: 'Vesopa Express',
       debugShowCheckedModeBanner: false,
       theme: Xp.theme(contrast: contrast, accent: accent),
@@ -53,7 +58,7 @@ class ExpressApp extends ConsumerWidget {
         child: child ?? const SizedBox.shrink(),
       )),
       home: const KioskShell(),
-    );
+    ));
   }
 }
 

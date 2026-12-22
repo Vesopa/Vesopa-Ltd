@@ -198,6 +198,10 @@ const whatsNewByVersion = <String, List<String>>{
     'The speaker list keeps itself up to date.',
     'A now-playing bar over every screen: drag it anywhere, shrink it to a round bubble, or open every control.',
   ],
+  '1.16.84': [
+    'Welsh in more places: the side menu, the sale keys, card payments, reasons, allergens and printer choices.',
+    'The language is the first thing in Settings: the venue\'s, English or Cymraeg.',
+  ],
 };
 
 /// The notes to show once after an update to [VesopaBrand.appVersion], or

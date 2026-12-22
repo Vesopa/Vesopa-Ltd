@@ -597,7 +597,7 @@ class _DojoTenderRowState extends ConsumerState<_DojoTenderRow> {
   Future<void> _check() async {
     final dojo = tillDojo(ref);
     if (dojo == null) {
-      setState(() => _status = 'Card payments are not set up on this till.');
+      setState(() => _status = tr('Card payments are not set up on this till.'));
       return;
     }
     setState(() => _loading = true);
@@ -607,7 +607,7 @@ class _DojoTenderRowState extends ConsumerState<_DojoTenderRow> {
     } catch (e) {
       if (mounted) {
         setState(() => _status =
-            e is DojoException ? e.clerkMessage : 'Could not reach Dojo.');
+            e is DojoException ? e.clerkMessage : tr('Could not reach Dojo.'));
       }
     } finally {
       if (mounted) setState(() => _loading = false);

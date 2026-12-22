@@ -7,6 +7,7 @@ import '../data/providers.dart';
 import '../data/ticket.dart';
 import '../printing/kitchen_print.dart';
 import 'theme.dart';
+import 'package:vesopa_epos_kitchen/l10n/tr.dart';
 
 /// The whole ticket, including the parts the card leaves off.
 ///
@@ -61,9 +62,9 @@ class _TicketDetailSheet extends ConsumerWidget {
     // Gone from the board entirely — aged out of the recall window while the
     // sheet was open. Saying so is the honest answer.
     if (found == null || profile == null || session == null) {
-      return const SizedBox(
+      return SizedBox(
         height: 160,
-        child: Center(child: Text('That order is no longer on the board.')),
+        child: Center(child: Text(tr('That order is no longer on the board.'))),
       );
     }
     final ticket = found;
@@ -112,7 +113,7 @@ class _TicketDetailSheet extends ConsumerWidget {
 
                 const SizedBox(height: 16),
                 _Panel(
-                  title: 'On this screen',
+                  title: tr('On this screen'),
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
@@ -130,7 +131,7 @@ class _TicketDetailSheet extends ConsumerWidget {
                 if (notMine.isNotEmpty) ...[
                   const SizedBox(height: 12),
                   _Panel(
-                    title: 'Elsewhere on this order',
+                    title: tr('Elsewhere on this order'),
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
@@ -148,7 +149,7 @@ class _TicketDetailSheet extends ConsumerWidget {
                 if (ticket.note != null) ...[
                   const SizedBox(height: 12),
                   _Panel(
-                    title: 'Note on the order',
+                    title: tr('Note on the order'),
                     child: Text(
                       ticket.note!,
                       style: const TextStyle(
@@ -162,7 +163,7 @@ class _TicketDetailSheet extends ConsumerWidget {
 
                 const SizedBox(height: 12),
                 _Panel(
-                  title: 'Progress',
+                  title: tr('Progress'),
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
@@ -189,7 +190,7 @@ class _TicketDetailSheet extends ConsumerWidget {
                                 station.done && station.doneAt != null
                                     ? '${_clock.format(station.doneAt!)}'
                                           '${station.doneBy == null ? '' : ' · ${station.doneBy}'}'
-                                    : 'Waiting',
+                                    : tr('Waiting'),
                                 style: TextStyle(
                                   color: skin.inkMuted,
                                   fontSize: 13.5,
@@ -201,7 +202,7 @@ class _TicketDetailSheet extends ConsumerWidget {
                       const Divider(height: 18),
                       Row(
                         children: [
-                          Expanded(child: Text('Placed')),
+                          Expanded(child: Text(tr('Placed'))),
                           Text(
                             _clock.format(ticket.placedAt),
                             style: TextStyle(color: skin.inkMuted),
@@ -242,7 +243,7 @@ class _Actions extends ConsumerWidget {
         OutlinedButton.icon(
           onPressed: () => notifier.rush(ticket, !ticket.rushed),
           icon: Icon(ticket.rushed ? Icons.bolt : Icons.bolt_outlined),
-          label: Text(ticket.rushed ? 'Stop rushing' : 'Rush this order'),
+          label: Text(ticket.rushed ? tr('Stop rushing') : tr('Rush this order')),
         ),
         OutlinedButton.icon(
           // The header's printer key prints the whole board; this prints one
@@ -254,10 +255,10 @@ class _Actions extends ConsumerWidget {
             profile: profile,
             labelFor: session.labelFor,
             venueName: session.officeName,
-            heading: 'Ticket',
+            heading: tr('Ticket'),
           ),
           icon: const Icon(Icons.print_outlined),
-          label: const Text('Print this ticket'),
+          label: Text(tr('Print this ticket')),
         ),
         if (open)
           FilledButton.icon(
@@ -266,7 +267,7 @@ class _Actions extends ConsumerWidget {
               Navigator.of(context).pop();
             },
             icon: const Icon(Icons.check),
-            label: const Text('Done'),
+            label: Text(tr('Done')),
           )
         else
           FilledButton.icon(
@@ -275,7 +276,7 @@ class _Actions extends ConsumerWidget {
               Navigator.of(context).pop();
             },
             icon: const Icon(Icons.undo),
-            label: const Text('Recall order'),
+            label: Text(tr('Recall order')),
           ),
       ],
     );

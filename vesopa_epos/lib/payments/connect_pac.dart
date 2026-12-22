@@ -240,8 +240,7 @@ class ConnectPacProvider implements PaymentProvider {
     } catch (e) {
       onCancelAnswered?.call(
         false,
-        'The card machine would not cancel (${e is ConnectException ? e.message : e}). '
-        'If the card is already in, wait for the result.',
+        tr('The card machine would not cancel ({0}). If the card is already in, wait for the result.', [e is ConnectException ? e.message : e]),
       );
     }
   }
@@ -775,8 +774,7 @@ class ConnectPacProvider implements PaymentProvider {
         final outcome = (duplicate['transactionResult'] as String?)?.toUpperCase();
         final total = (duplicate['amountTotal'] as num?)?.toInt();
         if (outcome != null) {
-          last = ' Its last transaction reads $outcome'
-              '${total == null ? '' : ' for ${(total / 100).toStringAsFixed(2)}'}.';
+          last = tr(' Its last transaction reads {0}{1}.', [outcome, total == null ? '' : ' for ${(total / 100).toStringAsFixed(2)}']);
         }
       } catch (_) {
         // No duplicate available; the manual check below still stands.
@@ -788,9 +786,7 @@ class ConnectPacProvider implements PaymentProvider {
         reference: requestId,
         uncertainty: PaymentUncertainty.checkTerminal,
         message:
-            'Timed out, but the card machine is still available and the payment '
-            'may have gone through.${last ?? ''} Check the machine before '
-            'charging again, and record the sale by hand if it was taken.',
+            tr('Timed out, but the card machine is still available and the payment may have gone through.{0} Check the machine before charging again, and record the sale by hand if it was taken.', [last ?? '']),
       );
     }
 
@@ -1048,8 +1044,7 @@ extension ConnectReports on ConnectPacProvider {
       return ConnectReportResult(
         report: report,
         finished: false,
-        message: 'The card machine did not finish the ${report.label} report '
-            'in time. Check it before running another.',
+        message: tr('The card machine did not finish the {0} report in time. Check it before running another.', [report.label]),
       );
     } on ConnectException catch (e) {
       return ConnectReportResult(

@@ -61,8 +61,7 @@ Future<void> showPaidOut(BuildContext context, WidgetRef ref) async {
   if (!context.mounted) return;
   PosMessenger.success(
     context,
-    '${money(entry.minor)} paid out to ${entry.paidTo}. It is on the Z report '
-    'and the drawer expects that much less.',
+    tr('{0} paid out to {1}. It is on the Z report and the drawer expects that much less.', [money(entry.minor), entry.paidTo]),
   );
 }
 
@@ -88,8 +87,7 @@ Future<void> showPaidIn(BuildContext context, WidgetRef ref) async {
   if (!context.mounted) return;
   PosMessenger.success(
     context,
-    '${money(entry.minor)} paid in (${entry.paidTo}). It is on the Z report '
-    'and the drawer expects that much more.',
+    tr('{0} paid in ({1}). It is on the Z report and the drawer expects that much more.', [money(entry.minor), entry.paidTo]),
   );
 }
 

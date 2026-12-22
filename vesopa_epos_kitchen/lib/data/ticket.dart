@@ -6,6 +6,7 @@
 /// small kitchen's single screen, and the same order appear on the grill and
 /// the fryer screens carrying only their own lines in a large one.
 library;
+import 'package:vesopa_epos_kitchen/l10n/tr.dart';
 
 /// One item on a ticket.
 class TicketLine {
@@ -329,11 +330,11 @@ class Ticket {
   /// The table wins, because that is where the food is going and it is the only
   /// thing on the card a chef acts on. A counter sale has no table and says so.
   String get destination {
-    if (tableNumber != null) return 'Table #$tableNumber';
+    if (tableNumber != null) return tr('Table #{0}', [tableNumber]);
     return switch (kind) {
-      TicketKind.table => 'Table',
-      TicketKind.reprint => 'Reprint',
-      TicketKind.sale => 'Counter',
+      TicketKind.table => tr('Table'),
+      TicketKind.reprint => tr('Reprint'),
+      TicketKind.sale => tr('Counter'),
     };
   }
 

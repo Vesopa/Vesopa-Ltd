@@ -25,6 +25,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:http/http.dart' as http;
 
 import 'providers.dart';
+import 'package:vesopa_epos_kitchen/l10n/tr.dart';
 
 double? _d(Object? v) => switch (v) {
       final num n => n.toDouble(),
@@ -132,9 +133,9 @@ class KitchenStock extends Notifier<KitchenStockState> {
       final rows = (jsonDecode(res.body) as List).cast<Map<String, dynamic>>();
       state = KitchenStockState(items: [for (final r in rows) KitchenStockItem(r)], loaded: true);
     } on FormatException {
-      state = KitchenStockState(items: state.items, loaded: state.loaded, error: 'The back office sent a page instead of stock data. Check the server address under Settings.');
+      state = KitchenStockState(items: state.items, loaded: state.loaded, error: tr('The back office sent a page instead of stock data. Check the server address under Settings.'));
     } catch (_) {
-      state = KitchenStockState(items: state.items, loaded: state.loaded, error: 'The back office cannot be reached right now.');
+      state = KitchenStockState(items: state.items, loaded: state.loaded, error: tr('The back office cannot be reached right now.'));
     } finally {
       _busy = false;
     }
@@ -145,7 +146,7 @@ class KitchenStock extends Notifier<KitchenStockState> {
       final m = (jsonDecode(res.body) as Map)['error'];
       if (m is String && m.isNotEmpty) return m;
     } catch (_) {}
-    return 'The back office refused that (HTTP ${res.statusCode}).';
+    return tr('The back office refused that (HTTP {0}).', [res.statusCode]);
   }
 
   Future<void> _post(String path, Map<String, Object?> body) async {

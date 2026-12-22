@@ -6,6 +6,7 @@ import '../config/constants.dart';
 import '../data/kitchen_branding.dart';
 import 'theme.dart';
 import 'widgets/brand_mark.dart';
+import 'package:vesopa_epos_kitchen/l10n/tr.dart';
 
 /// The start screen.
 ///
@@ -203,7 +204,7 @@ class _SplashScreenState extends State<SplashScreen>
                   builder: (context, child) =>
                       Opacity(opacity: 0.55 * _taglineIn.value, child: child),
                   child: Text(
-                    'POWERED BY VESOPA',
+                    tr('POWERED BY VESOPA'),
                     textAlign: TextAlign.center,
                     style: TextStyle(
                       color: mutedInk,

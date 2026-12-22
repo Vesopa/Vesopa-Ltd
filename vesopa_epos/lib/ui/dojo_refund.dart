@@ -189,12 +189,9 @@ Future<int> refundDojoPayment(
     _say(
       context,
       !status.paid
-          ? 'Dojo says this payment was not taken (${status.status}), so there '
-                'is nothing to refund.'
+          ? tr('Dojo says this payment was not taken ({0}), so there is nothing to refund.', [status.status])
           : gone >= paid
-          ? 'This card payment has already been refunded in full '
-                '(${_money(gone)} of ${_money(paid)} went back). It cannot be '
-                'refunded again.'
+          ? tr('This card payment has already been refunded in full ({0} of {1} went back). It cannot be refunded again.', [_money(gone), _money(paid)])
           : tr('Nothing left to refund on this payment ({0}).', [status.summary]),
     );
     return 0;
@@ -353,8 +350,7 @@ Future<DojoRefundRoute?> _offerMachine(
         Text(failed.message ?? tr('The refund was not accepted.')),
         const SizedBox(height: 12),
         Text(
-          'Nothing went back. If the customer has the card with them, refund '
-          '${_money(amount)} on the card machine instead.',
+          tr('Nothing went back. If the customer has the card with them, refund {0} on the card machine instead.', [_money(amount)]),
         ),
       ],
     ),
@@ -440,22 +436,27 @@ Future<PaymentResult> runRefundOnMachine(
     final title = outcome == null
         ? (st.step == CardStep.signature ? tr('Signature') : tr('Refund'))
         // Neutral words on the customer's screen, as for payments.
-        : outcome.customerTitle.replaceAll('Payment', 'Refund');
+        : switch (outcome) {
+            CardOutcome.approved => tr('Refund approved'),
+            CardOutcome.busy => tr('One moment'),
+            CardOutcome.expired || CardOutcome.unknown => tr('Checking your refund'),
+            _ => tr('Refund not completed'),
+          };
     unawaited(display?.showCard({
       'phase': outcome == null ? 'progress' : 'result',
       'heading': 'Card refund',
       'title': title,
       'detail': outcome == null
           ? (st.step == CardStep.signature
-                ? 'Please wait while your signature is checked'
+                ? tr('Please wait while your signature is checked')
                 : st.step == CardStep.present
-                ? 'Tap, insert or swipe your card to get your refund'
+                ? tr('Tap, insert or swipe your card to get your refund')
                 : st.step.customerDetail)
           : switch (outcome) {
-              CardOutcome.approved => 'The money is going back to your card.',
+              CardOutcome.approved => tr('The money is going back to your card.'),
               CardOutcome.expired || CardOutcome.unknown =>
-                'Please wait while we check your refund.',
-              _ => 'Nothing went back to your card.',
+                tr('Please wait while we check your refund.'),
+              _ => tr('Nothing went back to your card.'),
             },
       'outcome': outcome?.name,
       'amount_minor': amountMinor,
@@ -530,13 +531,10 @@ Future<PaymentResult> runRefundOnMachine(
         checkNote: done
             ? tr('Dojo confirms the refund went through ({0}).', [word])
             : over
-            ? 'Dojo says the refund did not go through ($word). Nothing went '
-                  'back. It is safe to try again.'
+            ? tr('Dojo says the refund did not go through ({0}). Nothing went back. It is safe to try again.', [word])
             : auto
-            ? 'Dojo have no final answer yet ($word). The till keeps '
-                  'checking; check the card machine screen too.'
-            : 'Dojo have no final answer yet ($word). Check the card machine '
-                  'screen.',
+            ? tr('Dojo have no final answer yet ({0}). The till keeps checking; check the card machine screen too.', [word])
+            : tr('Dojo have no final answer yet ({0}). Check the card machine screen.', [word]),
       );
       return done;
     } catch (e) {
@@ -779,9 +777,9 @@ Future<void> showRefundResult(BuildContext context, PaymentResult r) async {
       step: outcome == CardOutcome.approved ? CardStep.done : CardStep.processing,
       outcome: outcome,
       resultMessage: [
-        r.message ?? outcome.title,
+        r.message ?? tr(outcome.title),
         if (r.acquirerStatus != null && r.acquirerStatus != recordedManually)
-          'Dojo status: ${r.acquirerStatus}',
+          tr('Dojo status: {0}', [r.acquirerStatus]),
       ].join('\n'),
       secondsLeft: outcome.uncertain ? null : _resultSeconds(context),
     ),
@@ -895,8 +893,7 @@ class _RefundDialogState extends State<_RefundDialog> {
               if (widget.alreadyRefundedMinor > 0) ...[
                 const SizedBox(height: 6),
                 Text(
-                  '${_money(widget.alreadyRefundedMinor)} has already gone back '
-                  'on this payment.',
+                  tr('{0} has already gone back on this payment.', [_money(widget.alreadyRefundedMinor)]),
                   style: const TextStyle(
                     fontWeight: FontWeight.w600,
                     color: Pos.orange,
@@ -946,9 +943,9 @@ class _RefundDialogState extends State<_RefundDialog> {
                       RadioListTile<DojoRefundRoute>(
                         contentPadding: EdgeInsets.zero,
                         value: r,
-                        title: Text(r.label),
+                        title: Text(tr(r.label)),
                         subtitle: Text(
-                          r.detail,
+                          tr(r.detail),
                           style: const TextStyle(fontSize: 12),
                         ),
                       ),

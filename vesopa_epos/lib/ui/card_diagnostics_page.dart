@@ -132,10 +132,7 @@ class _CardDiagnosticsPageState extends ConsumerState<CardDiagnosticsPage> {
     try {
       await socket.connect();
       final terminals = await socket.connectedTerminals();
-      return 'Socket open: ${socket.uri.host}${socket.uri.path}\n'
-          'api-version=${config.platform == CardPlatform.connect ? 'v1' : '—'}\n\n'
-          '${terminals.isEmpty ? 'connectedTerminals → [] (no PDQ online)' : terminals.map((t) => 'TID ${t.tid} — ${t.status}').join('\n')}'
-          '\n\n${traffic.join('\n')}';
+      return tr('Socket open: {0}{1}\napi-version={2}\n\n{3}\n\n{4}', [socket.uri.host, socket.uri.path, config.platform == CardPlatform.connect ? 'v1' : '—', terminals.isEmpty ? 'connectedTerminals → [] (no PDQ online)' : terminals.map((t) => 'TID ${t.tid} — ${t.status}').join('\n'), traffic.join('\n')]);
     } finally {
       await socket.dispose();
     }
@@ -156,9 +153,7 @@ class _CardDiagnosticsPageState extends ConsumerState<CardDiagnosticsPage> {
       cardHolderNotPresent: true,
     );
     final secret = intent.clientSecret;
-    return 'Intent: ${intent.id}\n'
-        'Client secret: ${secret == null ? 'MISSING — the drop-in cannot open' : '${secret.substring(0, 12)}… (${secret.length} chars)'}\n'
-        'Checkout link: ${intent.paymentLink ?? '—'}';
+    return tr('Intent: {0}\nClient secret: {1}\nCheckout link: {2}', [intent.id, secret == null ? tr('MISSING — the drop-in cannot open') : tr('{0}… ({1} chars)', [secret.substring(0, 12), secret.length]), intent.paymentLink ?? '—']);
   }
 
   Future<String> _openCheckout() async {
@@ -235,11 +230,11 @@ class _CardDiagnosticsPageState extends ConsumerState<CardDiagnosticsPage> {
                   Text(tr('This terminal'), style: theme.textTheme.titleSmall),
                   const SizedBox(height: 8),
                   _Fact(tr('Platform'), config.platform.label),
-                  _Fact(tr('Environment'), config.sandbox ? 'Sandbox' : 'LIVE'),
+                  _Fact(tr('Environment'), config.sandbox ? tr('Sandbox') : tr('LIVE')),
                   _Fact(tr('API URL'), config.normalisedBaseUrl),
                   _Fact(tr('Key'), _masked(config.apiKey)),
                   _Fact(tr('Card machine'), config.terminalId.isEmpty
-                      ? 'none set'
+                      ? tr('none set')
                       : config.terminalId),
                   _Fact(tr('Software-house id'), config.softwareHouseId),
                   _Fact(isConnect ? tr('Installer id') : tr('Reseller id'),
@@ -271,8 +266,8 @@ class _CardDiagnosticsPageState extends ConsumerState<CardDiagnosticsPage> {
               ],
               if (isConnect)
                 for (final report in ConnectReport.values)
-                  _Check(report.label, Icons.summarize_outlined,
-                      () => _run(report.label, () => _runReport(report))),
+                  _Check(tr(report.label), Icons.summarize_outlined,
+                      () => _run(tr(report.label), () => _runReport(report))),
             ],
           ),
 
@@ -319,7 +314,7 @@ class _CardDiagnosticsPageState extends ConsumerState<CardDiagnosticsPage> {
 
   static String _masked(String key) {
     final k = key.trim();
-    if (k.isEmpty) return 'not set';
+    if (k.isEmpty) return tr('not set');
     if (k.length <= 8) return '••••';
     return '${k.substring(0, 6)}…${k.substring(k.length - 4)}';
   }

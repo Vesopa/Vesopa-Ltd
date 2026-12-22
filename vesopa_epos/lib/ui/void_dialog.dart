@@ -206,7 +206,7 @@ class _ReasonSheet extends ConsumerWidget {
                   for (final reason in reasons)
                     ListTile(
                       dense: true,
-                      title: Text(reason),
+                      title: Text(tr(reason)),
                       onTap: () => Navigator.of(context).pop(reason),
                     ),
                 ],
@@ -248,8 +248,7 @@ const cancelTableMessage =
 
 /// Said when a void would take a bill below what has already been paid on it.
 String paidBillMessage(String paid) =>
-    '$paid has already been paid on this bill, so it cannot go below that. '
-    'Refund the payment first.';
+    tr('{0} has already been paid on this bill, so it cannot go below that. Refund the payment first.', [paid]);
 
 Future<String?> showVoidDialog(
   BuildContext context,
@@ -402,7 +401,7 @@ class _VoidDialogState extends ConsumerState<_VoidDialog> {
                   groupValue: _selected,
                   // ignore: deprecated_member_use
                   onChanged: (v) => setState(() => _selected = v),
-                  title: Text(reason),
+                  title: Text(tr(reason)),
                 ),
               RadioListTile<String>(
                 dense: true,

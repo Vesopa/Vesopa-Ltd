@@ -13,6 +13,7 @@ import 'theme.dart';
 import 'widgets/brand_mark.dart';
 import 'widgets/vesopa_mark.dart';
 import 'widgets/on_screen_keyboard.dart';
+import 'package:vesopa_epos_kitchen/l10n/tr.dart';
 
 /// Signing a kitchen screen in.
 ///
@@ -216,11 +217,8 @@ class _SignInPageState extends ConsumerState<SignInPage> {
                   SizedBox(height: 4),
                   Text(
                     _vesopaOnly
-                        ? 'Sign this screen in with your Vesopa account. The '
-                              'screen keeps its own login from then on — '
-                              'nobody stays signed in as you.'
-                        : 'Sign this screen in with the kitchen login created '
-                              'in the back office, under Kitchen screens.',
+                        ? tr('Sign this screen in with your Vesopa account. The screen keeps its own login from then on — nobody stays signed in as you.')
+                        : tr('Sign this screen in with the kitchen login created in the back office, under Kitchen screens.'),
                     textAlign: TextAlign.center,
                     style: Theme.of(context).textTheme.bodyMedium?.copyWith(
                       color: skin.inkMuted,
@@ -279,13 +277,13 @@ class _SignInPageState extends ConsumerState<SignInPage> {
                                 ),
                               )
                             : const VesopaMark(size: 22),
-                        label: const Text('Continue with Vesopa'),
+                        label: Text(tr('Continue with Vesopa')),
                       ),
                     ),
                     if (_opened != null) ...[
                       const SizedBox(height: 10),
                       SelectableText(
-                        'Finish in the browser, or open:\n${_opened!.origin}',
+                        tr('Finish in the browser, or open:\n{0}', [_opened!.origin]),
                         textAlign: TextAlign.center,
                         style: Theme.of(context).textTheme.bodySmall?.copyWith(
                           color: skin.inkMuted,
@@ -302,7 +300,7 @@ class _SignInPageState extends ConsumerState<SignInPage> {
                         onPressed: _busy
                             ? null
                             : () => setState(() => _typedInstead = true),
-                        child: const Text('Use a screen login instead'),
+                        child: Text(tr('Use a screen login instead')),
                       ),
                     ],
                     if (_showsTyped) const SizedBox(height: 22),
@@ -315,15 +313,15 @@ class _SignInPageState extends ConsumerState<SignInPage> {
                   // supposed to have one way in.
                   if (_showsTyped) ...[
                   _FieldBox(
-                    label: 'Email',
-                    hint: 'The email you sign in to the till with',
+                    label: tr('Email'),
+                    hint: tr('The email you sign in to the till with'),
                     controller: _username,
                     active: _active == _Field.username,
                     onTap: () => setState(() => _active = _Field.username),
                   ),
                   const SizedBox(height: 10),
                   _FieldBox(
-                    label: 'Password',
+                    label: tr('Password'),
                     controller: _password,
                     active: _active == _Field.password,
                     obscure: !_revealed,
@@ -338,7 +336,7 @@ class _SignInPageState extends ConsumerState<SignInPage> {
                       // by somebody who cannot feel the keys, in a room where
                       // everybody already knows it. Being able to see what was
                       // typed is worth more here than hiding it is.
-                      tooltip: _revealed ? 'Hide' : 'Show',
+                      tooltip: _revealed ? tr('Hide') : tr('Show'),
                       onPressed: () => setState(() => _revealed = !_revealed),
                     ),
                   ),
@@ -357,12 +355,12 @@ class _SignInPageState extends ConsumerState<SignInPage> {
                                 color: Colors.white,
                               ),
                             )
-                          : const Text('Sign in'),
+                          : Text(tr('Sign in')),
                     ),
                   ),
                   TextButton(
                     onPressed: _busy ? null : _useAccessKey,
-                    child: const Text('Use an access key'),
+                    child: Text(tr('Use an access key')),
                   ),
 
                   const SizedBox(height: 18),
@@ -370,15 +368,15 @@ class _SignInPageState extends ConsumerState<SignInPage> {
                     controller: _controller,
                     onSubmit: _busy ? null : _submit,
                     submitLabel: _active == _Field.password
-                        ? 'Sign in'
-                        : 'Next',
+                        ? tr('Sign in')
+                        : tr('Next'),
                   ),
                   ],
 
                   SizedBox(height: 14),
                   Text(
                     Api.isLive
-                        ? 'Connecting to ${Uri.parse(Api.resolvedBase).host}'
+                        ? tr('Connecting to {0}', [Uri.parse(Api.resolvedBase).host])
                         : '${Api.environmentName} · ${Api.resolvedBase}',
                     style: Theme.of(context).textTheme.bodySmall?.copyWith(
                       color: skin.inkMuted,

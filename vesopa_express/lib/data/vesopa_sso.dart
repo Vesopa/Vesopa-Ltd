@@ -6,6 +6,7 @@ import 'dart:math';
 import 'package:crypto/crypto.dart';
 import 'package:http/http.dart' as http;
 import 'package:url_launcher/url_launcher.dart';
+import 'package:vesopa_express/l10n/tr.dart';
 
 /// Setting a kiosk up with a Vesopa account.
 ///
@@ -102,7 +103,7 @@ class VesopaSso {
       final code = await _waitForCode(server, state).timeout(
         _wait,
         onTimeout: () => throw VesopaSsoFailed(
-          'The sign-in was not finished in time. Please try again.',
+          tr('The sign-in was not finished in time. Please try again.'),
         ),
       );
 
@@ -142,31 +143,31 @@ class VesopaSso {
               0;
 
       if (!ok) {
-        await _reply(request, 'Something went wrong',
-            'That response did not match this sign-in. Please start again on the kiosk.');
-        throw VesopaSsoFailed('The response did not match this sign-in attempt.');
+        await _reply(request, tr('Something went wrong'),
+            tr('That response did not match this sign-in. Please start again on the kiosk.'));
+        throw VesopaSsoFailed(tr('The response did not match this sign-in attempt.'));
       }
       if (error != null) {
-        await _reply(request, 'Sign-in cancelled',
-            'You can close this tab and try again on the kiosk.');
+        await _reply(request, tr('Sign-in cancelled'),
+            tr('You can close this tab and try again on the kiosk.'));
         throw VesopaSsoFailed(
           error == 'access_denied'
-              ? 'Sign-in was cancelled.'
-              : 'Vesopa refused the sign-in ($error).',
+              ? tr('Sign-in was cancelled.')
+              : tr('Vesopa refused the sign-in ({0}).', [error]),
         );
       }
       if (code == null || code.isEmpty) {
-        await _reply(request, 'Something went wrong',
-            'No authorisation was returned. Please try again on the kiosk.');
-        throw VesopaSsoFailed('No authorisation code came back.');
+        await _reply(request, tr('Something went wrong'),
+            tr('No authorisation was returned. Please try again on the kiosk.'));
+        throw VesopaSsoFailed(tr('No authorisation code came back.'));
       }
 
-      await _reply(request, 'You can close this tab',
-          'The kiosk has been signed in. Go back to it to finish.');
+      await _reply(request, tr('You can close this tab'),
+          tr('The kiosk has been signed in. Go back to it to finish.'));
       return code;
     }
 
-    throw VesopaSsoFailed('The sign-in window closed before it finished.');
+    throw VesopaSsoFailed(tr('The sign-in window closed before it finished.'));
   }
 
   /// Swap the code for tokens. No secret -- PKCE is what authenticates this.
@@ -193,13 +194,13 @@ class VesopaSso {
     final body = jsonDecode(res.body) as Map<String, dynamic>;
     if (res.statusCode != 200) {
       throw VesopaSsoFailed(
-        (body['error_description'] as String?) ?? 'Vesopa would not issue a token.',
+        (body['error_description'] as String?) ?? tr('Vesopa would not issue a token.'),
       );
     }
 
     final idToken = body['id_token'] as String?;
     if (idToken == null) {
-      throw VesopaSsoFailed('Vesopa did not return an identity token.');
+      throw VesopaSsoFailed(tr('Vesopa did not return an identity token.'));
     }
 
     // The nonce ties this token to the request this process started, which is
@@ -207,7 +208,7 @@ class VesopaSso {
     // office's to check: it has the keys and decides what the token is worth.
     final claims = _claims(idToken);
     if (claims['nonce'] != nonce) {
-      throw VesopaSsoFailed('The identity token did not match this sign-in.');
+      throw VesopaSsoFailed(tr('The identity token did not match this sign-in.'));
     }
 
     return idToken;
@@ -215,7 +216,7 @@ class VesopaSso {
 
   static Map<String, dynamic> _claims(String jwt) {
     final parts = jwt.split('.');
-    if (parts.length != 3) throw VesopaSsoFailed('That is not a valid identity token.');
+    if (parts.length != 3) throw VesopaSsoFailed(tr('That is not a valid identity token.'));
     final payload = parts[1].padRight((parts[1].length + 3) & ~3, '=');
     return jsonDecode(utf8.decode(base64Url.decode(payload))) as Map<String, dynamic>;
   }

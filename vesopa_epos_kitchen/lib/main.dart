@@ -24,6 +24,10 @@ import 'dart:async';
 import 'data/terminal_sync.dart';
 import 'data/trusted_roots.dart';
 import 'data/startup_repair.dart';
+import 'dart:convert';
+import 'package:flutter_localizations/flutter_localizations.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+import 'l10n/tr.dart';
 
 /// A kitchen screen runs as a kiosk: full screen, and with no way to close or
 /// minimise it from the title bar.
@@ -84,6 +88,16 @@ Future<void> main() async {
   await restoreTerminalSettings(apiBase: Api.base, version: kitchenAppVersion);
   startTerminalSettingsPush(apiBase: Api.base);
   await _lockWindowToKiosk();
+  // English or Welsh before the first frame, then the venue's choice as the
+  // back office has it (l10n/tr.dart).
+  await Lang.load();
+  Lang.followVenue(
+    apiBase: Api.base,
+    token: () async {
+      final raw = (await SharedPreferences.getInstance()).getString('vesopa_kitchen_session');
+      return raw == null ? null : (jsonDecode(raw) as Map<String, dynamic>)['token'] as String?;
+    },
+  );
   runApp(const ProviderScope(child: VesopaKitchenApp()));
 }
 
@@ -166,7 +180,10 @@ class _VesopaKitchenAppState extends ConsumerState<VesopaKitchenApp> {
           ? 'Kitchen screen'
           : 'Kitchen screen ${session.value!.screenId}';
 
-    return MaterialApp(
+    return LanguageScope(builder: (context) => MaterialApp(
+      locale: Lang.locale,
+      supportedLocales: const [Locale('en', 'GB'), Locale('cy')],
+      localizationsDelegates: GlobalMaterialLocalizations.delegates,
       title: VesopaBrand.appName,
       debugShowCheckedModeBanner: false,
       // Both themes are handed over and `themeMode` picks; Flutter then follows
@@ -234,7 +251,7 @@ class _VesopaKitchenAppState extends ConsumerState<VesopaKitchenApp> {
             ? const _LicensedShell()
             : const SignInPage(),
       ),
-    );
+    ));
   }
 }
 

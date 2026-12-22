@@ -570,7 +570,7 @@ class _ProductEditorState extends ConsumerState<ProductEditor> {
             ),
             if (!compact || on) ...[
               const SizedBox(width: 8),
-              Text(step.label, style: TextStyle(fontWeight: FontWeight.w600, fontSize: 13, color: on ? Pos.inkOn(Pos.brand) : null)),
+              Text(tr(step.label), style: TextStyle(fontWeight: FontWeight.w600, fontSize: 13, color: on ? Pos.inkOn(Pos.brand) : null)),
             ],
           ]),
         ),
@@ -1014,7 +1014,7 @@ class _ProductEditorState extends ConsumerState<ProductEditor> {
             for (final e in options.entries)
               FilterChip(
                 key: Key('$keyPrefix-${e.key}'),
-                label: Text(e.value),
+                label: Text(tr(e.value)),
                 selected: chosen.contains(e.key),
                 selectedColor: Pos.brand.withValues(alpha: 0.3),
                 onSelected: (on) => setState(() {
@@ -1168,7 +1168,7 @@ class _ProductEditorState extends ConsumerState<ProductEditor> {
                   padding: const EdgeInsets.all(12),
                   child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
                     Row(children: [
-                      Expanded(child: Text(step.label, style: const TextStyle(fontWeight: FontWeight.w700))),
+                      Expanded(child: Text(tr(step.label), style: const TextStyle(fontWeight: FontWeight.w700))),
                       TextButton(key: Key('review-${step.name}'), onPressed: () => _go(step), child: Text(tr('Change'))),
                     ]),
                     if (rows.every((r) => r.$2.isEmpty))

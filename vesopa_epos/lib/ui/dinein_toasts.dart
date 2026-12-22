@@ -398,8 +398,7 @@ class _ToastStackState extends ConsumerState<_ToastStack> {
         ScaffoldMessenger.maybeOf(context)?.showSnackBar(
           SnackBar(
             content: Text(
-              'Order ${order.number} had already moved on, or the server '
-              'could not be reached.',
+              tr('Order {0} had already moved on, or the server could not be reached.', [order.number]),
             ),
           ),
         );
@@ -670,8 +669,8 @@ class _ToastState extends State<_Toast> with SingleTickerProviderStateMixin {
   }
 
   static String _waited(Duration age) {
-    if (age.inMinutes < 1) return 'just now';
-    if (age.inMinutes < 60) return '${age.inMinutes} min';
+    if (age.inMinutes < 1) return tr('just now');
+    if (age.inMinutes < 60) return tr('{0} min', [age.inMinutes]);
     return '${age.inHours} h';
   }
 }

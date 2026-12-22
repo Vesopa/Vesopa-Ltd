@@ -162,7 +162,7 @@ class _PosShellState extends ConsumerState<PosShell> {
                 padding: const EdgeInsets.only(bottom: 8),
                 child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
                   const Padding(padding: EdgeInsets.only(top: 2, right: 8), child: Icon(Icons.check_circle, size: 18)),
-                  Expanded(child: Text(n)),
+                  Expanded(child: Text(tr(n))),
                 ]),
               ),
           ]),
@@ -249,8 +249,7 @@ class _PosShellState extends ConsumerState<PosShell> {
         _releasing = true;
         PosMessenger.error(
           context,
-          'This till was signed out from the back office. It will sign out '
-          'as soon as its last $pending sale(s) reach the server.',
+          tr('This till was signed out from the back office. It will sign out as soon as its last {0} sale(s) reach the server.', [pending]),
         );
       }
       return;
@@ -652,7 +651,7 @@ class _PosShellState extends ConsumerState<PosShell> {
             ..where((t) => t.id.equals(order.customerId!)))
           .getSingleOrNull();
       final e = c?.membershipExpiry;
-      if (e != null) parts.add('until ${e.day} ${_months[e.month - 1]} ${e.year}');
+      if (e != null) parts.add(tr('until {0}', ['${e.day} ${tr(_months[e.month - 1])} ${e.year}']));
     } catch (_) {
       // The line is a nicety; a lookup that fails leaves it off.
     }
@@ -859,8 +858,7 @@ class _PosShellState extends ConsumerState<PosShell> {
             icon: const Icon(Icons.devices_rounded, size: 36),
             title: Text(tr('Carry on your sale here?')),
             content: Text(
-              'You have a sale open on ${elsewhere.heldBy}: '
-              '${NumberFormat.currency(locale: 'en_GB', symbol: '£').format(elsewhere.totalMinor / 100)}.',
+              tr('You have a sale open on {0}: {1}.', [elsewhere.heldBy, NumberFormat.currency(locale: 'en_GB', symbol: '£').format(elsewhere.totalMinor / 100)]),
               textAlign: TextAlign.center,
             ),
             actions: [
@@ -1410,7 +1408,7 @@ class _PosShellState extends ConsumerState<PosShell> {
         // its fee on it -- and the way back to it, to take the money.
         return MembershipsPage(
           orderId: orderId,
-          onGoToSale: () => _goTo(tr('Sale')),
+          onGoToSale: () => _goTo('Sale'),
         );
       case 'Tickets':
         return const TicketsPage();
@@ -1427,10 +1425,10 @@ class _PosShellState extends ConsumerState<PosShell> {
       case 'Functions':
         return FunctionsPage(
           orderId: orderId,
-          onGoToReports: () => _goTo(tr('Reports')),
-          onGoToReceipts: () => _goTo(tr('Receipts')),
-          onGoToTables: () => _goTo(tr('Table')),
-          onGoToSale: () => _goTo(tr('Sale')),
+          onGoToReports: () => _goTo('Reports'),
+          onGoToReceipts: () => _goTo('Receipts'),
+          onGoToTables: () => _goTo('Table'),
+          onGoToSale: () => _goTo('Sale'),
         );
       default:
         return _sectionInfo(_index);
@@ -1462,13 +1460,13 @@ class _PosShellState extends ConsumerState<PosShell> {
           icon: Icons.shopping_bag,
           description:
               tr('Your catalogue, synced from the back office and cached on this terminal so it keeps selling with no network. Tap a product on the Sale screen to add it to the bill.'),
-          points: const [
-            'Assign products to specific buttons and colours',
-            'Products with a picture show the picture on the button',
-            'Set prices, VAT rates and stock levels',
-            'Route items to a kitchen or bar printer',
+          points: [
+            tr('Assign products to specific buttons and colours'),
+            tr('Products with a picture show the picture on the button'),
+            tr('Set prices, VAT rates and stock levels'),
+            tr('Route items to a kitchen or bar printer'),
           ],
-          action: ('Go to Sale', () => _goTo(tr('Sale'))),
+          action: (tr('Go to Sale'), () => _goTo('Sale')),
         );
       case 'Settings':
         return PlaceholderPage(
@@ -1476,9 +1474,9 @@ class _PosShellState extends ConsumerState<PosShell> {
           icon: Icons.settings,
           description: tr('Printers, tax rates and terminal configuration.'),
           points: [
-            'Receipt printer: network (any platform) or serial (desktop only)',
-            'Kitchen and bar printer routing',
-            'Card terminal and tax rates',
+            tr('Receipt printer: network (any platform) or serial (desktop only)'),
+            tr('Kitchen and bar printer routing'),
+            tr('Card terminal and tax rates'),
           ],
         );
       case 'About':

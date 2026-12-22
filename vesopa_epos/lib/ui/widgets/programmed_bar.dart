@@ -680,8 +680,8 @@ class _BarKey extends ConsumerWidget {
         final p = product;
         if (p == null) {
           return (
-            label: button.label ?? 'Unavailable',
-            note: 'Not in the catalogue',
+            label: button.label ?? tr('Unavailable'),
+            note: tr('Not in the catalogue'),
             icon: null,
             onTap: null,
           );
@@ -698,8 +698,8 @@ class _BarKey extends ConsumerWidget {
         final target = screens.byId(button.targetScreenId);
         if (target == null) {
           return (
-            label: button.label ?? 'Unavailable',
-            note: 'Screen removed',
+            label: button.label ?? tr('Unavailable'),
+            note: tr('Screen removed'),
             icon: null,
             onTap: null,
           );
@@ -717,7 +717,7 @@ class _BarKey extends ConsumerWidget {
         final key = button.functionKey;
         if (key == null || key.isEmpty) {
           return (
-            label: button.label ?? 'Unset',
+            label: button.label ?? tr('Unset'),
             note: null,
             icon: null,
             onTap: null,
@@ -739,8 +739,7 @@ class _BarKey extends ConsumerWidget {
           // them what they are about to switch to.
           label: button.label ??
               (key == 'price_level' ? priceLevelLabel : null) ??
-              _names[key] ??
-              key,
+              tr(_names[key] ?? key),
           note: key == 'pay' && live.totalMinor != 0
               ? money(live.totalMinor)
               : null,
@@ -752,8 +751,8 @@ class _BarKey extends ConsumerWidget {
         final g = group;
         if (g == null) {
           return (
-            label: button.label ?? 'Unavailable',
-            note: 'Question removed',
+            label: button.label ?? tr('Unavailable'),
+            note: tr('Question removed'),
             icon: null,
             onTap: null,
           );
@@ -774,8 +773,8 @@ class _BarKey extends ConsumerWidget {
         return (label: '', note: null, icon: null, onTap: null);
       case ScreenButtonKind.unknown:
         return (
-          label: button.label ?? 'Not supported',
-          note: 'Update the till',
+          label: button.label ?? tr('Not supported'),
+          note: tr('Update the till'),
           icon: null,
           onTap: null,
         );

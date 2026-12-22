@@ -7,6 +7,7 @@ import 'splash_screen.dart';
 import 'theme.dart';
 import 'widgets/on_screen_keyboard.dart';
 import 'widgets/password_prompt.dart';
+import 'package:vesopa_epos_kitchen/l10n/tr.dart';
 
 /// White-label branding, edited from a screen on the wall.
 ///
@@ -101,11 +102,10 @@ class _BrandingSheetState extends ConsumerState<_BrandingSheet> {
       context,
       ref,
       icon: Icons.palette_outlined,
-      title: 'Save branding for this venue?',
+      title: tr('Save branding for this venue?'),
       explanation:
-          'This changes every kitchen screen in the venue, not just this one. '
-          'Enter the kitchen password to confirm.',
-      confirmLabel: 'Save branding',
+          tr('This changes every kitchen screen in the venue, not just this one. Enter the kitchen password to confirm.'),
+      confirmLabel: tr('Save branding'),
     );
     if (password == null || !mounted) return;
 
@@ -147,7 +147,7 @@ class _BrandingSheetState extends ConsumerState<_BrandingSheet> {
         mainAxisSize: MainAxisSize.min,
         children: [
           AppBar(
-            title: const Text('Start screen & branding'),
+            title: Text(tr('Start screen & branding')),
             automaticallyImplyLeading: false,
             actions: [
               IconButton(
@@ -161,10 +161,7 @@ class _BrandingSheetState extends ConsumerState<_BrandingSheet> {
               padding: EdgeInsets.fromLTRB(18, 12, 18, 18),
               children: [
                 Text(
-                  'This is the venue’s, not this machine’s — every kitchen '
-                  'screen on the site follows it. Leave a box empty and the '
-                  'screen falls back: to the venue’s receipt logo, then to the '
-                  'built-in Vesopa mark.',
+                  tr('This is the venue’s, not this machine’s — every kitchen screen on the site follows it. Leave a box empty and the screen falls back: to the venue’s receipt logo, then to the built-in Vesopa mark.'),
                   style: Theme.of(context).textTheme.bodySmall?.copyWith(
                     color: skin.inkMuted,
                   ),
@@ -174,7 +171,7 @@ class _BrandingSheetState extends ConsumerState<_BrandingSheet> {
                 _Preview(branding: _current),
                 const SizedBox(height: 16),
 
-                const _SectionTitle('What the screen calls itself'),
+                _SectionTitle(tr('What the screen calls itself')),
                 TextField(
                   controller: _name,
                   maxLength: 40,
@@ -182,7 +179,7 @@ class _BrandingSheetState extends ConsumerState<_BrandingSheet> {
                   onChanged: (_) => setState(() {}),
                   decoration: InputDecoration(
                     hintText: KitchenBranding.fallbackName,
-                    labelText: 'Name',
+                    labelText: tr('Name'),
                     filled: _active == _Field.name,
                   ),
                 ),
@@ -193,16 +190,16 @@ class _BrandingSheetState extends ConsumerState<_BrandingSheet> {
                   onTap: () => setState(() => _active = _Field.tagline),
                   onChanged: (_) => setState(() {}),
                   decoration: InputDecoration(
-                    hintText: 'The venue’s name',
-                    labelText: 'The line under it',
+                    hintText: tr('The venue’s name'),
+                    labelText: tr('The line under it'),
                     filled: _active == _Field.tagline,
                   ),
                 ),
 
                 const Divider(height: 26),
-                const _SectionTitle('Colours'),
+                _SectionTitle(tr('Colours')),
                 _ColourRow(
-                  label: 'Background',
+                  label: tr('Background'),
                   colour: _current.background ?? Kds.chromeHeader,
                   isSet: _current.background != null,
                   onPick: (c) => setState(() => _draft = _draft.copyWith(
@@ -211,7 +208,7 @@ class _BrandingSheetState extends ConsumerState<_BrandingSheet> {
                   )),
                 ),
                 _ColourRow(
-                  label: 'Accent',
+                  label: tr('Accent'),
                   colour: _current.accent ?? Kds.brand,
                   isSet: _current.accent != null,
                   onPick: (c) => setState(() => _draft = _draft.copyWith(
@@ -221,17 +218,16 @@ class _BrandingSheetState extends ConsumerState<_BrandingSheet> {
                 ),
 
                 const Divider(height: 26),
-                const _SectionTitle('The start screen'),
+                _SectionTitle(tr('The start screen')),
                 SwitchListTile(
                   contentPadding: EdgeInsets.zero,
                   value: _draft.splashEnabled,
                   onChanged: (on) => setState(
                     () => _draft = _draft.copyWith(splashEnabled: on),
                   ),
-                  title: const Text('Show it when a screen launches'),
-                  subtitle: const Text(
-                    'The board is fetched behind it either way, so this never '
-                    'delays an order arriving.',
+                  title: Text(tr('Show it when a screen launches')),
+                  subtitle: Text(
+                    tr('The board is fetched behind it either way, so this never delays an order arriving.'),
                     style: TextStyle(fontSize: 12.5),
                   ),
                 ),
@@ -241,13 +237,12 @@ class _BrandingSheetState extends ConsumerState<_BrandingSheet> {
                   onChanged: (on) => setState(
                     () => _draft = _draft.copyWith(showPoweredBy: on),
                   ),
-                  title: const Text('Show “Powered by Vesopa” on it'),
+                  title: Text(tr('Show “Powered by Vesopa” on it')),
                 ),
                 if (_draft.splashEnabled) ...[
                   SizedBox(height: 6),
                   Text(
-                    'Hold it on screen for ${_draft.splashHold.inMilliseconds}ms '
-                    'once the animation has finished.',
+                    tr('Hold it on screen for {0}ms once the animation has finished.', [_draft.splashHold.inMilliseconds]),
                     style: TextStyle(color: skin.inkMuted, fontSize: 12.5),
                   ),
                   Slider(
@@ -267,14 +262,11 @@ class _BrandingSheetState extends ConsumerState<_BrandingSheet> {
                 ],
 
                 Divider(height: 26),
-                const _SectionTitle('The logo'),
+                _SectionTitle(tr('The logo')),
                 Text(
                   _draft.logoUrl == null
-                      ? 'No logo has been set for this venue, so the screens '
-                            'show the built-in Vesopa Kitchen mark. Upload one '
-                            'in the back office, under Kitchen screens.'
-                      : 'Set in the back office. Change or remove it there, '
-                            'under Kitchen screens.',
+                      ? tr('No logo has been set for this venue, so the screens show the built-in Vesopa Kitchen mark. Upload one in the back office, under Kitchen screens.')
+                      : tr('Set in the back office. Change or remove it there, under Kitchen screens.'),
                   style: TextStyle(color: skin.inkMuted, fontSize: 12.5),
                 ),
 
@@ -293,7 +285,7 @@ class _BrandingSheetState extends ConsumerState<_BrandingSheet> {
                     () => _active =
                         _active == _Field.name ? _Field.tagline : _Field.name,
                   ),
-                  submitLabel: 'Next',
+                  submitLabel: tr('Next'),
                 ),
               ],
             ),
@@ -306,7 +298,7 @@ class _BrandingSheetState extends ConsumerState<_BrandingSheet> {
               children: [
                 TextButton(
                   onPressed: _busy ? null : _reset,
-                  child: const Text('Revert'),
+                  child: Text(tr('Revert')),
                 ),
                 const SizedBox(width: 8),
                 FilledButton.icon(
@@ -321,7 +313,7 @@ class _BrandingSheetState extends ConsumerState<_BrandingSheet> {
                           ),
                         )
                       : const Icon(Icons.check),
-                  label: const Text('Save for the venue'),
+                  label: Text(tr('Save for the venue')),
                 ),
               ],
             ),
@@ -349,7 +341,7 @@ class _Preview extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        const _SectionTitle('As the wall will see it'),
+        _SectionTitle(tr('As the wall will see it')),
         const SizedBox(height: 6),
         ClipRRect(
           borderRadius: BorderRadius.circular(10),
@@ -376,8 +368,7 @@ class _Preview extends StatelessWidget {
                     color: skin.surface,
                     alignment: Alignment.center,
                     child: Text(
-                      'The start screen is switched off — screens go straight '
-                      'to the board.',
+                      tr('The start screen is switched off — screens go straight to the board.'),
                       textAlign: TextAlign.center,
                       style: TextStyle(color: skin.inkMuted),
                     ),
@@ -453,7 +444,7 @@ class _ColourRow extends StatelessWidget {
                 // look must not depend on remembering what it was.
                 TextButton(
                   onPressed: isSet ? () => onPick(null) : null,
-                  child: const Text('Built-in'),
+                  child: Text(tr('Built-in')),
                 ),
               ],
             ),

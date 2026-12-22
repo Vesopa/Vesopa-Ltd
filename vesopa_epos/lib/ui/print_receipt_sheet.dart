@@ -419,10 +419,8 @@ class _PrintReceiptSheetState extends ConsumerState<PrintReceiptSheet> {
                       padding: const EdgeInsets.only(top: 2),
                       child: Text(
                         printer.isDirect
-                            ? 'Prints directly on ${printer.name} — no '
-                                  'Windows dialog, no spooler.'
-                            : 'Prints on ${printer.name} through the Windows '
-                                  'spooler.',
+                            ? tr('Prints directly on {0} — no Windows dialog, no spooler.', [printer.name])
+                            : tr('Prints on {0} through the Windows spooler.', [printer.name]),
                         textAlign: TextAlign.center,
                         style: theme.textTheme.bodySmall,
                       ),

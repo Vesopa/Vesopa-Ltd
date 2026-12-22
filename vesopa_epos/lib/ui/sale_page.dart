@@ -1727,8 +1727,7 @@ class SalePage extends ConsumerWidget {
     } else if (scheme != null && scheme.rewardType != 'none') {
       PosMessenger.success(
         context,
-        '${customer.name} attached — ${scheme.name}, ${scheme.rewardLabel}'
-        '${scheme.activeAt(DateTime.now()) || scheme.earnPoints ? '' : ' (not on right now)'}.',
+        tr('{0} attached — {1}, {2}{3}.', [customer.name, scheme.name, scheme.rewardLabel, scheme.activeAt(DateTime.now()) || scheme.earnPoints ? '' : tr(' (not on right now)')]),
       );
     }
   }
@@ -1860,7 +1859,7 @@ class SalePage extends ConsumerWidget {
       tableNumber: (await repo.orderOnce(orderId))?.tableNumber,
       lineCount: lines.length,
     )) {
-      if (context.mounted) PosMessenger.error(context, cancelTableMessage);
+      if (context.mounted) PosMessenger.error(context, tr(cancelTableMessage));
       return;
     }
 

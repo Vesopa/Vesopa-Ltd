@@ -197,7 +197,7 @@ class _ProductsPageState extends ConsumerState<ProductsPage> {
       final r = await ref.read(stockApiProvider).patchMany([for (final p in chosen) p.id], {'pack_size_id': pack.id});
       ref.invalidate(_stockProvider);
       if (mounted) {
-        PosMessenger.success(context, tr('{0} given to {1} product{2}{3}.', [pack.label, r.updated, r.updated == 1 ? '' : 's', r.refused.isEmpty ? '' : ' · ${r.refused.length} refused']));
+        PosMessenger.success(context, tr('{0} given to {1} product{2}{3}.', [pack.label, r.updated, r.updated == 1 ? '' : 's', r.refused.isEmpty ? '' : tr(' · {0} refused', [r.refused.length])]));
       }
     } catch (e) {
       if (mounted) PosMessenger.error(context, '$e');
@@ -211,7 +211,7 @@ class _ProductsPageState extends ConsumerState<ProductsPage> {
       return PosMessenger.error(context, tr('Stock needs the back office, and it cannot be reached. Nothing was changed.'));
     }
     if (stock.isLinked || stock.isRecipe) {
-      return PosMessenger.info(context, tr('{0} has no shelf of its own — its stock is {1}.', [stock.name, stock.isLinked ? 'its parent product' : 'its ingredients']));
+      return PosMessenger.info(context, tr('{0} has no shelf of its own — its stock is {1}.', [stock.name, stock.isLinked ? tr('its parent product') : tr('its ingredients')]));
     }
     final r = await showDialog<({String kind, double quantity})>(
       context: context,
@@ -307,7 +307,7 @@ class _Summary extends StatelessWidget {
         children: [
           for (final (filter, count, colour) in cards) ...[
             _StatCard(
-              label: filter.label,
+              label: tr(filter.label),
               value: count,
               colour: colour,
               selected: active == filter,
@@ -508,7 +508,7 @@ class _ProductRow extends ConsumerWidget {
     final String? kindLabel = s == null
         ? null
         : s.isLinked
-            ? tr('From {0}', [parentName ?? 'parent'])
+            ? tr('From {0}', [parentName ?? tr('parent')])
             : s.isRecipe
                 ? tr('Recipe')
                 : s.nonStock

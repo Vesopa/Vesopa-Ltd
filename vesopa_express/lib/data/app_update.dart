@@ -11,6 +11,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:http/http.dart' as http;
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:vesopa_express/l10n/tr.dart';
 
 /// Moving this app to the version its venue is set to (admin.vesopa.com
 /// Versions, 2026-10-05).
@@ -655,19 +656,18 @@ class _RestartCountdownState extends State<_RestartCountdown> {
   Widget build(BuildContext context) {
     return AlertDialog(
       icon: const Icon(Icons.system_update_alt, size: 40),
-      title: Text('${widget.appName} is updating to ${widget.version}'),
+      title: Text(tr('{0} is updating to {1}', [widget.appName, widget.version])),
       content: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
-          Text('Restarting in $_left second${_left == 1 ? '' : 's'}.', style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w700)),
+          Text(tr('Restarting in {0} second{1}.', [_left, _left == 1 ? '' : 's']), style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w700)),
           const SizedBox(height: 12),
           ClipRRect(
             borderRadius: BorderRadius.circular(6),
             child: LinearProgressIndicator(value: _left / _seconds, minHeight: 8),
           ),
           const SizedBox(height: 12),
-          const Text('Everything is saved, including the bill on screen and open orders. '
-              'It comes back by itself in about a minute, on the same bill.'),
+          Text(tr('Everything is saved, including the bill on screen and open orders. It comes back by itself in about a minute, on the same bill.')),
         ],
       ),
       actions: [
@@ -676,7 +676,7 @@ class _RestartCountdownState extends State<_RestartCountdown> {
             _timer?.cancel();
             Navigator.of(context).pop();
           },
-          child: const Text('Restart now'),
+          child: Text(tr('Restart now')),
         ),
       ],
     );
@@ -695,27 +695,22 @@ Future<bool?> _ask(
       context: context,
       barrierDismissible: false,
       builder: (context) => AlertDialog(
-        title: Text(update.downgrade ? '$appName is moving to version $version' : 'A new version of $appName is ready'),
+        title: Text(update.downgrade ? tr('{0} is moving to version {1}', [appName, version]) : tr('A new version of {0} is ready', [appName])),
         content: Text(
           update.switchToDirect
-              ? 'Vesopa has set this device back to version $version (it has $current). '
-                  'The Microsoft Store cannot go back a version, so this moves $appName to '
-                  "Vesopa's own installer, with everything on it. It closes for about a minute "
-                  'and opens again.'
+              ? tr('Vesopa has set this device back to version {0} (it has {1}). The Microsoft Store cannot go back a version, so this moves {2} to Vesopa\'s own installer, with everything on it. It closes for about a minute and opens again.', [version, current, appName])
               : update.downgrade
-              ? 'Vesopa has set this device back to version $version (it has $current). '
-                  'Updating closes $appName for about a minute and opens it again.'
-              : 'Version $version is ready to install (this device has $current). '
-                  'Updating closes $appName for about a minute and opens it again.',
+              ? tr('Vesopa has set this device back to version {0} (it has {1}). Updating closes {2} for about a minute and opens it again.', [version, current, appName])
+              : tr('Version {0} is ready to install (this device has {1}). Updating closes {2} for about a minute and opens it again.', [version, current, appName]),
         ),
         actions: [
           TextButton(
             onPressed: () => Navigator.of(context).pop(false),
-            child: const Text('On next start'),
+            child: Text(tr('On next start')),
           ),
           FilledButton(
             onPressed: () => Navigator.of(context).pop(true),
-            child: const Text('Update now'),
+            child: Text(tr('Update now')),
           ),
         ],
       ),

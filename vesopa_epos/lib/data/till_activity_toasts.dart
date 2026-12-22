@@ -284,7 +284,7 @@ class TillActivityToasts {
     final till = tillLabel(msg['terminal']);
     final methods = <String>{
       for (final m in (msg['methods'] as List<dynamic>? ?? const []))
-        if ('$m'.isNotEmpty) _methodNames['$m'] ?? '$m',
+        if ('$m'.isNotEmpty) tr(_methodNames['$m'] ?? '$m'),
     };
     final table = '${msg['table_number'] ?? ''}'.trim();
     final single = ActivityToast(

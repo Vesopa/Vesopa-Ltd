@@ -92,9 +92,7 @@ class AuthService {
       rethrow;
     } catch (e) {
       throw LogoutBlocked(
-        'Cannot reach the server to confirm your password. '
-        'Connect to the network and try again — signing out now could leave '
-        'unsynced sales on this terminal.\n\n$e',
+        tr('Cannot reach the server to confirm your password. Connect to the network and try again — signing out now could leave unsynced sales on this terminal.\n\n{0}', [e]),
       );
     }
     if (!ok) throw LogoutBlocked(tr('That password is not correct.'));
@@ -132,8 +130,7 @@ class AuthService {
           .timeout(const Duration(seconds: 15));
     } catch (e) {
       throw LogoutBlocked(
-        'Cannot reach the server to confirm who you are. Connect to the network '
-        'and try again.\n\n$e',
+        tr('Cannot reach the server to confirm who you are. Connect to the network and try again.\n\n{0}', [e]),
       );
     }
     if (res.statusCode != 200) {
@@ -154,9 +151,7 @@ class AuthService {
     final pending = await pendingCount();
     if (pending > 0) {
       throw LogoutBlocked(
-        '$pending sale(s) could not be sent to the server. '
-        'Signing out now would risk losing them. Check the connection and try '
-        'again.',
+        tr('{0} sale(s) could not be sent to the server. Signing out now would risk losing them. Check the connection and try again.', [pending]),
       );
     }
 
@@ -165,8 +160,7 @@ class AuthService {
     final parked = await parkedCount();
     if (parked > 0) {
       throw LogoutBlocked(
-        '$parked bill(s) are still open on tables. Settle or clear them before '
-        'signing out.',
+        tr('{0} bill(s) are still open on tables. Settle or clear them before signing out.', [parked]),
       );
     }
   }

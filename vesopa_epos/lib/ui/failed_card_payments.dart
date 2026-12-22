@@ -169,8 +169,7 @@ class _FailedCardPaymentsState extends ConsumerState<FailedCardPayments> {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(SnackBar(
           content: Text(st.paid
-              ? 'Dojo say this payment WAS taken (${st.summary}). Record it '
-                    'on its bill, or refund it.'
+              ? tr('Dojo say this payment WAS taken ({0}). Record it on its bill, or refund it.', [st.summary])
               : tr('Dojo say this payment was not taken ({0}).', [st.status])),
         ));
       }
@@ -231,7 +230,7 @@ class _FailedCardPaymentsState extends ConsumerState<FailedCardPayments> {
                   _Pill(
                     text: later.approved
                         ? tr('{0} later: taken', [_isTeya(e) ? tr('Teya') : tr('Dojo')])
-                        : tr('{0} later: {1}', [_isTeya(e) ? tr('Teya') : tr('Dojo'), later.status ?? 'not taken']),
+                        : tr('{0} later: {1}', [_isTeya(e) ? tr('Teya') : tr('Dojo'), later.status ?? tr('not taken')]),
                     colour: later.approved ? Colors.green.shade700 : scheme.outline,
                   ),
                 ],

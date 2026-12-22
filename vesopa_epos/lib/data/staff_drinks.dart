@@ -261,8 +261,8 @@ class StaffDrinksApi {
   /// With the internet down the main till lets each slip through once, and
   /// sends the redeem to the back office when it is back (2026-11-02).
   Future<StaffDrinkRedeem> _redeemOffline(String code, {String? by, String? terminal}) async {
-    const unreachable = StaffDrinkRefused(
-      'The back office and the main till cannot be reached, so the slip cannot be checked. Try again in a moment.',
+    final unreachable = StaffDrinkRefused(
+      tr('The back office and the main till cannot be reached, so the slip cannot be checked. Try again in a moment.'),
     );
     final o = OfflineMoney.instance;
     if (!o.ready) return unreachable;
