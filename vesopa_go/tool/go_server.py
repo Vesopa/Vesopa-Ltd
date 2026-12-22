@@ -457,7 +457,7 @@ fi""")
 # (owner, 2026-12-22). Merged with the server's own copies like the back
 # office's files; a conflict leaves the server's as it is. The auth app is
 # restarted only when a file changed, and put back if it does not answer.
-AUTH_PAGES = ("views/partials/app-pair.ejs", "views/consent.ejs", "views/no-access.ejs", "views/login.ejs",
+AUTH_PAGES = ("public/brand/go-icon.png", "views/partials/app-pair.ejs", "views/consent.ejs", "views/no-access.ejs", "views/login.ejs",
               "views/choose.ejs", "src/routes/choose.js", "public/css/auth.css")
 
 

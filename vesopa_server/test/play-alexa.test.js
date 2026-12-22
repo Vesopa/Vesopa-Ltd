@@ -333,6 +333,15 @@ async function fromTheAlexaApp() {
     assert.ok(!(await open('?done=constructor')).includes('role="status"'));
     ok('play.vesopa.com/alexa: signed in, their venues only, change and name an Echo');
 
+    await act({ act: 'settings', look: 'venue', adverts: '1' });
+    assert.deepStrictEqual((await svc.looks(OFFICE)).settings, { look: 'venue', motion: false, adverts: true });
+    html = await open('?done=settings');
+    assert.match(html, /value="venue" checked/);
+    assert.ok(!/name="motion" value="1" checked/.test(html) && /name="adverts" value="1" checked/.test(html));
+    const app = await get('/alexa/app?client_id=vesopa-play-alexa&state=a%26b', on);
+    assert.strictEqual(app.headers.get('location'), 'https://backoffice.vesopaepos.com/alexa/link?client_id=vesopa-play-alexa&state=a%26b');
+    ok("play.vesopa.com/alexa: the screens' look; a phone without Go is sent to the web page");
+
     // Connect from there: Amazon agrees, and the skill is enabled in the right region.
     r = await act({ act: 'connect' });
     const ap = new URL(r.headers.get('location'));
@@ -368,6 +377,168 @@ async function fromTheAlexaApp() {
     console.log = log; console.warn = warn;
     server.close();
   }
+}
+
+/** Every word a document shows is in what was sent with it, and nothing is left undefined. */
+function drawn({ document, datasources }) {
+  const text = JSON.stringify(document);
+  for (const [, at] of text.matchAll(/\$\{payload\.([\w.[\]]+)\}/g)) {
+    const value = at.split(/[.[\]]+/).filter(Boolean).reduce((o, k) => (o == null ? o : o[k]), datasources);
+    assert.ok(value !== undefined && value !== null, `${at} is sent`);
+  }
+  assert.ok(!/undefined|NaN|\[object/.test(text), 'nothing undefined in the document');
+  return text;
+}
+
+/** Touch, on the staff screens: what each gesture sends, and what it does. */
+async function touches() {
+  const pool = fakePool();
+  const calls = [];
+  const spotify = { playing: true, volume: 40, device: 'Bar', connected: true };
+  const need = () => { if (!spotify.connected) throw Object.assign(new Error('Connect Spotify in Vesopa Go first.'), { status: 409 }); };
+  const track = { id: 't1', uri: 'spotify:track:1', name: 'Late Service', artists: ['The Night Kitchen'], duration_ms: 200000, image: 'https://i.scdn.co/image/1' };
+  const play = {
+    spotifyGet: {
+      async player() { need(); return { playing: spotify.playing, progress_ms: 50000, item: track, device: { name: spotify.device, volume: spotify.volume, supports_volume: true } }; },
+      async devices() { need(); return { devices: [{ id: 'd1', name: 'Bar', type: 'Speaker', active: true }, { id: 'd2', name: 'Whole venue', type: 'CastAudio' }, { id: 'd3', name: 'Office', type: 'Computer', restricted: true }, { id: 'd4', name: 'Terrace Echo', type: 'Speaker', asleep: true }] }; },
+      async playlists() { need(); return { items: [{ uri: 'spotify:playlist:1', name: 'Friday', tracks: 40, image: 'https://i.scdn.co/image/2' }, { uri: 'spotify:playlist:2', name: 'Sunday', tracks: 0, image: null }] }; },
+      async queue() { need(); return { queue: [{ uri: 'spotify:track:2', name: 'Second Sitting', artists: ['A', 'B'], image: null }] }; },
+    },
+    async spotifyAction(o, action, value = {}) { need(); calls.push([action, value]); if (action === 'transfer') spotify.device = 'Whole venue'; },
+  };
+  const kitchen = fakeKitchen();
+  const svc = createAlexa({ pool, play, kitchen, skillId: SKILL, verify: false, adverts: async () => [], log: { warn() {} }, settleMs: 0, mediaBase: 'https://office.test', brandFor: async () => ({ logo: null, colours: { primary: '#000000', accent: '#7A1F2B' } }) });
+  const link = await svc.createLink(OFFICE, 'kitchen', 'm@x.test');
+  await svc.handle(envelope(intent('LinkIntent', { code: link.code })));
+  const [dev] = pool.db.devices;
+  const token = { now: null };
+  const send = async (...args) => {
+    const e = envelope({ type: 'Alexa.Presentation.APL.UserEvent', arguments: args });
+    if (token.now) e.context['Alexa.Presentation.APL'] = { token: token.now };
+    const { response } = await svc.handle(e);
+    const d = response.directives[0];
+    token.now = d.token;
+    return { said: response.outputSpeech && response.outputSpeech.text, screen: d.datasources.screen, text: drawn(d), token: d.token, end: response.shouldEndSession };
+  };
+
+  // Orders.
+  let s = await send('refresh');
+  for (const g of ['"SwipeAway"', '"LongPress"', '["ready","a"]', '["order","a"]', '["read","a"]']) assert.ok(s.text.includes(g), g);
+  s = await send('order', 'a');
+  assert.deepStrictEqual(s.screen.lines, ['2 x Burger', 'Fries']);
+  assert.match(s.screen.title, /#12 {2}Table 4/);
+  assert.ok(!s.text.includes('"delay":20000'), 'an opened page stays longer than the refresh');
+  s = await send('read', 'a');
+  assert.strictEqual(s.said, 'Order 12, Table 4: 2 Burger, Fries.');
+  s = await send('ready', 'a');
+  assert.deepStrictEqual(kitchen.bumped, ['a']);
+  assert.strictEqual(s.said, undefined, 'a touch is answered by the screen, not by talking');
+  assert.ok(s.text.includes('Undo #12'));
+  s = await send('ready', 'a');
+  assert.deepStrictEqual(kitchen.bumped, ['a'], 'touched twice, made ready once');
+  s = await send('recall', 'a');
+  assert.deepStrictEqual(kitchen.bumped, []);
+  assert.ok(!s.text.includes('Undo'));
+  s = await send('order', 'nobody');
+  assert.match(s.screen.title, /^Orders/);
+  ok('orders: open, hold to hear, swipe away when ready, undo');
+
+  // More orders than one page holds.
+  const board = kitchen.loadBoard;
+  kitchen.loadBoard = async () => Array.from({ length: 9 }, (_, i) => ({ id: `n${i}`, ticketNo: 50 + i, tableNumber: i + 1, placedAt: new Date(), lines: [{ quantity: 1, name: 'Soup' }], stations: [{ status: 'open' }] }));
+  s = await send('refresh');
+  assert.ok(s.text.includes('3 more') && !s.text.includes('"n6"'));
+  s = await send('orders', 6);
+  assert.ok(s.text.includes('["ready","n8"]') && !s.text.includes('"n0"') && s.text.includes('First orders'));
+  kitchen.loadBoard = board;
+  ok('orders: the ones past the first six are a touch away');
+
+  // Music, from the kitchen's Echo: looked at, and the Echo stays the kitchen's.
+  s = await send('show', 'nowplaying');
+  assert.strictEqual(dev.role, 'kitchen');
+  for (const g of ['"DoublePress"', '["media","next"]', '["media","like"]', '"handleTick"', '["media","seek","${at}"]', '["media","speakers"]', '["show","home"]']) assert.ok(s.text.includes(g), g);
+  s = await send('media', 'pause');
+  assert.deepStrictEqual(calls.pop(), ['pause', {}]);
+  assert.ok(s.text.includes('["media","play"]'), 'the button turns at once');
+  await send('media', 'seek', 0.5);
+  assert.deepStrictEqual(calls.pop(), ['seek', { position_ms: 100000 }]);
+  await send('media', 'seek', 'nonsense');
+  assert.deepStrictEqual(calls.pop(), ['seek', { position_ms: 0 }]);
+  await send('media', 'louder');
+  assert.deepStrictEqual(calls.pop(), ['volume', { volume: 50 }]);
+  s = await send('media', 'like');
+  assert.deepStrictEqual(calls.pop(), ['save', { id: 't1' }]);
+  await send('media', 'next');
+  assert.deepStrictEqual(calls.pop(), ['next', {}]);
+  ok('music: play, pause, move through the song, volume, like, next');
+
+  s = await send('media', 'speakers');
+  assert.deepStrictEqual(s.screen.tiles.map((t) => [t.name, t.about]), [['Bar', 'Speaker, playing'], ['Whole venue', 'Google speaker or group'], ['Terrace Echo', 'Speaker, asleep']]);
+  assert.ok(!s.text.includes('["media","speaker","d1"]'), 'the one playing needs no touch');
+  s = await send('media', 'volume', 0.35);
+  assert.deepStrictEqual(calls.pop(), ['volume', { volume: 35 }]);
+  assert.strictEqual(s.screen.title, 'Speakers');
+  s = await send('media', 'speaker', 'd2');
+  assert.deepStrictEqual(calls.pop(), ['transfer', { device_id: 'd2' }]);
+  assert.strictEqual(s.screen.output, 'Whole venue');
+  s = await send('media', 'playlists');
+  assert.deepStrictEqual(s.screen.tiles.map((t) => t.about), ['40 songs', 'Spotify']);
+  await send('media', 'start', 'spotify:playlist:1');
+  assert.deepStrictEqual(calls.pop(), ['play', { uri: 'spotify:playlist:1' }]);
+  s = await send('media', 'queue');
+  assert.strictEqual(s.screen.tiles[0].about, 'A, B');
+  let r = await svc.handle(envelope(intent('ChooseSpeakerIntent', { speaker: 'the whole venue speakers' })));
+  assert.strictEqual(words(r), 'Playing on Whole venue.');
+  r = await svc.handle(envelope(intent('ChooseSpeakerIntent', { speaker: 'the moon' })));
+  assert.match(words(r), /can't see a speaker called the moon/);
+  assert.strictEqual(r.response.directives[0].datasources.screen.title, 'Speakers');
+  r = await svc.handle(envelope(intent('ShowSpeakersIntent'), { screen: false }));
+  assert.match(words(r), /Bar, Whole venue and Terrace Echo/);
+  ok('speakers and Google groups, playlists and what is next, by touch and by voice');
+
+  spotify.connected = false;
+  s = await send('media', 'play');
+  assert.ok(s.said, 'when Spotify cannot, it says so');
+  s = await send('show', 'nowplaying');
+  assert.ok(!s.text.includes('["media","play"]'));
+  spotify.connected = true;
+
+  s = await send('show', 'screens');
+  assert.ok(s.text.includes('["show","home"]') && s.text.includes('"refresh"'), 'never stuck there');
+  s = await send('something', 'else');
+  assert.match(s.screen.title, /^Orders/);
+  ok('Spotify away, choosing a screen, and an unknown touch all end somewhere');
+
+  // A customer's Echo: nothing sent from it does anything.
+  await svc.setRole(OFFICE, dev.id, 'customer');
+  calls.length = 0;
+  for (const args of [['ready', 'a'], ['media', 'pause'], ['media', 'speakers'], ['show', 'kitchen'], ['choose', 'kitchen']]) {
+    s = await send(...args);
+    assert.strictEqual(s.screen.title, 'Ready for collection');
+    assert.ok(!/"onPress"|"gestures"/.test(s.text));
+  }
+  assert.ok(!calls.length && !kitchen.bumped.length && dev.role === 'customer');
+  r = await svc.handle(envelope(intent('ChooseSpeakerIntent', { speaker: 'bar' })));
+  assert.ok(!calls.length);
+  ok('customers can touch their screen and change nothing');
+
+  // The venue's look, and motion.
+  await svc.setRole(OFFICE, dev.id, 'kitchen');
+  s = await send('refresh');
+  assert.ok(/"AnimateItem"/.test(s.text) && s.screen.look.accent === '#C6E24A' && !s.screen.look.logo);
+  const before = s.token;
+  s = await send('refresh');
+  assert.strictEqual(s.token, before);
+  assert.ok(!/"AnimateItem"/.test(s.text.replace(/"onMount":\[\{"type":"Sequential","sequencer":"refresh".*?\]/, '')), 'only what is new moves');
+  await svc.saveSettings(OFFICE, { look: 'venue', motion: false, nonsense: 1 });
+  assert.deepStrictEqual((await svc.looks(OFFICE)).settings, { look: 'venue', motion: false, adverts: true });
+  s = await send('refresh');
+  assert.strictEqual(s.screen.look.logo, 'https://office.test/uploads/logo.png');
+  assert.match(s.screen.look.accent, /^#[0-9A-F]{6}$/);
+  assert.notStrictEqual(s.screen.look.accent, '#C6E24A');
+  assert.ok(!/"AnimateItem"/.test(s.text), 'motion off is off');
+  assert.deepStrictEqual((await svc.view(OFFICE)).settings, { look: 'venue', motion: false, adverts: true });
+  ok("the venue's own colour and logo, and motion on or off");
 }
 
 (async () => {
@@ -634,6 +805,7 @@ async function fromTheAlexaApp() {
   await assert.rejects(svc.castScreen('S3CRET', `${forged}.${cast.token.split('.')[1]}`), (e) => e.status === 401, 'a changed token is refused');
   assert.throws(() => svc.castToken('S3CRET', OFFICE, 'office'), /Choose Kitchen Display/);
   ok('Google Cast: signed token per venue and screen; forged or other-secret tokens refused');
+  await touches();
   await fromTheAlexaApp();
   void crypto;
 

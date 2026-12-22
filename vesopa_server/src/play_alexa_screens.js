@@ -309,7 +309,7 @@ function playingBody(screen, look, { wait, fresh }) {
       type: 'Container', when: WIDE, direction: 'row', width: '92vw', height: '72vh', alignItems: 'center',
       items: [
         // Spotify's artwork: whole, with nothing on top of it.
-        ...(cover ? [touchable(['media', screen.playing ? 'pause' : 'play'], {
+        ...(cover ? [touchable(null, { // onSinglePress below is its tap
           width: '56vh', height: '56vh', marginRight: '4vw', accessibilityLabel: 'Tap to play or pause, swipe left for the next song, tap twice to like it',
           gestures: [
             { type: 'DoublePress', onDoublePress: [{ type: 'SendEvent', arguments: ['media', 'like'] }], onSinglePress: [{ type: 'SendEvent', arguments: ['media', screen.playing ? 'pause' : 'play'] }] },
@@ -401,7 +401,7 @@ function screenDocument({ role, screen, refreshMs = 0, idleMs, maxVersion, shown
   const same = page === `vesopa-play-${role}`;
   const how = {
     wait: opened && look.motion ? OPENING_MS - 300 : 0,
-    fresh: (n) => Boolean(n) && look.motion && (opened || (same && !before.includes(String(n).replace(/\W/g, '')))),
+    fresh: (n) => Boolean(n) && look.motion && (opened || !same || !before.includes(String(n).replace(/\W/g, ''))),
   };
   return {
     type: 'APL',

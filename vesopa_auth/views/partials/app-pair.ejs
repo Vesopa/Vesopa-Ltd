@@ -2,14 +2,16 @@
   /*
    * Vesopa's icon joined to the application's: who is asking, and whose page
    * this is, at a glance (owner, 2026-12-22). An application with no logo of
-   * its own shows Vesopa's icon alone.
+   * its own shows Vesopa's icon alone. Alexa is joined to Vesopa Go's icon:
+   * Go is the app that runs its screens (owner, 2026-12-22).
    *
-   * Takes: application (needs logo_path).
+   * Takes: application (needs logo_path and slug).
    */
+  const ours = application.slug === 'vesopa-alexa' ? '/brand/go-icon.png' : '/brand/app-logo.png';
 %>
 <% if (application.logo_path) { %>
 <span class="consent-pair">
-  <img class="consent-logo" src="/brand/app-logo.png" alt="Vesopa" width="44" height="44">
+  <img class="consent-logo" src="<%= ours %>" alt="Vesopa" width="44" height="44">
   <img class="consent-logo" src="<%= application.logo_path %>" alt="" width="44" height="44">
 </span>
 <% } else { %>
