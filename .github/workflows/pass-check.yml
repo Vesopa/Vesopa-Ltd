@@ -7,6 +7,7 @@ on:
   workflow_dispatch:
   push:
     branches: [tool/pass-check]
+    paths: [vesopa_server/tool/pass-check/urls.txt, vesopa_server/tool/pass-check/check.swift, .github/workflows/pass-check.yml]
 permissions:
   contents: read
 jobs:
