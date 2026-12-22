@@ -159,7 +159,7 @@ function ticketWords(t) {
 
 /** On the Echo's bottom line: how to ask, in the words Alexa needs. */
 const HINTS = {
-  kitchen: 'Say "Alexa, tell Vesopa Screen order 12 is ready"',
+  kitchen: 'Swipe an order right when it\'s ready, or say "order 12 is ready"',
   customer: 'We will show your number here when your order is ready',
   nowplaying: 'Say "Alexa, ask Vesopa Screen to play some jazz"',
 };
@@ -356,7 +356,7 @@ function createAlexa({ pool, play, kitchen = require('./kitchen'), adverts = (of
         : {
           type: 'Alexa.Presentation.APL.RenderDocument',
           token,
-          document: advertDocument({ role: ads.role, adverts: ads.list, look: screen.look, refreshMs: ads.role === 'kitchen' ? KITCHEN_ADVERT_REFRESH_MS : REFRESH_MS, idleMs: IDLE_MS, maxVersion }),
+          document: advertDocument({ role: ads.role, adverts: ads.list, look: screen.look, nav: screen.nav, refreshMs: ads.role === 'kitchen' ? KITCHEN_ADVERT_REFRESH_MS : REFRESH_MS, idleMs: IDLE_MS, maxVersion }),
           datasources: { screen },
         }];
     } else if (screen && apl) {

@@ -387,6 +387,11 @@ function drawn({ document, datasources }) {
     assert.ok(value !== undefined && value !== null, `${at} is sent`);
   }
   assert.ok(!/undefined|NaN|\[object/.test(text), 'nothing undefined in the document');
+  JSON.stringify(document, (k, v) => {
+    if (/^on(Down|Move|Up|Cancel)$/.test(k)) for (const c of v) assert.ok(c.type !== 'SendEvent' || c.sequencer, `${k} is in fast mode: SendEvent needs a sequencer`);
+    return v;
+  });
+  assert.ok(!/"margin/.test(text), 'APL has no margins: spacing or padding');
   return text;
 }
 
@@ -456,7 +461,7 @@ async function touches() {
   // Music, from the kitchen's Echo: looked at, and the Echo stays the kitchen's.
   s = await send('show', 'nowplaying');
   assert.strictEqual(dev.role, 'kitchen');
-  for (const g of ['"DoublePress"', '["media","next"]', '["media","like"]', '"handleTick"', '["media","seek","${at}"]', '["media","speakers"]', '["show","home"]']) assert.ok(s.text.includes(g), g);
+  for (const g of ['"DoublePress"', '["media","next"]', '["media","like"]', '"handleTick"', '"sequencer":"slider","arguments":["media","seek",', '["media","speakers"]', '["show","home"]']) assert.ok(s.text.includes(g), g);
   s = await send('media', 'pause');
   assert.deepStrictEqual(calls.pop(), ['pause', {}]);
   assert.ok(s.text.includes('["media","play"]'), 'the button turns at once');

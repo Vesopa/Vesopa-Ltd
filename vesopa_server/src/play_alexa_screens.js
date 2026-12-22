@@ -70,6 +70,9 @@ const KEYS = {
   next: 'M5 6L14.5 12L5 18ZM16 6L18 6L18 18L16 18Z',
   louder: 'M4 9L4 15L8 15L13 20L13 4L8 9ZM16 11L18 11L18 9L20 9L20 11L22 11L22 13L20 13L20 15L18 15L18 13L16 13Z',
 };
+for (const [name, pathData] of Object.entries(KEYS)) {
+  GRAPHICS[name] = { type: 'AVG', version: '1.0', width: 24, height: 24, parameters: [{ name: 'ink', type: 'color', default: WHITE }], items: [{ type: 'path', pathData, fill: '${ink}' }] };
+}
 const KEY_NAMES = { quieter: 'Quieter', previous: 'Back one song', play: 'Play', pause: 'Pause', next: 'Next song', louder: 'Louder' };
 
 /** One animation; `hold` is the part of it spent waiting, so no flash first. */
@@ -97,18 +100,18 @@ const opening = () => ({
     items: [{
       type: 'Container', width: '64vh', height: '64vh',
       items: [
-        { type: 'VectorGraphic', source: 'ring', width: '100%', height: '100%', position: 'absolute', onMount: [animate(900, [fade(0, 1), move({ rotate: -160 }, { rotate: 0 })])] },
-        { type: 'VectorGraphic', source: 'vee', width: '100%', height: '100%', position: 'absolute', onMount: [animate(560, [fade(0, 1), move({ translateY: '9vh' }, { translateY: 0 })], { hold: 0.3 })] },
-        { type: 'VectorGraphic', source: 'dot', width: '100%', height: '100%', position: 'absolute', onMount: [animate(1300, [move({ rotate: -360 }, { rotate: 0 })])] },
+        { type: 'VectorGraphic', source: 'ring', width: '100%', height: '100%', scale: 'best-fit', position: 'absolute', onMount: [animate(900, [fade(0, 1), move({ rotate: -160 }, { rotate: 0 })])] },
+        { type: 'VectorGraphic', source: 'vee', width: '100%', height: '100%', scale: 'best-fit', position: 'absolute', onMount: [animate(560, [fade(0, 1), move({ translateY: '9vh' }, { translateY: 0 })], { hold: 0.3 })] },
+        { type: 'VectorGraphic', source: 'dot', width: '100%', height: '100%', scale: 'best-fit', position: 'absolute', onMount: [animate(1300, [move({ rotate: -360 }, { rotate: 0 })])] },
       ],
     }],
   }],
 });
 /** Four bars that move while music plays. */
 const bars = (look) => ({
-  type: 'Container', direction: 'row', height: '5vh', width: '7vh', alignItems: 'end', marginRight: '1.4vw',
+  type: 'Container', direction: 'row', height: '5vh', width: '7vh', alignItems: 'end', spacing: '1.2vw',
   items: [0.55, 1, 0.7, 0.4].map((h, i) => ({
-    type: 'Frame', width: '1vh', height: `${(4.6 * h).toFixed(1)}vh`, marginRight: '0.6vh', borderRadius: '0.5vh', backgroundColor: look.accent,
+    type: 'Frame', width: '1vh', height: `${(4.6 * h).toFixed(1)}vh`, spacing: '0.6vh', borderRadius: '0.5vh', backgroundColor: look.accent,
     ...(look.motion ? { onMount: [{ type: 'AnimateItem', sequencer: `bar${i}`, duration: 380 + i * 90, repeatCount: 1500, repeatMode: 'reverse', easing: 'ease-in-out', value: [{ property: 'transform', from: [{ scaleY: 1 }], to: [{ scaleY: 0.35 + (i % 2) * 0.2 }] }] }] } : {}),
   })),
 });
@@ -134,7 +137,9 @@ function slider(id, at, send, look, { perSecond = 0, label } = {}) {
     bind: [{ name: 'at', type: 'number', value: Number(at.toFixed(4)) }, { name: 'held', type: 'boolean', value: false }],
     onDown: [set('held', true), set('at', here)],
     onMove: [set('at', here)],
-    onUp: [set('held', false), { type: 'SendEvent', arguments: [...send, '${at}'] }],
+    // Commands under a finger run in APL's fast mode, which drops a SendEvent
+    // unless it has a sequencer of its own.
+    onUp: [set('held', false), set('at', here), { type: 'SendEvent', sequencer: 'slider', arguments: [...send, here] }],
     onCancel: [set('held', false)],
     ...(perSecond ? { handleTick: [{ minimumDelay: 1000, when: '${!held}', commands: [set('at', `\${Math.min(1, at + ${perSecond.toFixed(6)})}`)] }] } : {}),
     items: [filled([{
@@ -158,9 +163,9 @@ function cardSize(n) {
 const header = (screen, look) => ({
   type: 'Container', when: WIDE, direction: 'row', width: '92vw', height: '10vh', alignItems: 'center',
   items: [
-    ...(look.own ? [] : [mark('9vh', { marginRight: '1.2vw' })]),
+    ...(look.own ? [] : [mark('9vh')]),
     ...(screen.playing ? [bars(look)] : []),
-    text('${payload.screen.title}', '5vh', look.accent, { fontWeight: '700', grow: 1, shrink: 1 }),
+    text('${payload.screen.title}', '5vh', look.accent, { fontWeight: '700', grow: 1, shrink: 1, spacing: look.own && !screen.playing ? 0 : '1.2vw' }),
     look.logo
       ? { type: 'Image', source: '${payload.screen.look.logo}', width: '30vw', height: '9vh', scale: 'best-fit', align: 'right', accessibilityLabel: '${payload.screen.venue}' }
       : text('${payload.screen.venue}', '4vh', GREY, { textAlign: 'right', maxWidth: '40vw' }),
@@ -168,7 +173,7 @@ const header = (screen, look) => ({
 });
 /** Where else this Echo can go: [{ label, send, main }], staff screens only. */
 const pill = (n, look) => touchable(n.send, {
-  height: '9.6vh', marginLeft: '1vw', accessibilityLabel: n.label,
+  height: '9.6vh', spacing: '1vw', accessibilityLabel: n.label,
   items: [{
     type: 'Frame', height: '100%', borderRadius: '4.8vh', backgroundColor: n.main ? look.accent : CARD,
     items: [{ type: 'Container', height: '100%', justifyContent: 'center', paddingLeft: '2.6vh', paddingRight: '2.6vh', items: [text(n.label, '4vh', n.main ? GROUND : WHITE, { fontWeight: '700' })] }],
@@ -176,15 +181,15 @@ const pill = (n, look) => touchable(n.send, {
 });
 const footer = (screen, look) => ({
   type: 'Container', when: WIDE, direction: 'row', width: '92vw', height: '10vh', alignItems: 'center',
-  items: [text('${payload.screen.hint}', '3.4vh', GREY, { grow: 1, shrink: 1 }), ...(screen.nav || []).map((n) => pill(n, look)), ...(look.own ? [mark('7vh', { marginLeft: '1vw' })] : [])],
+  items: [text('${payload.screen.hint}', '3.4vh', GREY, { grow: 1, shrink: 1 }), ...(screen.nav || []).map((n) => pill(n, look)), ...(look.own ? [mark('7vh', { spacing: '1vw' })] : [])],
 });
 /** One centred column: nothing to list yet, or a round Echo. */
 const middle = (when, look, { idle = false } = {}) => ({
   type: 'Container', when, width: '92vw', height: '${viewport.shape == \'round\' ? \'88vh\' : \'72vh\'}', alignItems: 'center', justifyContent: 'center',
   items: [
-    ...(idle ? [mark('22vh', { when: WIDE, marginBottom: '3vh', ...(look.motion ? arrive() : {}) })] : []),
+    ...(idle ? [mark('22vh', { when: WIDE, ...(look.motion ? arrive() : {}) })] : []),
     text('${payload.screen.title}', '6vh', look.accent, { when: ROUND, textAlign: 'center' }),
-    text('${payload.screen.line1}', '11vh', WHITE, { ...bold, textAlign: 'center', maxLines: 2, width: '80vw' }),
+    text('${payload.screen.line1}', '11vh', WHITE, { ...bold, textAlign: 'center', maxLines: 2, width: '80vw', spacing: '2vh' }),
     text('${payload.screen.line2}', '6vh', GREY, { textAlign: 'center', maxLines: 3, width: '80vw', paddingTop: '2vh' }),
   ],
 });
@@ -235,11 +240,11 @@ const orderBody = (screen, look) => [{
   type: 'Container', direction: 'row', width: '92vw', height: '72vh', alignItems: 'center',
   items: [
     {
-      type: 'Sequence', grow: 1, shrink: 1, height: '72vh',
+      type: 'Sequence', grow: 1, shrink: 1, height: '70vh', paddingTop: '2vh',
       items: screen.lines.map((_, i) => text(`\${payload.screen.lines[${i}]}`, '7vh', WHITE, { ...bold, maxLines: 2, paddingBottom: '2.4vh', ...(look.motion ? arrive(Math.min(i, 7) * 50) : {}) })),
     },
     touchable(['ready', screen.id], {
-      width: '28vw', height: '52vh', marginLeft: '2vw', accessibilityLabel: 'Order ready',
+      width: '28vw', height: '52vh', spacing: '2vw', accessibilityLabel: 'Order ready',
       items: [{ type: 'Frame', width: '100%', height: '100%', borderRadius: '4vh', backgroundColor: look.accent, items: [filled([text('Ready', '9vh', GROUND, { ...bold, textAlign: 'center' })])] }],
     }),
   ],
@@ -270,12 +275,11 @@ function customerBody(screen, look, { fresh, wait }) {
 }
 
 const key = (name, send, look, main = false) => touchable(send, {
-  width: '12vh', height: '12vh', marginRight: '1vw', accessibilityLabel: KEY_NAMES[name],
+  width: '12vh', height: '12vh', spacing: '1vw', accessibilityLabel: KEY_NAMES[name],
   items: [{
     type: 'Frame', width: '100%', height: '100%', borderRadius: '6vh', backgroundColor: main ? look.accent : CARD,
     items: [filled([{
-      type: 'VectorGraphic', width: '6.6vh', height: '6.6vh', scale: 'best-fit',
-      source: { type: 'AVG', version: '1.0', width: 24, height: 24, items: [{ type: 'path', pathData: KEYS[name], fill: main ? GROUND : WHITE }] },
+      type: 'VectorGraphic', width: '6.6vh', height: '6.6vh', scale: 'best-fit', source: name, ink: main ? GROUND : WHITE,
     }], { alignItems: 'center' })],
   }],
 });
@@ -310,7 +314,7 @@ function playingBody(screen, look, { wait, fresh }) {
       items: [
         // Spotify's artwork: whole, with nothing on top of it.
         ...(cover ? [touchable(null, { // onSinglePress below is its tap
-          width: '56vh', height: '56vh', marginRight: '4vw', accessibilityLabel: 'Tap to play or pause, swipe left for the next song, tap twice to like it',
+          width: '56vh', height: '56vh', accessibilityLabel: 'Tap to play or pause, swipe left for the next song, tap twice to like it',
           gestures: [
             { type: 'DoublePress', onDoublePress: [{ type: 'SendEvent', arguments: ['media', 'like'] }], onSinglePress: [{ type: 'SendEvent', arguments: ['media', screen.playing ? 'pause' : 'play'] }] },
             swipe('left', ['media', 'next']),
@@ -319,7 +323,7 @@ function playingBody(screen, look, { wait, fresh }) {
           items: [{ type: 'Image', source: '${payload.screen.image}', width: '100%', height: '100%', scale: 'best-fit', borderRadius: '8dp' }],
         })] : []),
         {
-          type: 'Container', grow: 1, shrink: 1,
+          type: 'Container', grow: 1, shrink: 1, spacing: '4vw',
           items: [
             text('${payload.screen.line1}', '7.6vh', WHITE, { ...bold, maxLines: 2 }),
             text('${payload.screen.line2}', '4.8vh', GREY, { paddingTop: '0.6vh' }),
@@ -333,10 +337,11 @@ function playingBody(screen, look, { wait, fresh }) {
   ];
 }
 
-const small = '${viewport.shape == \'round\' ? \'100%\' : \'50%\'}';
 /** Tiles to touch: speakers, playlists or the songs coming next. */
-const tiles = (look, height, items) => ({
-  type: 'GridSequence', width: '92vw', height, childWidths: [small], childHeight: '19vh',
+const tiles = (look, height, items, columns, when) => ({
+  type: 'GridSequence', when, height, childWidths: columns, childHeight: '19vh',
+  // A round Echo cuts the corners off: narrower, and clear of the top.
+  ...(when === ROUND ? { width: '74vw', alignSelf: 'center', paddingTop: '14vh', paddingBottom: '14vh' } : { width: '92vw' }),
   items: items.map((t, i) => touchable(t.active ? null : t.send, {
     width: '100%', height: '100%', paddingRight: '1.4vw', paddingBottom: '2vh', accessibilityLabel: t.name, ...(look.motion ? arrive(Math.min(i, 7) * 50) : {}),
     items: [{
@@ -344,9 +349,9 @@ const tiles = (look, height, items) => ({
       items: [{
         type: 'Container', direction: 'row', width: '100%', height: '100%', alignItems: 'center', paddingLeft: '2.4vh', paddingRight: '2vw',
         items: [
-          ...(t.image ? [{ type: 'Image', source: `\${payload.screen.tiles[${i}].image}`, width: '12vh', height: '12vh', scale: 'best-fit', borderRadius: '4dp', marginRight: '2.4vh' }] : []),
+          ...(t.image ? [{ type: 'Image', source: `\${payload.screen.tiles[${i}].image}`, width: '12vh', height: '12vh', scale: 'best-fit', borderRadius: '4dp' }] : []),
           {
-            type: 'Container', grow: 1, shrink: 1,
+            type: 'Container', grow: 1, shrink: 1, spacing: '2.4vh',
             items: [
               text(`\${payload.screen.tiles[${i}].name}`, '5vh', t.asleep ? GREY : WHITE, bold),
               text(`\${payload.screen.tiles[${i}].about}`, '3.6vh', t.active ? look.accent : GREY),
@@ -362,7 +367,8 @@ const tilesBody = (screen, look) => [
     type: 'Container', when: WIDE, direction: 'row', width: '92vw', height: '12vh', alignItems: 'center',
     items: [text('Volume', '4.4vh', WHITE, { fontWeight: '700', paddingRight: '2vw' }), { type: 'Container', grow: 1, shrink: 1, items: [slider('volume', screen.volume / 100, ['media', 'volume'], look, { label: 'Volume' })] }],
   }]),
-  tiles(look, screen.volume == null ? '72vh' : '60vh', screen.tiles),
+  tiles(look, screen.volume == null ? '72vh' : '60vh', screen.tiles, ['48.5%', '48.5%'], WIDE),
+  tiles(look, '88vh', screen.tiles.slice(0, 8), ['96%'], ROUND),
 ];
 
 /** Numbered steps, or things to say. */
@@ -407,6 +413,7 @@ function screenDocument({ role, screen, refreshMs = 0, idleMs, maxVersion, shown
     type: 'APL',
     version: aplVersion(maxVersion),
     theme: 'dark',
+    background: GROUND,
     settings: { idleTimeout: idleMs },
     graphics: GRAPHICS,
     // On its own sequencer, so a touch does not stop the screen refreshing.
@@ -419,7 +426,7 @@ function screenDocument({ role, screen, refreshMs = 0, idleMs, maxVersion, shown
     mainTemplate: {
       parameters: ['payload'],
       items: [{
-        type: 'Container', width: '100vw', height: '100vh', background: GROUND,
+        type: 'Container', width: '100vw', height: '100vh',
         items: [{
           type: 'Container', width: '100vw', height: '100vh', paddingLeft: '4vw', paddingTop: '${viewport.shape == \'round\' ? \'6vh\' : \'4vh\'}',
           items: [header(screen, look), ...(BODIES[role] || BODIES.nowplaying)(screen, look, how), footer(screen, look)],
@@ -429,4 +436,4 @@ function screenDocument({ role, screen, refreshMs = 0, idleMs, maxVersion, shown
   };
 }
 
-module.exports = { screenDocument, screenToken, PER_PAGE, aplVersion, AMBER, LIME };
+module.exports = { screenDocument, pill, screenToken, PER_PAGE, aplVersion, AMBER, LIME };

@@ -17,7 +17,7 @@
 'use strict';
 
 const crypto = require('crypto');
-const { aplVersion, LIME } = require('./play_alexa_screens');
+const { aplVersion, pill, LIME } = require('./play_alexa_screens');
 
 const START_DELAY_MS = 4000; // let Alexa finish speaking before a film's sound
 const REFRESH_FOR_MS = 24 * 3600000;
@@ -39,7 +39,7 @@ function playable(adverts, base) {
 const advertToken = (role, adverts, look = {}) =>
   `vesopa-play-adverts-${role}-${crypto.createHash('sha256').update(JSON.stringify([adverts, look.accent || ''])).digest('hex').slice(0, 16)}`;
 
-function advertDocument({ role, adverts, look = {}, refreshMs, idleMs, maxVersion }) {
+function advertDocument({ role, adverts, look = {}, nav = [], refreshMs, idleMs, maxVersion }) {
   const audioTrack = role === 'customer' ? 'foreground' : 'none';
   const many = adverts.length > 1;
   const next = (i) => ({ type: 'SetPage', componentId: 'adverts', position: 'absolute', value: (i + 1) % adverts.length });
@@ -104,15 +104,25 @@ function advertDocument({ role, adverts, look = {}, refreshMs, idleMs, maxVersio
             },
             {
               type: 'Container',
+              direction: 'row',
               width: '100vw',
               height: '24vh',
               paddingLeft: '4vw',
               paddingRight: '4vw',
-              justifyContent: 'center',
+              alignItems: 'center',
               items: [
-                words('title', { color: look.accent || LIME, fontSize: '3.6vh', fontWeight: '700' }),
-                words('line1', { color: '#F5F5F0', fontSize: '8vh', fontWeight: '800' }),
-                words('line2', { color: '#B8B8AE', fontSize: '4vh' }),
+                {
+                  type: 'Container',
+                  grow: 1,
+                  shrink: 1,
+                  items: [
+                    words('title', { color: look.accent || LIME, fontSize: '3.6vh', fontWeight: '700' }),
+                    words('line1', { color: '#F5F5F0', fontSize: '8vh', fontWeight: '800' }),
+                    words('line2', { color: '#B8B8AE', fontSize: '4vh' }),
+                  ],
+                },
+                // The kitchen's Echo is the staff's, adverts or not.
+                ...nav.map((n) => pill(n, { accent: look.accent || LIME })),
               ],
             },
           ],
