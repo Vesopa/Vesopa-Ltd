@@ -28,9 +28,15 @@
       <img class="brand-mark" src="/brand/logo-dark.svg" alt="" width="112" height="15" data-logo-dark>
     </a>
 
+    <% const forApp = typeof application !== 'undefined' && application && application.logo_path ? application : null; %>
+    <% if (forApp) { %>
+    <div class="consent-app auth-for"><%- include('partials/app-pair', { application: forApp }) %></div>
+    <% } %>
     <h1 class="auth-title">Choose an account</h1>
     <p class="auth-sub">
-      <% if (returnTo) { %>
+      <% if (forApp) { %>
+        to continue to <strong><%= forApp.name %></strong>
+      <% } else if (returnTo) { %>
         to carry on where you left off
       <% } else if (roster.length) { %>
         You are signed in to <%= roster.length %> on this browser.

@@ -453,17 +453,22 @@ fi""")
     note("\n".join(f"  {line.strip()}" for line in out.splitlines() if line.startswith("  ")))
 
 
-# Vesopa's icon before the application's on auth.vesopa.com's consent page
+# Vesopa's icon before the application's on auth.vesopa.com's sign-in pages
 # (owner, 2026-12-22). Merged with the server's own copies like the back
 # office's files; a conflict leaves the server's as it is. The auth app is
 # restarted only when a file changed, and put back if it does not answer.
-AUTH_PAGES = ("views/consent.ejs", "public/css/auth.css")
+AUTH_PAGES = ("views/partials/app-pair.ejs", "views/consent.ejs", "views/no-access.ejs", "views/login.ejs",
+              "views/choose.ejs", "src/routes/choose.js", "public/css/auth.css")
 
 
 def auth_pages(auth, folder):
     owner, changed = text(f"stat -c %U {auth}"), []
     for path in AUTH_PAGES:
-        mine, server = (REPO / "vesopa_auth" / path).read_bytes(), remote_file(auth, path)
+        mine = (REPO / "vesopa_auth" / path).read_bytes()
+        if text(f"test -f {auth}/{path} && echo yes", check=False) != "yes":
+            changed.append((path, mine, True))
+            continue
+        server = remote_file(auth, path)
         if mine == server:
             continue
         versions = history(path, "vesopa_auth")
@@ -471,25 +476,28 @@ def auth_pages(auth, folder):
             base = min(versions, key=lambda v: diff_size(v[1], server))[1]
             mine, n = merge(server, base, mine)
             if n:
-                note(f"  auth: {path} was edited on the server and conflicts; both pages left as they are")
+                note(f"  auth: {path} was edited on the server and conflicts; the sign-in pages are left as they are")
                 return
-        changed.append((path, mine))
-    changed = [(p, body) for p, body in changed if body != remote_file(auth, p)]
+        if mine != server:
+            changed.append((path, mine, False))
     if not changed:
-        note("  auth: consent page already up to date")
+        note("  auth: sign-in pages already up to date")
         return
-    sh(f"cd {auth} && tar -czf {folder}/auth-pages.tgz {' '.join(AUTH_PAGES)} && chmod 600 {folder}/auth-pages.tgz")
-    for path, body in changed:
+    old = [p for p, _, is_new in changed if not is_new]
+    sh(f"cd {auth} && tar -czf {folder}/auth-pages.tgz {' '.join(old) or '--files-from /dev/null'} && chmod 600 {folder}/auth-pages.tgz")
+    for path, body, _ in changed:
         sh(f"cat > {auth}/{path} && chown {owner}:{owner} {auth}/{path}", data=body)
     restart = PM2.format("restart auth.vesopa.com --update-env") + " >/dev/null"
-    ok = text(f"""cd {auth} && node -e "require('ejs').compile(require('fs').readFileSync('views/consent.ejs','utf8'),{{filename:'views/consent.ejs'}})" && {restart} && echo yes""", check=False) == "yes"
+    ok = text(f"cd {auth} && node -e \"for (const f of '{' '.join(p for p in AUTH_PAGES if p.endswith('.ejs'))}'.split(' ')) "
+              "require('ejs').compile(require('fs').readFileSync(f,'utf8'),{filename:f})\" && node --check src/routes/choose.js"
+              f" && {restart} && echo yes", check=False) == "yes"
     for _ in range(12):
         if ok and text("curl -s -o /dev/null -w '%{http_code}' https://auth.vesopa.com/.well-known/openid-configuration", check=False) == "200":
-            note(f"  auth: {', '.join(p for p, _ in changed)} up, restarted, answering")
+            note(f"  auth: {', '.join(c[0] for c in changed)} up, restarted, answering")
             return
         time.sleep(5)
     sh(f"cd {auth} && tar -xzf {folder}/auth-pages.tgz && {restart}", check=False)
-    raise SystemExit("! auth.vesopa.com did not answer with the new consent page; its files are put back")
+    raise SystemExit("! auth.vesopa.com did not answer with the new sign-in pages; its files are put back")
 
 
 # "Alexa Client Id" and "Alexa Client Secret" from the Alexa console (Account

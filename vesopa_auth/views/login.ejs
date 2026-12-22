@@ -30,6 +30,9 @@
     ? `Continue to ${serviceName}`
     : (mode === 'register' ? `Create your ${serviceName} account` : `Sign in to ${serviceName}`);
 
+  // Signing in FOR an application that has a logo: show which one.
+  const forApp = typeof application !== 'undefined' && application && application.logo_path ? application : null;
+
   const action = compact ? 'Continue' : (mode === 'register' ? 'Register' : 'Log in');
 %>
 
@@ -40,6 +43,13 @@
       <img class="brand-mark" src="/brand/logo-light.svg" alt="" width="130" height="17" data-logo-light>
       <img class="brand-mark" src="/brand/logo-dark.svg" alt="" width="130" height="17" data-logo-dark>
     </a>
+
+    <% if (forApp) { %>
+    <div class="consent-app auth-for">
+      <%- include('partials/app-pair', { application: forApp }) %>
+      <p class="auth-sub">to continue to <strong><%= forApp.name %></strong></p>
+    </div>
+    <% } %>
 
     <h1 class="auth-title" data-title
         data-login="<%= compact ? heading : 'Sign in to ' + serviceName %>"

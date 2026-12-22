@@ -661,6 +661,9 @@ a { color: var(--text); }
 }
 @keyframes consent-join { from { transform: scaleX(0); } }
 @media (prefers-reduced-motion: reduce) { .consent-pair::before { animation: none; } }
+.auth-for { margin-bottom: 18px; }
+.auth-for .auth-sub { font-size: 14px; }
+.auth-for strong, .chooser .auth-sub strong { color: var(--text); font-weight: 600; }
 .consent-app .auth-title { margin: 0; font-size: 19px; line-height: 1.25; }
 .consent-app .auth-sub { margin: 2px 0 0; font-size: 13px; }
 .consent-lead { font-size: 14.5px; margin: 0 0 14px; color: var(--text-muted); }

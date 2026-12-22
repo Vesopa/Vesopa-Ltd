@@ -1,0 +1,17 @@
+<%
+  /*
+   * Vesopa's icon joined to the application's: who is asking, and whose page
+   * this is, at a glance (owner, 2026-12-22). An application with no logo of
+   * its own shows Vesopa's icon alone.
+   *
+   * Takes: application (needs logo_path).
+   */
+%>
+<% if (application.logo_path) { %>
+<span class="consent-pair">
+  <img class="consent-logo" src="/brand/app-logo.png" alt="Vesopa" width="44" height="44">
+  <img class="consent-logo" src="<%= application.logo_path %>" alt="" width="44" height="44">
+</span>
+<% } else { %>
+<img class="consent-logo" src="/brand/app-logo.png" alt="" width="44" height="44">
+<% } %>

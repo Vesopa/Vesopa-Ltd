@@ -19,6 +19,7 @@ const csrf = require('../csrf');
 const sessions = require('../sessions');
 const accounts = require('../accounts');
 const recent = require('../recent');
+const authmethods = require('../authmethods');
 const events = require('../events');
 const { safeReturnTo } = require('./pages');
 
@@ -56,7 +57,10 @@ router.get('/account/choose', async (req, res, next) => {
       );
     }
 
+    // Which application is waiting, when one is: the page shows its logo.
+    const { application } = await authmethods.contextFor(returnTo);
     return res.render('choose', {
+      application,
       title: 'Choose an account',
       nonce: res.locals.nonce,
       config,
