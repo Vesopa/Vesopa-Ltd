@@ -156,7 +156,9 @@ function tree(run) {
   const stack = [root];
   for (const k of run) {
     const top = stack[stack.length - 1];
-    if (k.t === 'open') { const n = { open: k, kids: [], close: null }; top.kids.push(n); stack.push(n); }
+    // No real sentence is a hundred tags deep.
+    if (k.t === 'open' && stack.length > 100) top.kids.push({ leaf: k, stray: true });
+    else if (k.t === 'open') { const n = { open: k, kids: [], close: null }; top.kids.push(n); stack.push(n); }
     else if (k.t === 'close') {
       let i = stack.length - 1;
       while (i > 0 && stack[i].open.name !== k.name) i -= 1;
