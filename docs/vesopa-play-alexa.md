@@ -6,7 +6,7 @@ Vesopa Play is an Alexa skill that does four things:
 - **Kitchen Display on an Echo Show:** the open kitchen orders, oldest first, with rushed ones in amber. Staff can say "Alexa, ask Vesopa Screen what's next", "how many orders are waiting" or "tell Vesopa Screen order 12 is ready" (that order is marked ready).
 - **Customer Display on an Echo Show:** order numbers ready for collection, and the ones being made.
 - **Adverts on an Echo Show:** the pictures and films from the back office (**Devices › Customer display adverts**). The Customer Display plays them all the time, with their sound, above the order numbers. The Kitchen Display plays them silently, only while no order is waiting. Alexa needs `https` media, so an advert on the venue's own network (`http://192.168…`) is left out. MP4 (H.264) films are the safest choice.
-- **Now playing screen on an Echo Show:** the song, the artist and the speaker.
+- **Now playing screen on an Echo Show:** the song, the artist and the speaker, with buttons to control them.
 
 The screens ask for fresh orders every 20 seconds and stay up for 10 minutes after anyone last spoke to the Echo. After that, say "Alexa, open Vesopa Screen" to bring the screen back.
 
@@ -27,8 +27,36 @@ First "Alexa, open Vesopa Screen", or put "Alexa, ask Vesopa Screen" in front. "
 | "which orders are ready" | Reads the numbers to collect |
 | "pause the adverts", "resume the adverts" | Stops and starts the adverts on that screen |
 | "play some jazz", "pause", "next song", "volume up", "what's playing" | The venue's Spotify |
+| "show the speakers", "move the music to the bar" | Lists the speakers, or moves the music to one |
 
 A Customer Display can't mark orders ready or bring them back, because customers can talk to it.
+
+## What people can touch
+
+Only the staff's screens (Kitchen Display and Now playing) have controls. A Customer Display has none, because customers can reach it.
+
+| Where | Touch | What happens |
+| --- | --- | --- |
+| An order | Tap | Opens it: every line, and one big **Ready** button |
+| An order | Swipe right | Marks it ready. **Undo** stays at the bottom of the screen |
+| An order | Press and hold | Alexa reads it out |
+| The cover | Tap, tap twice, swipe left or right | Play or pause, like the song, next or previous song |
+| The song line, the volume line | Tap or drag | Moves through the song, changes the volume |
+| The speaker's name | Tap | Lists the speakers; tap one to move the music there |
+| The adverts | Swipe | Turns to the next or previous one |
+| The buttons at the bottom | Tap | Music, playlists, up next, orders, the other screens |
+
+**Speakers:** the list is Spotify's own (Spotify Connect), so it holds Echos, Google Cast speakers, computers and phones that Spotify can see. A group made in Google Home or in the Alexa app shows as one speaker. Spotify plays to one speaker or group at a time and gives apps no way to make a group, so make groups in Google Home or the Alexa app.
+
+## How the screens look
+
+In the back office and at play.vesopa.com/alexa, under Vesopa Play's Alexa settings (`vesopa_server/src/play_alexa_settings.js`, table `epos_play_alexa_settings`):
+
+- **Vesopa** (the Vesopa Go icon and lime) or **the venue's own** logo and colour, taken from its app, Wallet card or dine-in page. A dark colour is made lighter until it can be read.
+- **Movement:** the icon draws itself when the skill opens and new orders slide in. Off means nothing moves.
+- **Adverts:** play the customer display adverts on Echos too, or not.
+
+To check a screen without an Echo, use the console's **Build › Multimodal Responses** previewer, in **Live Preview Mode**. This version of Alexa's layout language has no margins (use `spacing` or `padding`), a `Container` has no background, and a `SendEvent` inside `onDown`, `onMove` or `onUp` is dropped unless it names a `sequencer`. The tests check the first and the last.
 
 ## Personal
 
@@ -85,9 +113,25 @@ In the console: **Build › Tools › Account linking**:
 | Web Authorization URI | `https://backoffice.vesopaepos.com/alexa/link` |
 | Access Token URI | `https://backoffice.vesopaepos.com/alexa/token` |
 | Client ID | `vesopa-play-alexa` |
+| PKCE | On (S256). The server refuses a request without it |
 | Secret | `ALEXA_LINK_CLIENT_SECRET` from the back office's `.env` |
 | Authentication scheme | HTTP Basic |
 | Domain list | `auth.vesopa.com` |
+
+**The sign-in itself** is its own application in Vesopa Auth, **Alexa** (`vesopa-alexa`), with the Alexa logo and every way of signing in. `vesopa_auth/scripts/alexa-client.js` makes it once; **Go - server**, live, runs it and puts its id and secret in the back office's `.env`. Its sign-in, venue and consent pages show the Vesopa Go icon joined to Alexa's.
+
+**From our own page:** `https://play.vesopa.com/alexa` connects and manages Alexa without starting in the Alexa app. It uses the skill's own **Alexa Client Id** and **Alexa Client Secret** (Build › Permissions, at the bottom), kept as the GitHub repository secrets `ALEXA_CLIENT_ID` and `ALEXA_CLIENT_SECRET`. In the console, turn on linking from a website and add the redirect address `https://play.vesopa.com/alexa/return`. `ALEXA_SKILL_STAGE` is `development` until the skill is published, then `live`.
+
+**In Vesopa Go instead of a web page** ("Authenticate using your mobile application"). Turn this on only once a Vesopa Go that knows the address is in the stores:
+
+| Setting | Value |
+| --- | --- |
+| Your iOS App Authorization URI | `https://play.vesopa.com/alexa/app` |
+| Your Android App Authorization URI | `https://play.vesopa.com/alexa/app` |
+
+Alexa asks for no app id there: the phone checks it. Our side of that is `https://play.vesopa.com/.well-known/apple-app-site-association` (`G238FR2ZC9.com.vesopa.go`) and `/.well-known/assetlinks.json` (`com.vesopa.go` with its two SHA-256 prints), both from `vesopa_server/src/loyalty_host.js`.
+
+On a phone without Vesopa Go, that address goes on to the ordinary sign-in page.
 
 Codes are sent only to the **Alexa Redirect URLs** of Vesopa's own developer account (`ALEXA_VENDOR_ID`; the default is in the code).
 

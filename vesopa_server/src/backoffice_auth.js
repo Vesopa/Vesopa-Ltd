@@ -48,15 +48,6 @@ const client = createClient({
 const LIVE = ENABLED && client.enabled;
 
 /*
- * A sign-in begun for something other than the back office itself.
- *
- * `returnTo: 'name:rest'` hands the matched, access-checked user to that
- * handler (req, res, rest, user) instead of opening a back-office session.
- * alexa_link.js: connecting Vesopa Play from the Alexa app.
- */
-const afterSignIn = new Map();
-
-/*
  * VESOPA AND NOTHING ELSE.
  *
  * The owner's instruction: *"In the backoffice, no need other options rather
@@ -125,9 +116,8 @@ function backofficeAuthRoutes({ pool, secret, issueToken }) {
   // --------------------------------------------------------------- callback
   router.get('/auth/vesopa/callback', async (req, res) => {
     let claims;
-    let returnTo;
     try {
-      ({ claims, returnTo } = await client.complete(req.query));
+      ({ claims } = await client.complete(req.query));
     } catch (error) {
       console.warn('[backoffice_auth] sign-in did not complete:', error.message);
       return res.status(400).send(page('We could not finish signing you in. Please try again, or use your password.'));
@@ -160,9 +150,6 @@ function backofficeAuthRoutes({ pool, secret, issueToken }) {
       if (user.blocked) {
         return res.status(403).send(page(user.blocked));
       }
-
-      const [, name, rest] = /^([a-z]+):(.*)$/.exec(returnTo || '') || [];
-      if (name && afterSignIn.has(name)) return await afterSignIn.get(name)(req, res, rest, user);
 
       /*
        * The back office's OWN token, minted by the back office's own function,
@@ -426,4 +413,4 @@ async function inviteToVesopa({ email, role = '', message = '' }) {
   }
 }
 
-module.exports = { backofficeAuthRoutes, afterSignIn, LIVE, ENABLED, ONLY, client, linkAndFind, inviteToVesopa };
+module.exports = { backofficeAuthRoutes, LIVE, ENABLED, ONLY, client, linkAndFind, inviteToVesopa };

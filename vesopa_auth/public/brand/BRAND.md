@@ -106,6 +106,7 @@ descriptor (a supporting body face).
 | `twitter-card.png` | 1200×600 RGB | 18,413 | `summary_large_image` card for Twitter/X. |
 | `email-logo.png` | 400×96 RGB | 2,350 | Header logo for transactional email. **Opaque white background** — a transparent PNG renders as a black logo on black in a dark-mode mail client. |
 | `app-logo.png` | 128×128 RGBA | 2,753 | Default first-party application logo on the OAuth consent screen. |
+| `go-icon.png` | 256×256 | 20382 | Vesopa Go's app icon, beside Alexa's logo on the sign-in and consent pages. |
 | `logo-light.svg` | viewBox `0 0 255.12 33.33` | 2,026 | Full wordmark **for light colour schemes** (black ink, green accent). |
 | `logo-dark.svg` | viewBox `0 0 255.12 33.33` | 2,026 | Full wordmark **for dark colour schemes** (white ink, green accent). |
 | `site.webmanifest` | — | 815 | PWA manifest. |

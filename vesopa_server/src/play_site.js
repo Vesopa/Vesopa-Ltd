@@ -85,7 +85,7 @@ input{font:600 22px Archivo,system-ui;letter-spacing:.2em;text-transform:upperca
 <a class="brand" href="/" aria-label="Vesopa Play home"><img src="/play-assets/brand/vesopa-wordmark-on-dark.svg" alt="Vesopa"><span>Play</span></a>
 ${body}
 </main>
-<footer>Vesopa Play is made by <a href="https://vesopasoftware.com/">Vesopa Software</a>. Spotify is a trademark of Spotify AB. Apple Music is a trademark of Apple Inc. Neither endorses Vesopa.
+<footer>Vesopa Play is made by <a href="https://vesopasoftware.com/">Vesopa Software</a>. Spotify is a trademark of Spotify AB. Apple Music is a trademark of Apple Inc. Alexa and Echo are trademarks of Amazon.com, Inc. or its affiliates. None of them endorses Vesopa.
 · <a href="https://vesopasoftware.com/privacy">Privacy</a> · <a href="https://vesopasoftware.com/terms">Terms</a></footer>
 ${script}</body></html>`;
 }
@@ -103,6 +103,8 @@ function landing(base) {
 <p class="muted">On the till or in Vesopa Go, open Vesopa Play and press Connect. Type the code it shows.</p>
 <form class="row" action="${base}/connect" method="get"><input name="code" maxlength="10" autocomplete="off" placeholder="ABCD2345" required>
 <button class="btn main" type="submit">Continue</button></form></div>
+<div class="card"><h2>Alexa</h2><p class="muted">Show orders and play the venue's music on an Amazon Echo.</p>
+<a class="btn ghost" href="https://${PLAY_HOST}/alexa">Connect or manage Alexa</a></div>
 <p class="muted">Spotify Premium or an Apple Music subscription is needed. Music is played under your own account.</p>`, { canonical: '/' });
 }
 
@@ -210,7 +212,7 @@ function siteRoutes({ svc }) {
       }
     });
     r.get('/favicon.ico', (req, res) => res.set('Cache-Control', 'public, max-age=86400').sendFile(path.join(BRAND, 'favicon.ico')));
-    r.get('/robots.txt', (req, res) => res.type('text/plain').send('User-agent: *\nAllow: /$\nDisallow: /connect\nDisallow: /player\n'));
+    r.get('/robots.txt', (req, res) => res.type('text/plain').send('User-agent: *\nAllow: /$\nDisallow: /connect\nDisallow: /alexa/\nDisallow: /player\n'));
     r.get('/player', (req, res) => res.type('html').set('Cache-Control', 'no-store').send(playerPage(base, cleanCode(req.query.code))));
     r.get('/connect/status', async (req, res) => {
       try { res.json(await svc.status(await svc.officeForLink(req.query.code))); } catch (e) { fail(res, e); }
@@ -238,4 +240,4 @@ function siteRoutes({ svc }) {
   return router;
 }
 
-module.exports = { siteRoutes, resultPage, PLAY_HOST };
+module.exports = { siteRoutes, resultPage, PLAY_HOST, shell, hostOf, esc };

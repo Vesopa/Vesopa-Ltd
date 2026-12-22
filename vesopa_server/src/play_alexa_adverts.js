@@ -17,7 +17,7 @@
 'use strict';
 
 const crypto = require('crypto');
-const { aplVersion } = require('./play_alexa_screens');
+const { aplVersion, pill, GRAPHICS, LIME } = require('./play_alexa_screens');
 
 const START_DELAY_MS = 4000; // let Alexa finish speaking before a film's sound
 const REFRESH_FOR_MS = 24 * 3600000;
@@ -36,16 +36,17 @@ function playable(adverts, base) {
 }
 
 /** Names this exact page: another role, or a changed advert, is another page. */
-const advertToken = (role, adverts) =>
-  `vesopa-play-adverts-${role}-${crypto.createHash('sha256').update(JSON.stringify(adverts)).digest('hex').slice(0, 16)}`;
+const advertToken = (role, adverts, look = {}) =>
+  `vesopa-play-adverts-${role}-${crypto.createHash('sha256').update(JSON.stringify([adverts, look.accent || ''])).digest('hex').slice(0, 16)}`;
 
-function advertDocument({ role, adverts, refreshMs, idleMs, maxVersion }) {
+function advertDocument({ role, adverts, look = {}, nav = [], refreshMs, idleMs, maxVersion }) {
   const audioTrack = role === 'customer' ? 'foreground' : 'none';
   const many = adverts.length > 1;
   const next = (i) => ({ type: 'SetPage', componentId: 'adverts', position: 'absolute', value: (i + 1) % adverts.length });
   const source = (a) => ({ url: a.url, repeatCount: many ? 0 : -1 });
 
   // What starts when advert i comes up. A film moves on from its own onEnd.
+  const others = (i) => adverts.map((o, k) => (k !== i && o.kind === 'video' ? { type: 'ControlMedia', componentId: `advert${k}`, command: 'pause' } : null)).filter(Boolean);
   const start = (a, i) => {
     if (a.kind === 'video') return [{ type: 'PlayMedia', componentId: `advert${i}`, audioTrack, source: [source(a)] }];
     return many ? [{ type: 'Idle', delay: a.seconds * 1000 }, next(i)] : [];
@@ -65,6 +66,7 @@ function advertDocument({ role, adverts, refreshMs, idleMs, maxVersion }) {
     type: 'APL',
     version: aplVersion(maxVersion),
     theme: 'dark',
+    graphics: Object.fromEntries(nav.filter((n) => n.icon).map((n) => [n.icon, GRAPHICS[n.icon]])),
     settings: { idleTimeout: idleMs },
     onMount: [{
       type: 'Parallel',
@@ -96,21 +98,32 @@ function advertDocument({ role, adverts, refreshMs, idleMs, maxVersion }) {
               id: 'adverts',
               width: '100vw',
               height: '76vh',
-              navigation: 'none',
+              // A finger can turn the page too; onPageChanged carries on from there.
+              navigation: many ? 'wrap' : 'none',
               items: adverts.map(page),
-              onPageChanged: many ? adverts.map((a, i) => run(start(a, i), { when: `\${event.source.value == ${i}}` })) : [],
+              onPageChanged: many ? adverts.map((a, i) => run([...others(i), ...start(a, i)], { when: `\${event.source.value == ${i}}` })) : [],
             },
             {
               type: 'Container',
+              direction: 'row',
               width: '100vw',
               height: '24vh',
               paddingLeft: '4vw',
               paddingRight: '4vw',
-              justifyContent: 'center',
+              alignItems: 'center',
               items: [
-                words('title', { color: '#C6E24A', fontSize: '3.6vh', fontWeight: '700' }),
-                words('line1', { color: '#F5F5F0', fontSize: '8vh', fontWeight: '800' }),
-                words('line2', { color: '#B8B8AE', fontSize: '4vh' }),
+                {
+                  type: 'Container',
+                  grow: 1,
+                  shrink: 1,
+                  items: [
+                    words('title', { color: look.accent || LIME, fontSize: '3.6vh', fontWeight: '700' }),
+                    words('line1', { color: '#F5F5F0', fontSize: '8vh', fontWeight: '800' }),
+                    words('line2', { color: '#B8B8AE', fontSize: '4vh' }),
+                  ],
+                },
+                // The kitchen's Echo is the staff's, adverts or not.
+                ...nav.map((n) => pill(n, { accent: look.accent || LIME })),
               ],
             },
           ],

@@ -82,11 +82,7 @@
     </header>
 
     <div class="consent-app">
-      <% if (application.logo_path) { %>
-      <img class="consent-logo" src="<%= application.logo_path %>" alt="" width="44" height="44">
-      <% } else { %>
-      <img class="consent-logo" src="/brand/app-logo.png" alt="" width="44" height="44">
-      <% } %>
+      <%- include('partials/app-pair', { application }) %>
       <div>
         <h1 class="auth-title"><%= application.name %></h1>
         <p class="auth-sub">by <%= application.organisation_name %></p>
