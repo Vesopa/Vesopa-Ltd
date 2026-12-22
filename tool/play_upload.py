@@ -364,8 +364,9 @@ def main():
             # An older build no track holds any more, put back in place of a
             # newer one still in review (Go 1.3.9, 2026-12-22: Play answers
             # 500 to pausing a release it has not published yet).
-            # Play's list of bundles leaves such a build out, so Play itself
-            # is left to refuse a code it does not know.
+            have = {str(b["versionCode"]) for b in play.call("GET", f"{API}/{play.package}/edits/{edit}/bundles").get("bundles", [])}
+            if code not in have:
+                sys.exit(f"   ! version code {code} is not in Play")
             seen = ("Play's own store of builds", {})  # Play names it from the version
         source, r = seen
         # Moving a release onto the track that already holds it changes
