@@ -17,6 +17,7 @@
 'use strict';
 
 const crypto = require('crypto');
+const { aplVersion } = require('./play_alexa_screens');
 
 const START_DELAY_MS = 4000; // let Alexa finish speaking before a film's sound
 const REFRESH_FOR_MS = 24 * 3600000;
@@ -38,7 +39,7 @@ function playable(adverts, base) {
 const advertToken = (role, adverts) =>
   `vesopa-play-adverts-${role}-${crypto.createHash('sha256').update(JSON.stringify(adverts)).digest('hex').slice(0, 16)}`;
 
-function advertDocument({ role, adverts, refreshMs, idleMs }) {
+function advertDocument({ role, adverts, refreshMs, idleMs, maxVersion }) {
   const audioTrack = role === 'customer' ? 'foreground' : 'none';
   const many = adverts.length > 1;
   const next = (i) => ({ type: 'SetPage', componentId: 'adverts', position: 'absolute', value: (i + 1) % adverts.length });
@@ -59,10 +60,10 @@ function advertDocument({ role, adverts, refreshMs, idleMs }) {
     }
     : { type: 'Image', id: `advert${i}`, width: '100%', height: '100%', scale: 'best-fit', align: 'center', source: a.url });
 
-  const words = (id, props) => ({ type: 'Text', id, text: `\${payload.screen.${id}}`, maxLines: 1, ...props });
+  const words = (id, props) => ({ type: 'Text', id, text: `\${payload.screen.${id}}`, maxLines: 1, textAlign: '${viewport.shape == \'round\' ? \'center\' : \'left\'}', ...props });
   return {
     type: 'APL',
-    version: '2023.3',
+    version: aplVersion(maxVersion),
     theme: 'dark',
     settings: { idleTimeout: idleMs },
     onMount: [{
@@ -123,4 +124,13 @@ function advertDocument({ role, adverts, refreshMs, idleMs }) {
 const advertWords = (screen) => ['title', 'line1', 'line2'].map((k) => (
   { type: 'SetValue', componentId: k, property: 'text', value: String(screen[k] || '').replace(/\$\{/g, '$ {') }));
 
-module.exports = { playable, advertToken, advertDocument, advertWords };
+/**
+ * Stop where they are: a new command on the adverts' sequencer ends the one
+ * that would move to the next page, and any film is paused.
+ */
+const pauseAdverts = (adverts) => [
+  { type: 'Idle', delay: 1, sequencer: 'adverts' },
+  ...adverts.map((a, i) => (a.kind === 'video' ? { type: 'ControlMedia', componentId: `advert${i}`, command: 'pause' } : null)).filter(Boolean),
+];
+
+module.exports = { playable, advertToken, advertDocument, advertWords, pauseAdverts };

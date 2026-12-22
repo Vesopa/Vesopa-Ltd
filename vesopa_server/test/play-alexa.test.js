@@ -15,7 +15,8 @@
 
 const assert = require('assert');
 const crypto = require('crypto');
-const { createAlexa, certUrlOk, verifyAlexa, checkChain, aplDocument } = require('../src/play_alexa');
+const { createAlexa, certUrlOk, verifyAlexa, checkChain } = require('../src/play_alexa');
+const { screenDocument, aplVersion } = require('../src/play_alexa_screens');
 
 let passed = 0;
 const ok = (name) => { passed++; console.log(`  ok  ${name}`); };
@@ -44,6 +45,7 @@ function fakePool() {
       if (/^UPDATE epos_play_alexa_devices SET last_seen/.test(sql)) return [{}];
       if (/^SELECT id, role, name, linked_at, last_seen FROM epos_play_alexa_devices/.test(sql)) return [db.devices.filter((d) => d.office === a[0])];
       if (/^DELETE FROM epos_play_alexa_devices/.test(sql)) { db.devices = db.devices.filter((d) => !(d.office === a[0] && d.id === a[1])); return [{}]; }
+      if (/^SELECT venue_name FROM epos_branding/.test(sql)) return [[{ venue_name: 'Tom & Co' }]];
       throw new Error(`fake pool: ${sql}`);
     },
   };
@@ -73,6 +75,7 @@ function fakeKitchen() {
     bumped,
     async loadBoard() { return board.filter((t) => !bumped.includes(t.id) || true).map((t) => (bumped.includes(t.id) ? { ...t, stations: [{ status: 'done', doneAt: new Date() }] } : t)); },
     async bumpTicket(pool, office, id) { bumped.push(id); return true; },
+    async recallTicket(pool, office, id) { bumped.splice(bumped.indexOf(id), 1); return true; },
   };
 }
 
@@ -134,7 +137,7 @@ const words = (r) => r.response.outputSpeech && r.response.outputSpeech.text;
   r = await svc.handle(envelope({ type: 'Alexa.Presentation.APL.UserEvent', arguments: ['refresh'] }));
   assert.strictEqual(r.response.outputSpeech, undefined);
   assert.ok(r.response.directives);
-  const doc = aplDocument();
+  const doc = r.response.directives[0].document;
   assert.strictEqual(doc.onMount[0].commands[1].type, 'SendEvent');
   assert.strictEqual(doc.settings.idleTimeout, 600000);
   ok('the Echo Show asks for fresh orders every 20 seconds, silently');
@@ -150,6 +153,56 @@ const words = (r) => r.response.outputSpeech && r.response.outputSpeech.text;
   r = await svc.handle(envelope(intent('OrderReadyIntent', { number: '99' })));
   assert.match(words(r), /can't find an open order number 99/);
   ok('what\'s next, how many, and "order 12 is ready" bumps the ticket');
+
+  r = await svc.handle(envelope(intent('ReadyOrdersIntent')));
+  assert.match(words(r), /numbers? .*12/);
+  r = await svc.handle(envelope(intent('ReadOrderIntent', { number: '13' })));
+  assert.strictEqual(words(r), 'Order 13, Takeaway: Toastie. It is being made.');
+  r = await svc.handle(envelope(intent('RecallOrderIntent', { number: '13' })));
+  assert.match(words(r), /was not marked ready/);
+  r = await svc.handle(envelope(intent('RecallOrderIntent', { number: '12' })));
+  assert.match(words(r), /back on the screen/);
+  assert.deepStrictEqual(kitchen.bumped, []);
+  ok('bring back an order, read one out, and say which are ready');
+
+  // Personal: the venue's name, and a first name only for a voice Alexa knows.
+  r = await svc.handle(envelope({ type: 'LaunchRequest' }));
+  assert.strictEqual(words(r), 'Tom & Co. 2 orders are waiting. Next is number 12, Table 4: 2 Burger, Fries.');
+  assert.strictEqual(r.response.directives[0].datasources.screen.venue, 'Tom & Co');
+  const known = envelope({ type: 'LaunchRequest' });
+  known.context.System.person = { personId: 'amzn1.ask.person.ABC123' };
+  r = await svc.handle(known);
+  assert.match(r.response.outputSpeech.ssml, /^<speak>Hello <alexa:name type="first" personId="amzn1\.ask\.person\.ABC123"\/>\. Tom &#38; Co\. 2/);
+  known.context.System.person.personId = '"/><audio src="x';
+  assert.match(words(await svc.handle(known)), /^Tom & Co/, 'a strange id is not spoken');
+  ok('greets a known voice by first name, and everybody else with the venue');
+
+  // Screens: sized by the screen, an older Echo gets a version it can draw.
+  assert.strictEqual(aplVersion('2024.2'), '2023.3');
+  assert.strictEqual(aplVersion('1.9'), '1.9');
+  assert.strictEqual(aplVersion(undefined), '2023.3');
+  const older = envelope({ type: 'LaunchRequest' });
+  older.context.System.device.supportedInterfaces['Alexa.Presentation.APL'] = { runtime: { maxVersion: '2022.1' } };
+  assert.strictEqual((await svc.handle(older)).response.directives[0].document.version, '2022.1');
+  for (const role of ['kitchen', 'customer', 'nowplaying', 'steps']) assert.ok(!/"fontSize":"\d+dp"/.test(JSON.stringify(screenDocument({ role, screen: {}, idleMs: 1 }))));
+  r = await svc.handle(envelope(intent('AMAZON.HelpIntent')));
+  assert.ok(r.response.directives[0].datasources.screen.steps.includes('"order 12 is ready"'));
+  assert.strictEqual(r.response.shouldEndSession, false);
+  r = await svc.handle(envelope({ type: 'LaunchRequest' }, { device: 'new' }));
+  assert.match(r.response.directives[0].datasources.screen.steps[2], /Link an Echo Show/);
+  assert.strictEqual(r.response.shouldEndSession, false);
+  ok('instructions are on the screen, and every size comes from the screen');
+
+  // Every custom command in the model is answered, not turned away.
+  for (const l of ['en-GB', 'en-US']) {
+    const model = require(`../alexa/vesopa-play/skill-package/interactionModels/custom/${l}.json`);
+    for (const it of model.interactionModel.languageModel.intents) {
+      if (['AMAZON.FallbackIntent', 'AMAZON.NavigateHomeIntent'].includes(it.name)) continue;
+      assert.doesNotMatch(words(await svc.handle(envelope(intent(it.name)))) || '', /can't do that/, it.name);
+    }
+  }
+  play.calls.length = 0;
+  ok('every command in the Alexa model has an answer');
 
   // Music by voice.
   r = await svc.handle(envelope(intent('PlayMusicIntent', { query: 'jazz playlist' })));
@@ -197,16 +250,29 @@ const words = (r) => r.response.outputSpeech && r.response.outputSpeech.text;
   assert.strictEqual(r.response.directives[0].type, 'Alexa.Presentation.APL.RenderDocument', 'a changed list is drawn again');
   ok('customer display plays the venue\'s adverts with sound; new words do not restart the film');
 
-  r = await adSvc(quiet).handle(refresh('echo-1', 'vesopa-play'));
+  const askAds = (name, token) => { const e = envelope(intent(name), { device: 'counter' }); e.context['Alexa.Presentation.APL'] = { token }; return e; };
+  r = await adSvc(kitchen).handle(askAds('PauseAdvertsIntent', ad.token));
+  assert.deepStrictEqual(r.response.directives[0].commands.map((c) => c.type), ['Idle', 'ControlMedia']);
+  assert.strictEqual(r.response.directives[0].commands[0].sequencer, 'adverts');
+  assert.ok(!('shouldEndSession' in r.response));
+  r = await adSvc(kitchen).handle(askAds('ResumeAdvertsIntent', ad.token));
+  assert.strictEqual(r.response.directives[0].type, 'Alexa.Presentation.APL.RenderDocument');
+  const held = kitchen.bumped.length;
+  r = await adSvc(kitchen).handle(envelope(intent('OrderReadyIntent', { number: '13' }), { device: 'counter' }));
+  assert.match(words(r), /on the Kitchen Display/);
+  assert.strictEqual(kitchen.bumped.length, held);
+  ok('adverts pause and resume by voice; a customer screen cannot change orders');
+
+  r = await adSvc(quiet).handle(refresh('echo-1', 'vesopa-play-kitchen'));
   const kad = r.response.directives[0];
   assert.strictEqual(pager(kad).items[1].audioTrack, 'none');
   assert.strictEqual(kad.datasources.screen.line1, 'No orders waiting');
   r = await adSvc(kitchen).handle(refresh('echo-1', kad.token));
   assert.strictEqual(r.response.directives[0].type, 'Alexa.Presentation.APL.RenderDocument');
-  assert.strictEqual(r.response.directives[0].token, 'vesopa-play', 'an order takes the screen back');
+  assert.strictEqual(r.response.directives[0].token, 'vesopa-play-kitchen', 'an order takes the screen back');
   const broken = createAlexa({ pool, play, kitchen, skillId: SKILL, verify: false, adverts: async () => { throw new Error('db'); }, log: { warn() {} } });
   r = await broken.handle(envelope({ type: 'LaunchRequest' }, { device: 'counter' }));
-  assert.strictEqual(r.response.directives[0].token, 'vesopa-play');
+  assert.strictEqual(r.response.directives[0].token, 'vesopa-play-customer');
   ok('kitchen display plays them silently while no order waits, and never instead of one');
 
   r = await svc.handle(envelope(intent('AMAZON.PauseIntent')));

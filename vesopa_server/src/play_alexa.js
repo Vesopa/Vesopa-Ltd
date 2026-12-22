@@ -24,6 +24,9 @@
  *   * Adverts: the venue's customer display adverts play on the Customer
  *     Display, and on the Kitchen Display while no order is waiting
  *     (src/play_alexa_adverts.js).
+ *   * Personal: the venue's name is on every screen, and a member of staff
+ *     Alexa knows by voice is greeted by first name. Alexa says the name
+ *     itself; the server never learns it and keeps nothing about the person.
  *   * Every request is checked as Amazon requires for a skill not on Lambda:
  *     the certificate chain from s3.amazonaws.com/echo.api/, the Signature-256
  *     over the exact body, the timestamp within 150 seconds, and our skill id
@@ -43,7 +46,8 @@
 const crypto = require('crypto');
 const tls = require('tls');
 const express = require('express');
-const { playable, advertToken, advertDocument, advertWords } = require('./play_alexa_adverts');
+const { playable, advertToken, advertDocument, advertWords, pauseAdverts } = require('./play_alexa_adverts');
+const { screenDocument, AMBER, LIME } = require('./play_alexa_screens');
 
 const ROLES = ['kitchen', 'customer', 'nowplaying'];
 const ROLE_NAMES = { kitchen: 'Kitchen Display', customer: 'Customer Display', nowplaying: 'Now playing screen' };
@@ -121,67 +125,6 @@ async function verifyAlexa({ headers, rawBody, body, skillId, fetchImpl = fetch,
 
 // ---- Screens (APL) ------------------------------------------------------------
 
-/**
- * One document for all three screens: dark ground, lime label, big line.
- * APL gives a parameter named `payload` the whole of `datasources`, so what is
- * read here as payload.screen is sent as { screen }.
- */
-function aplDocument() {
-  return {
-    type: 'APL',
-    version: '2023.3',
-    theme: 'dark',
-    settings: { idleTimeout: IDLE_MS },
-    onMount: [{
-      type: 'Sequential',
-      repeatCount: Math.floor(IDLE_MS / REFRESH_MS),
-      commands: [{ type: 'Idle', delay: REFRESH_MS }, { type: 'SendEvent', arguments: ['refresh'] }],
-    }],
-    mainTemplate: {
-      parameters: ['payload'],
-      items: [{
-        type: 'Frame',
-        width: '100vw',
-        height: '100vh',
-        backgroundColor: '#111111',
-        items: [{
-          type: 'Container',
-          width: '100%',
-          height: '100%',
-          paddingLeft: '5vw',
-          paddingRight: '5vw',
-          paddingTop: '6vh',
-          items: [
-            { type: 'Text', text: '${payload.screen.title}', color: '#C6E24A', fontSize: '26dp', fontWeight: '700', letterSpacing: '2dp' },
-            { type: 'Text', text: '${payload.screen.line1}', color: '#F5F5F0', fontSize: '56dp', fontWeight: '800', paddingTop: '12dp', maxLines: 2 },
-            { type: 'Text', text: '${payload.screen.line2}', color: '#B8B8AE', fontSize: '30dp', paddingTop: '8dp', maxLines: 2 },
-            {
-              type: 'Sequence',
-              grow: 1,
-              paddingTop: '24dp',
-              data: '${payload.screen.rows}',
-              items: [{
-                type: 'Container',
-                direction: 'row',
-                paddingBottom: '14dp',
-                items: [
-                  {
-                    type: 'Frame', backgroundColor: '${data.colour}', borderRadius: '8dp', width: '96dp',
-                    items: [{ type: 'Text', text: '${data.badge}', color: '#111111', fontSize: '24dp', fontWeight: '800', textAlign: 'center', paddingTop: '4dp', paddingBottom: '4dp' }],
-                  },
-                  { type: 'Text', text: '${data.text}', color: '#F5F5F0', fontSize: '30dp', paddingLeft: '18dp', grow: 1, shrink: 1, maxLines: 1 },
-                  { type: 'Text', text: '${data.when}', color: '#B8B8AE', fontSize: '24dp' },
-                ],
-              }],
-            },
-            { type: 'Text', text: 'Vesopa Play', color: '#6E8A0E', fontSize: '20dp', paddingBottom: '3vh' },
-          ],
-        }],
-      }],
-    },
-  };
-}
-
 const minutesAgo = (at, now) => {
   const m = Math.max(0, Math.round((now.getTime() - new Date(at).getTime()) / 60000));
   return m < 1 ? 'now' : `${m} min`;
@@ -193,6 +136,24 @@ function ticketWords(t) {
   const items = (lines.length ? lines : t.lines || []).map((l) => `${l.quantity > 1 ? `${l.quantity} ` : ''}${l.name}`).join(', ');
   return { where, items };
 }
+
+/** On the Echo's bottom line: how to ask, in the words Alexa needs. */
+const HINTS = {
+  kitchen: 'Say "Alexa, tell Vesopa Go order 12 is ready"',
+  customer: 'We will show your number here when your order is ready',
+  nowplaying: 'Say "Alexa, ask Vesopa Go to play some jazz"',
+};
+const HELP = {
+  kitchen: ['"what\'s next"', '"how many orders are waiting"', '"order 12 is ready"', '"bring back order 12"', '"what\'s in order 12"'],
+  customer: ['"which orders are ready"', '"pause the adverts"', '"resume the adverts"', '"what\'s playing"'],
+  nowplaying: ['"play some jazz"', '"pause", "resume" or "next song"', '"volume up"', '"what\'s playing"'],
+};
+const HELP_SAID = {
+  kitchen: 'You can say: what\'s next, how many orders are waiting, order 12 is ready, bring back order 12, or what\'s in order 12. For music, say play some jazz, pause, or next song.',
+  customer: 'You can say: which orders are ready, pause the adverts, or resume the adverts. For music, say play some jazz, or what\'s playing.',
+  nowplaying: 'You can say: play some jazz, pause, next song, volume up, or what\'s playing.',
+};
+const LINK_STEPS = ['1. Open Vesopa Go and choose Vesopa Play', '2. Choose Kitchen Display or Customer Display', '3. Tap "Link an Echo Show"', '4. Say the six numbers it shows'];
 
 const open = (t) => (t.stations || []).some((s) => s.status !== 'done');
 
@@ -252,10 +213,18 @@ function createAlexa({ pool, play, kitchen = require('./kitchen'), adverts = (of
     return { ok: true };
   }
 
+  async function venueName(office) {
+    try {
+      const [[row]] = await pool.query('SELECT venue_name FROM epos_branding WHERE office = ?', [office]);
+      return String((row && row.venue_name) || '').trim();
+    } catch { return ''; }
+  }
+
   /** What each screen shows now: the same words in Vesopa Go and on the Echo. */
   async function screens(office) {
     const at = now();
     const out = {};
+    const venue = await venueName(office);
     let board = [];
     try { board = await kitchen.loadBoard(pool, office, 30); } catch (e) { log.warn && log.warn('[alexa] board', e.message); }
     const live = board.filter(open);
@@ -266,12 +235,17 @@ function createAlexa({ pool, play, kitchen = require('./kitchen'), adverts = (of
       title: live.length ? `Orders · ${live.length} live` : 'Orders',
       line1: top ? `#${top.ticketNo || '?'} ${ticketWords(top).where}`.trim() : 'No orders waiting',
       line2: top ? ticketWords(top).items : 'New orders appear here by themselves',
+      cards: live.slice(0, 6).map((t) => ({
+        badge: `#${t.ticketNo || '?'}`, colour: t.rushed ? AMBER : LIME, where: ticketWords(t).where, items: ticketWords(t).items, when: minutesAgo(t.placedAt, at),
+      })),
       rows: live.slice(top ? 1 : 0, 6).map((t) => ({
-        badge: `#${t.ticketNo || '?'}`, colour: t.rushed ? '#F5B301' : '#C6E24A',
+        badge: `#${t.ticketNo || '?'}`, colour: t.rushed ? AMBER : LIME,
         text: [ticketWords(t).where, ticketWords(t).items].filter(Boolean).join(' · '), when: minutesAgo(t.placedAt, at),
       })),
     };
     out.customer = {
+      ready: done.slice(0, 6).map((t) => `#${t.ticketNo || '?'}`),
+      making: live.slice(0, 10).map((t) => `#${t.ticketNo || '?'}`),
       title: done.length ? 'Ready for collection' : 'Welcome',
       line1: done.length ? done.slice(0, 4).map((t) => `#${t.ticketNo || '?'}`).join('   ') : 'Your order will show here',
       line2: live.length ? `Being made: ${live.slice(0, 6).map((t) => `#${t.ticketNo || '?'}`).join(', ')}` : 'Thank you for visiting',
@@ -280,11 +254,12 @@ function createAlexa({ pool, play, kitchen = require('./kitchen'), adverts = (of
     try {
       const p = await play.spotifyGet.player(office);
       out.nowplaying = p && p.item
-        ? { title: p.playing ? 'Now playing' : 'Paused', line1: p.item.name, line2: (p.item.artists || []).join(', '), rows: p.device ? [{ badge: 'ON', colour: '#C6E24A', text: p.device.name, when: p.device.volume != null ? `${p.device.volume}%` : '' }] : [] }
+        ? { title: p.playing ? 'Now playing' : 'Paused', line1: p.item.name, line2: (p.item.artists || []).join(', '), image: p.item.image || null, on: p.device ? `Playing on ${p.device.name}` : '', rows: p.device ? [{ badge: 'ON', colour: '#C6E24A', text: p.device.name, when: p.device.volume != null ? `${p.device.volume}%` : '' }] : [] }
         : { title: 'Vesopa Play', line1: 'Nothing playing', line2: 'Say "Alexa, ask Vesopa Go to play some jazz"', rows: [] };
     } catch {
       out.nowplaying = { title: 'Vesopa Play', line1: 'Spotify is not connected', line2: 'Connect it in Vesopa Go: More > Vesopa Play', rows: [] };
     }
+    for (const r of ROLES) Object.assign(out[r], { venue, hint: HINTS[r] });
     return out;
   }
   const doneAt = (t) => Math.max(0, ...(t.stations || []).map((s) => (s.doneAt ? new Date(s.doneAt).getTime() : 0)));
@@ -296,9 +271,13 @@ function createAlexa({ pool, play, kitchen = require('./kitchen'), adverts = (of
 
   // ---- Alexa's requests ---------------------------------------------------------
 
-  const say = (text, { end = false, reprompt = null, screen = null, apl = false, adverts: ads = null, shown = null } = {}) => {
+  const xml = (t) => String(t).replace(/[<>&"']/g, (c) => `&#${c.charCodeAt(0)};`);
+  const say = (text, { end = false, reprompt = null, screen = null, apl = false, adverts: ads = null, shown = null, role = 'nowplaying', maxVersion = null, listen = false, person = null } = {}) => {
     // A screen refresh (APL UserEvent) answers with no words at all.
     const response = text ? { outputSpeech: { type: 'PlainText', text } } : {};
+    if (text && person) {
+      response.outputSpeech = { type: 'SSML', ssml: `<speak>Hello <alexa:name type="first" personId="${xml(person)}"/>. ${xml(text)}</speak>` };
+    }
     if (reprompt) response.reprompt = { outputSpeech: { type: 'PlainText', text: reprompt } };
     if (screen && apl && ads) {
       const token = advertToken(ads.role, ads.list);
@@ -308,12 +287,13 @@ function createAlexa({ pool, play, kitchen = require('./kitchen'), adverts = (of
         : {
           type: 'Alexa.Presentation.APL.RenderDocument',
           token,
-          document: advertDocument({ role: ads.role, adverts: ads.list, refreshMs: ads.role === 'kitchen' ? KITCHEN_ADVERT_REFRESH_MS : REFRESH_MS, idleMs: IDLE_MS }),
+          document: advertDocument({ role: ads.role, adverts: ads.list, refreshMs: ads.role === 'kitchen' ? KITCHEN_ADVERT_REFRESH_MS : REFRESH_MS, idleMs: IDLE_MS, maxVersion }),
           datasources: { screen },
         }];
     } else if (screen && apl) {
-      response.directives = [{ type: 'Alexa.Presentation.APL.RenderDocument', token: 'vesopa-play', document: aplDocument(), datasources: { screen } }];
+      response.directives = [{ type: 'Alexa.Presentation.APL.RenderDocument', token: `vesopa-play-${role}`, document: screenDocument({ role, screen, refreshMs: listen === 'link' ? 0 : REFRESH_MS, idleMs: IDLE_MS, maxVersion }), datasources: { screen } }];
       // Left open (no shouldEndSession at all) so the screen stays and refreshes.
+      if (listen) response.shouldEndSession = false;
     } else {
       response.shouldEndSession = end;
     }
@@ -326,6 +306,22 @@ function createAlexa({ pool, play, kitchen = require('./kitchen'), adverts = (of
   }
   const hasScreen = (body) => Boolean(body && body.context && body.context.System && body.context.System.device &&
     body.context.System.device.supportedInterfaces && body.context.System.device.supportedInterfaces['Alexa.Presentation.APL']);
+  /** The newest APL this Echo can draw; an older one is sent an older page. */
+  const maxVersion = (body) => {
+    const a = hasScreen(body) && body.context.System.device.supportedInterfaces['Alexa.Presentation.APL'];
+    return (a && a.runtime && a.runtime.maxVersion) || null;
+  };
+  /** Someone Alexa knows by voice, who allows skills to be personal. Never stored. */
+  const personOf = (body) => {
+    const p = body && body.context && body.context.System && body.context.System.person;
+    return p && /^amzn1\.ask\.person\.[\w.-]+$/.test(p.personId || '') ? p.personId : null;
+  };
+  const shownOn = (body) => (body.context && body.context['Alexa.Presentation.APL'] && body.context['Alexa.Presentation.APL'].token) || null;
+  /** A page of instructions; Alexa listens for the answer. */
+  const steps = (body, said, title, lines, hint, reprompt, venue = '') => say(said, {
+    reprompt, role: 'steps', apl: hasScreen(body), maxVersion: maxVersion(body), listen: venue === null ? 'link' : 'help',
+    screen: hasScreen(body) ? { title, venue: venue || '', hint, steps: lines } : null,
+  });
   const slot = (req, name) => req.intent && req.intent.slots && req.intent.slots[name] && req.intent.slots[name].value;
 
   async function linkedDevice(key) {
@@ -362,13 +358,30 @@ function createAlexa({ pool, play, kitchen = require('./kitchen'), adverts = (of
     }
   }
 
-  async function screenReply(office, role, body, text) {
+  async function screenReply(office, role, body, text, { greet = false } = {}) {
     const s = (await screens(office))[role];
     const apl = hasScreen(body);
     const list = apl ? await advertsOn(office, role, s) : [];
-    const shown = body.context['Alexa.Presentation.APL'] && body.context['Alexa.Presentation.APL'].token;
-    return say(text ?? `${s.line1}. ${s.line2}.`, { end: true, screen: s, apl, adverts: list.length ? { role, list } : null, shown });
+    return say(text, {
+      end: true, screen: s, apl, role, adverts: list.length ? { role, list } : null, shown: shownOn(body), maxVersion: maxVersion(body),
+      person: greet ? personOf(body) : null,
+    });
   }
+
+  /** What Alexa says when the skill is opened. */
+  async function welcome(office, role) {
+    const s = (await screens(office))[role];
+    if (role === 'kitchen') {
+      const n = s.waiting;
+      const top = s.cards[0];
+      const at = s.venue ? `${s.venue}. ` : '';
+      return n ? `${at}${n} ${n === 1 ? 'order is' : 'orders are'} waiting. Next is ${nextWords(top)}.` : `${at}No orders are waiting.`;
+    }
+    if (role === 'customer') return `Welcome${s.venue ? ` to ${s.venue}` : ''}. ${readyWords(s.ready)}`.trim();
+    return `${s.line1}${s.line2 ? `. ${s.line2}` : ''}.`;
+  }
+  const nextWords = (c) => `number ${c.badge.slice(1)}${c.where ? `, ${c.where}` : ''}: ${c.items}`;
+  const readyWords = (list) => (list.length ? `Ready to collect: ${list.length === 1 ? 'number' : 'numbers'} ${spokenList(list.map((x) => x.slice(1)))}.` : '');
 
   async function music(office, act) {
     try {
@@ -397,14 +410,16 @@ function createAlexa({ pool, play, kitchen = require('./kitchen'), adverts = (of
         if (!link) return say('That code did not work. Make a new one in Vesopa Go and say its six numbers.', { reprompt: 'Say the six-digit code from Vesopa Go.' });
         return screenReply(link.office, link.role, body, `Linked. This Echo is now the ${ROLE_NAMES[link.role]}.`);
       }
-      return say('Welcome to Vesopa Play. To link this Echo to your venue, open Vesopa Go, go to Vesopa Play, choose a screen and tap Link an Echo Show. Then say the six-digit code.',
-        { reprompt: 'Say the six-digit code from Vesopa Go.' });
+      return steps(body, 'Welcome to Vesopa Play. To link this Echo to your venue, open Vesopa Go, go to Vesopa Play, choose a screen and tap Link an Echo Show. Then say the six-digit code.',
+        'Link this Echo to your venue', LINK_STEPS, 'The code works for 15 minutes', 'Say the six-digit code from Vesopa Go.', null);
     }
 
     const office = dev.office;
     const role = ROLES.includes(dev.role) ? dev.role : 'nowplaying';
     if (req.type === 'LaunchRequest' || (req.type === 'Alexa.Presentation.APL.UserEvent')) {
-      return screenReply(office, role, body, req.type === 'LaunchRequest' ? undefined : '');
+      if (req.type !== 'LaunchRequest') return screenReply(office, role, body, '');
+      // Staff screens greet by name; the customer screen is for everybody.
+      return screenReply(office, role, body, await welcome(office, role), { greet: role !== 'customer' });
     }
     switch (intent) {
       case 'LinkIntent': {
@@ -446,8 +461,9 @@ function createAlexa({ pool, play, kitchen = require('./kitchen'), adverts = (of
           if (!p || !p.item) return 'Nothing is playing.';
           return `${p.playing ? 'Playing' : 'Paused on'} ${p.item.name} by ${spokenList(p.item.artists || [])}${p.device ? ` on ${p.device.name}` : ''}.`;
         });
-        return screenReply(office, role === 'nowplaying' ? 'nowplaying' : role, body, text);
+        return screenReply(office, role, body, text);
       }
+      case 'AMAZON.RepeatIntent': return screenReply(office, role, body, await welcome(office, role));
       case 'NextOrderIntent':
       case 'OrdersCountIntent': {
         const board = (await kitchen.loadBoard(pool, office, 30)).filter(open);
@@ -459,7 +475,44 @@ function createAlexa({ pool, play, kitchen = require('./kitchen'), adverts = (of
           : `Next is number ${t.ticketNo}${w.where ? `, ${w.where}` : ''}: ${w.items}.`;
         return screenReply(office, 'kitchen', body, text);
       }
+      case 'ReadyOrdersIntent': {
+        const s = (await screens(office)).customer;
+        return screenReply(office, role, body, readyWords(s.ready) || 'No orders are ready to collect.');
+      }
+      case 'ReadOrderIntent': {
+        const n = String(slot(req, 'number') || '').replace(/\D/g, '');
+        const t = (await kitchen.loadBoard(pool, office, 30)).find((x) => String(x.ticketNo) === n);
+        if (!t) return say(n ? `I can't find order number ${n}.` : 'Which order number?', { end: !!n, reprompt: n ? null : 'Say, what\'s in order, and the number.' });
+        const w = ticketWords(t);
+        return screenReply(office, role, body, `Order ${n}${w.where ? `, ${w.where}` : ''}: ${w.items}. ${open(t) ? 'It is being made' : 'It is ready'}.`);
+      }
+      case 'RecallOrderIntent': {
+        if (role === 'customer') return screenReply(office, role, body, 'Orders are changed on the Kitchen Display.');
+        const n = String(slot(req, 'number') || '').replace(/\D/g, '');
+        const t = (await kitchen.loadBoard(pool, office, 30)).find((x) => String(x.ticketNo) === n && !open(x));
+        if (!t) return say(n ? `Order ${n} was not marked ready in the last 30 minutes.` : 'Which order number should come back?', { end: !!n, reprompt: n ? null : 'Say, bring back order, and the number.' });
+        await kitchen.recallTicket(pool, office, t.id);
+        return screenReply(office, role, body, `Order ${n} is back on the screen.`);
+      }
+      case 'PauseAdvertsIntent': {
+        const shown = shownOn(body);
+        const s = (await screens(office))[role];
+        const list = await advertsOn(office, role, s);
+        if (!list.length || shown !== advertToken(role, list)) return screenReply(office, role, body, 'No adverts are playing on this screen.');
+        const r = say('Adverts paused. Say resume the adverts to carry on.', { end: true });
+        delete r.response.shouldEndSession; // the screen stays
+        r.response.directives = [{ type: 'Alexa.Presentation.APL.ExecuteCommands', token: shown, commands: pauseAdverts(list) }];
+        return r;
+      }
+      case 'ResumeAdvertsIntent': {
+        const s = (await screens(office))[role];
+        const list = hasScreen(body) ? await advertsOn(office, role, s) : [];
+        if (!list.length) return screenReply(office, role, body, role === 'kitchen' && s.waiting ? 'Adverts play here when no orders are waiting.' : 'There are no adverts for this screen.');
+        // Drawn afresh, so they start again from the first.
+        return say('Adverts are on.', { screen: s, apl: true, role, adverts: { role, list }, maxVersion: maxVersion(body) });
+      }
       case 'OrderReadyIntent': {
+        if (role === 'customer') return screenReply(office, role, body, 'Orders are marked ready on the Kitchen Display.');
         const n = String(slot(req, 'number') || '').replace(/\D/g, '');
         const board = (await kitchen.loadBoard(pool, office, 30)).filter(open);
         const t = board.find((x) => String(x.ticketNo) === n);
@@ -468,9 +521,7 @@ function createAlexa({ pool, play, kitchen = require('./kitchen'), adverts = (of
         return screenReply(office, role, body, `Order ${n} is ready.`);
       }
       case 'AMAZON.HelpIntent':
-        return say(role === 'kitchen'
-          ? 'You can say: what\'s next, how many orders are waiting, or order 12 is ready. For music, say play some jazz, pause, or next song.'
-          : 'You can say: play some jazz, pause, next song, volume up, or what\'s playing.', { reprompt: 'What would you like?' });
+        return steps(body, HELP_SAID[role], 'You can say', HELP[role], 'From the home screen, start with "Alexa, ask Vesopa Go"', 'What would you like?', await venueName(office));
       case 'AMAZON.FallbackIntent':
       default:
         return say('Sorry, Vesopa Play can\'t do that. Say help to hear what it can do.', { reprompt: 'What would you like?' });
@@ -572,4 +623,4 @@ function alexaRoutes({ svc, secret, pool }) {
   return router;
 }
 
-module.exports = { createAlexa, alexaRoutes, verifyAlexa, certUrlOk, checkChain, aplDocument, ROLES };
+module.exports = { createAlexa, alexaRoutes, verifyAlexa, certUrlOk, checkChain, ROLES };

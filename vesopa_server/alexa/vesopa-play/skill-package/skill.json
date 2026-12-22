@@ -94,6 +94,11 @@
           "termsOfUseUrl": "https://go.vesopa.com/terms/"
         }
       }
-    }
+    },
+    "permissions": [
+      {
+        "name": "alexa::person_id:read"
+      }
+    ]
   }
 }

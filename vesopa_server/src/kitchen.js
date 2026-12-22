@@ -2280,4 +2280,5 @@ module.exports = {
   // Show, and "order 12 is ready" by voice.
   loadBoard,
   bumpTicket,
+  recallTicket,
 };

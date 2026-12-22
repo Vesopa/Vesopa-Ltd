@@ -14,6 +14,31 @@ The skill is called Vesopa Play, but people say **"Vesopa Go"** to open it: Amaz
 
 The skill runs on the Vesopa back office (`https://backoffice.vesopaepos.com/alexa/vesopa-play`), not on Amazon's servers. Every request is checked as Amazon requires (its certificate, signature, timestamp and the skill ID).
 
+## What people can say
+
+First "Alexa, open Vesopa Go", or put "Alexa, ask Vesopa Go" in front. "Help" shows these on the screen.
+
+| Say | What happens |
+| --- | --- |
+| "what's next", "how many orders are waiting" | Reads the kitchen orders |
+| "what's in order 12" | Reads that order and says if it is ready |
+| "order 12 is ready" | Marks it ready |
+| "bring back order 12" | Undoes that, for 30 minutes |
+| "which orders are ready" | Reads the numbers to collect |
+| "pause the adverts", "resume the adverts" | Stops and starts the adverts on that screen |
+| "play some jazz", "pause", "next song", "volume up", "what's playing" | The venue's Spotify |
+
+A Customer Display can't mark orders ready or bring them back, because customers can talk to it.
+
+## Personal
+
+- The venue's name (back office branding) is on every screen and in the welcome.
+- On the Kitchen Display and Now playing screens, Alexa greets a person it knows by voice: "Hello Sam". The person needs a voice ID and **Personalize skills** switched on in the Alexa app. Alexa fills in the name itself: the server doesn't see it and keeps nothing. In the console this needs **Build › Permissions › Skill Personalization**.
+
+## Screen sizes
+
+Everything is sized from the screen, so one layout fits the first Echo Show (1024 x 600), the Show 5, 8, 10 and 15. A round Echo gets one centred column. An Echo with an older screen version is sent a page in that version.
+
 ## What you need to do
 
 You do steps 1 to 4 once, on your own Amazon Developer account. Claude can't create this account for you.
