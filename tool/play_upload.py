@@ -361,7 +361,13 @@ def main():
                 if code in r.get("versionCodes", []):
                     seen = (t["track"], r)
         if not seen:
-            sys.exit(f"   ! version code {code} is not on any track")
+            # An older build no track holds any more, put back in place of a
+            # newer one still in review (Go 1.3.9, 2026-12-22: Play answers
+            # 500 to pausing a release it has not published yet).
+            have = {str(b["versionCode"]) for b in play.call("GET", f"{API}/{play.package}/edits/{edit}/bundles").get("bundles", [])}
+            if code not in have:
+                sys.exit(f"   ! version code {code} is not in Play")
+            seen = ("Play's own store of builds", {})  # Play names it from the version
         source, r = seen
         # Moving a release onto the track that already holds it changes
         # nothing, so Google gets nothing to review (2026-11-27: 1000008
@@ -371,13 +377,16 @@ def main():
             sys.exit(f"   ! version code {code} is already on {track}: nothing new to send for review. "
                      f"Build a new one onto it instead (mode full, part wear/phone, track {track}).")
         rel = {"name": r.get("name") or code, "versionCodes": [code], "status": "completed",
-               "releaseNotes": r.get("releaseNotes") or [{"language": p["language"], "text": p["release_notes"]}]}
+               # A build from no track has no notes to carry over, and play.json's are a newer version's.
+               "releaseNotes": r.get("releaseNotes") or ([{"language": p["language"], "text": p["release_notes"]}] if "status" in r else [])}
+        if not r.get("name"):
+            del rel["name"]
         # The track then holds only this release: an earlier one there (Play's
         # "superseded by another version", or a halted first release) is
         # replaced. Committing sends it to Google's review.
         play.call("PUT", f"{API}/{play.package}/edits/{edit}/tracks/{track}", {"track": track, "releases": [rel]})
         sent = play.commit(edit)
-        print(f"   version code {code} ({rel['name']}) from {source} onto the {track} track" + (", sent for review" if sent else ""))
+        print(f"   version code {code} ({rel.get('name', 'an earlier build')}) from {source} onto the {track} track" + (", sent for review" if sent else ""))
         return
     print(f"{p['title']} ({p['package']}) as {who}")
 
