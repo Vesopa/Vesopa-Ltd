@@ -52,6 +52,11 @@ async function main() {
     console.log(`login ${u.id} ${u.email}: approved ${u.approved}, role ${u.role}, venue ${u.office_id} ${u.office_name || ''} (${u.office_status || 'active'}), ${u.linked ? 'linked to a Vesopa account' : 'not linked yet'}`);
   }
   if (!users.length) console.log('no back-office login for this address');
+  // Vesopa support (src/sites.js): opens every company, and is given a login at
+  // Vesopa's own office at the first sign-in, so "no login" is normal for them.
+  const [support] = await pool.query(
+    `SELECT email FROM bo_support_staff WHERE LOWER(email) IN (${marks})`, all).catch(() => [[]]);
+  console.log(support.length ? 'on the Vesopa support list: opens every company' : 'not on the Vesopa support list');
 
   if (fix) {
     for (const u of users.filter((x) => x.approved !== 'Y')) {
