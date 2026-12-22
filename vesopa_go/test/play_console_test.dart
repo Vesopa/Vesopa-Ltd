@@ -19,12 +19,15 @@ import 'package:vesopa_go/data/api.dart';
 import 'package:vesopa_go/data/models.dart';
 import 'package:vesopa_go/data/session.dart';
 import 'package:vesopa_go/play/play_state.dart';
+import 'package:vesopa_go/ui/pages/play_alexa.dart';
 import 'package:vesopa_go/ui/pages/play_page.dart';
 import 'package:vesopa_go/ui/theme.dart';
 
 class _FakeApi extends TapApi {
   int spotifyProgress = 30000;
   final seeks = <int>[];
+  final posts = <(String, Map<String, Object?>)>[];
+  bool alexaConnected = true;
 
   @override
   Future<Map<String, dynamic>> getJson(String path) async {
@@ -58,6 +61,9 @@ class _FakeApi extends TapApi {
     if (path.startsWith('/till/play/alexa')) {
       return {
         'configured': true,
+        'accounts': [if (alexaConnected) {'id': 5, 'linked_by': 'Meirion', 'linked_at': '2026-12-22T10:00:00.000Z'}],
+        'settings': {'look': 'vesopa', 'motion': true, 'adverts': true},
+        'venue_look': {'accent': '#E8A33D', 'logo': null},
         'devices': [
           {'id': 'e1', 'name': 'Kitchen Echo Show 15', 'role': 'kitchen'},
           {'id': 'e2', 'name': 'Counter Echo Show 8', 'role': 'customer'},
@@ -79,7 +85,11 @@ class _FakeApi extends TapApi {
   }
 
   @override
-  Future<Map<String, dynamic>> post(String path, Map<String, Object?> body) async => const {};
+  Future<Map<String, dynamic>> post(String path, Map<String, Object?> body) async {
+    posts.add((path, body));
+    if (path.endsWith('/authorize')) return {'url': 'https://layla.amazon.com/api/skill/link/M1?code=c&state=${body['state']}&source=app'};
+    return const {};
+  }
 }
 
 const _clerk = Clerk(id: 1, name: 'Meirion', pin: '1234');
@@ -188,6 +198,104 @@ void main() {
     expect(find.byType(TabBar), findsOneWidget);
     expect(find.text('Tonight at The Vesopa Kitchen'), findsOneWidget);
     await _shot(tester, key, dir, 'play-phone');
+    await _close(tester, box);
+  });
+
+  for (final (name, size, b) in [('ipad', const Size(1194, 834), Brightness.light), ('phone', const Size(390, 844), Brightness.dark)]) {
+    testWidgets('Alexa: accounts, Echos, the look, movement ($name)', (tester) async {
+      SharedPreferences.setMockInitialValues({'play.section': 'alexa'});
+      final key = GlobalKey();
+      final (api, box) = await open(tester, size, b, key);
+      if (dir != null) {
+        await tester.runAsync(() async {
+          for (final a in ['assets/brand/go_mark.png', 'assets/play/alexa-logo.png']) {
+            await precacheImage(AssetImage(a), key.currentContext!);
+          }
+        });
+        await tester.pump();
+      }
+      expect(tester.takeException(), isNull);
+      expect(find.text('Alexa is connected'), findsOneWidget);
+      expect(find.text('Kitchen Echo Show 15'), findsOneWidget);
+      await _shot(tester, key, dir, 'alexa-$name');
+      final page = find.byType(Scrollable).last;
+      Future<void> tap(Finder f) async {
+        await tester.scrollUntilVisible(f, 200, scrollable: find.descendant(of: find.byType(AlexaSection), matching: find.byType(Scrollable)).first);
+        await tester.ensureVisible(f);
+        await tester.pump(const Duration(milliseconds: 400));
+        await tester.tap(f);
+        await tester.pump(const Duration(milliseconds: 400));
+      }
+
+      expect(page, findsOneWidget);
+      await tap(find.byKey(const ValueKey('alexa-look-venue')));
+      expect(api.posts.last.$1, '/till/play/alexa/settings');
+      expect(api.posts.last.$2, {'look': 'venue'});
+      await tap(find.byKey(const ValueKey('alexa-motion')));
+      expect(api.posts.last.$2, {'motion': false});
+      await _shot(tester, key, dir, 'alexa-look-$name');
+      expect(tester.takeException(), isNull);
+      await _close(tester, box);
+    });
+  }
+
+  test('only the Alexa app\'s own address asks to connect', () {
+    const q = '?client_id=vesopa-play-alexa&state=A%2BB';
+    expect(alexaAsk(Uri.parse('https://play.vesopa.com/alexa/app$q')), {'client_id': 'vesopa-play-alexa', 'state': 'A+B'});
+    for (final other in ['https://play.vesopa.com/alexa$q', 'https://go.vesopa.com/alexa/app$q', 'http://play.vesopa.com/alexa/app$q', 'vesopago://link?c=ABCD1234']) {
+      expect(alexaAsk(Uri.parse(other)), isNull, reason: other);
+    }
+  });
+
+  testWidgets('Connect to Alexa: Allow and Cancel go back to the Alexa app', (tester) async {
+    tester.view.physicalSize = const Size(390, 844);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final api = _FakeApi();
+    final box = ProviderContainer(overrides: [apiProvider.overrideWithValue(api)]);
+    box.read(tapProvider.notifier).debugLoad(const {'staff': [], 'products': [], 'config': {}}, venue: _venue, clerk: _clerk);
+    final key = GlobalKey();
+    final opened = <Uri>[];
+    final t = Tp.theme(Brightness.light);
+    for (final allow in [true, false]) {
+      await tester.pumpWidget(UncontrolledProviderScope(
+        container: box,
+        child: RepaintBoundary(
+          key: key,
+          child: MaterialApp(
+            key: ValueKey(allow),
+            theme: dir == null ? t : t.copyWith(textTheme: t.textTheme.apply(fontFamily: 'Roboto')),
+            home: Builder(builder: (context) => Scaffold(body: TextButton(
+              onPressed: () => Navigator.push(context, MaterialPageRoute<void>(builder: (_) => AlexaAllowPage(asked: const {'state': 'S1'}, open: (u) async { opened.add(u); return true; }))),
+              child: const Text('open'),
+            ))),
+          ),
+        ),
+      ));
+      await tester.tap(find.text('open'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 600));
+      expect(find.text('Connect The Vesopa Kitchen to Alexa?'), findsOneWidget);
+      if (allow) {
+        if (dir != null) {
+          await tester.runAsync(() async {
+            for (final a in ['assets/brand/go_mark.png', 'assets/play/alexa-logo.png']) {
+              await precacheImage(AssetImage(a), key.currentContext!);
+            }
+          });
+          await tester.pump();
+        }
+        await _shot(tester, key, dir, 'alexa-allow');
+      }
+      await tester.tap(find.byKey(ValueKey(allow ? 'alexa-allow' : 'alexa-cancel')));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 600));
+      expect(api.posts.last.$1, '/till/play/alexa/authorize');
+      expect(api.posts.last.$2, {'state': 'S1', 'allow': allow});
+      expect(opened.last.host, 'layla.amazon.com');
+      expect(find.byType(AlexaAllowPage), findsNothing);
+    }
+    expect(tester.takeException(), isNull);
     await _close(tester, box);
   });
 

@@ -36,6 +36,7 @@ import '../../play/cast.dart';
 import '../../play/play_notice.dart';
 import '../../play/videos_page.dart';
 import '../theme.dart';
+import 'play_alexa.dart';
 import 'package:vesopa_go/l10n/tr.dart';
 
 List<Map<String, dynamic>> _list(Object? v) => [for (final x in (v as List?) ?? const []) if (x is Map) Map<String, dynamic>.from(x)];
@@ -236,6 +237,7 @@ class _PlayPageState extends ConsumerState<PlayPage> {
         const _Section('speakers', 'Speakers', Icons.speaker_group_rounded, Color(0xFFF5F5F0)),
         const _Section('kitchen', 'Kitchen Display', Icons.soup_kitchen_rounded, Tp.amber),
         const _Section('customer', 'Customer Display', Icons.storefront_rounded, Tp.blue),
+        const _Section('alexa', 'Alexa', Icons.assistant_rounded, Color(0xFF00CAFF)),
         if (_hasVideos) const _Section('videos', 'Videos', Icons.smart_display_rounded, Color(0xFFC084FC)),
       ];
 
@@ -248,6 +250,7 @@ class _PlayPageState extends ConsumerState<PlayPage> {
       'apple' => ((_status?['apple'] as Map?)?['connected'] == true) ? tr('Ready') : tr('Connect'),
       'kitchen' => count('kitchen') > 0 ? '${count('kitchen')} Echo' : null,
       'customer' => count('customer') > 0 ? '${count('customer')} Echo' : null,
+      'alexa' => _alexa == null ? null : (screens.isNotEmpty || _list(_alexa?['accounts']).isNotEmpty ? tr('Ready') : tr('Connect')),
       _ => null,
     };
   }
@@ -354,10 +357,11 @@ class _PlayPageState extends ConsumerState<PlayPage> {
       case 'customer':
         return ListView(padding: pad, children: [
           _EchoScreenCard(role: _section, alexa: _alexa, onChanged: _loadAlexa, large: true),
-          _AlexaAccounts(alexa: _alexa, onChanged: _loadAlexa),
           const SizedBox(height: 16),
           _AlexaHowTo(role: _section),
         ]);
+      case 'alexa':
+        return AlexaSection(alexa: _alexa, onChanged: _loadAlexa, padding: pad);
       case 'videos':
         return ListView(padding: pad, children: const [VenueVideos()]);
     }
@@ -392,7 +396,10 @@ class _PlayPageState extends ConsumerState<PlayPage> {
         Row(crossAxisAlignment: CrossAxisAlignment.start, children: [Expanded(flex: 27, child: player), const SizedBox(width: 16), Expanded(flex: 20, child: Padding(padding: const EdgeInsets.only(top: 58), child: speakers))])
       else ...[player, const SizedBox(height: 12), speakers],
       const SizedBox(height: 20),
-      Text(tr('Echo Show screens'), style: Theme.of(context).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w800)),
+      Row(children: [
+        Expanded(child: Text(tr('Echo Show screens'), style: Theme.of(context).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w800))),
+        TextButton.icon(onPressed: () => _pick('alexa'), icon: const Icon(Icons.tune_rounded, size: 18), label: Text(tr('Alexa settings'))),
+      ]),
       const SizedBox(height: 10),
       if (wide)
         IntrinsicHeight(child: Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
@@ -400,7 +407,6 @@ class _PlayPageState extends ConsumerState<PlayPage> {
         ]))
       else
         for (final c in screens) Padding(padding: const EdgeInsets.only(bottom: 12), child: c),
-      _AlexaAccounts(alexa: _alexa, onChanged: _loadAlexa),
     ]);
   }
 
@@ -1656,11 +1662,18 @@ class _Sidebar extends StatelessWidget {
             ),
           ),
         const Spacer(),
-        Container(
+        Material(
+          color: Tp.inkCard,
+          borderRadius: BorderRadius.circular(12),
+          clipBehavior: Clip.antiAlias,
+          child: InkWell(
+          onTap: () => onPick('alexa'),
+          child: Padding(
           padding: const EdgeInsets.all(14),
-          decoration: BoxDecoration(color: Tp.inkCard, borderRadius: BorderRadius.circular(12)),
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Text(tr('Alexa skill: Vesopa Play'), style: TextStyle(color: Color(0xFFC6E24A), fontWeight: FontWeight.w700, fontSize: 13)),
+            const AlexaPair(size: 36),
+            const SizedBox(height: 10),
+            Text(tr('Alexa skill: Vesopa Play'), style: const TextStyle(color: Color(0xFFC6E24A), fontWeight: FontWeight.w700, fontSize: 13)),
             const SizedBox(height: 2),
             Text(
               alexa == null
@@ -1671,6 +1684,8 @@ class _Sidebar extends StatelessWidget {
               style: const TextStyle(color: Color(0xFFB8B8AE), fontSize: 13),
             ),
           ]),
+          ),
+          ),
         ),
       ]),
     );
@@ -1876,7 +1891,7 @@ class _EchoScreenCard extends ConsumerWidget {
           Wrap(spacing: 8, runSpacing: 6, children: [
             if (alexa != null)
               OutlinedButton.icon(
-                onPressed: () => _linkEcho(context, ref, role, onChanged),
+                onPressed: () => linkEcho(context, ref, role, onChanged),
                 icon: const Icon(Icons.add_link_rounded, size: 18),
                 label: Text(tr('Link an Echo Show')),
               ),
@@ -2044,62 +2059,9 @@ class _CastPickerState extends State<_CastPicker> {
   }
 }
 
-/// Amazon accounts connected to this venue from the Alexa app (2026-12-22),
-/// each with Disconnect. Nothing shows until there is one.
-class _AlexaAccounts extends ConsumerWidget {
-  const _AlexaAccounts({required this.alexa, required this.onChanged});
-  final Map<String, dynamic>? alexa;
-  final Future<void> Function() onChanged;
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final accounts = _list(alexa?['accounts']);
-    if (accounts.isEmpty) return const SizedBox.shrink();
-    return Padding(
-      padding: const EdgeInsets.only(top: 12),
-      child: Card(
-        child: Column(children: [
-          for (final a in accounts)
-            ListTile(
-              leading: const Icon(Icons.link_rounded),
-              title: Text(tr('Connected from the Alexa app')),
-              subtitle: Text([a['linked_by'], '${a['linked_at'] ?? ''}'.split('T').first].where((x) => '${x ?? ''}'.isNotEmpty).join(' · ')),
-              trailing: TextButton(
-                key: ValueKey('alexa-disconnect-${a['id']}'),
-                onPressed: () => _disconnect(context, ref, a),
-                child: Text(tr('Disconnect')),
-              ),
-            ),
-        ]),
-      ),
-    );
-  }
-
-  Future<void> _disconnect(BuildContext context, WidgetRef ref, Map<String, dynamic> a) async {
-    final yes = await showDialog<bool>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: Text(tr('Disconnect {0}?', ['Alexa'])),
-        content: Text(tr('Every Echo on that Amazon account stops showing this venue. To connect again, use the Alexa app.')),
-        actions: [
-          TextButton(onPressed: () => Navigator.pop(ctx, false), child: Text(tr('Cancel'))),
-          FilledButton(onPressed: () => Navigator.pop(ctx, true), child: Text(tr('Disconnect'))),
-        ],
-      ),
-    );
-    if (yes != true) return;
-    try {
-      await ref.read(apiProvider).post('/till/play/alexa/accounts/${a['id']}/disconnect', const {});
-      await onChanged();
-    } on TapApiError catch (e) {
-      if (context.mounted) _say(context, e.message);
-    }
-  }
-}
-
 /// A six-digit code the Echo Show is told once: "Alexa, open Vesopa Screen",
 /// then the code. The skill then knows the venue and which screen to draw.
-Future<void> _linkEcho(BuildContext context, WidgetRef ref, String role, Future<void> Function() onChanged) async {
+Future<void> linkEcho(BuildContext context, WidgetRef ref, String role, Future<void> Function() onChanged) async {
   try {
     final r = await ref.read(apiProvider).post('/till/play/alexa/link', {'role': role});
     if (!context.mounted) return;
