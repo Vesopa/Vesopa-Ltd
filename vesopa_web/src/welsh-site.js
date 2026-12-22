@@ -31,7 +31,10 @@ const welsh = createWelsh({
   own: ['bl-post-body', 'bl-card-title', 'bl-card-excerpt'],
   css: '.header_right .lang-switch{display:inline-flex;align-items:center;justify-content:center;min-height:40px;padding:0 10px;margin-right:4px;border-radius:10px;color:#fff;font-weight:600;font-size:15px;text-decoration:none;white-space:nowrap}'
     + '.header_right .lang-switch:hover{color:#a5c715;background:rgba(165,199,21,.14)}'
-    + '@media(max-width:1180px){.header_right .lang-switch{padding:0 8px;font-size:14px;margin-right:0}.header_right .lang-switch .ls-full{display:none}.header_right .lang-switch .ls-short{display:inline}}',
+    + '@media(max-width:1180px){.header_right .lang-switch{padding:0 8px;font-size:14px;margin-right:0}.header_right .lang-switch .ls-full{display:none}.header_right .lang-switch .ls-short{display:inline}}'
+    // Welsh words are longer: the row closes up a little rather than wrap.
+    + '@media(min-width:1181px) and (max-width:1300px){html[lang=cy] .header_right_menu .menu_item_desktop,html[lang=cy] .header_right .menu_item_desktop{padding-left:7px;padding-right:7px;font-size:14px}html[lang=cy] .header_right .menu_get_button{padding-left:14px;padding-right:14px;font-size:14px}html[lang=cy] .header_right .lang-switch{padding:0 6px;font-size:14px}}'
+    + '@media(min-width:901px) and (max-width:1040px){html[lang=cy] .header_right_menu .menu_item_desktop,html[lang=cy] .header_right .menu_item_desktop.hdr-account{padding-left:4px;padding-right:4px;font-size:13px}html[lang=cy] .header_right .menu_get_button{padding:9px 9px;font-size:13px}html[lang=cy] .header_left_img{max-width:115px}}',
   places: [
     [/<div class="header_right">/, (link, [all]) => `${all}\n                    ${link()}`],
     [/<\/nav>(\s*<\/div>\s*<div class="header_mobile_menu_bottom">)/, (link, [, rest]) => `    ${link('menu_item_desktop', '<i class="fa fa-globe" aria-hidden="true"></i>')}\n                </nav>${rest}`],

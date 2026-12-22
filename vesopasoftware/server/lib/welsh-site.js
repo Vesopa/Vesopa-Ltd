@@ -30,7 +30,7 @@ export const welsh = createWelsh({
   css: ".mark-right .lang-switch{text-decoration:none}"
     + "@media(max-width:760px){.mark-right .lang-switch .ls-full{display:none}.mark-right .lang-switch .ls-short{display:inline}}"
     + ".bar nav a.lang-switch{color:var(--lime)}"
-    + ".topbar .lang-switch{font-size:.76rem;padding:.38rem .65rem;border:1px solid var(--rule);border-radius:var(--r);text-decoration:none;white-space:nowrap}.topbar .lang-switch:hover{border-color:var(--lime)}.nav-lang{display:none}"
+    + ".topbar .lang-switch{font-size:.76rem;padding:.38rem .65rem;border:1px solid var(--rule);border-radius:var(--r);text-decoration:none;white-space:nowrap}.topbar .lang-switch:hover{border-color:var(--lime)}.nav-foot .nav-lang{display:none}"
     + "@media(max-width:820px){.topbar .lang-switch .ls-full{display:none}.topbar .lang-switch .ls-short{display:inline}}"
     // On a phone the top bar is full: the switch is in the menu, above Sign out.
     + "@media(max-width:560px){.topbar>.lang-switch{display:none}.nav-foot .nav-lang{display:flex;justify-content:center;margin-bottom:.5rem}}"

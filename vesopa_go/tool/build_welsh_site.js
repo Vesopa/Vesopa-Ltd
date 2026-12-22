@@ -41,8 +41,14 @@ const welsh = createWelsh({
   isPublic: (p) => listed.has(p.replace(/\/$/, '') || '/'),
   isNever: (p) => /\.[a-z0-9]{2,11}$/i.test(p),
   origin: () => BASE,
-  css: 'header.top .lang-switch{color:var(--text,#f2efe6);font-weight:600;font-size:15px;text-decoration:none;white-space:nowrap;padding:8px 4px}header.top .lang-switch:hover{color:var(--lime,#a5c715)}'
-    + '@media(max-width:760px){header.top .lang-switch{margin-left:auto;font-size:14px}header.top .lang-switch .ls-full{display:none}header.top .lang-switch .ls-short{display:inline}header.top .lang-switch~.btn,header.top .lang-switch~.sound-btn,header.top .lang-switch~.acc-wrap{margin-left:0}}',
+  // The header was already full: the switch is CY / EN there, and the gaps close
+  // up a little to make its room, so nothing moves to a second row.
+  css: 'header.top .lang-switch{color:var(--text,#f2efe6);font-weight:700;font-size:14px;text-decoration:none;white-space:nowrap;padding:8px 2px}header.top .lang-switch:hover{color:var(--lime,#a5c715)}'
+    + 'header.top .lang-switch .ls-full{display:none}header.top .lang-switch .ls-short{display:inline}'
+    + '@media(min-width:1000px){header.top .wrap{gap:10px}header.top nav.links{gap:17px}html[lang=cy] header.top .wrap{gap:9px}html[lang=cy] header.top nav.links{gap:13px;font-size:14px}html[lang=cy] header.top .get-app{display:none}}'
+    + '@media(min-width:1000px) and (max-width:1160px){header.top nav.links{gap:12px;font-size:14px}html[lang=cy] header.top nav.links{gap:10px;font-size:13px}}'
+    + '@media(max-width:760px){header.top .lang-switch{margin-left:auto}header.top .lang-switch~.btn,header.top .lang-switch~.sound-btn,header.top .lang-switch~.acc-wrap{margin-left:0}}'
+    + '@media(max-width:380px){header.top .wrap{gap:5px}header.top .lang-switch{font-size:13px;padding:8px 0}header.top .btn.small{padding-left:9px;padding-right:9px;font-size:13px}}',
   places: [[/(<header class="top"[\s\S]*?<\/nav>)/, (link, [all]) => `${all}\n    <!--cy-->${link()}<!--/cy-->`]],
 });
 
