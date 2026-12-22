@@ -82,8 +82,8 @@
   }
   window.vesopaCy = function (s) { return tr(s); };
 
-  var SKIP = { SCRIPT: 1, STYLE: 1, TEXTAREA: 1, CODE: 1, PRE: 1, NOSCRIPT: 1 };
-  var ATTRS = ['placeholder', 'title', 'aria-label', 'alt', 'data-label'];
+  var SKIP = { HEAD: 1, SCRIPT: 1, STYLE: 1, TEXTAREA: 1, CODE: 1, PRE: 1, NOSCRIPT: 1 };
+  var ATTRS = ['placeholder', 'title', 'aria-label', 'alt', 'data-label', 'data-login', 'data-register'];
   function skipped(el) {
     for (var e = el; e && e.nodeType === 1; e = e.parentElement) {
       if (SKIP[e.nodeName] || e.isContentEditable || e.hasAttribute('data-no-tr')) return true;
@@ -118,15 +118,18 @@
       queued = false;
       var list = Array.from(pending); pending.clear();
       list.forEach(function (x) { if (x.isConnected) walk(x); });
+      // The browser tab, when a script renames it.
+      var t = tr(document.title); if (t !== document.title) document.title = t;
     });
   }
   function start() {
     walk(document.body);
+    // The whole document: auth.vesopa.com puts a new page in without loading one.
     new MutationObserver(function (ms) {
       ms.forEach(function (m) {
         if (m.type === 'childList') m.addedNodes.forEach(queue); else queue(m.target);
       });
-    }).observe(document.body, { childList: true, subtree: true, characterData: true, attributes: true, attributeFilter: ATTRS });
+    }).observe(document.documentElement, { childList: true, subtree: true, characterData: true, attributes: true, attributeFilter: ATTRS });
   }
   if (document.body) start(); else document.addEventListener('DOMContentLoaded', start);
 

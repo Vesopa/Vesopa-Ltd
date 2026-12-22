@@ -32,7 +32,7 @@ const COOKIE = 'vesopa_lang';
 const VOID = new Set(['br', 'img', 'input', 'hr', 'meta', 'link', 'source', 'wbr', 'area', 'base', 'col', 'embed', 'track']);
 const RAW = new Set(['script', 'style', 'textarea', 'svg', 'pre', 'code', 'noscript', 'iframe', 'template']);
 const INLINE = new Set(['a', 'abbr', 'b', 'strong', 'em', 'i', 'span', 'small', 'sup', 'sub', 'mark', 'u', 's', 'time', 'cite', 'q', 'br', 'wbr', 'font', 'bdi', 'kbd']);
-const ATTRS = ['placeholder', 'title', 'aria-label', 'alt', 'data-label', 'data-tip', 'label', 'data-confirm'];
+const ATTRS = ['placeholder', 'title', 'aria-label', 'alt', 'data-label', 'data-tip', 'label', 'data-confirm', 'data-login', 'data-register'];
 const META = /^(description|og:title|og:description|og:image:alt|og:site_name|twitter:title|twitter:description|twitter:image:alt|apple-mobile-web-app-title)$/i;
 
 // ---- text ------------------------------------------------------------------
@@ -149,7 +149,7 @@ function walkHtml(html, { seg, tag = (r) => r, atom = (k) => k.raw, own = null }
   const out = [];
   const fixTags = (raw) => raw.replace(/<[a-zA-Z][a-zA-Z0-9:-]*(?:"[^"]*"|'[^']*'|[^'">])*>/g, (r) => tag(r, /^<([a-zA-Z][a-zA-Z0-9:-]*)/.exec(r)[1].toLowerCase()));
   // What is typed in a box is the visitor's; its hint and its label are ours.
-  const whole = (k) => (k.name === 'textarea' && !k.own ? fixTags(k.open) + k.raw.slice(k.open.length) : atom(k));
+  const whole = (k) => ((k.name === 'textarea' || k.name === 'svg') && !k.own ? fixTags(k.open) + k.raw.slice(k.open.length) : atom(k));
   const emit = (n) => {
     if (n.leaf) return n.leaf.t === 'atom' ? whole(n.leaf) : (n.leaf.t === 'void' || n.leaf.t === 'open') ? fixTags(n.leaf.raw) : n.leaf.raw;
     return fixTags(n.open.raw) + group(n.kids) + (n.close ? n.close.raw : '');
@@ -285,8 +285,9 @@ function dictionary(map) {
     }
     if (out === null) {
       // "Offline." or "/ Dojo" or "Home ·": the words are known, the mark beside them is the page's.
-      const m = /^((?:[·/|] |\d+\. )?)(.*?)((?: [·/|]|[.:])?)$/.exec(key);
-      if ((m[1] || m[3]) && exact.has(m[2])) out = m[1] + exact.get(m[2]) + m[3];
+      const m = /^((?:[·/|—] |\d+\. |[“"])?)(.*?)((?: [·/|]|[.:”"])?)$/.exec(key);
+      if (m[1] && exact.has(m[2] + m[3])) out = m[1] + exact.get(m[2] + m[3]);
+      else if ((m[1] || m[3]) && exact.has(m[2])) out = m[1] + exact.get(m[2]) + m[3];
     }
     if (out === null) { const d = dates(key); if (d !== key) out = d; }
     if (cache.size > 8000) cache.clear();
@@ -332,11 +333,12 @@ function sister(href) {
  * @param isPublic  (path) => true for a page with its own /cy/ address
  * @param isNever   (path) => true for what is never translated (admin, APIs, files)
  * @param places    [[/regex/, (link) => html]] where English | Cymraeg goes; the first that matches, each group once
+ * @param nonce     (req) => the page's Content-Security-Policy nonce, where a site has one (auth.vesopa.com)
  * @param cookie    false for a site of plain files (go.vesopa.com): nothing remembers a choice
  * @param own       class names whose words are a person's own (messages, posts): left alone
  * @param origin    (req) => 'https://…'
  */
-function createWelsh({ cookie = true, dict, live, isPublic, isNever, places, origin, own = [], css = '', localeEn = 'en-GB' }) {
+function createWelsh({ cookie = true, nonce = () => '', dict, live, isPublic, isNever, places, origin, own = [], css = '', localeEn = 'en-GB' }) {
   const read = (f) => JSON.parse(fs.readFileSync(f, 'utf8'));
   const liveMap = live ? read(live) : {};
   const words = dictionary(Object.assign({}, liveMap, ...[].concat(dict).map(read)));
@@ -356,6 +358,8 @@ function createWelsh({ cookie = true, dict, live, isPublic, isNever, places, ori
 
   const localPath = (href) => (/^\/(?!\/)/.test(href) ? href.split(/[?#]/)[0] : null);
   /** /pricing?x=1 -> /cy/pricing?x=1, for pages that have a Welsh address. */
+  /** To Vesopa's own sign-in: ask it to speak Welsh too. */
+  const signIn = (href) => (/^https:\/\/auth\.vesopa\.com\/(oauth\/)?authorize\?/.test(href) && !/[?&]ui_locales=/.test(href) ? `${href}&ui_locales=cy` : href);
   const cyHref = (href) => {
     const p = localPath(decode(href));
     if (!p || /^\/cy(\/|$)/.test(p) || isNever(p) || !isPublic(p)) return href;
@@ -411,7 +415,7 @@ function createWelsh({ cookie = true, dict, live, isPublic, isNever, places, ori
   }
 
   /** What every page gets, in either language: the other language's address and the switch. */
-  function decorate(html, { lang, path: p, query = '', base }) {
+  function decorate(html, { lang, path: p, query = '', base, nonce: key = '', posted = false }) {
     if (!/<\/head>/i.test(html)) return html;
     const pub = isPublic(p);
     const enUrl = p; const cyUrl = p === '/' ? '/cy/' : `/cy${p}`;
@@ -431,9 +435,11 @@ function createWelsh({ cookie = true, dict, live, isPublic, isNever, places, ori
     if (cookie && !(pub && other === 'cy')) q.set('lang', other);
     const href = encodeAttr(`${pub && other === 'cy' ? cyUrl : p}${String(q) ? `?${q}` : ''}`);
     const link = (cls = '', before = '') => (other === 'cy'
-      ? `<a class="lang-switch ${cls}" data-lang-switch data-no-tr lang="cy" hreflang="cy" href="${href}" title="Darllen yn Gymraeg" aria-label="Cymraeg">${before}<span class="ls-full">Cymraeg</span><span class="ls-short" aria-hidden="true">CY</span></a>`
-      : `<a class="lang-switch ${cls}" data-lang-switch data-no-tr lang="en" hreflang="en" rel="nofollow" href="${href}" title="Read in English" aria-label="English">${before}<span class="ls-full">English</span><span class="ls-short" aria-hidden="true">EN</span></a>`);
-    html = html.replace(/<\/head>/i, () => `<style>.lang-switch .ls-short{display:none}${css}</style>\n</head>`);
+      ? `<a class="lang-switch ${cls}" data-lang-switch data-no-tr data-no-router lang="cy" hreflang="cy" href="${href}" title="Darllen yn Gymraeg" aria-label="Cymraeg">${before}<span class="ls-full">Cymraeg</span><span class="ls-short" aria-hidden="true">CY</span></a>`
+      : `<a class="lang-switch ${cls}" data-lang-switch data-no-tr data-no-router lang="en" hreflang="en" rel="nofollow" href="${href}" title="Read in English" aria-label="English">${before}<span class="ls-full">English</span><span class="ls-short" aria-hidden="true">EN</span></a>`);
+    html = html.replace(/<\/head>/i, () => `<style${key ? ` nonce="${encodeAttr(key)}"` : ''}>.lang-switch .ls-short{display:none}${css}</style>\n</head>`);
+    // The answer to a form has no address of its own to go to in the other language.
+    if (posted) return html;
     for (const [re, put] of places) html = html.replace(re, (...m) => put(link, m));
     return html;
   }
@@ -441,7 +447,7 @@ function createWelsh({ cookie = true, dict, live, isPublic, isNever, places, ori
   /** The finished page, whichever language it is read in. */
   function finish(html, req) {
     const lang = req.lang || 'en';
-    const info = { lang, path: req.welshPath || req.path, query: (req.url.split('?')[1] || ''), base: origin(req) };
+    const info = { lang, path: req.welshPath || req.path, query: (req.url.split('?')[1] || ''), base: origin(req), nonce: nonce(req), posted: !/^(GET|HEAD)$/.test(req.method || 'GET') };
     if (lang === 'cy') {
       html = translate(html, info.path);
       html = html.replace(/<head([^>]*)>/i, (m) => `${m}\n<script src="${clientUrl}"></script>`);
@@ -484,7 +490,10 @@ function createWelsh({ cookie = true, dict, live, isPublic, isNever, places, ori
       req.lang = 'cy';
       req.url = bare + qs;
     } else {
-      req.lang = kept === 'cy' ? 'cy' : 'en';
+      // An application that knows the person's language says so (OpenID Connect's ui_locales).
+      const told = reading && !kept ? /^(cy|en)\b/i.exec(params.get('ui_locales') || '') : null;
+      if (told) remember(req, res, told[1].toLowerCase());
+      req.lang = kept === 'cy' || (told && told[1].toLowerCase() === 'cy') ? 'cy' : 'en';
       if (req.lang === 'cy' && reading && isPublic(bare)) return go((bare === '/' ? '/cy/' : `/cy${bare}`) + qs);
     }
     req.welshPath = bare;
@@ -502,7 +511,7 @@ function createWelsh({ cookie = true, dict, live, isPublic, isNever, places, ori
     };
     if (req.lang === 'cy') {
       const redirect = res.redirect.bind(res);
-      res.redirect = (a, b) => (typeof a === 'number' ? redirect(a, cyHref(String(b))) : redirect(cyHref(String(a))));
+      res.redirect = (a, b) => (typeof a === 'number' ? redirect(a, signIn(cyHref(String(b)))) : redirect(signIn(cyHref(String(a)))));
     }
     return next();
   }

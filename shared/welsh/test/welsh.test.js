@@ -100,13 +100,29 @@ test('addresses: /cy/ is remembered, English is one press away, nothing leads of
   for (const bad of ['/cy//evil.test/x', '/cy/\\evil.test/x', '/cy//evil.test/x?lang=en']) assert.doesNotMatch(ask(w, bad).to || '/', /^\/[/\\]/);
 });
 
+test('an application can ask for Welsh; the sign-in address keeps every parameter', () => {
+  const w = site({ Hi: 'Helo' });
+  const a = ask(w, '/oauth/authorize?client_id=x&state=a%2Bb&ui_locales=cy');
+  assert.equal(a.next, '/oauth/authorize?client_id=x&state=a%2Bb&ui_locales=cy');
+  assert.match(a.body, /Helo/); assert.match(a.cookies[0], /vesopa_lang=cy/);
+  assert.match(ask(w, '/oauth/authorize?ui_locales=cy', { cookie: 'vesopa_lang=en' }).body, /Hi/);
+  const sw = new URL(ask(w, '/oauth/authorize?state=a%2Bb&redirect_uri=https%3A%2F%2Fapp.test%2Fcb%3Fx%3D1&lang=cy').to, 'https://x.test');
+  assert.equal(sw.searchParams.get('state'), 'a+b'); assert.equal(sw.searchParams.get('redirect_uri'), 'https://app.test/cb?x=1');
+});
+
+test('a page with a security policy: the added style carries its nonce, and a form answer has no switch', () => {
+  const w = site({}, {}, { nonce: () => 'abc' });
+  const html = ask(w, '/pricing').body;
+  assert.match(html, /<style nonce="abc">/); assert.match(html, /data-lang-switch/);
+});
+
 test('every site: the copies match, and each Welsh line keeps its marks and values', () => {
-  for (const [a, list] of [['welsh.js', ['vesopa_web/src/welsh/welsh.js', 'vesopasoftware/server/welsh/welsh.cjs']], ['welsh-client.js', ['vesopa_web/src/welsh/welsh-client.js', 'vesopasoftware/server/welsh/welsh-client.js']]]) {
+  for (const [a, list] of [['welsh.js', ['vesopa_web/src/welsh/welsh.js', 'vesopa_auth/src/welsh/welsh.js', 'vesopasoftware/server/welsh/welsh.cjs']], ['welsh-client.js', ['vesopa_web/src/welsh/welsh-client.js', 'vesopa_auth/src/welsh/welsh-client.js', 'vesopasoftware/server/welsh/welsh-client.js']]]) {
     const want = fs.readFileSync(path.join(__dirname, '..', a), 'utf8');
     for (const f of list) assert.equal(fs.readFileSync(path.join(ROOT, f), 'utf8'), want, `${f}: run python tool/sync_welsh.py`);
   }
   const marks = (s) => (s.match(/<\/?\d+\/?>|<br>/g) || []).sort().join(' ');
-  for (const dir of ['vesopa_web/src/welsh', 'vesopasoftware/server/welsh', 'vesopa_go/web/cy']) for (const f of ['cy.json', 'cy-live.json']) {
+  for (const dir of ['vesopa_web/src/welsh', 'vesopa_auth/src/welsh', 'vesopasoftware/server/welsh', 'vesopa_go/web/cy']) for (const f of ['cy.json', 'cy-live.json']) {
     for (const [en, cy] of Object.entries(JSON.parse(fs.readFileSync(path.join(ROOT, dir, f), 'utf8')))) {
       assert.equal(marks(cy), marks(en), `${dir}: ${en}`);
       assert.equal(norm(cy), cy, `${dir}: spaces in ${en}`);
