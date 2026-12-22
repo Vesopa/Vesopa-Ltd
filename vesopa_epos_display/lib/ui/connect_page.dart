@@ -8,6 +8,7 @@ import 'display_page.dart';
 import 'licence_panel.dart';
 import 'dart:async';
 import '../data/app_update.dart';
+import 'package:vesopa_epos_display/l10n/tr.dart';
 
 /// Where this display's back office is.
 ///
@@ -112,11 +113,12 @@ class _ConnectPageState extends ConsumerState<ConnectPage> {
         ? e.message
         : e is DisplaySetupFailed
             ? e.message
-            : 'That did not work. Please try again.';
+            : tr('That did not work. Please try again.');
     setState(() {
       _error = message;
       _full = e is DisplayLicenceFull;
-      _unreachable = message.contains('Could not reach');
+      _unreachable = message.contains('Could not reach') ||
+          message == tr('Could not reach the back office. Check the network and try again.');
       _busy = false;
     });
   }
@@ -125,7 +127,7 @@ class _ConnectPageState extends ConsumerState<ConnectPage> {
   Future<void> _signIn() async {
     if (_busy) return;
     if (_email.text.trim().isEmpty || _password.text.isEmpty) {
-      setState(() => _error = 'Enter the email and password you sign in to the till with.');
+      setState(() => _error = tr('Enter the email and password you sign in to the till with.'));
       return;
     }
     setState(() {
@@ -210,11 +212,10 @@ class _ConnectPageState extends ConsumerState<ConnectPage> {
                   mainAxisAlignment: MainAxisAlignment.center,
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    Text('Connect this display', style: theme.textTheme.headlineMedium),
+                    Text(tr('Connect this display'), style: theme.textTheme.headlineMedium),
                     const SizedBox(height: 12),
                     Text(
-                      'Sign in with the email and password you use on the till. '
-                      'The display then connects to a till, on this computer or another one.',
+                      tr('Sign in with the email and password you use on the till. The display then connects to a till, on this computer or another one.'),
                       style: theme.textTheme.bodyLarge,
                     ),
                     const SizedBox(height: 24),
@@ -224,8 +225,8 @@ class _ConnectPageState extends ConsumerState<ConnectPage> {
                       keyboardType: TextInputType.emailAddress,
                       autofillHints: const [AutofillHints.email],
                       textInputAction: TextInputAction.next,
-                      decoration: const InputDecoration(
-                        labelText: 'Email',
+                      decoration: InputDecoration(
+                        labelText: tr('Email'),
                         border: OutlineInputBorder(),
                       ),
                     ),
@@ -237,10 +238,10 @@ class _ConnectPageState extends ConsumerState<ConnectPage> {
                       autofillHints: const [AutofillHints.password],
                       onSubmitted: (_) => _signIn(),
                       decoration: InputDecoration(
-                        labelText: 'Password',
+                        labelText: tr('Password'),
                         border: const OutlineInputBorder(),
                         suffixIcon: IconButton(
-                          tooltip: _reveal ? 'Hide' : 'Show',
+                          tooltip: _reveal ? tr('Hide') : tr('Show'),
                           icon: Icon(_reveal ? Icons.visibility_off : Icons.visibility),
                           onPressed: () => setState(() => _reveal = !_reveal),
                         ),
@@ -262,15 +263,13 @@ class _ConnectPageState extends ConsumerState<ConnectPage> {
                       if (_full) ...[
                         const SizedBox(height: 8),
                         Text(
-                          'Ask a manager to sign another display out in the back office, '
-                          'under Devices, then try again.',
+                          tr('Ask a manager to sign another display out in the back office, under Devices, then try again.'),
                           style: theme.textTheme.bodySmall,
                         ),
                       ] else if (_unreachable) ...[
                         const SizedBox(height: 8),
                         Text(
-                          'The back office cannot be reached. Check this machine is on '
-                          'the network, then try again.',
+                          tr('The back office cannot be reached. Check this machine is on the network, then try again.'),
                           style: theme.textTheme.bodySmall,
                         ),
                       ],
@@ -279,19 +278,19 @@ class _ConnectPageState extends ConsumerState<ConnectPage> {
                     FilledButton(
                       onPressed: _busy ? null : _signIn,
                       style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(52)),
-                      child: Text(_busy ? 'Signing in…' : 'Sign in'),
+                      child: Text(_busy ? tr('Signing in…') : tr('Sign in')),
                     ),
                     const SizedBox(height: 6),
                     TextButton(
                       onPressed: _busy ? null : _useAccessKey,
-                      child: const Text('Use an access key'),
+                      child: Text(tr('Use an access key')),
                     ),
                     if (vesopa) ...[
                       const SizedBox(height: 10),
                       OutlinedButton(
                         onPressed: _busy ? null : _connect,
                         style: OutlinedButton.styleFrom(minimumSize: const Size.fromHeight(48)),
-                        child: const Text('Continue with Vesopa instead'),
+                        child: Text(tr('Continue with Vesopa instead')),
                       ),
                     ] else ...[
                       // A back office that does not ask displays to sign in
@@ -300,7 +299,7 @@ class _ConnectPageState extends ConsumerState<ConnectPage> {
                       const SizedBox(height: 10),
                       TextButton(
                         onPressed: _busy ? null : _onward,
-                        child: const Text('Not now: use this display on this computer only'),
+                        child: Text(tr('Not now: use this display on this computer only')),
                       ),
                     ],
                   ],
@@ -350,7 +349,7 @@ class _LicensedDisplay extends ConsumerWidget {
     // (Versions). Customers face this screen, so nobody is asked: it is
     // fetched quietly and taken the next time the display starts.
     ref.listen(displayLicenceProvider, (_, next) {
-      unawaited(stageUpdate(next.value?.update, builtVersion: displayAppVersion, context: context, appName: 'Customer Display'));
+      unawaited(stageUpdate(next.value?.update, builtVersion: displayAppVersion, context: context, appName: tr('Customer Display')));
     });
     if (licence != null && licence.locked) {
       return LicenceLockedPage(

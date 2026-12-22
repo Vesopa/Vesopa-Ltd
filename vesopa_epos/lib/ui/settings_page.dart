@@ -72,6 +72,32 @@ class SettingsPage extends ConsumerWidget {
         ),
         const SizedBox(height: 24),
 
+        // English or Cymraeg on this till; Venue follows the back office
+        // (owner, 2026-12-20). The languages' own names are never translated.
+        // First in Settings, as in Vesopa Go (owner, 2026-12-22). Iaith is the
+        // Welsh word, for whoever cannot read the English heading.
+        _SectionTitle(Lang.current.value == 'cy' ? 'Iaith · Language' : 'Language · Iaith'),
+        Card(
+          margin: EdgeInsets.zero,
+          child: Padding(
+            padding: const EdgeInsets.all(12),
+            child: ValueListenableBuilder<String>(
+              valueListenable: Lang.current,
+              builder: (context, _, _) => SegmentedButton<String>(
+                showSelectedIcon: false,
+                segments: [
+                  ButtonSegment(value: '', icon: const Icon(Icons.store), label: Text(tr('Venue'))),
+                  for (final e in languageNames.entries)
+                    ButtonSegment(value: e.key, icon: const Icon(Icons.translate), label: Text(e.value)),
+                ],
+                selected: {Lang.mine ?? ''},
+                onSelectionChanged: (v) => Lang.setMine(v.first.isEmpty ? null : v.first),
+              ),
+            ),
+          ),
+        ),
+        const SizedBox(height: 24),
+
         _SectionTitle(tr('Updates')),
         // How this till takes a new version (2026-11-07). admin.vesopa.com
         // picks the version, and its Install now, at a time or force always win.
@@ -136,30 +162,6 @@ class SettingsPage extends ConsumerWidget {
               ],
               selected: {mode},
               onSelectionChanged: (v) => ref.read(themeControllerProvider.notifier).set(v.first),
-            ),
-          ),
-        ),
-
-        // English or Cymraeg on this till; Venue follows the back office
-        // (owner, 2026-12-20). The languages' own names are never translated.
-        const SizedBox(height: 24),
-        _SectionTitle(tr('Language')),
-        Card(
-          margin: EdgeInsets.zero,
-          child: Padding(
-            padding: const EdgeInsets.all(12),
-            child: ValueListenableBuilder<String>(
-              valueListenable: Lang.current,
-              builder: (context, _, _) => SegmentedButton<String>(
-                showSelectedIcon: false,
-                segments: [
-                  ButtonSegment(value: '', icon: const Icon(Icons.store), label: Text(tr('Venue'))),
-                  for (final e in languageNames.entries)
-                    ButtonSegment(value: e.key, icon: const Icon(Icons.translate), label: Text(e.value)),
-                ],
-                selected: {Lang.mine ?? ''},
-                onSelectionChanged: (v) => Lang.setMine(v.first.isEmpty ? null : v.first),
-              ),
             ),
           ),
         ),
@@ -239,7 +241,7 @@ class SettingsPage extends ConsumerWidget {
                 // for the thing it does. It pulls products, deals, departments
                 // and staff, so the old name was also only a third true.
                 label: tr('Refresh Data'),
-                value: 'Products, deals and staff from the back office',
+                value: tr('Products, deals and staff from the back office'),
                 trailing: TextButton(
                   onPressed: () => TillActions.refreshData(context, ref),
                   child: Text(tr('Refresh')),
@@ -435,7 +437,7 @@ class SettingsPage extends ConsumerWidget {
                   // just routed a product to is the one that is missing.
                   final kitchen = [
                     for (final target in PrintTarget.kitchenStations)
-                      if (settings?.deviceFor(target) != null) target.label,
+                      if (settings?.deviceFor(target) != null) tr(target.label),
                   ];
                   return ListTile(
                     leading: const Icon(Icons.settings_outlined),
@@ -443,12 +445,10 @@ class SettingsPage extends ConsumerWidget {
                     subtitle: Text(
                       [
                         receipt == null
-                            ? 'No receipt printer'
-                            : 'Receipt: ${receipt.name} '
-                                  '(${receipt.paperWidthMm}mm, '
-                                  '${receipt.isDirect ? 'direct' : 'spooled'})',
+                            ? tr('No receipt printer')
+                            : tr('Receipt: {0} ({1}mm, {2})', [receipt.name, receipt.paperWidthMm, receipt.isDirect ? tr('direct') : tr('spooled')]),
                         kitchen.isEmpty
-                            ? 'No kitchen printers'
+                            ? tr('No kitchen printers')
                             : kitchen.join(', '),
                       ].join('  ·  '),
                     ),
@@ -664,8 +664,7 @@ class _GymSettings extends ConsumerWidget {
                 subtitle: Text(
                   prefix.isEmpty
                       ? tr('Until one is set in the back office, no card opens the door — an empty prefix matches nothing.')
-                      : 'A card starting $prefix signs a member in at the door, '
-                            'and the same card signs them out.',
+                      : tr('A card starting {0} signs a member in at the door, and the same card signs them out.', [prefix]),
                   style: const TextStyle(fontSize: 12.5),
                 ),
               ),
@@ -696,17 +695,15 @@ class _GymSettings extends ConsumerWidget {
   }
 
   static String _rules(GymSettings s) => [
-    'A second swipe within ${s.debounceSeconds}s is ignored as a double read.',
-    'Anyone still in after ${s.autoCloseHours} hours is signed out '
-        'automatically.',
+    tr('A second swipe within {0}s is ignored as a double read.', [s.debounceSeconds]),
+    tr('Anyone still in after {0} hours is signed out automatically.', [s.autoCloseHours]),
     if (s.graceDays > 0)
-      'A membership keeps working for ${s.graceDays} days after it expires.',
+      tr('A membership keeps working for {0} days after it expires.', [s.graceDays]),
     s.refuseExpired
-        ? 'An expired card is refused.'
-        : 'An expired card still lets them in, and the visit is flagged.',
-    if (s.expirySlip) 'An expired card prints a slip on the receipt printer.',
-    'The greeting clears itself after ${s.greetingSeconds}s — nothing waits '
-        'for a tap.',
+        ? tr('An expired card is refused.')
+        : tr('An expired card still lets them in, and the visit is flagged.'),
+    if (s.expirySlip) tr('An expired card prints a slip on the receipt printer.'),
+    tr('The greeting clears itself after {0}s — nothing waits for a tap.', [s.greetingSeconds]),
   ].join('\n');
 }
 
@@ -814,9 +811,7 @@ class _CustomerDisplaySummaryState extends State<_CustomerDisplaySummary> {
       title: Text(tr('Set up the customer display')),
       subtitle: Text(
         live
-            ? 'Connected  ·  ${_status!.fullScreen ? 'full screen' : 'in a window'}'
-                  '  ·  ${_status!.screens.length} screen'
-                  '${_status!.screens.length == 1 ? '' : 's'} attached'
+            ? tr('Connected  ·  {0}  ·  {1} screen{2} attached', [_status!.fullScreen ? tr('full screen') : tr('in a window'), _status!.screens.length, _status!.screens.length == 1 ? '' : 's'])
             : tr('Not running. Settings made here are waiting for it when it starts.'),
       ),
       trailing: const Icon(Icons.chevron_right),
@@ -936,9 +931,7 @@ class _LocalNetworkCardState extends State<_LocalNetworkCard> {
           icon: const Icon(Icons.star_rounded, color: Pos.amber, size: 32),
           title: Text(tr('Two masters?')),
           content: Text(
-            '${otherMasters.join(' and ')} is already set as master. A venue needs one. '
-            'If both stay as master, the one running longest leads and the other follows.\n\n'
-            'Set the other till to Slave afterwards.',
+            tr('{0} is already set as master. A venue needs one. If both stay as master, the one running longest leads and the other follows.\n\nSet the other till to Slave afterwards.', [otherMasters.join(' and ')]),
           ),
           actions: [
             TextButton(onPressed: () => Navigator.pop(context, false), child: Text(tr('Cancel'))),
@@ -996,14 +989,14 @@ class _LocalNetworkCardState extends State<_LocalNetworkCard> {
                   children: [
                     _TestRow(
                       icon: Icons.cloud_outlined,
-                      name: 'Internet (back office)',
+                      name: tr('Internet (back office)'),
                       ok: internet != null,
                       detail: internet == null ? tr('Not reachable. The tills carry on over the local link.') : tr('Answered in {0} ms', [internet]),
                     ),
                     if (devices.isEmpty)
                       _TestRow(
                         icon: Icons.devices_other,
-                        name: 'Other devices',
+                        name: tr('Other devices'),
                         ok: false,
                         detail: tr('None found. Check they are switched on, updated and on the same network.'),
                       ),
@@ -1027,12 +1020,10 @@ class _LocalNetworkCardState extends State<_LocalNetworkCard> {
   /// "Answered in 1.2 ms, 420 Mb/s", or why not.
   static String _linkWords(Map<String, Object?> d) {
     final link = (d['link'] as Map?) ?? const {};
-    if (link['ok'] != true) return tr('No answer: {0}', [link['error'] ?? 'not reachable']);
+    if (link['ok'] != true) return tr('No answer: {0}', [link['error'] ?? tr('not reachable')]);
     final ms = (link['avg_ms'] as num?)?.toDouble();
     final speed = ((d['speed'] as Map?)?['down_mbps'] as num?)?.toDouble();
-    return 'Answered in ${ms == null ? '?' : ms.toStringAsFixed(ms < 10 ? 1 : 0)} ms'
-        '${speed == null ? '' : ' · ${speed.toStringAsFixed(0)} Mb/s'}'
-        '${(link['lost'] as num? ?? 0) > 0 ? ' · ${link['lost']} lost' : ''}';
+    return tr('Answered in {0} ms{1}{2}', [ms == null ? '?' : ms.toStringAsFixed(ms < 10 ? 1 : 0), speed == null ? '' : tr(' · {0} Mb/s', [speed.toStringAsFixed(0)]), (link['lost'] as num? ?? 0) > 0 ? tr(' · {0} lost', [link['lost']]) : '']);
   }
 
   static const _roleIcon = {
@@ -1096,8 +1087,7 @@ class _LocalNetworkCardState extends State<_LocalNetworkCard> {
     final (headline, detail) = node.isHub
         ? (
             tr('This till is leading'),
-            '${node.clientCount} device${node.clientCount == 1 ? '' : 's'} connected to it'
-                '${lan.mode == 'slave' ? '. Standing in: no master can be heard.' : ''}',
+            tr('{0} device{1} connected to it{2}', [node.clientCount, node.clientCount == 1 ? '' : 's', lan.mode == 'slave' ? tr('. Standing in: no master can be heard.') : '']),
           )
         : node.linked
             ? (tr('Linked to {0}', [hub]), tr('Tables, kitchen tickets and the menu move over the venue\'s own network.'))
@@ -1227,7 +1217,7 @@ class _LocalNetworkCardState extends State<_LocalNetworkCard> {
               _DeviceRow(
                 icon: _roleIcon[p.role] ?? Icons.devices_other,
                 name: p.name,
-                detail: '${_roleName[p.role] ?? p.role} · ${p.address.address}',
+                detail: '${tr(_roleName[p.role] ?? p.role)} · ${p.address.address}',
                 badges: [
                   if (p.claimsHub) _Badge(label: tr('LEADING'), color: Pos.brandDeep),
                   if (p.role == 'till' && p.mode != 'auto')
@@ -1257,14 +1247,7 @@ class _LocalNetworkCardState extends State<_LocalNetworkCard> {
           FutureBuilder<List<String>>(
             future: LanNode.localAddresses(),
             builder: (context, ips) => Text(
-              'This till: ${(ips.data ?? const <String>[]).join(', ')}'
-              '${lan.networkProfile == null ? '' : ' (${lan.networkProfile} network)'}\n'
-              'Ports: TCP ${LanNode.defaultLinkPort} and UDP ${LanNode.defaultDiscoveryPort}. '
-              'Nothing to open on the router on one network; never forward them to the internet. '
-              "Reserve this till's address in the router, and turn off Wi-Fi client isolation.\n"
-              'In a power cut the router needs a UPS too. Sales, tables and balances catch up '
-              'with the cloud by themselves when the internet is back.'
-              '${lan.manualHosts.isEmpty ? '' : '\nAlso trying: ${lan.manualHosts.join(', ')}'}',
+              tr('This till: {0}{1}\nPorts: TCP {2} and UDP {3}. Nothing to open on the router on one network; never forward them to the internet. Reserve this till\'s address in the router, and turn off Wi-Fi client isolation.\nIn a power cut the router needs a UPS too. Sales, tables and balances catch up with the cloud by themselves when the internet is back.{4}', [(ips.data ?? const <String>[]).join(', '), lan.networkProfile == null ? '' : tr(' ({0} network)', [lan.networkProfile]), LanNode.defaultLinkPort, LanNode.defaultDiscoveryPort, lan.manualHosts.isEmpty ? '' : tr('\nAlso trying: {0}', [lan.manualHosts.join(', ')])]),
               style: TextStyle(fontSize: 12.5, color: theme.hintColor, height: 1.35),
             ),
           ),
@@ -1274,8 +1257,7 @@ class _LocalNetworkCardState extends State<_LocalNetworkCard> {
               leading: const Icon(Icons.shield_outlined, color: Pos.red),
               title: Text(tr('Windows may be keeping the other devices out')),
               subtitle: Text(
-                'Allow the local link through the firewall. Windows asks for the administrator login once.'
-                '${lan.networkProfile == null ? '' : ' Network: ${lan.networkProfile}.'}',
+                tr('Allow the local link through the firewall. Windows asks for the administrator login once.{0}', [lan.networkProfile == null ? '' : tr(' Network: {0}.', [lan.networkProfile])]),
               ),
               trailing: FilledButton(
                 onPressed: _busy ? null : _allow,
@@ -1406,7 +1388,7 @@ class _KeyboardSizeCard extends StatelessWidget {
               SegmentedButton<double>(
                 segments: [
                   for (final (label, value) in KeyboardSize.sizes)
-                    ButtonSegment(value: value, label: Text(label)),
+                    ButtonSegment(value: value, label: Text(tr(label))),
                 ],
                 selected: {KeyboardSize.nearest},
                 showSelectedIcon: false,
@@ -1502,8 +1484,7 @@ class _TeyaCard extends ConsumerWidget {
                         Text(
                           config.useSdk && config.sdk!.pairing
                               ? tr('This till pairs with its own Teya card machine using a code. The back office (Card Payments, Teya) shows the same machine.')
-                              : 'This venue takes cards with Teya${config.storeName == null ? '' : ' (${config.storeName})'}. '
-                                  'Set in the back office, Card Payments.',
+                              : tr('This venue takes cards with Teya{0}. Set in the back office, Card Payments.', [config.storeName == null ? '' : ' (${config.storeName})']),
                           style: const TextStyle(fontSize: 12.5),
                         ),
                       ],
@@ -2021,7 +2002,7 @@ class _TeyaPairingPanelState extends ConsumerState<_TeyaPairingPanel> {
 
   Future<String> _pair({bool again = false}) async {
     final p = _provider;
-    if (p == null) throw 'Teya is not switched on for this till.';
+    if (p == null) throw tr('Teya is not switched on for this till.');
     if (again) {
       await TeyaSdk.instance.start(p.info, version: VesopaBrand.appVersion, eposInstanceId: p.eposInstanceId,
           onStatus: (s) { if (mounted) setState(() => _busy = s); });
@@ -2030,7 +2011,7 @@ class _TeyaPairingPanelState extends ConsumerState<_TeyaPairingPanel> {
     }
     await p.ready(onStatus: (s) { if (mounted) setState(() => _busy = s); });
     final t = TeyaSdk.instance.terminal;
-    return tr('Paired with {0}{1}. Ready for card payments.', [t?['name'] ?? 'the card machine', (t?['serialNumber'] ?? '') == '' ? '' : ' (${t?['serialNumber']})']);
+    return tr('Paired with {0}{1}. Ready for card payments.', [t?['name'] ?? tr('the card machine'), (t?['serialNumber'] ?? '') == '' ? '' : ' (${t?['serialNumber']})']);
   }
 
   Future<TeyaReceiptVenue> _venue() async {
@@ -2068,7 +2049,7 @@ class _TeyaPairingPanelState extends ConsumerState<_TeyaPairingPanel> {
           subtitle: Text(
             [
               if (store.isNotEmpty) 'Store $store',
-              'Teya app ${sdk.appVersion ?? config?.sdk?.version ?? ''} · ${sdk.status}',
+              tr('Teya app {0} · {1}', [sdk.appVersion ?? config?.sdk?.version ?? '', sdk.status]),
             ].join(' · '),
             style: const TextStyle(fontSize: 12.5),
           ),
@@ -2123,10 +2104,10 @@ class _TeyaPairingPanelState extends ConsumerState<_TeyaPairingPanel> {
                     ? null
                     : () => _run(tr('Test payment of £0.01 on the card machine…'), () async {
                           final p = _provider;
-                          if (p == null) throw 'Teya is not switched on for this till.';
+                          if (p == null) throw tr('Teya is not switched on for this till.');
                           p.onProgress = (_, m) { if (mounted) setState(() => _busy = m); };
                           final r = await p.take(1, orderId: 'test');
-                          if (!r.approved) throw r.message ?? 'Not approved.';
+                          if (!r.approved) throw r.message ?? tr('Not approved.');
                           return tr('Test payment approved. Ref {0}', [r.reference]);
                         }),
                 icon: const Icon(Icons.credit_score, size: 18),
@@ -2147,7 +2128,7 @@ class _TeyaPairingPanelState extends ConsumerState<_TeyaPairingPanel> {
                           );
                           final r = await sdk.printCustomTemplate(rows);
                           if (r['status'] != 'PRINTED') {
-                            throw 'The card machine did not print (${r['printFailure'] ?? ''} ${r['errorMessage'] ?? ''}).';
+                            throw tr('The card machine did not print ({0} {1}).', [r['printFailure'] ?? '', r['errorMessage'] ?? '']);
                           }
                           return tr('Printed on the card machine.');
                         }),
@@ -2160,7 +2141,7 @@ class _TeyaPairingPanelState extends ConsumerState<_TeyaPairingPanel> {
                   : () => _run(tr('Collecting Teya logs…'), () async {
                         final r = await sdk.call('zipLogs');
                         final path = '${r['zipPath'] ?? ''}';
-                        if (path.isEmpty) throw 'Teya did not make a log file.';
+                        if (path.isEmpty) throw tr('Teya did not make a log file.');
                         await Process.start('explorer.exe', ['/select,', path], mode: ProcessStartMode.detached);
                         return tr('Teya logs saved: {0}', [path]);
                       }),
@@ -2235,8 +2216,7 @@ class _TeyaSdkPanelState extends ConsumerState<_TeyaSdkPanel> {
             Expanded(
               child: Text(
                 linked
-                    ? 'Signed in to Teya: ${store?['name'] ?? 'store'}, card machine ${terminal['name'] ?? terminal['id']}'
-                        '${(terminal['serialNumber'] ?? '') == '' ? '' : ' (${terminal['serialNumber']})'}'
+                    ? tr('Signed in to Teya: {0}, card machine {1}{2}', [store?['name'] ?? tr('store'), terminal['name'] ?? terminal['id'], (terminal['serialNumber'] ?? '') == '' ? '' : ' (${terminal['serialNumber']})'])
                     : tr('Teya signs in on this till the first time a card is taken, or now with Set up Teya. Teya\'s own window opens for the sign-in, the store and the card machine.'),
                 style: const TextStyle(fontSize: 13),
               ),
@@ -2253,7 +2233,7 @@ class _TeyaSdkPanelState extends ConsumerState<_TeyaSdkPanel> {
                   ? null
                   : () => _run(tr('Setting up Teya…'), () async {
                         final p = _provider;
-                        if (p == null) throw 'Teya is not switched on for this venue.';
+                        if (p == null) throw tr('Teya is not switched on for this venue.');
                         await p.ready(onStatus: (s) { if (mounted) setState(() => _busy = s); });
                         return tr('Teya is ready on this till.');
                       }),
@@ -2269,7 +2249,7 @@ class _TeyaSdkPanelState extends ConsumerState<_TeyaSdkPanel> {
                           sdk.terminal = r['terminal'] as Map<String, dynamic>;
                           return tr('Card machine changed.');
                         }
-                        throw 'Card machine not changed (${r['failureReason'] ?? 'cancelled'}).';
+                        throw tr('Card machine not changed ({0}).', [r['failureReason'] ?? tr('cancelled')]);
                       }),
               icon: const Icon(Icons.point_of_sale, size: 18),
               label: Text(tr('Change card machine')),
@@ -2292,7 +2272,7 @@ class _TeyaSdkPanelState extends ConsumerState<_TeyaSdkPanel> {
                   : () => _run(tr('Collecting Teya logs…'), () async {
                         final r = await sdk.call('zipLogs');
                         final path = '${r['zipPath'] ?? ''}';
-                        if (path.isEmpty) throw 'Teya did not make a log file.';
+                        if (path.isEmpty) throw tr('Teya did not make a log file.');
                         await Process.start('explorer.exe', ['/select,', path], mode: ProcessStartMode.detached);
                         return tr('Teya logs saved: {0}', [path]);
                       }),
@@ -2340,12 +2320,7 @@ class _DojoCard extends ConsumerWidget {
             ),
             subtitle: Text(
               configured
-                  ? '${config.sandbox ? 'Sandbox' : 'Live'} · '
-                        '${Uri.tryParse(config.normalisedBaseUrl)?.host ?? config.baseUrl}\n'
-                        'Key ${_masked(config.apiKey)}'
-                        '${config.platform == CardPlatform.dojo ? ' · Software house ${config.effectiveSoftwareHouseId}' : ''}'
-                        '${config.fromOffice ? ' · from the back office' : ''}\n'
-                        '${_howCardsAreTaken(config)}'
+                  ? tr('{0} · {1}\nKey {2}{3}{4}\n{5}', [config.sandbox ? tr('Sandbox') : tr('Live'), Uri.tryParse(config.normalisedBaseUrl)?.host ?? config.baseUrl, _masked(config.apiKey), config.platform == CardPlatform.dojo ? tr(' · Software house {0}', [config.effectiveSoftwareHouseId]) : '', config.fromOffice ? tr(' · from the back office') : '', _howCardsAreTaken(config)])
                   : tr('Enter your card API URL and key to take card payments on this till.'),
               style: const TextStyle(fontSize: 12.5),
             ),
@@ -2372,8 +2347,7 @@ class _DojoCard extends ConsumerWidget {
       // Connect runs everything on the PDQ, so a missing TID is fatal to both
       // buttons rather than a fallback to something else.
       return hasTerminal
-          ? 'Card and manual card both run on PDQ ${config.terminalId} — '
-                'manual opens its keypad.'
+          ? tr('Card and manual card both run on PDQ {0} — manual opens its keypad.', [config.terminalId])
           : tr('No PDQ set. Connect takes every card on the machine, so nothing can be charged until one is chosen.');
     }
 
@@ -2382,16 +2356,14 @@ class _DojoCard extends ConsumerWidget {
         config.effectiveResellerId.isNotEmpty;
 
     if (hasTerminal && hasPartnerIds) {
-      return 'Card: pay at counter on machine ${config.terminalId}. '
-          '${_keyedRoute()}$wallet';
+      return tr('Card: pay at counter on machine {0}. {1}{2}', [config.terminalId, _keyedRoute(), wallet]);
     }
     if (hasTerminal) {
       // The ids are not optional: Dojo refuses the terminal call without both,
       // so say so here rather than letting it fail at the moment of payment.
       return tr('Card machine set, but the software-house / reseller ids are incomplete — every card will be keyed instead.');
     }
-    return 'No card machine, so Card falls back to keyed entry. '
-        '${_keyedRoute()}$wallet';
+    return tr('No card machine, so Card falls back to keyed entry. {0}{1}', [_keyedRoute(), wallet]);
   }
 
   static String _keyedRoute() => Platform.isAndroid
@@ -2729,9 +2701,7 @@ class _DojoEditorState extends State<_DojoEditor> {
                       ? 'https://<account>.connect.paymentsense.cloud'
                       : 'https://api.dojo.tech',
                   helperText: _urlMismatch
-                      ? 'This looks like a '
-                            '${CardPlatform.forUrl(_url.text).label} host, but '
-                            '${_platform.label} is selected.'
+                      ? tr('This looks like a {0} host, but {1} is selected.', [CardPlatform.forUrl(_url.text).label, _platform.label])
                       : tr('Host for the {0} account', [_platform.label]),
                   helperStyle: _urlMismatch
                       ? const TextStyle(color: Pos.red)
@@ -3069,8 +3039,7 @@ class _IdleImageCard extends ConsumerWidget {
                 // Chosen here, but the file has since moved. Said plainly: the
                 // till is showing the back office's picture, not this one.
                 (true, true, _) =>
-                  'That file is no longer there, so the back office picture is '
-                      'being shown instead.\n$override',
+                  tr('That file is no longer there, so the back office picture is being shown instead.\n{0}', [override]),
                 // Non-null whenever hasOverride is true — that is what it tests.
                 (true, false, _) => tr('Chosen on this terminal.'),
                 (false, _, _?) => tr('Set for the whole venue in the back office.'),
@@ -3345,8 +3314,7 @@ class _FontsCardState extends ConsumerState<_FontsCard> {
       if (mounted) {
         PosMessenger.error(
           context,
-          'That font could not be set. The till is still lettered as it was.'
-          '\n\n${'$e'.replaceFirst('Exception: ', '')}',
+          tr('That font could not be set. The till is still lettered as it was.\n\n{0}', ['$e'.replaceFirst('Exception: ', '')]),
         );
       }
     } finally {
@@ -3382,13 +3350,9 @@ class _FontsCardState extends ConsumerState<_FontsCard> {
                         // shown as "none": a manager looking at a till that is
                         // not wearing the font they picked needs to know it is
                         // this terminal and not their choice.
-                        'This venue is set to '
-                            '“${fonts.bySlug(slug)?.family ?? slug}”, '
-                            'which this terminal has not downloaded yet. It '
-                            'will appear once the till can reach the office.',
+                        tr('This venue is set to “{0}”, which this terminal has not downloaded yet. It will appear once the till can reach the office.', [fonts.bySlug(slug)?.family ?? slug]),
                       final slug =>
-                        'Every till in this venue is lettered in '
-                            '“${fonts.bySlug(slug)?.family ?? slug}”.',
+                        tr('Every till in this venue is lettered in “{0}”.', [fonts.bySlug(slug)?.family ?? slug]),
                     },
                     style: const TextStyle(fontSize: 12.5),
                   ),
@@ -3518,7 +3482,7 @@ class _TerminalNumberRow extends ConsumerWidget {
     return _Row(
       icon: Icons.tag,
       label: tr('Terminal number'),
-      value: number == null ? 'Not chosen yet' : ref.watch(terminalTitleProvider),
+      value: number == null ? tr('Not chosen yet') : ref.watch(terminalTitleProvider),
       trailing: TextButton(
         onPressed: () => showTerminalPicker(context, ref),
         child: Text(number == null ? tr('Choose') : tr('Change')),

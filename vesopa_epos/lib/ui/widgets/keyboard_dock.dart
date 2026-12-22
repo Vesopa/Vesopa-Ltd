@@ -1322,7 +1322,7 @@ class _KeyCapState extends State<_KeyCap> {
           fit: BoxFit.scaleDown,
           child: Padding(
             padding: const EdgeInsets.symmetric(horizontal: 6),
-            child: Text(widget.label ?? '', maxLines: 1, style: TextStyle(fontSize: widget.word ? math.min(h * 0.27, 24.0) : h * 0.4, color: widget.ink, fontWeight: widget.word ? FontWeight.w600 : FontWeight.w400)),
+            child: Text(widget.word ? tr(widget.label ?? '') : widget.label ?? '', maxLines: 1, style: TextStyle(fontSize: widget.word ? math.min(h * 0.27, 24.0) : h * 0.4, color: widget.ink, fontWeight: widget.word ? FontWeight.w600 : FontWeight.w400)),
           ),
         );
       }

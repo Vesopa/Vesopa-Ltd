@@ -671,8 +671,7 @@ class PayKeypad extends StatelessWidget {
               child: Text(
                 settings.allowPartialCard
                     ? tr('{0} more needed', [_money(state.dueNowMinor - amountMinor)])
-                    : '${_money(state.dueNowMinor - amountMinor)} more needed '
-                        '— card must cover the whole bill',
+                    : tr('{0} more needed — card must cover the whole bill', [_money(state.dueNowMinor - amountMinor)]),
                 textAlign: TextAlign.right,
                 style: TextStyle(
                   fontSize: 15 * v,

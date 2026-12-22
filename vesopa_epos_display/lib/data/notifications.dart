@@ -29,6 +29,7 @@ library;
 
 import 'package:flutter/foundation.dart';
 import 'package:local_notifier/local_notifier.dart';
+import 'package:vesopa_epos_display/l10n/tr.dart';
 
 /// Raises toasts, or does not. Never throws: a display that cannot register
 /// with Windows must still show a bill.
@@ -65,12 +66,10 @@ class DisplayNotifications {
     if (!allows || _saidSoAlready) return;
     _saidSoAlready = true;
     await _show(
-      'The till has stopped sending',
+      tr('The till has stopped sending'),
       terminal == null
-          ? 'This screen is showing adverts because nothing has arrived from '
-                'the till for a while.'
-          : 'Nothing has arrived from $terminal for a while. This screen is '
-                'showing adverts.',
+          ? tr('This screen is showing adverts because nothing has arrived from the till for a while.')
+          : tr('Nothing has arrived from {0} for a while. This screen is showing adverts.', [terminal]),
     );
   }
 

@@ -236,9 +236,7 @@ class StaffRepository {
           .timeout(timeout);
     } catch (e) {
       throw StaffSyncFailed(
-        'Could not reach the back office, so nobody was added. Staff have to '
-        'be created where the whole venue can see them — otherwise they could '
-        'sign on at this till and nowhere else.\n\n$e',
+        tr('Could not reach the back office, so nobody was added. Staff have to be created where the whole venue can see them — otherwise they could sign on at this till and nowhere else.\n\n{0}', [e]),
       );
     }
 

@@ -1740,6 +1740,5 @@ class MembershipExpired implements Exception {
 
   @override
   String toString() =>
-      "$name's membership has run out and was not renewed, so they were not "
-      'put on the bill.';
+      tr('{0}\'s membership has run out and was not renewed, so they were not put on the bill.', [name]);
 }

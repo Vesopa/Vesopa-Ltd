@@ -15,7 +15,7 @@ String? _giftCardSubtitle(GiftCard card, int heldElsewhere) {
   final parts = [
     if ((card.recipientName ?? '').isNotEmpty) card.recipientName!,
     if (heldElsewhere > 0)
-      '${_money(heldElsewhere)} of ${_money(card.balanceMinor)} is on another bill',
+      tr('{0} of {1} is on another bill', [_money(heldElsewhere), _money(card.balanceMinor)]),
   ];
   return parts.isEmpty ? null : parts.join(' · ');
 }
@@ -151,18 +151,18 @@ class _GiftCardDialogState extends State<_GiftCardDialog> {
             ? null
             : (card.reason ??
                 (card.expired
-                    ? 'This card has expired'
+                    ? tr('This card has expired')
                     : card.balanceMinor <= 0
-                        ? 'This card has no balance left'
+                        ? tr('This card has no balance left')
                         : card.spendableMinor <= 0
-                            ? 'Everything on this card is being used on another bill'
-                            : 'This card is ${card.status}'));
+                            ? tr('Everything on this card is being used on another bill')
+                            : tr('This card is {0}', [card.status])));
       });
     } on CommerceException catch (e) {
       if (mounted) setState(() => _error = e.message);
     } catch (_) {
       if (mounted) {
-        setState(() => _error = 'Could not reach the server. Check the network.');
+        setState(() => _error = tr('Could not reach the server. Check the network.'));
       }
     } finally {
       if (mounted) setState(() => _busy = false);
@@ -225,8 +225,7 @@ class _GiftCardDialogState extends State<_GiftCardDialog> {
               const SizedBox(height: 8),
               _Banner(
                 message: take < widget.outstandingMinor
-                    ? 'Takes ${_money(take)} — '
-                        '${_money(widget.outstandingMinor - take)} still to pay'
+                    ? tr('Takes {0} — {1} still to pay', [_money(take), _money(widget.outstandingMinor - take)])
                     : tr('Takes {0} and settles the bill', [_money(take)]),
                 isError: false,
               ),
@@ -311,7 +310,7 @@ class _VoucherDialogState extends State<_VoucherDialog> {
     } on CommerceException catch (e) {
       if (mounted) setState(() => _error = e.message);
     } catch (_) {
-      if (mounted) setState(() => _error = 'Could not reach the server.');
+      if (mounted) setState(() => _error = tr('Could not reach the server.'));
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -436,12 +435,12 @@ class _DepositDialogState extends State<_DepositDialog> {
         _deposit = deposit;
         _error = deposit.redeemable
             ? null
-            : 'This deposit is ${deposit.status}';
+            : tr('This deposit is {0}', [deposit.status]);
       });
     } on CommerceException catch (e) {
       if (mounted) setState(() => _error = e.message);
     } catch (_) {
-      if (mounted) setState(() => _error = 'Could not reach the server.');
+      if (mounted) setState(() => _error = tr('Could not reach the server.'));
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -659,7 +658,7 @@ class _LoyaltyDialogState extends State<_LoyaltyDialog> {
         setState(() => _matches = found);
       }
     } catch (_) {
-      if (mounted) setState(() => _error = 'Could not reach the server.');
+      if (mounted) setState(() => _error = tr('Could not reach the server.'));
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -917,9 +916,7 @@ String _whyNoRedeem(LoyaltyCustomer c, int outstandingMinor) {
   }
   if (outstandingMinor <= 0) return tr('Nothing left to pay on this bill.');
   if (outstandingMinor < c.minRedeemMinor) {
-    return 'The smallest redemption is ${_money(c.minRedeemMinor)}, '
-        'more than the ${_money(outstandingMinor)} left on this bill. '
-        'Lower "Minimum to redeem" in the back office, Loyalty Settings, to allow it.';
+    return tr('The smallest redemption is {0}, more than the {1} left on this bill. Lower "Minimum to redeem" in the back office, Loyalty Settings, to allow it.', [_money(c.minRedeemMinor), _money(outstandingMinor)]);
   }
   if (!c.redeemable) return tr('Points cannot be spent on this membership right now.');
   return tr('Nothing left to redeem against this bill.');

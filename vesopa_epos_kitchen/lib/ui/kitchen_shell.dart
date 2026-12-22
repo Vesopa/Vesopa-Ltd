@@ -24,6 +24,7 @@ import 'theme.dart';
 import 'widgets/brand_mark.dart';
 import 'widgets/dinein_strip.dart';
 import 'widgets/password_prompt.dart';
+import 'package:vesopa_epos_kitchen/l10n/tr.dart';
 
 /// The chrome, and everything that lives in it.
 ///
@@ -156,7 +157,7 @@ class _KitchenShellState extends ConsumerState<KitchenShell> {
           .read(notificationsProvider)
           .show(
             NotifyKind.dineInOrder,
-            title: 'Order from ${order.tableLabel}',
+            title: tr('Order from {0}', [order.tableLabel]),
             body:
                 '${order.itemCount} '
                 '${order.itemCount == 1 ? 'item' : 'items'} · '
@@ -176,10 +177,9 @@ class _KitchenShellState extends ConsumerState<KitchenShell> {
           .show(
             NotifyKind.kitchenTicket,
             title: ticket.tableNumber == null
-                ? 'New order'
-                : 'Table ${ticket.tableNumber}',
-            body: '${ticket.lines.length} '
-                '${ticket.lines.length == 1 ? 'item' : 'items'} to the pass',
+                ? tr('New order')
+                : tr('Table {0}', [ticket.tableNumber]),
+            body: tr('{0} {1} to the pass', [ticket.lines.length, ticket.lines.length == 1 ? 'item' : 'items']),
           ),
     );
 
@@ -244,8 +244,8 @@ class _KitchenShellState extends ConsumerState<KitchenShell> {
                 labelFor: session.labelFor,
                 venueName: session.officeName,
                 heading: _tab == _Tab.completed
-                    ? 'Completed orders'
-                    : 'Kitchen board',
+                    ? tr('Completed orders')
+                    : tr('Kitchen board'),
               ),
               onSettings: () => showKitchenSettings(context),
               onInfo: () => showKitchenInfo(context),
@@ -317,13 +317,10 @@ class _KitchenShellState extends ConsumerState<KitchenShell> {
       ref,
       icon: Icons.logout,
       tone: Kds.late,
-      title: 'Sign this screen out?',
+      title: tr('Sign this screen out?'),
       explanation:
-          'Enter the kitchen password to sign out. The board will stop showing '
-          'orders until somebody signs it back in with the venue’s office '
-          'email and this login. Orders already sent are not lost — they will '
-          'be here when it is.',
-      confirmLabel: 'Sign out',
+          tr('Enter the kitchen password to sign out. The board will stop showing orders until somebody signs it back in with the venue’s office email and this login. Orders already sent are not lost — they will be here when it is.'),
+      confirmLabel: tr('Sign out'),
       allowVesopa: true,
     );
 
@@ -371,7 +368,7 @@ class _Header extends StatelessWidget {
           Builder(
             builder: (context) => IconButton(
               icon: const Icon(Icons.menu),
-              tooltip: 'Menu',
+              tooltip: tr('Menu'),
               onPressed: () => Scaffold.of(context).openDrawer(),
             ),
           ),
@@ -389,33 +386,33 @@ class _Header extends StatelessWidget {
 
           IconButton(
             icon: const Icon(Icons.text_decrease),
-            tooltip: 'Smaller orders',
+            tooltip: tr('Smaller orders'),
             onPressed: onSmaller,
           ),
           IconButton(
             icon: const Icon(Icons.text_increase),
-            tooltip: 'Bigger orders',
+            tooltip: tr('Bigger orders'),
             onPressed: onBigger,
           ),
           const SizedBox(width: 6),
           IconButton(
             icon: const Icon(Icons.print_outlined),
-            tooltip: 'Print what is on this board',
+            tooltip: tr('Print what is on this board'),
             onPressed: onPrint,
           ),
           IconButton(
             icon: const Icon(Icons.settings_outlined),
-            tooltip: 'This screen',
+            tooltip: tr('This screen'),
             onPressed: onSettings,
           ),
           IconButton(
             icon: const Icon(Icons.chat_bubble_outline),
-            tooltip: 'About this screen, and support',
+            tooltip: tr('About this screen, and support'),
             onPressed: onInfo,
           ),
           IconButton(
             icon: const Icon(Icons.logout),
-            tooltip: 'Sign out',
+            tooltip: tr('Sign out'),
             onPressed: onSignOut,
           ),
         ],
@@ -457,23 +454,23 @@ class _Segments extends StatelessWidget {
         mainAxisSize: MainAxisSize.min,
         children: [
           _Segment(
-            label: '$openCount Open',
+            label: tr('{0} Open', [openCount]),
             selected: tab == _Tab.open,
             onTap: () => onTab(_Tab.open),
           ),
           _Segment(
-            label: 'Counts',
+            label: tr('Counts'),
             selected: tab == _Tab.counts,
             onTap: () => onTab(_Tab.counts),
           ),
           // What can still be made, Sold out and wastage (2026-09-27).
           _Segment(
-            label: 'Stock',
+            label: tr('Stock'),
             selected: tab == _Tab.stock,
             onTap: () => onTab(_Tab.stock),
           ),
           _Segment(
-            label: '$completedCount Completed',
+            label: tr('{0} Completed', [completedCount]),
             selected: tab == _Tab.completed,
             onTap: () => onTab(_Tab.completed),
           ),
@@ -537,20 +534,15 @@ class _OfflineBar extends ConsumerWidget {
           Expanded(
             child: Text(
               board.queuedActions > 0
-                  ? 'Not connected to the back office. New orders will not '
-                        'appear, and ${board.queuedActions} '
-                        '${board.queuedActions == 1 ? 'change' : 'changes'} '
-                        'made here will be sent when the link comes back.'
-                  : 'Not connected to the back office. What is on this board '
-                        'is still what was ordered, but new orders will not '
-                        'appear until the link comes back.',
+                  ? tr('Not connected to the back office. New orders will not appear, and {0} {1} made here will be sent when the link comes back.', [board.queuedActions, board.queuedActions == 1 ? 'change' : 'changes'])
+                  : tr('Not connected to the back office. What is on this board is still what was ordered, but new orders will not appear until the link comes back.'),
               style: const TextStyle(color: Colors.white, fontSize: 13.5),
             ),
           ),
           TextButton(
             onPressed: () => ref.read(ticketBoardProvider.notifier).refresh(),
             style: TextButton.styleFrom(foregroundColor: Colors.white),
-            child: const Text('Try now'),
+            child: Text(tr('Try now')),
           ),
         ],
       ),
@@ -625,7 +617,7 @@ class _Drawer extends ConsumerWidget {
                       ),
                       const SizedBox(width: 6),
                       Text(
-                        board.online ? 'Connected' : 'Not connected',
+                        board.online ? tr('Connected') : tr('Not connected'),
                         style: TextStyle(
                           color: board.online ? Kds.brand : Kds.warn,
                           fontSize: 12.5,
@@ -640,7 +632,7 @@ class _Drawer extends ConsumerWidget {
 
             ListTile(
               leading: const Icon(Icons.receipt_long),
-              title: const Text('Open orders'),
+              title: Text(tr('Open orders')),
               trailing: Text('${board.open(profile).length}'),
               onTap: () {
                 onPick(_Tab.open);
@@ -649,8 +641,8 @@ class _Drawer extends ConsumerWidget {
             ),
             ListTile(
               leading: const Icon(Icons.inventory_2_outlined),
-              title: const Text('Counts'),
-              subtitle: const Text('Everything outstanding, added up'),
+              title: Text(tr('Counts')),
+              subtitle: Text(tr('Everything outstanding, added up')),
               onTap: () {
                 onPick(_Tab.counts);
                 Navigator.of(context).pop();
@@ -658,7 +650,7 @@ class _Drawer extends ConsumerWidget {
             ),
             ListTile(
               leading: const Icon(Icons.history),
-              title: const Text('Completed'),
+              title: Text(tr('Completed')),
               trailing: Text('${board.completed(profile).length}'),
               onTap: () {
                 onPick(_Tab.completed);
@@ -670,11 +662,11 @@ class _Drawer extends ConsumerWidget {
 
             ListTile(
               leading: const Icon(Icons.refresh),
-              title: const Text('Refresh the board'),
+              title: Text(tr('Refresh the board')),
               subtitle: Text(
                 board.lastUpdated == null
-                    ? 'Never updated'
-                    : 'Updated ${_ago(DateTime.now().difference(board.lastUpdated!))}',
+                    ? tr('Never updated')
+                    : tr('Updated {0}', [_ago(DateTime.now().difference(board.lastUpdated!))]),
               ),
               onTap: () {
                 ref.read(ticketBoardProvider.notifier).refresh();
@@ -686,20 +678,20 @@ class _Drawer extends ConsumerWidget {
                 session.sound ? Icons.volume_up : Icons.volume_off,
               ),
               title: Text(
-                session.sound ? 'Chime is on' : 'Chime is off',
+                session.sound ? tr('Chime is on') : tr('Chime is off'),
               ),
-              subtitle: const Text('For new orders arriving'),
+              subtitle: Text(tr('For new orders arriving')),
               onTap: () => ref
                   .read(kitchenSessionProvider.notifier)
                   .setSound(!session.sound),
             ),
             ListTile(
               leading: const Icon(Icons.tv_outlined),
-              title: const Text('This screen'),
+              title: Text(tr('This screen')),
               subtitle: Text(
                 profile.stations.isEmpty
-                    ? 'Watching every station'
-                    : 'Watching ${profile.stations.map(session.labelFor).join(', ')}',
+                    ? tr('Watching every station')
+                    : tr('Watching {0}', [profile.stations.map(session.labelFor).join(', ')]),
               ),
               onTap: () {
                 Navigator.of(context).pop();
@@ -708,7 +700,7 @@ class _Drawer extends ConsumerWidget {
             ),
             ListTile(
               leading: const Icon(Icons.chat_bubble_outline),
-              title: const Text('About & support'),
+              title: Text(tr('About & support')),
               onTap: () {
                 Navigator.of(context).pop();
                 showKitchenInfo(context);
@@ -721,9 +713,9 @@ class _Drawer extends ConsumerWidget {
   }
 
   static String _ago(Duration d) {
-    if (d.inSeconds < 10) return 'just now';
-    if (d.inSeconds < 60) return '${d.inSeconds}s ago';
-    if (d.inMinutes < 60) return '${d.inMinutes}m ago';
-    return '${d.inHours}h ago';
+    if (d.inSeconds < 10) return tr('just now');
+    if (d.inSeconds < 60) return tr('{0}s ago', [d.inSeconds]);
+    if (d.inMinutes < 60) return tr('{0}m ago', [d.inMinutes]);
+    return tr('{0}h ago', [d.inHours]);
   }
 }

@@ -40,6 +40,7 @@ import 'membership_prompt.dart';
 // a sync.
 import 'sale_page.dart' show productsProvider;
 import 'widgets/pos_message.dart';
+import 'package:vesopa_epos/l10n/tr.dart';
 
 /// What happened at the gate.
 enum MembershipGate {
@@ -159,14 +160,12 @@ void sayMembership(
     case MembershipGate.refused:
       PosMessenger.info(
         context,
-        '${member.name} was not put on this bill — their membership has run '
-        'out.',
+        tr('{0} was not put on this bill — their membership has run out.', [member.name]),
       );
     case MembershipGate.renewing:
       PosMessenger.success(
         context,
-        '${member.name} is on this bill. Their membership '
-        '${member.runsToPhrase} once this is paid.',
+        tr('{0} is on this bill. Their membership {1} once this is paid.', [member.name, member.runsToPhrase]),
       );
     case MembershipGate.current:
       break;

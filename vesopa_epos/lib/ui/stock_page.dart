@@ -146,7 +146,7 @@ class _StockPageState extends ConsumerState<StockPage> {
     if (_kind.counting) sortForCount(_doc);
     setState(() {});
     if (added + already > 1) {
-      PosMessenger.info(context, tr('Added {0} product{1}{2}.', [added, added == 1 ? '' : 's', already > 0 ? ' · $already already on it' : '']));
+      PosMessenger.info(context, tr('Added {0} product{1}{2}.', [added, added == 1 ? '' : 's', already > 0 ? tr(' · {0} already on it', [already]) : '']));
     }
   }
 
@@ -156,7 +156,7 @@ class _StockPageState extends ConsumerState<StockPage> {
       await _load();
       if (!mounted) return;
       final now = _products.where((p) => p.pluId == line.product.pluId).firstOrNull;
-      PosMessenger.success(context, tr('{0}: case size {1}.', [line.product.name, packId == null ? 'removed' : 'now ${now?.packName ?? ''}']));
+      PosMessenger.success(context, tr('{0}: case size {1}.', [line.product.name, packId == null ? tr('removed') : tr('now {0}', [now?.packName ?? ''])]));
     } catch (e) {
       if (mounted) PosMessenger.error(context, '$e');
     }
@@ -170,15 +170,15 @@ class _StockPageState extends ConsumerState<StockPage> {
     if (_doc.isEmpty) return PosMessenger.error(context, tr('Add at least one product.'));
     final missing = _doc.where((l) => l.quantity == null).toList();
     if (missing.isNotEmpty) {
-      return PosMessenger.error(context, tr('{0}: give a {1}.', [missing.first.product.name, _kind.counting ? 'count' : 'quantity']));
+      return PosMessenger.error(context, tr('{0}: give a {1}.', [missing.first.product.name, _kind.counting ? tr('count') : tr('quantity')]));
     }
     final ok = await showDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
-        title: Text(tr('Complete this {0}?', [_kind.title.toLowerCase()])),
+        title: Text(tr('Complete this {0}?', [tr(_kind.title).toLowerCase()])),
         content: Text(_kind.counting
             ? tr('Set the count of {0} product{1} to what you typed? The difference goes on the stock ledger.', [_doc.length, _doc.length == 1 ? '' : 's'])
-            : tr('Apply this {0} to the stock ledger? {1} product{2} will move.', [_kind.title.toLowerCase(), _doc.length, _doc.length == 1 ? '' : 's'])),
+            : tr('Apply this {0} to the stock ledger? {1} product{2} will move.', [tr(_kind.title).toLowerCase(), _doc.length, _doc.length == 1 ? '' : 's'])),
         actions: [
           TextButton(onPressed: () => Navigator.pop(context, false), child: Text(tr('Cancel'))),
           FilledButton(key: const Key('stock-confirm'), onPressed: () => Navigator.pop(context, true), child: Text(tr('Complete'))),
@@ -195,7 +195,7 @@ class _StockPageState extends ConsumerState<StockPage> {
         _doc.clear();
         _notes[_kind]!.clear();
       });
-      PosMessenger.success(context, r['completed'] == true ? tr('{0} completed and applied to stock.', [_kind.title]) : tr('{0} saved.', [_kind.title]));
+      PosMessenger.success(context, r['completed'] == true ? tr('{0} completed and applied to stock.', [tr(_kind.title)]) : tr('{0} saved.', [_kind.title]));
       _offerPrint(printed);
       await _load();
     } catch (e) {
@@ -244,7 +244,7 @@ class _StockPageState extends ConsumerState<StockPage> {
         ),
       );
       await service.printStockSheet(
-        title: blank ? tr('{0} count sheet', [_kind.title]) : _kind.title,
+        title: blank ? tr('{0} count sheet', [tr(_kind.title)]) : tr(_kind.title),
         subtitle: ref.read(servedByProvider),
         sections: [for (final e in bySection.entries) (heading: e.key, rows: e.value)],
         footer: [if (!blank) '${lines.length} line${lines.length == 1 ? '' : 's'} · applied to stock'],
@@ -271,7 +271,7 @@ class _StockPageState extends ConsumerState<StockPage> {
                 scrollDirection: Axis.horizontal,
                 child: SegmentedButton<StockDocKind>(
                   key: const Key('stock-kinds'),
-                  segments: [for (final k in StockDocKind.values) ButtonSegment(value: k, label: Text(k.title))],
+                  segments: [for (final k in StockDocKind.values) ButtonSegment(value: k, label: Text(tr(k.title)))],
                   selected: {_kind},
                   onSelectionChanged: (s) => _switchTo(s.first),
                 ),
@@ -345,7 +345,7 @@ class _StockPageState extends ConsumerState<StockPage> {
               products: _products,
               exclude: {for (final l in lines) l.product.pluId},
               stockOnly: _kind.counting,
-              title: tr('Add to {0}', [_kind.title.toLowerCase()]),
+              title: tr('Add to {0}', [tr(_kind.title).toLowerCase()]),
             );
             if (chosen.isNotEmpty) _add(chosen);
           },
@@ -385,7 +385,7 @@ class _StockPageState extends ConsumerState<StockPage> {
                 child: Text(
                   _kind.counting
                       ? tr('Tap the box above to add products, or add a department, a sub-department or every stock item.')
-                      : tr('Tap the box above to add what was {0}.', [_kind == StockDocKind.wastage ? 'wasted' : 'found or lost']),
+                      : tr('Tap the box above to add what was {0}.', [_kind == StockDocKind.wastage ? tr('wasted') : tr('found or lost')]),
                   textAlign: TextAlign.center,
                 ),
               )
@@ -393,7 +393,7 @@ class _StockPageState extends ConsumerState<StockPage> {
       ),
       const Divider(),
       Row(children: [
-        Text(tr('{0} line{1} · {2} {3}', [lines.length, lines.length == 1 ? '' : 's', _kind == StockDocKind.wastage ? 'cost' : 'value', _money(value.abs().round())])),
+        Text(tr('{0} line{1} · {2} {3}', [lines.length, lines.length == 1 ? '' : 's', _kind == StockDocKind.wastage ? tr('cost') : tr('value'), _money(value.abs().round())])),
         const Spacer(),
         if (_kind.counting)
           OutlinedButton.icon(

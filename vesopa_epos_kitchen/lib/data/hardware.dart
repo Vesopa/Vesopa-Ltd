@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter/services.dart';
+import 'package:vesopa_epos_kitchen/l10n/tr.dart';
 
 /// This PC's network and hardware, for Settings > Network and hardware: the
 /// adapters, Wi-Fi, mobile hotspot and who is on it, Bluetooth, USB and serial
@@ -41,7 +42,7 @@ class Hardware {
   /// Throws [TimeoutException] when Windows does not answer, or is still
   /// working on the last scan.
   Future<HardwareSnapshot> snapshot({bool light = false}) async {
-    if (_scan != null) throw TimeoutException('Still waiting on the last scan');
+    if (_scan != null) throw TimeoutException(tr('Still waiting on the last scan'));
     final scan = _channel.invokeMethod<Map<Object?, Object?>>('snapshot', {'light': light});
     _scan = scan;
     unawaited(scan.then<void>((_) {}, onError: (_) {}).whenComplete(() => _scan = null));
@@ -141,7 +142,7 @@ class Hardware {
       // PC for good, and there would be another one the next time round.
       await shell.exitCode.timeout(const Duration(seconds: 20), onTimeout: () {
         shell.kill(ProcessSignal.sigkill);
-        throw TimeoutException('Windows did not answer about sharing');
+        throw TimeoutException(tr('Windows did not answer about sharing'));
       });
       final m = jsonDecode((await output).trim()) as Map<String, dynamic>;
       final profiles = <int, NetworkProfile>{};
@@ -271,13 +272,13 @@ class HardwareDevice {
   final int problem;
 
   String get problemText => switch (problem) {
-        0 => working ? 'Working' : 'Not started',
-        10 => 'Will not start',
-        22 => 'Turned off in Device Manager',
-        28 => 'No driver installed',
-        43 => 'Windows stopped it after it reported a fault',
-        45 => 'Not plugged in',
-        _ => 'Problem $problem in Device Manager',
+        0 => working ? tr('Working') : tr('Not started'),
+        10 => tr('Will not start'),
+        22 => tr('Turned off in Device Manager'),
+        28 => tr('No driver installed'),
+        43 => tr('Windows stopped it after it reported a fault'),
+        45 => tr('Not plugged in'),
+        _ => tr('Problem {0} in Device Manager', [problem]),
       };
 }
 
@@ -328,12 +329,12 @@ class HardwareSnapshot {
   /// What needs a look, in words: the page's warning box and the report the
   /// back office and admin.vesopa.com show (HardwareReporter).
   List<String> get warnings => [
-        if (internet.isEmpty) 'No network is carrying the internet. Sales wait on the till and go when it is back.',
+        if (internet.isEmpty) tr('No network is carrying the internet. Sales wait on the till and go when it is back.'),
         for (final a in internet)
           if (sharing.profiles[a.index]?.isPublic ?? false)
-            '${a.name} is set as a Public network, so Windows keeps the other tills and Go phones out. Make it Private below.',
+            tr('{0} is set as a Public network, so Windows keeps the other tills and Go phones out. Make it Private below.', [a.name]),
         if (wifiSignal != null && wifiSignal! < 40)
-          'The Wi-Fi signal is weak ($wifiSignal%). A cable, or the router nearer the till, keeps card payments steady.',
+          tr('The Wi-Fi signal is weak ({0}%). A cable, or the router nearer the till, keeps card payments steady.', [wifiSignal]),
         for (final d in devices)
           // Only real faults: a paired Bluetooth device out of range, or one
           // Windows remembers but is unplugged (45), is not one.

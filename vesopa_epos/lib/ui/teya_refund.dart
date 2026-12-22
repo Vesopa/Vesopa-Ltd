@@ -227,7 +227,7 @@ Future<void> printRefundReceipt(
     if (context.mounted) {
       _say(context, p['status'] == 'PRINTED'
           ? tr('Refund receipt printed on the card machine.')
-          : tr('The card machine could not print the refund receipt ({0}).', [p['printFailure'] ?? p['errorMessage'] ?? 'unknown']));
+          : tr('The card machine could not print the refund receipt ({0}).', [p['printFailure'] ?? p['errorMessage'] ?? tr('unknown')]));
     }
   } catch (e) {
     if (context.mounted) _say(context, tr('Could not print the refund receipt: {0}', [e]));
@@ -272,8 +272,7 @@ class _TeyaRefundDialogState extends State<_TeyaRefundDialog> {
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text('Back to the card that paid. No card needed.\nUp to ${_money(widget.refundableMinor)}'
-                '${widget.alreadyRefundedMinor > 0 ? ' (${_money(widget.alreadyRefundedMinor)} already refunded)' : ''}.'),
+            Text(tr('Back to the card that paid. No card needed.\nUp to {0}{1}.', [_money(widget.refundableMinor), widget.alreadyRefundedMinor > 0 ? tr(' ({0} already refunded)', [_money(widget.alreadyRefundedMinor)]) : ''])),
             const SizedBox(height: 12),
             SegmentedButton<bool>(
               segments: [

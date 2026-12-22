@@ -7,6 +7,7 @@ import '../data/screen_profile.dart';
 import '../data/ticket_board.dart';
 import 'open_board.dart' show EmptyBoard;
 import 'theme.dart';
+import 'package:vesopa_epos_kitchen/l10n/tr.dart';
 
 /// Everything outstanding, added up by item.
 ///
@@ -35,13 +36,11 @@ class CountsBoard extends ConsumerWidget {
     final rows = board.counts(profile);
 
     if (rows.isEmpty) {
-      return const EmptyBoard(
+      return EmptyBoard(
         icon: Icons.inventory_2_outlined,
-        title: 'Nothing to prep',
+        title: tr('Nothing to prep'),
         message:
-            'This adds up everything still outstanding, so you can cook a '
-            'batch instead of an order at a time. It fills up as orders come '
-            'in.',
+            tr('This adds up everything still outstanding, so you can cook a batch instead of an order at a time. It fills up as orders come in.'),
       );
     }
 
@@ -54,15 +53,14 @@ class CountsBoard extends ConsumerWidget {
           crossAxisAlignment: CrossAxisAlignment.end,
           children: [
             Text(
-              'Still to make',
+              tr('Still to make'),
               style: Theme.of(context).textTheme.titleLarge?.copyWith(
                 fontWeight: FontWeight.w700,
               ),
             ),
             const Spacer(),
             Text(
-              '${_number(total)} items across '
-              '${board.open(profile).length} orders',
+              tr('{0} items across {1} orders', [_number(total), board.open(profile).length]),
               style: TextStyle(color: skin.inkMuted, fontSize: 14),
             ),
           ],
@@ -169,7 +167,7 @@ class _CountRowTile extends StatelessWidget {
               if (item == null) return const SizedBox.shrink();
               final left = item.canMake;
               final String? text = item.soldOut
-                  ? 'Sold out'
+                  ? tr('Sold out')
                   : left == null
                       ? null
                       : '${fmtQty(left)} left';
@@ -195,11 +193,11 @@ class _CountRowTile extends StatelessWidget {
               mainAxisSize: MainAxisSize.min,
               children: [
                 Text(
-                  row.tickets == 1 ? '1 order' : '${row.tickets} orders',
+                  row.tickets == 1 ? tr('1 order') : tr('{0} orders', [row.tickets]),
                   style: TextStyle(color: skin.inkMuted, fontSize: 13.5),
                 ),
                 Text(
-                  'oldest ${_since(age)}',
+                  tr('oldest {0}', [_since(age)]),
                   style: TextStyle(
                     color: colour,
                     fontSize: 13.5,
@@ -217,7 +215,7 @@ class _CountRowTile extends StatelessWidget {
   /// "4m", "1h 12m". Rounded, because this is a prep list rather than a clock
   /// and a ticking second on every row is movement with nothing behind it.
   static String _since(Duration age) {
-    if (age.isNegative || age.inMinutes < 1) return 'just now';
+    if (age.isNegative || age.inMinutes < 1) return tr('just now');
     if (age.inMinutes < 60) return '${age.inMinutes}m';
     return '${age.inHours}h ${age.inMinutes.remainder(60)}m';
   }

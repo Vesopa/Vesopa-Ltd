@@ -6,6 +6,7 @@ import '../../data/providers.dart';
 import '../../data/vesopa_sso.dart';
 import '../theme.dart';
 import 'on_screen_keyboard.dart';
+import 'package:vesopa_epos_kitchen/l10n/tr.dart';
 
 /// Ask for the password of the login this screen is signed in as.
 ///
@@ -113,7 +114,7 @@ class _PasswordPromptState extends ConsumerState<_PasswordPrompt> {
     } catch (e) {
       if (!mounted) return;
       setState(() {
-        _error = e is VesopaSsoFailed ? e.message : 'Vesopa could not confirm that sign-in.';
+        _error = e is VesopaSsoFailed ? e.message : tr('Vesopa could not confirm that sign-in.');
         _busy = false;
         _waitingForVesopa = false;
       });
@@ -145,7 +146,7 @@ class _PasswordPromptState extends ConsumerState<_PasswordPrompt> {
         return;
       }
       setState(() {
-        _error = 'That is not the password for this screen.';
+        _error = tr('That is not the password for this screen.');
         _busy = false;
       });
       _password.clear();
@@ -156,15 +157,14 @@ class _PasswordPromptState extends ConsumerState<_PasswordPrompt> {
       if (!mounted) return;
       setState(() {
         _error = e.signedOut
-            ? 'This screen needs to be signed in again — ask the office.'
-            : 'The back office cannot be reached, so the password could not '
-                  'be checked. Try again in a moment.';
+            ? tr('This screen needs to be signed in again — ask the office.')
+            : tr('The back office cannot be reached, so the password could not be checked. Try again in a moment.');
         _busy = false;
       });
     } catch (_) {
       if (!mounted) return;
       setState(() {
-        _error = 'The password could not be checked right now.';
+        _error = tr('The password could not be checked right now.');
         _busy = false;
       });
     }
@@ -197,8 +197,8 @@ class _PasswordPromptState extends ConsumerState<_PasswordPrompt> {
                 FilledButton.tonalIcon(
                   icon: const Icon(Icons.verified_user_outlined),
                   label: Text(_waitingForVesopa
-                      ? 'Sign in on the Vesopa page in the browser…'
-                      : 'Confirm with Vesopa'),
+                      ? tr('Sign in on the Vesopa page in the browser…')
+                      : tr('Confirm with Vesopa')),
                   onPressed: _busy ? null : _confirmWithVesopa,
                 ),
                 const SizedBox(height: 12),
@@ -217,7 +217,7 @@ class _PasswordPromptState extends ConsumerState<_PasswordPrompt> {
                 enabled: !_busy,
                 onSubmitted: (_) => _submit(),
                 decoration: InputDecoration(
-                  labelText: 'Kitchen password',
+                  labelText: tr('Kitchen password'),
                   errorText: _error,
                   // Two or three people share this login and it is typed one
                   // character at a time on glass. Being able to see it is the
@@ -226,7 +226,7 @@ class _PasswordPromptState extends ConsumerState<_PasswordPrompt> {
                     icon: Icon(
                       _revealed ? Icons.visibility_off : Icons.visibility,
                     ),
-                    tooltip: _revealed ? 'Hide' : 'Show',
+                    tooltip: _revealed ? tr('Hide') : tr('Show'),
                     onPressed: () => setState(() => _revealed = !_revealed),
                   ),
                 ),
@@ -244,7 +244,7 @@ class _PasswordPromptState extends ConsumerState<_PasswordPrompt> {
       actions: [
         TextButton(
           onPressed: _busy ? null : () => Navigator.of(context).pop(),
-          child: const Text('Cancel'),
+          child: Text(tr('Cancel')),
         ),
         FilledButton(
           onPressed: _busy ? null : _submit,

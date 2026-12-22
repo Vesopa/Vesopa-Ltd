@@ -6,7 +6,15 @@ import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:vesopa_epos/data/product_extras.dart';
+import 'package:vesopa_epos/data/till_permissions.dart';
 import 'package:vesopa_epos/l10n/tr.dart';
+import 'package:vesopa_epos/payments/payment_provider.dart';
+import 'package:vesopa_epos/printing/print_options.dart';
+import 'package:vesopa_epos/ui/card_payment_dialog.dart';
+import 'package:vesopa_epos/ui/dinein_actions.dart';
+import 'package:vesopa_epos/ui/void_dialog.dart';
+import 'package:vesopa_epos/ui/widgets/programmed_bar.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -47,5 +55,23 @@ void main() {
       final args = List<Object>.generate(4, (i) => i == 0 ? 3 : 's');
       expect(tr(plural, args).contains('{'), isFalse);
     }
+  });
+
+  // These keep their English in the code (it is compared, stored and printed)
+  // and are translated where they are drawn, so nothing else notices one
+  // without Welsh.
+  test('labels translated where they are drawn all have Welsh', () {
+    final shown = <String>{
+      ...goSections.values,
+      for (final s in CardStep.values) ...[s.label, s.detail],
+      for (final o in CardOutcome.values) ...[o.title, o.title.replaceAll('Payment', 'Refund')],
+      for (final p in TillPermission.values) p.verb,
+      for (final c in CutStyle.values) ...[c.label, c.blurb],
+      ...allergenFallback.values,
+      ...dietaryLabels.values,
+      ...dineInRefusalReasons,
+      cancelTableMessage,
+    };
+    expect(shown.where((k) => !cy.containsKey(k)).toList(), isEmpty);
   });
 }

@@ -112,8 +112,7 @@ Future<DineInOutcome> acceptDineInOrder(WidgetRef ref, DineInOrder order) async 
   } catch (e) {
     await ref.read(dineInOrdersProvider.notifier).refresh();
     return DineInOutcome(
-      'Accepted, but it could not be put on a bill ($e). '
-      'Open Orders from tables and press Ring up on it.',
+      tr('Accepted, but it could not be put on a bill ({0}). Open Orders from tables and press Ring up on it.', [e]),
       ok: false,
     );
   }
@@ -124,7 +123,7 @@ Future<DineInOutcome> acceptDineInOrder(WidgetRef ref, DineInOrder order) async 
   // table, so naming one would send them to the wrong place; the collection
   // number is what the customer is holding and what the kitchen calls out.
   final where = order.isKioskCounter
-      ? 'a counter bill (collection ${order.kioskNumber})'
+      ? tr('a counter bill (collection {0})', [order.kioskNumber])
       : order.tableLabel;
   if (order.isPaidOnline) {
     return DineInOutcome(
@@ -136,8 +135,7 @@ Future<DineInOutcome> acceptDineInOrder(WidgetRef ref, DineInOrder order) async 
   return DineInOutcome(
     missing.isEmpty
         ? tr('Accepted onto {0}.', [where])
-        : 'Accepted onto $where, but ${missing.join(', ')} could '
-              'not be rung up — add it by hand.',
+        : tr('Accepted onto {0}, but {1} could not be rung up — add it by hand.', [where, missing.join(', ')]),
     ok: missing.isEmpty,
   );
 }
@@ -287,7 +285,7 @@ Future<DineInOutcome> ringUpFromSheet(WidgetRef ref, DineInOrder order) async {
       ok: false,
     );
   }
-  final where = order.isKioskCounter ? 'a counter bill' : order.tableLabel;
+  final where = order.isKioskCounter ? tr('a counter bill') : order.tableLabel;
   return DineInOutcome(order.isPaidOnline
       ? tr('On its own bill for {0}, already paid online.', [where])
       : tr('Rung up onto {0}.', [where]));
@@ -427,9 +425,7 @@ class _RefusalDialogState extends State<_RefusalDialog> {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Text(
-              '${widget.order.isPaidOnline ? 'This was paid online. ${_pounds(widget.order.paidMinor)} goes back to the customer\'s card, and the order is cancelled. ' : widget.order.isWaiting ? '' : 'It is already in the kitchen: take the items off the bill yourself if they are on one. '}'
-              'This goes straight to the phone that ordered it, so write it the '
-              'way you would say it across the counter.',
+              tr('{0}This goes straight to the phone that ordered it, so write it the way you would say it across the counter.', [widget.order.isPaidOnline ? tr('This was paid online. {0} goes back to the customer\'s card, and the order is cancelled. ', [_pounds(widget.order.paidMinor)]) : widget.order.isWaiting ? '' : tr('It is already in the kitchen: take the items off the bill yourself if they are on one. ')]),
               style: Theme.of(context).textTheme.bodyMedium,
             ),
             const SizedBox(height: 14),
@@ -442,7 +438,7 @@ class _RefusalDialogState extends State<_RefusalDialog> {
                 groupValue: _selected,
                 // ignore: deprecated_member_use
                 onChanged: (v) => setState(() => _selected = v),
-                title: Text(reason),
+                title: Text(tr(reason)),
               ),
             RadioListTile<String>(
               dense: true,

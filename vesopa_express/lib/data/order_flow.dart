@@ -29,6 +29,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:uuid/uuid.dart';
 
 import '../l10n/strings.dart';
+import '../l10n/tr.dart' show AppLang;
 import 'api.dart';
 import 'basket.dart';
 import 'models.dart';
@@ -124,16 +125,27 @@ class OrderFlow extends Notifier<FlowState> {
     ref.onDispose(() => _poll?.cancel());
     // The session asks before refreshing the menu under somebody.
     ref.read(kioskSessionProvider.notifier).isIdle = () => state.step == FlowStep.attract;
+    // The kiosk's language changed in Settings or the back office: the welcome
+    // screen follows. A customer part way through keeps the one they chose.
+    void follow() {
+      if (state.step == FlowStep.attract) state = state.copyWith(lang: _kioskLang);
+    }
+
+    AppLang.current.addListener(follow);
+    ref.onDispose(() => AppLang.current.removeListener(follow));
     Future.microtask(_resume);
-    return const FlowState();
+    return FlowState(lang: _kioskLang);
   }
+
+  /// The language each customer starts in: this kiosk's own.
+  static Lang get _kioskLang => AppLang.current.value == 'cy' ? Lang.cy : Lang.en;
 
   /// Back to the start, with nothing carried over -- not the basket, not the
   /// language, not the accessibility settings: those belonged to the last
   /// customer.
   void reset() {
     _stopPolling();
-    state = const FlowState();
+    state = FlowState(lang: _kioskLang);
     unawaited(_forgetActive());
   }
 

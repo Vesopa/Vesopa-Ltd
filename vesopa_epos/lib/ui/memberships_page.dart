@@ -592,8 +592,7 @@ class _MemberSheetState extends ConsumerState<_MemberSheet> {
         staff: _staff,
       ),
       done:
-          'Frozen from ${_date(range.start)} to ${_date(range.end)}. The '
-          'expiry moves on by the same number of days.',
+          tr('Frozen from {0} to {1}. The expiry moves on by the same number of days.', [_date(range.start), _date(range.end)]),
     );
   }
 
@@ -605,8 +604,7 @@ class _MemberSheetState extends ConsumerState<_MemberSheet> {
         content: Text(
           m.expiry == null
               ? tr('Ending it at once is the only choice: there is no expiry date.')
-              : 'Let it run to ${_date(m.expiry)} and stop there, or end it '
-                    'today. Nothing is refunded here.',
+              : tr('Let it run to {0} and stop there, or end it today. Nothing is refunded here.', [_date(m.expiry)]),
         ),
         actions: [
           TextButton(
@@ -700,26 +698,25 @@ class _MemberSheetState extends ConsumerState<_MemberSheet> {
       if (plan != null)
         (
           tr('Fee'),
-          '${_money(plan.feeMinor)} / ${plan.termMonths} month'
-              '${plan.termMonths == 1 ? '' : 's'}',
+          tr('{0} / {1} month{2}', [_money(plan.feeMinor), plan.termMonths, plan.termMonths == 1 ? '' : 's']),
         ),
       (tr('Expires'), _date(m.expiry)),
       if (m.daysLeft != null && m.state == MemberState.active)
         (tr('Days left'), '${m.daysLeft}'),
       if (m.frozenFrom != null)
-        (tr('Frozen'), '${_date(m.frozenFrom)} to ${_date(m.frozenUntil)}'),
+        (tr('Frozen'), tr('{0} to {1}', [_date(m.frozenFrom), _date(m.frozenUntil)])),
       if ((plan?.freezeDaysPerYear ?? 0) > 0)
         (
           tr('Freeze days'),
-          '${m.freezeDaysLeft} of ${plan!.freezeDaysPerYear} left this year',
+          tr('{0} of {1} left this year', [m.freezeDaysLeft, plan!.freezeDaysPerYear]),
         ),
       if (plan != null)
         (
           tr('Includes'),
           [
-            if (plan.includesGym) 'gym',
-            if (plan.includesClasses) 'classes',
-          ].join(' and ').ifEmpty('neither gym nor classes'),
+            if (plan.includesGym) tr('gym'),
+            if (plan.includesClasses) tr('classes'),
+          ].join(tr(' and ')).ifEmpty(tr('neither gym nor classes')),
         ),
       if (m.phone != null) (tr('Phone'), m.phone!),
       if (m.email != null) (tr('Email'), m.email!),
@@ -873,7 +870,7 @@ class _MemberSheetState extends ConsumerState<_MemberSheet> {
           title: Text(f.name),
           subtitle: Text(
             [
-              if (f.payer) 'Pays',
+              if (f.payer) tr('Pays'),
               if (f.memberNumber != null) 'No. ${f.memberNumber}',
             ].join(' · '),
           ),
@@ -983,13 +980,12 @@ Future<String?> joinMembership(
                   ),
                   Text(
                     [
-                      '${_money(p.feeMinor)} for ${p.termMonths} month'
-                          '${p.termMonths == 1 ? '' : 's'}',
+                      tr('{0} for {1} month{2}', [_money(p.feeMinor), p.termMonths, p.termMonths == 1 ? '' : 's']),
                       if (p.joiningFeeMinor > 0)
-                        '+ ${_money(p.joiningFeeMinor)} joining fee',
-                      if (p.familySize > 1) 'covers ${p.familySize}',
-                      if (p.includesGym) 'gym',
-                      if (p.includesClasses) 'classes',
+                        tr('+ {0} joining fee', [_money(p.joiningFeeMinor)]),
+                      if (p.familySize > 1) tr('covers {0}', [p.familySize]),
+                      if (p.includesGym) tr('gym'),
+                      if (p.includesClasses) tr('classes'),
                     ].join(' · '),
                     style: const TextStyle(color: Pos.graphite),
                   ),
@@ -1065,8 +1061,7 @@ Future<bool> chargeMembershipOnBill(
   if (on != null && on.isNotEmpty && on != customer.id) {
     PosMessenger.error(
       context,
-      'This bill is for ${order.customerName ?? 'another customer'}. Pay or '
-      'park it first, then try again.',
+      tr('This bill is for {0}. Pay or park it first, then try again.', [order.customerName ?? tr('another customer')]),
     );
     return false;
   }
@@ -1165,8 +1160,7 @@ Future<bool> chargeMembershipOnBill(
   final total = plan.feeMinor + (join ? plan.joiningFeeMinor : 0);
   PosMessenger.success(
     context,
-    '${customer.name}: ${plan.name} ${join ? 'joining' : 'renewal'} is on '
-    'the bill (${_money(total)}). It is recorded when the bill is paid.',
+    tr('{0}: {1} {2} is on the bill ({3}). It is recorded when the bill is paid.', [customer.name, plan.name, join ? tr('joining') : tr('renewal'), _money(total)]),
   );
   return true;
 }
@@ -1307,7 +1301,7 @@ class _SessionRow extends StatelessWidget {
         ),
         subtitle: Text(
           [
-            if (s.cancelled) 'Cancelled',
+            if (s.cancelled) tr('Cancelled'),
             if (s.instructor != null) s.instructor!,
             if (s.room != null) s.room!,
             if (s.dropInMinor != null) 'drop-in ${_money(s.dropInMinor!)}',
@@ -1404,8 +1398,7 @@ class _SessionSheetState extends ConsumerState<_SessionSheet> {
           builder: (context) => AlertDialog(
             title: Text(tr('{0} as a drop-in?', [name])),
             content: Text(
-              'Their membership does not cover ${s.name}.'
-              '${price > 0 ? ' The drop-in, ${_money(price)}, goes on the current bill.' : ''}',
+              tr('Their membership does not cover {0}.{1}', [s.name, price > 0 ? tr(' The drop-in, {0}, goes on the current bill.', [_money(price)]) : '']),
             ),
             actions: [
               TextButton(
@@ -1477,8 +1470,7 @@ class _SessionSheetState extends ConsumerState<_SessionSheet> {
     if (found == null) {
       PosMessenger.error(
         context,
-        'Card ${card.number} does not belong to anybody here, or the back '
-        'office could not be reached.',
+        tr('Card {0} does not belong to anybody here, or the back office could not be reached.', [card.number]),
       );
       return;
     }
@@ -1528,13 +1520,13 @@ class _SessionSheetState extends ConsumerState<_SessionSheet> {
                   const SizedBox(height: 4),
                   Text(
                     [
-                      '${s.booked} of ${s.capacity} booked',
-                      '${s.attended} checked in',
-                      if (s.waiting > 0) '${s.waiting} waiting',
+                      tr('{0} of {1} booked', [s.booked, s.capacity]),
+                      tr('{0} checked in', [s.attended]),
+                      if (s.waiting > 0) tr('{0} waiting', [s.waiting]),
                       if (s.dropInMinor != null)
-                        'drop-in ${_money(s.dropInMinor!)}'
+                        tr('drop-in {0}', [_money(s.dropInMinor!)])
                       else
-                        'members only',
+                        tr('members only'),
                     ].join(' · '),
                     style: const TextStyle(color: Pos.graphite),
                   ),
@@ -1591,12 +1583,12 @@ class _SessionSheetState extends ConsumerState<_SessionSheet> {
                       subtitle: Text(
                         [
                           switch (b.status) {
-                            'attended' => 'Checked in',
-                            'waitlist' => 'Waiting list',
-                            'no_show' => 'Did not come',
-                            _ => 'Booked',
+                            'attended' => tr('Checked in'),
+                            'waitlist' => tr('Waiting list'),
+                            'no_show' => tr('Did not come'),
+                            _ => tr('Booked'),
                           },
-                          if (b.memberNumber != null) 'No. ${b.memberNumber}',
+                          if (b.memberNumber != null) tr('No. {0}', [b.memberNumber]),
                           if (b.via != null) 'via ${b.via}',
                         ].join(' · '),
                       ),

@@ -347,7 +347,7 @@ class _AddStaffDialogState extends State<_AddStaffDialog> {
   void _submit() {
     final name = _name.text.trim();
     if (name.isEmpty) {
-      setState(() => _error = 'Give them a name.');
+      setState(() => _error = tr('Give them a name.'));
       return;
     }
     final pin = _pin.text.trim();
@@ -355,7 +355,7 @@ class _AddStaffDialogState extends State<_AddStaffDialog> {
       // The same rule the back office enforces (1 to 8 digits). A PIN already
       // in use at this venue is refused by the server and its message shown
       // here.
-      setState(() => _error = 'A PIN is 1 to 8 digits.');
+      setState(() => _error = tr('A PIN is 1 to 8 digits.'));
       return;
     }
     Navigator.of(context).pop(

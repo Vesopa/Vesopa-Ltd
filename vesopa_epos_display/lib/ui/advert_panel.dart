@@ -15,6 +15,7 @@ import 'package:media_kit_video/media_kit_video.dart';
 
 import '../data/adverts.dart';
 import 'theme.dart';
+import 'package:vesopa_epos_display/l10n/tr.dart';
 
 class AdvertPanel extends StatefulWidget {
   const AdvertPanel({
@@ -344,8 +345,8 @@ class _NoAdverts extends StatelessWidget {
               errorBuilder: (_, _, _) => const SizedBox.shrink(),
             ),
             const SizedBox(height: 24),
-            const Text(
-              'No adverts yet',
+            Text(
+              tr('No adverts yet'),
               style: TextStyle(
                 fontSize: 22,
                 fontWeight: FontWeight.w700,
@@ -353,9 +354,8 @@ class _NoAdverts extends StatelessWidget {
               ),
             ),
             const SizedBox(height: 8),
-            const Text(
-              'Choose a folder of pictures or clips in Settings, and they will '
-              'play here.',
+            Text(
+              tr('Choose a folder of pictures or clips in Settings, and they will play here.'),
               textAlign: TextAlign.center,
               style: TextStyle(fontSize: 14, color: Brand.inkSoft),
             ),

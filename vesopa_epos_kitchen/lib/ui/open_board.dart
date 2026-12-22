@@ -6,6 +6,7 @@ import 'ticket_detail_sheet.dart';
 import 'theme.dart';
 import 'widgets/board_grid.dart';
 import 'widgets/ticket_card.dart';
+import 'package:vesopa_epos_kitchen/l10n/tr.dart';
 
 /// The board: everything this screen still has to cook.
 ///
@@ -33,15 +34,13 @@ class OpenBoard extends ConsumerWidget {
     if (tickets.isEmpty) {
       return _EmptyBoard(
         icon: Icons.done_all,
-        title: 'Nothing waiting',
+        title: tr('Nothing waiting'),
         // Which board this is, because an empty grill screen and an empty
         // all-stations screen mean very different things and they look
         // identical.
         message: profile.stations.isEmpty
-            ? 'Every order has been sent out. New ones appear here the moment '
-                  'a till rings them up.'
-            : 'Nothing outstanding for '
-                  '${profile.stations.map(session!.labelFor).join(', ')}.',
+            ? tr('Every order has been sent out. New ones appear here the moment a till rings them up.')
+            : tr('Nothing outstanding for {0}.', [profile.stations.map(session!.labelFor).join(', ')]),
       );
     }
 

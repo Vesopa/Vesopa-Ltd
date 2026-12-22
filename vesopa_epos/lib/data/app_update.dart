@@ -726,15 +726,10 @@ Future<bool?> _ask(
         title: Text(update.downgrade ? tr('{0} is moving to version {1}', [appName, version]) : tr('A new version of {0} is ready', [appName])),
         content: Text(
           update.switchToDirect
-              ? 'Vesopa has set this device back to version $version (it has $current). '
-                  'The Microsoft Store cannot go back a version, so this moves $appName to '
-                  "Vesopa's own installer, with everything on it. It closes for about a minute "
-                  'and opens again.'
+              ? tr('Vesopa has set this device back to version {0} (it has {1}). The Microsoft Store cannot go back a version, so this moves {2} to Vesopa\'s own installer, with everything on it. It closes for about a minute and opens again.', [version, current, appName])
               : update.downgrade
-              ? 'Vesopa has set this device back to version $version (it has $current). '
-                  'Updating closes $appName for about a minute and opens it again.'
-              : 'Version $version is ready to install (this device has $current). '
-                  'Updating closes $appName for about a minute and opens it again.',
+              ? tr('Vesopa has set this device back to version {0} (it has {1}). Updating closes {2} for about a minute and opens it again.', [version, current, appName])
+              : tr('Version {0} is ready to install (this device has {1}). Updating closes {2} for about a minute and opens it again.', [version, current, appName]),
         ),
         actions: [
           TextButton(

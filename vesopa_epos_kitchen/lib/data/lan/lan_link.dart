@@ -55,6 +55,7 @@ import 'dart:math';
 import 'dart:typed_data';
 
 import 'package:crypto/crypto.dart';
+import 'package:vesopa_epos_kitchen/l10n/tr.dart';
 
 /// Who this device is on the venue's network.
 class LanIdentity {
@@ -1040,7 +1041,7 @@ class LanNode {
         return {'ok': true};
     }
     final h = _calls[method];
-    if (h == null) throw LanUnavailable('$method is not available on ${identity.name}');
+    if (h == null) throw LanUnavailable(tr('{0} is not available on {1}', [method, identity.name]));
     return h(data, from);
   }
 
@@ -1070,7 +1071,7 @@ class LanNode {
       );
     }
     final conn = _clients.where((c) => c.authed && c.peerId == deviceId).firstOrNull;
-    if (conn == null) throw const LanUnavailable('That device is not on the local link');
+    if (conn == null) throw LanUnavailable(tr('That device is not on the local link'));
     final rid = '${identity.id}-${++_rid}';
     final done = Completer<Object?>();
     _waiting[rid] = done;
@@ -1078,7 +1079,7 @@ class LanNode {
     try {
       return await done.future.timeout(timeout);
     } on TimeoutException {
-      throw const LanUnavailable('The device did not answer');
+      throw LanUnavailable(tr('The device did not answer'));
     } finally {
       _waiting.remove(rid);
     }
@@ -1205,11 +1206,11 @@ class LanNode {
   Future<Object?> request(String channel, Object? data, {Duration timeout = const Duration(seconds: 4)}) async {
     if (_isHub) {
       final h = _handlers[channel];
-      if (h == null) throw LanUnavailable('Nothing answers $channel');
+      if (h == null) throw LanUnavailable(tr('Nothing answers {0}', [channel]));
       return h(data, identity.id);
     }
     final c = _client;
-    if (c == null || !c.authed) throw const LanUnavailable('Not linked to the main till');
+    if (c == null || !c.authed) throw LanUnavailable(tr('Not linked to the main till'));
     final rid = '${identity.id}-${++_rid}';
     final done = Completer<Object?>();
     _waiting[rid] = done;
@@ -1217,7 +1218,7 @@ class LanNode {
     try {
       return await done.future.timeout(timeout);
     } on TimeoutException {
-      throw const LanUnavailable('The main till did not answer');
+      throw LanUnavailable(tr('The main till did not answer'));
     } finally {
       _waiting.remove(rid);
     }

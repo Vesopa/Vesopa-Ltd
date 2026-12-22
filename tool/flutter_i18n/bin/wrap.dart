@@ -41,34 +41,41 @@ String dartQuote(String s) =>
     "'${s.replaceAll(r'\', r'\\').replaceAll("'", r"\'").replaceAll(r'$', r'\$').replaceAll('\n', r'\n')}'";
 
 Future<void> main(List<String> args) async {
-  final dir = Directory(args[0]).absolute.path;
+  final sep = Platform.pathSeparator;
+  // The analyzer takes only this system's own separators (Windows, 2026-12-22).
+  final dir = Directory(args[0]).absolute.path.replaceAll(RegExp(r'[/\\]'), sep);
   final pkg = args[1];
   final out = args[2];
   final apply = args.contains('--apply');
   final keys = <String>{};
+  mixedOnly = args.contains('--mixed');
   final missedAll = <String, int>{};
   final allExisting = <String>{};
+  final leftAll = <String>[];
   var files = 0, wrapped = 0, skipped = 0, consts = 0;
-  final collection = AnalysisContextCollection(includedPaths: ['$dir/lib']);
+  final collection = AnalysisContextCollection(includedPaths: ['$dir${sep}lib']);
   for (final context in collection.contexts) {
     for (final path in context.contextRoot.analyzedFiles().where((p) => p.endsWith('.dart'))) {
-      if (path.endsWith('.g.dart') || path.endsWith('.freezed.dart') || path.contains('/l10n/')) continue;
+      if (path.endsWith('.g.dart') || path.endsWith('.freezed.dart') || path.contains('${sep}l10n$sep')) continue;
       final r = await context.currentSession.getResolvedUnit(path);
       if (r is! ResolvedUnitResult) continue;
       final v = _V(r.content);
       r.unit.accept(v);
       v.missed.forEach((k, n) => missedAll[k] = (missedAll[k] ?? 0) + n);
       allExisting.addAll(v.existing);
+      skipped += v.skippedCount;
+      for (final l in v.left) {
+        leftAll.add('${path.substring('$dir/lib/'.length)}: $l');
+      }
       if (v.edits.isEmpty) continue;
       keys.addAll(v.keys);
       wrapped += v.wrappedCount;
-      skipped += v.skippedCount;
       consts += v.constDrops.length;
       files++;
       if (!apply) continue;
       final edits = [...v.edits, ...v.constDrops.map((t) => Edit(t.offset, t.end + _space(r.content, t.end), ''))];
       // Imports: after the last directive, or at the top.
-      final rel = path.substring('$dir/lib/'.length);
+      final rel = path.substring('$dir/lib/'.length).replaceAll(sep, '/');
       final imp = "import 'package:$pkg/l10n/tr.dart';\n";
       if (!RegExp(r"import [^;]*l10n/tr\.dart").hasMatch(r.content) && rel != 'l10n/tr.dart') {
         final dirs = r.unit.directives.where((d) => d is ImportDirective || d is ExportDirective || d is LibraryDirective).toList();
@@ -93,6 +100,7 @@ Future<void> main(List<String> args) async {
   File(out).writeAsStringSync(const JsonEncoder.withIndent(' ').convert(sorted));
   final m = missedAll.entries.toList()..sort((a, b) => b.value.compareTo(a.value));
   if (args.contains('--missed')) stdout.writeln(m.take(60).map((e) => '${e.key}=${e.value}').join(' '));
+  if (args.contains('--left')) stdout.writeln(leftAll.join('\n'));
   stdout.writeln('$files files, $wrapped strings wrapped (${keys.length} unique), $consts const keywords dropped, $skipped left (const required)');
 }
 
@@ -114,8 +122,25 @@ const denyCalls = {
 };
 
 /// A sentence or a label a person reads, not a code.
+/// `--mixed`: wrap only text written over several lines with values in it.
+var mixedOnly = false;
+
+/// The literal's words, with # where a value goes.
+String _words(StringLiteral n) => switch (n) {
+      SimpleStringLiteral() => n.value,
+      StringInterpolation() => n.elements.map((e) => e is InterpolationString ? e.value : '#').join(),
+      AdjacentStrings() => n.strings.map(_words).join(),
+    };
+
+/// Not text for a person: a request header, a PowerShell command, a page, a
+/// registry folder. Never wrapped, whatever the parameter is called.
+bool _technical(String v) => RegExp(
+      r'^(Bearer |Get-|\(Get-|Start-Process|\$[a-z]+ ?=|@echo|<!doctype)|\\Vesopa|^\(no label\)$',
+      caseSensitive: false,
+    ).hasMatch(v);
+
 bool _sentence(StringLiteral n) {
-  final v = n is SimpleStringLiteral ? n.value : (n.stringValue ?? (n is StringInterpolation ? n.elements.whereType<InterpolationString>().map((e) => e.value).join('#') : ''));
+  final v = _words(n);
   final letters = v.replaceAll(RegExp(r'[^A-Za-z]'), '');
   if (letters.length < 3) return false;
   if (RegExp(r'^[a-z0-9_]+([._/:-][a-z0-9_]+)*$').hasMatch(v.trim())) return false;
@@ -166,6 +191,9 @@ class _V extends RecursiveAstVisitor<void> {
   final missed = <String, int>{};
   final constDrops = <Token>{};
   var wrappedCount = 0, skippedCount = 0;
+
+  /// Shown English in a const that must stay const: translate it where it is drawn.
+  final left = <String>[];
 
   /// Keys already wrapped: tr('...') in the code.
   final existing = <String>{};
@@ -244,27 +272,44 @@ class _V extends RecursiveAstVisitor<void> {
       }
       key = b.toString();
     } else if (node is AdjacentStrings) {
-      if (node.strings.any((s) => s is StringInterpolation)) return; // rare: leave it
-      key = node.stringValue ?? '';
+      // 'One line {a} ' 'and the next': one key, the values numbered through.
+      final b = StringBuffer();
+      for (final part in node.strings) {
+        if (part is StringInterpolation) {
+          for (final e in part.elements) {
+            if (e is InterpolationString) {
+              b.write(e.value);
+            } else if (e is InterpolationExpression) {
+              b.write('{${args.length}}');
+              args.add(src.substring(e.expression.offset, e.expression.end));
+            }
+          }
+        } else {
+          b.write((part as SimpleStringLiteral).value);
+        }
+      }
+      key = b.toString();
     } else {
       key = (node as SimpleStringLiteral).value;
     }
+    if (_technical(key)) return;
+    if (mixedOnly && !(node is AdjacentStrings && args.isNotEmpty)) return;
     if (!prose(key.replaceAll(RegExp(r'\{\d+\}'), ''))) return;
     // Const: required here, or droppable?
     Token? drop;
     for (AstNode? a = node.parent; a != null; a = a.parent) {
-      if (a is VariableDeclarationList && a.isConst) { skippedCount++; return; }
-      if (a is FieldDeclaration && a.fields.isConst) { skippedCount++; return; }
-      if (a is ConstructorDeclaration && a.constKeyword != null) { skippedCount++; return; }
+      if (a is VariableDeclarationList && a.isConst) { skippedCount++; left.add(key); return; }
+      if (a is FieldDeclaration && a.fields.isConst) { skippedCount++; left.add(key); return; }
+      if (a is ConstructorDeclaration && a.constKeyword != null) { skippedCount++; left.add(key); return; }
       if (a is FormalParameterDefaultClause || a is Annotation || a is SwitchCase || a is ConstantPattern ||
-          a is EnumConstantArguments || a is ConstructorInitializer && false) { skippedCount++; return; }
+          a is EnumConstantArguments || a is ConstructorInitializer && false) { skippedCount++; left.add(key); return; }
       if (a is InstanceCreationExpression && a.keyword?.type == Keyword.CONST) drop = a.keyword;
       if (a is TypedLiteral && a.constKeyword != null) drop = a.constKeyword;
       if (a is FunctionBody || a is ClassMember) break;
     }
     // A const context without the keyword (inside a const constructor call higher up was handled; a
     // const constructor's initializer list or an implicitly const context we cannot drop): leave it.
-    if (drop == null && node.inConstantContext) { skippedCount++; return; }
+    if (drop == null && node.inConstantContext) { skippedCount++; left.add(key); return; }
     if (drop != null) constDrops.add(drop);
     final call = args.isEmpty ? 'tr(${dartQuote(key)})' : 'tr(${dartQuote(key)}, [${args.join(', ')}])';
     edits.add(Edit(node.offset, node.end, call));

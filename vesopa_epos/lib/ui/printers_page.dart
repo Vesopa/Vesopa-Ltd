@@ -82,7 +82,7 @@ class PrintersPage extends ConsumerWidget {
               printer: printer,
               usedFor: [
                 for (final target in PrintTarget.values)
-                  if (data.assigned(target)?.id == printer.id) target.label,
+                  if (data.assigned(target)?.id == printer.id) tr(target.label),
               ],
               onEdit: () => _edit(context, ref, printer),
               onRemove: () => _confirmRemove(context, ref, printer),
@@ -191,7 +191,7 @@ class PrintersPage extends ConsumerWidget {
     final settings = ref.read(printerSettingsProvider).value;
     final jobs = [
       for (final target in PrintTarget.values)
-        if (settings?.assigned(target)?.id == printer.id) target.label,
+        if (settings?.assigned(target)?.id == printer.id) tr(target.label),
     ];
 
     final go = await showDialog<bool>(
@@ -201,8 +201,7 @@ class PrintersPage extends ConsumerWidget {
         content: Text(
           jobs.isEmpty
               ? tr('Nothing is set to print on it, so nothing changes.')
-              : 'These will have no printer until you set another: '
-                    '${jobs.join(', ')}.',
+              : tr('These will have no printer until you set another: {0}.', [jobs.join(', ')]),
         ),
         actions: [
           TextButton(
@@ -314,7 +313,7 @@ class _PrinterCard extends StatelessWidget {
             ),
             const SizedBox(height: 8),
             Text(
-              '${printer.kind.label} · ${printer.connectionSummary}',
+              '${tr(printer.kind.label)} · ${printer.connectionSummary}',
               style: theme.textTheme.bodyMedium?.copyWith(
                 color: scheme.onSurfaceVariant,
               ),
@@ -399,9 +398,11 @@ class _PrinterCard extends StatelessWidget {
 /// One line saying how a printer finishes a document.
 String _modeSummary(PrintOptions options) {
   final r = options.resolve();
-  final how = '${r.cut.label}, ${r.feedLines} line${r.feedLines == 1 ? '' : 's'} fed first';
+  final how = r.feedLines == 1
+      ? tr('{0}, 1 line fed first', [tr(r.cut.label)])
+      : tr('{0}, {1} lines fed first', [tr(r.cut.label), r.feedLines]);
   return options.custom
-      ? tr('Custom: {0}{1}', [how, r.gentle ? ', sent gently' : ''])
+      ? tr('Custom: {0}{1}', [how, r.gentle ? tr(', sent gently') : ''])
       : tr('Standard: {0} (the venue\'s choice)', [how]);
 }
 
@@ -424,7 +425,7 @@ class _TargetRow extends ConsumerWidget {
     // paper coming out of the printer say the same thing.
     final label = target.isRoutable
         ? ref.watch(tillSettingsProvider).labelFor(target)
-        : target.label;
+        : tr(target.label);
     final assigned = settings.assigned(target);
     final effective = settings.deviceFor(target);
     final inherited = settings.isInherited(target);
@@ -520,16 +521,14 @@ class _MerchantCopyCard extends ConsumerWidget {
             Text(
               target == null
                   ? tr('Set a printer for the merchant copy above to use this.')
-                  : 'The venue\'s own copy of a sale, printed on '
-                        '${target.name} and marked MERCHANT COPY so it cannot '
-                        'be handed over by mistake.',
+                  : tr('The venue\'s own copy of a sale, printed on {0} and marked MERCHANT COPY so it cannot be handed over by mistake.', [target.name]),
               style: Theme.of(context).textTheme.bodySmall,
             ),
             const SizedBox(height: 12),
             SegmentedButton<MerchantCopyWhen>(
               segments: [
                 for (final when in MerchantCopyWhen.values)
-                  ButtonSegment(value: when, label: Text(when.label)),
+                  ButtonSegment(value: when, label: Text(tr(when.label))),
               ],
               selected: {settings.merchantCopyWhen},
               onSelectionChanged: (s) => ref
@@ -701,7 +700,7 @@ class _PrinterDialogState extends State<_PrinterDialog> {
                     DropdownMenuItem(
                       value: entry.key,
                       child: Text(
-                        entry.value,
+                        tr(entry.value),
                         overflow: TextOverflow.ellipsis,
                       ),
                     ),
@@ -728,7 +727,7 @@ class _PrinterDialogState extends State<_PrinterDialog> {
                 children: [
                   for (final kind in kinds)
                     ChoiceChip(
-                      label: Text(kind.label),
+                      label: Text(tr(kind.label)),
                       selected: _kind == kind,
                       avatar: kind.isDirect
                           ? const Icon(Icons.bolt, size: 16)
@@ -762,7 +761,7 @@ class _PrinterDialogState extends State<_PrinterDialog> {
                     const SizedBox(width: 8),
                     Expanded(
                       child: Text(
-                        _kind.blurb,
+                        tr(_kind.blurb),
                         style: theme.textTheme.bodySmall,
                       ),
                     ),
@@ -859,8 +858,7 @@ class _PrinterDialogState extends State<_PrinterDialog> {
         Padding(
           padding: const EdgeInsets.only(top: 10),
           child: Text(
-            'Currently set to ${_usbLabel ?? _usbPath}, which is not plugged '
-            'in at the moment. It will print again when it is reconnected.',
+            tr('Currently set to {0}, which is not plugged in at the moment. It will print again when it is reconnected.', [_usbLabel ?? _usbPath]),
             style: theme.textTheme.bodySmall?.copyWith(color: Pos.amber),
           ),
         ),
@@ -931,21 +929,23 @@ class _PrinterDialogState extends State<_PrinterDialog> {
       Text(
         o.custom
             ? tr('This printer uses its own settings below.')
-            : 'Recommended. ${venue.cut.label}, ${venue.feedLines} lines fed '
-                  'before the cut${venue.kitchenBeep ? ', beeps for kitchen '
-                  'tickets' : ''}. Set for every till in the back office: '
-                  'Receipt Designer › Paper and cutting.',
+            : tr(
+                venue.kitchenBeep
+                    ? 'Recommended. {0}, {1} lines fed before the cut, beeps for kitchen tickets. Set for every till in the back office: Receipt Designer › Paper and cutting.'
+                    : 'Recommended. {0}, {1} lines fed before the cut. Set for every till in the back office: Receipt Designer › Paper and cutting.',
+                [tr(venue.cut.label), venue.feedLines],
+              ),
         style: theme.textTheme.bodySmall,
       ),
       if (o.custom) ...[
-        label('Cutting'),
+        label(tr('Cutting')),
         Wrap(
           spacing: 8,
           runSpacing: 8,
           children: [
             for (final c in CutStyle.values)
               ChoiceChip(
-                label: Text(c.label),
+                label: Text(tr(c.label)),
                 selected: o.cut == c,
                 onSelected: (_) =>
                     setState(() => _options = o.copyWith(cut: c)),
@@ -953,8 +953,8 @@ class _PrinterDialogState extends State<_PrinterDialog> {
           ],
         ),
         const SizedBox(height: 4),
-        Text(o.cut.blurb, style: theme.textTheme.bodySmall),
-        label('Paper fed before the cut: ${o.feedLines} lines'),
+        Text(tr(o.cut.blurb), style: theme.textTheme.bodySmall),
+        label(tr('Paper fed before the cut: {0} lines', [o.feedLines])),
         Slider(
           value: o.feedLines.toDouble(),
           min: 0,
@@ -969,13 +969,13 @@ class _PrinterDialogState extends State<_PrinterDialog> {
           style: theme.textTheme.bodySmall,
         ),
         if (o.cut != CutStyle.none) ...[
-          label('Cut command'),
+          label(tr('Cut command')),
           DropdownButtonFormField<CutCommand>(
             initialValue: o.cutCommand,
             isExpanded: true,
             items: [
               for (final c in CutCommand.values)
-                DropdownMenuItem(value: c, child: Text(c.label)),
+                DropdownMenuItem(value: c, child: Text(tr(c.label))),
             ],
             onChanged: (v) => setState(
               () => _options = o.copyWith(cutCommand: v ?? CutCommand.standard),

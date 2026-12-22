@@ -61,7 +61,7 @@ class _RecoveryPageState extends State<RecoveryPage> {
       await widget.onRetry();
       if (mounted) setState(() => _note = done);
     } catch (e) {
-      if (mounted) setState(() => _note = 'That did not work: $e');
+      if (mounted) setState(() => _note = tr('That did not work: {0}', [e]));
     } finally {
       if (mounted) setState(() => _busy = false);
     }

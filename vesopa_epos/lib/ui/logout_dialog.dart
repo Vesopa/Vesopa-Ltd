@@ -169,8 +169,8 @@ class _LogoutDialogState extends ConsumerState<LogoutDialog> {
                       child: Text(
                         [
                           if (_pending > 0)
-                            '$_pending sale(s) not yet sent to the server',
-                          if (_parked > 0) '$_parked bill(s) open on tables',
+                            tr('{0} sale(s) not yet sent to the server', [_pending]),
+                          if (_parked > 0) tr('{0} bill(s) open on tables', [_parked]),
                         ].join('\n'),
                         style: theme.textTheme.bodySmall,
                       ),

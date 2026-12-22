@@ -108,9 +108,7 @@ Future<List<Product>?> askModifiers(
     final names = empty.map((n) => '"$n"').join(', ');
     PosMessenger.info(
       context,
-      '$names ${empty.length == 1 ? 'has' : 'have'} no answers set up yet, so '
-      '${empty.length == 1 ? 'it was' : 'they were'} not asked. Add buttons to '
-      '${empty.length == 1 ? 'its' : 'their'} screen in the back office.',
+      tr('{0} {1} no answers set up yet, so {2} not asked. Add buttons to {3} screen in the back office.', [names, empty.length == 1 ? tr('has') : tr('have'), empty.length == 1 ? tr('it was') : tr('they were'), empty.length == 1 ? tr('its') : tr('their')]),
     );
   }
   return chosen;

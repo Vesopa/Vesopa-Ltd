@@ -8,6 +8,8 @@ import 'data/app_update.dart';
 import 'platform/kiosk_window.dart';
 import 'ui/app.dart';
 import 'data/trusted_roots.dart';
+import 'l10n/tr.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 /// Vesopa Express: the self-service ordering kiosk.
 ///
@@ -34,6 +36,15 @@ Future<void> main() async {
   // An update somebody chose to take "On next start" runs now, before
   // anything else opens (data/app_update.dart). Returns at once otherwise.
   await Updater.applyPending(ExpressConfig.version);
+  // The kiosk's language before the first frame, then the venue's choice as the
+  // back office has it (l10n/tr.dart).
+  await AppLang.load();
+  AppLang.followVenue(
+    apiBase: ExpressConfig.resolvedBase,
+    token: () async => ExpressConfig.seedToken.isNotEmpty
+        ? ExpressConfig.seedToken
+        : (await SharedPreferences.getInstance()).getString('express_token'),
+  );
   await KioskWindow.lock();
   runApp(const ProviderScope(child: ExpressApp()));
 }

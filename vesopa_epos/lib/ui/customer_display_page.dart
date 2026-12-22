@@ -340,8 +340,7 @@ class _CustomerDisplayPageState extends ConsumerState<CustomerDisplayPage> {
     ];
 
     if (bits.isEmpty) {
-      return 'Connected ${_when(display.pairedAt)}. This till tells it where '
-          'to look on every start, so it keeps working after an update.';
+      return tr('Connected {0}. This till tells it where to look on every start, so it keeps working after an update.', [_when(display.pairedAt)]);
     }
     return '${bits.join('  ·  ')}\nConnected ${_when(display.pairedAt)}';
   }
@@ -464,7 +463,7 @@ class _CustomerDisplayPageState extends ConsumerState<CustomerDisplayPage> {
                     title: Text(d.name),
                     subtitle: Text(
                       [
-                        d.online ? 'Online' : 'Offline',
+                        d.online ? tr('Online') : tr('Offline'),
                         if (_hub.statuses[d.device]?.runningAt.isNotEmpty ?? false)
                           _hub.statuses[d.device]!.runningAt,
                         if (_hub.statuses[d.device]?.appVersion.isNotEmpty ?? false)
@@ -672,9 +671,7 @@ class _CustomerDisplayPageState extends ConsumerState<CustomerDisplayPage> {
                       ? tr('No display has reported in yet, so there is nothing to count here.')
                       : _status!.advertCount == 0
                       ? tr('The display is finding no adverts in that folder. It shows the Vesopa card instead.')
-                      : 'The display is playing ${_status!.advertCount} '
-                            'advert${_status!.advertCount == 1 ? '' : 's'} from '
-                            'that folder.',
+                      : tr('The display is playing {0} advert{1} from that folder.', [_status!.advertCount, _status!.advertCount == 1 ? '' : 's']),
                   style: const TextStyle(fontSize: 12.5, color: Pos.graphite),
                 ),
                 const SizedBox(height: 20),
@@ -744,8 +741,8 @@ class _CustomerDisplayPageState extends ConsumerState<CustomerDisplayPage> {
                   min: 0,
                   max: 300,
                   suffix: _control.idleSeconds == 0
-                      ? 'never — keep the bill up'
-                      : '${_control.idleSeconds} seconds',
+                      ? tr('never — keep the bill up')
+                      : tr('{0} seconds', [_control.idleSeconds]),
                   onChanged: (v) =>
                       _push(_control.copyWith(idleSeconds: v.round())),
                 ),
@@ -789,7 +786,7 @@ class _CustomerDisplayPageState extends ConsumerState<CustomerDisplayPage> {
                   min: 20,
                   max: 80,
                   step: 5,
-                  suffix: '${_control.billShare}% of the screen',
+                  suffix: tr('{0}% of the screen', [_control.billShare]),
                   onChanged: (v) =>
                       _push(_control.copyWith(billShare: v.round())),
                 ),
@@ -860,8 +857,8 @@ class _CustomerDisplayPageState extends ConsumerState<CustomerDisplayPage> {
                   min: 0,
                   max: 120,
                   suffix: _control.thankYouSeconds == 0
-                      ? 'until the next sale'
-                      : '${_control.thankYouSeconds} seconds',
+                      ? tr('until the next sale')
+                      : tr('{0} seconds', [_control.thankYouSeconds]),
                   onChanged: (v) =>
                       _push(_control.copyWith(thankYouSeconds: v.round())),
                 ),
@@ -935,11 +932,11 @@ class _CustomerDisplayPageState extends ConsumerState<CustomerDisplayPage> {
 /// How long ago, in the roundest words that are still true.
 String _when(DateTime at) {
   final age = DateTime.now().difference(at);
-  if (age.inMinutes < 1) return 'just now';
-  if (age.inHours < 1) return '${age.inMinutes} min ago';
-  if (age.inDays < 1) return '${age.inHours} h ago';
-  if (age.inDays == 1) return 'yesterday';
-  return '${age.inDays} days ago';
+  if (age.inMinutes < 1) return tr('just now');
+  if (age.inHours < 1) return tr('{0} min ago', [age.inMinutes]);
+  if (age.inDays < 1) return tr('{0} h ago', [age.inHours]);
+  if (age.inDays == 1) return tr('yesterday');
+  return tr('{0} days ago', [age.inDays]);
 }
 
 /// One screen asking to be connected.
@@ -1016,10 +1013,7 @@ class _PairRequestCard extends StatelessWidget {
                 Text(
                   declined
                       ? tr('This screen was dismissed, so it no longer interrupts the till. It is still asking, and can be connected from here.')
-                      : 'Check this code is the one on the customer display '
-                            'before you connect it.'
-                            '${request.appVersion.isEmpty ? '' : ' Version '
-                                '${request.appVersion}.'}',
+                      : tr('Check this code is the one on the customer display before you connect it.{0}', [request.appVersion.isEmpty ? '' : tr(' Version {0}.', [request.appVersion])]),
                   style: const TextStyle(fontSize: 12.5, height: 1.35),
                 ),
               ],
@@ -1071,7 +1065,7 @@ class _StatusCard extends StatelessWidget {
               ? [
                   if (status!.appVersion.isNotEmpty)
                     'Version ${status!.appVersion}',
-                  status!.fullScreen ? 'full screen' : 'in a window',
+                  status!.fullScreen ? tr('full screen') : tr('in a window'),
                   '${status!.screens.length} screen'
                       '${status!.screens.length == 1 ? '' : 's'} attached',
                 ].join('  ·  ')
@@ -1250,7 +1244,7 @@ class _LinkLine extends StatelessWidget {
   Widget build(BuildContext context) {
     final bits = <String>[
       if (local) tr('Live link on this PC'),
-      if (remotes > 0) '$remotes on other computers',
+      if (remotes > 0) tr('{0} on other computers', [remotes]),
       if (!local && remotes == 0) tr('No live link: updates go through the shared files'),
     ];
     return Row(
@@ -1263,7 +1257,7 @@ class _LinkLine extends StatelessWidget {
         const SizedBox(width: 6),
         Expanded(
           child: Text(
-            bits.join('  ·  ') + (cloud ? '' : '  ·  back office not connected'),
+            bits.join('  ·  ') + (cloud ? '' : tr('  ·  back office not connected')),
             style: const TextStyle(fontSize: 12.5),
           ),
         ),
@@ -1335,7 +1329,7 @@ class _BigScreen extends StatelessWidget {
           children: [
             for (final e in sizes.entries)
               ChoiceChip(
-                label: Text(e.value),
+                label: Text(tr(e.value)),
                 selected: c.screenSize == e.key,
                 onSelected: (_) => onChanged(c.copyWith(screenSize: e.key)),
               ),
@@ -1388,7 +1382,7 @@ class _BigScreen extends StatelessWidget {
           CheckboxListTile(
             contentPadding: EdgeInsets.zero,
             dense: true,
-            title: Text(tiles[id] ?? id),
+            title: Text(tr(tiles[id] ?? id)),
             value: c.tiles.contains(id),
             onChanged: (on) => onChanged(c.copyWith(tiles: [
               for (final t in offered)

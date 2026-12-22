@@ -61,8 +61,7 @@ class ReceiptStatusBadge extends StatelessWidget {
     return switch (r.status) {
       ReceiptStatus.paid => tr('{0}Nothing refunded.', [how]),
       ReceiptStatus.partRefunded =>
-        '$how${money(r.refundedMinor)} of ${money(r.totalMinor)} refunded'
-            '${_when(r)}. ${money(r.refundableMinor)} can still go back.',
+        tr('{0}{1} of {2} refunded{3}. {4} can still go back.', [how, money(r.refundedMinor), money(r.totalMinor), _when(r), money(r.refundableMinor)]),
       ReceiptStatus.refunded =>
         tr('{0}Refunded in full{1}. It cannot be refunded again.', [how, _when(r)]),
     };

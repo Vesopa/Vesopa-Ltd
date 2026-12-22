@@ -105,8 +105,7 @@ class _CardCheckoutPageState extends State<CardCheckoutPage> {
   Future<void> _start() async {
     setState(
       () => _unavailable =
-          'In-app card checkout is switched off for now — opening in your '
-          'browser instead.',
+          tr('In-app card checkout is switched off for now — opening in your browser instead.'),
     );
   }
 
@@ -168,7 +167,7 @@ class _CardCheckoutPageState extends State<CardCheckoutPage> {
       appBar: AppBar(
         backgroundColor: Pos.chrome,
         foregroundColor: Colors.white,
-        title: Text('${widget.title} · ${widget.amountLabel}'),
+        title: Text('${tr(widget.title)} · ${widget.amountLabel}'),
         leading: IconButton(
           icon: const Icon(Icons.close),
           tooltip: tr('Close the card page'),

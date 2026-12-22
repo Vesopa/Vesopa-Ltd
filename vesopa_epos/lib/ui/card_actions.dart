@@ -188,10 +188,7 @@ Future<void> handleSwipedCard(
         context,
         title: tr('The gym is switched off'),
         message:
-            'Card ${card.number} is a gym card, but this venue does not '
-            'currently run a gym.\n\nSwitch it on in the back office under '
-            'Gym, or clear the gym prefix under Cards so these cards stop '
-            'being recognised.',
+            tr('Card {0} is a gym card, but this venue does not currently run a gym.\n\nSwitch it on in the back office under Gym, or clear the gym prefix under Cards so these cards stop being recognised.', [card.number]),
       );
     case null:
       // Not one of the venue's cards. Before saying so, look for a product:
@@ -247,10 +244,7 @@ Future<void> handleSwipedCard(
         context,
         title: tr('Not a card or a product'),
         message:
-            'That reads ${card.number}. It does not start with any of this '
-            'venue\'s card prefixes and no product carries it as a barcode. '
-            'The reader is working.\n\nCard prefixes are set in the back '
-            'office under Cards; a barcode is set on the product itself.',
+            tr('That reads {0}. It does not start with any of this venue\'s card prefixes and no product carries it as a barcode. The reader is working.\n\nCard prefixes are set in the back office under Cards; a barcode is set on the product itself.', [card.number]),
       );
   }
 }
@@ -336,10 +330,7 @@ Future<void> _signOnWithCard(
       context,
       title: tr('That staff card was not recognised'),
       message:
-          'Card ${card.number} does not belong to anybody on this venue\'s '
-          'staff list. It may have been issued to somebody who has since been '
-          'removed, or it may not have reached this terminal yet.\n\nSigning '
-          'on with a PIN still works.',
+          tr('Card {0} does not belong to anybody on this venue\'s staff list. It may have been issued to somebody who has since been removed, or it may not have reached this terminal yet.\n\nSigning on with a PIN still works.', [card.number]),
     );
     return;
   }
@@ -395,9 +386,7 @@ Future<void> _loyaltyCard(
       context,
       title: tr('Could not look that card up'),
       message:
-          'The till could not reach the back office, so it cannot say who holds '
-          'card ${card.number}. Ring the sale up as normal — the points can be '
-          'added afterwards.\n\n$e',
+          tr('The till could not reach the back office, so it cannot say who holds card {0}. Ring the sale up as normal — the points can be added afterwards.\n\n{1}', [card.number, e]),
     );
     return;
   }
@@ -512,25 +501,18 @@ Future<void> _loyaltyCard(
       member: profile,
       apiBase: apiBase,
       footnote:
-          'On this bill'
-          '${member.discountType != 'none' && member.discountValue > 0
+          tr('On this bill{0}.', [member.discountType != 'none' && member.discountValue > 0
               ? ' with ${_discount(member)}'
-              : ''}.',
+              : '']),
     );
     return;
   }
 
   PosMessenger.success(
     context,
-    '${member.name}'
-    '${member.memberNumber != null ? ' (member ${member.memberNumber})' : ''}'
-    '${member.scheme != null ? ', ${member.scheme!.name},' : ''}'
-    ' is on this bill — '
-    '${member.pointsLabel} point'
-    '${member.pointsBalance == 1 ? '' : 's'}'
-    '${member.discountType != 'none' && member.discountValue > 0
+    tr('{0}{1}{2} is on this bill — {3} point{4}{5}.', [member.name, member.memberNumber != null ? tr(' (member {0})', [member.memberNumber]) : '', member.scheme != null ? ', ${member.scheme!.name},' : '', member.pointsLabel, member.pointsBalance == 1 ? '' : 's', member.discountType != 'none' && member.discountValue > 0
         ? ', ${_discount(member)}'
-        : ''}.',
+        : '']),
   );
 }
 
@@ -554,8 +536,7 @@ Future<void> _offerToEnrol(
       context,
       title: tr('Not a member'),
       message:
-          'Card ${card.number} is a loyalty card, but nobody holds it yet. It '
-          'can be given to a member in the back office.',
+          tr('Card {0} is a loyalty card, but nobody holds it yet. It can be given to a member in the back office.', [card.number]),
     );
     return;
   }
@@ -565,8 +546,7 @@ Future<void> _offerToEnrol(
     builder: (context) => AlertDialog(
       title: Text(tr('New member for this card?')),
       content: Text(
-        'Nobody holds card ${card.number}.\n\n'
-        'Would you like to create a member for it now?',
+        tr('Nobody holds card {0}.\n\nWould you like to create a member for it now?', [card.number]),
       ),
       actions: [
         TextButton(
@@ -635,9 +615,7 @@ Future<void> _offerToEnrol(
     if (!context.mounted) return;
     PosMessenger.success(
       context,
-      '${member.name} is a member'
-      '${member.scheme != null ? ' of ${member.scheme!.name}' : ''}'
-      ', and card ${card.number} is theirs.',
+      tr('{0} is a member{1}, and card {2} is theirs.', [member.name, member.scheme != null ? tr(' of {0}', [member.scheme!.name]) : '', card.number]),
     );
   } on Object catch (e) {
     if (!context.mounted) return;
@@ -771,12 +749,12 @@ Future<void> _giftCard(
       content: Text(isNew
           ? tr('This card has not been sold yet. Create it and put money on it? The amount goes on this bill, and the card is loaded when the bill is paid.')
           : [
-              '${_money(gift!.balanceMinor)} on the card.',
+              tr('{0} on the card.', [_money(gift!.balanceMinor)]),
               if (gift.spendableMinor < gift.balanceMinor)
-                '${_money(gift.balanceMinor - gift.spendableMinor)} of it is on another bill.',
+                tr('{0} of it is on another bill.', [_money(gift.balanceMinor - gift.spendableMinor)]),
               if (!gift.redeemable && gift.reason != null) gift.reason!,
               '',
-              'To spend it, take the payment and choose Gift Card. Or top it up now.',
+              tr('To spend it, take the payment and choose Gift Card. Or top it up now.'),
             ].join('\n')),
       actions: [
         TextButton(onPressed: () => Navigator.pop(context, false), child: Text(isNew ? tr('Cancel') : tr('Close'))),

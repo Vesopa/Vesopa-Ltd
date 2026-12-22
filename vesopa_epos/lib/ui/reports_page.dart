@@ -309,8 +309,7 @@ class ReportsPage extends ConsumerWidget {
       // the second one totals nothing.
       PosMessenger.error(
         context,
-        'Z #${z.zNumber} ran and the period is closed, but it did not print '
-        '($e). Use Reprint Z #${z.zNumber} once the printer is ready.',
+        tr('Z #{0} ran and the period is closed, but it did not print ({1}). Use Reprint Z #{2} once the printer is ready.', [z.zNumber, e, z.zNumber]),
       );
     }
   }
@@ -352,8 +351,7 @@ class _ReprintZState extends ConsumerState<_ReprintZ> {
         const SizedBox(width: 12),
         Flexible(
           child: Text(
-            '${money(z.grossMinor)} taken, closed at '
-            '${TimeOfDay.fromDateTime(z.closedAt ?? z.openedAt).format(context)}',
+            tr('{0} taken, closed at {1}', [money(z.grossMinor), TimeOfDay.fromDateTime(z.closedAt ?? z.openedAt).format(context)]),
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
             style: TextStyle(
@@ -700,10 +698,7 @@ class _AllTillsDialogState extends ConsumerState<_AllTillsDialog> {
         icon: const Icon(Icons.lock_clock, color: Pos.red, size: 32),
         title: Text(tr('Run the Z on {0} till{1}?', [_parts.length - missing.length, _parts.length - missing.length == 1 ? '' : 's'])),
         content: Text(
-          'Each till closes its own trading period and prints its own Z on its own printer. '
-          'This till then prints one Z for them all. It cannot be undone.\n\n'
-          'A till with a sale open is left alone and named afterwards.'
-          '${missing.isEmpty ? '' : '\n\nNot answering, and left out: ${missing.join(', ')}.'}',
+          tr('Each till closes its own trading period and prints its own Z on its own printer. This till then prints one Z for them all. It cannot be undone.\n\nA till with a sale open is left alone and named afterwards.{0}', [missing.isEmpty ? '' : tr('\n\nNot answering, and left out: {0}.', [missing.join(', ')])]),
         ),
         actions: [
           TextButton(onPressed: () => Navigator.pop(context, false), child: Text(tr('Cancel'))),
@@ -808,9 +803,7 @@ class _AllTillsDialogState extends ConsumerState<_AllTillsDialog> {
                       p.problem ??
                           (r == null
                               ? tr('Asking…')
-                              : '${r.isZ ? 'Z #${r.zNumber ?? ''} run' : '${r.orderCount} sale${r.orderCount == 1 ? '' : 's'}'}'
-                                  ' · cash expected ${money(r.expectedCashMinor)}'
-                                  '${p.address == null ? '' : ' · ${p.address}'}'),
+                              : tr('{0} · cash expected {1}{2}', [r.isZ ? tr('Z #{0} run', [r.zNumber ?? '']) : tr('{0} sale{1}', [r.orderCount, r.orderCount == 1 ? '' : 's']), money(r.expectedCashMinor), p.address == null ? '' : ' · ${p.address}'])),
                       style: TextStyle(fontSize: 13, color: p.problem != null ? Pos.red : Pos.graphite),
                     ),
                   ],
@@ -859,8 +852,7 @@ class _AllTillsDialogState extends ConsumerState<_AllTillsDialog> {
               if (all != null) ...[
                 const SizedBox(height: 4),
                 Text(
-                  '${money(all.grossMinor)} taken on ${_reports.length} of ${_parts.length} tills · '
-                  'cash expected across the drawers ${money(all.expectedCashMinor)}',
+                  tr('{0} taken on {1} of {2} tills · cash expected across the drawers {3}', [money(all.grossMinor), _reports.length, _parts.length, money(all.expectedCashMinor)]),
                   style: const TextStyle(color: Pos.graphite),
                 ),
               ],
@@ -942,7 +934,7 @@ class _XeroKey extends ConsumerWidget {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Text(tr('Xero: {0}', [status.organisation ?? (status.lost ? 'disconnected' : 'connected')]),
+                      Text(tr('Xero: {0}', [status.organisation ?? (status.lost ? tr('disconnected') : tr('connected'))]),
                           style: const TextStyle(fontWeight: FontWeight.w700, color: Pos.onBrand)),
                       Text(line, style: const TextStyle(fontSize: 13, color: Pos.graphite),
                           maxLines: 2, overflow: TextOverflow.ellipsis),

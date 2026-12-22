@@ -509,9 +509,9 @@ class _OrderCard extends StatelessWidget {
   }
 
   static String _waited(Duration age) {
-    if (age.inMinutes < 1) return 'just now';
-    if (age.inMinutes < 60) return '${age.inMinutes} min ago';
-    return '${age.inHours} h ago';
+    if (age.inMinutes < 1) return tr('just now');
+    if (age.inMinutes < 60) return tr('{0} min ago', [age.inMinutes]);
+    return tr('{0} h ago', [age.inHours]);
   }
 }
 

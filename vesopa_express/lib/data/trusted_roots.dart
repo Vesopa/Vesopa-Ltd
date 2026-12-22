@@ -17,6 +17,7 @@ library;
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
+import 'package:vesopa_express/l10n/tr.dart';
 
 const _isrgRootX1 = '''
 -----BEGIN CERTIFICATE-----
@@ -89,18 +90,13 @@ void trustOurServerRoots() {
 /// Null when the error is not one of these, so the caller keeps its own.
 String? connectionProblem(Object error) {
   if (error is HandshakeException || error is TlsException) {
-    return 'This computer could not check the back office\'s security '
-        'certificate. Check the date and time on this computer are right, '
-        'then try again.';
+    return tr('This computer could not check the back office\'s security certificate. Check the date and time on this computer are right, then try again.');
   }
   if (error is SocketException) {
-    return 'This computer is not connected to the internet, or the back '
-        'office cannot be found from this network. Check the network cable '
-        'or Wi-Fi, then try again.';
+    return tr('This computer is not connected to the internet, or the back office cannot be found from this network. Check the network cable or Wi-Fi, then try again.');
   }
   if (error is TimeoutException) {
-    return 'The back office took too long to answer. Check the internet '
-        'connection, then try again.';
+    return tr('The back office took too long to answer. Check the internet connection, then try again.');
   }
   return null;
 }

@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'package:http/http.dart' as http;
 
 import 'app_update.dart';
+import 'package:vesopa_epos_kitchen/l10n/tr.dart';
 
 /// What this venue is entitled to, as this device sees it.
 ///
@@ -92,7 +93,7 @@ class LicenceState {
   factory LicenceState.fromJson(Map<String, dynamic> j) {
     final key = j['key'] as Map<String, dynamic>?;
     return LicenceState(
-      label: (j['label'] as String?) ?? 'This app',
+      label: (j['label'] as String?) ?? tr('This app'),
       locked: j['locked'] == true,
       status: j['status'] as String?,
       endsAt: _date(j['endsAt']),

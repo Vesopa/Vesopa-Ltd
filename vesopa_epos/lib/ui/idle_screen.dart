@@ -151,7 +151,7 @@ class _IdleScreenState extends ConsumerState<IdleScreen> {
     // previously blocked from doing until they found Clear.
     setState(() {
       _checking = false;
-      _error = 'That PIN was not recognised. Type your PIN again.';
+      _error = tr('That PIN was not recognised. Type your PIN again.');
       // Cleared with the warning (owner, 2026-12-16), so the next digit starts
       // a fresh attempt.
       _pin = '';

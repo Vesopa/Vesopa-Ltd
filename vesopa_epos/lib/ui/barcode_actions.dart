@@ -78,8 +78,7 @@ Future<bool> _offerGiftCard(BuildContext context, WidgetRef ref, String code) as
       icon: const Icon(Icons.card_giftcard_outlined, size: 30),
       title: Text(tr('Gift card')),
       content: Text(card.redeemable
-          ? '${money.format(card.spendableMinor / 100)} to spend on this card.\n\n'
-              'Ring up the order, then press Pay and Gift Card: it will be filled in.'
+          ? tr('{0} to spend on this card.\n\nRing up the order, then press Pay and Gift Card: it will be filled in.', [money.format(card.spendableMinor / 100)])
           : (card.reason ?? (card.expired ? tr('This card has expired.') : tr('There is nothing left to spend on this card.')))),
       actions: [
         TextButton(onPressed: () => Navigator.pop(context, false), child: Text(tr('Close'))),
@@ -122,9 +121,7 @@ Future<Product?> handleScannedBarcode(
     builder: (context) => AlertDialog(
       title: Text(tr('Not on the till yet')),
       content: Text(
-        'Nothing on this till has the barcode $code.\n\n'
-        'Add it to the catalogue now? It goes to the back office, so every '
-        'till gets it.',
+        tr('Nothing on this till has the barcode {0}.\n\nAdd it to the catalogue now? It goes to the back office, so every till gets it.', [code]),
       ),
       actions: [
         TextButton(

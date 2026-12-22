@@ -29,7 +29,7 @@ String _day(DateTime d) {
     'January', 'February', 'March', 'April', 'May', 'June',
     'July', 'August', 'September', 'October', 'November', 'December',
   ];
-  return '${d.day} ${months[d.month - 1]} ${d.year}';
+  return '${d.day} ${tr(months[d.month - 1])} ${d.year}';
 }
 
 /// Everything the membership dialogs need about one person, whichever lookup
@@ -136,10 +136,10 @@ class ExpiredMember {
     final season = membershipRenewalDate;
     final now = DateTime.now();
     if (season != null && !season.isBefore(DateTime(now.year, now.month, now.day))) {
-      return 'runs the card to ${_day(season)}';
+      return tr('runs the card to {0}', [_day(season)]);
     }
     final months = membershipTermMonths;
-    return 'moves the card on $months month${months == 1 ? '' : 's'}';
+    return tr('moves the card on {0} month{1}', [months, months == 1 ? '' : 's']);
   }
 }
 
@@ -288,10 +288,8 @@ Future<MembershipChoice?> showExpiredMembership(
           const SizedBox(height: 16),
           Text(
             member.membershipFeeMinor > 0
-                ? 'Renewing puts ${_money(member.membershipFeeMinor)} on this '
-                      'bill and ${member.runsToPhrase} once it is paid.'
-                : 'Renewing ${member.runsToPhrase}. No fee is set in the back '
-                      'office, so nothing is added to the bill.',
+                ? tr('Renewing puts {0} on this bill and {1} once it is paid.', [_money(member.membershipFeeMinor), member.runsToPhrase])
+                : tr('Renewing {0}. No fee is set in the back office, so nothing is added to the bill.', [member.runsToPhrase]),
           ),
           const SizedBox(height: 8),
           Text(
@@ -357,8 +355,7 @@ Future<void> showMemberOnBill(
                       ),
                     ),
                     Text(
-                      '${member.pointsBalance} point'
-                      '${member.pointsBalance == 1 ? '' : 's'}',
+                      tr('{0} point{1}', [member.pointsBalance, member.pointsBalance == 1 ? '' : 's']),
                       style: Theme.of(context).textTheme.bodySmall,
                     ),
                     if (expiry != null)

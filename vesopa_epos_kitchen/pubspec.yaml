@@ -10,13 +10,15 @@ publish_to: 'none'
 # ship together: a kitchen screen and a till on different major versions is a
 # support question nobody can answer over the phone. The build number is this
 # app's own.
-version: 1.7.24+37
+version: 1.7.25+38
 
 environment:
   sdk: ^3.11.3
 
 dependencies:
   flutter:
+    sdk: flutter
+  flutter_localizations:
     sdk: flutter
 
   cupertino_icons: ^1.0.8
@@ -88,6 +90,7 @@ flutter:
   uses-material-design: true
 
   assets:
+    - assets/translations/
     - assets/brand/
     # Also listed as plain assets, not only as a font family: the printed
     # ticket loads these through `rootBundle` to embed them in the PDF, and a
@@ -147,7 +150,7 @@ msix_config:
 
   # Four parts, and the last must be 0 — the Store reserves the revision field
   # and rejects anything else. Tracks `version:` at the top of this file.
-  msix_version: 1.7.24.0
+  msix_version: 1.7.25.0
 
   logo_path: assets/brand/kitchen_mark.png
 

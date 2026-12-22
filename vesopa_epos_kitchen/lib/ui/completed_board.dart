@@ -6,6 +6,7 @@ import 'open_board.dart' show EmptyBoard;
 import 'ticket_detail_sheet.dart';
 import 'widgets/board_grid.dart';
 import 'widgets/ticket_card.dart';
+import 'package:vesopa_epos_kitchen/l10n/tr.dart';
 
 /// The recall window: what this screen has sent out, newest first.
 ///
@@ -33,11 +34,9 @@ class CompletedBoard extends ConsumerWidget {
     if (tickets.isEmpty) {
       return EmptyBoard(
         icon: Icons.history,
-        title: 'Nothing completed yet',
+        title: tr('Nothing completed yet'),
         message:
-            'Orders you mark done appear here for '
-            '${_window(profile.recallWindow)}, so one that went out wrong can '
-            'be put straight back on the board.',
+            tr('Orders you mark done appear here for {0}, so one that went out wrong can be put straight back on the board.', [_window(profile.recallWindow)]),
       );
     }
 

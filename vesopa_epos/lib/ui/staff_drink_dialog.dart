@@ -42,9 +42,9 @@ Future<void> redeemStaffDrink(BuildContext context, WidgetRef ref, {String? code
         const Color(0xFF2E7D32),
         drink.productName,
         [
-          'Pour it: this slip is now used.',
+          tr('Pour it: this slip is now used.'),
           if (drink.issuedAt != null)
-            'Bought ${when.format(drink.issuedAt!)}${drink.soldBy == null ? '' : ', sold by ${drink.soldBy}'}.',
+            tr('Bought {0}{1}.', [when.format(drink.issuedAt!), drink.soldBy == null ? '' : tr(', sold by {0}', [drink.soldBy])]),
         ].join('\n'),
       ),
     StaffDrinkUsed(:final drink) => (
@@ -52,11 +52,8 @@ Future<void> redeemStaffDrink(BuildContext context, WidgetRef ref, {String? code
         scheme.error,
         tr('Already used'),
         [
-          '${drink.productName}: this slip was used'
-              '${drink.redeemedAt == null ? '' : ' on ${when.format(drink.redeemedAt!)}'}'
-              '${drink.redeemedTerminal == null ? '' : ' at ${drink.redeemedTerminal}'}'
-              '${drink.redeemedBy == null ? '' : ' (${drink.redeemedBy})'}.',
-          'Do not pour it.',
+          tr('{0}: this slip was used{1}{2}{3}.', [drink.productName, drink.redeemedAt == null ? '' : tr(' on {0}', [when.format(drink.redeemedAt!)]), drink.redeemedTerminal == null ? '' : tr(' at {0}', [drink.redeemedTerminal]), drink.redeemedBy == null ? '' : ' (${drink.redeemedBy})']),
+          tr('Do not pour it.'),
         ].join('\n'),
       ),
     StaffDrinkRefused(:final message) => (
@@ -64,7 +61,7 @@ Future<void> redeemStaffDrink(BuildContext context, WidgetRef ref, {String? code
         scheme.error,
         tr('Not redeemed'),
         // Say what was read, so a misread is plain to see.
-        '$message\n\nRead as ${formatStaffDrinkCode(typed)}',
+        tr('{0}\n\nRead as {1}', [message, formatStaffDrinkCode(typed)]),
       ),
   };
 

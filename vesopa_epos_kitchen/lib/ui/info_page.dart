@@ -6,6 +6,7 @@ import '../config/constants.dart';
 import '../data/providers.dart';
 import 'theme.dart';
 import 'widgets/brand_mark.dart';
+import 'package:vesopa_epos_kitchen/l10n/tr.dart';
 
 /// The speech-bubble key in the header: what this screen is, and who to ring.
 ///
@@ -36,11 +37,11 @@ class _InfoSheet extends ConsumerWidget {
       'Venue': session.officeName ?? session.office ?? '—',
       'Office key': session.office ?? '—',
       'Signed in as': session.userName ?? '—',
-      'This board': session.screen.name,
+      'This board': tr(session.screen.name),
       'Stations': session.screen.stations.isEmpty
-          ? 'Every station'
+          ? tr('Every station')
           : session.screen.stations.map(session.labelFor).join(', '),
-      'Back office': board.online ? 'Connected' : 'Not reachable',
+      'Back office': board.online ? tr('Connected') : tr('Not reachable'),
       'Server': Uri.parse(Api.resolvedBase).host,
       'Environment': Api.environmentName,
       'Orders on the board': '${board.tickets.length}',
@@ -54,7 +55,7 @@ class _InfoSheet extends ConsumerWidget {
         mainAxisSize: MainAxisSize.min,
         children: [
           AppBar(
-            title: const Text('About this screen'),
+            title: Text(tr('About this screen')),
             automaticallyImplyLeading: false,
             actions: [
               IconButton(
@@ -103,7 +104,7 @@ class _InfoSheet extends ConsumerWidget {
                         SizedBox(
                           width: 190,
                           child: Text(
-                            entry.key,
+                            tr(entry.key),
                             style: TextStyle(color: skin.inkMuted),
                           ),
                         ),
@@ -120,8 +121,8 @@ class _InfoSheet extends ConsumerWidget {
                   ),
 
                 const Divider(height: 26),
-                const Text(
-                  'Support',
+                Text(
+                  tr('Support'),
                   style: TextStyle(fontWeight: FontWeight.w700, fontSize: 15),
                 ),
                 const SizedBox(height: 4),
@@ -145,15 +146,15 @@ class _InfoSheet extends ConsumerWidget {
                         ScaffoldMessenger.of(context)
                           ..clearSnackBars()
                           ..showSnackBar(
-                            const SnackBar(
+                            SnackBar(
                               content: Text(
-                                'Copied — paste it into an email to support.',
+                                tr('Copied — paste it into an email to support.'),
                               ),
                             ),
                           );
                       },
                       icon: const Icon(Icons.copy_all_outlined),
-                      label: const Text('Copy these details'),
+                      label: Text(tr('Copy these details')),
                     ),
                   ],
                 ),

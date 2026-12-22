@@ -90,8 +90,8 @@ Future<bool> _askAManager(
       icon: const Icon(Icons.lock_outline),
       title: Text(tr('Needs approval')),
       content: Text(
-        '$clerkName is not set up to ${permission.verb}.\n\n'
-        'A manager can approve this one without anybody signing off.',
+        '${tr('{0} is not set up to {1}.', [clerkName, tr(permission.verb)])}\n\n'
+        '${tr('A manager can approve this one without anybody signing off.')}',
       ),
       actions: [
         TextButton(
@@ -131,7 +131,7 @@ Future<bool> _askAManager(
   if (!theirs.can(permission) && !theirs.can(TillPermission.isManager)) {
     PosMessenger.error(
       context,
-      tr('{0} is not set up to {1} either.', [manager.name, permission.verb]),
+      tr('{0} is not set up to {1} either.', [manager.name, tr(permission.verb)]),
     );
     return false;
   }

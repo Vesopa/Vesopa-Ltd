@@ -272,11 +272,8 @@ _Look _lookFor(GymAnswer a) {
         detail: soon == null
             ? tr('Signed in at {0}. Swipe the same card on your way out.', [_clock()])
             : soon <= 0
-            ? 'Signed in at ${_clock()}. Your membership runs out today — '
-                  'please see us about renewing it.'
-            : 'Signed in at ${_clock()}. Your membership runs out in '
-                  '$soon day${soon == 1 ? '' : 's'} — please see us about '
-                  'renewing it.',
+            ? tr('Signed in at {0}. Your membership runs out today — please see us about renewing it.', [_clock()])
+            : tr('Signed in at {0}. Your membership runs out in {1} day{2} — please see us about renewing it.', [_clock(), soon, soon == 1 ? '' : 's']),
       );
 
     case GymOutcome.left:
@@ -308,19 +305,18 @@ _Look _lookFor(GymAnswer a) {
         headline: [
           if (first.isNotEmpty) first,
           switch (a.reason) {
-            'frozen' => 'membership is frozen',
-            'pending' => 'membership is waiting for approval',
-            'cancelled' => 'membership is cancelled',
-            'no_gym' => 'your plan does not include the gym',
-            _ => 'not able to sign in',
+            'frozen' => tr('membership is frozen'),
+            'pending' => tr('membership is waiting for approval'),
+            'cancelled' => tr('membership is cancelled'),
+            'no_gym' => tr('your plan does not include the gym'),
+            _ => tr('not able to sign in'),
           },
         ].join(' — ').replaceFirstMapped(
           RegExp(r'^[a-z]'),
           (m) => m[0]!.toUpperCase(),
         ),
         detail:
-            '${_sentence(a.message ?? _fallbackMessage(a.reason))} '
-            'Please see a member of staff.',
+            tr('{0} Please see a member of staff.', [_sentence(a.message ?? _fallbackMessage(a.reason))]),
       );
 
     case GymOutcome.expired:
@@ -337,12 +333,12 @@ _Look _lookFor(GymAnswer a) {
             : tr('{0} — membership has run out', [first]),
         detail:
             [
-              if (when != null) 'It expired on ${_pretty(when)}',
-              if (days != null && days > 0) '$days day${days == 1 ? '' : 's'} ago',
+              if (when != null) tr('It expired on {0}', [_pretty(when)]),
+              if (days != null && days > 0) tr('{0} day{1} ago', [days, days == 1 ? '' : 's']),
             ].join(', ') +
             (a.refused
-                ? '. Please see a member of staff to renew it.'
-                : '. You are signed in — please see a member of staff to renew.'),
+                ? tr('. Please see a member of staff to renew it.')
+                : tr('. You are signed in — please see a member of staff to renew.')),
       );
 
     case GymOutcome.unknown:
@@ -352,8 +348,7 @@ _Look _lookFor(GymAnswer a) {
         icon: Icons.help_outline,
         headline: tr('Card not recognised'),
         detail:
-            'That card (${a.cardNumber ?? 'unknown'}) is not on this gym\'s '
-            'member list. The reader is working — please see a member of staff.',
+            tr('That card ({0}) is not on this gym\'s member list. The reader is working — please see a member of staff.', [a.cardNumber ?? tr('unknown')]),
       );
 
     case GymOutcome.ignored:
@@ -416,7 +411,7 @@ String _pretty(String iso) {
     'January', 'February', 'March', 'April', 'May', 'June',
     'July', 'August', 'September', 'October', 'November', 'December',
   ];
-  return '${parsed.day} ${months[parsed.month - 1]} ${parsed.year}';
+  return '${parsed.day} ${tr(months[parsed.month - 1])} ${parsed.year}';
 }
 
 /// The server's refusal as a sentence: its dates written out, and a full stop.

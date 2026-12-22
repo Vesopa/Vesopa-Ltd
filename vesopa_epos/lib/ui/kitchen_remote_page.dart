@@ -566,7 +566,7 @@ class _KitchenScreenSettingsCardState
                 children: [
                   for (final e in kitchenTvSizes.entries)
                     ChoiceChip(
-                      label: Text(e.value),
+                      label: Text(tr(e.value)),
                       selected: _effective.tvSize == e.key,
                       onSelected: _saving ? null : (_) => _save(tvSize: e.key),
                     ),

@@ -142,8 +142,7 @@ class _ReprintZSheetState extends ConsumerState<ReprintZSheet> {
                     return Padding(
                       padding: const EdgeInsets.fromLTRB(20, 10, 20, 34),
                       child: Text(
-                        'No Z reports on this terminal in the last '
-                        '$_daysBack days.',
+                        tr('No Z reports on this terminal in the last {0} days.', [_daysBack]),
                         style: TextStyle(color: scheme.onSurfaceVariant),
                       ),
                     );

@@ -679,8 +679,7 @@ class ReceiptBuilder {
     if (summary.tableNumber != null) {
       bytes.addAll(
         _text(
-          'Table ${summary.tableNumber}'
-          '${summary.covers != null ? '  ·  ${summary.covers} covers' : ''}',
+          tr('Table {0}{1}', [summary.tableNumber, summary.covers != null ? '  ·  ${summary.covers} covers' : '']),
           styles: const PosStyles(align: PosAlign.center),
         ),
       );

@@ -20,10 +20,10 @@ class LicencePanel extends StatelessWidget {
   final VoidCallback? onRefresh;
 
   static String _day(DateTime d) =>
-      '${d.day} ${const [
+      '${d.day} ${tr(const [
         'January', 'February', 'March', 'April', 'May', 'June',
         'July', 'August', 'September', 'October', 'November', 'December',
-      ][d.month - 1]} ${d.year}';
+      ][d.month - 1])} ${d.year}';
 
   @override
   Widget build(BuildContext context) {
@@ -60,13 +60,13 @@ class LicencePanel extends StatelessWidget {
       label: tr('Licence key'),
       // A venue with no key is counted rather than keyed, which is most of them
       // and is not something to apologise for.
-      value: s.keyPrefix == null ? 'Not issued' : '${s.keyPrefix}…',
+      value: s.keyPrefix == null ? tr('Not issued') : '${s.keyPrefix}…',
       note: s.keyLabel,
     ));
 
     rows.add(_Row(
       label: tr('Registered device'),
-      value: s.device ?? 'Not registered to a machine',
+      value: s.device ?? tr('Not registered to a machine'),
     ));
 
     if (s.hasSubscription) {
@@ -74,14 +74,14 @@ class LicencePanel extends StatelessWidget {
       rows.add(_Row(
         label: tr('Subscription'),
         value: s.status == 'active'
-            ? 'Active'
+            ? tr('Active')
             : '${s.status![0].toUpperCase()}${s.status!.substring(1)}',
         note: ends == null ? null : tr('Ends {0}', [_day(ends)]),
       ));
     } else {
       rows.add(_Row(
         label: tr('Subscription'),
-        value: 'No limit set for this venue',
+        value: tr('No limit set for this venue'),
       ));
     }
 
@@ -108,8 +108,7 @@ class LicencePanel extends StatelessWidget {
             // "please renew" would send a manager to the wrong place.
             child: Text(
               s.notice ??
-                  'This subscription has ended. ${s.label} keeps working until '
-                      '${_day(s.renewBy!)}, then it will stop. Please renew it.',
+                  tr('This subscription has ended. {0} keeps working until {1}, then it will stop. Please renew it.', [s.label, _day(s.renewBy!)]),
               style: TextStyle(color: theme.colorScheme.onErrorContainer),
             ),
           ),
@@ -207,15 +206,14 @@ class LicenceLockedPage extends StatelessWidget {
               children: [
                 Text(
                   state.held
-                      ? tr('{0} is {1}', [state.label, state.paused == 'removed' ? 'removed' : 'paused'])
+                      ? tr('{0} is {1}', [state.label, state.paused == 'removed' ? tr('removed') : tr('paused')])
                       : tr('{0} is locked', [state.label]),
                   style: theme.textTheme.headlineMedium,
                 ),
                 const SizedBox(height: 14),
                 Text(
                   state.notice ??
-                      'This venue\'s subscription for ${state.label.toLowerCase()} has ended, '
-                          'so it can no longer be used.',
+                      tr('This venue\'s subscription for {0} has ended, so it can no longer be used.', [state.label.toLowerCase()]),
                   style: theme.textTheme.bodyLarge,
                 ),
                 const SizedBox(height: 10),

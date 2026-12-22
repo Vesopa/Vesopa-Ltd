@@ -13,6 +13,7 @@
  *   GET  /api/venue/language    back office, any signed-in user (dashboard.view)
  *   PUT  /api/venue/language    back office, commerce.edit (Owner, Manager, Vesopa support)
  *   GET  /api/tap/language      a Go device or EPOS till (terminal token)
+ *   GET  /api/device/language   a kitchen screen, customer display or kiosk (its own token)
  *
  * Mounted from tap.js, not server.js (whose live copy was edited on the
  * server, so Back office - patch will not replace it).
@@ -63,9 +64,9 @@ async function setLanguage(pool, office, language, by) {
 }
 
 /**
- * @param {{ pool, terminal, guard: (perm: string) => any[], officeOf: (req) => Promise<string> }} o
+ * @param {{ pool, terminal, guard: (perm: string) => any[], officeOf: (req) => Promise<string>, device? }} o
  */
-function venueLanguageRoutes({ pool, terminal, guard, officeOf }) {
+function venueLanguageRoutes({ pool, terminal, device, guard, officeOf }) {
   const router = express.Router();
   router.get('/api/venue/language', guard('dashboard.view'), async (req, res, next) => {
     try {
@@ -82,12 +83,14 @@ function venueLanguageRoutes({ pool, terminal, guard, officeOf }) {
       next(e);
     }
   });
-  router.get('/api/tap/language', terminal, async (req, res, next) => {
+  const forDevice = async (req, res, next) => {
     try {
       res.set('Cache-Control', 'no-store');
       res.json({ language: await languageOf(pool, req.office), languages: LANGUAGES });
     } catch (e) { next(e); }
-  });
+  };
+  router.get('/api/tap/language', terminal, forDevice);
+  if (device) router.get('/api/device/language', device, forDevice);
   return router;
 }
 

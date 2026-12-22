@@ -1549,7 +1549,9 @@ function tapRoutes({ pool, secret, fetchImpl, verifyIdToken, signInDevice }) {
   });
 
   // The venue's language, English or Welsh (src/venue_language.js).
-  router.use(require('./venue_language').venueLanguageRoutes({ pool, terminal, guard, officeOf }));
+  router.use(require('./venue_language').venueLanguageRoutes({
+    pool, terminal, guard, officeOf, device: require('./terminal_licences').requireDevice(secret),
+  }));
 
   // ---- The back office ----------------------------------------------------------
 

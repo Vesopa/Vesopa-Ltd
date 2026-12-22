@@ -161,10 +161,7 @@ class _KitchenDeliveryCardState extends ConsumerState<KitchenDeliveryCard> {
                     child: Text(
                       _queued == 1
                           ? tr('1 ticket is waiting to reach the kitchen screens. It is sent automatically when the link comes back, and dropped if it gets more than ten minutes old.')
-                          : '$_queued tickets are waiting to reach the kitchen '
-                                'screens. They are sent automatically when the '
-                                'link comes back, and dropped once they are '
-                                'more than ten minutes old.',
+                          : tr('{0} tickets are waiting to reach the kitchen screens. They are sent automatically when the link comes back, and dropped once they are more than ten minutes old.', [_queued]),
                       style: theme.textTheme.bodySmall,
                     ),
                   ),

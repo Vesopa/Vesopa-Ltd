@@ -66,7 +66,7 @@ class _CardMachinePageState extends ConsumerState<CardMachinePage> {
     setState(() {
       _busy = true;
       _report = null;
-      _status = 'Asking the card machine for the ${report.label} report…';
+      _status = tr('Asking the card machine for the {0} report…', [tr(report.label)]);
     });
 
     final result = await connect.runReport(report);
@@ -76,7 +76,7 @@ class _CardMachinePageState extends ConsumerState<CardMachinePage> {
       _report = result;
       _status = result.finished
           ? null
-          : result.message ?? 'The report did not finish.';
+          : result.message ?? tr('The report did not finish.');
     });
   }
 
@@ -101,13 +101,7 @@ class _CardMachinePageState extends ConsumerState<CardMachinePage> {
         icon: const Icon(Icons.undo, size: 30),
         title: Text(tr('Refund to card')),
         content: Text(
-          'This gives ${_money(amount)} back to the customer\'s card.\n\n'
-          'They will need to present the card on the machine.\n\n'
-          // Said plainly because it is true and because it is the whole risk:
-          // an unlinked refund references no sale, so nothing checks this
-          // amount against anything that was ever taken.
-          'This refund is not linked to a sale, so nothing checks the amount. '
-          'Make sure it is right.',
+          tr('This gives {0} back to the customer\'s card.\n\nThey will need to present the card on the machine.\n\nThis refund is not linked to a sale, so nothing checks the amount. Make sure it is right.', [_money(amount)]),
         ),
         actions: [
           TextButton(
@@ -125,7 +119,7 @@ class _CardMachinePageState extends ConsumerState<CardMachinePage> {
 
     setState(() {
       _busy = true;
-      _status = 'Ask the customer to present their card…';
+      _status = tr('Ask the customer to present their card…');
     });
 
     final connect = _connect;
@@ -139,8 +133,8 @@ class _CardMachinePageState extends ConsumerState<CardMachinePage> {
       setState(() {
         _busy = false;
         _status = result.approved
-            ? 'Refunded ${_money(result.amountMinor)}.'
-            : result.message ?? 'The refund was not completed.';
+            ? tr('Refunded {0}.', [_money(result.amountMinor)])
+            : result.message ?? tr('The refund was not completed.');
       });
       return;
     }
@@ -271,7 +265,7 @@ class _CardMachinePageState extends ConsumerState<CardMachinePage> {
                                 : Icons.summarize_outlined,
                             size: 18,
                           ),
-                          label: Text(report.label),
+                          label: Text(tr(report.label)),
                         ),
                     ],
                   ),
@@ -320,7 +314,7 @@ class _CardMachinePageState extends ConsumerState<CardMachinePage> {
                 // A card report has to carry the acquirer's wording verbatim.
                 if (_report?.lines.isNotEmpty ?? false) ...[
                   const SizedBox(height: 20),
-                  Text(_report!.report.label, style: theme.textTheme.titleSmall),
+                  Text(tr(_report!.report.label), style: theme.textTheme.titleSmall),
                   const SizedBox(height: 8),
                   Container(
                     width: double.infinity,
@@ -396,7 +390,7 @@ class _CardPaymentsListState extends ConsumerState<CardPaymentsList> {
     } catch (err) {
       if (mounted) {
         setState(() => _live[id] =
-            err is DojoException ? err.clerkMessage : 'Could not reach Dojo');
+            err is DojoException ? err.clerkMessage : tr('Could not reach Dojo'));
       }
     }
   }
@@ -422,17 +416,17 @@ class _CardPaymentsListState extends ConsumerState<CardPaymentsList> {
                 const SizedBox(height: 6),
                 Text(e.message ?? '', style: const TextStyle(fontSize: 13)),
                 const SizedBox(height: 10),
-                _kv('When', DateFormat('d MMM y HH:mm:ss').format(e.at)),
-                if (e.status != null) _kv('Dojo status', e.status!),
-                if (id != null) _kv('Payment intent', id),
-                if (e.sessionId != null) _kv('Terminal session', e.sessionId!),
-                if (e.terminalId != null) _kv('Card machine', e.terminalId!),
-                if (e.softwareHouseId != null) _kv('Software house', e.softwareHouseId!),
-                if (e.resellerId != null) _kv('Reseller', e.resellerId!),
-                if (e.authCode != null) _kv('Auth code', e.authCode!),
-                if (e.cardLast4 != null) _kv('Card', '${e.cardType ?? ''} ••${e.cardLast4}'),
-                if (e.staff != null) _kv('Staff', e.staff!),
-                if (e.refundedMinor > 0) _kv('Refunded here', _money(e.refundedMinor)),
+                _kv(tr('When'), DateFormat('d MMM y HH:mm:ss').format(e.at)),
+                if (e.status != null) _kv(tr('Dojo status'), e.status!),
+                if (id != null) _kv(tr('Payment intent'), id),
+                if (e.sessionId != null) _kv(tr('Terminal session'), e.sessionId!),
+                if (e.terminalId != null) _kv(tr('Card machine'), e.terminalId!),
+                if (e.softwareHouseId != null) _kv(tr('Software house'), e.softwareHouseId!),
+                if (e.resellerId != null) _kv(tr('Reseller'), e.resellerId!),
+                if (e.authCode != null) _kv(tr('Auth code'), e.authCode!),
+                if (e.cardLast4 != null) _kv(tr('Card'), '${e.cardType ?? ''} ••${e.cardLast4}'),
+                if (e.staff != null) _kv(tr('Staff'), e.staff!),
+                if (e.refundedMinor > 0) _kv(tr('Refunded here'), _money(e.refundedMinor)),
                 if (e.receiptLines.isNotEmpty) ...[
                   const SizedBox(height: 10),
                   Container(

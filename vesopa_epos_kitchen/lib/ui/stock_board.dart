@@ -15,6 +15,7 @@ import '../data/kitchen_stock.dart';
 import '../data/providers.dart';
 import 'open_board.dart' show EmptyBoard;
 import 'theme.dart';
+import 'package:vesopa_epos_kitchen/l10n/tr.dart';
 
 class StockBoard extends ConsumerStatefulWidget {
   const StockBoard({super.key});
@@ -54,11 +55,11 @@ class _StockBoardState extends ConsumerState<StockBoard> {
       Padding(
         padding: const EdgeInsets.fromLTRB(14, 12, 14, 6),
         child: Row(children: [
-          Text('Stock', style: Theme.of(context).textTheme.titleLarge?.copyWith(fontWeight: FontWeight.w700)),
+          Text(tr('Stock'), style: Theme.of(context).textTheme.titleLarge?.copyWith(fontWeight: FontWeight.w700)),
           const SizedBox(width: 16),
           SegmentedButton<bool>(
             key: const Key('stock-attention'),
-            segments: const [ButtonSegment(value: true, label: Text('Needs attention')), ButtonSegment(value: false, label: Text('Everything'))],
+            segments: [ButtonSegment(value: true, label: Text(tr('Needs attention'))), ButtonSegment(value: false, label: Text(tr('Everything')))],
             selected: {_attentionOnly},
             onSelectionChanged: (v) => setState(() => _attentionOnly = v.first),
           ),
@@ -66,13 +67,13 @@ class _StockBoardState extends ConsumerState<StockBoard> {
           SizedBox(
             width: 260,
             child: TextField(
-              decoration: const InputDecoration(prefixIcon: Icon(Icons.search), hintText: 'Find a dish', isDense: true, border: OutlineInputBorder()),
+              decoration: InputDecoration(prefixIcon: Icon(Icons.search), hintText: tr('Find a dish'), isDense: true, border: OutlineInputBorder()),
               onChanged: (v) => setState(() => _q = v.trim()),
             ),
           ),
           const Spacer(),
           if (st.error != null) Text(st.error!, style: TextStyle(color: Kds.late, fontSize: 13)),
-          IconButton(tooltip: 'Refresh', onPressed: () => ref.read(kitchenStockProvider.notifier).refresh(), icon: const Icon(Icons.refresh)),
+          IconButton(tooltip: tr('Refresh'), onPressed: () => ref.read(kitchenStockProvider.notifier).refresh(), icon: const Icon(Icons.refresh)),
         ]),
       ),
       Expanded(
@@ -81,10 +82,10 @@ class _StockBoardState extends ConsumerState<StockBoard> {
             : shown.isEmpty
                 ? EmptyBoard(
                     icon: Icons.inventory_2_outlined,
-                    title: _attentionOnly ? 'Nothing running low' : 'No stock kept for this screen',
+                    title: _attentionOnly ? tr('Nothing running low') : tr('No stock kept for this screen'),
                     message: _attentionOnly
-                        ? 'Dishes that are low, sold out or cannot be made show here. Switch to Everything to see the rest.'
-                        : 'Give products a count in the back office (Stock Control) and they appear here.',
+                        ? tr('Dishes that are low, sold out or cannot be made show here. Switch to Everything to see the rest.')
+                        : tr('Give products a count in the back office (Stock Control) and they appear here.'),
                   )
                 : ListView.separated(
                     key: const Key('stock-list'),
@@ -121,19 +122,19 @@ class _StockRow extends ConsumerWidget {
           ]),
         ),
         Text(
-          item.soldOut ? 'Sold out' : left == null ? 'Not counted' : '${fmtQty(left)} left',
+          item.soldOut ? tr('Sold out') : left == null ? tr('Not counted') : tr('{0} left', [fmtQty(left)]),
           key: Key('stock-left-${item.pluId}'),
           style: TextStyle(fontSize: 17, fontWeight: FontWeight.w800, color: colour),
         ),
         const SizedBox(width: 16),
         if (item.onMenu)
           Row(mainAxisSize: MainAxisSize.min, children: [
-            const Text('Sold out'),
+            Text(tr('Sold out')),
             Switch(
               key: Key('sold-out-${item.pluId}'),
               value: item.soldOut,
               onChanged: (v) => _run(context, () => ref.read(kitchenStockProvider.notifier).setSoldOut(item, v),
-                  v ? '${item.name} is sold out on the QR menu and kiosk.' : '${item.name} is back on.'),
+                  v ? tr('{0} is sold out on the QR menu and kiosk.', [item.name]) : tr('{0} is back on.', [item.name])),
             ),
           ]),
         const SizedBox(width: 8),
@@ -143,10 +144,10 @@ class _StockRow extends ConsumerWidget {
             final r = await showDialog<({double qty, String reason})>(context: context, builder: (_) => _WasteDialog(item: item));
             if (r == null || !context.mounted) return;
             await _run(context, () => ref.read(kitchenStockProvider.notifier).waste(item, r.qty, r.reason),
-                '${fmtQty(r.qty)} ${item.name} recorded as wastage.');
+                tr('{0} {1} recorded as wastage.', [fmtQty(r.qty), item.name]));
           },
           icon: const Icon(Icons.delete_sweep_outlined),
-          label: const Text('Waste'),
+          label: Text(tr('Waste')),
         ),
       ]),
     );
@@ -189,7 +190,7 @@ class _WasteDialogState extends State<_WasteDialog> {
     final total = joinQty(item.hasCase ? _cases.text : '', _units.text, item.packUnits);
     final digits = [FilteringTextInputFormatter.allow(RegExp(r'[0-9.]'))];
     return AlertDialog(
-      title: Text('Waste ${item.name}'),
+      title: Text(tr('Waste {0}', [item.name])),
       content: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
         Row(children: [
           if (item.hasCase) ...[
@@ -199,7 +200,7 @@ class _WasteDialogState extends State<_WasteDialog> {
                 controller: _cases,
                 inputFormatters: digits,
                 keyboardType: const TextInputType.numberWithOptions(decimal: true),
-                decoration: InputDecoration(labelText: 'Cases (${item.packName} = ${fmtQty(item.packUnits!)})', border: const OutlineInputBorder()),
+                decoration: InputDecoration(labelText: tr('Cases ({0} = {1})', [item.packName, fmtQty(item.packUnits!)]), border: const OutlineInputBorder()),
                 onChanged: (_) => setState(() {}),
               ),
             ),
@@ -211,23 +212,23 @@ class _WasteDialogState extends State<_WasteDialog> {
               controller: _units,
               inputFormatters: digits,
               keyboardType: const TextInputType.numberWithOptions(decimal: true),
-              decoration: const InputDecoration(labelText: 'Units', border: OutlineInputBorder()),
+              decoration: InputDecoration(labelText: tr('Units'), border: OutlineInputBorder()),
               onChanged: (_) => setState(() {}),
             ),
           ),
         ]),
-        if (item.hasCase && total != null) Padding(padding: const EdgeInsets.only(top: 6), child: Text('= ${fmtQty(total)} units')),
+        if (item.hasCase && total != null) Padding(padding: const EdgeInsets.only(top: 6), child: Text(tr('= {0} units', [fmtQty(total)]))),
         const SizedBox(height: 12),
         Wrap(spacing: 6, runSpacing: 6, children: [
-          for (final r in _reasons) ChoiceChip(label: Text(r), selected: _reason == r, onSelected: (_) => setState(() => _reason = r)),
+          for (final r in _reasons) ChoiceChip(label: Text(tr(r)), selected: _reason == r, onSelected: (_) => setState(() => _reason = r)),
         ]),
       ]),
       actions: [
-        TextButton(onPressed: () => Navigator.pop(context), child: const Text('Cancel')),
+        TextButton(onPressed: () => Navigator.pop(context), child: Text(tr('Cancel'))),
         FilledButton(
           key: const Key('waste-ok'),
           onPressed: total == null || total <= 0 ? null : () => Navigator.pop(context, (qty: total, reason: _reason)),
-          child: const Text('Record wastage'),
+          child: Text(tr('Record wastage')),
         ),
       ],
     );

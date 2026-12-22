@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../theme.dart';
+import 'package:vesopa_epos_kitchen/l10n/tr.dart';
 
 /// A keyboard drawn on the screen.
 ///
@@ -280,7 +281,7 @@ class _OnScreenKeyboardState extends State<OnScreenKeyboard> {
                     onTap: _backspace,
                   ),
                   _Key(
-                    label: widget.submitLabel,
+                    label: tr(widget.submitLabel),
                     width: unit * _submitUnits,
                     height: keyHeight,
                     filled: true,

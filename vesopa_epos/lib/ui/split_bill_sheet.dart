@@ -900,8 +900,7 @@ class SplitBillSheetState extends State<SplitBillSheet> {
               label: Text(
                 _picked.isEmpty
                     ? tr('Pick items to split off')
-                    : 'Split off ${_picked.length} item'
-                        '${_picked.length == 1 ? '' : 's'}',
+                    : tr('Split off {0} item{1}', [_picked.length, _picked.length == 1 ? '' : 's']),
               ),
             ),
           ),

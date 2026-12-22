@@ -433,8 +433,7 @@ class _CardsPageState extends ConsumerState<CardsPage> {
                   // working the moment this one is attached, and finding that
                   // out at a counter is a bad way to learn it.
                   : Text(
-                      'Already has card ${person.swipeCard} — a new one '
-                      'replaces it',
+                      tr('Already has card {0} — a new one replaces it', [person.swipeCard]),
                       style: const TextStyle(fontSize: 12),
                     ),
               onTap: () => Navigator.of(context).pop(person),
@@ -565,16 +564,15 @@ class _LastRead extends StatelessWidget {
         _Fact(
           tr('Read by'),
           card.via == ReadVia.swipe
-              ? 'the stripe reader'
-              : 'a scanner or tag reader',
+              ? tr('the stripe reader')
+              : tr('a scanner or tag reader'),
         ),
         _Fact(tr('Exactly as sent'), card.raw),
         _Fact(
           tr('This venue calls it'),
           kind == null
-              ? 'nothing — no programme uses that prefix'
-              : '${_labelFor(kind).toLowerCase()} '
-                    '(prefix ${settings.prefixFor(kind)})',
+              ? tr('nothing — no programme uses that prefix')
+              : tr('{0} (prefix {1})', [_labelFor(kind).toLowerCase(), settings.prefixFor(kind)]),
         ),
       ],
     );

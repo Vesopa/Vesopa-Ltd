@@ -118,7 +118,7 @@ class _DiscountDialogState extends State<_DiscountDialog> {
     final percent = _mode == DiscountMode.percent;
 
     return AlertDialog(
-      title: Text(widget.title),
+      title: Text(tr(widget.title)),
       content: SizedBox(
         width: 400,
         child: SingleChildScrollView(
@@ -236,8 +236,7 @@ class _DiscountDialogState extends State<_DiscountDialog> {
               if (_capped) ...[
                 const SizedBox(height: 10),
                 Text(
-                  'That is more than the bill, so it has been capped at '
-                  '${_money(widget.subtotalMinor)}.',
+                  tr('That is more than the bill, so it has been capped at {0}.', [_money(widget.subtotalMinor)]),
                   style: theme.textTheme.bodySmall?.copyWith(
                     color: scheme.error,
                   ),
