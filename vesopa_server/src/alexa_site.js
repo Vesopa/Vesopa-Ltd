@@ -13,42 +13,37 @@
  *                         Vesopa Go: Go opens at Allow (loyalty_host.js names
  *                         it to iOS and Android). Any other browser is sent to
  *                         the ordinary page, with everything Amazon asked.
+ *                         Amazon's answer to a Connect in Go comes back here
+ *                         too: Go takes it, and a browser hands it to Go.
  *
- * Connect is Amazon's "link from your application or website": the person
- * agrees at Amazon, and this server enables the skill on their account with a
- * code of its own (alexa_link.js), so nobody has to find the skill in the Alexa
- * app. It needs ALEXA_CLIENT_ID and ALEXA_CLIENT_SECRET (Alexa console, Account
- * linking, "Alexa Client Id"); without them the page gives the steps for the
- * Alexa app. Amazon's token is used once and not kept.
+ * Connect is Amazon's "link from your application or website" (alexa_amazon.js).
+ * Without it (the skill's id or the linking secret missing) the page gives the
+ * steps for the Alexa app.
  *
  * What a person may do is asked again on every request: their role must allow
  * connecting the venue's music, and the venue must be one of theirs.
  */
 'use strict';
 
-const crypto = require('crypto');
 const express = require('express');
 const { PLAY_HOST, hostOf } = require('./play_site');
 const { introPage, managePage, siteSorry } = require('./alexa_pages');
-const { random, same, s256 } = require('./alexa_link');
+const { random, same } = require('./alexa_link');
 
 const COOKIE = 'vesopa_play_alexa';
 const SIGN_IN_MS = 15 * 60000;
 const SESSION_MS = 60 * 60000;
 const MAX_SESSIONS = 5000;
 const RETURN = `https://${PLAY_HOST}/alexa/return`;
-// Europe first; an account in another region answers at its own address.
-const REGIONS = ['https://api.eu.amazonalexa.com', 'https://api.amazonalexa.com', 'https://api.fe.amazonalexa.com'];
-function siteRoutes({ pool, svc, client, signedIn, sitesOf, now = () => Date.now(), fetchImpl = fetch,
-  amazon = { id: process.env.ALEXA_CLIENT_ID || '', secret: process.env.ALEXA_CLIENT_SECRET || '' },
-  stage = process.env.ALEXA_SKILL_STAGE || 'development' }) {
+
+function siteRoutes({ pool, svc, client, signedIn, sitesOf, now = () => Date.now() }) {
   const router = express.Router();
   const form = express.urlencoded({ extended: false, limit: '16kb' });
   const { readCookie } = require('./bo_cookie');
   const { limiter } = require('./public_limits');
   const sessions = new Map(); // a restart signs people out of this page only
-  const skill = String(svc.skillId || '').split(',')[0].trim();
-  const canConnect = Boolean(amazon.id && amazon.secret && skill);
+  const { amazon } = svc;
+  const canConnect = amazon.ready;
 
   const open = (res, extra) => {
     for (const [k, s] of sessions) if (now() > s.until || sessions.size >= MAX_SESSIONS) sessions.delete(k);
@@ -88,6 +83,8 @@ function siteRoutes({ pool, svc, client, signedIn, sitesOf, now = () => Date.now
 
   router.get('/alexa/app', only((req, res) => {
     const i = req.originalUrl.indexOf('?');
+    // Amazon's answer for Go, which a browser opened instead of Go.
+    if (!req.query.client_id && req.query.state && (req.query.code || req.query.error)) return res.set({ 'Cache-Control': 'no-store', 'Referrer-Policy': 'no-referrer' }).redirect(302, `vesopago://alexa${req.originalUrl.slice(i)}`);
     return res.set('Cache-Control', 'no-store').redirect(302, `https://backoffice.vesopaepos.com/alexa/link${i < 0 ? '' : req.originalUrl.slice(i)}`);
   }));
 
@@ -119,8 +116,9 @@ function siteRoutes({ pool, svc, client, signedIn, sitesOf, now = () => Date.now
     if (!site) return sorry(res, 403, 'That venue is not one you can manage.');
     const office = site.contact_email;
     if (b.act === 'connect' && canConnect) {
-      s.keep.connect = { state: random(), office, site: site.id };
-      return res.redirect(303, `https://www.amazon.com/ap/oa?${new URLSearchParams({ client_id: amazon.id, scope: 'alexa::skills:account_linking', response_type: 'code', redirect_uri: RETURN, state: s.keep.connect.state })}`);
+      const c = { state: random(), verifier: random(), office, site: site.id };
+      s.keep.connect = c;
+      return res.redirect(303, amazon.ask(RETURN, c.state, c.verifier).web);
     }
     if (b.act === 'disconnect') await svc.disconnect(office, b.id);
     else if (b.act === 'unlink') await svc.unlink(office, b.id);
@@ -132,30 +130,6 @@ function siteRoutes({ pool, svc, client, signedIn, sitesOf, now = () => Date.now
     return res.redirect(303, `/alexa?site=${encodeURIComponent(site.id)}&done=${b.act}`);
   }));
 
-  /** Enables the skill on the Amazon account that just agreed, linked to `office`. */
-  async function enable(amazonCode, office, by) {
-    const t = await fetchImpl('https://api.amazon.com/auth/o2/token', {
-      method: 'POST', headers: { 'content-type': 'application/x-www-form-urlencoded' }, signal: AbortSignal.timeout(12000),
-      body: new URLSearchParams({ grant_type: 'authorization_code', code: amazonCode, client_id: amazon.id, client_secret: amazon.secret, redirect_uri: RETURN }).toString(),
-    });
-    const token = (await t.json().catch(() => ({}))).access_token;
-    if (!t.ok || !token) return `Amazon's token answer was ${t.status}`;
-    const verifier = random();
-    const authCode = await svc.accounts.grant(office, by, RETURN, s256(verifier));
-    const tried = [];
-    for (const host of REGIONS) {
-      // One at a time: the code works once.
-      const r = await fetchImpl(`${host}/v1/users/~current/skills/${skill}/enablement`, {
-        method: 'POST', headers: { 'content-type': 'application/json', authorization: `Bearer ${token}` }, signal: AbortSignal.timeout(20000),
-        body: JSON.stringify({ stage, accountLinkRequest: { redirectUri: RETURN, authCode, authCodeVerifier: verifier, type: 'AUTH_CODE' } }),
-      });
-      if (r.ok) return null;
-      const e = await r.json().catch(() => ({}));
-      tried.push(`${new URL(host).host} ${r.status} ${String(e.message || e.code || '').replace(/\s+/g, ' ').slice(0, 160)}`);
-    }
-    return tried.join('; ');
-  }
-
   router.get('/alexa/return', only(async (req, res) => {
     const s = current(req);
     const c = s && s.keep.connect;
@@ -165,7 +139,7 @@ function siteRoutes({ pool, svc, client, signedIn, sitesOf, now = () => Date.now
     const { sites, refused } = await sitesOf(pool, s.user);
     if (refused || !sites.some((x) => x.id === c.site && x.contact_email === c.office)) return sorry(res, 403, 'That venue is not one you can manage.');
     await svc.ensure();
-    const problem = await enable(String(req.query.code), c.office, s.user.email);
+    const problem = await amazon.enable({ code: String(req.query.code), verifier: c.verifier, redirect: RETURN, office: c.office, by: s.user.email });
     if (problem) {
       console.warn(`[alexa] connect from ${PLAY_HOST}: ${problem}`);
       return sorry(res, 502, 'Amazon did not finish connecting. You can also connect from the Alexa app: enable Vesopa Play there.');

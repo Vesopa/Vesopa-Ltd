@@ -501,8 +501,8 @@ def auth_pages(auth, folder):
 
 
 # "Alexa Client Id" and "Alexa Client Secret" from the Alexa console (Account
-# linking), from the repository's GitHub secrets: play.vesopa.com/alexa's
-# Connect button. Without them the page gives the steps for the Alexa app.
+# linking), from the repository's GitHub secrets. Not needed: the id is in
+# src/alexa_amazon.js and PKCE stands in for the secret.
 def alexa_site_keys(app):
     lines = []
     for name in ("ALEXA_CLIENT_ID", "ALEXA_CLIENT_SECRET"):

@@ -135,6 +135,16 @@ function createAccounts({ pool, tokenKey, now = () => new Date() }) {
     return row && row.refresh_hash ? row : null;
   }
 
+  /** Amazon's console allows linking: somebody has linked. Asked until it is so. */
+  let linked = false;
+  async function everLinked() {
+    if (!linked) {
+      const [[row]] = await pool.query('SELECT id FROM epos_play_alexa_accounts WHERE refresh_hash IS NOT NULL LIMIT 1');
+      linked = Boolean(row);
+    }
+    return linked;
+  }
+
   async function list(office) {
     const [rows] = await pool.query('SELECT id, linked_by, linked_at FROM epos_play_alexa_accounts WHERE office = ? AND refresh_hash IS NOT NULL ORDER BY linked_at', [office]);
     return rows.map((r) => ({ id: r.id, linked_by: r.linked_by, linked_at: r.linked_at }));
@@ -149,7 +159,7 @@ function createAccounts({ pool, tokenKey, now = () => new Date() }) {
   // The table was live for an hour before PKCE.
   const UPGRADE = 'ALTER TABLE epos_play_alexa_accounts ADD COLUMN IF NOT EXISTS code_challenge VARCHAR(128) NULL';
 
-  return { TABLE, UPGRADE, grant, redeem, renew, fromToken, list, remove };
+  return { TABLE, UPGRADE, grant, redeem, renew, fromToken, everLinked, list, remove };
 }
 
 // ---- The routes ---------------------------------------------------------------
@@ -226,7 +236,7 @@ const alexaClient = (host) => createClient({
 function linkRoutes({
   pool, svc, secret = process.env.ALEXA_LINK_CLIENT_SECRET || '',
   client = alexaClient('backoffice.vesopaepos.com'), playClient = alexaClient(PLAY_HOST),
-  find, sitesOf = sitesToConnect, now = () => Date.now(), site = {},
+  find, sitesOf = sitesToConnect, now = () => Date.now(),
 }) {
   const router = express.Router();
   const form = express.urlencoded({ extended: false, limit: '16kb' });
@@ -236,7 +246,7 @@ function linkRoutes({
 
   const finish = (p, c, q) => signedIn(p, c, q, find);
   // play.vesopa.com's own pages; on any other host they pass the request on.
-  router.use(require('./alexa_site').siteRoutes({ pool, svc, client: playClient, signedIn: finish, sitesOf, now, ...site }));
+  router.use(require('./alexa_site').siteRoutes({ pool, svc, client: playClient, signedIn: finish, sitesOf, now }));
 
   const send = (res, status, html) => res.status(status).set({
     'Cache-Control': 'no-store', 'Referrer-Policy': 'no-referrer', 'X-Frame-Options': 'DENY', 'X-Content-Type-Options': 'nosniff',

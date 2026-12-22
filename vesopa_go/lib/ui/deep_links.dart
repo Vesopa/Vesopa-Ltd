@@ -10,7 +10,8 @@
 /// The Alexa app does the same with https://play.vesopa.com/alexa/app when
 /// somebody enables the Vesopa Play skill (owner, 2026-12-22: "Authenticate
 /// using your mobile application"): Go asks "Connect to Alexa?"
-/// (pages/play_alexa.dart). Without Go it is the ordinary web sign-in.
+/// (pages/play_alexa.dart). Without Go it is the ordinary web sign-in. The
+/// answer to Connect Alexa, pressed in Go, comes back to the same address.
 library;
 
 import 'dart:async';
@@ -22,7 +23,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../data/session.dart';
 import 'go_frame.dart' show goNavigator;
 import 'pages/link_screen_page.dart' show connectScreenCode, linkCodeFrom;
-import 'pages/play_alexa.dart' show AlexaAllowPage, alexaAsk, alexaOnTheWeb;
+import 'pages/play_alexa.dart' show AlexaAllowPage, alexaAnswer, alexaAsk, alexaOnTheWeb, finishAlexa;
 import 'tv.dart';
 import 'package:vesopa_go/l10n/tr.dart';
 
@@ -37,6 +38,7 @@ class _GoLinksState extends ConsumerState<GoLinks> {
   StreamSubscription<Uri>? _links;
   String? _waiting;
   Map<String, String>? _alexa;
+  Map<String, String>? _answer;
 
   @override
   void initState() {
@@ -57,6 +59,13 @@ class _GoLinksState extends ConsumerState<GoLinks> {
   }
 
   void _open(Uri uri) {
+    // Amazon's answer to Connect Alexa, pressed in Go.
+    final answer = alexaAnswer(uri);
+    if (answer != null) {
+      _answer = answer;
+      _tryAlexa();
+      return;
+    }
     final alexa = alexaAsk(uri);
     if (alexa != null) {
       _alexa = alexa;
@@ -79,9 +88,17 @@ class _GoLinksState extends ConsumerState<GoLinks> {
   /// the PIN pad open. A device with no venue goes on to the web sign-in.
   void _tryAlexa() {
     final asked = _alexa;
-    if (asked == null) return;
+    final answer = _answer;
+    if (asked == null && answer == null) return;
     final s = ref.read(tapProvider);
+    // The PIN pad may have come up while the Alexa app was open: the answer
+    // waits for a clerk (Amazon's code lasts five minutes).
     if (!s.demo && (s.phase == Phase.booting || s.phase == Phase.locked)) return;
+    if (answer != null) {
+      _answer = null;
+      if (!s.demo && s.phase == Phase.ready) unawaited(finishAlexa(ref.read(apiProvider), answer));
+    }
+    if (asked == null) return;
     _alexa = null;
     if (s.demo || s.phase != Phase.ready) {
       unawaited(alexaOnTheWeb(asked));

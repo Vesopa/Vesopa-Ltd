@@ -130,6 +130,14 @@
                 <category android:name="android.intent.category.BROWSABLE" />
                 <data android:scheme="vesopago" android:host="spotify-auth" />
             </intent-filter>
+            <!-- Amazon's answer to Connect Alexa, from its web sign-in
+                 (play.vesopa.com hands it on as vesopago://alexa). -->
+            <intent-filter android:label="Vesopa Play sign-in">
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="vesopago" android:host="alexa" />
+            </intent-filter>
         </activity>
         <!-- Vesopa Play's media notification and lock-screen controls (audio_service). -->
         <service

@@ -11,11 +11,18 @@
 // on a phone with Go that address is Go itself (ui/deep_links.dart). Allow
 // asks the back office for a code (POST /till/play/alexa/authorize) and hands
 // it back to the Alexa app.
+//
+// Connect Alexa, pressed here, goes the way Spotify's does ([connectAlexa]):
+// the Alexa app opens and asks, and the answer comes back to Go. No Vesopa
+// sign-in and no venue to choose: this device is already in its venue. Without
+// the Alexa app, Amazon's own sign-in asks instead.
 
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_web_auth_2/flutter_web_auth_2.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../../data/api.dart';
@@ -23,9 +30,6 @@ import '../../data/session.dart';
 import '../theme.dart';
 import 'play_page.dart' show linkEcho;
 import 'package:vesopa_go/l10n/tr.dart';
-
-/// Where connecting starts: Amazon asks the person there.
-const alexaConnectUrl = 'https://play.vesopa.com/alexa';
 
 /// The same request on the web, for a device with no venue in Go.
 const _webLink = 'https://backoffice.vesopaepos.com/alexa/link';
@@ -49,6 +53,73 @@ Map<String, String>? alexaAsk(Uri uri) {
   return uri.queryParameters;
 }
 
+/// Amazon's answer to [connectAlexa], when [uri] is one; else null. The Alexa
+/// app opens it at play.vesopa.com/alexa/app; a browser hands it over as
+/// vesopago://alexa (vesopa_server src/alexa_site.js).
+Map<String, String>? alexaAnswer(Uri uri) {
+  final q = uri.queryParameters;
+  if (alexaAsk(uri) == null && !(uri.scheme == 'vesopago' && uri.host == 'alexa')) return null;
+  if (q.containsKey('client_id') || !q.containsKey('state')) return null;
+  return q.containsKey('code') || q.containsKey('error') ? q : null;
+}
+
+/// Where connecting an Amazon account has got to.
+enum AlexaStep { rest, asking, finishing, connected }
+
+final alexaStep = ValueNotifier<AlexaStep>(AlexaStep.rest);
+
+/// The last thing that went wrong, for the page to show; null when nothing has.
+final alexaTrouble = ValueNotifier<String?>(null);
+
+/// Opens Amazon's question. The answer may come back as a link into Go
+/// (ui/deep_links.dart) or as the sign-in sheet's own; both end in
+/// [finishAlexa]. [openApp] and [openSheet] are replaced in tests.
+Future<void> connectAlexa(TapApi api, {Future<bool> Function(Uri)? openApp, Future<String> Function(String)? openSheet}) async {
+  if (alexaStep.value == AlexaStep.finishing) return;
+  alexaTrouble.value = null;
+  alexaStep.value = AlexaStep.asking;
+  try {
+    final r = await api.post('/till/play/alexa/connect', const {});
+    var opened = false;
+    try {
+      // Only an app may take it: a browser would show Amazon's web page and
+      // lose the way back.
+      opened = await (openApp ?? (u) => launchUrl(u, mode: LaunchMode.externalNonBrowserApplication))(Uri.parse('${r['app']}'));
+    } on PlatformException {
+      opened = false; // no Alexa app here
+    }
+    if (opened) return;
+    final answer = Uri.parse(await (openSheet ?? (u) => FlutterWebAuth2.authenticate(url: u, callbackUrlScheme: 'vesopago'))('${r['web']}'));
+    await finishAlexa(api, answer.queryParameters);
+  } on PlatformException catch (e) {
+    // Closed, or Go took the answer as a link while the sheet was open.
+    if (alexaStep.value != AlexaStep.asking) return;
+    alexaStep.value = AlexaStep.rest;
+    if (e.code != 'CANCELED') alexaTrouble.value = tr('Amazon could not open here. Link an Echo with a code instead.');
+  } on TapApiError catch (e) {
+    alexaStep.value = AlexaStep.rest;
+    alexaTrouble.value = e.message;
+  }
+}
+
+String? _finished; // an answer that came both ways counts once
+
+/// Amazon answered: the back office switches the skill on for that account.
+Future<void> finishAlexa(TapApi api, Map<String, String> answer) async {
+  final state = answer['state'];
+  if (state == null || state == _finished) return;
+  _finished = state;
+  alexaTrouble.value = null;
+  alexaStep.value = AlexaStep.finishing;
+  try {
+    final r = await api.post('/till/play/alexa/finish', {'state': state, if (answer['code'] != null) 'code': answer['code']});
+    alexaStep.value = r['connected'] == true ? AlexaStep.connected : AlexaStep.rest;
+  } on TapApiError catch (e) {
+    alexaStep.value = AlexaStep.rest;
+    alexaTrouble.value = e.message;
+  }
+}
+
 /// The same request on the web page, for a device that is not in a venue.
 Future<void> alexaOnTheWeb(Map<String, String> asked) =>
     launchUrl(Uri.parse(_webLink).replace(queryParameters: asked), mode: LaunchMode.externalApplication);
@@ -57,11 +128,15 @@ Future<void> alexaOnTheWeb(Map<String, String> asked) =>
 // The Vesopa Go icon joined to Alexa's.
 // ---------------------------------------------------------------------------
 
-/// Vesopa Go's icon and Alexa's, with a light running along the line between
-/// them. Still when the device asks for less movement.
+/// Vesopa Go's icon and Alexa's, joined by a line. A light runs along it while
+/// they are [connecting], and twice each time [found] goes up (an account or an
+/// Echo has just connected); otherwise it rests (owner, 2026-12-22). Always
+/// still when the device asks for less movement.
 class AlexaPair extends StatefulWidget {
-  const AlexaPair({super.key, this.size = 64});
+  const AlexaPair({super.key, this.size = 64, this.connecting = false, this.found = 0});
   final double size;
+  final bool connecting;
+  final int found;
   @override
   State<AlexaPair> createState() => _AlexaPairState();
 }
@@ -72,10 +147,25 @@ class _AlexaPairState extends State<AlexaPair> with SingleTickerProviderStateMix
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    if (MediaQuery.disableAnimationsOf(context)) {
-      _run.stop();
-    } else if (!_run.isAnimating) {
+    _move();
+  }
+
+  @override
+  void didUpdateWidget(AlexaPair old) {
+    super.didUpdateWidget(old);
+    if (old.connecting != widget.connecting || old.found != widget.found) _move(news: widget.found > old.found);
+  }
+
+  void _move({bool news = false}) {
+    _run.stop();
+    _run.value = 0;
+    if (MediaQuery.disableAnimationsOf(context)) return;
+    if (widget.connecting) {
       _run.repeat();
+    } else if (news) {
+      _run.repeat(count: 2).whenCompleteOrCancel(() {
+        if (mounted && !widget.connecting) setState(() {});
+      });
     }
   }
 
@@ -99,7 +189,6 @@ class _AlexaPairState extends State<AlexaPair> with SingleTickerProviderStateMix
 
   @override
   Widget build(BuildContext context) {
-    final still = MediaQuery.disableAnimationsOf(context);
     return Semantics(
       label: tr('Vesopa Go and Alexa'),
       image: true,
@@ -109,7 +198,7 @@ class _AlexaPairState extends State<AlexaPair> with SingleTickerProviderStateMix
           SizedBox(
             width: widget.size * 0.6,
             height: widget.size,
-            child: AnimatedBuilder(animation: _run, builder: (_, _) => CustomPaint(painter: _LinePainter(still ? null : _run.value))),
+            child: AnimatedBuilder(animation: _run, builder: (_, _) => CustomPaint(painter: _LinePainter(_run.isAnimating ? _run.value : null))),
           ),
           _icon('assets/play/alexa-logo.png', line: true),
         ]),
@@ -157,23 +246,54 @@ class AlexaSection extends ConsumerStatefulWidget {
 class _AlexaSectionState extends ConsumerState<AlexaSection> with WidgetsBindingObserver {
   /// A change on its way to the back office, shown at once.
   Map<String, Object> _pending = const {};
+  int _found = 0; // accounts and Echos that arrived while this was open
+  Timer? _waiting;
+
+  static Set<String> _ids(Map<String, dynamic>? a) => {
+        for (final x in _list(a?['accounts'])) 'account ${x['id']}',
+        for (final x in _list(a?['devices'])) 'echo ${x['id']}',
+      };
+
+  void _stepped() {
+    if (alexaStep.value == AlexaStep.connected) {
+      alexaStep.value = AlexaStep.rest;
+      unawaited(widget.onChanged());
+    }
+  }
 
   @override
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
+    alexaStep.addListener(_stepped);
+  }
+
+  @override
+  void didUpdateWidget(AlexaSection old) {
+    super.didUpdateWidget(old);
+    if (old.alexa == null || widget.alexa == null) return;
+    final had = _ids(old.alexa);
+    if (_ids(widget.alexa).any((id) => !had.contains(id))) _found++;
   }
 
   @override
   void dispose() {
+    _waiting?.cancel();
+    alexaStep.removeListener(_stepped);
     WidgetsBinding.instance.removeObserver(this);
     super.dispose();
   }
 
-  /// Back from Amazon's page: the new connection is on the list.
+  /// Back in Go: the new connection is on the list. Back without an answer (the
+  /// Alexa app was left another way), it stops waiting after a moment.
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
-    if (state == AppLifecycleState.resumed) unawaited(widget.onChanged());
+    if (state != AppLifecycleState.resumed) return;
+    unawaited(widget.onChanged());
+    _waiting?.cancel();
+    _waiting = Timer(const Duration(seconds: 4), () {
+      if (alexaStep.value == AlexaStep.asking) alexaStep.value = AlexaStep.rest;
+    });
   }
 
   Future<bool> _post(String path, [Map<String, Object?> body = const {}]) async {
@@ -253,7 +373,7 @@ class _AlexaSectionState extends ConsumerState<AlexaSection> with WidgetsBinding
     final on = accounts.isNotEmpty || devices.isNotEmpty;
     return ListView(padding: widget.padding, children: [
       Center(child: ConstrainedBox(constraints: const BoxConstraints(maxWidth: 760), child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-        _hero(context, on),
+        ListenableBuilder(listenable: Listenable.merge([alexaStep, alexaTrouble]), builder: (context, _) => _hero(context, on, accounts.isNotEmpty)),
         if (accounts.isNotEmpty) ...[
           const SizedBox(height: 12),
           Card(child: Column(children: [
@@ -315,37 +435,66 @@ class _AlexaSectionState extends ConsumerState<AlexaSection> with WidgetsBinding
     ]);
   }
 
-  Widget _hero(BuildContext context, bool on) => Card(
+  Widget _hero(BuildContext context, bool on, bool account) {
+    final busy = alexaStep.value != AlexaStep.rest;
+    final trouble = alexaTrouble.value;
+    return Card(
         clipBehavior: Clip.antiAlias,
         color: Tp.ink,
         child: Padding(
           padding: const EdgeInsets.fromLTRB(20, 28, 20, 24),
           child: Column(children: [
-            const AlexaPair(size: 72),
+            AlexaPair(size: 72, connecting: busy, found: _found),
             const SizedBox(height: 18),
-            Text(on ? tr('Alexa is connected') : tr('Vesopa Play on Alexa'), textAlign: TextAlign.center, style: const TextStyle(color: Color(0xFFF5F5F0), fontSize: 22, fontWeight: FontWeight.w800, letterSpacing: -0.4)),
+            Text(busy ? tr('Connecting Alexa…') : on ? tr('Alexa is connected') : tr('Vesopa Play on Alexa'), textAlign: TextAlign.center, style: const TextStyle(color: Color(0xFFF5F5F0), fontSize: 22, fontWeight: FontWeight.w800, letterSpacing: -0.4)),
             const SizedBox(height: 6),
             Text(
-              on ? tr('Say "Alexa, open Vesopa Screen" on any Echo Show.') : tr('Kitchen orders, a collection screen or the music on an Echo Show, by voice or touch.'),
+              busy ? tr('Say yes in the Alexa app. It brings you back here.') : on ? tr('Say "Alexa, open Vesopa Screen" on any Echo Show.') : tr('Kitchen orders, a collection screen or the music on an Echo Show, by voice or touch.'),
               textAlign: TextAlign.center,
               style: const TextStyle(color: Color(0xFFB8B8AE), fontSize: 15),
             ),
+            if (trouble != null) ...[
+              const SizedBox(height: 14),
+              Text(trouble, key: const ValueKey('alexa-trouble'), textAlign: TextAlign.center, style: const TextStyle(color: Color(0xFFFFB4A8), fontSize: 15, fontWeight: FontWeight.w600)),
+            ],
             const SizedBox(height: 18),
             FilledButton.icon(
               key: const ValueKey('alexa-connect'),
-              style: FilledButton.styleFrom(backgroundColor: on ? Tp.inkRaised : Tp.brandLime, foregroundColor: on ? const Color(0xFFF5F5F0) : const Color(0xFF10130A)),
-              onPressed: () => launchUrl(Uri.parse(alexaConnectUrl), mode: LaunchMode.inAppBrowserView),
+              style: FilledButton.styleFrom(
+                backgroundColor: account ? Tp.inkRaised : Tp.brandLime,
+                foregroundColor: account ? const Color(0xFFF5F5F0) : const Color(0xFF10130A),
+                disabledBackgroundColor: Tp.inkRaised,
+                disabledForegroundColor: const Color(0xFFB8B8AE),
+              ),
+              // While the Alexa app has the question it can be asked again.
+              onPressed: alexaStep.value == AlexaStep.finishing ? null : () => connectAlexa(ref.read(apiProvider)),
               icon: const Icon(Icons.link_rounded),
-              label: Text(on ? tr('Connect another account') : tr('Connect Alexa')),
+              label: Text(account ? tr('Connect another account') : tr('Connect Alexa')),
             ),
           ]),
         ),
       );
+  }
+
+  /// An Echo's screen asks for fresh orders every 20 seconds, so one that has
+  /// asked in the last minute and a half is showing the venue now.
+  static bool _active(Map<String, dynamic> d) {
+    final seen = DateTime.tryParse('${d['last_seen'] ?? ''}');
+    return seen != null && DateTime.now().difference(seen).inSeconds < 90;
+  }
 
   Widget _echo(Map<String, dynamic> d) => ListTile(
         key: ValueKey('alexa-echo-${d['id']}'),
         leading: const Icon(Icons.tv_rounded),
-        title: Text('${d['name'] ?? 'Echo Show'}', maxLines: 1, overflow: TextOverflow.ellipsis),
+        title: Row(children: [
+          Flexible(child: Text('${d['name'] ?? 'Echo Show'}', maxLines: 1, overflow: TextOverflow.ellipsis)),
+          if (_active(d)) ...[
+            const SizedBox(width: 10),
+            Container(width: 8, height: 8, decoration: const BoxDecoration(color: Tp.brandLime, shape: BoxShape.circle)),
+            const SizedBox(width: 6),
+            Text(tr('On now'), style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600)),
+          ],
+        ]),
         subtitle: Align(
           alignment: Alignment.centerLeft,
           child: ConstrainedBox(constraints: const BoxConstraints(maxWidth: 260), child: DropdownButton<String>(
@@ -573,7 +722,7 @@ class _AlexaAllowPageState extends ConsumerState<AlexaAllowPage> {
             child: ConstrainedBox(
               constraints: const BoxConstraints(maxWidth: 440),
               child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-                const Center(child: AlexaPair(size: 80)),
+                Center(child: AlexaPair(size: 80, connecting: _busy)),
                 const SizedBox(height: 28),
                 Text(tr('Connect {0} to Alexa?', [venue]), textAlign: TextAlign.center, style: Theme.of(context).textTheme.headlineSmall?.copyWith(fontWeight: FontWeight.w800, letterSpacing: -0.5)),
                 const SizedBox(height: 20),
