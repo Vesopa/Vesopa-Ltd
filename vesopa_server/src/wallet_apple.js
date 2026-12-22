@@ -845,6 +845,8 @@ function buildPassJson({ kind, config, brand, subject, serial, authToken, link, 
     // Apple: with authentication, sharing must be off too.
     if (own && own.faceId) pass.sharingProhibited = true;
     if (own && own.qr === false) delete pass.barcodes;
+    // A card to compare with, for a phone that refuses the tap one.
+    if (own && own.tap === false) delete pass.nfc;
     // Its logo already carries the club's name.
     if (own) delete pass.logoText;
   }
