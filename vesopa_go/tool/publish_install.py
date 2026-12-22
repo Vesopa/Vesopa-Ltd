@@ -143,6 +143,11 @@ def main():
     version, build = version_of(ipa)
     shown = f"{version} ({build})"
     print(f"== Vesopa Go {shown}")
+    # The live page's other labels (Android, TV, TestFlight) are kept, as publish_apk does.
+    connect()
+    _, live_folder = go_site.where()
+    merged, _ = go_site.keep_live_labels("install/index.html", (INSTALL / "index.html").read_bytes(), live_folder)
+    (INSTALL / "index.html").write_bytes(merged)
     stamp(INSTALL / "index.html", [
         (r'<p class="version">[^<]*</p>', f'<p class="version">Version {shown}</p>'),
     ])
