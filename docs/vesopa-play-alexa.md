@@ -120,7 +120,14 @@ In the console: **Build › Tools › Account linking**:
 
 **The sign-in itself** is its own application in Vesopa Auth, **Alexa** (`vesopa-alexa`), with the Alexa logo and every way of signing in. `vesopa_auth/scripts/alexa-client.js` makes it once; **Go - server**, live, runs it and puts its id and secret in the back office's `.env`. Its sign-in, venue and consent pages show the Vesopa Go icon joined to Alexa's.
 
-**From our own page:** `https://play.vesopa.com/alexa` connects and manages Alexa without starting in the Alexa app. It uses the skill's own **Alexa Client Id** and **Alexa Client Secret** (Build › Permissions, at the bottom), kept as the GitHub repository secrets `ALEXA_CLIENT_ID` and `ALEXA_CLIENT_SECRET`. In the console, turn on linking from a website and add the redirect address `https://play.vesopa.com/alexa/return`. `ALEXA_SKILL_STAGE` is `development` until the skill is published, then `live`.
+**From Vesopa Go and our own page** ("Allow users to link their account from within your application or website": On). **Connect Alexa** in Vesopa Go (1.3.11 and later) opens the Alexa app, which asks once and comes back, with no Vesopa sign-in and no venue to choose; without the Alexa app, Amazon's own sign-in asks. `https://play.vesopa.com/alexa` does the same from a browser. Both are `vesopa_server/src/alexa_amazon.js`. In the console, **Your Redirect URLs** needs both:
+
+- `https://play.vesopa.com/alexa/app` (Vesopa Go)
+- `https://play.vesopa.com/alexa/return` (the web page)
+
+The skill's **Alexa Client Id** is in the code; it isn't a secret. PKCE proves each request, so the **Alexa Client Secret** isn't needed. `ALEXA_SKILL_STAGE` is `development` until the skill is published, then `live`.
+
+Until this form is saved, an Echo says only "Account Linking Not Enabled" to an answer that carries Amazon's Link Account card, so the server leaves the card out until a first account has linked. Linking an Echo with a code works either way.
 
 **In Vesopa Go instead of a web page** ("Authenticate using your mobile application"). Vesopa Go knows the address from 1.3.10 (`vesopa_go/lib/ui/deep_links.dart`, `pages/play_alexa.dart`); an older one lets the browser open it, which goes on to the ordinary sign-in page:
 

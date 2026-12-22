@@ -102,6 +102,7 @@ class _PlayPageState extends ConsumerState<PlayPage> {
   String _section = 'home'; // the sidebar / tab, remembered
   String _service = 'spotify'; // the console's Spotify | Apple Music switch, remembered
   Map<String, dynamic>? _alexa; // the Vesopa Play Alexa skill: linked Echo Shows and their screens
+  Timer? _echos; // a new Echo appears by itself while the Alexa page is open
   late final PlayNowNotifier _now = ref.read(playNowProvider.notifier);
 
   TapApi get _api => ref.read(apiProvider);
@@ -118,12 +119,16 @@ class _PlayPageState extends ConsumerState<PlayPage> {
     });
     _load();
     Future.microtask(() => _now.pageOpen = true);
+    _echos = Timer.periodic(const Duration(seconds: 10), (_) {
+      if (_section == 'alexa' && _alexa != null) unawaited(_loadAlexa());
+    });
     _tick = Timer.periodic(const Duration(seconds: 1), (_) { if (mounted) setState(() {}); });
   }
 
   @override
   void dispose() {
     _tick?.cancel();
+    _echos?.cancel();
     _now.pageOpen = false;
     super.dispose();
   }
@@ -1711,10 +1716,12 @@ Future<void> pickAndCast(BuildContext context, WidgetRef ref) async {
   if (role != null && context.mounted) await castScreen(context, ref, role);
 }
 
-/// The cast button: the screen-and-arcs mark with its three arcs lighting in
-/// turn, a signal going out, in the device's accent (Settings, Appearance;
-/// owner, 2026-12-21: "show the signal animation of cast with chosen theme
-/// colour"). Still when the device asks for less motion.
+/// The cast button: the screen-and-arcs mark, in the device's accent
+/// (Settings, Appearance). Its arcs light in turn, a signal going out, only
+/// while a TV is being opened or its connection is lost, and twice when a TV
+/// has just connected or come back; then it rests, its arcs lit while a TV
+/// shows Vesopa and grey when none does (owner, 2026-12-22). Still when the
+/// device asks for less motion.
 class CastSignalButton extends ConsumerStatefulWidget {
   const CastSignalButton({super.key, this.size = 24});
   final double size;
@@ -1725,37 +1732,66 @@ class CastSignalButton extends ConsumerStatefulWidget {
 
 class _CastSignalButtonState extends ConsumerState<CastSignalButton> with SingleTickerProviderStateMixin {
   late final _spin = AnimationController(vsync: this, duration: const Duration(milliseconds: 1600));
+  CastPhase _phase = VesopaCast.phase.value;
+
+  @override
+  void initState() {
+    super.initState();
+    VesopaCast.phase.addListener(_changed);
+  }
 
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
+    _move();
+  }
+
+  void _changed() {
+    if (!mounted || _phase == VesopaCast.phase.value) return;
+    setState(() => _phase = VesopaCast.phase.value);
+    _move(news: true);
+  }
+
+  void _move({bool news = false}) {
     final still = MediaQuery.maybeDisableAnimationsOf(context) ?? false;
-    if (still) {
+    final busy = _phase == CastPhase.connecting || _phase == CastPhase.lost;
+    if (still || (!busy && !(news && _phase == CastPhase.connected))) {
       _spin.stop();
-      _spin.value = 1;
-    } else if (!_spin.isAnimating) {
-      _spin.repeat();
+      _spin.value = 0;
+    } else if (busy) {
+      if (!_spin.isAnimating) _spin.repeat();
+    } else {
+      _spin.repeat(count: 2).whenCompleteOrCancel(() {
+        if (mounted && _phase == CastPhase.connected) setState(() {});
+      });
     }
   }
 
   @override
   void dispose() {
+    VesopaCast.phase.removeListener(_changed);
     _spin.dispose();
     super.dispose();
   }
 
   @override
   Widget build(BuildContext context) {
-    final accent = Theme.of(context).colorScheme.primary;
-    final idle = Theme.of(context).colorScheme.onSurface.withValues(alpha: 0.35);
+    final scheme = Theme.of(context).colorScheme;
+    final accent = _phase == CastPhase.lost ? scheme.error : scheme.primary;
+    final idle = scheme.onSurface.withValues(alpha: 0.35);
     return IconButton(
-      tooltip: tr('Cast to a TV'),
+      tooltip: switch (_phase) {
+        CastPhase.idle => tr('Cast to a TV'),
+        CastPhase.connecting => tr('Connecting to the TV'),
+        CastPhase.connected => tr('Showing on a TV'),
+        CastPhase.lost => tr('The TV is not answering'),
+      },
       onPressed: () => pickAndCast(context, ref),
       icon: SizedBox.square(
         dimension: widget.size,
         child: AnimatedBuilder(
           animation: _spin,
-          builder: (context, _) => CustomPaint(painter: _CastSignalPainter(_spin.value, accent, idle)),
+          builder: (context, _) => CustomPaint(painter: _CastSignalPainter(_spin.isAnimating ? _spin.value : null, accent, _phase == CastPhase.idle ? scheme.onSurface : accent, idle, _phase == CastPhase.connected)),
         ),
       ),
     );
@@ -1763,17 +1799,23 @@ class _CastSignalButtonState extends ConsumerState<CastSignalButton> with Single
 }
 
 class _CastSignalPainter extends CustomPainter {
-  _CastSignalPainter(this.t, this.accent, this.idle);
-  final double t;
+  _CastSignalPainter(this.t, this.accent, this.screen, this.idle, this.lit);
+
+  /// How far the signal has gone; null at rest.
+  final double? t;
   final Color accent;
+  final Color screen;
   final Color idle;
+
+  /// At rest, a TV is showing Vesopa.
+  final bool lit;
 
   @override
   void paint(Canvas canvas, Size size) {
     final w = size.width;
     final stroke = w * 0.09;
     final frame = Paint()
-      ..color = accent
+      ..color = screen
       ..style = PaintingStyle.stroke
       ..strokeWidth = stroke
       ..strokeCap = StrokeCap.round;
@@ -1788,14 +1830,20 @@ class _CastSignalPainter extends CustomPainter {
     canvas.drawPath(path, frame);
     // The source dot and three arcs, lit one after another.
     final origin = Offset(w * 0.08, w * 0.84);
-    canvas.drawCircle(origin, stroke * 0.9, Paint()..color = accent);
+    canvas.drawCircle(origin, stroke * 0.9, Paint()..color = screen);
+    final at = t;
     for (var i = 0; i < 3; i++) {
       final r = w * (0.20 + i * 0.16);
-      final phase = (t * 4 - i).clamp(0.0, 1.0);
-      final fade = t > 0.75 ? (1 - (t - 0.75) / 0.25) : 1.0;
-      final on = (phase * fade).clamp(0.0, 1.0);
+      final double on;
+      if (at == null) {
+        on = lit ? 1 : 0;
+      } else {
+        final fade = at > 0.75 ? (1 - (at - 0.75) / 0.25) : 1.0;
+        on = ((at * 4 - i).clamp(0.0, 1.0) * fade).clamp(0.0, 1.0);
+      }
       final arc = Paint()
-        ..color = Color.lerp(idle, accent, on)!
+        // At rest with no TV the mark is one plain colour, like the icons beside it.
+        ..color = at == null && !lit ? screen : Color.lerp(idle, accent, on)!
         ..style = PaintingStyle.stroke
         ..strokeWidth = stroke
         ..strokeCap = StrokeCap.round;
@@ -1804,7 +1852,7 @@ class _CastSignalPainter extends CustomPainter {
   }
 
   @override
-  bool shouldRepaint(_CastSignalPainter old) => old.t != t || old.accent != accent || old.idle != idle;
+  bool shouldRepaint(_CastSignalPainter old) => old.t != t || old.accent != accent || old.screen != screen || old.idle != idle || old.lit != lit;
 }
 
 /// One Echo Show screen of the Vesopa Play Alexa skill: what it shows right

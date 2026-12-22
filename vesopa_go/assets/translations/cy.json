@@ -2070,5 +2070,12 @@
  "Show order numbers to collect, and your adverts": "Dangos rhifau archebion i'w casglu, a'ch hysbysebion",
  "Play and change the venue's music": "Chwarae a newid cerddoriaeth y lleoliad",
  "This works on every Echo on that Amazon account, for anyone who can speak to it. Disconnect at any time here, under Vesopa Play.": "Mae hyn yn gweithio ar bob Echo ar y cyfrif Amazon hwnnw, i unrhyw un sy'n gallu siarad ag ef. Datgysylltwch unrhyw bryd yma, dan Vesopa Play.",
- "Allow": "Caniatáu"
+ "Allow": "Caniatáu",
+ "Connecting Alexa…": "Yn cysylltu Alexa…",
+ "Say yes in the Alexa app. It brings you back here.": "Cytunwch yn yr ap Alexa. Bydd yn dod â chi'n ôl yma.",
+ "Amazon could not open here. Link an Echo with a code instead.": "Doedd dim modd agor Amazon yma. Cysylltwch Echo â chod yn lle hynny.",
+ "On now": "Ymlaen nawr",
+ "Connecting to the TV": "Yn cysylltu â'r teledu",
+ "Showing on a TV": "Yn dangos ar deledu",
+ "The TV is not answering": "Nid yw'r teledu'n ateb"
 }

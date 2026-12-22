@@ -32,8 +32,64 @@ class CastTv {
   int get hashCode => id.hashCode;
 }
 
+/// Where casting to a TV has got to.
+enum CastPhase { idle, connecting, connected, lost }
+
 class VesopaCast {
   VesopaCast._();
+
+  /// What the cast button shows (play_page.dart). It moves while a TV is being
+  /// found or opened, and while a connection is lost (owner, 2026-12-22).
+  static final phase = ValueNotifier<CastPhase>(CastPhase.idle);
+  static CastTv? _on;
+  static Timer? _watch;
+  static int _misses = 0;
+
+  /// [tv] is showing Vesopa: look at it now and then, so the button knows when
+  /// it goes, comes back or is stopped with its own remote.
+  static void _follow(CastTv tv) {
+    _on = tv;
+    _misses = 0;
+    phase.value = CastPhase.connected;
+    _watch?.cancel();
+    _watch = Timer.periodic(const Duration(seconds: 20), (_) => unawaited(_look(tv)));
+  }
+
+  static bool _looking = false;
+  static Future<void> _look(CastTv tv) async {
+    if (_looking || phase.value == CastPhase.connecting) return;
+    _looking = true;
+    bool? showing;
+    try {
+      final link = await _CastLink.open(tv);
+      try {
+        showing = await link.showing(appId).timeout(const Duration(seconds: 6));
+      } finally {
+        await link.close();
+      }
+    } catch (_) {
+      showing = null; // it did not answer
+    }
+    _looking = false;
+    if (_on == tv && phase.value != CastPhase.connecting) seen(showing);
+  }
+
+  /// One look at the TV: true it shows Vesopa, false it shows something else,
+  /// null it did not answer. One silence is a Wi-Fi hiccup, two is lost, and
+  /// after three minutes it is let go.
+  @visibleForTesting
+  static void seen(bool? showing) {
+    _misses = showing == null ? _misses + 1 : 0;
+    if (showing == true) {
+      phase.value = CastPhase.connected;
+    } else if (showing == false || _misses >= 9) {
+      _watch?.cancel();
+      _on = null;
+      phase.value = CastPhase.idle;
+    } else if (_misses >= 2) {
+      phase.value = CastPhase.lost;
+    }
+  }
 
   /// Vesopa's Google Cast receiver (cast.google.com/publish, "Vesopa").
   static const appId = 'A4D52737';
@@ -84,11 +140,24 @@ class VesopaCast {
   /// Opens Vesopa's receiver on [tv] and sends it [message] (JSON). Throws a
   /// [CastFailure] with words a clerk can act on.
   static Future<void> show(CastTv tv, Map<String, Object?> message, {Duration timeout = const Duration(seconds: 20)}) async {
-    final link = await _CastLink.open(tv);
+    final before = _on;
+    phase.value = CastPhase.connecting;
+    var opened = false;
     try {
-      await link.launch(appId, namespace, message).timeout(timeout, onTimeout: () => throw CastFailure(tr('The TV did not answer in time. Check it is on and on the same Wi-Fi.')));
+      final link = await _CastLink.open(tv);
+      try {
+        await link.launch(appId, namespace, message).timeout(timeout, onTimeout: () => throw CastFailure(tr('The TV did not answer in time. Check it is on and on the same Wi-Fi.')));
+      } finally {
+        await link.close();
+      }
+      opened = true;
     } finally {
-      await link.close();
+      if (opened) {
+        _follow(tv);
+      } else {
+        // The TV that was already showing Vesopa still is.
+        phase.value = before == null ? CastPhase.idle : CastPhase.connected;
+      }
     }
   }
 }
@@ -175,6 +244,16 @@ class _CastLink {
     _send(transport, ns, message);
     // Give the message a moment on the wire before the socket closes.
     await Future<void>.delayed(const Duration(milliseconds: 600));
+  }
+
+  /// Whether the TV has [appId] open now.
+  Future<bool> showing(String appId) async {
+    final status = _inbox.stream.firstWhere((f) => f.namespace == _nsReceiver && f.json?['type'] == 'RECEIVER_STATUS');
+    _send('receiver-0', _nsConnection, const {'type': 'CONNECT'});
+    _send('receiver-0', _nsReceiver, {'type': 'GET_STATUS', 'requestId': ++_request});
+    final s = (await status).json!['status'];
+    final apps = s is Map ? s['applications'] : null;
+    return apps is List && apps.any((a) => a is Map && a['appId'] == appId);
   }
 
   Future<void> close() async {

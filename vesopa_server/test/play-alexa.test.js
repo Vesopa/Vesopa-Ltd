@@ -33,6 +33,7 @@ function fakePool() {
       if (/^DELETE FROM epos_play_alexa_accounts WHERE refresh_hash IS NULL/.test(sql)) { db.accounts = db.accounts.filter((x) => x.refresh_hash || x.code_expires >= a[0]); return [{}]; }
       if (/^INSERT INTO epos_play_alexa_accounts/.test(sql)) { db.accounts.push({ id: db.nextId++, office: a[0], linked_by: a[1], linked_at: a[2], code_hash: a[3], code_expires: a[4], redirect_uri: a[5], code_challenge: a[6], refresh_hash: null }); return [{}]; }
       if (/^SELECT \* FROM epos_play_alexa_accounts WHERE/.test(sql)) { const col = /WHERE (\w+) =/.exec(sql)[1]; return [db.accounts.filter((x) => x[col] === a[0])]; }
+      if (/^SELECT id FROM epos_play_alexa_accounts WHERE refresh_hash IS NOT NULL/.test(sql)) return [db.accounts.filter((x) => x.refresh_hash).slice(0, 1)];
       if (/^UPDATE epos_play_alexa_accounts SET code_hash = NULL/.test(sql)) { const x = db.accounts.find((y) => y.id === a[1] && y.code_hash === a[2]); if (x) Object.assign(x, { code_hash: null, code_expires: null, refresh_hash: a[0] }); return [{ affectedRows: x ? 1 : 0 }]; }
       if (/^SELECT id, linked_by, linked_at FROM epos_play_alexa_accounts/.test(sql)) return [db.accounts.filter((x) => x.office === a[0] && x.refresh_hash)];
       if (/^DELETE FROM epos_play_alexa_accounts WHERE office/.test(sql)) { const n = db.accounts.length; db.accounts = db.accounts.filter((x) => !(x.office === a[0] && x.id === a[1])); return [{ affectedRows: n - db.accounts.length }]; }
@@ -116,7 +117,7 @@ async function fromTheAlexaApp() {
     begin: (o) => { returnTo = o.returnTo; return { url: 'https://auth.vesopa.com/oauth/authorize?x=1' }; },
     complete: async (q) => { if (q.error) throw new Error(q.error); return { claims, returnTo }; },
   };
-  const mk = (over = {}) => createAlexa({ pool, play: fakePlay(), kitchen: fakeKitchen(), skillId: SKILL, verify: false, adverts: async () => [], log: { warn() {} }, tokenKey: 'K', linkFromApp: true, ...over });
+  const mk = (over = {}) => createAlexa({ pool, play: fakePlay(), kitchen: fakeKitchen(), skillId: SKILL, verify: false, adverts: async () => [], log: { warn() {} }, tokenKey: 'K', linkFromApp: true, fetchImpl: (...a) => fetchImpl(...a), amazon: { id: 'AMZ-ID', secret: '', stage: 'development' }, ...over });
   const svc = mk();
   let sites = [{ id: 1, name: 'Tom & Co', contact_email: OFFICE, status: 'active', home: true }, { id: 2, name: '<b>Two</b>', contact_email: 'two@x.test', status: 'active' }];
   let refused = false;
@@ -131,7 +132,6 @@ async function fromTheAlexaApp() {
   };
   app.use(linkRoutes({
     pool, svc, secret: 'CLIENT-SECRET', client, playClient: client, find: async () => user, sitesOf: async () => ({ sites, refused }),
-    site: { fetchImpl, amazon: { id: 'AMZ-ID', secret: 'AMZ-SECRET' }, stage: 'development' },
   }));
   const server = app.listen(0);
   await new Promise((go) => server.once('listening', go));
@@ -247,6 +247,10 @@ async function fromTheAlexaApp() {
     }
 
     const say = (token, request, o) => { const e = envelope(request, o); if (token) e.context.System.user = { accessToken: token }; return svc.handle(e); };
+    // Before anybody has linked, Amazon may refuse its card: the code alone.
+    const fresh = await mk({ pool: fakePool() }).handle(envelope({ type: 'LaunchRequest' }));
+    assert.ok(!fresh.response.card);
+    assert.match(words(fresh), /six-digit code/);
     // Not connected: told how, with Amazon's own card in the Alexa app.
     r = await say(null, { type: 'LaunchRequest' });
     assert.strictEqual(r.response.card.type, 'LinkAccount');
@@ -351,11 +355,13 @@ async function fromTheAlexaApp() {
     r = await get(`/alexa/return?code=C&state=${ap.searchParams.get('state')}`, me);
     assert.strictEqual(r.headers.get('location'), '/alexa?site=1&done=connected');
     assert.deepStrictEqual(amazon.map((x) => new URL(x.url).host), ['api.amazon.com', 'api.eu.amazonalexa.com', 'api.amazonalexa.com']);
+    // PKCE to Amazon as well: no client secret needed.
+    assert.strictEqual(s256(new URLSearchParams(amazon[0].body).get('code_verifier')), ap.searchParams.get('code_challenge'));
+    assert.ok(!new URLSearchParams(amazon[0].body).has('client_secret'));
     const sent = JSON.parse(amazon[2].body);
     assert.strictEqual(sent.stage, 'development');
     const { authCode, authCodeVerifier, redirectUri } = sent.accountLinkRequest;
     assert.strictEqual((await swap(authCode, basic('CLIENT-SECRET'), redirectUri, authCodeVerifier)).status, 200);
-    assert.ok(!(await open()).includes('AMZ-SECRET'));
     // Amazon says no everywhere: said plainly, nothing connected.
     regions = {};
     const n = (await svc.view(OFFICE)).accounts.length;
@@ -363,6 +369,30 @@ async function fromTheAlexaApp() {
     r = await get(`/alexa/return?code=C&state=${new URL(r.headers.get('location')).searchParams.get('state')}`, me);
     assert.strictEqual(r.status, 502);
     assert.strictEqual((await svc.view(OFFICE)).accounts.length, n);
+    // Connect Alexa in Vesopa Go: Amazon's Alexa app asks, no Vesopa sign-in.
+    const begun = svc.amazon.startInGo(OFFICE, 'till 1');
+    const inApp = new URL(begun.app);
+    assert.strictEqual(inApp.origin + inApp.pathname, 'https://alexa.amazon.com/spa/skill-account-linking-consent');
+    assert.deepStrictEqual(['fragment', 'client_id', 'scope', 'skill_stage', 'response_type', 'redirect_uri', 'state'].map((k) => inApp.searchParams.get(k)),
+      ['skill-account-linking-consent', 'AMZ-ID', 'alexa::skills:account_linking', 'development', 'code', 'https://play.vesopa.com/alexa/app', begun.state]);
+    assert.strictEqual(new URL(begun.web).host, 'www.amazon.com');
+    await assert.rejects(svc.amazon.finishInGo('two@x.test', { state: begun.state, code: 'C' }), (e) => e.status === 400, 'another venue');
+    await assert.rejects(svc.amazon.finishInGo(OFFICE, { state: 'x', code: 'C' }), (e) => e.status === 400);
+    regions = { 'api.eu.amazonalexa.com': 201 };
+    amazon.length = 0;
+    assert.deepStrictEqual(await svc.amazon.finishInGo(OFFICE, { state: begun.state, code: 'C' }), { connected: true });
+    const goLink = JSON.parse(amazon[1].body).accountLinkRequest;
+    assert.strictEqual((await swap(goLink.authCode, basic('CLIENT-SECRET'), goLink.redirectUri, goLink.authCodeVerifier)).status, 200);
+    await assert.rejects(svc.amazon.finishInGo(OFFICE, { state: begun.state, code: 'C' }), (e) => e.status === 400, 'once');
+    assert.deepStrictEqual(await svc.amazon.finishInGo(OFFICE, { state: svc.amazon.startInGo(OFFICE, 't').state }), { connected: false }, 'Cancel at Amazon');
+    regions = {};
+    await assert.rejects(svc.amazon.finishInGo(OFFICE, { state: svc.amazon.startInGo(OFFICE, 't').state, code: 'C' }), (e) => e.status === 502);
+    assert.throws(() => mk({ linkFromApp: false }).amazon.startInGo(OFFICE, 't'), (e) => e.status === 503);
+    assert.strictEqual((await svc.view(OFFICE)).can_connect, true);
+    // A browser that opened Amazon's answer hands it to Go.
+    assert.strictEqual((await get('/alexa/app?code=C&state=a%26b', on)).headers.get('location'), 'vesopago://alexa?code=C&state=a%26b');
+    ok('Connect Alexa in Vesopa Go: agreed in the Alexa app, finished by the venue that asked');
+
     // A role taken away counts at once; signing out ends it.
     refused = true;
     assert.strictEqual((await get('/alexa', me)).status, 403);

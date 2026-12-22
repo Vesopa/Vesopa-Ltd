@@ -18,6 +18,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:vesopa_go/data/api.dart';
 import 'package:vesopa_go/data/models.dart';
 import 'package:vesopa_go/data/session.dart';
+import 'package:vesopa_go/play/cast.dart';
 import 'package:vesopa_go/play/play_state.dart';
 import 'package:vesopa_go/ui/pages/play_alexa.dart';
 import 'package:vesopa_go/ui/pages/play_page.dart';
@@ -65,7 +66,7 @@ class _FakeApi extends TapApi {
         'settings': {'look': 'vesopa', 'motion': true, 'adverts': true},
         'venue_look': {'accent': '#E8A33D', 'logo': null},
         'devices': [
-          {'id': 'e1', 'name': 'Kitchen Echo Show 15', 'role': 'kitchen'},
+          {'id': 'e1', 'name': 'Kitchen Echo Show 15', 'role': 'kitchen', 'last_seen': DateTime.now().toUtc().toIso8601String()},
           {'id': 'e2', 'name': 'Counter Echo Show 8', 'role': 'customer'},
         ],
         'screens': {
@@ -87,6 +88,8 @@ class _FakeApi extends TapApi {
   @override
   Future<Map<String, dynamic>> post(String path, Map<String, Object?> body) async {
     posts.add((path, body));
+    if (path.endsWith('/alexa/connect')) return const {'app': 'https://alexa.amazon.com/spa/skill-account-linking-consent?state=S9', 'web': 'https://www.amazon.com/ap/oa?state=S9', 'state': 'S9'};
+    if (path.endsWith('/alexa/finish')) return {'connected': body['code'] != null};
     if (path.endsWith('/authorize')) return {'url': 'https://layla.amazon.com/api/skill/link/M1?code=c&state=${body['state']}&source=app'};
     return const {};
   }
@@ -217,6 +220,7 @@ void main() {
       expect(tester.takeException(), isNull);
       expect(find.text('Alexa is connected'), findsOneWidget);
       expect(find.text('Kitchen Echo Show 15'), findsOneWidget);
+      expect(find.text('On now'), findsOneWidget, reason: 'only the Echo seen just now');
       await _shot(tester, key, dir, 'alexa-$name');
       final page = find.byType(Scrollable).last;
       Future<void> tap(Finder f) async {
@@ -245,6 +249,94 @@ void main() {
     for (final other in ['https://play.vesopa.com/alexa$q', 'https://go.vesopa.com/alexa/app$q', 'http://play.vesopa.com/alexa/app$q', 'vesopago://link?c=ABCD1234']) {
       expect(alexaAsk(Uri.parse(other)), isNull, reason: other);
     }
+  });
+
+  test('Amazon\'s answer is told from its request', () {
+    for (final own in ['https://play.vesopa.com/alexa/app?code=C&state=S', 'vesopago://alexa?error=access_denied&state=S']) {
+      expect(alexaAnswer(Uri.parse(own))?['state'], 'S', reason: own);
+    }
+    for (final other in ['https://play.vesopa.com/alexa/app?client_id=vesopa-play-alexa&state=S', 'https://go.vesopa.com/alexa/app?code=C&state=S', 'vesopago://link?c=ABCD1234', 'vesopago://spotify-auth?code=C&state=S']) {
+      expect(alexaAnswer(Uri.parse(other)), isNull, reason: other);
+    }
+  });
+
+  test('Connect Alexa: the Alexa app asks; without it Amazon\'s sign-in does', () async {
+    final api = _FakeApi();
+    final apps = <Uri>[];
+    final sheets = <String>[];
+    Future<String> sheet(String u) async { sheets.add(u); return 'vesopago://alexa?code=C2&state=S10'; }
+    alexaStep.value = AlexaStep.rest;
+    await connectAlexa(api, openApp: (u) async { apps.add(u); return true; }, openSheet: sheet);
+    expect(apps.single.host, 'alexa.amazon.com');
+    expect(sheets, isEmpty);
+    expect(alexaStep.value, AlexaStep.asking);
+    // The answer comes back as a link into Go; twice counts once.
+    await finishAlexa(api, const {'code': 'C', 'state': 'S9'});
+    await finishAlexa(api, const {'code': 'C', 'state': 'S9'});
+    expect(api.posts.where((p) => p.$1.endsWith('/finish')).map((p) => p.$2).toList(), [{'state': 'S9', 'code': 'C'}]);
+    expect(alexaStep.value, AlexaStep.connected);
+
+    await connectAlexa(api, openApp: (_) async => false, openSheet: sheet);
+    expect(sheets.single, startsWith('https://www.amazon.com/ap/oa'));
+    expect(api.posts.last.$2, {'state': 'S10', 'code': 'C2'});
+    // Said no at Amazon, and closed the sheet: back to rest, nothing alarming.
+    await finishAlexa(api, const {'error': 'access_denied', 'state': 'S11'});
+    expect(alexaStep.value, AlexaStep.rest);
+    await connectAlexa(api, openApp: (_) async => throw PlatformException(code: 'ACTIVITY_NOT_FOUND'), openSheet: (_) async => throw PlatformException(code: 'CANCELED'));
+    expect(alexaStep.value, AlexaStep.rest);
+    expect(alexaTrouble.value, isNull);
+  });
+
+  testWidgets('Alexa and cast marks move only while connecting, then rest', (tester) async {
+    Future<void> show(Widget w) => tester.pumpWidget(ProviderScope(child: MaterialApp(home: Scaffold(body: Center(child: w)))));
+    Future<bool> moving() async {
+      await tester.pump(const Duration(milliseconds: 100));
+      return tester.hasRunningAnimations;
+    }
+
+    await show(const AlexaPair());
+    expect(await moving(), isFalse);
+    await show(const AlexaPair(connecting: true));
+    expect(await moving(), isTrue);
+    await show(const AlexaPair());
+    expect(await moving(), isFalse);
+    await show(const AlexaPair(found: 1));
+    expect(await moving(), isTrue, reason: 'a new connection');
+    await tester.pump(const Duration(seconds: 5));
+    expect(await moving(), isFalse, reason: 'and then it relaxes');
+
+    VesopaCast.phase.value = CastPhase.idle;
+    await show(const CastSignalButton());
+    await tester.pump(const Duration(seconds: 1));
+    expect(await moving(), isFalse);
+    for (final (phase, moves) in [(CastPhase.connecting, true), (CastPhase.lost, true), (CastPhase.idle, false)]) {
+      VesopaCast.phase.value = phase;
+      await tester.pump(const Duration(seconds: 4));
+      expect(await moving(), moves, reason: phase.name);
+    }
+    VesopaCast.phase.value = CastPhase.connected;
+    await tester.pump();
+    expect(await moving(), isTrue);
+    await tester.pump(const Duration(seconds: 4));
+    await tester.pump();
+    expect(await moving(), isFalse);
+    VesopaCast.phase.value = CastPhase.idle;
+  });
+
+  test('a TV that stops answering is lost, comes back, and is let go', () {
+    VesopaCast.phase.value = CastPhase.connected;
+    VesopaCast.seen(null);
+    expect(VesopaCast.phase.value, CastPhase.connected, reason: 'one silence');
+    VesopaCast.seen(null);
+    expect(VesopaCast.phase.value, CastPhase.lost);
+    VesopaCast.seen(true);
+    expect(VesopaCast.phase.value, CastPhase.connected);
+    VesopaCast.seen(false);
+    expect(VesopaCast.phase.value, CastPhase.idle, reason: 'stopped on the TV');
+    for (var i = 0; i < 9; i++) {
+      VesopaCast.seen(null);
+    }
+    expect(VesopaCast.phase.value, CastPhase.idle);
   });
 
   testWidgets('Connect to Alexa: Allow and Cancel go back to the Alexa app', (tester) async {

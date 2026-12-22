@@ -54,6 +54,7 @@
  *   POST .../play/alexa/accounts/:id/disconnect
  *   POST .../play/alexa/settings              { look?, motion?, adverts? }
  *   POST /till/play/alexa/authorize           Allow, in Vesopa Go (alexa_link.js)
+ *   POST /till/play/alexa/connect, /finish    Connect Alexa, in Go (alexa_amazon.js)
  *
  * Set-up (owner's Amazon Developer account): docs/vesopa-play-alexa.md, and
  * the skill package in vesopa_server/alexa/vesopa-play/.
@@ -65,6 +66,7 @@ const tls = require('tls');
 const express = require('express');
 const { playable, advertToken, advertDocument, advertWords, pauseAdverts } = require('./play_alexa_adverts');
 const { createAccounts } = require('./alexa_link');
+const { createAmazon } = require('./alexa_amazon');
 const { createSettings } = require('./play_alexa_settings');
 const { screenDocument, screenToken, PER_PAGE, AMBER } = require('./play_alexa_screens');
 
@@ -184,8 +186,9 @@ const open = (t) => (t.stations || []).some((s) => s.status !== 'done');
 
 // ---- The service ----------------------------------------------------------------
 
-function createAlexa({ pool, play, kitchen = require('./kitchen'), adverts = (office) => require('./display_adverts').advertsFor(pool, office), mediaBase = process.env.BACKOFFICE_URL || 'https://backoffice.vesopaepos.com', skillId = process.env.ALEXA_SKILL_ID, fetchImpl = fetch, now = () => new Date(), verify = true, log = console, tokenKey = process.env.JWT_SECRET, linkFromApp = Boolean(process.env.ALEXA_LINK_CLIENT_SECRET), brandFor, settleMs = 500 }) {
+function createAlexa({ pool, play, kitchen = require('./kitchen'), adverts = (office) => require('./display_adverts').advertsFor(pool, office), mediaBase = process.env.BACKOFFICE_URL || 'https://backoffice.vesopaepos.com', skillId = process.env.ALEXA_SKILL_ID, fetchImpl = fetch, now = () => new Date(), verify = true, log = console, tokenKey = process.env.JWT_SECRET, linkFromApp = Boolean(process.env.ALEXA_LINK_CLIENT_SECRET), brandFor, settleMs = 500, amazon: amazonKeys = {} }) {
   const accounts = createAccounts({ pool, tokenKey, now });
+  const amazon = createAmazon({ accounts, skillId, fetchImpl, now: () => now().getTime(), log, linking: linkFromApp, ...amazonKeys });
   const settings = createSettings({ pool, mediaBase, log, ...(brandFor ? { brandFor } : {}) });
   let ready = null;
   function ensure() {
@@ -328,7 +331,7 @@ function createAlexa({ pool, play, kitchen = require('./kitchen'), adverts = (of
   async function view(office) {
     await ensure();
     const [list, s, linked, chosen, venue] = await Promise.all([devices(office), screens(office), accounts.list(office), settings.get(office), settings.venueBrand(office)]);
-    return { configured: Boolean(skillId), skill_name: 'Vesopa Play', devices: list, screens: s, accounts: linked, settings: chosen, venue_look: venue };
+    return { configured: Boolean(skillId), skill_name: 'Vesopa Play', devices: list, screens: s, accounts: linked, settings: chosen, venue_look: venue, can_connect: amazon.ready };
   }
 
   /** "Disconnect" in Go or the back office: that Amazon account's Echos. */
@@ -391,7 +394,7 @@ function createAlexa({ pool, play, kitchen = require('./kitchen'), adverts = (of
     reprompt, role: 'steps', apl: hasScreen(body), maxVersion: maxVersion(body), listen: venue === null ? 'link' : 'help',
     screen: hasScreen(body) ? { title, venue: venue || '', hint, steps: lines } : null,
   });
-  const linkMenu = () => (linkFromApp
+  const linkMenu = (card) => (card
     ? ['Welcome to Vesopa Play. To connect your venue, open the Alexa app on your phone, find Vesopa Play under your skills, and link your account. Or say the six-digit code from Vesopa Go.', CONNECT_STEPS, 'Say "Alexa, open Vesopa Screen" when you have linked it']
     : ['Welcome to Vesopa Play. To link this Echo to your venue, open Vesopa Go, go to Vesopa Play, choose a screen and tap Link an Echo Show. Then say the six-digit code.', LINK_STEPS, 'The code works for 15 minutes']);
   /** The account is connected, but this Echo has not been told its screen. */
@@ -693,10 +696,14 @@ function createAlexa({ pool, play, kitchen = require('./kitchen'), adverts = (of
         if (!link) return say('That code did not work. Make a new one in Vesopa Go and say its six numbers.', { reprompt: 'Say the six-digit code from Vesopa Go.' });
         return screenReply(link.office, link.role, body, `Linked. This Echo is now the ${ROLE_NAMES[link.role]}.`);
       }
-      const [said, lines, hint] = linkMenu();
-      const r = steps(body, said, linkFromApp ? 'Connect your venue' : 'Link this Echo to your venue', lines, hint, 'Say the six-digit code from Vesopa Go.', null);
+      // Until account linking is saved in Amazon's console, Amazon refuses a
+      // whole answer that has its card, and the Echo shows only "Account
+      // Linking Not Enabled". So: the code, until a first account has linked.
+      const card = linkFromApp && await accounts.everLinked();
+      const [said, lines, hint] = linkMenu(card);
+      const r = steps(body, said, card ? 'Connect your venue' : 'Link this Echo to your venue', lines, hint, 'Say the six-digit code from Vesopa Go.', null);
       // Amazon puts a "Link account" card in the person's Alexa app.
-      if (linkFromApp) r.response.card = { type: 'LinkAccount' };
+      if (card) r.response.card = { type: 'LinkAccount' };
       return r;
     }
 
@@ -870,7 +877,7 @@ function createAlexa({ pool, play, kitchen = require('./kitchen'), adverts = (of
     return { role: t.r, screen: (await screens(t.o))[t.r] };
   }
 
-  return { ensure, accounts, disconnect, devices, createLink, unlink, setRole, rename, saveSettings, looks, screens, view, handle, castToken, castScreen, verifyOn: verify, skillId, fetchImpl, now };
+  return { ensure, accounts, amazon, disconnect, devices, createLink, unlink, setRole, rename, saveSettings, looks, screens, view, handle, castToken, castScreen, verifyOn: verify, skillId, fetchImpl, now };
 }
 
 /** Routes: the skill endpoint (root) plus the till and back-office views. */
@@ -940,6 +947,9 @@ function alexaRoutes({ svc, secret, pool }) {
   tills.post('/play/cast/token', terminal, wrap(async (req) => req.office, () => '', (req, o) => svc.castToken(secret, o, String((req.body && req.body.role) || ''))));
   // The Alexa app opened Go to link an account, and Allow was pressed there.
   tills.post('/play/alexa/authorize', terminal, wrap(async (req) => req.office, (req) => tillName(req), (req, o, by) => require('./alexa_link').authorizeInGo(svc, o, by, req.body)));
+  // Connect Alexa, pressed in Go: Amazon asks, and Go brings back the answer.
+  tills.post('/play/alexa/connect', terminal, wrap(async (req) => req.office, tillName, (req, o, by) => svc.amazon.startInGo(o, by)));
+  tills.post('/play/alexa/finish', terminal, wrap(async (req) => req.office, tillName, async (req, o) => { await svc.ensure(); return svc.amazon.finishInGo(o, req.body); }));
   mount(tills, async (req) => req.office, tillName, terminal, terminal);
   router.use('/till', tills);
 
