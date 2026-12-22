@@ -1809,9 +1809,9 @@ class _EchoScreenCard extends ConsumerWidget {
       screen.addAll({'title': 'VESOPA PLAY', 'line1': now.item!['name'], 'line2': ((now.item!['artists'] as List?) ?? const []).join(', ')});
     }
     final fallback = switch (role) {
-      'kitchen' => {'title': 'ORDERS', 'line1': tr('No orders waiting'), 'line2': tr('Say "Alexa, ask Vesopa Play what\'s next"')},
+      'kitchen' => {'title': 'ORDERS', 'line1': tr('No orders waiting'), 'line2': tr('Say "Alexa, ask Vesopa Go what\'s next"')},
       'customer' => {'title': tr('YOUR ORDER'), 'line1': tr('Welcome'), 'line2': tr('Orders ready for collection show here')},
-      _ => {'title': tr('VESOPA PLAY'), 'line1': tr('Nothing playing'), 'line2': tr('Say "Alexa, ask Vesopa Play to play some jazz"')},
+      _ => {'title': tr('VESOPA PLAY'), 'line1': tr('Nothing playing'), 'line2': tr('Say "Alexa, ask Vesopa Go to play some jazz"')},
     };
     String word(String k) => '${screen[k] ?? fallback[k] ?? ''}';
     final linked = devices.isNotEmpty;
@@ -2042,7 +2042,7 @@ class _CastPickerState extends State<_CastPicker> {
   }
 }
 
-/// A six-digit code the Echo Show is told once: "Alexa, open Vesopa Play",
+/// A six-digit code the Echo Show is told once: "Alexa, open Vesopa Go",
 /// then the code. The skill then knows the venue and which screen to draw.
 Future<void> _linkEcho(BuildContext context, WidgetRef ref, String role, Future<void> Function() onChanged) async {
   try {
@@ -2054,7 +2054,7 @@ Future<void> _linkEcho(BuildContext context, WidgetRef ref, String role, Future<
       builder: (ctx) => AlertDialog(
         title: Text(tr('Link an Echo Show: {0}', [_roleNames[role]])),
         content: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Text(tr('1. On the Echo Show, say "Alexa, open Vesopa Play".')),
+          Text(tr('1. On the Echo Show, say "Alexa, open Vesopa Go".')),
           const SizedBox(height: 6),
           Text(tr('2. When it asks for the code, say these six numbers:')),
           const SizedBox(height: 12),
@@ -2079,8 +2079,8 @@ class _AlexaHowTo extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final lines = role == 'kitchen'
-        ? const ['"Alexa, ask Vesopa Play what\'s next"', '"Alexa, tell Vesopa Play order 12 is ready"', '"Alexa, ask Vesopa Play how many orders are waiting"']
-        : ['"Alexa, open Vesopa Play" shows the order being rung up and its total', tr('Orders ready for collection appear by themselves'), '"Alexa, ask Vesopa Play to play some jazz" plays on the venue\'s Spotify'];
+        ? const ['"Alexa, ask Vesopa Go what\'s next"', '"Alexa, tell Vesopa Go order 12 is ready"', '"Alexa, ask Vesopa Go how many orders are waiting"']
+        : ['"Alexa, open Vesopa Go" shows the order being rung up and its total', tr('Orders ready for collection appear by themselves'), '"Alexa, ask Vesopa Go to play some jazz" plays on the venue\'s Spotify'];
     return Card(
       child: Padding(
         padding: const EdgeInsets.all(16),
