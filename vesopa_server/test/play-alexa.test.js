@@ -462,6 +462,11 @@ async function touches() {
   s = await send('show', 'nowplaying');
   assert.strictEqual(dev.role, 'kitchen');
   for (const g of ['"DoublePress"', '["media","next"]', '["media","like"]', '"handleTick"', '"sequencer":"slider","arguments":["media","seek",', '["media","speakers"]', '["show","home"]']) assert.ok(s.text.includes(g), g);
+  // Pictures, not words: a button's word is only what a screen reader says.
+  const { GRAPHICS } = require('../src/play_alexa_screens');
+  assert.ok(s.screen.nav.length >= 3 && s.screen.nav.every((n) => GRAPHICS[n.icon] && n.label));
+  for (const w of ['Playlists', 'Up next', 'Back']) assert.ok(s.text.includes(`"accessibilityLabel":"${w}"`) && !s.text.includes(`"text":"${w}"`), w);
+  for (const [, name] of s.text.matchAll(/"source":"([a-z]+)"/g)) assert.ok(GRAPHICS[name], `no picture called ${name}`);
   s = await send('media', 'pause');
   assert.deepStrictEqual(calls.pop(), ['pause', {}]);
   assert.ok(s.text.includes('["media","play"]'), 'the button turns at once');
@@ -480,6 +485,7 @@ async function touches() {
   s = await send('media', 'speakers');
   assert.deepStrictEqual(s.screen.tiles.map((t) => [t.name, t.about]), [['Bar', 'Speaker, playing'], ['Whole venue', 'Google speaker or group'], ['Terrace Echo', 'Speaker, asleep']]);
   assert.ok(!s.text.includes('["media","speaker","d1"]'), 'the one playing needs no touch');
+  assert.deepStrictEqual(s.screen.tiles.map((t) => t.icon), ['speaker', 'speakers', 'speaker'], 'a group has its own picture');
   s = await send('media', 'volume', 0.35);
   assert.deepStrictEqual(calls.pop(), ['volume', { volume: 35 }]);
   assert.strictEqual(s.screen.title, 'Speakers');

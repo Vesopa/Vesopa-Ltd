@@ -24,6 +24,7 @@
  * a customer's screen has none but swiping through the adverts.
  *   an order     tap: open it; swipe right: ready; hold: Alexa reads it out
  *   the cover    tap: play or pause; swipe left: next song; double tap: like
+ *   the heart    like
  *   the song and volume lines: drag, or touch where it should be
  *   speakers, playlists, what is next: tap one
  */
@@ -61,7 +62,7 @@ const GRAPHICS = {
     ],
   },
 };
-/** The buttons under a song, on a 24 x 24 grid. */
+/** Every button's picture, on a 24 x 24 grid (most are Google's Material icons, Apache 2.0). */
 const KEYS = {
   quieter: 'M4 9L4 15L8 15L13 20L13 4L8 9ZM16 11L22 11L22 13L16 13Z',
   previous: 'M6 6L8 6L8 18L6 18ZM19 6L19 18L9.5 12Z',
@@ -69,11 +70,27 @@ const KEYS = {
   pause: 'M6 5L10 5L10 19L6 19ZM14 5L18 5L18 19L14 19Z',
   next: 'M5 6L14.5 12L5 18ZM16 6L18 6L18 18L16 18Z',
   louder: 'M4 9L4 15L8 15L13 20L13 4L8 9ZM16 11L18 11L18 9L20 9L20 11L22 11L22 13L20 13L20 15L18 15L18 13L16 13Z',
+  volume: 'M3 9L3 15L7 15L12 20L12 4L7 9ZM16.5 12C16.5 10.23 15.48 8.71 14 7.97L14 16.02C15.48 15.29 16.5 13.77 16.5 12ZM14 3.23L14 5.29C16.89 6.15 19 8.83 19 12C19 15.17 16.89 17.85 14 18.71L14 20.77C18.01 19.86 21 16.28 21 12C21 7.72 18.01 4.14 14 3.23Z',
+  like: 'M12 21.35L10.55 20.03C5.4 15.36 2 12.28 2 8.5C2 5.42 4.42 3 7.5 3C9.24 3 10.91 3.81 12 5.09C13.09 3.81 14.76 3 16.5 3C19.58 3 22 5.42 22 8.5C22 12.28 18.6 15.36 13.45 20.04Z',
+  music: 'M12 3L12 13.55C11.41 13.21 10.73 13 10 13C7.79 13 6 14.79 6 17C6 19.21 7.79 21 10 21C12.21 21 14 19.21 14 17L14 7L18 7L18 3Z',
+  playlists: 'M20 2L8 2C6.9 2 6 2.9 6 4L6 16C6 17.1 6.9 18 8 18L20 18C21.1 18 22 17.1 22 16L22 4C22 2.9 21.1 2 20 2ZM18 7L15 7L15 12.5C15 13.88 13.88 15 12.5 15C11.12 15 10 13.88 10 12.5C10 11.12 11.12 10 12.5 10C13.07 10 13.58 10.19 14 10.51L14 5L18 5ZM4 6L2 6L2 20C2 21.1 2.9 22 4 22L18 22L18 20L4 20Z',
+  queue: 'M15 6L3 6L3 8L15 8ZM15 10L3 10L3 12L15 12ZM3 16L11 16L11 14L3 14ZM17 6L17 14.18C16.69 14.07 16.35 14 16 14C14.34 14 13 15.34 13 17C13 18.66 14.34 20 16 20C17.66 20 19 18.66 19 17L19 8L22 8L22 6Z',
+  orders: 'M11 9L9 9L9 2L7 2L7 9L5 9L5 2L3 2L3 9C3 11.12 4.66 12.84 6.75 12.97L6.75 22L9.25 22L9.25 12.97C11.34 12.84 13 11.12 13 9L13 2L11 2ZM16 6L16 14L18.5 14L18.5 22L21 22L21 2C18.24 2 16 4.24 16 6Z',
+  customers: 'M16 11C17.66 11 18.99 9.66 18.99 8C18.99 6.34 17.66 5 16 5C14.34 5 13 6.34 13 8C13 9.66 14.34 11 16 11ZM8 11C9.66 11 10.99 9.66 10.99 8C10.99 6.34 9.66 5 8 5C6.34 5 5 6.34 5 8C5 9.66 6.34 11 8 11ZM8 13C5.67 13 1 14.17 1 16.5L1 19L15 19L15 16.5C15 14.17 10.33 13 8 13ZM16 13C15.71 13 15.38 13.02 15.03 13.05C16.19 13.89 17 15.02 17 16.5L17 19L23 19L23 16.5C23 14.17 18.33 13 16 13Z',
+  screens: 'M21 3L3 3C1.9 3 1 3.9 1 5L1 17C1 18.1 1.9 19 3 19L8 19L8 21L16 21L16 19L21 19C22.1 19 23 18.1 23 17L23 5C23 3.9 22.1 3 21 3ZM21 17L3 17L3 5L21 5Z',
+  back: 'M20 11L7.83 11L13.42 5.41L12 4L4 12L12 20L13.41 18.59L7.83 13L20 13Z',
+  undo: 'M12.5 8C9.85 8 7.45 8.99 5.6 10.6L2 7L2 16L11 16L7.38 12.38C8.77 11.22 10.54 10.5 12.5 10.5C16.04 10.5 19.05 12.81 20.1 16L22.47 15.22C21.08 11.03 17.15 8 12.5 8Z',
+  speaker: 'M17 2L7 2C5.9 2 5 2.9 5 4L5 20C5 21.1 5.9 22 7 22L17 22C18.1 22 19 21.1 19 20L19 4C19 2.9 18.1 2 17 2ZM12 4C13.1 4 14 4.9 14 6C14 7.1 13.1 8 12 8C10.9 8 10 7.1 10 6C10 4.9 10.9 4 12 4ZM12 20C9.24 20 7 17.76 7 15C7 12.24 9.24 10 12 10C14.76 10 17 12.24 17 15C17 17.76 14.76 20 12 20ZM12 12C10.34 12 9 13.34 9 15C9 16.66 10.34 18 12 18C13.66 18 15 16.66 15 15C15 13.34 13.66 12 12 12Z',
+  speakers: 'M18.2 1L9.8 1C8.81 1 8 1.81 8 2.8L8 17.2C8 18.19 8.81 19 9.8 19L18.2 19C19.19 19 20 18.19 20 17.2L20 2.8C20 1.81 19.19 1 18.2 1ZM14 3C15.1 3 16 3.89 16 5C16 6.11 15.1 7 14 7C12.9 7 12 6.11 12 5C12 3.89 12.9 3 14 3ZM14 16.5C11.79 16.5 10 14.71 10 12.5C10 10.29 11.79 8.5 14 8.5C16.21 8.5 18 10.29 18 12.5C18 14.71 16.21 16.5 14 16.5ZM6 5L4 5L4 21C4 22.1 4.89 23 6 23L16 23L16 21L6 21Z',
+  computer: 'M20 18C21.1 18 22 17.1 22 16L22 6C22 4.9 21.1 4 20 4L4 4C2.9 4 2 4.9 2 6L2 16C2 17.1 2.9 18 4 18L0 18L0 20L24 20L24 18ZM4 6L20 6L20 16L4 16Z',
+  phone: 'M17 1L7 1C5.9 1 5 1.9 5 3L5 21C5 22.1 5.9 23 7 23L17 23C18.1 23 19 22.1 19 21L19 3C19 1.9 18.1 1 17 1ZM17 19L7 19L7 5L17 5Z',
 };
 for (const [name, pathData] of Object.entries(KEYS)) {
   GRAPHICS[name] = { type: 'AVG', version: '1.0', width: 24, height: 24, parameters: [{ name: 'ink', type: 'color', default: WHITE }], items: [{ type: 'path', pathData, fill: '${ink}' }] };
 }
-const KEY_NAMES = { quieter: 'Quieter', previous: 'Back one song', play: 'Play', pause: 'Pause', next: 'Next song', louder: 'Louder' };
+const KEY_NAMES = { quieter: 'Quieter', previous: 'Back one song', play: 'Play', pause: 'Pause', next: 'Next song', louder: 'Louder', like: 'Add to Liked Songs' };
+/** A picture on a button. The word it stands for is the button's accessibilityLabel. */
+const icon = (name, size, ink, extra = {}) => ({ type: 'VectorGraphic', source: name, ink, width: size, height: size, scale: 'best-fit', ...extra });
 
 /** One animation; `hold` is the part of it spent waiting, so no flash first. */
 const animate = (ms, value, { hold = 0, ...extra } = {}) => ({
@@ -165,20 +182,34 @@ const header = (screen, look) => ({
   items: [
     ...(look.own ? [] : [mark('9vh')]),
     ...(screen.playing ? [bars(look)] : []),
-    text('${payload.screen.title}', '5vh', look.accent, { fontWeight: '700', grow: 1, shrink: 1, spacing: look.own && !screen.playing ? 0 : '1.2vw' }),
+    // The moving bars say "now playing"; words only when there is more to say.
+    text(screen.playing && screen.title === 'Now playing' ? '' : '${payload.screen.title}', '5vh', look.accent, { fontWeight: '700', grow: 1, shrink: 1, spacing: look.own && !screen.playing ? 0 : '1.2vw' }),
     look.logo
       ? { type: 'Image', source: '${payload.screen.look.logo}', width: '30vw', height: '9vh', scale: 'best-fit', align: 'right', accessibilityLabel: '${payload.screen.venue}' }
       : text('${payload.screen.venue}', '4vh', GREY, { textAlign: 'right', maxWidth: '40vw' }),
   ],
 });
-/** Where else this Echo can go: [{ label, send, main }], staff screens only. */
-const pill = (n, look) => touchable(n.send, {
-  height: '9.6vh', spacing: '1vw', accessibilityLabel: n.label,
+/**
+ * Where else this Echo can go: [{ label, icon, text, send, main }], staff
+ * screens only. A picture, with `text` beside it only when a picture cannot say
+ * it (which order Undo brings back); a button with no picture is its label.
+ */
+const pill = (n, look) => (n.icon && !n.text ? touchable(n.send, {
+  width: '10vh', height: '10vh', spacing: '1.2vw', accessibilityLabel: n.label,
   items: [{
-    type: 'Frame', height: '100%', borderRadius: '4.8vh', backgroundColor: n.main ? look.accent : CARD,
-    items: [{ type: 'Container', height: '100%', justifyContent: 'center', paddingLeft: '2.6vh', paddingRight: '2.6vh', items: [text(n.label, '4vh', n.main ? GROUND : WHITE, { fontWeight: '700' })] }],
+    type: 'Frame', width: '100%', height: '100%', borderRadius: '5vh', backgroundColor: n.main ? look.accent : CARD,
+    items: [filled([icon(n.icon, '5.6vh', n.main ? GROUND : WHITE)], { alignItems: 'center' })],
   }],
-});
+}) : touchable(n.send, {
+  height: '10vh', spacing: '1.2vw', accessibilityLabel: n.label,
+  items: [{
+    type: 'Frame', height: '100%', borderRadius: '5vh', backgroundColor: n.main ? look.accent : CARD,
+    items: [{
+      type: 'Container', direction: 'row', height: '100%', alignItems: 'center', paddingLeft: '2.6vh', paddingRight: '3vh',
+      items: [...(n.icon ? [icon(n.icon, '5vh', n.main ? GROUND : WHITE)] : []), text(n.text || n.label, '4vh', n.main ? GROUND : WHITE, { fontWeight: '700', spacing: '1.2vh' })],
+    }],
+  }],
+}));
 const footer = (screen, look) => ({
   type: 'Container', when: WIDE, direction: 'row', width: '92vw', height: '10vh', alignItems: 'center',
   items: [text('${payload.screen.hint}', '3.4vh', GREY, { grow: 1, shrink: 1 }), ...(screen.nav || []).map((n) => pill(n, look)), ...(look.own ? [mark('7vh', { spacing: '1vw' })] : [])],
@@ -278,20 +309,21 @@ const key = (name, send, look, main = false) => touchable(send, {
   width: '12vh', height: '12vh', spacing: '1vw', accessibilityLabel: KEY_NAMES[name],
   items: [{
     type: 'Frame', width: '100%', height: '100%', borderRadius: '6vh', backgroundColor: main ? look.accent : CARD,
-    items: [filled([{
-      type: 'VectorGraphic', width: '6.6vh', height: '6.6vh', scale: 'best-fit', source: name, ink: main ? GROUND : WHITE,
-    }], { alignItems: 'center' })],
+    items: [filled([icon(name, '6.6vh', main ? GROUND : WHITE)], { alignItems: 'center' })],
   }],
 });
-/** Quieter, back, play or pause, next, louder. */
-const keys = (screen, look) => ({
+/** Quieter, back, play or pause, next, louder; and like, where there is room. */
+const keys = (screen, look, { like = false } = {}) => ({
   type: 'Container', direction: 'row', alignItems: 'center', paddingTop: '1.6vh',
-  items: ['quieter', 'previous', screen.playing ? 'pause' : 'play', 'next', 'louder'].map((k) => key(k, ['media', k], look, k === 'play' || k === 'pause')),
+  items: ['quieter', 'previous', screen.playing ? 'pause' : 'play', 'next', 'louder', ...(like && screen.liked ? ['like'] : [])].map((k) => key(k, ['media', k], look, k === 'play' || k === 'pause')),
 });
 /** Where the music comes out; touch it to choose another. */
-const outputKey = (width) => touchable(['media', 'speakers'], {
-  width, height: '12vh', paddingTop: '2.4vh', accessibilityLabel: 'Choose a speaker',
-  items: [{ type: 'Frame', width: '100%', height: '9.6vh', borderRadius: '4.8vh', borderWidth: '2dp', borderColor: '#4A4A44', backgroundColor: GROUND, items: [filled([text('${payload.screen.output}', '4vh', WHITE, { fontWeight: '600' })], { paddingLeft: '3vh', paddingRight: '3vh' })] }],
+const outputKey = (look, extra) => touchable(['media', 'speakers'], {
+  height: '12.4vh', paddingTop: '2.4vh', accessibilityLabel: 'Choose a speaker', ...extra,
+  items: [{
+    type: 'Frame', height: '10vh', borderRadius: '5vh', backgroundColor: CARD,
+    items: [{ type: 'Container', direction: 'row', height: '100%', alignItems: 'center', paddingLeft: '2.8vh', paddingRight: '3.4vh', items: [icon('speaker', '5.6vh', look.accent), text('${payload.screen.output}', '4.4vh', WHITE, { fontWeight: '600', maxWidth: '32vw', spacing: '1.4vh' })] }],
+  }],
 });
 
 function playingBody(screen, look, { wait, fresh }) {
@@ -306,7 +338,7 @@ function playingBody(screen, look, { wait, fresh }) {
         text('${payload.screen.line1}', '9vh', WHITE, { ...bold, textAlign: 'center', maxLines: 2, width: '74vw' }),
         text('${payload.screen.line2}', '5.4vh', GREY, { textAlign: 'center', width: '74vw', paddingTop: '1vh' }),
         keys(screen, look),
-        outputKey('60vw'),
+        outputKey(look),
       ],
     },
     {
@@ -328,8 +360,8 @@ function playingBody(screen, look, { wait, fresh }) {
             text('${payload.screen.line1}', '7.6vh', WHITE, { ...bold, maxLines: 2 }),
             text('${payload.screen.line2}', '4.8vh', GREY, { paddingTop: '0.6vh' }),
             ...song,
-            keys(screen, look),
-            outputKey('100%'),
+            keys(screen, look, { like: true }),
+            outputKey(look, { alignSelf: 'start' }),
           ],
         },
       ],
@@ -343,18 +375,20 @@ const tiles = (look, height, items, columns, when) => ({
   // A round Echo cuts the corners off: narrower, and clear of the top.
   ...(when === ROUND ? { width: '74vw', alignSelf: 'center', paddingTop: '14vh', paddingBottom: '14vh' } : { width: '92vw' }),
   items: items.map((t, i) => touchable(t.active ? null : t.send, {
-    width: '100%', height: '100%', paddingRight: '1.4vw', paddingBottom: '2vh', accessibilityLabel: t.name, ...(look.motion ? arrive(Math.min(i, 7) * 50) : {}),
+    width: '100%', height: '100%', paddingRight: '1.4vw', paddingBottom: '2vh', accessibilityLabel: `${t.name}. ${t.about || ''}`, ...(look.motion ? arrive(Math.min(i, 7) * 50) : {}),
     items: [{
       type: 'Frame', width: '100%', height: '100%', borderRadius: '2.4vh', backgroundColor: CARD, borderWidth: '3dp', borderColor: t.active ? look.accent : CARD,
       items: [{
         type: 'Container', direction: 'row', width: '100%', height: '100%', alignItems: 'center', paddingLeft: '2.4vh', paddingRight: '2vw',
         items: [
           ...(t.image ? [{ type: 'Image', source: `\${payload.screen.tiles[${i}].image}`, width: '12vh', height: '12vh', scale: 'best-fit', borderRadius: '4dp' }] : []),
+          ...(t.icon ? [icon(t.icon, '8vh', t.active ? look.accent : t.asleep ? GREY : WHITE)] : []),
           {
             type: 'Container', grow: 1, shrink: 1, spacing: '2.4vh',
             items: [
               text(`\${payload.screen.tiles[${i}].name}`, '5vh', t.asleep ? GREY : WHITE, bold),
-              text(`\${payload.screen.tiles[${i}].about}`, '3.6vh', t.active ? look.accent : GREY),
+              // A speaker's picture says what it is: only what it is doing is written.
+              ...(t.icon ? (t.active || t.asleep ? [text(t.active ? 'Playing' : 'Asleep', '3.6vh', t.active ? look.accent : GREY)] : []) : [text(`\${payload.screen.tiles[${i}].about}`, '3.6vh', GREY)]),
             ],
           },
         ],
@@ -365,7 +399,7 @@ const tiles = (look, height, items, columns, when) => ({
 const tilesBody = (screen, look) => [
   ...(screen.volume == null ? [] : [{
     type: 'Container', when: WIDE, direction: 'row', width: '92vw', height: '12vh', alignItems: 'center',
-    items: [text('Volume', '4.4vh', WHITE, { fontWeight: '700', paddingRight: '2vw' }), { type: 'Container', grow: 1, shrink: 1, items: [slider('volume', screen.volume / 100, ['media', 'volume'], look, { label: 'Volume' })] }],
+    items: [icon('volume', '7vh', WHITE), { type: 'Container', grow: 1, shrink: 1, spacing: '1.6vw', items: [slider('volume', screen.volume / 100, ['media', 'volume'], look, { label: 'Volume' })] }],
   }]),
   tiles(look, screen.volume == null ? '72vh' : '60vh', screen.tiles, ['48.5%', '48.5%'], WIDE),
   tiles(look, '88vh', screen.tiles.slice(0, 8), ['96%'], ROUND),
@@ -386,7 +420,7 @@ const chooseBody = (screen, look) => [{
     ...(look.motion ? arrive(120) : {}),
     items: [{
       type: 'Frame', width: '100%', height: '17vh', borderRadius: '3vh', backgroundColor: look.accent,
-      items: [{ type: 'Container', width: '100%', height: '100%', justifyContent: 'center', items: [text('${data.label}', '7vh', GROUND, { ...bold, textAlign: 'center' })] }],
+      items: [{ type: 'Container', direction: 'row', width: '100%', height: '100%', alignItems: 'center', paddingLeft: '4vh', items: [icon('${data.icon}', '9vh', GROUND), text('${data.label}', '7vh', GROUND, { ...bold, grow: 1, shrink: 1, spacing: '3vh' })] }],
     }],
   }],
 }];
@@ -436,4 +470,4 @@ function screenDocument({ role, screen, refreshMs = 0, idleMs, maxVersion, shown
   };
 }
 
-module.exports = { screenDocument, pill, screenToken, PER_PAGE, aplVersion, AMBER, LIME };
+module.exports = { screenDocument, pill, GRAPHICS, screenToken, PER_PAGE, aplVersion, AMBER, LIME };

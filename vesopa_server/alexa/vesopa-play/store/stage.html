@@ -59,7 +59,7 @@ function draw(c, ctx, graphics, row, first) {
     return el;
   }
   if (c.type === 'VectorGraphic') {
-    const v = graphics[c.source]; el.dataset.graphic = c.source;
+    const name = g('source'), v = graphics[name]; el.dataset.graphic = name;
     el.innerHTML = `<svg viewBox="0 0 ${v.width} ${v.height}" style="width:100%;height:100%;display:block">${v.items.map((p) => `<path d="${p.pathData}" fill="${p.fill === '${ink}' ? c.ink : p.fill === 'transparent' ? 'none' : p.fill}"${p.stroke ? ` stroke="${p.stroke}" stroke-width="${p.strokeWidth}" stroke-linecap="round"` : ''}/>`).join('')}</svg>`;
     return el;
   }
@@ -142,6 +142,8 @@ window.still = (name) => {
   stage.replaceChildren(s); s.append(d); fill(s, d); return h;
 };
 window.stillNames = Object.keys(STILLS);
+/** One Echo page on its own, 1280 x 800. */
+window.only = (name) => { stage.style.height = '800px'; stage.replaceChildren(page(name)); $$('[data-id=song] [data-type=Frame] [data-type=Frame]', stage).forEach((x) => { x.style.width = '25%'; }); };
 
 /**
  * The film, 1280 x 720. seek(t) draws the moment t, so any frame can be made
@@ -212,7 +214,7 @@ window.seek = (t) => {
   const where = t < 24.4 ? 'song' : t < 26.7 ? 'speakers' : 'songAll'; showing(F.d3, where);
   for (const n of ['song', 'songAll']) { const pg = inPage(F.d3, n), bar = $('[data-id=song] [data-type=Frame] [data-type=Frame]', pg); bar.style.width = `${mix(0, 200, (t + 30) / 200)}%`; bars(pg, t); }
   $$('[data-type=GridSequence] > div', inPage(F.d3, 'speakers')).forEach((x, i) => arriveAt(x, t, 24.4 + i * 0.05));
-  if (t < 25.4) { const o = $('[data-label="Choose a speaker"]', inPage(F.d3, 'song')); touch(F.d3, t, centre(o), 23.8, 24.35); } else { const o = $('[data-label="Whole venue"]', inPage(F.d3, 'speakers')); touch(F.d3, t, centre(o), 25.9, 26.65); }
+  if (t < 25.4) { const o = $('[data-label="Choose a speaker"]', inPage(F.d3, 'song')); touch(F.d3, t, centre(o), 23.8, 24.35); } else { const o = $('[data-label^="Whole venue"]', inPage(F.d3, 'speakers')); touch(F.d3, t, centre(o), 25.9, 26.65); }
   // 5: 28.8 to the end
   open(F.e, t, 28.8, 900, 360); drawIcon(F.icon2, t - 29.2, 14); cap(F.e1, t, 29.5); cap(F.e2, t, 29.8); speak(F.e3, t, 30.3);
 };

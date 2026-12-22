@@ -161,7 +161,7 @@ function ticketWords(t) {
 const HINTS = {
   kitchen: 'Swipe an order right when it\'s ready, or say "order 12 is ready"',
   customer: 'We will show your number here when your order is ready',
-  nowplaying: 'Say "Alexa, ask Vesopa Screen to play some jazz"',
+  nowplaying: '', // its buttons are pictures, and the help page has the words
 };
 const HELP = {
   kitchen: ['"what\'s next"', '"how many orders are waiting"', '"order 12 is ready"', '"bring back order 12"', '"what\'s in order 12"'],
@@ -177,7 +177,7 @@ const LINK_STEPS = ['1. Open Vesopa Go and choose Vesopa Play', '2. Choose Kitch
 
 // The same, once venues can connect from the Alexa app (src/alexa_link.js).
 const CONNECT_STEPS = ['1. In the Alexa app, open More, Skills & Games, Your Skills', '2. Choose Vesopa Play and link your account', '3. Sign in with Vesopa and choose your venue', 'Or say the six-digit code from Vesopa Go'];
-const CHOICES = [{ role: 'kitchen', label: 'Kitchen Display' }, { role: 'customer', label: 'Customer Display' }, { role: 'nowplaying', label: 'Now playing' }];
+const CHOICES = [{ role: 'kitchen', label: 'Kitchen Display', icon: 'orders' }, { role: 'customer', label: 'Customer Display', icon: 'customers' }, { role: 'nowplaying', label: 'Now playing', icon: 'music' }];
 const spokenRole = (s) => (/kitchen|order|chef/i.test(s || '') ? 'kitchen' : /customer|collect/i.test(s || '') ? 'customer' : /now|play|music|song/i.test(s || '') ? 'nowplaying' : null);
 
 const open = (t) => (t.stations || []).some((s) => s.status !== 'done');
@@ -473,10 +473,10 @@ function createAlexa({ pool, play, kitchen = require('./kitchen'), adverts = (of
 
   // What a staff screen offers along its foot.
   const NAV = {
-    kitchen: [{ label: 'Music', send: ['show', 'nowplaying'] }, { label: 'Screens', send: ['show', 'screens'] }],
-    nowplaying: [{ label: 'Playlists', send: ['media', 'playlists'] }, { label: 'Up next', send: ['media', 'queue'] }, { label: 'Orders', send: ['show', 'kitchen'] }, { label: 'Screens', send: ['show', 'screens'] }],
+    kitchen: [{ label: 'Music', icon: 'music', send: ['show', 'nowplaying'] }, { label: 'Screens', icon: 'screens', send: ['show', 'screens'] }],
+    nowplaying: [{ label: 'Playlists', icon: 'playlists', send: ['media', 'playlists'] }, { label: 'Up next', icon: 'queue', send: ['media', 'queue'] }, { label: 'Orders', icon: 'orders', send: ['show', 'kitchen'] }, { label: 'Screens', icon: 'screens', send: ['show', 'screens'] }],
   };
-  const BACK = { label: 'Back', send: ['show', 'home'] };
+  const BACK = { label: 'Back', icon: 'back', send: ['show', 'home'] };
 
   /**
    * `home` is the screen this Echo is; `role` may be another, looked at for a
@@ -489,12 +489,12 @@ function createAlexa({ pool, play, kitchen = require('./kitchen'), adverts = (of
     if (home === 'customer') s.controls = false;
     else {
       s.nav = [...(NAV[role] || [])];
-      if (home !== role) s.nav = [...s.nav.filter((n) => n.send[1] !== home && n.send[1] !== 'screens'), { label: 'Back', send: ['show', 'home'] }];
+      if (home !== role) s.nav = [...s.nav.filter((n) => n.send[1] !== home && n.send[1] !== 'screens'), BACK];
       if (role === 'kitchen' && s.cards.length > PER_PAGE) {
         const from = (s.from || 0) + PER_PAGE;
         s.nav.unshift({ label: from < s.cards.length ? `${s.cards.length - from} more` : 'First orders', send: ['orders', from < s.cards.length ? from : 0] });
       }
-      if (s.undo) s.nav.unshift({ label: `Undo ${s.undo.badge}`, send: ['recall', s.undo.id], main: true });
+      if (s.undo) s.nav.unshift({ label: `Undo ${s.undo.badge}`, icon: 'undo', text: s.undo.badge, send: ['recall', s.undo.id], main: true });
     }
     const list = apl && !s.undo ? await advertsOn(office, role, s) : [];
     return say(text, {
@@ -504,11 +504,12 @@ function createAlexa({ pool, play, kitchen = require('./kitchen'), adverts = (of
   }
 
   const SPEAKERS = { castaudio: 'Google speaker or group', castvideo: 'TV with Google Cast', tv: 'TV', computer: 'Computer', smartphone: 'Phone', tablet: 'Tablet', avr: 'Amplifier' };
+  const SPEAKER_ICONS = { castaudio: 'speakers', castvideo: 'screens', tv: 'screens', computer: 'computer', smartphone: 'phone', tablet: 'phone' };
   /** Every speaker the venue's Spotify can play on, awake ones first. */
   async function speakers(office) {
     const { devices: all } = await play.spotifyGet.devices(office);
     return all.filter((d) => d.id && !d.restricted).slice(0, 24).map((d) => ({
-      id: d.id, name: d.name, active: Boolean(d.active), asleep: Boolean(d.asleep), send: ['media', 'speaker', d.id],
+      id: d.id, name: d.name, active: Boolean(d.active), asleep: Boolean(d.asleep), icon: SPEAKER_ICONS[String(d.type).toLowerCase()] || 'speaker', send: ['media', 'speaker', d.id],
       about: [SPEAKERS[String(d.type).toLowerCase()] || 'Speaker', d.active ? 'playing' : d.asleep ? 'asleep' : ''].filter(Boolean).join(', '),
     }));
   }
@@ -524,7 +525,7 @@ function createAlexa({ pool, play, kitchen = require('./kitchen'), adverts = (of
     const [list, p] = await Promise.all([speakers(office), play.spotifyGet.player(office).catch(() => null)]);
     if (!list.length) return screenReply(office, 'nowplaying', body, 'I can\'t see any speakers. Open Spotify on one, or say, Alexa, Spotify Connect.');
     const d = p && p.device;
-    return tilesReply(office, body, text, 'Speakers', 'Groups from Google Home and the Alexa app show here too', list, { volume: d && d.supports_volume !== false && d.volume != null ? d.volume : null });
+    return tilesReply(office, body, text, 'Speakers', '', list, { volume: d && d.supports_volume !== false && d.volume != null ? d.volume : null });
   }
 
   /** What was touched on a staff screen. `home` is the screen this Echo is. */

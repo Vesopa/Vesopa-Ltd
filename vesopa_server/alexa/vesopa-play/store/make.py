@@ -5,6 +5,7 @@
     python make.py stills     the pictures and the cover
     python make.py film       the film
     python make.py check 5 9  single moments of the film, to look at
+    python make.py screen song speakers   whole Echo pages, by their name in screens.js
 
 screens.js writes the screens as the live skill sends them, stage.html draws
 them and holds the film's timeline, and this photographs it (Playwright's
@@ -81,6 +82,12 @@ if __name__ == "__main__":
             for t in sys.argv[2:]:
                 page.evaluate("t => seek(t)", float(t))
                 page.screenshot(path=OUT / f"check-{t}.png")
+    if what == "screen":
+        with sync_playwright() as play:
+            page = stage(play, 800)
+            for name in sys.argv[2:]:
+                page.evaluate("n => only(n)", name)
+                page.screenshot(path=OUT / f"check-{name}.png")
     if what in ("all", "stills"):
         stills()
     if what in ("all", "film"):
