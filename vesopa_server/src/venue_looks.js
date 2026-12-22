@@ -150,6 +150,21 @@ const LOOKS = {
     },
     // The ground (owner, 2026-12-17): Apple's lock-screen card nearby.
     location: { lat: 51.7163325, lon: -3.8521699 },
+    // The Hold Near Reader card on an iPhone (owner, 2026-12-22: "The
+    // Lounge", option 3 with its matching fallback; the QR and Hold Near
+    // Reader on one card, no contactless mark drawn on it, no button under
+    // it, a message at the ground). One look day and night, for that card
+    // only: the cards members already hold, and Google's, keep `card` below.
+    // Art: assets/wallet/looks/pontardawe-rfc/<art>/ (artwork for iOS 27,
+    // strip 375x144 pt for older iPhones). `qr` false leaves the QR out;
+    // `faceId` true asks for Face ID and ties the card to one Apple Account.
+    nfcCard: {
+      art: 'lounge',
+      background: '#240609', foreground: '#FFFFFF', label: '#F0CD96',
+      nearby: 'Welcome to the club. Have your card ready to earn points.',
+      qr: true,
+      faceId: false,
+    },
     // The members' card by day and by night (owner, 2026-12-17: "choose A3
     // for night and A4 for day"): the Floodlights match drawn by
     // vesopa_loyalty/tool/card_art, black from sunset to sunrise at the

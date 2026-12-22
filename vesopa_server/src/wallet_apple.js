@@ -771,9 +771,12 @@ function buildPassJson({ kind, config, brand, subject, serial, authToken, link, 
   const type = G.PASS_TYPES[kind];
   if (!type) throw new Error(`Unknown pass kind "${kind}"`);
 
-  const background = rgb(brand.hex_background, BRAND.background);
-  const foreground = rgb(brand.hex_foreground, BRAND.foreground);
-  const label = rgb(brand.hex_label, BRAND.label);
+  // The Hold Near Reader card's own look, where the venue has one
+  // (venue_looks.js `nfcCard`). Never the card without `nfc`.
+  const own = (nfc && brand.nfc_card) || null;
+  const background = rgb((own && own.background) || brand.hex_background, BRAND.background);
+  const foreground = rgb((own && own.foreground) || brand.hex_foreground, BRAND.foreground);
+  const label = rgb((own && own.label) || brand.hex_label, BRAND.label);
 
   const organisation = brand.issuer_name || 'Vesopa';
 
@@ -837,8 +840,13 @@ function buildPassJson({ kind, config, brand, subject, serial, authToken, link, 
     pass.nfc = {
       message: String(subject.card_number || subject.id).slice(0, 64),
       encryptionPublicKey: config.nfcKey,
-      requiresAuthentication: false,
+      requiresAuthentication: Boolean(own && own.faceId),
     };
+    // Apple: with authentication, sharing must be off too.
+    if (own && own.faceId) pass.sharingProhibited = true;
+    if (own && own.qr === false) delete pass.barcodes;
+    // Its logo already carries the club's name.
+    if (own) delete pass.logoText;
   }
 
   if (config.webServiceUrl) {
@@ -871,7 +879,7 @@ function buildPassJson({ kind, config, brand, subject, serial, authToken, link, 
   // switch: blank APPLE_WALLET_FEATURED_ACTIONS and the tiles stop while the
   // back-field link, which is not in doubt, keeps working.
   if (link && link.url) {
-    if (config.featuredActions !== false) {
+    if (config.featuredActions !== false && !own) {
       pass.featuredActions = [
         { identifier: `vesopa.${kind}`, type: link.type, url: link.url },
       ];
@@ -966,6 +974,7 @@ function buildPassJson({ kind, config, brand, subject, serial, authToken, link, 
   // Where the card is useful. Puts it on the lock screen as somebody arrives.
   const locations = relevantLocations(brand);
   if (locations) {
+    if (own && own.nearby) for (const place of locations) place.relevantText = own.nearby;
     pass.locations = locations;
     pass.maxDistance = 150;
   }
@@ -1208,7 +1217,7 @@ function buildPassJson({ kind, config, brand, subject, serial, authToken, link, 
   // style it knows everywhere else ("Ensure backward compatibility",
   // Creating a Poster Generic Pass, Apple Developer). The artwork itself is
   // artwork.png, added by artworkFor().
-  if (config.poster !== false && (!nfc || config.nfcPoster) && brand.look_phase && (kind === 'loyalty' || kind === 'customer')) {
+  if (config.poster !== false && (!nfc || own || config.nfcPoster) && brand.look_phase && (kind === 'loyalty' || kind === 'customer')) {
     const poster = { headerFields: [], primaryFields: [], footerFields: [], backFields: body.backFields };
     if (kind === 'loyalty') {
       push(poster.headerFields, 'points', 'POINTS', Number(subject.points) || 0, {
@@ -1216,6 +1225,7 @@ function buildPassJson({ kind, config, brand, subject, serial, authToken, link, 
       });
       push(poster.primaryFields, 'member', String(subject.scheme || 'Member').toUpperCase(), subject.name);
       push(poster.primaryFields, 'tier', 'TIER', tierLine(subject));
+      if (own) push(poster.primaryFields, 'until', subject.membership_frozen ? 'FROZEN, UNTIL' : 'MEMBER UNTIL', dayMonthYear(subject.membership_until));
     } else {
       push(poster.headerFields, 'tier', 'TIER', subject.tier, { changeMessage: "You're now %@." });
       push(poster.primaryFields, 'member', '', subject.name);
@@ -1428,6 +1438,28 @@ function artworkFor(kind, brand, assetsDir, progress = null, uploadsDir = null) 
   if (lookIcon && lookIcon['@3x']) files['icon@3x.png'] = lookIcon['@3x'];
   Object.assign(files, lookPoster);
 
+  return files;
+}
+
+/**
+ * The pictures of a venue's Hold Near Reader card (venue_looks.js `nfcCard`),
+ * over the ones artworkFor() chose. Both names are checked to the shape of a
+ * folder, so they can only ever name one under assets/wallet/looks/.
+ */
+function nfcCardArt(brand, assetsDir) {
+  const folder = [brand.look_art, brand.nfc_card.art].map(String);
+  if (!folder.every((n) => /^[a-z0-9-]{1,64}$/.test(n))) return {};
+  const files = {};
+  // The strip at @1x and @2x only: see artworkFor() on the wait at the bar.
+  for (const [name, scales] of [
+    ['strip', ['', '@2x']], ['logo', ['', '@2x', '@3x']], ['icon', ['', '@2x', '@3x']],
+    ['artwork', ['', '@2x', '@3x']], ['primaryLogo', ['', '@2x', '@3x']],
+  ]) {
+    for (const scale of scales) {
+      const file = path.join(assetsDir, 'looks', ...folder, `${name}${scale}.png`);
+      if (existsSafely(file)) files[`${name}${scale}.png`] = fs.readFileSync(file);
+    }
+  }
   return files;
 }
 
@@ -1877,6 +1909,7 @@ function buildPkpass({
     'pass.json': Buffer.from(JSON.stringify(passJson, null, 2), 'utf8'),
     ...artworkFor(kind, art, assetsDir, progress, uploadsDir),
   };
+  if (nfc && brand.nfc_card) Object.assign(files, nfcCardArt(brand, assetsDir));
   // The poster pictures only travel with a poster card (APPLE_WALLET_POSTER).
   if (!passJson.posterGeneric) {
     for (const name of Object.keys(files)) if (/^(artwork|primaryLogo)(@[23]x)?\.png$/.test(name)) delete files[name];

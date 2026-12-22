@@ -134,6 +134,44 @@ check('the NFC edition: storeCard, memberships type, the reader key, signed by m
   assert.doesNotMatch(who, /pass\.com\.vesopa\.loyalty/);
 });
 
+check("a venue's own Hold Near Reader look: poster, QR, its art, its message; the held card unchanged", () => {
+  const look = require('../src/venue_looks').lookFor('pontardawe-rfc');
+  const club = {
+    ...brand, look_art: 'pontardawe-rfc', nfc_card: look.nfcCard, latitude: look.location.lat, longitude: look.location.lon, google: look.google,
+  };
+  const link = { url: 'https://example.com/me', type: 'membershipBenefits', label: 'More' };
+  const member = { ...subject, tier: 'Gold', membership_until: '2027-09-30' };
+  const build = (extra, on = true) => unzip(A.buildPkpass({
+    kind: 'loyalty', config, brand: { ...club, nfc_card: { ...look.nfcCard, ...extra } }, subject: member, assetsDir, serial: 'S2', nfc: on, link,
+  }).bytes);
+  const files = build({});
+  const json = JSON.parse(files['pass.json']);
+  assert.ok(json.posterGeneric && json.storeCard && json.nfc);
+  assert.strictEqual(json.barcodes[0].message, '999800002');
+  assert.strictEqual(json.backgroundColor, 'rgb(36, 6, 9)');
+  assert.strictEqual(json.featuredActions, undefined);
+  assert.strictEqual(json.logoText, undefined);
+  assert.strictEqual(json.nfc.requiresAuthentication, false);
+  assert.strictEqual(json.locations.length, 1);
+  assert.strictEqual(json.locations[0].relevantText, look.nfcCard.nearby);
+  assert.deepStrictEqual(json.posterGeneric.primaryFields.map((f) => f.key), ['member', 'tier', 'until']);
+  const art = (n) => fs.readFileSync(path.join(assetsDir, 'looks', 'pontardawe-rfc', 'lounge', n));
+  for (const n of ['artwork@3x.png', 'primaryLogo@2x.png', 'strip@2x.png', 'logo@2x.png', 'icon@3x.png']) assert.ok(files[n].equals(art(n)), n);
+  assert.match(signer(files), /pass\.com\.vesopa\.memberships/);
+
+  const locked = JSON.parse(build({ qr: false, faceId: true })['pass.json']);
+  assert.strictEqual(locked.barcodes, undefined);
+  assert.strictEqual(locked.nfc.requiresAuthentication, true);
+  assert.strictEqual(locked.sharingProhibited, true);
+
+  const held = build({}, false);
+  const old = JSON.parse(held['pass.json']);
+  assert.strictEqual(old.nfc, undefined);
+  assert.strictEqual(old.backgroundColor, 'rgb(17, 17, 17)');
+  assert.ok(old.featuredActions && old.logoText);
+  assert.ok(!held['strip@2x.png'].equals(art('strip@2x.png')));
+});
+
 check('the push connection for the NFC edition uses the memberships certificate', () => {
   const { cert } = A.pemForKind('loyalty', config, true);
   fs.writeFileSync(at('push.pem'), cert);
