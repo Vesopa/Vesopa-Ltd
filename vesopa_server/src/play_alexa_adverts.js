@@ -17,7 +17,7 @@
 'use strict';
 
 const crypto = require('crypto');
-const { aplVersion, pill, LIME } = require('./play_alexa_screens');
+const { aplVersion, pill, GRAPHICS, LIME } = require('./play_alexa_screens');
 
 const START_DELAY_MS = 4000; // let Alexa finish speaking before a film's sound
 const REFRESH_FOR_MS = 24 * 3600000;
@@ -66,6 +66,7 @@ function advertDocument({ role, adverts, look = {}, nav = [], refreshMs, idleMs,
     type: 'APL',
     version: aplVersion(maxVersion),
     theme: 'dark',
+    graphics: Object.fromEntries(nav.filter((n) => n.icon).map((n) => [n.icon, GRAPHICS[n.icon]])),
     settings: { idleTimeout: idleMs },
     onMount: [{
       type: 'Parallel',

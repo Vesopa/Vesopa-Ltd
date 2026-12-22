@@ -1,0 +1,223 @@
+<!doctype html><meta charset="utf-8"><title>Vesopa Play for Alexa: store pictures and film</title>
+<style>
+@font-face{font-family:Archivo;src:url(../../../public/assets/v2/archivo-latin.woff2) format("woff2");font-weight:100 900;font-stretch:62% 125%}
+:root{--ink:#0B0E0A;--lime:#A5C715;--deep:#5E7A0E;--paper:#F2EFE6}
+*{box-sizing:border-box;margin:0}html,body{background:var(--ink);overflow:hidden}body{font-family:Archivo,sans-serif;-webkit-font-smoothing:antialiased}
+#stage{position:relative;width:1280px;height:720px;overflow:hidden}
+.scene{position:absolute;inset:0;overflow:hidden}.ink{background:var(--ink);color:var(--paper)}.lime{background:var(--lime);color:var(--ink)}.paper{background:var(--paper);color:var(--ink)}
+.cap{position:absolute;font-weight:800;letter-spacing:-.025em;line-height:1.02;text-wrap:balance}.cap small{display:block;font-weight:500;letter-spacing:-.005em;line-height:1.3;margin-top:18px;opacity:.82;text-wrap:pretty}
+.say{position:absolute;font-weight:600;letter-spacing:-.01em;padding:16px 26px 17px;border-radius:30px 30px 30px 6px;background:var(--paper);color:var(--ink);white-space:nowrap;transform-origin:0 100%}
+.paper .say{background:var(--ink);color:var(--paper)}
+/* The device: 1368 x 940 at full size, its screen 1280 x 800. */
+.echo{position:absolute;left:0;top:0;width:1368px;height:940px;transform-origin:0 0}
+.echo .foot{position:absolute;left:250px;top:850px;width:868px;height:84px;background:#22261d;clip-path:polygon(7% 0,93% 0,100% 82%,98.500% 100%,1.500% 100%,0 82%)}
+.echo .body{position:absolute;inset:0 0 52px 0;border-radius:50px;background:#050604;box-shadow:inset 0 0 0 3px #3b4233}
+.echo .cam{position:absolute;left:680px;top:17px;width:10px;height:10px;border-radius:50%;background:#1d2a33}
+.glass{position:absolute;left:44px;top:44px;width:1280px;height:800px;overflow:hidden;border-radius:12px;background:#111}
+.page{position:absolute;inset:0;overflow:hidden}
+.finger{position:absolute;width:104px;height:104px;margin:-52px 0 0 -52px;border-radius:50%;background:#F2EFE659;border:5px solid #F2EFE6;opacity:0}
+.go{position:absolute}.go svg{position:absolute;inset:0;width:100%;height:100%}
+</style><div id="stage"></div>
+<script src="screens.gen.js"></script>
+<script>
+// ---- the skill's own screen files, drawn ---------------------------------------
+// The part of APL that play_alexa_screens.js uses, as HTML, on an Echo Show 8
+// (1280 x 800). Nothing about a screen is written here: change the skill, run
+// make.py, and the pictures follow.
+const VH = 8, VW = 12.8;
+const COVER = 'data:image/svg+xml,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 400"><rect width="400" height="400" fill="#5E7A0E"/><circle cx="200" cy="230" r="118" fill="#A5C715"/><path d="M0 270h400v130H0z" fill="#0B0E0A"/><path d="M60 306h280M96 336h208M134 366h132" stroke="#A5C715" stroke-width="9" stroke-linecap="round"/></svg>');
+const LOGO = 'data:image/svg+xml,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 300 72"><path d="M8 50q14-14 28 0t28 0" fill="none" stroke="#7CC4FF" stroke-width="6" stroke-linecap="round"/><path d="M36 38V10L58 38z" fill="#7CC4FF"/><text x="80" y="47" font-family="Georgia" font-size="29" fill="#F5F5F0">Harbour Bistro</text></svg>');
+const run = (x, ctx) => { try { return new Function(...Object.keys(ctx), `return (${x})`)(...Object.values(ctx)); } catch { return ''; } };
+const val = (s, ctx) => {
+  if (typeof s !== 'string' || !s.includes('${')) return s;
+  const one = /^\$\{([^}]*)\}$/.exec(s);
+  return one ? run(one[1], ctx) : s.replace(/\$\{([^}]*)\}/g, (_, x) => run(x, ctx));
+};
+const size = (v) => (typeof v === 'number' ? `${v}px` : String(v).replace(/^([\d.]+)(vh|vw|dp)$/, (_, n, u) => `${n * { vh: VH, vw: VW, dp: 1 }[u]}px`));
+const JUST = { center: 'center', end: 'flex-end', start: 'flex-start', spaceBetween: 'space-between' };
+const list = (c) => (c.items ? [].concat(c.items) : c.item ? [].concat(c.item) : []);
+function draw(c, ctx, graphics, row, first) {
+  c = { ...c };
+  for (const b of c.bind || []) ctx = { ...ctx, [b.name]: val(b.value, ctx) };
+  if (c.when !== undefined && val(c.when, ctx) === false) return null;
+  const el = document.createElement('div'), s = el.style, g = (k) => val(c[k], ctx);
+  s.position = 'relative'; s.flex = `${c.grow || 0} ${c.shrink || 0} auto`; if (c.grow) s.flexBasis = '0'; if (c.shrink) s.minWidth = 0;
+  for (const k of ['width', 'height', 'maxWidth', 'paddingLeft', 'paddingRight', 'paddingTop', 'paddingBottom', 'borderRadius', 'borderWidth']) if (c[k] !== undefined) s[k] = size(g(k));
+  if (c.opacity !== undefined) s.opacity = 1;
+  if (c.position === 'absolute') { s.position = 'absolute'; s.left = s.top = 0; }
+  if (c.spacing && !first) s[row ? 'marginLeft' : 'marginTop'] = size(c.spacing);
+  if (c.alignSelf) s.alignSelf = JUST[c.alignSelf];
+  el.dataset.type = c.type; if (c.id) el.dataset.id = c.id; if (c.gestures) el.dataset.touch = c.accessibilityLabel || 'card'; if (c.accessibilityLabel) el.dataset.label = val(c.accessibilityLabel, ctx);
+  if (c.type === 'Text') {
+    const span = document.createElement('div'); span.textContent = g('text'); el.append(span);
+    Object.assign(s, { fontSize: size(g('fontSize')), color: g('color'), fontWeight: c.fontWeight || 400, textAlign: g('textAlign') || 'left', lineHeight: 1.2 });
+    span.style.cssText = `display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:${c.maxLines || 99};overflow:hidden`;
+    return el;
+  }
+  if (c.type === 'Image') {
+    const src = g('source'); el.append(Object.assign(new Image(), { src: src === 'https://logo' ? LOGO : COVER, style: `width:100%;height:100%;object-fit:contain;object-position:${c.align || 'center'};border-radius:inherit;display:block` }));
+    return el;
+  }
+  if (c.type === 'VectorGraphic') {
+    const name = g('source'), v = graphics[name]; el.dataset.graphic = name;
+    el.innerHTML = `<svg viewBox="0 0 ${v.width} ${v.height}" style="width:100%;height:100%;display:block">${v.items.map((p) => `<path d="${p.pathData}" fill="${p.fill === '${ink}' ? c.ink : p.fill === 'transparent' ? 'none' : p.fill}"${p.stroke ? ` stroke="${p.stroke}" stroke-width="${p.strokeWidth}" stroke-linecap="round"` : ''}/>`).join('')}</svg>`;
+    return el;
+  }
+  const across = c.direction === 'row' || c.type === 'GridSequence';
+  if (c.type !== 'Frame') Object.assign(s, { display: 'flex', flexDirection: across ? 'row' : 'column', justifyContent: JUST[g('justifyContent')] || 'flex-start', alignItems: JUST[g('alignItems')] || 'stretch', flexWrap: c.wrap || c.type === 'GridSequence' ? 'wrap' : 'nowrap', alignContent: 'flex-start' });
+  if (c.type === 'Frame') { if (c.backgroundColor) s.background = g('backgroundColor'); if (c.borderColor) s.border = `${size(c.borderWidth || 1)} solid ${g('borderColor')}`; s.overflow = 'hidden'; }
+  const data = c.data ? val(c.data, ctx) : null;
+  const kids = data ? data.flatMap((d) => list(c).map((k) => [k, { ...ctx, data: d }])) : list(c).map((k) => [k, ctx]);
+  let n = 0;
+  kids.forEach(([k, x], i) => {
+    if (c.type === 'GridSequence') k = { ...k, width: size(c.childWidths[i % c.childWidths.length]), height: c.childHeight };
+    const child = draw(k, x, graphics, across, n === 0); if (child) { el.append(child); n += 1; }
+  });
+  return el;
+}
+function page(name) {
+  const { doc, data } = SCREENS[name];
+  const ctx = { payload: data, viewport: { shape: 'rectangle', width: 1280, height: 800 }, event: {}, elapsedTime: 0 };
+  const el = document.createElement('div'); el.className = 'page'; el.dataset.page = name; el.style.background = doc.background;
+  const root = draw([].concat(doc.mainTemplate.items)[0], ctx, doc.graphics, false, true);
+  el.append(root); return el;
+}
+
+// ---- pieces ----------------------------------------------------------------------
+const $ = (sel, el = document) => el.querySelector(sel), $$ = (sel, el = document) => [...el.querySelectorAll(sel)];
+const make = (cls, html = '', css = '') => Object.assign(document.createElement('div'), { className: cls, innerHTML: html, style: css });
+function device(...names) {
+  const d = make('echo', '<div class="foot"></div><div class="body"></div><div class="cam"></div><div class="glass"></div>');
+  $('.glass', d).append(...names.map(page), make('finger')); return d;
+}
+const at = (el, x, y, k = 1) => { el.style.transform = `translate(${x}px,${y}px) scale(${k})`; return el; };
+const ICON = SCREENS.opening.doc.graphics;
+const goIcon = (px, ground = '') => { const g = make('go', ['ring', 'vee', 'dot'].map((n) => `<svg data-part="${n}" viewBox="0 0 1024 1024">${ICON[n].items.map((p) => `<path d="${p.pathData}" fill="${p.fill === 'transparent' ? 'none' : p.fill}"${p.stroke ? ` stroke="${p.stroke}" stroke-width="30" stroke-linecap="round"` : ''}/>`).join('')}</svg>`).join(''), `width:${px}px;height:${px}px;${ground ? `background:${ground};border-radius:23%` : ''}`); return g; };
+const place = (el, css) => { el.style.cssText += css; return el; };
+
+// ---- time -------------------------------------------------------------------------
+const clamp = (x) => Math.max(0, Math.min(1, x));
+const out = (x) => 1 - (1 - clamp(x)) ** 4;          // arrives and settles
+const both = (x) => { x = clamp(x); return x < 0.5 ? 4 * x ** 3 : 1 - (-2 * x + 2) ** 3 / 2; };
+const p = (t, from, len, ease = out) => ease((t - from) / len);
+const mix = (a, b, k) => a + (b - a) * k;
+/** The Go icon drawing itself, with the Echo's own timings. */
+function drawIcon(el, t, vh) {
+  const part = (n) => $(`[data-part=${n}],[data-graphic=${n}]`, el).style;
+  const r = p(t, 0, 0.9), v = p(t, 0.24, 0.56), d = p(t, 0, 1.3);
+  part('ring').opacity = r; part('ring').transform = `rotate(${mix(-160, 0, r)}deg)`;
+  part('vee').opacity = v; part('vee').transform = `translateY(${mix(vh, 0, v)}px)`;
+  part('dot').transform = `rotate(${mix(-360, 0, d)}deg)`;
+}
+
+const stage = $('#stage');
+/** Five pictures for the skill's page, 1280 x 800, and the film's cover. */
+const STILLS = {
+  '1-your-venue-on-an-echo': [800, 'ink', ['orders3'], (s, d) => {
+    at(d, 420, 150, 0.8); s.append(place(goIcon(92, '#1a1d10'), 'left:64px;top:62px'));
+    s.append(make('cap', 'Your venue,<br>on an<br>Echo Show<small style="font-size:24px;width:310px">Kitchen orders, collection numbers and music, by voice or touch.</small>', 'left:64px;top:196px;font-size:58px;width:350px'));
+  }],
+  '2-kitchen-orders': [800, 'lime', ['orders4'], (s, d) => {
+    at(d, 200, 236, 0.86); s.append(make('cap', 'Every order, as it comes in', 'left:64px;top:52px;font-size:68px;width:760px'));
+    s.append(make('say', '“Order 12 is ready”', 'right:64px;top:92px;font-size:28px'));
+  }],
+  '3-ready-to-collect': [800, 'paper', ['collect2'], (s, d) => {
+    at(d, -36, 104, 0.66); s.append(make('cap', 'Customers see when to collect<small style="font-size:24px">Numbers move across as the kitchen finishes. Your adverts play in between.</small>', 'left:908px;top:210px;font-size:50px;width:320px'));
+  }],
+  '4-the-music': [800, 'ink', ['song'], (s, d) => {
+    at(d, 224, -112, 0.8); s.append(make('cap', 'Ask for the music', 'left:64px;bottom:58px;font-size:68px'));
+    s.append(make('say', '“Play some jazz”', 'right:64px;bottom:66px;font-size:28px'));
+  }],
+  '5-your-own-look': [800, 'lime', ['own'], (s, d) => {
+    at(d, 452, 176, 0.74); s.append(make('cap', 'Your logo, your colour<small style="font-size:24px">Or Vesopa’s. Choose in Vesopa Go, the back office or at play.vesopa.com.</small>', 'left:64px;top:214px;font-size:56px;width:340px'));
+  }],
+  'cover-1280x720': [720, 'ink', ['orders3'], (s, d) => {
+    at(d, 520, 96, 0.72); s.append(place(goIcon(110, '#1a1d10'), 'left:72px;top:176px'));
+    s.append(make('cap', 'Vesopa Play<small style="font-size:27px;width:340px">Your venue, on an Echo Show</small>', 'left:72px;top:322px;font-size:62px'));
+  }],
+};
+window.still = (name) => {
+  const [h, ground, pages, fill] = STILLS[name];
+  stage.style.height = `${h}px`; const s = make(`scene ${ground}`), d = device(...pages);
+  stage.replaceChildren(s); s.append(d); fill(s, d); return h;
+};
+window.stillNames = Object.keys(STILLS);
+/** One Echo page on its own, 1280 x 800. */
+window.only = (name) => { stage.style.height = '800px'; stage.replaceChildren(page(name)); $$('[data-id=song] [data-type=Frame] [data-type=Frame]', stage).forEach((x) => { x.style.width = '25%'; }); };
+
+/**
+ * The film, 1280 x 720. seek(t) draws the moment t, so any frame can be made
+ * alone. Each part has its own ground, and the next one opens out of the thing
+ * just touched or said.
+ */
+const FILM = 33;
+window.filmLength = FILM;
+let F;
+function build() {
+  stage.style.height = '720px'; F = {};
+  const scene = (n, ground) => { F[n] = make(`scene ${ground}`); stage.append(F[n]); return F[n]; };
+  stage.replaceChildren();
+  // 1  the name
+  const a = scene('a', 'ink'); F.icon = place(goIcon(230), 'left:525px;top:150px');
+  F.name = make('cap', 'Vesopa Play', 'left:0;width:1280px;text-align:center;top:412px;font-size:84px');
+  F.tag = make('cap', 'Your venue, on an Echo Show', 'left:0;width:1280px;text-align:center;top:520px;font-size:32px;font-weight:500;letter-spacing:-.005em');
+  a.append(F.icon, F.name, F.tag);
+  // 2  the kitchen
+  const b = scene('b', 'lime'); F.d1 = device('opening', 'after'); F.b1 = make('cap', 'Every order,<br>as it comes in', 'left:64px;top:236px;font-size:50px;width:390px');
+  F.b2 = make('cap', 'Swipe it<br>when it’s ready', 'left:64px;top:236px;font-size:50px;width:390px'); F.b3 = make('say', '“Alexa, open Vesopa Screen”', 'left:398px;top:596px;font-size:34px'); F.b4 = make('say', 'Or say “order 12 is ready”', 'left:64px;top:374px;font-size:25px');
+  b.append(F.d1, F.b1, F.b2, F.b3, F.b4);
+  // 3  the counter
+  const c = scene('c', 'paper'); F.d2 = device('collect1', 'collect2'); F.c1 = make('cap', 'Customers see when to collect', 'left:884px;top:220px;font-size:54px;width:340px'); c.append(F.d2, F.c1);
+  // 4  the music
+  const m = scene('m', 'ink'); F.d3 = device('song', 'speakers', 'songAll'); F.m1 = make('cap', 'Ask for the music', 'left:64px;top:206px;font-size:58px;width:320px'); F.m2 = make('say', '“Play some jazz”', 'left:64px;top:360px;font-size:30px');
+  F.m3 = make('cap', 'Choose where it plays', 'left:64px;top:206px;font-size:58px;width:320px'); m.append(F.d3, F.m1, F.m2, F.m3);
+  // 5  the end
+  const e = scene('e', 'lime'); F.icon2 = place(goIcon(150, '#0B0E0A'), 'left:565px;top:118px'); F.e1 = make('cap', 'Vesopa Play', 'left:0;width:1280px;text-align:center;top:300px;font-size:92px');
+  F.e2 = make('cap', 'Enable the skill, then link your Echo in Vesopa Go', 'left:0;width:1280px;text-align:center;top:418px;font-size:32px;font-weight:600;letter-spacing:-.005em'); F.e3 = make('say', '“Alexa, open Vesopa Screen”', 'left:426px;top:512px;font-size:32px');
+  e.append(F.icon2, F.e1, F.e2, F.e3);
+}
+const showing = (d, name) => $$('.page', d).forEach((x) => { x.style.visibility = x.dataset.page === name ? 'visible' : 'hidden'; });
+const inPage = (d, name) => $(`[data-page=${name}]`, d);
+const cap = (el, t, from, to) => { const i = p(t, from, 0.6), o = to ? p(t, to, 0.25, both) : 0; el.style.opacity = Math.min(i, 1 - o); el.style.transform = `translateY(${mix(26, 0, i) - 14 * o}px)`; };
+const speak = (el, t, from, to) => { const i = p(t, from, 0.45), o = to ? p(t, to, 0.25, both) : 0; el.style.opacity = Math.min(clamp(i * 1.6), 1 - o); el.style.transform = `scale(${mix(0.7, 1, i) - 0.06 * o})`; };
+const arriveAt = (el, t, from) => { const k = p(t, from, 0.42); el.style.opacity = k; el.style.transform = `translateY(${mix(56, 0, k)}px)`; };
+const open = (el, t, from, x, y, len = 0.8) => { const k = p(t, from, len, both); el.style.visibility = k > 0 ? 'visible' : 'hidden'; el.style.clipPath = k < 1 ? `circle(${mix(0, 1500, k)}px at ${x}px ${y}px)` : 'none'; };
+const touch = (d, t, [x, y], from, to, moveTo = null, moveFrom = 0, moveLen = 0.5) => { const f = $('.finger', d), i = p(t, from, 0.25), o = p(t, to, 0.25, both), k = moveTo ? p(t, moveFrom, moveLen, both) : 0; f.style.opacity = Math.min(i, 1 - o); f.style.left = `${mix(x, moveTo ? moveTo[0] : x, k)}px`; f.style.top = `${mix(y, moveTo ? moveTo[1] : y, k)}px`; f.style.transform = `scale(${mix(1.5, 1, i) + 0.35 * o})`; return k; };
+const bars = (el, t) => $$('[data-type=Frame]', el).filter((x) => x.style.width === '8px').forEach((x, i) => { const dur = 0.38 + i * 0.09, k = Math.abs(((t / dur) % 2) - 1); x.style.transform = `scaleY(${mix(1, 0.35 + (i % 2) * 0.2, k)})`; });
+
+window.seek = (t) => {
+  if (!F) build();
+  // 1: 0 to 3.6
+  const inn = p(t, 0.15, 1); F.icon.style.transform = `translateY(${mix(70, 0, p(t, 1.2, 0.7, both))}px) scale(${mix(1.06, 1, inn)})`; drawIcon(F.icon, t - 0.15, 21);
+  cap(F.name, t, 1.45); cap(F.tag, t, 1.75);
+  // 2: 3.4 to 13.4, opening out of the icon's dot
+  open(F.b, t, 3.4, 672, 215);
+  const side = p(t, 7.1, 1.1, both); at(F.d1, mix(148, 452, side), mix(24 + 560 * (1 - p(t, 3.7, 0.9)), 106, side), mix(0.72, 0.56, side) * 1.0);
+  speak(F.b3, t, 4.3, 7.0);
+  const swiped = t >= 11.75; showing(F.d1, swiped ? 'after' : 'opening');
+  const first = inPage(F.d1, 'opening'), over = first.firstChild.lastChild, start = 5.1;  // Alexa has heard it
+  over.style.display = t < start + 2.1 ? 'block' : 'none'; over.style.opacity = 1 - p(t, start + 1.68, 0.42, both); drawIcon(over, t - start, 72); if (t < start) $$('[data-graphic]', over).forEach((x) => { x.style.opacity = 0; });
+  else $('[data-graphic=dot]', over).style.opacity = 1;
+  const cards = $$('[data-touch=card]', first); cards.forEach((x, i) => arriveAt(x, t, 7.3 + i * 0.5));
+  cap(F.b1, t, 7.8, 9.9); cap(F.b2, t, 10.15); speak(F.b4, t, 12.1);
+  // the swipe: the card goes right and "Ready" is under it
+  const w = cards[0].offsetWidth, go = touch(F.d1, t, [150, 420], 10.4, 11.65, [470, 420], 10.8, 0.75); const slid = cards[0].firstChild; slid.style.transform = `translateX(${go * w}px)`;
+  if (!F.ready) { F.ready = make('', '<b>Ready</b>', `position:absolute;left:0;top:0;width:${w - 1.2 * VW}px;height:${cards[0].offsetHeight - 16}px;border-radius:10px;background:#C6E24A;color:#111;display:grid;place-items:center;font-size:35px`); cards[0].prepend(F.ready); cards[0].style.overflow = 'hidden'; }
+  F.ready.style.visibility = go > 0 ? 'visible' : 'hidden'; slid.nextSibling && (slid.nextSibling.style.transform = '');
+  F.ready.nextSibling.style.transform = `translateX(${go * w}px)`; F.ready.style.transform = '';
+  const next = $$('[data-touch=card]', inPage(F.d1, 'after')); arriveAt(next[2], t, 11.8);
+  // 3: 14.2 to 20
+  open(F.c, t, 14.2, 760, 330); at(F.d2, mix(-560, 60, p(t, 14.4, 0.9)), 106, 0.56); cap(F.c1, t, 15);
+  showing(F.d2, t >= 17 ? 'collect2' : 'collect1'); const nums = $$('[data-type=Container]', inPage(F.d2, 'collect2')).filter((x) => x.style.width === '50%'); const k42 = p(t, 17, 0.52); nums[2].style.opacity = k42; nums[2].style.transformOrigin = '20% 50%'; nums[2].style.transform = `scale(${mix(0.6, 1, k42)})`;
+  // 4: 20 to 28.6
+  open(F.m, t, 20, 330, 330); at(F.d3, mix(1300, 452, p(t, 20.2, 0.9)), 106, 0.56); cap(F.m1, t, 20.7, 23.9); speak(F.m2, t, 21.4, 23.9); cap(F.m3, t, 24.15);
+  const where = t < 24.4 ? 'song' : t < 26.7 ? 'speakers' : 'songAll'; showing(F.d3, where);
+  for (const n of ['song', 'songAll']) { const pg = inPage(F.d3, n), bar = $('[data-id=song] [data-type=Frame] [data-type=Frame]', pg); bar.style.width = `${mix(0, 200, (t + 30) / 200)}%`; bars(pg, t); }
+  $$('[data-type=GridSequence] > div', inPage(F.d3, 'speakers')).forEach((x, i) => arriveAt(x, t, 24.4 + i * 0.05));
+  if (t < 25.4) { const o = $('[data-label="Choose a speaker"]', inPage(F.d3, 'song')); touch(F.d3, t, centre(o), 23.8, 24.35); } else { const o = $('[data-label^="Whole venue"]', inPage(F.d3, 'speakers')); touch(F.d3, t, centre(o), 25.9, 26.65); }
+  // 5: 28.8 to the end
+  open(F.e, t, 28.8, 900, 360); drawIcon(F.icon2, t - 29.2, 14); cap(F.e1, t, 29.5); cap(F.e2, t, 29.8); speak(F.e3, t, 30.3);
+};
+function centre(el) { let x = el.offsetWidth / 2, y = el.offsetHeight / 2; for (let e = el; e && !e.classList.contains('glass'); e = e.offsetParent) { x += e.offsetLeft; y += e.offsetTop; } return [x, y]; }
+window.ready = document.fonts.load('800 20px Archivo').then(() => document.fonts.load('500 20px Archivo')).then(() => true);
+</script>
