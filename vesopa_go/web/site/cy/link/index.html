@@ -1,0 +1,79 @@
+<!doctype html>
+<html lang="cy">
+<head>
+<script src="/js/welsh.js?v=4ed7f26686"></script>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Cysylltu sgrin â Vesopa Go</title>
+<link rel="icon" href="/favicon.png">
+<link rel="stylesheet" href="/style.css">
+<style>
+  .link-code { font-size: clamp(34px, 11vw, 64px); font-weight: 900; letter-spacing: .14em; font-variant-numeric: tabular-nums; margin: 8px 0 20px; }
+  .link-none { color: #9a9b93; }
+  .link-get { display: flex; flex-wrap: wrap; gap: 10px; margin: 14px 0 18px; }
+  .link-get .btn.ghost { background: transparent; border: 1px solid var(--line); color: var(--text); }
+</style>
+<link rel="alternate" hreflang="en-GB" href="https://go.vesopa.com/link/">
+<link rel="alternate" hreflang="cy" href="https://go.vesopa.com/cy/link/">
+<link rel="alternate" hreflang="x-default" href="https://go.vesopa.com/link/">
+<style>.lang-switch .ls-short{display:none}header.top .lang-switch{color:var(--text,#f2efe6);font-weight:600;font-size:15px;text-decoration:none;white-space:nowrap;padding:8px 4px}header.top .lang-switch:hover{color:var(--lime,#a5c715)}@media(max-width:760px){header.top .lang-switch{margin-left:auto;font-size:14px}header.top .lang-switch .ls-full{display:none}header.top .lang-switch .ls-short{display:inline}header.top .lang-switch~.btn,header.top .lang-switch~.sound-btn,header.top .lang-switch~.acc-wrap{margin-left:0}}</style>
+</head>
+<body>
+<main class="doc">
+  <h1>Cysylltu sgrin</h1>
+  <p>Dyma'r cod ar eich sgrin neu deledu newydd:</p>
+  <p class="link-code" id="code" aria-live="polite">&nbsp;</p>
+
+  <p class="link-get" id="open-app" hidden>
+    <a class="btn primary" id="open-app-link" href="#">Agor yn Vesopa Go</a>
+  </p>
+
+  <h2>Gyda Vesopa Go</h2>
+  <p>Ar ffôn neu lechen lle mae <strong>Vesopa Go</strong> wedi mewngofnodi i'ch lleoliad, bydd sganio cod y sgrin â'r camera yn agor Vesopa Go yn syth ar <strong>Cysylltu'r sgrin hon</strong>. Os ydych yn darllen y dudalen hon, nid yw Vesopa Go ar y ddyfais hon eto:</p>
+  <p class="link-get">
+    <a class="btn primary" href="/install/">Cael Vesopa Go</a>
+    <a class="btn ghost" href="/cy/get-started/">Sut mae'n gweithio</a>
+  </p>
+  <ol>
+    <li>Mewngofnodwch i'ch lleoliad yn <strong>Vesopa Go</strong>.</li>
+    <li>Sganiwch y cod ar y sgrin eto â'r camera, neu yn Vesopa Go: <strong>Gosodiadau</strong>, <strong>Cysylltu sgrin neu deledu</strong>.</li>
+    <li>Dewiswch beth fydd y sgrin: dangosydd cwsmer, sgrin gegin, til neu derfynell gardiau.</li>
+  </ol>
+
+  <h2>Gyda'r swyddfa gefn</h2>
+  <ol>
+    <li>Mewngofnodwch yn <a href="https://backoffice.vesopaepos.com">backoffice.vesopaepos.com</a>.</li>
+    <li>Agorwch <strong>Dyfeisiau</strong> a chwiliwch am <strong>Terfynellau</strong>.</li>
+    <li>Teipiwch y cod o dan <strong>Cysylltu sgrin neu deledu â'i god</strong> a phwyswch Cysylltu.</li>
+  </ol>
+
+  <p class="muted">Mae cod yn para deg munud. Bydd y sgrin yn dangos un newydd ei hun pan ddaw i ben.</p>
+</main>
+<script>
+  // The code out of the address, shown in two groups. Nothing is sent anywhere.
+  (function () {
+    var raw = (new URLSearchParams(location.search).get('c') || '').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 8);
+    var el = document.getElementById('code');
+    if (raw.length === 8) {
+      el.textContent = raw.slice(0, 4) + ' ' + raw.slice(4);
+      // Opened in a browser on a phone or tablet (the iPad's camera, or Safari
+      // chosen once for this site): hand straight over to Vesopa Go, which
+      // asks "Connect this screen?" (owner, 2026-11-27). The button does the
+      // same if the browser asks first or Go is not installed.
+      var app = 'vesopago://link?c=' + raw;
+      var mobile = /iPhone|iPad|iPod|Android/i.test(navigator.userAgent) ||
+        (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+      document.getElementById('open-app-link').href = app;
+      if (mobile) {
+        document.getElementById('open-app').hidden = false;
+        location.href = app;
+      }
+    } else {
+      el.textContent = 'On the screen';
+      el.className += ' link-none';
+    }
+  })();
+</script>
+</body>
+</html>

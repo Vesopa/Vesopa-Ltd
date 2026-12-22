@@ -1,0 +1,41 @@
+'use strict';
+/**
+ * Welsh for vesopaepos.com: https://vesopaepos.com/cy/ and every page under it,
+ * and the account, basket, orders and payment pages for a visitor who reads in
+ * Welsh. src/welsh/welsh.js does the work (canonical copy: shared/welsh); the
+ * Welsh itself is src/welsh/cy.json (pages) and src/welsh/cy-live.json (what
+ * the scripts and the form answers say).
+ */
+const path = require('path');
+const { createWelsh } = require('./welsh/welsh');
+const cardMachines = require('./card-machines');
+const hardware = require('./hardware-catalogue');
+
+/** Pages with a Welsh address of their own; the sitemap lists the same ones. */
+const PUBLIC = new Set([
+  '/', '/pricing', '/hardware', '/trial', '/card-machines', '/help', '/blog', '/about', '/download', '/training', '/career',
+  '/privacy', '/terms', '/refund', '/cookies', '/legal', '/payments-security', '/acceptable-use', '/complaints', '/international', '/company',
+  ...cardMachines.LIST.map((c) => `/${c.slug}`), ...hardware.PRODUCTS.map((p) => `/hardware/${p.slug}`),
+]);
+const clean = (p) => (p.length > 1 ? p.replace(/\/+$/, '') : p);
+const isPublic = (p) => PUBLIC.has(clean(p));
+// The admin panel, the APIs and the files stay as they are.
+const isNever = (p) => /^\/(admin|api|webhooks|app|health|\.well-known|received_)(\/|$)/.test(p) || /\.[a-z0-9]{2,11}$/i.test(p);
+
+const welsh = createWelsh({
+  dict: path.join(__dirname, 'welsh', 'cy.json'),
+  live: path.join(__dirname, 'welsh', 'cy-live.json'),
+  isPublic,
+  isNever,
+  origin: (req) => req.res.locals.SITE_URL || 'https://vesopaepos.com',
+  own: ['bl-post-body', 'bl-card-title', 'bl-card-excerpt'],
+  css: '.header_right .lang-switch{display:inline-flex;align-items:center;justify-content:center;min-height:40px;padding:0 10px;margin-right:4px;border-radius:10px;color:#fff;font-weight:600;font-size:15px;text-decoration:none;white-space:nowrap}'
+    + '.header_right .lang-switch:hover{color:#a5c715;background:rgba(165,199,21,.14)}'
+    + '@media(max-width:1180px){.header_right .lang-switch{padding:0 8px;font-size:14px;margin-right:0}.header_right .lang-switch .ls-full{display:none}.header_right .lang-switch .ls-short{display:inline}}',
+  places: [
+    [/<div class="header_right">/, (link, [all]) => `${all}\n                    ${link()}`],
+    [/<\/nav>(\s*<\/div>\s*<div class="header_mobile_menu_bottom">)/, (link, [, rest]) => `    ${link('menu_item_desktop', '<i class="fa fa-globe" aria-hidden="true"></i>')}\n                </nav>${rest}`],
+  ],
+});
+
+module.exports = { welsh, isPublic, PUBLIC: [...PUBLIC] };

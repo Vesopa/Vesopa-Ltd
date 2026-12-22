@@ -52,6 +52,11 @@ jobs:
           printf 'Host *\n  StrictHostKeyChecking accept-new\n  ConnectTimeout 20\n  ServerAliveInterval 30\n  ControlMaster auto\n  ControlPath %s/cm-%%r@%%h\n  ControlPersist 30m\n' "$RUNNER_TEMP/ssh" > ~/.ssh/config
           printf '#!/bin/sh\nprintf "%%s\n" "$VESOPA_SSH_PASSWORD"\n' > "$RUNNER_TEMP/ssh/askpass"; chmod 700 "$RUNNER_TEMP/ssh/askpass"
 
+      # The Welsh pages are made from the English ones: a page edited without
+      # running the tool still goes up right in both languages.
+      - name: Welsh pages
+        run: node vesopa_go/tool/build_welsh_site.js
+
       # Vesopa Passport first: go.vesopa.com/signup sends visitors there.
       - name: passport.vesopa.com (${{ inputs.mode }})
         if: inputs.site != 'go'
