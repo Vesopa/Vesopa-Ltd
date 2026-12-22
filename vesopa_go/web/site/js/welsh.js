@@ -12,24 +12,46 @@ window.VESOPA_CY={"\">Next step →</a>":"\">Cam nesaf →</a>","\">← Back</a>
   var SKIPSEL = window.VESOPA_CY_SKIP || '';
   var exact = Object.create(null), done = Object.create(null), patterns = [];
   var norm = function (s) { return s.replace(/[\s\u00a0]+/g, ' ').trim(); };
-  var esc = function (s) { return s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'); };
   Object.keys(map).forEach(function (k) {
     var nk = norm(k), v = map[k];
     if (!v) return;
     done[norm(v)] = 1;
     if (!/\{\d+\}/.test(nk)) { exact[nk] = v; return; }
     if (!/[A-Za-z]/.test(nk.replace(/\{\d+\}/g, ''))) return;
-    var order = [], ends = [];
-    var src = nk.split(/(\{\d+\})/).map(function (p) {
-      var m = /^\{(\d+)\}$/.exec(p);
-      if (!m) return esc(p);
-      order.push(m[1]);
-      if (new RegExp('[a-z]\\{' + m[1] + '\\}').test(nk)) { ends.push(order.length); return '(s|es|)'; }
-      return '(.*?)';
-    }).join('');
-    patterns.push({ re: new RegExp('^' + src + '$'), to: v, order: order, ends: ends, dot: / · /.test(nk), w: nk.replace(/\{\d+\}/g, '').length });
+    var lits = [''], order = [], ends = [];
+    nk.split(/(\{\d+\})/).forEach(function (piece) {
+      if (!/^\{\d+\}$/.test(piece)) { lits[lits.length - 1] += piece; return; }
+      if (/[a-z]$/.test(lits[lits.length - 1])) ends.push(order.length + 1);
+      order.push(piece.slice(1, -1)); lits.push('');
+    });
+    patterns.push({ lits: lits, order: order, ends: ends, to: v, dot: / · /.test(nk), w: nk.replace(/\{\d+\}/g, '').length });
   });
   patterns.sort(function (a, b) { return b.w - a.w; });
+
+  // As match() in welsh.js: each fixed word after the last, never going back.
+  function match(p, s) {
+    var lits = p.lits, n = p.order.length, out = [s], at = lits[0].length;
+    if (s.slice(0, at) !== lits[0]) return null;
+    function plural(i, from) {
+      var tries = ['s', 'es', ''];
+      for (var k = 0; k < 3; k++) { var t = tries[k] + lits[i + 1]; if (s.substr(from, t.length) === t && (i + 1 < n || from + t.length === s.length)) return tries[k]; }
+      return null;
+    }
+    for (var i = 0; i < n; i++) {
+      var lit = lits[i + 1], v;
+      if (p.ends.indexOf(i + 1) >= 0) { v = plural(i, at); if (v === null) return null; } else {
+        var j;
+        if (i === n - 1) j = s.slice(s.length - lit.length) === lit ? s.length - lit.length : -1;
+        else { j = s.indexOf(lit, at); while (j >= 0 && p.ends.indexOf(i + 2) >= 0 && plural(i + 1, j + lit.length) === null) j = s.indexOf(lit, j + 1); }
+        if (j < at) return null;
+        v = s.slice(at, j);
+      }
+      var before = p.order.indexOf(p.order[i]);
+      if (before < i && out[before + 1] !== v) return null;
+      out.push(v); at += v.length + lit.length;
+    }
+    return out;
+  }
 
   var MONTHS = { January: 'Ionawr', February: 'Chwefror', March: 'Mawrth', April: 'Ebrill', May: 'Mai', June: 'Mehefin', July: 'Gorffennaf', August: 'Awst', September: 'Medi', October: 'Hydref', November: 'Tachwedd', December: 'Rhagfyr', Jan: 'Ion', Feb: 'Chwef', Mar: 'Maw', Apr: 'Ebr', Jun: 'Meh', Jul: 'Gorff', Aug: 'Awst', Sep: 'Medi', Sept: 'Medi', Oct: 'Hyd', Nov: 'Tach', Dec: 'Rhag' };
   var DAYS = { Mon: 'Llun', Tue: 'Maw', Wed: 'Mer', Thu: 'Iau', Fri: 'Gwen', Sat: 'Sad', Sun: 'Sul', Monday: 'Dydd Llun', Tuesday: 'Dydd Mawrth', Wednesday: 'Dydd Mercher', Thursday: 'Dydd Iau', Friday: 'Dydd Gwener', Saturday: 'Dydd Sadwrn', Sunday: 'Dydd Sul' };
@@ -56,12 +78,12 @@ window.VESOPA_CY={"\">Next step →</a>":"\">Cam nesaf →</a>","\">← Back</a>
     // "Trial · due 3 March": a list on one line, unless the line is known as a whole.
     if (out === undefined && !piece && / · /.test(n) && !done[n]) {
       var whole = tr(n, true);
-      out = whole !== n && patterns.some(function (p) { return p.dot && p.re.test(n); }) ? whole : n.split(' · ').map(function (x) { return tr(x, true); }).join(' · ');
+      out = whole !== n && patterns.some(function (p) { return p.dot && match(p, n); }) ? whole : n.split(' · ').map(function (x) { return tr(x, true); }).join(' · ');
     }
     if (out === undefined) {
       if (done[n]) return s;
       if (n.length < 1500) for (var i = 0; i < patterns.length; i++) {
-        var p = patterns[i], m = p.re.exec(n);
+        var p = patterns[i], m = match(p, n);
         if (m && fits(p, m)) {
           out = p.to.replace(/\{(\d+)\}/g, function (_, x) { var at = p.order.indexOf(x), v = at < 0 ? '' : m[at + 1]; return exact[norm(v)] || (v.length < 80 && v !== n ? tr(v, true) : v); });
           break;

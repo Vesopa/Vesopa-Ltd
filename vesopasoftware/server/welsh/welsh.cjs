@@ -69,37 +69,84 @@ const dates = (s) => s.replace(DATE_RE, (_, d, m) => `${d} ${MONTHS[m]}`).replac
 
 // ---- reading HTML ------------------------------------------------------------
 
-const TOKEN = /<!--[\s\S]*?-->|<![^>]*>|<\/?[a-zA-Z][a-zA-Z0-9:-]*(?:"[^"]*"|'[^']*'|[^'">])*>|[^<]+|</g;
+// Read character by character, never by a pattern that could go back over a
+// long page: the time taken grows only with its length, whatever is in it.
+
+const letter = (c) => (c >= 97 && c <= 122) || (c >= 65 && c <= 90);
+/** The end of the tag that starts at i (quotes may hold a >), or -1 if it never ends. */
+function tagEnd(html, i) {
+  let quote = '';
+  for (let j = i + 1; j < html.length; j += 1) {
+    const c = html[j];
+    if (quote) { if (c === quote) quote = ''; } else if (c === '"' || c === "'") quote = c; else if (c === '>') return j + 1;
+  }
+  return -1;
+}
+const nameAt = (html, i) => { let j = i; while (j < html.length && !/[\s/>"'=<]/.test(html[j])) j += 1; return html.slice(i, j).toLowerCase(); };
+
+/** Where an element that is kept whole ends: at its own closing tag, counting ones nested inside it. */
+function elementEnd(html, from, name) {
+  const flat = name === 'script' || name === 'style' || name === 'textarea';
+  let depth = 1; let i = from;
+  while ((i = html.indexOf('<', i)) >= 0) {
+    const closing = html[i + 1] === '/';
+    if (html.startsWith('<!--', i) && !flat) { const c = html.indexOf('-->', i + 4); if (c < 0) break; i = c + 3; continue; }
+    if (nameAt(html, i + (closing ? 2 : 1)) !== name) { i += 1; continue; }
+    const end = tagEnd(html, i);
+    if (end < 0) break;
+    if (closing) depth -= 1; else if (!flat && html[end - 2] !== '/') depth += 1;
+    if (!depth) return end;
+    i = end;
+  }
+  return html.length;
+}
 
 function tokens(html, own) {
   const out = [];
-  TOKEN.lastIndex = 0;
-  let m;
-  while ((m = TOKEN.exec(html))) {
-    const raw = m[0];
-    if (raw[0] !== '<' || raw === '<') { out.push({ t: 'text', raw }); continue; }
-    if (raw[1] === '!') { out.push({ t: 'skip', raw }); continue; }
-    const name = /^<\/?([a-zA-Z][a-zA-Z0-9:-]*)/.exec(raw)[1].toLowerCase();
-    if (raw[1] === '/') { out.push({ t: 'close', name, raw }); continue; }
-    const selfClosed = /\/>$/.test(raw) || VOID.has(name);
-    const noTr = /\sdata-no-tr(?=[\s=>/])/.test(raw) || (own && own.test(raw));
+  // open, notes, marks: a tag, a comment, a <!…> further on can still end. Once one
+  // cannot, none after it can, and there is no need to look to the end again.
+  let i = 0; let text = 0; let open = true; let notes = true; let marks = true;
+  const words = (to) => { if (to > text) out.push({ t: 'text', raw: html.slice(text, to) }); };
+  while (i < html.length) {
+    i = html.indexOf('<', i);
+    if (i < 0) break;
+    const two = html.charCodeAt(i + 1);
+    let end = -1;
+    if (two === 33) {
+      if (html.startsWith('<!--', i)) { if (notes) { const c = html.indexOf('-->', i + 4); if (c < 0) notes = false; else end = c + 3; } }
+      else if (marks) { const c = html.indexOf('>', i); if (c < 0) marks = false; else end = c + 1; }
+    }
+    else if (open && (letter(two) || (two === 47 && letter(html.charCodeAt(i + 2))))) { end = tagEnd(html, i); if (end < 0) open = false; }
+    if (end < 0) { i += 1; continue; } // a "<" that is only a character
+    words(i);
+    const raw = html.slice(i, end);
+    const from = i; i = end; text = end;
+    if (two === 33) { out.push({ t: 'skip', raw }); continue; }
+    const name = nameAt(raw, two === 47 ? 2 : 1);
+    if (two === 47) { out.push({ t: 'close', name, raw }); continue; }
+    const selfClosed = raw.endsWith('/>') || VOID.has(name);
+    const noTr = attr(raw, 'data-no-tr') !== null || (own && own.test(raw));
     if (!selfClosed && (RAW.has(name) || noTr)) {
-      // Whole element, to its own closing tag (counting ones nested inside it).
-      const re = new RegExp(`<(/?)${name}(?=[\\s>/])(?:"[^"]*"|'[^']*'|[^'">])*>`, 'gi');
-      re.lastIndex = TOKEN.lastIndex;
-      let depth = 1; let e; let end = html.length;
-      while ((e = re.exec(html))) {
-        if (e[1]) depth -= 1; else if (!/\/>$/.test(e[0]) && name !== 'script' && name !== 'style' && name !== 'textarea') depth += 1;
-        if (!depth) { end = re.lastIndex; break; }
-      }
-      out.push({ t: 'atom', name, raw: html.slice(m.index, end), open: raw, own: noTr, inline: name === 'svg' || (noTr && INLINE.has(name)) || name === 'code' });
-      TOKEN.lastIndex = end;
+      i = elementEnd(html, end, name); text = i;
+      out.push({ t: 'atom', name, raw: html.slice(from, i), open: raw, own: noTr, inline: name === 'svg' || (noTr && INLINE.has(name)) || name === 'code' });
       continue;
     }
     out.push({ t: selfClosed ? 'void' : 'open', name, raw });
   }
+  words(html.length);
   return out;
 }
+
+/** Each opening tag of a small piece of markup, through fn. */
+const eachTag = (raw, fn) => {
+  let out = ''; let at = 0; let i = 0;
+  while ((i = raw.indexOf('<', i)) >= 0) {
+    const end = letter(raw.charCodeAt(i + 1)) ? tagEnd(raw, i) : -1;
+    if (end < 0) { i += 1; continue; }
+    out += raw.slice(at, i) + fn(raw.slice(i, end), nameAt(raw, i + 1)); at = end; i = end;
+  }
+  return out + raw.slice(at);
+};
 
 const isInline = (k) => k.t === 'text' || (k.t === 'atom' ? k.inline : (k.t !== 'skip' && INLINE.has(k.name)));
 
@@ -147,7 +194,7 @@ function keyOf(kids) {
  */
 function walkHtml(html, { seg, tag = (r) => r, atom = (k) => k.raw, own = null }) {
   const out = [];
-  const fixTags = (raw) => raw.replace(/<[a-zA-Z][a-zA-Z0-9:-]*(?:"[^"]*"|'[^']*'|[^'">])*>/g, (r) => tag(r, /^<([a-zA-Z][a-zA-Z0-9:-]*)/.exec(r)[1].toLowerCase()));
+  const fixTags = (raw) => eachTag(raw, tag);
   // What is typed in a box is the visitor's; its hint and its label are ours.
   const whole = (k) => ((k.name === 'textarea' || k.name === 'svg') && !k.own ? fixTags(k.open) + k.raw.slice(k.open.length) : atom(k));
   const emit = (n) => {
@@ -190,11 +237,26 @@ function walkHtml(html, { seg, tag = (r) => r, atom = (k) => k.raw, own = null }
   return out.join('');
 }
 
-const attr = (raw, name) => {
-  const m = new RegExp(`\\s${name}\\s*=\\s*(?:"([^"]*)"|'([^']*)')`, 'i').exec(raw);
-  return m ? (m[1] !== undefined ? m[1] : m[2]) : null;
-};
-const setAttr = (raw, name, value) => raw.replace(new RegExp(`(\\s${name}\\s*=\\s*)(?:"[^"]*"|'[^']*')`, 'i'), (_, p) => `${p}"${value}"`);
+/** The attributes of a tag: [name, value or '' when it has none, where the value starts and ends]. */
+function attributes(raw) {
+  const out = []; let i = 1;
+  while (i < raw.length && !/[\s/>]/.test(raw[i])) i += 1;
+  while (i < raw.length) {
+    while (i < raw.length && /[\s/>]/.test(raw[i])) i += 1;
+    const a = i; while (i < raw.length && !/[\s=>]/.test(raw[i]) && !(raw[i] === '/' && raw[i + 1] === '>')) i += 1;
+    if (i === a) { i += 1; continue; }
+    const name = raw.slice(a, i).toLowerCase();
+    let j = i; while (/\s/.test(raw[j] || '')) j += 1;
+    if (raw[j] !== '=') { out.push([name, '', -1, -1]); continue; }
+    j += 1; while (/\s/.test(raw[j] || '')) j += 1;
+    const q = raw[j];
+    if (q === '"' || q === "'") { const e = raw.indexOf(q, j + 1); if (e < 0) break; out.push([name, raw.slice(j + 1, e), j, e + 1]); i = e + 1; }
+    else { let e = j; while (e < raw.length && !/[\s>]/.test(raw[e])) e += 1; out.push([name, raw.slice(j, e), j, e]); i = e; }
+  }
+  return out;
+}
+const attr = (raw, name) => { const a = attributes(raw).find((x) => x[0] === name); return a ? a[1] : null; };
+const setAttr = (raw, name, value) => { const a = attributes(raw).find((x) => x[0] === name); return a && a[2] >= 0 ? `${raw.slice(0, a[2])}"${value}"${raw.slice(a[3])}` : raw; };
 
 /** Which attributes of this tag are words a visitor reads or hears. */
 function wordAttrs(raw, name) {
@@ -209,6 +271,43 @@ function wordAttrs(raw, name) {
 
 // ---- the dictionary ------------------------------------------------------------
 
+/** "{1} item{2} left" as its fixed words, in order, and which values sit between them. */
+function shape(key) {
+  const lits = ['']; const order = []; const ends = [];
+  for (const piece of key.split(/(\{\d+\})/)) {
+    if (!/^\{\d+\}$/.test(piece)) { lits[lits.length - 1] += piece; continue; }
+    // "{1} item{2}": the second is only ever an English plural ending.
+    if (/[a-z]$/.test(lits[lits.length - 1])) ends.push(order.length + 1);
+    order.push(piece.slice(1, -1)); lits.push('');
+  }
+  return { lits, order, ends };
+}
+/**
+ * The values, if s has this shape: [s, value 1, value 2 …], or null. It looks
+ * for each fixed word after the last one and never goes back to try again, so a
+ * long or odd text costs no more than reading it.
+ */
+function match({ lits, order, ends }, s) {
+  if (!s.startsWith(lits[0])) return null;
+  const out = [s]; const n = order.length; let at = lits[0].length;
+  const plural = (i, from) => ['s', 'es', ''].find((e) => s.startsWith(e + lits[i + 1], from) && (i + 1 < n || from + e.length + lits[i + 1].length === s.length));
+  for (let i = 0; i < n; i += 1) {
+    const lit = lits[i + 1]; let v;
+    if (ends.includes(i + 1)) { v = plural(i, at); if (v === undefined) return null; } else {
+      let j;
+      if (i === n - 1) j = s.endsWith(lit) ? s.length - lit.length : -1;
+      else { j = s.indexOf(lit, at); while (j >= 0 && ends.includes(i + 2) && plural(i + 1, j + lit.length) === undefined) j = s.indexOf(lit, j + 1); }
+      if (j < at) return null;
+      v = s.slice(at, j);
+      if (v.includes('<') || v.includes('>')) return null;
+    }
+    const before = order.indexOf(order[i]);
+    if (before < i && out[before + 1] !== v) return null;
+    out.push(v); at += v.length + lit.length;
+  }
+  return out;
+}
+
 function dictionary(map) {
   const exact = new Map();
   const patterns = [];
@@ -217,18 +316,7 @@ function dictionary(map) {
     const nk = norm(k);
     if (!/\{\d+\}/.test(nk)) { exact.set(nk, v); continue; }
     if (!hasWords(nk.replace(/\{\d+\}|<\/?\d+\/?>/g, ''))) continue;
-    const order = []; const ends = [];
-    const src = nk.split(/(\{\d+\})/).map((p) => {
-      const m = /^\{(\d+)\}$/.exec(p);
-      if (!m) return escRe(p);
-      const at = order.indexOf(m[1]);
-      if (at >= 0) return `\\${at + 1}`;
-      order.push(m[1]);
-      // "{1} item{2}": the second is only ever an English plural ending.
-      if (new RegExp(`[a-z]\\{${m[1]}\\}`).test(nk)) { ends.push(order.length); return '(s|es|)'; }
-      return '([^<>]*?)';
-    }).join('');
-    patterns.push({ re: new RegExp(`^${src}$`), to: v, order, ends, dotted: / [·|] /.test(nk), weight: nk.replace(/\{\d+\}/g, '').length });
+    patterns.push({ ...shape(nk), to: v, dotted: / [·|] /.test(nk), weight: nk.replace(/\{\d+\}/g, '').length });
   }
   patterns.sort((a, b) => b.weight - a.weight); // the most particular first
   const cache = new Map();
@@ -248,7 +336,7 @@ function dictionary(map) {
     const n = norm(s); const e = exact.get(n);
     if (e !== undefined) return e;
     if (n.length < 80) for (const p of patterns) {
-      const m = p.weight > 5 && p.order.length === 1 && p.re.exec(n);
+      const m = p.weight > 5 && p.order.length === 1 && match(p, n);
       if (m && fits(p, m)) return p.to.replace(/\{\d+\}/g, () => m[1]);
     }
     return dates(s);
@@ -262,7 +350,7 @@ function dictionary(map) {
     let out = null;
     const fill = (list) => {
       for (const p of list) {
-        const m = p.re.exec(key);
+        const m = match(p, key);
         if (m && fits(p, m)) return p.to.replace(/\{(\d+)\}/g, (_, n) => { const i = p.order.indexOf(n); return i < 0 ? '' : value(m[i + 1]); });
       }
       return null;
@@ -285,7 +373,9 @@ function dictionary(map) {
     }
     if (out === null) {
       // "Offline." or "/ Dojo" or "Home ·": the words are known, the mark beside them is the page's.
-      const m = /^((?:[·/|—] |\d+\. |[“"])?)(.*?)((?: [·/|]|[.:”"])?)$/.exec(key);
+      const lead = /^(?:[·/|—] |\d{1,3}\. |[“"])/.exec(key); const tail = /(?: [·/|]|[.:”"])$/.exec(key);
+      const m = [key, lead ? lead[0] : '', '', tail && tail.index >= (lead ? lead[0].length : 0) ? tail[0] : ''];
+      m[2] = key.slice(m[1].length, key.length - m[3].length);
       if (m[1] && exact.has(m[2] + m[3])) out = m[1] + exact.get(m[2] + m[3]);
       else if ((m[1] || m[3]) && exact.has(m[2])) out = m[1] + exact.get(m[2]) + m[3];
     }
@@ -450,13 +540,16 @@ function createWelsh({ cookie = true, nonce = () => '', dict, live, isPublic, is
     const info = { lang, path: req.welshPath || req.path, query: (req.url.split('?')[1] || ''), base: origin(req), nonce: nonce(req), posted: !/^(GET|HEAD)$/.test(req.method || 'GET') };
     if (lang === 'cy') {
       html = translate(html, info.path);
-      html = html.replace(/<head([^>]*)>/i, (m) => `${m}\n<script src="${clientUrl}"></script>`);
+      const head = html.search(/<head[\s>]/i); const end = head < 0 ? -1 : tagEnd(html, head);
+      if (end > 0) html = `${html.slice(0, end)}\n<script src="${clientUrl}"></script>${html.slice(end)}`;
     }
     return decorate(html, info);
   }
 
   const cookieOf = (req) => { const m = /(?:^|;\s*)vesopa_lang=(en|cy)(?:;|$)/.exec(req.headers.cookie || ''); return m ? m[1] : ''; };
   const remember = (req, res, lang) => res.append('Set-Cookie', `${COOKIE}=${lang}; Path=/; Max-Age=31536000; SameSite=Lax${req.secure ? '; Secure' : ''}`);
+
+  const here = (p) => { let i = 0; while (p[i] === '/' || p[i] === '\\') i += 1; return `/${p.slice(i)}`; };
 
   function middleware(req, res, next) {
     const [rawPath, query = ''] = req.url.split('?');
@@ -466,9 +559,10 @@ function createWelsh({ cookie = true, nonce = () => '', dict, live, isPublic, is
     }
     const reading = req.method === 'GET' || req.method === 'HEAD';
     const m = /^\/cy(\/.*)?$/.exec(rawPath);
-    // No "//host" may come out of a /cy// address: that would send a visitor to another site.
-    const bare = m ? (m[1] || '/').replace(/^[/\\]+/, '/') : rawPath;
-    const go = (to) => { res.set('Cache-Control', 'no-store'); res.vary('Cookie'); return res.redirect(302, to); };
+    // One slash and no more at the front, whatever was asked for: "//host" or
+    // "/\\host" in a redirect or a link would send a visitor to another site.
+    const bare = here(m ? m[1] || '/' : rawPath);
+    const go = (to) => { to = here(to); res.set('Cache-Control', 'no-store'); res.vary('Cookie'); return res.redirect(302, to); };
     if (!m && isNever(bare)) return next();
 
     const params = new URLSearchParams(query);

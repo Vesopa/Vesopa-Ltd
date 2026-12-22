@@ -97,7 +97,13 @@ test('addresses: /cy/ is remembered, English is one press away, nothing leads of
   assert.equal(ask(w, '/admin', { cookie: 'vesopa_lang=cy' }).lang, undefined);
   assert.equal(ask(w, '/try', { cookie: 'vesopa_lang=cy', method: 'POST' }).to, '/cy/pricing');
   assert.equal(ask(w, '/cy/a.png').next, '/a.png');
-  for (const bad of ['/cy//evil.test/x', '/cy/\\evil.test/x', '/cy//evil.test/x?lang=en']) assert.doesNotMatch(ask(w, bad).to || '/', /^\/[/\\]/);
+  for (const start of ['', '/cy']) for (const slip of ['//evil.test/x', '/\\evil.test/x', '//\\/evil.test/x', '///evil.test', '//evil.test/admin']) {
+    for (const q of ['', '?lang=en', '?lang=cy', '?lang=en&x=//evil.test']) for (const cookie of ['', 'vesopa_lang=cy']) {
+      const a = ask(w, start + slip + q, { cookie });
+      assert.doesNotMatch(a.to || '/', /^(\/[/\\]|[^/])/, start + slip + q);
+      assert.doesNotMatch(a.body || '', /href="(\/[/\\]|https?:\/\/evil)/, start + slip + q);
+    }
+  }
 });
 
 test('an application can ask for Welsh; the sign-in address keeps every parameter', () => {
@@ -114,6 +120,16 @@ test('a page with a security policy: the added style carries its nonce, and a fo
   const w = site({}, {}, { nonce: () => 'abc' });
   const html = ask(w, '/pricing').body;
   assert.match(html, /<style nonce="abc">/); assert.match(html, /data-lang-switch/);
+});
+
+test('nothing a person can type or send makes a page slow', () => {
+  const w = site({ 'Deliver to {1}{2}, {3}{4}, {5} {6}': 'Danfon i {1}{2}, {3}{4}, {5} {6}', '{1} item{2} left': '{1} eitem ar ôl', '{1} · {2} · {3} · sent by {4}': '{1} · {2} · {3} · gan {4}' });
+  const n = 40000;
+  for (const bad of ['<!--'.repeat(n), '<!'.repeat(n), '<A'.repeat(n), `<A${'-'.repeat(n)}`, '<A"'.repeat(n), "<a '".repeat(n), '<head='.repeat(n), '<svg'.repeat(n), '<svg>'.repeat(n), `<script>${'</scrip'.repeat(n)}`, '<b>'.repeat(3000),
+    `<p>Deliver to ${','.repeat(1400)}</p>`, `<p>Deliver to ${', '.repeat(700)}</p>`, `<p>${'1 item'.repeat(200)}</p>`, `<p>${' · '.repeat(400)}</p>`, `<p title="${' '.repeat(n)}">x</p>`]) {
+    const t = Date.now(); w.translate(bad); const took = Date.now() - t;
+    assert.ok(took < 1500, `${bad.slice(0, 12)}… took ${took} ms`);
+  }
 });
 
 test('every site: the copies match, and each Welsh line keeps its marks and values', () => {

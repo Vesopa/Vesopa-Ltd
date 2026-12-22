@@ -70,7 +70,7 @@ const pages = {}; const scripts = {};
 const put = (to, k, f) => { if (!to[k]) to[k] = []; if (!to[k].includes(f)) to[k].push(f); };
 for (const f of files(mode.pages, /\.(ejs|html)$/)) {
   let src = fs.readFileSync(path.join(root, f), 'utf8');
-  src = src.replace(/<%#[\s\S]*?%>/g, '').replace(/<!--[\s\S]*?-->/g, '');
+  src = src.replace(/<%#[\s\S]*?%>/g, ''); // comments are skipped by the reader itself
   // Strings a template chooses between ("Paid" : "Not paid").
   src = src.replace(/<%([-=]?)([\s\S]*?)[-_]?%>/g, (_, kind, code) => {
     for (const s of strings(code)) put(pages, s, f);
