@@ -354,6 +354,7 @@ class _PlayPageState extends ConsumerState<PlayPage> {
       case 'customer':
         return ListView(padding: pad, children: [
           _EchoScreenCard(role: _section, alexa: _alexa, onChanged: _loadAlexa, large: true),
+          _AlexaAccounts(alexa: _alexa, onChanged: _loadAlexa),
           const SizedBox(height: 16),
           _AlexaHowTo(role: _section),
         ]);
@@ -399,6 +400,7 @@ class _PlayPageState extends ConsumerState<PlayPage> {
         ]))
       else
         for (final c in screens) Padding(padding: const EdgeInsets.only(bottom: 12), child: c),
+      _AlexaAccounts(alexa: _alexa, onChanged: _loadAlexa),
     ]);
   }
 
@@ -2039,6 +2041,59 @@ class _CastPickerState extends State<_CastPicker> {
         ]),
       ),
     );
+  }
+}
+
+/// Amazon accounts connected to this venue from the Alexa app (2026-12-22),
+/// each with Disconnect. Nothing shows until there is one.
+class _AlexaAccounts extends ConsumerWidget {
+  const _AlexaAccounts({required this.alexa, required this.onChanged});
+  final Map<String, dynamic>? alexa;
+  final Future<void> Function() onChanged;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final accounts = _list(alexa?['accounts']);
+    if (accounts.isEmpty) return const SizedBox.shrink();
+    return Padding(
+      padding: const EdgeInsets.only(top: 12),
+      child: Card(
+        child: Column(children: [
+          for (final a in accounts)
+            ListTile(
+              leading: const Icon(Icons.link_rounded),
+              title: Text(tr('Connected from the Alexa app')),
+              subtitle: Text([a['linked_by'], '${a['linked_at'] ?? ''}'.split('T').first].where((x) => '${x ?? ''}'.isNotEmpty).join(' · ')),
+              trailing: TextButton(
+                key: ValueKey('alexa-disconnect-${a['id']}'),
+                onPressed: () => _disconnect(context, ref, a),
+                child: Text(tr('Disconnect')),
+              ),
+            ),
+        ]),
+      ),
+    );
+  }
+
+  Future<void> _disconnect(BuildContext context, WidgetRef ref, Map<String, dynamic> a) async {
+    final yes = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text(tr('Disconnect {0}?', ['Alexa'])),
+        content: Text(tr('Every Echo on that Amazon account stops showing this venue. To connect again, use the Alexa app.')),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx, false), child: Text(tr('Cancel'))),
+          FilledButton(onPressed: () => Navigator.pop(ctx, true), child: Text(tr('Disconnect'))),
+        ],
+      ),
+    );
+    if (yes != true) return;
+    try {
+      await ref.read(apiProvider).post('/till/play/alexa/accounts/${a['id']}/disconnect', const {});
+      await onChanged();
+    } on TapApiError catch (e) {
+      if (context.mounted) _say(context, e.message);
+    }
   }
 }
 

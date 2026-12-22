@@ -134,7 +134,21 @@ const stepsBody = () => [{
   items: [text('${data}', '${viewport.shape == \'round\' ? \'5vh\' : \'6vh\'}', WHITE, { maxLines: 2, paddingBottom: '2.4vh', textAlign: '${viewport.shape == \'round\' ? \'center\' : \'left\'}' })],
 }];
 
-const BODIES = { kitchen: kitchenBody, customer: customerBody, nowplaying: playingBody, steps: stepsBody };
+/** Which screen is this Echo? One big button each; saying it works too. */
+const chooseBody = () => [{
+  type: 'Container', width: '92vw', height: '${viewport.shape == \'round\' ? \'88vh\' : \'72vh\'}', justifyContent: 'center', alignItems: '${viewport.shape == \'round\' ? \'center\' : \'start\'}', data: '${payload.screen.choices}',
+  items: [{
+    type: 'TouchWrapper', width: '${viewport.shape == \'round\' ? \'72vw\' : \'92vw\'}', height: '20vh', paddingBottom: '3vh',
+    accessibilityLabel: '${data.label}',
+    onPress: [{ type: 'SendEvent', arguments: ['choose', '${data.role}'] }],
+    items: [{
+      type: 'Frame', width: '100%', height: '17vh', borderRadius: '3vh', backgroundColor: LIME,
+      items: [{ type: 'Container', width: '100%', height: '100%', justifyContent: 'center', items: [text('${data.label}', '7vh', GROUND, { ...bold, textAlign: 'center' })] }],
+    }],
+  }],
+}];
+
+const BODIES = { kitchen: kitchenBody, customer: customerBody, nowplaying: playingBody, steps: stepsBody, choose: chooseBody };
 
 function screenDocument({ role, screen, refreshMs = 0, idleMs, maxVersion }) {
   return {
