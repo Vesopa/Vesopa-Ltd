@@ -348,15 +348,16 @@ class _AlexaSectionState extends ConsumerState<AlexaSection> with WidgetsBinding
         title: Text('${d['name'] ?? 'Echo Show'}', maxLines: 1, overflow: TextOverflow.ellipsis),
         subtitle: Align(
           alignment: Alignment.centerLeft,
-          child: DropdownButton<String>(
+          child: ConstrainedBox(constraints: const BoxConstraints(maxWidth: 260), child: DropdownButton<String>(
+            isExpanded: true, // large text shortens the name, never the row
             value: _screens.any((s) => s.$1 == d['role']) ? '${d['role']}' : null,
             isDense: true,
             underline: const SizedBox.shrink(),
-            items: [for (final (id, name) in _screens) DropdownMenuItem(value: id, child: Text(tr(name)))],
+            items: [for (final (id, name) in _screens) DropdownMenuItem(value: id, child: Text(tr(name), maxLines: 1, overflow: TextOverflow.ellipsis))],
             onChanged: (v) {
               if (v != null && v != d['role']) unawaited(_post('devices/${d['id']}', {'role': v}));
             },
-          ),
+          )),
         ),
         trailing: PopupMenuButton<String>(
           onSelected: (v) => v == 'name' ? _rename(d) : _unlink(d),

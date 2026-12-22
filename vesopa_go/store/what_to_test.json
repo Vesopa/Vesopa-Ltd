@@ -1,6 +1,6 @@
 {
   "_comment": "One place for what testers read on each build: TestFlight's What to Test (tool/testflight.py) and Play's release notes (tool/play_upload.py). Change it with the version in pubspec.yaml; a build whose version is not this one says so in its notes instead of repeating an old release's.",
-  "version": "1.3.9",
-  "what_to_test": "1. Settings: Language · Iaith is the first section; Cymraeg turns this device Welsh, Venue follows the back office. 2. Vesopa Play: the Cast button. Report problems to info@vesopasoftware.com.",
-  "release_notes": "Vesopa Go 1.3.9: Language · Iaith is now first in Settings (Venue, English or Cymraeg on this device). Includes 1.3.8: the Cast button on Vesopa Play, and 1.3.7: Welsh, Google Wallet Smart Tap on Android, the club app's card on iPhone."
+  "version": "1.3.10",
+  "what_to_test": "1. Vesopa Play: Alexa in the sidebar (a tab on phones). Connect Alexa, change what an Echo shows, change the look, movement and adverts; the Echo follows within 20 seconds. 2. In the Alexa app, enable Vesopa Play: Vesopa Go opens at Connect to Alexa. Report problems to info@vesopasoftware.com.",
+  "release_notes": "Vesopa Go 1.3.10: Alexa has its own page in Vesopa Play. Connect or disconnect an Amazon account, choose what each Echo Show shows, choose Vesopa's look or your venue's own logo and colour, and turn movement and adverts on or off. Enabling the Vesopa Play skill in the Alexa app can open Vesopa Go to allow it. In English and Welsh."
 }

@@ -50,7 +50,7 @@ Only the staff's screens (Kitchen Display and Now playing) have controls. A Cust
 
 ## How the screens look
 
-In the back office and at play.vesopa.com/alexa, under Vesopa Play's Alexa settings (`vesopa_server/src/play_alexa_settings.js`, table `epos_play_alexa_settings`):
+In Vesopa Go (1.3.10 and later: **Vesopa Play › Alexa**), the back office (**Vesopa Play**) and at play.vesopa.com/alexa. They change the same settings (`vesopa_server/src/play_alexa_settings.js`, table `epos_play_alexa_settings`):
 
 - **Vesopa** (the Vesopa Go icon and lime) or **the venue's own** logo and colour, taken from its app, Wallet card or dine-in page. A dark colour is made lighter until it can be read.
 - **Movement:** the icon draws itself when the skill opens and new orders slide in. Off means nothing moves.
@@ -122,7 +122,7 @@ In the console: **Build › Tools › Account linking**:
 
 **From our own page:** `https://play.vesopa.com/alexa` connects and manages Alexa without starting in the Alexa app. It uses the skill's own **Alexa Client Id** and **Alexa Client Secret** (Build › Permissions, at the bottom), kept as the GitHub repository secrets `ALEXA_CLIENT_ID` and `ALEXA_CLIENT_SECRET`. In the console, turn on linking from a website and add the redirect address `https://play.vesopa.com/alexa/return`. `ALEXA_SKILL_STAGE` is `development` until the skill is published, then `live`.
 
-**In Vesopa Go instead of a web page** ("Authenticate using your mobile application"). Turn this on only once a Vesopa Go that knows the address is in the stores:
+**In Vesopa Go instead of a web page** ("Authenticate using your mobile application"). Vesopa Go knows the address from 1.3.10 (`vesopa_go/lib/ui/deep_links.dart`, `pages/play_alexa.dart`); an older one lets the browser open it, which goes on to the ordinary sign-in page:
 
 | Setting | Value |
 | --- | --- |
