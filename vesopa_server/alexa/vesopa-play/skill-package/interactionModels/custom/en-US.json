@@ -1,7 +1,7 @@
 {
   "interactionModel": {
     "languageModel": {
-      "invocationName": "vesopa go",
+      "invocationName": "vesopa screen",
       "intents": [
         {
           "name": "AMAZON.CancelIntent",
