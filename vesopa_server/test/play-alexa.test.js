@@ -101,6 +101,20 @@ const words = (r) => r.response.outputSpeech && r.response.outputSpeech.text;
   assert.strictEqual(r.response.shouldEndSession, false);
   ok('an unknown Echo is asked for the code from Vesopa Go');
 
+  // Each request leaves one line in the server's log, with nothing private.
+  const lines = [];
+  const noted = createAlexa({ pool, play, kitchen, skillId: SKILL, verify: false, adverts: async () => [], log: { warn() {}, log: (l) => lines.push(l) } });
+  await noted.handle(envelope(intent('LinkIntent', { code: '918273' })));
+  await noted.handle(envelope({ type: 'SessionEndedRequest', reason: 'ERROR', error: { type: 'INVALID_RESPONSE', message: 'Bad\ndirective' } }));
+  await noted.handle(envelope({ type: 'Alexa.Presentation.APL.UserEvent', arguments: ['refresh'] }));
+  assert.strictEqual(lines.length, 2);
+  assert.match(lines[0], /^\[alexa\] IntentRequest, LinkIntent, .*not linked$/);
+  assert.match(lines[1], /ERROR, INVALID_RESPONSE: Bad directive$/);
+  assert.ok(!/918273|amzn1\.ask/.test(lines.join()));
+  for (const l of ['en-GB', 'en-US']) assert.strictEqual(require(`../alexa/vesopa-play/skill-package/interactionModels/custom/${l}.json`).interactionModel.languageModel.invocationName, 'vesopa screen');
+  assert.ok(!/(open|ask|tell) Vesopa Go\b/.test(JSON.stringify(await svc.screens(OFFICE))));
+  ok('a request is logged without the code or the Echo, and the spoken name is Vesopa Screen');
+
   // A wrong code does nothing.
   r = await svc.handle(envelope(intent('LinkIntent', { code: '000001' })));
   assert.match(words(r), /did not work/);

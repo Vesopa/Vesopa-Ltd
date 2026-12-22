@@ -9,7 +9,7 @@
  *
  *   * Linking: an Echo is linked to a venue with a six-digit code made in
  *     Vesopa Go (Play > Kitchen Display / Customer Display > Link an Echo
- *     Show). The person says "Alexa, open Vesopa Go" and then the code (Amazon
+ *     Show). The person says "Alexa, open Vesopa Screen" and then the code (Amazon
  *     refuses "play" in the spoken name: it is one of its launch words). The
  *     code also says which screen that Echo shows: kitchen, customer or now
  *     playing. Codes last 15 minutes and are kept hashed.
@@ -139,9 +139,9 @@ function ticketWords(t) {
 
 /** On the Echo's bottom line: how to ask, in the words Alexa needs. */
 const HINTS = {
-  kitchen: 'Say "Alexa, tell Vesopa Go order 12 is ready"',
+  kitchen: 'Say "Alexa, tell Vesopa Screen order 12 is ready"',
   customer: 'We will show your number here when your order is ready',
-  nowplaying: 'Say "Alexa, ask Vesopa Go to play some jazz"',
+  nowplaying: 'Say "Alexa, ask Vesopa Screen to play some jazz"',
 };
 const HELP = {
   kitchen: ['"what\'s next"', '"how many orders are waiting"', '"order 12 is ready"', '"bring back order 12"', '"what\'s in order 12"'],
@@ -255,7 +255,7 @@ function createAlexa({ pool, play, kitchen = require('./kitchen'), adverts = (of
       const p = await play.spotifyGet.player(office);
       out.nowplaying = p && p.item
         ? { title: p.playing ? 'Now playing' : 'Paused', line1: p.item.name, line2: (p.item.artists || []).join(', '), image: p.item.image || null, on: p.device ? `Playing on ${p.device.name}` : '', rows: p.device ? [{ badge: 'ON', colour: '#C6E24A', text: p.device.name, when: p.device.volume != null ? `${p.device.volume}%` : '' }] : [] }
-        : { title: 'Vesopa Play', line1: 'Nothing playing', line2: 'Say "Alexa, ask Vesopa Go to play some jazz"', rows: [] };
+        : { title: 'Vesopa Play', line1: 'Nothing playing', line2: 'Say "Alexa, ask Vesopa Screen to play some jazz"', rows: [] };
     } catch {
       out.nowplaying = { title: 'Vesopa Play', line1: 'Spotify is not connected', line2: 'Connect it in Vesopa Go: More > Vesopa Play', rows: [] };
     }
@@ -394,11 +394,33 @@ function createAlexa({ pool, play, kitchen = require('./kitchen'), adverts = (of
     }
   }
 
+  /**
+   * One line per request, so a fault on an Echo can be found: the kind of
+   * request, the screen's size and, when Amazon ended it, Amazon's own reason.
+   * Never which Echo, who spoke, or the code. The screens' own refreshes
+   * (every 20 seconds) are left out.
+   */
+  function note(body, dev, intent) {
+    const req = (body && body.request) || {};
+    if (!log.log || req.type === 'Alexa.Presentation.APL.UserEvent') return;
+    const flat = (x) => String(x).replace(/\s+/g, ' ').slice(0, 300);
+    const v = body.context && body.context.Viewport;
+    const parts = [flat(req.type || 'unknown')];
+    if (intent) parts.push(flat(intent));
+    parts.push(v ? `${flat(v.pixelWidth)}x${flat(v.pixelHeight)} APL ${flat(maxVersion(body) || '-')}` : 'no screen');
+    parts.push(dev ? `linked ${dev.role}` : 'not linked');
+    if (req.reason) parts.push(flat(req.reason));
+    if (req.error) parts.push(`${flat(req.error.type)}: ${flat(req.error.message)}`);
+    log.log(`[alexa] ${parts.join(', ')}`);
+  }
+
   async function handle(body) {
     const req = (body && body.request) || {};
     const key = deviceKey(body);
     const dev = await linkedDevice(key);
     const intent = req.type === 'IntentRequest' ? req.intent && req.intent.name : null;
+
+    note(body, dev, intent);
 
     if (req.type === 'SessionEndedRequest') return { version: '1.0', response: {} };
     if (intent === 'AMAZON.StopIntent' || intent === 'AMAZON.CancelIntent') return say('Goodbye.', { end: true });
@@ -521,7 +543,7 @@ function createAlexa({ pool, play, kitchen = require('./kitchen'), adverts = (of
         return screenReply(office, role, body, `Order ${n} is ready.`);
       }
       case 'AMAZON.HelpIntent':
-        return steps(body, HELP_SAID[role], 'You can say', HELP[role], 'From the home screen, start with "Alexa, ask Vesopa Go"', 'What would you like?', await venueName(office));
+        return steps(body, HELP_SAID[role], 'You can say', HELP[role], 'From the home screen, start with "Alexa, ask Vesopa Screen"', 'What would you like?', await venueName(office));
       case 'AMAZON.FallbackIntent':
       default:
         return say('Sorry, Vesopa Play can\'t do that. Say help to hear what it can do.', { reprompt: 'What would you like?' });
@@ -567,6 +589,7 @@ function alexaRoutes({ svc, secret, pool }) {
     } catch (e) {
       const status = e && e.status && e.status < 600 ? e.status : 500;
       if (status >= 500) console.error('[alexa]', e);
+      else console.warn('[alexa] refused', status, e.message);
       res.status(status).json({ error: (e && e.message) || 'Vesopa Play failed.' });
     }
   });
