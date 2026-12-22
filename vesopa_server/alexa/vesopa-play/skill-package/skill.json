@@ -7,9 +7,9 @@
           "summary": "Music, kitchen orders and the customer screen for venues that use Vesopa.",
           "description": "Vesopa Play links an Echo to your venue's Vesopa account. Play the venue's Spotify by voice, show the open kitchen orders on an Echo Show and mark them ready, and show orders ready for collection to customers. Link an Echo from Vesopa Go: Vesopa Play, choose a screen, Link an Echo Show.",
           "examplePhrases": [
-            "Alexa, open Vesopa Play",
-            "Alexa, ask Vesopa Play what's next",
-            "Alexa, ask Vesopa Play to play some jazz"
+            "Alexa, open Vesopa Go",
+            "Alexa, ask Vesopa Go what's next",
+            "Alexa, ask Vesopa Go to play some jazz"
           ],
           "keywords": [
             "Vesopa",
@@ -24,9 +24,9 @@
           "summary": "Music, kitchen orders and the customer screen for venues that use Vesopa.",
           "description": "Vesopa Play links an Echo to your venue's Vesopa account. Play the venue's Spotify by voice, show the open kitchen orders on an Echo Show and mark them ready, and show orders ready for collection to customers. Link an Echo from Vesopa Go: Vesopa Play, choose a screen, Link an Echo Show.",
           "examplePhrases": [
-            "Alexa, open Vesopa Play",
-            "Alexa, ask Vesopa Play what's next",
-            "Alexa, ask Vesopa Play to play some jazz"
+            "Alexa, open Vesopa Go",
+            "Alexa, ask Vesopa Go what's next",
+            "Alexa, ask Vesopa Go to play some jazz"
           ],
           "keywords": [
             "Vesopa",
@@ -43,7 +43,7 @@
         "US",
         "IE"
       ],
-      "testingInstructions": "Make a link code in Vesopa Go (Vesopa Play > Kitchen Display > Link an Echo Show), then say: open Vesopa Play, and the six-digit code.",
+      "testingInstructions": "Make a link code in Vesopa Go (Vesopa Play > Kitchen Display > Link an Echo Show), then say: open Vesopa Go, and the six-digit code.",
       "category": "BUSINESS_AND_FINANCE"
     },
     "apis": {

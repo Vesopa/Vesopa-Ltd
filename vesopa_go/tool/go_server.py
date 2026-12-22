@@ -411,7 +411,8 @@ def alexa_skill_id(app):
     if not value:
         note("  ALEXA_SKILL_ID: not given; .env unchanged")
         return
-    if not ALEXA_ID.fullmatch(value):
+    # Several ids may be given, with commas and no spaces between them.
+    if not all(ALEXA_ID.fullmatch(v) for v in value.split(",")):
         raise SystemExit("! ALEXA_SKILL_ID does not look like an Alexa skill id; .env unchanged")
     now = text(f"cd {app} && grep '^ALEXA_SKILL_ID=' .env | tail -1 | cut -d= -f2-", check=False)
     if now == value:

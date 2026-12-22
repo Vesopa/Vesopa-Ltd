@@ -9,7 +9,8 @@
  *
  *   * Linking: an Echo is linked to a venue with a six-digit code made in
  *     Vesopa Go (Play > Kitchen Display / Customer Display > Link an Echo
- *     Show). The person says "Alexa, open Vesopa Play" and then the code. The
+ *     Show). The person says "Alexa, open Vesopa Go" and then the code (Amazon
+ *     refuses "play" in the spoken name: it is one of its launch words). The
  *     code also says which screen that Echo shows: kitchen, customer or now
  *     playing. Codes last 15 minutes and are kept hashed.
  *   * Music by voice: the venue's Spotify (src/play.js) plays, pauses, skips,
@@ -20,10 +21,13 @@
  *     shows the orders ready for collection; Now playing shows the song. The
  *     screen asks for fresh data every 20 seconds (APL SendEvent) and stays up
  *     for 10 minutes after the last word.
+ *   * Adverts: the venue's customer display adverts play on the Customer
+ *     Display, and on the Kitchen Display while no order is waiting
+ *     (src/play_alexa_adverts.js).
  *   * Every request is checked as Amazon requires for a skill not on Lambda:
  *     the certificate chain from s3.amazonaws.com/echo.api/, the Signature-256
  *     over the exact body, the timestamp within 150 seconds, and our skill id
- *     (ALEXA_SKILL_ID). A request that fails any of them is refused.
+ *     (ALEXA_SKILL_ID; several with commas between). A request that fails any of them is refused.
  *
  * Routes:
  *   POST /alexa/vesopa-play                   (root) Alexa's requests
@@ -39,11 +43,13 @@
 const crypto = require('crypto');
 const tls = require('tls');
 const express = require('express');
+const { playable, advertToken, advertDocument, advertWords } = require('./play_alexa_adverts');
 
 const ROLES = ['kitchen', 'customer', 'nowplaying'];
 const ROLE_NAMES = { kitchen: 'Kitchen Display', customer: 'Customer Display', nowplaying: 'Now playing screen' };
 const LINK_MINUTES = 15;
 const REFRESH_MS = 20000;
+const KITCHEN_ADVERT_REFRESH_MS = 10000; // an order must not wait behind an advert
 const IDLE_MS = 600000;
 const SKEW_MS = 150000;
 
@@ -95,7 +101,7 @@ async function verifyAlexa({ headers, rawBody, body, skillId, fetchImpl = fetch,
   if (!skillId) throw err('The Vesopa Play skill is not set up on this server (ALEXA_SKILL_ID).', 503);
   const appId = (body && body.session && body.session.application && body.session.application.applicationId) ||
     (body && body.context && body.context.System && body.context.System.application && body.context.System.application.applicationId);
-  if (appId !== skillId) throw err('Not the Vesopa Play skill.', 400);
+  if (!String(skillId).split(',').map((s) => s.trim()).filter(Boolean).includes(appId)) throw err('Not the Vesopa Play skill.', 400);
   const ts = body && body.request && Date.parse(body.request.timestamp);
   if (!ts || Math.abs(now().getTime() - ts) > SKEW_MS) throw err('Request too old.', 400);
   const url = headers['signaturecertchainurl'];
@@ -115,7 +121,11 @@ async function verifyAlexa({ headers, rawBody, body, skillId, fetchImpl = fetch,
 
 // ---- Screens (APL) ------------------------------------------------------------
 
-/** One document for all three screens: dark ground, lime label, big line. */
+/**
+ * One document for all three screens: dark ground, lime label, big line.
+ * APL gives a parameter named `payload` the whole of `datasources`, so what is
+ * read here as payload.screen is sent as { screen }.
+ */
 function aplDocument() {
   return {
     type: 'APL',
@@ -188,7 +198,7 @@ const open = (t) => (t.stations || []).some((s) => s.status !== 'done');
 
 // ---- The service ----------------------------------------------------------------
 
-function createAlexa({ pool, play, kitchen = require('./kitchen'), skillId = process.env.ALEXA_SKILL_ID, fetchImpl = fetch, now = () => new Date(), verify = true, log = console }) {
+function createAlexa({ pool, play, kitchen = require('./kitchen'), adverts = (office) => require('./display_adverts').advertsFor(pool, office), mediaBase = process.env.BACKOFFICE_URL || 'https://backoffice.vesopaepos.com', skillId = process.env.ALEXA_SKILL_ID, fetchImpl = fetch, now = () => new Date(), verify = true, log = console }) {
   let ready = null;
   function ensure() {
     ready ||= Promise.all([
@@ -252,6 +262,7 @@ function createAlexa({ pool, play, kitchen = require('./kitchen'), skillId = pro
     const done = board.filter((t) => !open(t)).sort((a, b) => doneAt(b) - doneAt(a));
     const top = live[0];
     out.kitchen = {
+      waiting: live.length,
       title: live.length ? `Orders · ${live.length} live` : 'Orders',
       line1: top ? `#${top.ticketNo || '?'} ${ticketWords(top).where}`.trim() : 'No orders waiting',
       line2: top ? ticketWords(top).items : 'New orders appear here by themselves',
@@ -270,7 +281,7 @@ function createAlexa({ pool, play, kitchen = require('./kitchen'), skillId = pro
       const p = await play.spotifyGet.player(office);
       out.nowplaying = p && p.item
         ? { title: p.playing ? 'Now playing' : 'Paused', line1: p.item.name, line2: (p.item.artists || []).join(', '), rows: p.device ? [{ badge: 'ON', colour: '#C6E24A', text: p.device.name, when: p.device.volume != null ? `${p.device.volume}%` : '' }] : [] }
-        : { title: 'Vesopa Play', line1: 'Nothing playing', line2: 'Say "Alexa, ask Vesopa Play to play some jazz"', rows: [] };
+        : { title: 'Vesopa Play', line1: 'Nothing playing', line2: 'Say "Alexa, ask Vesopa Go to play some jazz"', rows: [] };
     } catch {
       out.nowplaying = { title: 'Vesopa Play', line1: 'Spotify is not connected', line2: 'Connect it in Vesopa Go: More > Vesopa Play', rows: [] };
     }
@@ -285,12 +296,23 @@ function createAlexa({ pool, play, kitchen = require('./kitchen'), skillId = pro
 
   // ---- Alexa's requests ---------------------------------------------------------
 
-  const say = (text, { end = false, reprompt = null, screen = null, apl = false } = {}) => {
+  const say = (text, { end = false, reprompt = null, screen = null, apl = false, adverts: ads = null, shown = null } = {}) => {
     // A screen refresh (APL UserEvent) answers with no words at all.
     const response = text ? { outputSpeech: { type: 'PlainText', text } } : {};
     if (reprompt) response.reprompt = { outputSpeech: { type: 'PlainText', text: reprompt } };
-    if (screen && apl) {
-      response.directives = [{ type: 'Alexa.Presentation.APL.RenderDocument', token: 'vesopa-play', document: aplDocument(), datasources: { payload: { screen } } }];
+    if (screen && apl && ads) {
+      const token = advertToken(ads.role, ads.list);
+      response.directives = [shown === token
+        // Already on this Echo: only the words change, the film plays on.
+        ? { type: 'Alexa.Presentation.APL.ExecuteCommands', token, commands: advertWords(screen) }
+        : {
+          type: 'Alexa.Presentation.APL.RenderDocument',
+          token,
+          document: advertDocument({ role: ads.role, adverts: ads.list, refreshMs: ads.role === 'kitchen' ? KITCHEN_ADVERT_REFRESH_MS : REFRESH_MS, idleMs: IDLE_MS }),
+          datasources: { screen },
+        }];
+    } else if (screen && apl) {
+      response.directives = [{ type: 'Alexa.Presentation.APL.RenderDocument', token: 'vesopa-play', document: aplDocument(), datasources: { screen } }];
       // Left open (no shouldEndSession at all) so the screen stays and refreshes.
     } else {
       response.shouldEndSession = end;
@@ -329,9 +351,23 @@ function createAlexa({ pool, play, kitchen = require('./kitchen'), skillId = pro
 
   const spokenList = (xs) => (xs.length <= 1 ? xs.join('') : `${xs.slice(0, -1).join(', ')} and ${xs[xs.length - 1]}`);
 
+  /** The adverts this screen plays now; in the kitchen an order comes first. */
+  async function advertsOn(office, role, screen) {
+    if (role !== 'customer' && !(role === 'kitchen' && !screen.waiting)) return [];
+    try {
+      return playable(await adverts(office), mediaBase);
+    } catch (e) {
+      if (log.warn) log.warn('[alexa] adverts', e.message);
+      return [];
+    }
+  }
+
   async function screenReply(office, role, body, text) {
     const s = (await screens(office))[role];
-    return say(text ?? `${s.line1}. ${s.line2}.`, { end: true, screen: s, apl: hasScreen(body) });
+    const apl = hasScreen(body);
+    const list = apl ? await advertsOn(office, role, s) : [];
+    const shown = body.context['Alexa.Presentation.APL'] && body.context['Alexa.Presentation.APL'].token;
+    return say(text ?? `${s.line1}. ${s.line2}.`, { end: true, screen: s, apl, adverts: list.length ? { role, list } : null, shown });
   }
 
   async function music(office, act) {
@@ -386,12 +422,12 @@ function createAlexa({ pool, play, kitchen = require('./kitchen'), skillId = pro
           await play.spotifyAction(office, 'play', { uri: pick.uri });
           return `Playing ${pick.name}${pick.artists && pick.artists.length ? ` by ${pick.artists[0]}` : ''} on Spotify.`;
         });
-        return say(text, { end: true });
+        return screenReply(office, role, body, text);
       }
-      case 'AMAZON.PauseIntent': return say(await music(office, async () => { await play.spotifyAction(office, 'pause'); return 'Paused.'; }), { end: true });
-      case 'AMAZON.ResumeIntent': return say(await music(office, async () => { await play.spotifyAction(office, 'play'); return 'Playing.'; }), { end: true });
-      case 'AMAZON.NextIntent': return say(await music(office, async () => { await play.spotifyAction(office, 'next'); return 'Next song.'; }), { end: true });
-      case 'AMAZON.PreviousIntent': return say(await music(office, async () => { await play.spotifyAction(office, 'previous'); return 'Back one song.'; }), { end: true });
+      case 'AMAZON.PauseIntent': return screenReply(office, role, body, await music(office, async () => { await play.spotifyAction(office, 'pause'); return 'Paused.'; }));
+      case 'AMAZON.ResumeIntent': return screenReply(office, role, body, await music(office, async () => { await play.spotifyAction(office, 'play'); return 'Playing.'; }));
+      case 'AMAZON.NextIntent': return screenReply(office, role, body, await music(office, async () => { await play.spotifyAction(office, 'next'); return 'Next song.'; }));
+      case 'AMAZON.PreviousIntent': return screenReply(office, role, body, await music(office, async () => { await play.spotifyAction(office, 'previous'); return 'Back one song.'; }));
       case 'VolumeIntent': {
         const dir = String(slot(req, 'direction') || '').toLowerCase();
         const level = Number(slot(req, 'level'));
@@ -402,7 +438,7 @@ function createAlexa({ pool, play, kitchen = require('./kitchen'), skillId = pro
           await play.spotifyAction(office, 'volume', { volume: v });
           return `Volume ${Math.max(0, Math.min(100, Math.round(v)))}.`;
         });
-        return say(text, { end: true });
+        return screenReply(office, role, body, text);
       }
       case 'WhatsPlayingIntent': {
         const text = await music(office, async () => {

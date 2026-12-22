@@ -82,6 +82,28 @@ function advertLink(value) {
   return { url: u.href, kind, name };
 }
 
+const view = (r) => ({
+  id: r.id,
+  kind: r.kind,
+  title: r.title || null,
+  url: r.link_url || `/uploads/display-adverts/${r.file_name}`,
+  link: !!r.link_url,
+  bytes: Number(r.byte_size) || 0,
+  seconds: Number(r.seconds) || 10,
+});
+
+/** A venue's adverts in playing order, for a screen that is not a Go display (src/play_alexa.js). */
+async function advertsFor(pool, office) {
+  try {
+    const [rows] = await pool.query(
+      'SELECT * FROM epos_display_adverts WHERE office = ? ORDER BY position, created_at', [office]);
+    return rows.map(view);
+  } catch (e) {
+    if (e.code === 'ER_NO_SUCH_TABLE') return []; // nobody has added one yet
+    throw e;
+  }
+}
+
 function displayAdvertRoutes({ pool, secret, auth }) {
   const router = express.Router();
   const edit = [auth, attachAccess({ pool }), requirePermission('programming.devices')];
@@ -117,21 +139,9 @@ function displayAdvertRoutes({ pool, secret, auth }) {
     return req.user.email;
   }
 
-  const view = (r) => ({
-    id: r.id,
-    kind: r.kind,
-    title: r.title || null,
-    url: r.link_url || `/uploads/display-adverts/${r.file_name}`,
-    link: !!r.link_url,
-    bytes: Number(r.byte_size) || 0,
-    seconds: Number(r.seconds) || 10,
-  });
-
   async function listFor(office) {
     await ensure();
-    const [rows] = await pool.query(
-      'SELECT * FROM epos_display_adverts WHERE office = ? ORDER BY position, created_at', [office]);
-    return rows.map(view);
+    return advertsFor(pool, office);
   }
 
   router.get('/api/display-adverts', auth, async (req, res, next) => {
@@ -250,4 +260,4 @@ function displayAdvertRoutes({ pool, secret, auth }) {
   return router;
 }
 
-module.exports = { displayAdvertRoutes, sniff, advertLink };
+module.exports = { displayAdvertRoutes, advertsFor, sniff, advertLink };

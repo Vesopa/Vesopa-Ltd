@@ -90,7 +90,7 @@ const words = (r) => r.response.outputSpeech && r.response.outputSpeech.text;
   const pool = fakePool();
   const play = fakePlay();
   const kitchen = fakeKitchen();
-  const svc = createAlexa({ pool, play, kitchen, skillId: SKILL, verify: false, log: { warn() {} } });
+  const svc = createAlexa({ pool, play, kitchen, skillId: SKILL, verify: false, adverts: async () => [], log: { warn() {} } });
 
   // Not linked: asked for the code, session left open.
   let r = await svc.handle(envelope({ type: 'LaunchRequest' }));
@@ -115,9 +115,9 @@ const words = (r) => r.response.outputSpeech && r.response.outputSpeech.text;
   assert.ok(!pool.db.devices[0].device_hash.includes('echo-1'), 'device id kept hashed');
   const apl = r.response.directives && r.response.directives[0];
   assert.strictEqual(apl.type, 'Alexa.Presentation.APL.RenderDocument');
-  assert.strictEqual(apl.datasources.payload.screen.title, 'Orders · 2 live');
-  assert.strictEqual(apl.datasources.payload.screen.line1, '#12 Table 4');
-  assert.strictEqual(apl.datasources.payload.screen.line2, '2 Burger, Fries');
+  assert.strictEqual(apl.datasources.screen.title, 'Orders · 2 live');
+  assert.strictEqual(apl.datasources.screen.line1, '#12 Table 4');
+  assert.strictEqual(apl.datasources.screen.line2, '2 Burger, Fries');
   assert.ok(!('shouldEndSession' in r.response), 'kept open so the screen stays');
   r = await svc.handle(envelope(intent('LinkIntent', { code: link.code }), { device: 'echo-2' }));
   assert.match(words(r), /did not work/);
@@ -125,7 +125,7 @@ const words = (r) => r.response.outputSpeech && r.response.outputSpeech.text;
 
   await assert.rejects(svc.createLink(OFFICE, 'bar', 'x'), /Choose/);
   const old = await svc.createLink(OFFICE, 'customer', 'x');
-  const later = createAlexa({ pool, play, kitchen, skillId: SKILL, verify: false, now: () => new Date(Date.now() + 16 * 60000), log: { warn() {} } });
+  const later = createAlexa({ pool, play, kitchen, skillId: SKILL, verify: false, adverts: async () => [], now: () => new Date(Date.now() + 16 * 60000), log: { warn() {} } });
   r = await later.handle(envelope(intent('LinkIntent', { code: old.code }), { device: 'echo-3' }));
   assert.match(words(r), /did not work/);
   ok('codes are for a known screen and last 15 minutes');
@@ -166,6 +166,55 @@ const words = (r) => r.response.outputSpeech && r.response.outputSpeech.text;
   assert.match(words(r), /Playing Late Service by The Night Kitchen on Basement Echo Pop/);
   ok('music by voice reaches the venue\'s Spotify');
 
+  // Adverts: the venue's own list, over https only.
+  const list = [
+    { kind: 'image', url: '/uploads/display-adverts/a.png', seconds: 8 },
+    { kind: 'video', url: '/uploads/display-adverts/b.mp4', seconds: 10 },
+    { kind: 'video', url: 'http://192.168.1.20/match.mp4', seconds: 10 },
+  ];
+  const quiet = { async loadBoard() { return []; } };
+  const adSvc = (k, l = list) => createAlexa({ pool, play, kitchen: k, skillId: SKILL, verify: false, adverts: async () => l, log: { warn() {} } });
+  const refresh = (device, token) => {
+    const e = envelope({ type: 'Alexa.Presentation.APL.UserEvent', arguments: ['refresh'] }, { device });
+    e.context['Alexa.Presentation.APL'] = { token };
+    return e;
+  };
+  const cl = await svc.createLink(OFFICE, 'customer', 'x');
+  r = await adSvc(kitchen).handle(envelope(intent('LinkIntent', { code: cl.code }), { device: 'counter' }));
+  const ad = r.response.directives[0];
+  const pager = (d) => d.document.mainTemplate.items[0].items[0].items[0];
+  assert.strictEqual(ad.type, 'Alexa.Presentation.APL.RenderDocument');
+  assert.deepStrictEqual(pager(ad).items.map((i) => i.type), ['Image', 'Video'], 'the venue network film is left out');
+  assert.strictEqual(pager(ad).items[1].source[0].url, 'https://backoffice.vesopaepos.com/uploads/display-adverts/b.mp4');
+  assert.strictEqual(pager(ad).items[1].audioTrack, 'foreground');
+  assert.strictEqual(pager(ad).items[1].onEnd[0].commands[0].value, 0, 'after the last advert, the first');
+  assert.ok(!('shouldEndSession' in r.response));
+  r = await adSvc(kitchen).handle(refresh('counter', ad.token));
+  assert.strictEqual(r.response.directives[0].type, 'Alexa.Presentation.APL.ExecuteCommands');
+  assert.strictEqual(r.response.directives[0].token, ad.token);
+  assert.strictEqual(r.response.outputSpeech, undefined);
+  r = await adSvc(kitchen, list.slice(0, 1)).handle(refresh('counter', ad.token));
+  assert.strictEqual(r.response.directives[0].type, 'Alexa.Presentation.APL.RenderDocument', 'a changed list is drawn again');
+  ok('customer display plays the venue\'s adverts with sound; new words do not restart the film');
+
+  r = await adSvc(quiet).handle(refresh('echo-1', 'vesopa-play'));
+  const kad = r.response.directives[0];
+  assert.strictEqual(pager(kad).items[1].audioTrack, 'none');
+  assert.strictEqual(kad.datasources.screen.line1, 'No orders waiting');
+  r = await adSvc(kitchen).handle(refresh('echo-1', kad.token));
+  assert.strictEqual(r.response.directives[0].type, 'Alexa.Presentation.APL.RenderDocument');
+  assert.strictEqual(r.response.directives[0].token, 'vesopa-play', 'an order takes the screen back');
+  const broken = createAlexa({ pool, play, kitchen, skillId: SKILL, verify: false, adverts: async () => { throw new Error('db'); }, log: { warn() {} } });
+  r = await broken.handle(envelope({ type: 'LaunchRequest' }, { device: 'counter' }));
+  assert.strictEqual(r.response.directives[0].token, 'vesopa-play');
+  ok('kitchen display plays them silently while no order waits, and never instead of one');
+
+  r = await svc.handle(envelope(intent('AMAZON.PauseIntent')));
+  assert.strictEqual(words(r), 'Paused.');
+  assert.ok(r.response.directives && !('shouldEndSession' in r.response));
+  ok('a music command leaves the orders on the screen');
+  await svc.unlink(OFFICE, pool.db.devices.find((x) => x.role === 'customer').id);
+
   // A speaker without a screen hears the words, no APL, session ends.
   const l2 = await svc.createLink(OFFICE, 'nowplaying', 'x');
   r = await svc.handle(envelope(intent('LinkIntent', { code: l2.code }), { device: 'dot', screen: false }));
@@ -196,6 +245,7 @@ const words = (r) => r.response.outputSpeech && r.response.outputSpeech.text;
   await assert.rejects(verifyAlexa({ headers: {}, rawBody: Buffer.from('{}'), body: { ...body, request: { timestamp: new Date(Date.now() - 200000).toISOString() } }, skillId: SKILL }), /too old/);
   await assert.rejects(verifyAlexa({ headers: {}, rawBody: Buffer.from('{}'), body, skillId: SKILL }), /Unsigned/);
   await assert.rejects(verifyAlexa({ headers: {}, rawBody: Buffer.from('{}'), body, skillId: '' }), /not set up/);
+  await assert.rejects(verifyAlexa({ headers: {}, rawBody: Buffer.from('{}'), body, skillId: `amzn1.other, ${SKILL}` }), /Unsigned/, 'either of two skills');
   // A self-signed certificate claiming echo-api.amazon.com is not trusted.
   const { execFileSync } = require('child_process');
   const os = require('os'); const fs = require('fs'); const path = require('path');

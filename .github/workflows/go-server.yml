@@ -58,8 +58,9 @@ jobs:
           # Into the live back office's .env (go_server.py stripe_live_keys).
           STRIPE_LIVE_SECRET_KEY: ${{ secrets.STRIPE_LIVE_SECRET_KEY }}
           STRIPE_LIVE_PUBLISHABLE_KEY: ${{ secrets.STRIPE_LIVE_PUBLISHABLE_KEY }}
-          # Vesopa Play's Alexa skill ("Vesopa beta", en-GB). An id, not a secret.
-          ALEXA_SKILL_ID: amzn1.ask.skill.afe36e09-0ae3-4f5c-b5dc-98a0854b5442
+          # Vesopa Play's Alexa skills: "Vesopa Play", then "Vesopa beta" (the
+          # test one). Ids, not secrets.
+          ALEXA_SKILL_ID: amzn1.ask.skill.1933cee8-9861-4dfb-b281-a8762a7bf890,amzn1.ask.skill.afe36e09-0ae3-4f5c-b5dc-98a0854b5442
         run: python3 vesopa_go/tool/go_server.py "${{ inputs.mode }}"
 
       - name: Close SSH

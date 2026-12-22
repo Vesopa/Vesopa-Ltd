@@ -2,12 +2,15 @@
 
 Vesopa Play is an Alexa skill that does four things:
 
-- **Music by voice:** "Alexa, ask Vesopa Play to play some jazz", "pause", "next song", "volume up", "what's playing". It plays on the venue's **Spotify**. Alexa doesn't let a skill play Apple Music, so Apple Music stays in Vesopa Go.
-- **Kitchen Display on an Echo Show:** the open kitchen orders, oldest first, with rushed ones in amber. Staff can say "Alexa, ask Vesopa Play what's next", "how many orders are waiting" or "tell Vesopa Play order 12 is ready" (that order is marked ready).
+- **Music by voice:** "Alexa, ask Vesopa Go to play some jazz", "pause", "next song", "volume up", "what's playing". It plays on the venue's **Spotify**. Alexa doesn't let a skill play Apple Music, so Apple Music stays in Vesopa Go.
+- **Kitchen Display on an Echo Show:** the open kitchen orders, oldest first, with rushed ones in amber. Staff can say "Alexa, ask Vesopa Go what's next", "how many orders are waiting" or "tell Vesopa Go order 12 is ready" (that order is marked ready).
 - **Customer Display on an Echo Show:** order numbers ready for collection, and the ones being made.
+- **Adverts on an Echo Show:** the pictures and films from the back office (**Devices › Customer display adverts**). The Customer Display plays them all the time, with their sound, above the order numbers. The Kitchen Display plays them silently, only while no order is waiting. Alexa needs `https` media, so an advert on the venue's own network (`http://192.168…`) is left out. MP4 (H.264) films are the safest choice.
 - **Now playing screen on an Echo Show:** the song, the artist and the speaker.
 
-The screens ask for fresh orders every 20 seconds and stay up for 10 minutes after anyone last spoke to the Echo. After that, say "Alexa, open Vesopa Play" to bring the screen back.
+The screens ask for fresh orders every 20 seconds and stay up for 10 minutes after anyone last spoke to the Echo. After that, say "Alexa, open Vesopa Go" to bring the screen back.
+
+The skill is called Vesopa Play, but people say **"Vesopa Go"** to open it: Amazon won't build a skill with "play" in its spoken name.
 
 The skill runs on the Vesopa back office (`https://backoffice.vesopaepos.com/alexa/vesopa-play`), not on Amazon's servers. Every request is checked as Amazon requires (its certificate, signature, timestamp and the skill ID).
 
@@ -47,7 +50,7 @@ The back-office code with the skill has to be deployed as well (**Go - server**,
 
 1. In Vesopa Go, open **Vesopa Play**. On an iPad the screens are in the sidebar; on a phone they're tabs. Choose **Kitchen Display** or **Customer Display**. Then tap **Link an Echo Show**.
 2. Go shows a six-digit code. It works for 15 minutes.
-3. On the Echo Show, say **"Alexa, open Vesopa Play"**, then say the six numbers.
+3. On the Echo Show, say **"Alexa, open Vesopa Go"**, then say the six numbers.
 4. The Echo now shows that screen. It appears under the screen's card in Go, where **Unlink** removes it.
 
 The "Now playing screen" card on the Vesopa Play console links an Echo Show to the now-playing screen in the same way.
