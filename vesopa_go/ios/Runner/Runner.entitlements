@@ -16,10 +16,13 @@
 	<string>production</string>
 	<!-- Staff cards and fobs (ISO 14443 tags, read by id only). -->
 	<!-- Universal links (2026-11-18): a TV's QR opens Go at "Connect this
-	     screen". go.vesopa.com/.well-known/apple-app-site-association. -->
+	     screen". go.vesopa.com/.well-known/apple-app-site-association.
+	     play.vesopa.com (2026-12-22): the Alexa app opens Go at "Connect to
+	     Alexa?" (/alexa/app only). -->
 	<key>com.apple.developer.associated-domains</key>
 	<array>
 		<string>applinks:go.vesopa.com</string>
+		<string>applinks:play.vesopa.com</string>
 	</array>
 	<!-- Apple Pay on the licence card sheet. Removed at build time when the
 	     Merchant ID is not yet named on the App ID (testflight.py). -->

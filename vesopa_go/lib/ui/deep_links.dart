@@ -6,6 +6,11 @@
 /// `applinks:go.vesopa.com`; Android verified app links, AndroidManifest.xml),
 /// straight at "Connect `<the TV's name>`?" (link_screen_page.dart). Without Go,
 /// the same address is a web page that says how to get it.
+///
+/// The Alexa app does the same with https://play.vesopa.com/alexa/app when
+/// somebody enables the Vesopa Play skill (owner, 2026-12-22: "Authenticate
+/// using your mobile application"): Go asks "Connect to Alexa?"
+/// (pages/play_alexa.dart). Without Go it is the ordinary web sign-in.
 library;
 
 import 'dart:async';
@@ -17,6 +22,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../data/session.dart';
 import 'go_frame.dart' show goNavigator;
 import 'pages/link_screen_page.dart' show connectScreenCode, linkCodeFrom;
+import 'pages/play_alexa.dart' show AlexaAllowPage, alexaAsk, alexaOnTheWeb;
 import 'tv.dart';
 import 'package:vesopa_go/l10n/tr.dart';
 
@@ -30,6 +36,7 @@ class GoLinks extends ConsumerStatefulWidget {
 class _GoLinksState extends ConsumerState<GoLinks> {
   StreamSubscription<Uri>? _links;
   String? _waiting;
+  Map<String, String>? _alexa;
 
   @override
   void initState() {
@@ -50,6 +57,12 @@ class _GoLinksState extends ConsumerState<GoLinks> {
   }
 
   void _open(Uri uri) {
+    final alexa = alexaAsk(uri);
+    if (alexa != null) {
+      _alexa = alexa;
+      _tryAlexa();
+      return;
+    }
     // https://go.vesopa.com/link/?c=CODE (the QR, a universal link), or
     // vesopago://link?c=CODE (the web page handing over when a browser opened
     // the QR anyway: iPad camera, or Safari chosen once for the site).
@@ -60,6 +73,25 @@ class _GoLinksState extends ConsumerState<GoLinks> {
     if (code == null) return;
     _waiting = code;
     _tryConnect();
+  }
+
+  /// Once somebody is signed on: connecting a venue is not for whoever finds
+  /// the PIN pad open. A device with no venue goes on to the web sign-in.
+  void _tryAlexa() {
+    final asked = _alexa;
+    if (asked == null) return;
+    final s = ref.read(tapProvider);
+    if (!s.demo && (s.phase == Phase.booting || s.phase == Phase.locked)) return;
+    _alexa = null;
+    if (s.demo || s.phase != Phase.ready) {
+      unawaited(alexaOnTheWeb(asked));
+      return;
+    }
+    // After this frame: the PIN pad may be giving way to the first page.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      goNavigator.currentState?.push(MaterialPageRoute<void>(fullscreenDialog: true, builder: (_) => AlexaAllowPage(asked: asked)));
+    });
+    WidgetsBinding.instance.ensureVisualUpdate();
   }
 
   /// Once the device is signed in to its venue (it may be on the PIN pad or
@@ -85,6 +117,7 @@ class _GoLinksState extends ConsumerState<GoLinks> {
   Widget build(BuildContext context) {
     ref.listen(tapProvider.select((s) => s.phase), (_, _) {
       if (_waiting != null) unawaited(_tryConnect());
+      _tryAlexa();
     });
     return widget.child;
   }
