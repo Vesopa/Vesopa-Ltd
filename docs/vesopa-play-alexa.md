@@ -157,3 +157,7 @@ The "Now playing screen" card on the Vesopa Play console links an Echo Show to t
 - **Spotify on an Echo:** an Echo is a Spotify Connect speaker. If Vesopa Play says no speaker is playing, say "Alexa, Spotify Connect" to that Echo first, or choose it under **Speakers** in Vesopa Go.
 - **Business use of Spotify:** see the risk already on record in `docs/OWNER-REQUESTS.md` (Spotify's Developer Policy on playing in a business).
 - **Publishing to everyone (certification):** this needs 108 px and 512 px icons, privacy and terms links (set to go.vesopa.com/privacy and /terms in `skill.json`), and Amazon's review. It isn't needed for your own Echos or beta testers.
+
+## Store pictures and film
+
+The skill's store page (Alexa console, Distribution) has five pictures, a 33 second film and its cover, in `vesopa_server/alexa/vesopa-play/store/media`. They are drawn from the same screen files the Echo gets, with example orders, so after a change to the screens run `python make.py` in `vesopa_server/alexa/vesopa-play/store` and upload them again. `python make.py check 5 9` makes single moments of the film to look at.
