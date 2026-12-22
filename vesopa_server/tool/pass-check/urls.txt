@@ -1,3 +1,3 @@
 https://backoffice.vesopaepos.com/pass-test-a905b5c40745/d0-without-tap.pkpass
-https://backoffice.vesopaepos.com/pass-test-a905b5c40745/m5-tap.pkpass
-https://backoffice.vesopaepos.com/pass-test-a905b5c40745/l6-tap.pkpass
+https://backoffice.vesopaepos.com/pass-test-a905b5c40745/p5-tap-qr.pkpass
+https://backoffice.vesopaepos.com/pass-test-a905b5c40745/p5-tap.pkpass

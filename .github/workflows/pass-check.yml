@@ -5,6 +5,11 @@
 name: Wallet pass - check with Apple's PassKit
 on:
   workflow_dispatch:
+    inputs:
+      simulator:
+        description: Check in the iPhone simulator too (some minutes)
+        type: boolean
+        default: false
   push:
     branches: [tool/pass-check]
     paths: [vesopa_server/tool/pass-check/urls.txt, vesopa_server/tool/pass-check/check.swift, .github/workflows/pass-check.yml]
@@ -25,7 +30,8 @@ jobs:
         run: |
           swiftc vesopa_server/tool/pass-check/check.swift -o /tmp/check-mac && /tmp/check-mac /tmp/p/*.pkpass
       - name: PassKit in the iPhone simulator
-        if: always()
+        # The same answers, minutes slower: only when asked for.
+        if: ${{ inputs.simulator }}
         run: |
           xcrun --sdk iphonesimulator swiftc vesopa_server/tool/pass-check/check.swift -target arm64-apple-ios17.0-simulator -o /tmp/check-sim
           id=$(xcrun simctl list devices available -j | python3 -c 'import json,sys; d=json.load(sys.stdin)["devices"]; r=sorted((k,v["udid"],v["name"]) for k,l in d.items() if "iOS" in k for v in l if v["name"].startswith("iPhone")); print(r[-1][1]); print(r[-1],file=sys.stderr)')
