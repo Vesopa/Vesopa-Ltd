@@ -83,7 +83,11 @@
 
     <div class="consent-app">
       <% if (application.logo_path) { %>
-      <img class="consent-logo" src="<%= application.logo_path %>" alt="" width="44" height="44">
+      <%# Vesopa's own icon, joined to the application's (owner, 2026-12-22). %>
+      <span class="consent-pair">
+        <img class="consent-logo" src="/brand/app-logo.png" alt="Vesopa" width="44" height="44">
+        <img class="consent-logo" src="<%= application.logo_path %>" alt="" width="44" height="44">
+      </span>
       <% } else { %>
       <img class="consent-logo" src="/brand/app-logo.png" alt="" width="44" height="44">
       <% } %>

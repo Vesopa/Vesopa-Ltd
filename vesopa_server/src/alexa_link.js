@@ -6,10 +6,16 @@
  * which this server is the provider.
  *
  *   GET  /alexa/link         the Alexa app opens this in its sign-in sheet. The
- *                            person signs in with their Vesopa account (the
- *                            back office's own sign-in, backoffice_auth.js)
+ *                            person signs in with their Vesopa account, as
+ *                            Alexa's own application in Vesopa Auth, with its
+ *                            logo (vesopa_auth/scripts/alexa-client.js)
+ *   GET  /alexa/callback     back from Vesopa Auth: which venue?
  *   POST /alexa/link/allow   they choose the venue and press Allow; Amazon gets
  *                            a one-time code at its own return address
+ *   POST /till/play/alexa/authorize
+ *                            the same Allow, in Vesopa Go: the Alexa app opens
+ *                            go.vesopa.com/alexa, which is Go on a phone that
+ *                            has it and this server's /alexa/link otherwise
  *   POST /alexa/token        Amazon swaps the code, with the client secret, for
  *                            tokens, and renews them
  *
@@ -21,20 +27,28 @@
  * What keeps a stranger out:
  *   - codes go only to Amazon's return addresses for Vesopa's own developer
  *     account (REDIRECTS); anything else is answered here, never redirected;
+ *   - PKCE: a code is no use without the verifier only its requester has;
  *   - a cookie ties the whole trip to the browser that began it;
  *   - only somebody whose role may connect the venue's music can allow it, and
  *     only for a site they manage;
  *   - codes work once, for five minutes, and are kept hashed, like the refresh
  *     tokens.
  *
- * Off until ALEXA_LINK_CLIENT_SECRET is in .env (the "Go - server" workflow
- * makes one). The same value goes in the Alexa console, Account linking.
+ * play.vesopa.com/alexa connects and manages the same connections from a
+ * browser (alexa_site.js).
+ *
+ * Off until ALEXA_LINK_CLIENT_SECRET and VESOPA_AUTH_ALEXA_CLIENT_ID/_SECRET
+ * are in .env (the "Go - server" workflow makes them). The first also goes in
+ * the Alexa console, Account linking.
  */
 'use strict';
 
 const crypto = require('crypto');
 const express = require('express');
 const jwt = require('jsonwebtoken');
+const { createClient } = require('./vesopa_oidc');
+const { PLAY_HOST } = require('./play_site');
+const { consentPage, appSorry: sorry } = require('./alexa_pages');
 
 const CLIENT_ID = 'vesopa-play-alexa';
 // Alexa console > Account linking > Alexa Redirect URLs.
@@ -52,7 +66,8 @@ const MAX_TRIPS = 2000;
 const hash = (s) => crypto.createHash('sha256').update(String(s)).digest('hex');
 const random = () => crypto.randomBytes(32).toString('base64url');
 const same = (a, b) => crypto.timingSafeEqual(Buffer.from(hash(a)), Buffer.from(hash(b)));
-const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
+/** PKCE: what the verifier that comes with the code must hash to. */
+const s256 = (v) => crypto.createHash('sha256').update(String(v)).digest('base64url');
 const accessKey = (secret) => `alexa-link:${secret}`;
 
 /** The connections themselves; play_alexa.js holds one of these. */
@@ -72,12 +87,12 @@ function createAccounts({ pool, tokenKey, now = () => new Date() }) {
     ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci`;
 
   /** Allow was pressed: a code for Amazon, good once. */
-  async function grant(office, by, redirect) {
+  async function grant(office, by, redirect, challenge) {
     await pool.query('DELETE FROM epos_play_alexa_accounts WHERE refresh_hash IS NULL AND code_expires < ?', [now()]);
     const code = random();
     await pool.query(
-      'INSERT INTO epos_play_alexa_accounts (office, linked_by, linked_at, code_hash, code_expires, redirect_uri) VALUES (?, ?, ?, ?, ?, ?)',
-      [office, by || null, now(), hash(code), new Date(now().getTime() + CODE_MS), redirect]);
+      'INSERT INTO epos_play_alexa_accounts (office, linked_by, linked_at, code_hash, code_expires, redirect_uri, code_challenge) VALUES (?, ?, ?, ?, ?, ?, ?)',
+      [office, by || null, now(), hash(code), new Date(now().getTime() + CODE_MS), redirect, challenge]);
     return code;
   }
 
@@ -89,9 +104,10 @@ function createAccounts({ pool, tokenKey, now = () => new Date() }) {
   });
 
   /** Amazon's first call. Null when the code is wrong, old or already used. */
-  async function redeem(code, redirect) {
+  async function redeem(code, redirect, verifier) {
     const [[row]] = await pool.query('SELECT * FROM epos_play_alexa_accounts WHERE code_hash = ?', [hash(code)]);
     if (!row || new Date(row.code_expires).getTime() < now().getTime() || row.redirect_uri !== redirect) return null;
+    if (!row.code_challenge || !same(s256(verifier), row.code_challenge)) return null;
     const refresh = random();
     // Conditional, so two calls with one code cannot both succeed.
     const [r] = await pool.query(
@@ -130,40 +146,38 @@ function createAccounts({ pool, tokenKey, now = () => new Date() }) {
     if (r.affectedRows) await pool.query('DELETE FROM epos_play_alexa_devices WHERE office = ? AND link_id = ?', [office, Number(id)]);
   }
 
-  return { TABLE, grant, redeem, renew, fromToken, list, remove };
-}
+  // The table was live for an hour before PKCE.
+  const UPGRADE = 'ALTER TABLE epos_play_alexa_accounts ADD COLUMN IF NOT EXISTS code_challenge VARCHAR(128) NULL';
 
-// ---- The pages ----------------------------------------------------------------
-
-function page(title, body) {
-  return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<meta name="robots" content="noindex"><meta name="theme-color" content="#0B0E0A"><title>${esc(title)}</title><style>
-*{box-sizing:border-box}body{margin:0;background:#0B0E0A;color:#F2EFE6;font:17px/1.5 Archivo,system-ui,-apple-system,'Segoe UI',Roboto,sans-serif}
-main{max-width:460px;margin:0 auto;padding:36px 22px}svg{width:58px;height:auto;margin-bottom:22px}
-h1{font-size:26px;line-height:1.15;margin:0 0 12px}p,li{color:#d9d6cc}ul{padding-left:20px}
-label{display:block;font-weight:600;margin:20px 0 6px}select{width:100%;font:inherit;padding:13px;border-radius:12px;border:1px solid #3a4532;background:#151a13;color:#F2EFE6}
-button{width:100%;font:inherit;font-weight:600;line-height:1;padding:16px;border-radius:999px;border:0;margin-top:14px;cursor:pointer}
-.yes{background:#A5C715;color:#0B0E0A;margin-top:24px}.no{background:transparent;color:#F2EFE6;border:1px solid #3a4532}.small{font-size:14px;color:#9c9a92}
-:focus-visible{outline:3px solid #F2EFE6;outline-offset:2px}</style></head><body><main>
-<svg aria-label="Vesopa" role="img" fill="#A5C715" viewBox="0 0 46.35 33.09"><polygon points="9.95 0 0 0 18.01 33.09 27.96 33.09 9.95 0"/><polygon points="27.4 16.54 37.35 16.54 46.35 0 36.4 0 27.4 16.54"/><polygon fill="#fff" points="27.4 16.54 18.39 33.09 28.34 33.09 37.35 16.54 27.4 16.54"/></svg>
-${body}</main></body></html>`;
-}
-const sorry = (text) => page('Vesopa Play', `<h1>That did not work</h1><p>${esc(text)}</p><p class="small">Close this page, then start again in the Alexa app.</p>`);
-
-function consentPage(trip, id) {
-  const { user, sites } = trip;
-  const venue = sites.length === 1
-    ? `<input type="hidden" name="office" value="${esc(sites[0].id)}"><p><strong>${esc(sites[0].name)}</strong></p>`
-    : `<label for="office">Which venue?</label><select id="office" name="office">${sites.map((s) => `<option value="${esc(s.id)}"${s.home ? ' selected' : ''}>${esc(s.name)}</option>`).join('')}</select>`;
-  return page('Connect Alexa to Vesopa', `<h1>Connect Alexa to Vesopa?</h1>
-<form method="post" action="/alexa/link/allow"><input type="hidden" name="trip" value="${esc(id)}">${venue}
-<p>Every Echo on your Amazon account will be able to:</p>
-<ul><li>show the venue's kitchen orders and mark them ready</li><li>show customers which orders are ready</li><li>play the venue's Spotify</li></ul>
-<button class="yes" name="answer" value="allow">Allow</button><button class="no" name="answer" value="cancel">Cancel</button></form>
-<p class="small">Signed in as ${esc(user.email)}. To disconnect, disable Vesopa Play in the Alexa app, or use Vesopa Play in Vesopa Go.</p>`);
+  return { TABLE, UPGRADE, grant, redeem, renew, fromToken, list, remove };
 }
 
 // ---- The routes ---------------------------------------------------------------
+
+/** What the Alexa app asked for, checked. `error` is for Amazon, `refuse` is not. */
+function asked(q) {
+  if (q.client_id !== CLIENT_ID || !REDIRECTS.has(String(q.redirect_uri || ''))) return { refuse: true };
+  const want = { redirect: String(q.redirect_uri), state: String(q.state || '').slice(0, 4096), challenge: String(q.code_challenge || '') };
+  if (q.response_type !== 'code' || !q.state || q.code_challenge_method !== 'S256' || !/^[\w-]{43}$/.test(want.challenge)) want.error = 'invalid_request';
+  return want;
+}
+
+/** Amazon's return address with the answer on it. */
+function answer(want, params) {
+  const u = new URL(want.redirect);
+  for (const [k, v] of Object.entries({ ...params, state: want.state })) u.searchParams.set(k, v);
+  return u.href;
+}
+
+/** Allow or Cancel pressed in Vesopa Go: where the phone goes next. */
+async function authorizeInGo(svc, office, by, body) {
+  const want = asked(body || {});
+  if (want.refuse) throw Object.assign(new Error('Start again in the Alexa app.'), { status: 400 });
+  if (want.error) return { url: answer(want, { error: want.error }) };
+  if (body.allow !== true) return { url: answer(want, { error: 'access_denied' }) };
+  await svc.ensure();
+  return { url: answer(want, { code: await svc.accounts.grant(office, by, want.redirect, want.challenge) }) };
+}
 
 /** The venues this person may connect: active ones, if their role allows it. */
 async function sitesToConnect(pool, user) {
@@ -180,9 +194,38 @@ async function sitesToConnect(pool, user) {
   return { sites: sites.filter((s) => s.status === 'active' && s.contact_email) };
 }
 
+/**
+ * Finish a sign-in at Vesopa Auth: `{ user, returnTo }`, the back-office user
+ * it is, or `{ status, error }`. The rules are the back office's own
+ * (backoffice_auth.js): a confirmed address, and a login that may sign in.
+ */
+async function signedIn(pool, client, query, find = require('./backoffice_auth').linkAndFind) {
+  let claims;
+  let returnTo;
+  try {
+    ({ claims, returnTo } = await client.complete(query));
+  } catch (e) {
+    console.warn('[alexa] sign-in did not complete:', e.message);
+    return { status: 400, error: query.error === 'access_denied' ? 'Nothing was connected.' : 'We could not finish signing you in.' };
+  }
+  if (!claims.email || claims.email_verified !== true) return { status: 403, error: 'Your Vesopa account has no confirmed email address, so we cannot match it to a venue.' };
+  const user = await find(pool, claims);
+  if (!user) return { status: 403, error: `There is no back-office login for ${claims.email}. Ask whoever manages your venue to add you.` };
+  if (user.blocked) return { status: 403, error: String(user.blocked).replace(/<[^>]*>/g, '') };
+  return { user, returnTo };
+}
+
+const alexaClient = (host) => createClient({
+  label: 'alexa',
+  clientId: process.env.VESOPA_AUTH_ALEXA_CLIENT_ID || '',
+  clientSecret: process.env.VESOPA_AUTH_ALEXA_CLIENT_SECRET || '',
+  redirectUri: `https://${host}/alexa/callback`,
+});
+
 function linkRoutes({
   pool, svc, secret = process.env.ALEXA_LINK_CLIENT_SECRET || '',
-  auth = require('./backoffice_auth'), sitesOf = sitesToConnect, now = () => Date.now(),
+  client = alexaClient('backoffice.vesopaepos.com'), playClient = alexaClient(PLAY_HOST),
+  find, sitesOf = sitesToConnect, now = () => Date.now(), site = {},
 }) {
   const router = express.Router();
   const form = express.urlencoded({ extended: false, limit: '16kb' });
@@ -190,13 +233,15 @@ function linkRoutes({
   const { limiter } = require('./public_limits');
   const trips = new Map(); // one per sign-in under way; a restart loses only those
 
+  const finish = (p, c, q) => signedIn(p, c, q, find);
+  // play.vesopa.com's own pages; on any other host they pass the request on.
+  router.use(require('./alexa_site').siteRoutes({ pool, svc, client: playClient, signedIn: finish, sitesOf, now, ...site }));
+
   const send = (res, status, html) => res.status(status).set({
     'Cache-Control': 'no-store', 'Referrer-Policy': 'no-referrer', 'X-Frame-Options': 'DENY', 'X-Content-Type-Options': 'nosniff',
   }).type('html').send(html);
   const back = (res, trip, params) => {
-    const u = new URL(trip.redirect);
-    for (const [k, v] of Object.entries({ ...params, state: trip.state })) u.searchParams.set(k, v);
-    res.set({ 'Cache-Control': 'no-store', 'Referrer-Policy': 'no-referrer' }).redirect(303, u.href);
+    res.set({ 'Cache-Control': 'no-store', 'Referrer-Policy': 'no-referrer' }).redirect(303, answer(trip, params));
   };
   const tripOf = (req, id) => {
     const trip = trips.get(String(id || ''));
@@ -206,22 +251,24 @@ function linkRoutes({
   };
 
   router.get('/alexa/link', limiter(60, 10 * 60000), (req, res) => {
-    const q = req.query;
-    if (!secret || !auth.LIVE) return send(res, 503, sorry('Connecting from the Alexa app is not switched on yet.'));
-    if (q.client_id !== CLIENT_ID || !REDIRECTS.has(String(q.redirect_uri || ''))) return send(res, 400, sorry('This page only opens from the Alexa app.'));
-    const trip = { at: now(), redirect: String(q.redirect_uri), state: String(q.state || '').slice(0, 4096), cookie: random() };
-    if (q.response_type !== 'code' || !q.state) return back(res, trip, { error: 'invalid_request' });
+    if (!secret || !client.enabled) return send(res, 503, sorry('Connecting from the Alexa app is not switched on yet.'));
+    const want = asked(req.query);
+    if (want.refuse) return send(res, 400, sorry('This page only opens from the Alexa app.'));
+    if (want.error) return back(res, want, { error: want.error });
+    const trip = { ...want, at: now(), cookie: random() };
     for (const [k, t] of trips) if (now() - t.at > TRIP_MS || trips.size >= MAX_TRIPS) trips.delete(k); else break;
     const id = random();
     trips.set(id, trip);
     // Lax: the cookie must come back with the return from auth.vesopa.com.
     res.append('Set-Cookie', `${COOKIE}=${trip.cookie}; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=${TRIP_MS / 1000}`);
     res.set('Cache-Control', 'no-store');
-    res.redirect(303, auth.client.begin({ returnTo: `alexa:${id}` }).url);
+    res.redirect(303, client.begin({ returnTo: id }).url);
   });
 
-  // Back from the Vesopa sign-in, with a back-office user who may sign in.
-  auth.afterSignIn.set('alexa', async (req, res, id, user) => {
+  router.get('/alexa/callback', async (req, res) => {
+    const r = await finish(pool, client, req.query).catch((e) => { console.error('[alexa] sign-in', e); return { status: 500, error: 'Something went wrong. Try again in a moment.' }; });
+    if (r.error) return send(res, r.status, sorry(r.error));
+    const { user, returnTo: id } = r;
     const trip = tripOf(req, id);
     if (!trip) return send(res, 400, sorry('That took too long, or it was opened in another browser.'));
     const { sites, refused } = await sitesOf(pool, user);
@@ -242,7 +289,7 @@ function linkRoutes({
     if (b.answer !== 'allow') return back(res, trip, { error: 'access_denied' });
     try {
       await svc.ensure();
-      const code = await svc.accounts.grant(site.contact_email, trip.user.email, trip.redirect);
+      const code = await svc.accounts.grant(site.contact_email, trip.user.email, trip.redirect, trip.challenge);
       console.log(`[alexa] ${trip.user.email} connected ${site.name} (${site.id}) from the Alexa app`);
       return back(res, trip, { code });
     } catch (e) {
@@ -270,7 +317,7 @@ function linkRoutes({
     try {
       await svc.ensure();
       let t = null;
-      if (b.grant_type === 'authorization_code') t = await svc.accounts.redeem(String(b.code || ''), String(b.redirect_uri || ''));
+      if (b.grant_type === 'authorization_code') t = await svc.accounts.redeem(String(b.code || ''), String(b.redirect_uri || ''), String(b.code_verifier || ''));
       else if (b.grant_type === 'refresh_token') t = await svc.accounts.renew(String(b.refresh_token || ''));
       else return res.status(400).json({ error: 'unsupported_grant_type' });
       if (!t) return res.status(400).json({ error: 'invalid_grant' });
@@ -284,4 +331,4 @@ function linkRoutes({
   return router;
 }
 
-module.exports = { createAccounts, linkRoutes, sitesToConnect, CLIENT_ID, REDIRECTS };
+module.exports = { createAccounts, linkRoutes, authorizeInGo, sitesToConnect, signedIn, random, same, s256, CLIENT_ID, REDIRECTS };

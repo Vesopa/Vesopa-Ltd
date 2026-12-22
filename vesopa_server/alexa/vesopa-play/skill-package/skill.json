@@ -17,7 +17,9 @@
             "restaurant",
             "music",
             "orders"
-          ]
+          ],
+          "smallIconUri": "file://assets/images/en-GB_smallIcon.png",
+          "largeIconUri": "file://assets/images/en-GB_largeIcon.png"
         },
         "en-US": {
           "name": "Vesopa Play",
@@ -34,7 +36,9 @@
             "restaurant",
             "music",
             "orders"
-          ]
+          ],
+          "smallIconUri": "file://assets/images/en-US_smallIcon.png",
+          "largeIconUri": "file://assets/images/en-US_largeIcon.png"
         }
       },
       "isAvailableWorldwide": false,

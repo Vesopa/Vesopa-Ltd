@@ -128,13 +128,13 @@ def git(*args, binary=False):
     return r.stdout if binary else r.stdout.decode()
 
 
-def history(path):
-    """Every version of vesopa_server/<path> this checkout's history has had, newest first."""
-    commits = git("log", "--format=%H", "--", f"vesopa_server/{path}").split()
+def history(path, part="vesopa_server"):
+    """Every version of <part>/<path> this checkout's history has had, newest first."""
+    commits = git("log", "--format=%H", "--", f"{part}/{path}").split()
     seen, out = set(), []
     for c in commits:
         try:
-            blob = git("show", f"{c}:vesopa_server/{path}", binary=True)
+            blob = git("show", f"{c}:{part}/{path}", binary=True)
         except subprocess.CalledProcessError:
             continue
         h = hashlib.sha1(blob).hexdigest()
@@ -432,6 +432,84 @@ fi""")
     note(f"  ALEXA_LINK_CLIENT_SECRET: {'made, in .env' if 'made' in out else 'already in .env'}")
 
 
+# Alexa's own application in Vesopa Auth, with its logo (vesopa_auth/scripts/
+# alexa-client.js), and its client id and secret into the back office's .env.
+# The secret travels in a 0600 file on the server and is never printed.
+def alexa_auth_client(app, auth):
+    owner = text(f"stat -c %U {auth}")
+    for name in ("alexa-client.js", "alexa-client-logo.png"):
+        sh(f"mkdir -p {auth}/scripts && cat > {auth}/scripts/{name} && chown {owner}:{owner} {auth}/scripts/{name}",
+           data=(REPO / "vesopa_auth" / "scripts" / name).read_bytes())
+    have = text(f"cd {app} && grep -q '^VESOPA_AUTH_ALEXA_CLIENT_ID=.' .env && grep -q '^VESOPA_AUTH_ALEXA_CLIENT_SECRET=.' .env && echo yes", check=False)
+    out = text(f"""set -e
+D=$(su - {owner} -s /bin/bash -c 'mktemp -d'); trap 'rm -rf "$D"' EXIT
+su - {owner} -s /bin/bash -c "cd {auth} && node scripts/alexa-client.js scripts/alexa-client-logo.png {'' if have == 'yes' else '$D/secret'}"
+if [ -f "$D/secret" ]; then
+  cd {app}
+  sed -i '/^VESOPA_AUTH_ALEXA_CLIENT_/d' .env
+  {{ printf '\\nVESOPA_AUTH_ALEXA_CLIENT_ID=%s\\n' "$(sed -n 1p "$D/secret")"
+     printf 'VESOPA_AUTH_ALEXA_CLIENT_SECRET=%s\\n' "$(sed -n 2p "$D/secret")"; }} >> .env
+fi""")
+    note("\n".join(f"  {line.strip()}" for line in out.splitlines() if line.startswith("  ")))
+
+
+# Vesopa's icon before the application's on auth.vesopa.com's consent page
+# (owner, 2026-12-22). Merged with the server's own copies like the back
+# office's files; a conflict leaves the server's as it is. The auth app is
+# restarted only when a file changed, and put back if it does not answer.
+AUTH_PAGES = ("views/consent.ejs", "public/css/auth.css")
+
+
+def auth_pages(auth, folder):
+    owner, changed = text(f"stat -c %U {auth}"), []
+    for path in AUTH_PAGES:
+        mine, server = (REPO / "vesopa_auth" / path).read_bytes(), remote_file(auth, path)
+        if mine == server:
+            continue
+        versions = history(path, "vesopa_auth")
+        if not any(blob == server for _, blob in versions):
+            base = min(versions, key=lambda v: diff_size(v[1], server))[1]
+            mine, n = merge(server, base, mine)
+            if n:
+                note(f"  auth: {path} was edited on the server and conflicts; both pages left as they are")
+                return
+        changed.append((path, mine))
+    changed = [(p, body) for p, body in changed if body != remote_file(auth, p)]
+    if not changed:
+        note("  auth: consent page already up to date")
+        return
+    sh(f"cd {auth} && tar -czf {folder}/auth-pages.tgz {' '.join(AUTH_PAGES)} && chmod 600 {folder}/auth-pages.tgz")
+    for path, body in changed:
+        sh(f"cat > {auth}/{path} && chown {owner}:{owner} {auth}/{path}", data=body)
+    restart = PM2.format("restart auth.vesopa.com --update-env") + " >/dev/null"
+    ok = text(f"""cd {auth} && node -e "require('ejs').compile(require('fs').readFileSync('views/consent.ejs','utf8'),{{filename:'views/consent.ejs'}})" && {restart} && echo yes""", check=False) == "yes"
+    for _ in range(12):
+        if ok and text("curl -s -o /dev/null -w '%{http_code}' https://auth.vesopa.com/.well-known/openid-configuration", check=False) == "200":
+            note(f"  auth: {', '.join(p for p, _ in changed)} up, restarted, answering")
+            return
+        time.sleep(5)
+    sh(f"cd {auth} && tar -xzf {folder}/auth-pages.tgz && {restart}", check=False)
+    raise SystemExit("! auth.vesopa.com did not answer with the new consent page; its files are put back")
+
+
+# "Alexa Client Id" and "Alexa Client Secret" from the Alexa console (Account
+# linking), from the repository's GitHub secrets: play.vesopa.com/alexa's
+# Connect button. Without them the page gives the steps for the Alexa app.
+def alexa_site_keys(app):
+    lines = []
+    for name in ("ALEXA_CLIENT_ID", "ALEXA_CLIENT_SECRET"):
+        value = os.environ.get(name, "").strip()
+        if value and not re.fullmatch(r"[\w.\-]{20,200}", value):
+            raise SystemExit(f"! {name} does not look like one from the Alexa console; .env unchanged")
+        if value:
+            lines.append(f"{name}={value}")
+    if len(lines) < 2:
+        note("  ALEXA_CLIENT_ID and ALEXA_CLIENT_SECRET: not in GitHub secrets; .env unchanged")
+        return
+    set_env(app, lines)
+    note("  .env: ALEXA_CLIENT_ID, ALEXA_CLIENT_SECRET set from GitHub secrets")
+
+
 def restart_and_check(domain, app, folder):
     sh(PM2.format(f"restart {domain} --update-env") + " >/dev/null")
     for _ in range(18):
@@ -552,6 +630,9 @@ def main():
             note("== Vesopa Play Alexa skill")
             alexa_skill_id(app)
             alexa_link_secret(app)
+            alexa_auth_client(app, auth)
+            auth_pages(auth, folder)
+            alexa_site_keys(app)
         note("== restart")
         restart_and_check(domain, app, folder)
         if m == "live":

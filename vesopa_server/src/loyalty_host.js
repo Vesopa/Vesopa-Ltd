@@ -187,6 +187,20 @@ function androidApps() {
   }));
 }
 
+/*
+ * CONNECTING ALEXA IN VESOPA GO (owner, 2026-12-22). The Alexa app opens
+ * play.vesopa.com/alexa/app; a phone with Go opens Go there, at Allow
+ * (vesopa_go/lib/ui/deep_links.dart). Its own path on this host and not on
+ * go.vesopa.com, whose links every older Go already takes without knowing this
+ * one. The prints are the ones on go.vesopa.com/.well-known/assetlinks.json.
+ */
+const GO_ALEXA_PATH = '/alexa/app';
+const GO_PRINTS = [
+  'A3:03:9D:73:74:E8:1B:10:4D:85:9F:7B:A4:4A:AD:7D:74:31:C3:BB:C6:E4:CE:51:43:FF:47:B3:59:10:C3:82',
+  'ED:AC:3C:5A:1F:B4:44:AA:F6:7B:C4:B2:FC:34:9F:65:1C:C1:A1:68:24:34:AF:C4:A0:AB:8B:16:DB:7F:EE:71',
+];
+const PLAY_HOST = String(process.env.PLAY_HOST || 'play.vesopa.com').trim().toLowerCase();
+
 function wellKnown(req, res) {
   const path = req.url.split('?')[0];
   if (path === '/.well-known/apple-app-site-association') {
@@ -199,12 +213,17 @@ function wellKnown(req, res) {
           components: [{ '/': '/*', comment: "The members' site opens the club's app" }],
         }],
       };
+    } else if (hostOf(req) === PLAY_HOST) {
+      body.applinks = { details: [{ appIDs: [`${process.env.APPLE_TEAM_ID || 'G238FR2ZC9'}.com.vesopa.go`], components: [{ '/': GO_ALEXA_PATH, comment: 'Connecting Alexa: Vesopa Go opens at Allow' }] }] };
     }
     res.type('application/json').set('Cache-Control', 'public, max-age=3600').send(JSON.stringify(body));
     return true;
   }
   if (path === '/.well-known/assetlinks.json') {
-    res.type('application/json').set('Cache-Control', 'public, max-age=3600').send(JSON.stringify(androidApps()));
+    res.type('application/json').set('Cache-Control', 'public, max-age=3600').send(JSON.stringify([
+      ...androidApps(),
+      ...(hostOf(req) === PLAY_HOST ? [{ relation: ['delegate_permission/common.handle_all_urls'], target: { namespace: 'android_app', package_name: 'com.vesopa.go', sha256_cert_fingerprints: GO_PRINTS } }] : []),
+    ]));
     return true;
   }
   return false;

@@ -255,6 +255,37 @@
             "resume the video",
             "resume the ads"
           ]
+        },
+        {
+          "name": "ChooseSpeakerIntent",
+          "slots": [
+            {
+              "name": "speaker",
+              "type": "AMAZON.SearchQuery"
+            }
+          ],
+          "samples": [
+            "move the music to {speaker}",
+            "switch the music to {speaker}",
+            "send the music to {speaker}",
+            "change the speaker to {speaker}",
+            "use the speaker {speaker}",
+            "move it to {speaker}",
+            "cast the music to {speaker}"
+          ]
+        },
+        {
+          "name": "ShowSpeakersIntent",
+          "slots": [],
+          "samples": [
+            "show the speakers",
+            "show me the speakers",
+            "choose a speaker",
+            "change the speaker",
+            "which speakers are there",
+            "what speakers can you see",
+            "list the speakers"
+          ]
         }
       ],
       "types": [

@@ -646,6 +646,21 @@ a { color: var(--text); }
   background: var(--surface-2);
   flex: 0 0 44px;
 }
+/* Vesopa's icon and the application's, joined by a line that draws itself once. */
+.consent-pair { position: relative; display: flex; align-items: center; flex: 0 0 auto; }
+.consent-pair .consent-logo + .consent-logo { margin-left: 18px; }
+.consent-pair::before {
+  content: "";
+  position: absolute;
+  left: 44px; top: 50%;
+  width: 18px; height: 2px;
+  margin-top: -1px;
+  background: #A5C715;
+  transform-origin: left;
+  animation: consent-join .5s .15s cubic-bezier(.2, .8, .2, 1) backwards;
+}
+@keyframes consent-join { from { transform: scaleX(0); } }
+@media (prefers-reduced-motion: reduce) { .consent-pair::before { animation: none; } }
 .consent-app .auth-title { margin: 0; font-size: 19px; line-height: 1.25; }
 .consent-app .auth-sub { margin: 2px 0 0; font-size: 13px; }
 .consent-lead { font-size: 14.5px; margin: 0 0 14px; color: var(--text-muted); }
