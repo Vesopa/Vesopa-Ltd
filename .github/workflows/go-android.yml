@@ -8,6 +8,10 @@
 #            uploads it with the listing
 #   listing  only the listing words and pictures, no build
 #   build    builds and keeps the bundle as the run's artifact, uploads nothing
+#   halt     pauses what is out on the tracks named in track; no build
+#
+# Test builds go to closed testing (track alpha), never open testing (beta):
+# the app is published (owner, 2026-12-22).
 #
 # Secrets, in the "App Store Connect API" environment, as android-venue-app.yml:
 #   ANDROID_UPLOAD_KEYSTORE_B64, ANDROID_KEYSTORE_PASSWORD, ANDROID_KEY_ALIAS,
@@ -28,9 +32,9 @@ on:
   workflow_dispatch:
     inputs:
       mode:
-        description: full = build and upload with the listing; listing = only the words and pictures; build = bundle only
+        description: full = build and upload with the listing; listing = only the words and pictures; build = bundle only; halt = pause what is out on the tracks named in track
         type: choice
-        options: [full, listing, build, promote, status]
+        options: [full, listing, build, promote, status, halt]
         default: full
       track:
         description: Play track (empty = play.json's, internal)
@@ -81,6 +85,14 @@ jobs:
         run: |
           "$RUNNER_TEMP/py/bin/python" tool/play_upload.py "$APP" --status
 
+      - name: Pause what is out on these tracks (no build)
+        if: inputs.mode == 'halt'
+        env:
+          TRACK: ${{ inputs.track }}
+        run: |
+          [ -n "$TRACK" ] || { echo "::error::halt needs the track or tracks, such as beta,tv:beta"; exit 1; }
+          "$RUNNER_TEMP/py/bin/python" tool/play_upload.py "$APP" --halt "$TRACK"
+
       - name: Promote a build already in Play (no build)
         if: inputs.mode == 'promote'
         env:
@@ -92,7 +104,7 @@ jobs:
 
       - name: Next build number Play has not seen
         id: num
-        if: inputs.mode != 'listing' && inputs.mode != 'promote' && inputs.mode != 'status'
+        if: inputs.mode != 'listing' && inputs.mode != 'promote' && inputs.mode != 'status' && inputs.mode != 'halt'
         env:
           BUILD_INPUT: ${{ inputs.build }}
         run: |
@@ -136,7 +148,7 @@ jobs:
           echo "### Vesopa Go $version ($n)" >> "$GITHUB_STEP_SUMMARY"
 
       - uses: actions/setup-java@v4
-        if: inputs.mode != 'listing' && inputs.mode != 'promote' && inputs.mode != 'status'
+        if: inputs.mode != 'listing' && inputs.mode != 'promote' && inputs.mode != 'status' && inputs.mode != 'halt'
         with:
           distribution: temurin
           java-version: '17'
@@ -145,19 +157,19 @@ jobs:
       # 2026-11-19: "github workflows are taking too much time"). Written on
       # main, read everywhere.
       - uses: gradle/actions/setup-gradle@v4
-        if: inputs.mode != 'listing' && inputs.mode != 'promote' && inputs.mode != 'status'
+        if: inputs.mode != 'listing' && inputs.mode != 'promote' && inputs.mode != 'status' && inputs.mode != 'halt'
         with:
           cache-read-only: ${{ github.ref != 'refs/heads/main' }}
 
       - uses: subosito/flutter-action@v2
-        if: inputs.mode != 'listing' && inputs.mode != 'promote' && inputs.mode != 'status'
+        if: inputs.mode != 'listing' && inputs.mode != 'promote' && inputs.mode != 'status' && inputs.mode != 'halt'
         with:
           channel: stable
           flutter-version: 3.47.8
           cache: true
 
       - name: Upload key
-        if: inputs.mode != 'listing' && inputs.mode != 'promote' && inputs.mode != 'status'
+        if: inputs.mode != 'listing' && inputs.mode != 'promote' && inputs.mode != 'status' && inputs.mode != 'halt'
         env:
           KS: ${{ secrets.ANDROID_UPLOAD_KEYSTORE_B64 }}
           KSP: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
@@ -181,7 +193,7 @@ jobs:
       # applies the Google Services plugin only when this file is there, so a
       # run that cannot fetch it still builds Go, just without notifications.
       - name: Firebase file for notifications
-        if: inputs.mode != 'listing' && inputs.mode != 'promote' && inputs.mode != 'status'
+        if: inputs.mode != 'listing' && inputs.mode != 'promote' && inputs.mode != 'status' && inputs.mode != 'halt'
         env:
           FB: ${{ secrets.FIREBASE_SERVICE_ACCOUNT_JSON || secrets.PLAY_SERVICE_ACCOUNT_JSON }}
         run: |
@@ -203,7 +215,7 @@ jobs:
           rm -f "$RUNNER_TEMP/keys/firebase.json"
 
       - name: Bundle
-        if: inputs.mode != 'listing' && inputs.mode != 'promote' && inputs.mode != 'status'
+        if: inputs.mode != 'listing' && inputs.mode != 'promote' && inputs.mode != 'status' && inputs.mode != 'halt'
         working-directory: vesopa_go
         run: |
           # GitHub's machine has 16 GB: R8 needs more than the office PC's 3 GB
@@ -243,14 +255,14 @@ jobs:
           fi
 
       - uses: actions/upload-artifact@v4
-        if: inputs.mode != 'listing' && inputs.mode != 'promote' && inputs.mode != 'status'
+        if: inputs.mode != 'listing' && inputs.mode != 'promote' && inputs.mode != 'status' && inputs.mode != 'halt'
         with:
           name: vesopa-go-${{ steps.num.outputs.version }}-${{ steps.num.outputs.build }}
           path: ${{ runner.temp }}/android-builds/*.aab
           retention-days: 30
 
       - uses: actions/upload-artifact@v4
-        if: inputs.mode != 'listing' && inputs.mode != 'promote' && inputs.mode != 'status'
+        if: inputs.mode != 'listing' && inputs.mode != 'promote' && inputs.mode != 'status' && inputs.mode != 'halt'
         with:
           name: vesopa-go-apk
           path: ${{ runner.temp }}/android-apk/*.apk
@@ -259,7 +271,7 @@ jobs:
       # The same APK on go.vesopa.com/install, the website installer
       # (vesopa_go/tool/publish_install.py, over SSH as go-site.yml does it).
       - name: go.vesopa.com/install
-        if: inputs.install_page && inputs.part != 'tv' && inputs.mode != 'listing' && inputs.mode != 'promote' && inputs.mode != 'status'
+        if: inputs.install_page && inputs.part != 'tv' && inputs.mode != 'listing' && inputs.mode != 'promote' && inputs.mode != 'status' && inputs.mode != 'halt'
         env:
           VESOPA_SSH_PASSWORD: ${{ secrets.VESOPA_SSH_PASSWORD }}
         run: |
@@ -272,7 +284,7 @@ jobs:
           rm -rf "$RUNNER_TEMP/ssh"
 
       - name: Upload to Google Play
-        if: inputs.mode != 'build' && inputs.mode != 'promote' && inputs.mode != 'status'
+        if: inputs.mode != 'build' && inputs.mode != 'promote' && inputs.mode != 'status' && inputs.mode != 'halt'
         env:
           TRACK: ${{ inputs.track }}
         run: |
@@ -298,7 +310,7 @@ jobs:
       # itself on Android (vesopa_go/tool/assetlinks.py), for the upload key and
       # Play's app-signing key.
       - name: App links (assetlinks.json)
-        if: inputs.mode != 'listing' && inputs.mode != 'promote' && inputs.mode != 'status'
+        if: inputs.mode != 'listing' && inputs.mode != 'promote' && inputs.mode != 'status' && inputs.mode != 'halt'
         continue-on-error: true
         env:
           VESOPA_SSH_PASSWORD: ${{ secrets.VESOPA_SSH_PASSWORD }}
