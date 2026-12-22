@@ -57,6 +57,26 @@
           ]
         },
         {
+          "name": "ChooseScreenIntent",
+          "slots": [
+            {
+              "name": "screen",
+              "type": "ScreenName"
+            }
+          ],
+          "samples": [
+            "{screen}",
+            "the {screen}",
+            "show the {screen}",
+            "make this the {screen}",
+            "make this echo the {screen}",
+            "change to the {screen}",
+            "switch to the {screen}",
+            "choose the {screen}",
+            "change the screen"
+          ]
+        },
+        {
           "name": "PlayMusicIntent",
           "slots": [
             {
@@ -257,6 +277,44 @@
                   "quieter",
                   "lower",
                   "softer"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "ScreenName",
+          "values": [
+            {
+              "id": "kitchen",
+              "name": {
+                "value": "kitchen display",
+                "synonyms": [
+                  "kitchen",
+                  "kitchen screen",
+                  "kitchen orders"
+                ]
+              }
+            },
+            {
+              "id": "customer",
+              "name": {
+                "value": "customer display",
+                "synonyms": [
+                  "customer",
+                  "customer screen",
+                  "customers"
+                ]
+              }
+            },
+            {
+              "id": "nowplaying",
+              "name": {
+                "value": "now playing",
+                "synonyms": [
+                  "now playing screen",
+                  "music screen",
+                  "the music"
                 ]
               }
             }

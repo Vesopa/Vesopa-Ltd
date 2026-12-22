@@ -422,6 +422,16 @@ def alexa_skill_id(app):
     note(f"  .env: ALEXA_SKILL_ID set to {value}")
 
 
+# The secret Amazon proves itself with when a venue connects from the Alexa app
+# (src/alexa_link.js). Made on the server, once, and never printed: the owner
+# copies it from .env into the Alexa console, Account linking.
+def alexa_link_secret(app):
+    out = text(f"""cd {app} && if grep -q '^ALEXA_LINK_CLIENT_SECRET=.' .env; then echo kept; else
+  s=$(openssl rand -hex 32) && [ ${{#s}} -eq 64 ] && printf '\\nALEXA_LINK_CLIENT_SECRET=%s\\n' "$s" >> .env && echo made
+fi""")
+    note(f"  ALEXA_LINK_CLIENT_SECRET: {'made, in .env' if 'made' in out else 'already in .env'}")
+
+
 def restart_and_check(domain, app, folder):
     sh(PM2.format(f"restart {domain} --update-env") + " >/dev/null")
     for _ in range(18):
@@ -541,6 +551,7 @@ def main():
             stripe_live_keys(app)
             note("== Vesopa Play Alexa skill")
             alexa_skill_id(app)
+            alexa_link_secret(app)
         note("== restart")
         restart_and_check(domain, app, folder)
         if m == "live":

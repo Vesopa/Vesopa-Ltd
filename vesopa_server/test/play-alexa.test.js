@@ -24,12 +24,21 @@ const OFFICE = 'venue@x.test';
 const SKILL = 'amzn1.ask.skill.test';
 
 function fakePool() {
-  const db = { devices: [], links: new Map(), nextId: 1 };
+  const db = { devices: [], links: new Map(), accounts: [], nextId: 1 };
   return {
     db,
     async query(sql, a = []) {
       sql = sql.replace(/\s+/g, ' ').trim();
-      if (/^CREATE TABLE/.test(sql)) return [[]];
+      if (/^(CREATE|ALTER) TABLE/.test(sql)) return [[]];
+      if (/^DELETE FROM epos_play_alexa_accounts WHERE refresh_hash IS NULL/.test(sql)) { db.accounts = db.accounts.filter((x) => x.refresh_hash || x.code_expires >= a[0]); return [{}]; }
+      if (/^INSERT INTO epos_play_alexa_accounts/.test(sql)) { db.accounts.push({ id: db.nextId++, office: a[0], linked_by: a[1], linked_at: a[2], code_hash: a[3], code_expires: a[4], redirect_uri: a[5], refresh_hash: null }); return [{}]; }
+      if (/^SELECT \* FROM epos_play_alexa_accounts WHERE/.test(sql)) { const col = /WHERE (\w+) =/.exec(sql)[1]; return [db.accounts.filter((x) => x[col] === a[0])]; }
+      if (/^UPDATE epos_play_alexa_accounts SET code_hash = NULL/.test(sql)) { const x = db.accounts.find((y) => y.id === a[1] && y.code_hash === a[2]); if (x) Object.assign(x, { code_hash: null, code_expires: null, refresh_hash: a[0] }); return [{ affectedRows: x ? 1 : 0 }]; }
+      if (/^SELECT id, linked_by, linked_at FROM epos_play_alexa_accounts/.test(sql)) return [db.accounts.filter((x) => x.office === a[0] && x.refresh_hash)];
+      if (/^DELETE FROM epos_play_alexa_accounts WHERE office/.test(sql)) { const n = db.accounts.length; db.accounts = db.accounts.filter((x) => !(x.office === a[0] && x.id === a[1])); return [{ affectedRows: n - db.accounts.length }]; }
+      if (/^DELETE FROM epos_play_alexa_devices WHERE office = \? AND link_id/.test(sql)) { db.devices = db.devices.filter((d) => !(d.office === a[0] && d.link_id === a[1])); return [{}]; }
+      if (/^UPDATE epos_play_alexa_devices SET link_id/.test(sql)) { for (const d of db.devices) if (d.link_id === a[1]) d.link_id = a[0]; return [{}]; }
+      if (/^UPDATE epos_play_alexa_devices SET role/.test(sql)) { for (const d of db.devices) if (d.device_hash === a[1]) d.role = a[0]; return [{}]; }
       if (/^DELETE FROM epos_play_alexa_links WHERE expires_at/.test(sql)) { for (const [k, v] of db.links) if (v.expires_at < a[0]) db.links.delete(k); return [{}]; }
       if (/^SELECT code_hash FROM epos_play_alexa_links/.test(sql)) return [[db.links.get(a[0])].filter(Boolean)];
       if (/^SELECT \* FROM epos_play_alexa_links/.test(sql)) return [[db.links.get(a[0])].filter(Boolean)];
@@ -37,8 +46,8 @@ function fakePool() {
       if (/^DELETE FROM epos_play_alexa_links WHERE code_hash/.test(sql)) { db.links.delete(a[0]); return [{}]; }
       if (/^INSERT INTO epos_play_alexa_devices/.test(sql)) {
         const prev = db.devices.find((d) => d.device_hash === a[1]);
-        if (prev) Object.assign(prev, { office: a[0], role: a[2], linked_by: a[4] });
-        else db.devices.push({ id: db.nextId++, office: a[0], device_hash: a[1], role: a[2], name: a[3], linked_by: a[4], linked_at: a[5], last_seen: a[6] });
+        if (prev) Object.assign(prev, { office: a[0], role: a[2], linked_by: a[4], link_id: a[7] || null });
+        else db.devices.push({ id: db.nextId++, office: a[0], device_hash: a[1], role: a[2], name: a[3], linked_by: a[4], linked_at: a[5], last_seen: a[6], link_id: a[7] || null });
         return [{}];
       }
       if (/^SELECT \* FROM epos_play_alexa_devices WHERE device_hash/.test(sql)) return [[db.devices.find((d) => d.device_hash === a[0])].filter(Boolean)];
@@ -87,6 +96,180 @@ const envelope = (request, { device = 'echo-1', screen = true } = {}) => ({
 });
 const intent = (name, slots = {}) => ({ type: 'IntentRequest', intent: { name, slots: Object.fromEntries(Object.entries(slots).map(([k, v]) => [k, { name: k, value: v }])) } });
 const words = (r) => r.response.outputSpeech && r.response.outputSpeech.text;
+
+/** Connecting from the Alexa app: the whole trip, through the real routes. */
+async function fromTheAlexaApp() {
+  Object.assign(process.env, { VESOPA_AUTH_BACKOFFICE_ENABLED: 'on', VESOPA_AUTH_BACKOFFICE_CLIENT_ID: 'c', VESOPA_AUTH_BACKOFFICE_CLIENT_SECRET: 's' });
+  const express = require('express');
+  const auth = require('../src/backoffice_auth');
+  const { linkRoutes, REDIRECTS } = require('../src/alexa_link');
+  const pool = fakePool();
+  const user = { id: 7, email: 'manager@x.test', approved: 'Y', role: 'office', office_id: 1, office_status: 'active', vesopa_sub: 'sub' };
+  pool.execute = async () => [[user]];
+  // The real sign-in route, with auth.vesopa.com's answer stood in for.
+  let returnTo;
+  auth.client.begin = (o) => { returnTo = o.returnTo; return { url: 'https://auth.vesopa.com/oauth/authorize?x=1' }; };
+  auth.client.complete = async () => ({ claims: { sub: 'sub', email: 'manager@x.test', email_verified: true }, returnTo });
+  const mk = (over = {}) => createAlexa({ pool, play: fakePlay(), kitchen: fakeKitchen(), skillId: SKILL, verify: false, adverts: async () => [], log: { warn() {} }, tokenKey: 'K', linkFromApp: true, ...over });
+  const svc = mk();
+  let sites = [{ id: 1, name: 'Tom & Co', contact_email: OFFICE, status: 'active', home: true }, { id: 2, name: '<b>Two</b>', contact_email: 'two@x.test', status: 'active' }];
+  let refused = false;
+  const app = express();
+  app.use(auth.backofficeAuthRoutes({ pool, secret: 'S', issueToken: () => { throw new Error('no back-office session is made'); } }));
+  app.use(linkRoutes({ pool, svc, secret: 'CLIENT-SECRET', auth, sitesOf: async () => ({ sites, refused }) }));
+  const server = app.listen(0);
+  await new Promise((go) => server.once('listening', go));
+  const base = `http://127.0.0.1:${server.address().port}`;
+  const get = (p, headers = {}) => fetch(base + p, { headers, redirect: 'manual' });
+  const post = (p, body, headers = {}) => fetch(base + p, { method: 'POST', body: new URLSearchParams(body), headers, redirect: 'manual' });
+  const redirect = [...REDIRECTS][0];
+  const start = (o = {}) => get(`/alexa/link?${new URLSearchParams({ client_id: 'vesopa-play-alexa', response_type: 'code', state: 'AMZ', redirect_uri: redirect, ...o })}`);
+  // Which venues, by role and site list, from the back office's own rules.
+  const { sitesToConnect } = require('../src/alexa_link');
+  const db = (perms, email = 'a@x.test') => ({
+    async query(sql) {
+      if (/bo_user_roles/.test(sql)) return [perms ? [{ permissions: JSON.stringify(perms) }] : []];
+      if (/SELECT office_id/.test(sql)) return [[{ office_id: 1 }]];
+      if (/bo_user_sites/.test(sql)) return [[{ id: 3, name: 'Paused', contact_email: 'p@x.test', status: 'paused' }]];
+      if (/WHERE id = \?/.test(sql) && /FROM offices/.test(sql)) return [[{ id: 1, name: 'Tom & Co', contact_email: OFFICE, status: 'active' }]];
+      if (/demo_of IN/.test(sql)) return [[]];
+      if (/SELECT email, role FROM backoffice_users/.test(sql)) return [[{ email, role: 'office' }]];
+      if (/COUNT/.test(sql)) return [[{ n: 1 }]];
+      if (/FROM bo_support_staff WHERE/.test(sql)) return [email === 'help@x.test' ? [{ email }] : []];
+      if (/FROM offices/.test(sql)) return [[{ id: 1, name: 'Tom & Co', contact_email: OFFICE, status: 'active' }, { id: 9, name: 'Nine', contact_email: 'n@x.test', status: 'active' }]];
+      return [[]];
+    },
+  });
+  const ids = async (...a) => (await sitesToConnect(db(...a), { id: 7, role: 'office' })).sites.map((s) => s.id);
+  assert.deepStrictEqual(await ids(null), [1]);
+  assert.deepStrictEqual(await ids(['play.music.connect']), [1]);
+  assert.deepStrictEqual(await ids(['play.music']), []);
+  assert.deepStrictEqual(await ids(null, 'help@x.test'), [1, 9]);
+
+  const log = console.log; const warn = console.warn;
+  console.warn = () => {};
+  try {
+    // Only Amazon's own return addresses, and only from the browser that began.
+    for (const bad of [{ redirect_uri: 'https://evil.test/' }, { redirect_uri: `${redirect}x` }, { client_id: 'other' }]) {
+      const r = await start(bad);
+      assert.strictEqual(r.status, 400);
+      assert.strictEqual(r.headers.get('location'), null);
+    }
+    const begin = async () => {
+      const r = await start();
+      assert.strictEqual(r.status, 303);
+      const set = r.headers.get('set-cookie');
+      assert.match(set, /HttpOnly; Secure; SameSite=Lax/);
+      return { cookie: set.split(';')[0], trip: returnTo.replace('alexa:', '') };
+    };
+    let t = await begin();
+    assert.strictEqual((await get('/auth/vesopa/callback?code=1&state=2')).status, 400);
+    let r = await get('/auth/vesopa/callback?code=1&state=2', { cookie: t.cookie });
+    let html = await r.text();
+    assert.strictEqual(r.status, 200);
+    assert.ok(!/vesopa_bo/.test(r.headers.get('set-cookie') || ''));
+    assert.match(html, /Connect Alexa to Vesopa\?/);
+    assert.ok(!html.includes('<b>Two</b>'));
+    ok('the Alexa app\'s sign-in: Amazon\'s addresses only, one browser, no back-office session');
+
+    // Not a site of theirs; another browser; Cancel; a role without it.
+    assert.strictEqual((await post('/alexa/link/allow', { trip: t.trip, office: 99, answer: 'allow' }, { cookie: t.cookie })).status, 400);
+    assert.strictEqual((await post('/alexa/link/allow', { trip: t.trip, office: 1, answer: 'allow' })).status, 400);
+    r = await post('/alexa/link/allow', { trip: t.trip, office: 1, answer: 'cancel' }, { cookie: t.cookie });
+    assert.match(r.headers.get('location'), /error=access_denied&state=AMZ/);
+    refused = true; t = await begin();
+    assert.strictEqual((await get('/auth/vesopa/callback?code=1&state=2', { cookie: t.cookie })).status, 403);
+    assert.strictEqual((await post('/alexa/link/allow', { trip: t.trip, office: 1, answer: 'allow' }, { cookie: t.cookie })).status, 400);
+    refused = false;
+    assert.strictEqual(pool.db.accounts.length, 0);
+    ok('only a venue they manage, with the right role; Cancel goes back to Amazon');
+
+    const connect = async (office) => {
+      const s = await begin();
+      await get('/auth/vesopa/callback?code=1&state=2', { cookie: s.cookie });
+      console.log = () => {};
+      const a = await post('/alexa/link/allow', { trip: s.trip, office, answer: 'allow' }, { cookie: s.cookie });
+      console.log = log;
+      const u = new URL(a.headers.get('location'));
+      assert.strictEqual(u.searchParams.get('state'), 'AMZ');
+      assert.ok(u.href.startsWith(redirect));
+      // One answer per trip.
+      assert.strictEqual((await post('/alexa/link/allow', { trip: s.trip, office, answer: 'allow' }, { cookie: s.cookie })).status, 400);
+      return u.searchParams.get('code');
+    };
+    const basic = (s) => ({ authorization: `Basic ${Buffer.from(`vesopa-play-alexa:${s}`).toString('base64')}` });
+    const swap = (code, h = basic('CLIENT-SECRET'), uri = redirect) => post('/alexa/token', { grant_type: 'authorization_code', code, redirect_uri: uri }, h);
+    const code = await connect(1);
+    assert.ok(!JSON.stringify(pool.db.accounts).includes(code));
+    assert.strictEqual((await swap(code, basic('wrong'))).status, 401);
+    assert.strictEqual((await swap(code, {})).status, 401);
+    assert.strictEqual((await swap(code, basic('CLIENT-SECRET'), 'https://layla.amazon.com/other')).status, 400);
+    r = await swap(code);
+    assert.strictEqual(r.status, 200);
+    const tok = await r.json();
+    assert.strictEqual((await swap(code)).status, 400);
+    assert.ok(!JSON.stringify(pool.db.accounts).includes(tok.refresh_token));
+    const again = await (await post('/alexa/token', { grant_type: 'refresh_token', refresh_token: tok.refresh_token, client_id: 'vesopa-play-alexa', client_secret: 'CLIENT-SECRET' })).json();
+    assert.strictEqual(again.refresh_token, tok.refresh_token);
+    assert.strictEqual((await post('/alexa/token', { grant_type: 'refresh_token', refresh_token: 'x' }, basic('CLIENT-SECRET'))).status, 400);
+    ok('Amazon\'s tokens: client secret needed, a code works once, renewing keeps the connection');
+
+    // The token opens nothing else on this server.
+    for (const guard of ['requireAuth', 'requireTerminal']) {
+      let status = 0;
+      await require('../src/auth')[guard]('K')({ headers: { authorization: `Bearer ${tok.access_token}` }, url: '/' }, { status(s) { status = s; return this; }, json() {} }, () => { status = 200; });
+      assert.strictEqual(status, 401, guard);
+    }
+
+    const say = (token, request, o) => { const e = envelope(request, o); if (token) e.context.System.user = { accessToken: token }; return svc.handle(e); };
+    // Not connected: told how, with Amazon's own card in the Alexa app.
+    r = await say(null, { type: 'LaunchRequest' });
+    assert.strictEqual(r.response.card.type, 'LinkAccount');
+    assert.match(words(r), /Alexa app/);
+    // Connected: each Echo is asked for its screen, by touch or by voice.
+    r = await say(tok.access_token, { type: 'LaunchRequest' });
+    assert.match(words(r), /connected to Tom & Co/);
+    assert.deepStrictEqual(r.response.directives[0].datasources.screen.choices.map((c) => c.role), ['kitchen', 'customer', 'nowplaying']);
+    assert.match(words(await say(tok.access_token, intent('ChooseScreenIntent', { screen: 'garden' }))), /which one/i);
+    r = await say(tok.access_token, { type: 'Alexa.Presentation.APL.UserEvent', arguments: ['choose', 'kitchen'] });
+    assert.match(words(r), /now the kitchen/i);
+    r = await say(tok.access_token, intent('ChooseScreenIntent', { screen: 'customer display' }), { device: 'echo-2' });
+    assert.match(words(r), /now the customer/i);
+    assert.match(words(await say(tok.access_token, intent('ChooseScreenIntent', { screen: 'kitchen' }), { device: 'echo-2' })), /unlink this Echo/);
+    assert.match(words(await say(tok.access_token, { type: 'LaunchRequest' }, { device: 'dot', screen: false })), /Late Service/);
+    ok('each Echo chooses its screen by touch or voice; customers cannot change theirs');
+
+    // Connected again to the same venue: the Echos keep their screens.
+    const tok2 = await (await swap(await connect(1))).json();
+    r = await say(tok2.access_token, { type: 'LaunchRequest' });
+    assert.match(words(r), /waiting/);
+    assert.strictEqual((await svc.view(OFFICE)).accounts.length, 1);
+    r = await say(tok2.access_token, { type: 'LaunchRequest' }, { device: 'echo-2' });
+    assert.match(words(r), /Welcome to Tom/);
+    // Another venue: the old one shows nothing more.
+    const tok3 = await (await swap(await connect(2))).json();
+    r = await say(tok3.access_token, { type: 'LaunchRequest' });
+    assert.match(words(r), /What should this Echo show/);
+    assert.strictEqual((await svc.view(OFFICE)).accounts.length, 0);
+    await say(tok3.access_token, intent('ChooseScreenIntent', { screen: 'kitchen' }));
+    ok('connecting again keeps the screens; another venue starts afresh');
+
+    // Disabled in the Alexa app (no token), then disconnected in Go.
+    r = await say(null, intent('NextOrderIntent'));
+    assert.strictEqual(r.response.card.type, 'LinkAccount');
+    const [a] = (await svc.view('two@x.test')).accounts;
+    assert.strictEqual(a.linked_by, 'manager@x.test');
+    assert.ok(!('refresh_hash' in a) || a.refresh_hash === undefined);
+    await svc.disconnect(OFFICE, a.id);
+    assert.strictEqual((await svc.view('two@x.test')).accounts.length, 1, 'another venue cannot disconnect it');
+    await svc.disconnect('two@x.test', a.id);
+    assert.strictEqual((await say(tok3.access_token, { type: 'LaunchRequest' })).response.card.type, 'LinkAccount');
+    ok('disabling in the Alexa app, or Disconnect in Go, ends it at once');
+  } finally {
+    console.log = log; console.warn = warn;
+    server.close();
+  }
+}
 
 (async () => {
   console.log('Vesopa Play for Alexa');
@@ -352,6 +535,7 @@ const words = (r) => r.response.outputSpeech && r.response.outputSpeech.text;
   await assert.rejects(svc.castScreen('S3CRET', `${forged}.${cast.token.split('.')[1]}`), (e) => e.status === 401, 'a changed token is refused');
   assert.throws(() => svc.castToken('S3CRET', OFFICE, 'office'), /Choose Kitchen Display/);
   ok('Google Cast: signed token per venue and screen; forged or other-secret tokens refused');
+  await fromTheAlexaApp();
   void crypto;
 
   console.log(`\n${passed} passed`);

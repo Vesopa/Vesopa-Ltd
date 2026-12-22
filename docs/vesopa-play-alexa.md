@@ -71,7 +71,35 @@ The back-office code with the skill has to be deployed as well (**Go - server**,
 2. On an Echo signed in to the **same Amazon account**, the skill now works without being published.
 3. To let other accounts test it (beta testing), open **Distribution › Availability › Beta Test** and add up to 500 email addresses.
 
-## Linking an Echo Show to the venue (staff, every Echo)
+### 5. Account linking (connect from the Alexa app)
+
+This is what puts a sign-in page and **Disable skill** in the Alexa app, as Spotify has. The server's half is `vesopa_server/src/alexa_link.js`. **Go - server**, live, makes `ALEXA_LINK_CLIENT_SECRET` in the back office's `.env` once and never prints it.
+
+In the console: **Build › Tools › Account linking**:
+
+| Setting | Value |
+| --- | --- |
+| Allow users to link an account | On |
+| Allow users to enable the skill without account linking | Off, so the sign-in page opens as soon as someone enables the skill |
+| Grant type | Auth Code Grant |
+| Web Authorization URI | `https://backoffice.vesopaepos.com/alexa/link` |
+| Access Token URI | `https://backoffice.vesopaepos.com/alexa/token` |
+| Client ID | `vesopa-play-alexa` |
+| Secret | `ALEXA_LINK_CLIENT_SECRET` from the back office's `.env` |
+| Authentication scheme | HTTP Basic |
+| Domain list | `auth.vesopa.com` |
+
+Codes are sent only to the **Alexa Redirect URLs** of Vesopa's own developer account (`ALEXA_VENDOR_ID`; the default is in the code).
+
+## Connecting from the Alexa app (every Echo on one Amazon account)
+
+1. In the Alexa app, open **More › Skills & Games › Your Skills** (**Dev** until the skill is published) and choose **Vesopa Play**.
+2. Enable it, sign in with a Vesopa account, choose the venue and tap **Allow**. The person's back-office role must allow connecting the venue's music.
+3. On each Echo, say **"Alexa, open Vesopa Screen"** and touch or say **Kitchen Display**, **Customer Display** or **Now playing**. Staff can change it later with "make this the customer display". A customer display can only be changed by unlinking that Echo in Vesopa Go, because customers can talk to it.
+
+To disconnect, disable the skill in the Alexa app, or use **Disconnect** in Vesopa Go under Vesopa Play. Both take effect at the Echo's next request.
+
+## Linking one Echo Show with a code
 
 1. In Vesopa Go, open **Vesopa Play**. On an iPad the screens are in the sidebar; on a phone they're tabs. Choose **Kitchen Display** or **Customer Display**. Then tap **Link an Echo Show**.
 2. Go shows a six-digit code. It works for 15 minutes.
