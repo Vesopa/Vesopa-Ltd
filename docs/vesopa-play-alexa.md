@@ -126,10 +126,10 @@ In the console: **Build › Tools › Account linking**:
 
 | Setting | Value |
 | --- | --- |
-| iOS universal link | `https://play.vesopa.com/alexa/app` (served for `G238FR2ZC9.com.vesopa.go`) |
-| Android package | `com.vesopa.go` |
-| Android app link | `https://play.vesopa.com/alexa/app` |
-| Android key fingerprints | The two SHA-256 prints in `https://play.vesopa.com/.well-known/assetlinks.json` |
+| Your iOS App Authorization URI | `https://play.vesopa.com/alexa/app` |
+| Your Android App Authorization URI | `https://play.vesopa.com/alexa/app` |
+
+Alexa asks for no app id there: the phone checks it. Our side of that is `https://play.vesopa.com/.well-known/apple-app-site-association` (`G238FR2ZC9.com.vesopa.go`) and `/.well-known/assetlinks.json` (`com.vesopa.go` with its two SHA-256 prints), both from `vesopa_server/src/loyalty_host.js`.
 
 On a phone without Vesopa Go, that address goes on to the ordinary sign-in page.
 

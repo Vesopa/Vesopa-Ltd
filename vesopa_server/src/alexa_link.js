@@ -14,8 +14,8 @@
  *                            a one-time code at its own return address
  *   POST /till/play/alexa/authorize
  *                            the same Allow, in Vesopa Go: the Alexa app opens
- *                            go.vesopa.com/alexa, which is Go on a phone that
- *                            has it and this server's /alexa/link otherwise
+ *                            play.vesopa.com/alexa/app, which is Go on a phone
+ *                            that has it and this server's /alexa/link otherwise
  *   POST /alexa/token        Amazon swaps the code, with the client secret, for
  *                            tokens, and renews them
  *
@@ -176,7 +176,8 @@ async function authorizeInGo(svc, office, by, body) {
   if (want.error) return { url: answer(want, { error: want.error }) };
   if (body.allow !== true) return { url: answer(want, { error: 'access_denied' }) };
   await svc.ensure();
-  return { url: answer(want, { code: await svc.accounts.grant(office, by, want.redirect, want.challenge) }) };
+  // `source=app`: Amazon's word for an answer from the skill's own app.
+  return { url: answer(want, { code: await svc.accounts.grant(office, by, want.redirect, want.challenge), source: 'app' }) };
 }
 
 /** The venues this person may connect: active ones, if their role allows it. */
