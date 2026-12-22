@@ -85,7 +85,7 @@ function readConfig(env = process.env) {
   // public key (base64 DER, P-256), from the NFC reader's set-up; the reader
   // keeps the private half. APPLE_WALLET_NFC_KINDS: which cards (membership
   // and loyalty by default).
-  const nfcKey = String(env.APPLE_WALLET_NFC_KEY || '').replace(/\s+/g, '');
+  const nfcKey = compactReaderKey(env.APPLE_WALLET_NFC_KEY);
   const nfcKinds = String(env.APPLE_WALLET_NFC_KINDS || 'loyalty,customer')
     .split(/[,\s]+/).map((k) => k.trim()).filter(Boolean);
   // Apple's NFC approval (2026-12-18) came as a new pass type ID with its own
@@ -357,6 +357,37 @@ const CER_FILES = {
   staff: 'staffcard_pass.cer',
   promo: 'promotion_pass.cer',
 };
+
+/**
+ * The reader's public key as Apple Wallet takes it, or '' when it is not one.
+ *
+ * Apple's page says only "a Base64-encoded X.509 SubjectPublicKeyInfo ... for
+ * group P256", but Wallet wants the point COMPRESSED (starts "MDkw") and
+ * refuses the whole pass, silently, over the usual uncompressed form (starts
+ * "MFkw"): "nfc encryptionPublicKey '...' isn't a valid EC compact public
+ * key". That kept every Hold Near Reader card off every iPhone until
+ * 2026-12-22, when the same card without `nfc` was added and the one with it
+ * was not. Either form is accepted here. It is the same key, and a reader's
+ * key id is made from its X alone, so nothing changes for the reader.
+ */
+function compactReaderKey(value) {
+  const text = String(value || '').replace(/-----[^-]+-----|\s+/g, '');
+  if (!text) return '';
+  try {
+    const key = crypto.createPublicKey({ key: Buffer.from(text, 'base64'), format: 'der', type: 'spki' });
+    const { crv, x, y } = key.export({ format: 'jwk' });
+    if (crv !== 'P-256') throw new Error(`the curve is ${crv || key.asymmetricKeyType}, not P-256`);
+    const odd = Buffer.from(y, 'base64url')[31] & 1;
+    return Buffer.concat([
+      Buffer.from('3039301306072a8648ce3d020106082a8648ce3d030107032200', 'hex'),
+      Buffer.from([odd ? 3 : 2]),
+      Buffer.from(x, 'base64url'),
+    ]).toString('base64');
+  } catch (e) {
+    console.warn(`[wallet] APPLE_WALLET_NFC_KEY is not a P-256 public key, so no Hold Near Reader cards: ${e.message}`);
+    return '';
+  }
+}
 
 /**
  * The NFC edition of a member's card ("Hold Near Reader", Apple VAS).
@@ -1949,6 +1980,7 @@ module.exports = {
   pemForKind,
   pemBlock,
   NFC_SERIAL_SUFFIX,
+  compactReaderKey,
   splitSerial,
   nfcEdition,
   appleTypeFor,

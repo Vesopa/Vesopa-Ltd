@@ -9,12 +9,12 @@
  * not say when "Hold Near Reader" shows:
  *
  *   A  the look as set (QR and Hold Near Reader)
- *   B  no QR
- *   C  no QR, Face ID
+ *   B  the look without its QR
+ *   C  the look without Face ID
  *   D  no Hold Near Reader: if D is added and A is refused, the certificate is
  *      an ordinary one, not Apple's "with NFC support"
  *
- * SAMPLE_CARDS=AD picks some; SAMPLE_TYPE and SAMPLE_CER try another pass type
+ * SAMPLE_CARDS=AD picks some; SAMPLE_NAME goes before the letter on the card; SAMPLE_TYPE and SAMPLE_CER try another pass type
  * ID and its certificate (a file name in APPLE_WALLET_CERT_DIR).
  *
  * [source-folder] holds another copy of src/ and assets/ to build with, so a
@@ -43,7 +43,7 @@ if (!A.nfcEdition(config, 'loyalty')) throw new Error('the Hold Near Reader card
 
 const expires = new Date(Date.now() + 14 * 86400000).toISOString().slice(0, 10);
 fs.mkdirSync(out, { recursive: true });
-for (const [letter, extra] of [['A', {}], ['B', { qr: false }], ['C', { qr: false, faceId: true }], ['D', { tap: false }]]) {
+for (const [letter, extra] of [['A', {}], ['B', { qr: false }], ['C', { faceId: false }], ['D', { tap: false }]]) {
   if (!(process.env.SAMPLE_CARDS || 'ABC').includes(letter)) continue;
   const built = A.buildPkpass({
     kind: 'loyalty', config, nfc: true, serial: `sample-${letter}-${Date.now()}.nfc`,
@@ -55,7 +55,7 @@ for (const [letter, extra] of [['A', {}], ['B', { qr: false }], ['C', { qr: fals
       terms: `Test card ${letter}. Not a real membership.`,
     },
     subject: {
-      id: `sample-${letter}`, name: `Test Card ${letter}`, card_number: '000000000', member_no: '0', points: 105,
+      id: `sample-${letter}`, name: `Test Card ${process.env.SAMPLE_NAME || ''}${letter}`, card_number: '000000000', member_no: '0', points: 105,
       tier: 'Gold', membership_until: '2027-09-30', expires_on: expires, scheme: 'Full member',
     },
   });

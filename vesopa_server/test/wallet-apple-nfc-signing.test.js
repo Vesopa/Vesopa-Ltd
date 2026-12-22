@@ -120,6 +120,33 @@ check('the card members hold: its own type and certificate, no nfc', () => {
   assert.match(signer(files), /pass\.com\.vesopa\.loyalty/);
 });
 
+check("the reader's key: always compressed, the same key, and only P-256", () => {
+  const crypto = require('crypto');
+  const read = (b64) => crypto.createPublicKey({ key: Buffer.from(b64, 'base64'), format: 'der', type: 'spki' }).export({ format: 'jwk' });
+  const signs = new Set();
+  for (let i = 0; i < 24; i++) {
+    const { publicKey } = crypto.generateKeyPairSync('ec', { namedCurve: 'prime256v1' });
+    const long = publicKey.export({ format: 'der', type: 'spki' }).toString('base64');
+    const short = A.compactReaderKey(long);
+    assert.strictEqual(Buffer.from(short, 'base64').length, 59);
+    assert.deepStrictEqual(read(short), read(long));
+    assert.strictEqual(A.compactReaderKey(short), short);
+    assert.strictEqual(A.compactReaderKey(publicKey.export({ format: 'pem', type: 'spki' })), short);
+    signs.add(Buffer.from(short, 'base64')[26]);
+  }
+  assert.deepStrictEqual([...signs].sort(), [2, 3]);
+  // As openssl writes it, byte for byte.
+  fs.writeFileSync(at('reader.pem'), `-----BEGIN PUBLIC KEY-----\n${env.APPLE_WALLET_NFC_KEY.match(/.{1,64}/g).join('\n')}\n-----END PUBLIC KEY-----\n`);
+  const ref = ssl(['ec', '-pubin', '-in', at('reader.pem'), '-pubout', '-conv_form', 'compressed', '-outform', 'DER']);
+  assert.strictEqual(A.compactReaderKey(env.APPLE_WALLET_NFC_KEY), Buffer.from(ref).toString('base64'));
+  const warn = console.warn;
+  console.warn = () => {};
+  try {
+    const p384 = crypto.generateKeyPairSync('ec', { namedCurve: 'secp384r1' }).publicKey.export({ format: 'der', type: 'spki' }).toString('base64');
+    for (const bad of ['', 'MFkw', p384]) assert.strictEqual(A.compactReaderKey(bad), '');
+  } finally { console.warn = warn; }
+});
+
 check('the NFC edition: storeCard, memberships type, the reader key, signed by memberships', () => {
   const files = unzip(nfc.bytes);
   const json = JSON.parse(files['pass.json']);
@@ -128,7 +155,8 @@ check('the NFC edition: storeCard, memberships type, the reader key, signed by m
   assert.strictEqual(json.serialNumber, 'S1.nfc');
   assert.ok(json.storeCard);
   assert.strictEqual(json.nfc.message, '999800002');
-  assert.strictEqual(json.nfc.encryptionPublicKey, env.APPLE_WALLET_NFC_KEY);
+  // Apple Wallet refuses the uncompressed form ("isn't a valid EC compact public key").
+  assert.match(json.nfc.encryptionPublicKey, /^MDkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDIgA[CD]/);
   const who = signer(files);
   assert.match(who, /pass\.com\.vesopa\.memberships/);
   assert.doesNotMatch(who, /pass\.com\.vesopa\.loyalty/);
@@ -151,7 +179,8 @@ check("a venue's own Hold Near Reader look: poster, QR, its art, its message; th
   assert.strictEqual(json.backgroundColor, 'rgb(36, 6, 9)');
   assert.strictEqual(json.featuredActions, undefined);
   assert.strictEqual(json.logoText, undefined);
-  assert.strictEqual(json.nfc.requiresAuthentication, false);
+  assert.strictEqual(json.nfc.requiresAuthentication, true);
+  assert.strictEqual(json.sharingProhibited, true);
   assert.strictEqual(json.locations.length, 1);
   assert.strictEqual(json.locations[0].relevantText, look.nfcCard.nearby);
   assert.deepStrictEqual(json.posterGeneric.primaryFields.map((f) => f.key), ['member', 'tier', 'until']);
@@ -159,10 +188,10 @@ check("a venue's own Hold Near Reader look: poster, QR, its art, its message; th
   for (const n of ['artwork@3x.png', 'primaryLogo@2x.png', 'strip@2x.png', 'logo@2x.png', 'icon@3x.png']) assert.ok(files[n].equals(art(n)), n);
   assert.match(signer(files), /pass\.com\.vesopa\.memberships/);
 
-  const locked = JSON.parse(build({ qr: false, faceId: true })['pass.json']);
-  assert.strictEqual(locked.barcodes, undefined);
-  assert.strictEqual(locked.nfc.requiresAuthentication, true);
-  assert.strictEqual(locked.sharingProhibited, true);
+  const open = JSON.parse(build({ qr: false, faceId: false })['pass.json']);
+  assert.strictEqual(open.barcodes, undefined);
+  assert.strictEqual(open.nfc.requiresAuthentication, false);
+  assert.strictEqual(open.sharingProhibited, undefined);
 
   const held = build({}, false);
   const old = JSON.parse(held['pass.json']);

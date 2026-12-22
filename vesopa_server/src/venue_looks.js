@@ -157,13 +157,16 @@ const LOOKS = {
     // only: the cards members already hold, and Google's, keep `card` below.
     // Art: assets/wallet/looks/pontardawe-rfc/<art>/ (artwork for iOS 27,
     // strip 375x144 pt for older iPhones). `qr` false leaves the QR out;
-    // `faceId` true asks for Face ID and ties the card to one Apple Account.
+    // `faceId` true (owner, 2026-12-22: "encrypted card feature needed", as on
+    // the PassKit card in his video) asks for Face ID to add and to tap, stops
+    // sharing, and keeps the card to the holder's own Apple Account. The QR is
+    // still shown without Face ID.
     nfcCard: {
       art: 'lounge',
       background: '#240609', foreground: '#FFFFFF', label: '#F0CD96',
       nearby: 'Welcome to the club. Have your card ready to earn points.',
       qr: true,
-      faceId: false,
+      faceId: true,
     },
     // The members' card by day and by night (owner, 2026-12-17: "choose A3
     // for night and A4 for day"): the Floodlights match drawn by
