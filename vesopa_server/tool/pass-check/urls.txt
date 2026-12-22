@@ -1,0 +1,5 @@
+https://backoffice.vesopaepos.com/pass-test-a905b5c40745/d0-without-tap.pkpass
+https://backoffice.vesopaepos.com/pass-test-a905b5c40745/d1-long-key.pkpass
+https://backoffice.vesopaepos.com/pass-test-a905b5c40745/d2-short-key-faceid-qr.pkpass
+https://backoffice.vesopaepos.com/pass-test-a905b5c40745/d3-short-key-faceid.pkpass
+https://backoffice.vesopaepos.com/pass-test-a905b5c40745/d4-memberships.pkpass
