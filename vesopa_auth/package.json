@@ -29,7 +29,7 @@
     "libphonenumber-js": "^1.12.24",
     "marked": "^15.0.7",
     "multer": "^2.5.0",
-    "mysql2": "^3.22.6",
+    "mysql2": "^3.25.0",
     "nodemailer": "^10.1.4",
     "qrcode": "^1.5.4"
   }
