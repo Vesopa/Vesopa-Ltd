@@ -40,7 +40,11 @@ class AudioRoutes {
   static const _ios = MethodChannel('com.vesopa.go/audioroute');
   static const _android = MethodChannel('com.vesopa.go/device');
 
-  static bool get supported => !kIsWeb && (Platform.isIOS || Platform.isAndroid);
+  /// Stands in for the device's own answer in tests.
+  @visibleForTesting
+  static AudioRoute? debugRoute;
+
+  static bool get supported => debugRoute != null || !kIsWeb && (Platform.isIOS || Platform.isAndroid);
 
   /// Opens the system's speaker picker. False when it could not.
   static Future<bool> pick() async {
@@ -54,6 +58,7 @@ class AudioRoutes {
 
   static Future<AudioRoute?> current() async {
     if (!supported) return null;
+    if (debugRoute != null) return debugRoute;
     try {
       final r = await (Platform.isIOS ? _ios.invokeMapMethod<String, dynamic>('route') : _android.invokeMapMethod<String, dynamic>('audioRoute'));
       if (r == null) return null;

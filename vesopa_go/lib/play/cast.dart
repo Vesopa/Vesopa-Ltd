@@ -38,7 +38,7 @@ enum CastPhase { idle, connecting, connected, lost }
 class VesopaCast {
   VesopaCast._();
 
-  /// What the cast button shows (play_page.dart). It moves while a TV is being
+  /// What the cast button shows (ui/pages/play_cast_button.dart). It moves while a TV is being
   /// found or opened, and while a connection is lost (owner, 2026-12-22).
   static final phase = ValueNotifier<CastPhase>(CastPhase.idle);
   static CastTv? _on;
@@ -49,6 +49,14 @@ class VesopaCast {
   static String? role;
   static Timer? _watch;
   static int _misses = 0;
+
+  /// This device put [as] on [tv], for tests.
+  @visibleForTesting
+  static void debugOn(CastTv? tv, String? as) {
+    _on = tv;
+    role = as;
+    phase.value = tv == null ? CastPhase.idle : CastPhase.connected;
+  }
 
   /// [tv] is showing Vesopa: look at it now and then, so the button knows when
   /// it goes, comes back or is stopped with its own remote.
@@ -105,11 +113,31 @@ class VesopaCast {
 
   static const _finder = MethodChannel('com.vesopa.go/castfind');
 
-  /// The TVs that answer within [wait].
-  /// [onFound] is told of each as it answers.
+  /// The TVs the last search found, so a page opens with them already there.
+  static final tvs = ValueNotifier<List<CastTv>>(const []);
+
+  static Future<List<CastTv>>? _search;
+  static final _heard = <String, CastTv>{};
+  static final _tell = <void Function(CastTv tv)>[];
+
+  /// The TVs that answer within [wait]. [onFound] is told of each as it
+  /// answers. The page and the cast sheet may both look: the second joins the
+  /// search already going, as the phone's own finder does one at a time.
   static Future<List<CastTv>> find({Duration wait = const Duration(seconds: 4), void Function(CastTv tv)? onFound}) async {
     if (!supported) return const [];
-    final found = <String, CastTv>{};
+    if (onFound != null) {
+      if (_search != null) _heard.values.toList().forEach(onFound);
+      _tell.add(onFound);
+    }
+    try {
+      return await (_search ??= _find(wait).whenComplete(() => _search = null));
+    } finally {
+      _tell.remove(onFound);
+    }
+  }
+
+  static Future<List<CastTv>> _find(Duration wait) async {
+    final found = _heard..clear();
     _finder.setMethodCallHandler((call) async {
       if (call.method != 'found' || call.arguments is! Map) return null;
       final a = Map<String, dynamic>.from(call.arguments as Map);
@@ -117,7 +145,9 @@ class VesopaCast {
       final tv = tvFrom('${a['service'] ?? ''}', txt, ['${a['host'] ?? ''}'].where((h) => h.isNotEmpty).toList(), a['port'] is num ? (a['port'] as num).toInt() : 0);
       if (tv != null) {
         found[tv.id] = tv;
-        onFound?.call(tv);
+        for (final tell in _tell.toList()) {
+          tell(tv);
+        }
       }
       return null;
     });
@@ -132,6 +162,7 @@ class VesopaCast {
       } catch (_) {}
     }
     final list = found.values.toList()..sort((a, b) => a.name.toLowerCase().compareTo(b.name.toLowerCase()));
+    tvs.value = list;
     return list;
   }
 

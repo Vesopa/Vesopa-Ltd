@@ -198,9 +198,12 @@ class PlayNowNotifier extends Notifier<PlayNow> {
     return _put('seek', {'position_ms': ms});
   }
 
-  /// - and +: the number changes now, Spotify hears it 300 ms after the last tap.
-  void stepVolume(int by) {
-    final v = ((state.volume ?? 50) + by).clamp(0, 100);
+  /// - and + on the now-playing card.
+  void stepVolume(int by) => setVolume((state.volume ?? 50) + by);
+
+  /// The number changes now, Spotify hears it 300 ms after the last change.
+  void setVolume(int to) {
+    final v = to.clamp(0, 100);
     state = state.copyWith(volume: v);
     _volumeSend?.cancel();
     _volumeSend = Timer(const Duration(milliseconds: 300), () async {
