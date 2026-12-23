@@ -164,7 +164,8 @@ class _ScreensPanelState extends ConsumerState<ScreensPanel> {
           asks: '${d['role'] ?? ''}'.isEmpty,
           on: echoOn(d),
           role: '${d['role'] ?? ''}'.isEmpty ? screenNew : '${d['role']}',
-          screen: _screen('${d['role']}'),
+          // One that follows a single till comes with that till's own bill.
+          screen: d['shows'] is Map ? Map<String, dynamic>.from(d['shows'] as Map) : _screen('${d['role']}'),
           onTap: () => chooseForEcho(context, ref, d, tills, widget.onChanged),
         ),
       if (all.length > tvs.length)

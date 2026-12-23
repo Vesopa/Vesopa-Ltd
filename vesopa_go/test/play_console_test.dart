@@ -821,6 +821,20 @@ void main() {
     await _close(tester, box);
   });
 
+  testWidgets('a Customer Display that follows one till is pictured with that till\'s bill', (tester) async {
+    final (api, box) = await open(tester, const Size(1194, 834), Brightness.light, GlobalKey());
+    expect(find.text('£99.00'), findsNothing);
+    api.moreEchos = const [
+      {'id': 'e9', 'name': 'Far till', 'role': 'customer', 'till': 't2', 'shows': {'title': 'Your order', 'line1': 'Total £99.00', 'bill': {'lines': [{'name': 'Party platter', 'more': false, 'price': '£99.00'}], 'total': '£99.00', 'label': 'Total', 'paid': false}}},
+    ];
+    playMoved('bill');
+    await tester.pump(const Duration(milliseconds: 400));
+    await tester.pump(const Duration(milliseconds: 400));
+    expect(find.text('Party platter'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+    await _close(tester, box);
+  });
+
   testWidgets('a change made somewhere else shows without waiting', (tester) async {
     final (api, box) = await open(tester, const Size(1194, 834), Brightness.light, GlobalKey());
     api.reads.clear();

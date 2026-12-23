@@ -142,7 +142,7 @@ class _ScreensSheetState extends ConsumerState<ScreensSheet> {
   }
 
   void _nudged() {
-    if (playNudge.value.what != 'orders') _load();
+    if (!const {'orders', 'bill'}.contains(playNudge.value.what)) _load();
   }
 
   void _load() {
