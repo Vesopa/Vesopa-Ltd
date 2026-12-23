@@ -9,10 +9,12 @@ library;
 
 import 'dart:async';
 
-import 'package:flutter/services.dart' show MethodChannel;
+import 'package:flutter/foundation.dart' show defaultTargetPlatform, TargetPlatform, visibleForTesting;
+import 'package:flutter/services.dart' show MethodChannel, PlatformException;
 import 'package:mek_stripe_terminal/mek_stripe_terminal.dart';
 import 'package:permission_handler/permission_handler.dart';
 
+import '../config/constants.dart' show goAppVersion, iosTapToPayGranted;
 import '../data/api.dart';
 import 'payment_service.dart';
 import 'stripe_machines.dart';
@@ -26,6 +28,37 @@ PayResult stripeResult(String? status) => switch (status) {
   'requires_payment_method' => PayResult.declined,
   _ => PayResult.uncertain,
 };
+
+/// The plugin's iPhone errors, as the errors they are (2026-12-23).
+///
+/// mek_stripe_terminal 5.7.3 names its iOS errors "mek_stripe_terminal" twice
+/// over (ExceptionMappings.swift puts the name in front of itself), and its own
+/// Dart side only knows the name once. So on an iPhone every Stripe error came
+/// through as a raw PlatformException: the clerk read "PlatformException(
+/// mek_stripe_terminalmek_stripe_terminal, null, [TerminalExceptionCodeApi…",
+/// and nothing that acts on Stripe's codes ([tapProblemWords], the retry, a
+/// decline told from a fault) ever ran. Anything else is handed back as it is.
+Object stripeError(Object e) {
+  if (e is! PlatformException || !e.code.startsWith('mek_stripe_terminal')) return e;
+  final d = e.details;
+  if (d is! List || d.length < 2 || d.first is! TerminalExceptionCode) return e;
+  return TerminalException(
+    code: d.first as TerminalExceptionCode,
+    message: d[1] as String? ?? '',
+    stackTrace: d.length > 2 ? d[2] as String? : null,
+    paymentIntent: d.length > 3 && d[3] is PaymentIntent ? d[3] as PaymentIntent : null,
+    apiError: d.length > 4 ? d[4] : null,
+  );
+}
+
+/// [call] on Stripe's SDK, with its errors read by [stripeError].
+Future<T> _sdk<T>(Future<T> Function() call) async {
+  try {
+    return await call();
+  } on PlatformException catch (e, st) {
+    Error.throwWithStackTrace(stripeError(e), st);
+  }
+}
 
 /// Stripe's detail behind an SDK error, for the server's log: its API error
 /// and the first lines of its native stack (where an "Unexpected failure"
@@ -91,7 +124,7 @@ String tapProblemWords(TerminalException e) {
       tr('Tap to Pay was not ready on this phone. Nothing was taken. Try again.'),
     TerminalExceptionCode.tapToPayUnsupportedDevice ||
     TerminalExceptionCode.tapToPayUnsupportedOperatingSystemVersion =>
-      tr('This phone cannot take Tap to Pay (it needs NFC and an up-to-date system). Use the card machine.'),
+      unsupportedPhone,
     TerminalExceptionCode.tapToPayDeviceTampered ||
     TerminalExceptionCode.tapToPayInsecureEnvironment ||
     TerminalExceptionCode.tapToPayDebugNotSupported =>
@@ -107,11 +140,33 @@ String tapProblemWords(TerminalException e) {
     TerminalExceptionCode.tapToPayReaderDeviceBanned ||
     TerminalExceptionCode.featureNotEnabledOnAccount =>
       tr('The venue\'s account cannot take Vesopa Tap to Pay on this device right now. Use the card machine and contact Vesopa.'),
+    // iOS itself refused (2026-12-23): a build Apple has not allowed to take
+    // Tap to Pay, or, rarely, an allowed one until it is opened afresh.
+    TerminalExceptionCode.commandNotAllowed => iosTapToPayGranted
+        ? tr('This iPhone did not let Vesopa Go start Tap to Pay. Nothing was taken. Close Vesopa Go completely, open it again and try once more. Until then use the card machine or QR Pay.')
+        : noTapInThisBuild,
+    TerminalExceptionCode.readerNotAccessibleInBackground =>
+      tr('Tap to Pay stopped because Vesopa Go was not on the screen. Nothing was taken. Keep Vesopa Go open and try again.'),
+    TerminalExceptionCode.locationServicesDisabled =>
+      tr('Tap to Pay needs Location. Switch on Location Services in Settings, allow it for Vesopa Go, then try again. Nothing was taken.'),
+    TerminalExceptionCode.tapToPayReaderFailedToPrepare =>
+      tr('Tap to Pay could not get this phone ready. Nothing was taken. Check the internet connection and try again in a minute.'),
     TerminalExceptionCode.passcodeNotEnabled => tr('Tap to Pay needs a screen lock (passcode) on this phone. Set one in Settings, then try again.'),
     TerminalExceptionCode.invalidAmount => tr('Card payments must be at least £0.30. Nothing was taken.'),
     _ => tr('{0} Nothing was taken. Try again, or pay another way.', [e.message.trim().isEmpty ? tr('Tap to Pay stopped.') : e.message.trim()]),
   };
 }
+
+/// Why Tap to Pay is not offered in this build on an iPhone: Apple allows it
+/// app by app, and has not allowed this build (TestFlight's and the App
+/// Store's until Apple grants it; the test build for registered iPhones has it).
+String get noTapInThisBuild =>
+    tr('Apple has not switched on Tap to Pay for this version of Vesopa Go yet. Use the card machine or QR Pay.');
+
+/// A phone that can never take Tap to Pay, said for the phone it is.
+String get unsupportedPhone => defaultTargetPlatform == TargetPlatform.iOS
+    ? tr('This device cannot take Tap to Pay. Apple needs an iPhone XS or newer, up to date and with a passcode set (not an iPad). Use the card machine or QR Pay.')
+    : tr('This phone cannot take Tap to Pay (it needs NFC and an up-to-date system). Use the card machine.');
 
 class StripeTapToPay implements PaymentService {
   StripeTapToPay(this.api);
@@ -124,12 +179,12 @@ class StripeTapToPay implements PaymentService {
 
   Future<void> _init() async {
     if (Terminal.isInitialized) return;
-    await Terminal.init(fetchToken: () async => (await api.stripeConnectionToken())['secret'] as String);
+    await _sdk(() => Terminal.init(fetchToken: () async => (await api.stripeConnectionToken())['secret'] as String));
   }
 
   @override
   Future<String?> whyUnavailable() async {
-    if (!tapToPayOnThisPlatform) return tr('Tap to Pay on iPhone is not in this version of Vesopa Go. Use the card machine or QR Pay.');
+    if (!tapToPayOnThisPlatform) return noTapInThisBuild;
     try {
       final config = await api.stripeConfig();
       if (config['enabled'] != true || config['ready'] != true) {
@@ -137,15 +192,15 @@ class StripeTapToPay implements PaymentService {
       }
       await _init();
       final simulated = config['environment'] != 'live';
-      final ok = await Terminal.instance.supportsReadersOfType(
-        deviceType: DeviceType.tapToPay,
-        discoveryConfiguration: TapToPayDiscoveryConfiguration(isSimulated: simulated),
-      );
-      return ok ? null : tr('Tap to Pay is not available on this phone.');
+      final ok = await _sdk(() => Terminal.instance.supportsReadersOfType(
+            deviceType: DeviceType.tapToPay,
+            discoveryConfiguration: TapToPayDiscoveryConfiguration(isSimulated: simulated),
+          ));
+      return ok ? null : unsupportedPhone;
     } on TapApiError catch (e) {
       return e.message;
     } on TerminalException catch (e) {
-      return e.message;
+      return tapProblemWords(e);
     }
   }
 
@@ -183,13 +238,18 @@ class StripeTapToPay implements PaymentService {
   static Map<String, Object?>? _deviceCache;
 
   /// The phone, for the log: model, Android version and its security patch,
-  /// and whether developer options are on (Stripe refuses Tap to Pay then).
+  /// and whether developer options are on (Stripe refuses Tap to Pay then); on
+  /// an iPhone its model, iOS and whether this build may take Tap to Pay. And
+  /// Go's version on both (2026-12-23: a refusal could not be told from its build).
   static Future<Map<String, Object?>> _device() async {
     if (_deviceCache != null) return _deviceCache!;
     try {
       final i = await const MethodChannel('com.vesopa.go/device').invokeMapMethod<String, Object?>('deviceInfo') ?? const {};
+      final ios = defaultTargetPlatform == TargetPlatform.iOS;
       _deviceCache = {
-        'platform': 'android',
+        'platform': ios ? 'ios' : 'android',
+        'app': goAppVersion,
+        if (ios) 'allowed': iosTapToPayGranted,
         'model': i['model'],
         'sdk': i['sdk'],
         'nfc': i['nfc'],
@@ -198,7 +258,7 @@ class StripeTapToPay implements PaymentService {
         'devOptions': i['developerOptions'],
       };
     } catch (_) {
-      _deviceCache = const {};
+      _deviceCache = const {'app': goAppVersion};
     }
     return _deviceCache!;
   }
@@ -206,13 +266,16 @@ class StripeTapToPay implements PaymentService {
   /// Ready Tap to Pay before a sale (Apple's guide: prepare early). The first
   /// time on an iPhone this shows Apple's terms for the venue's manager.
   Future<String?> prepare({void Function(PayStep step)? onStep}) async {
+    // Never where it cannot work: iOS refuses a build Apple has not allowed,
+    // every time, and Go asked again at each opening (2026-12-23).
+    if (!tapToPayOnThisPlatform) return noTapInThisBuild;
     _onSetup = onStep;
     try {
       await _connect();
       return null;
     } on TerminalException catch (e) {
       _log('prepare', code: e.code.name, message: e.message, error: e);
-      return e.message;
+      return tapProblemWords(e);
     } on TapApiError catch (e) {
       return e.message;
     } on TimeoutException {
@@ -230,8 +293,11 @@ class StripeTapToPay implements PaymentService {
   /// reader and Stripe's cached sign-in, then set it up afresh. Null when it is
   /// ready again, else what went wrong, in words.
   Future<String?> reset({void Function(PayStep step)? onStep}) async {
+    if (!tapToPayOnThisPlatform) return noTapInThisBuild;
     _log('reset');
     await _forget();
+    // A set-up still running is the stuck one: the next starts afresh.
+    _connecting = null;
     return prepare(onStep: onStep);
   }
 
@@ -255,9 +321,18 @@ class StripeTapToPay implements PaymentService {
     } catch (_) {}
   }
 
+  /// The set-up now running, shared by everyone who asks meanwhile.
+  static Future<void>? _connecting;
+
+  /// One set-up at a time (2026-12-23). Go readies Tap to Pay as it opens; the
+  /// location question then puts Go in the background and back, which asked for
+  /// a second set-up while the first still waited for the answer, and both
+  /// failed ("A request for permissions is already running").
+  Future<void> _connect() => shareRun(() => _connecting, (f) => _connecting = f, _connectNow);
+
   /// [_connectOnce], and once more after a reset when Stripe's SDK fails in a
   /// way a fresh start can cure (its "Unexpected failure", a stale sign-in).
-  Future<void> _connect() async {
+  Future<void> _connectNow() async {
     try {
       await _connectOnce();
     } on TerminalException catch (e) {
@@ -274,7 +349,9 @@ class StripeTapToPay implements PaymentService {
     }
   }
 
-  Future<void> _connectOnce() async {
+  Future<void> _connectOnce() => _sdk(_connectSteps);
+
+  Future<void> _connectSteps() async {
     await _init();
     final terminal = Terminal.instance;
     final config = await api.stripeConfig();
@@ -300,8 +377,7 @@ class StripeTapToPay implements PaymentService {
     }
 
     // Stripe will not start a reader on a phone that has refused location.
-    final location = await Permission.locationWhenInUse.request();
-    if (!location.isGranted) {
+    if (!await _locationAllowed()) {
       throw TapApiError(0, tr('Tap to Pay needs the location permission. Allow it in Settings.'));
     }
 
@@ -321,6 +397,22 @@ class StripeTapToPay implements PaymentService {
         .timeout(const Duration(seconds: 180));
     _connectedFor = want;
     _log('connected');
+  }
+
+  /// Location, asked for once. Another part of Go may be asking at the same
+  /// moment (the Vesopa Reader's Bluetooth): wait for that answer, not fail.
+  static Future<bool> _locationAllowed() async {
+    const where = Permission.locationWhenInUse;
+    if (await where.isGranted) return true;
+    for (var tries = 0; ; tries++) {
+      try {
+        return (await where.request()).isGranted;
+      } on PlatformException {
+        if (tries >= 30) rethrow;
+        await Future<void>.delayed(const Duration(seconds: 1));
+        if (await where.isGranted) return true;
+      }
+    }
   }
 
   @override
@@ -373,7 +465,7 @@ class StripeTapToPay implements PaymentService {
       id = '${created['id']}';
       _log('created', id: id);
       final intent = await orStop(
-        Terminal.instance.retrievePaymentIntent('${created['client_secret']}').timeout(const Duration(seconds: 20)),
+        _sdk(() => Terminal.instance.retrievePaymentIntent('${created['client_secret']}').timeout(const Duration(seconds: 20))),
       );
       return await _collect(id, intent, stop, onStep);
     } on _Stopped {
@@ -441,8 +533,9 @@ class StripeTapToPay implements PaymentService {
         _log('sdk-done', id: id);
         finish(() => _settle(id));
       },
-      onError: (Object e) {
+      onError: (Object raw) {
         sdkDone = true;
+        final e = stripeError(raw);
         if (e is TerminalException) {
           _log('sdk-error', id: id, code: e.code.name, message: e.message);
           finish(() => _settle(id, sdk: e, cancelledByClerk: stop.isCompleted));
@@ -621,6 +714,20 @@ String declineWords(Map<String, dynamic> error) {
       : '';
   final later = error['advice'] == 'try_again_later' && !abroad ? tr(' The bank says try again later.') : '';
   return tr('{0}{1}{2} No money was taken. Ask for another card, or pay another way.', [said, foreign, later]);
+}
+
+/// The run [get] already holds, or a new one from [start], kept by [put] until
+/// it ends: whoever asks while it runs gets the same one, and its answer.
+@visibleForTesting
+Future<void> shareRun(Future<void>? Function() get, void Function(Future<void>?) put, Future<void> Function() start) {
+  final running = get();
+  if (running != null) return running;
+  late final Future<void> mine;
+  mine = start().whenComplete(() {
+    if (identical(get(), mine)) put(null);
+  });
+  put(mine);
+  return mine;
 }
 
 class _Stopped implements Exception {

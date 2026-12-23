@@ -12,6 +12,7 @@ import UIKit
   private var teya: TeyaBridge?
   private var appleMusic: AnyObject?
   private var audioRoute: GoAudioRoute?
+  private var deviceInfo: FlutterMethodChannel?
 
   override func application(
     _ application: UIApplication,
@@ -30,6 +31,21 @@ import UIKit
     // Teya card machines through Teya's own SDK, pairing code (TeyaBridge.swift).
     if let registrar = engineBridge.pluginRegistry.registrar(forPlugin: "TeyaBridge") {
       teya = TeyaBridge(messenger: registrar.messenger())
+    }
+    // Which iPhone or iPad this is, for the card payments log
+    // (lib/payments/stripe_tap.dart); Android answers the same on this channel.
+    if let registrar = engineBridge.pluginRegistry.registrar(forPlugin: "GoDeviceInfo") {
+      let channel = FlutterMethodChannel(name: "com.vesopa.go/device", binaryMessenger: registrar.messenger())
+      channel.setMethodCallHandler { call, result in
+        guard call.method == "deviceInfo" else { return result(FlutterMethodNotImplemented) }
+        var sys = utsname()
+        uname(&sys)
+        let model = withUnsafeBytes(of: &sys.machine) { raw in
+          String(decoding: raw.prefix { $0 != 0 }, as: UTF8.self)
+        }
+        result(["model": model, "sdk": UIDevice.current.systemVersion])
+      }
+      deviceInfo = channel
     }
     // Vesopa Play: this device's speaker (AirPlay, Bluetooth) and volume (GoAudioRoute below).
     if let registrar = engineBridge.pluginRegistry.registrar(forPlugin: "GoAudioRoute") {

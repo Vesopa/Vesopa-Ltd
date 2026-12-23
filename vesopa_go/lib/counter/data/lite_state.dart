@@ -4,6 +4,7 @@ library;
 
 import '../../ui/tv.dart' show GoDevice;
 import '../../payments/go_terminal.dart' show GoTerminalChoice;
+import '../../payments/payment_service.dart' show tapToPayOnThisPlatform;
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -132,6 +133,10 @@ String cardVia(LiteSettings settings, TapConfig config, {bool tablet = false}) {
   // (owner, 2026-11-18). iPad keeps it for the demo.
   if (GoDevice.isTv) return 'machine';
   if (config.tapProvider != 'stripe') return 'machine';
+  // An iPhone whose build Apple has not allowed to take Tap to Pay, whatever
+  // was saved before (2026-12-23): its Settings sat on the greyed Tap to Pay
+  // tab, which hid Teya, Dojo and the Vesopa Reader under Card Machines.
+  if (!tapToPayOnThisPlatform) return 'machine';
   if (settings.cardVia == 'tap' || settings.cardVia == 'machine') return settings.cardVia;
   if (tablet && defaultTargetPlatform == TargetPlatform.iOS) return 'machine';
   final venue = defaultTargetPlatform == TargetPlatform.iOS ? config.go.cardIos : config.go.cardAndroid;
