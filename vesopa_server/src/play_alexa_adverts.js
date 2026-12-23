@@ -17,10 +17,9 @@
 'use strict';
 
 const crypto = require('crypto');
-const { aplVersion, pill, GRAPHICS, LIME } = require('./play_alexa_screens');
+const { aplVersion, pill, GRAPHICS, LIME, REFRESH_FOR_MS } = require('./play_alexa_screens');
 
 const START_DELAY_MS = 4000; // let Alexa finish speaking before a film's sound
-const REFRESH_FOR_MS = 24 * 3600000;
 
 /** Alexa fetches media over https only, and not from the venue's own network. */
 function playable(adverts, base) {

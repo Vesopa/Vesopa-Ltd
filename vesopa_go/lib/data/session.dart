@@ -26,11 +26,12 @@ import 'dart:io';
 import 'package:crypto/crypto.dart' show sha256;
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart' show MethodChannel;
-import 'package:flutter/widgets.dart' show WidgetsBinding;
+import 'package:flutter/widgets.dart' show AppLifecycleListener, WidgetsBinding;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:uuid/uuid.dart';
+import 'package:web_socket_channel/io.dart';
 import 'package:web_socket_channel/web_socket_channel.dart';
 
 import '../payments/payment_service.dart';
@@ -560,6 +561,11 @@ class SiteChoice {
   final List<Map<String, dynamic>> sites;
 }
 
+/// Vesopa Play said something moved: 'player', 'screens', 'settings' or
+/// 'orders'. Heard on the live connection; the Play pages read again.
+final playNudge = ValueNotifier<({int n, String what})>((n: 0, what: ''));
+void playMoved(String what) => playNudge.value = (n: playNudge.value.n + 1, what: what);
+
 class TapSession extends Notifier<TapState> {
   static const _store = FlutterSecureStorage();
   static const _tokenKey = 'vesopa_go_token';
@@ -612,7 +618,10 @@ class TapSession extends Notifier<TapState> {
 
   @override
   TapState build() {
-    ref.onDispose(_stopTimers);
+    ref.onDispose(() {
+      _stopTimers();
+      _life?.dispose();
+    });
     unawaited(_boot());
     return const TapState(phase: Phase.booting);
   }
@@ -975,6 +984,11 @@ class TapSession extends Notifier<TapState> {
 
   // ---- The live connection ---------------------------------------------------------
   //
+  // A tablet that slept or changed Wi-Fi is left holding a socket that says
+  // nothing and never closes, and showed old things until it was restarted
+  // (owner, 2026-12-23: "why websockets in live not updating"). So the socket is
+  // pinged, and made again when the app comes back to the front.
+  //
   // The back office's /ws (vesopa_server/src/server.js): subscribed to this
   // venue, it nudges the moment a till changes a bill (open-bills.updated), a
   // kitchen ticket moves, or the menu, screens, staff or floor change. A nudge
@@ -990,6 +1004,39 @@ class TapSession extends Notifier<TapState> {
   /// Whether the live connection is up (for the status in the app bar).
   bool get live => _live != null;
 
+  AppLifecycleListener? _life;
+  DateTime? _awaySince;
+  DateTime? _liveLostAt;
+
+  void _backInFront() {
+    final since = _awaySince;
+    _awaySince = null;
+    if (since == null || _billTimer == null || DateTime.now().difference(since).inSeconds < 20) return;
+    _liveLostAt ??= since;
+    _dropLive();
+    _connectLive();
+    if (_connected) unawaited(pullBills());
+  }
+
+  void _dropLive() {
+    _liveRetry?.cancel();
+    _liveRetry = null;
+    unawaited(_liveSub?.cancel());
+    _liveSub = null;
+    _live?.sink.close();
+    _live = null;
+  }
+
+  /// Live again: whatever was said meanwhile was missed.
+  void _liveAgain() {
+    _liveFailures = 0;
+    final lost = _liveLostAt;
+    _liveLostAt = null;
+    if (lost == null) return;
+    playMoved('screens');
+    if (DateTime.now().difference(lost).inMinutes >= 2) unawaited(refresh());
+  }
+
   static const _menuNudges = {'catalogue.updated', 'staff.updated', 'screens', 'floor.updated', 'till-settings', 'dojo-settings'};
 
   void _connectLive() {
@@ -998,11 +1045,12 @@ class TapSession extends Notifier<TapState> {
     final base = Uri.parse(ref.read(apiProvider).base);
     final uri = base.replace(scheme: base.scheme == 'https' ? 'wss' : 'ws', path: '/ws');
     try {
-      final ch = WebSocketChannel.connect(uri);
+      _life ??= AppLifecycleListener(onHide: () => _awaySince ??= DateTime.now(), onResume: _backInFront);
+      final ch = kIsWeb ? WebSocketChannel.connect(uri) : IOWebSocketChannel.connect(uri, pingInterval: const Duration(seconds: 20), connectTimeout: const Duration(seconds: 10));
       _live = ch;
       ch.sink.add(jsonEncode({'type': 'subscribe', 'office': office}));
-      _liveSub = ch.stream.listen(_onLive, onDone: _liveLost, onError: (Object _) => _liveLost(), cancelOnError: true);
-      ch.ready.then((_) { _liveFailures = 0; }, onError: (Object _) { _liveLost(); });
+      _liveSub = ch.stream.listen(_onLive, onDone: () { if (_live == ch) _liveLost(); }, onError: (Object _) { if (_live == ch) _liveLost(); }, cancelOnError: true);
+      ch.ready.then((_) { if (_live == ch) _liveAgain(); }, onError: (Object _) { if (_live == ch) _liveLost(); });
     } catch (_) {
       _liveLost();
     }
@@ -1053,7 +1101,10 @@ class TapSession extends Notifier<TapState> {
       }
     } else if (type == 'teya-settings') {
       unawaited(refresh());
+    } else if (type == 'play:changed') {
+      playMoved('${msg['what'] ?? ''}');
     } else if (type.startsWith('kitchen')) {
+      playMoved('orders');
       unawaited(_checkKitchen());
     } else if (_menuNudges.contains(type)) {
       // A back-office edit sends several at once: one refresh for all of them.
@@ -1082,6 +1133,7 @@ class TapSession extends Notifier<TapState> {
     _liveSub = null;
     _live = null;
     if (_billTimer == null) return; // signed off: no reconnecting
+    _liveLostAt ??= DateTime.now();
     _liveFailures++;
     final wait = Duration(seconds: (2 << _liveFailures.clamp(0, 5)).clamp(4, 60));
     _liveRetry?.cancel();

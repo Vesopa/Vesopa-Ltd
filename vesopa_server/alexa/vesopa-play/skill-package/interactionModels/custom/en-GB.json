@@ -32,14 +32,6 @@
           "samples": []
         },
         {
-          "name": "AMAZON.NextIntent",
-          "samples": []
-        },
-        {
-          "name": "AMAZON.PreviousIntent",
-          "samples": []
-        },
-        {
           "name": "LinkIntent",
           "slots": [
             {
@@ -73,61 +65,38 @@
             "change to the {screen}",
             "switch to the {screen}",
             "choose the {screen}",
-            "change the screen"
-          ]
-        },
-        {
-          "name": "PlayMusicIntent",
-          "slots": [
-            {
-              "name": "query",
-              "type": "AMAZON.SearchQuery"
-            }
-          ],
-          "samples": [
-            "play {query}",
-            "put on {query}",
-            "play some {query}",
-            "start {query}",
-            "play the {query} playlist",
-            "play music by {query}"
-          ]
-        },
-        {
-          "name": "VolumeIntent",
-          "slots": [
-            {
-              "name": "direction",
-              "type": "VolumeDirection"
-            },
-            {
-              "name": "level",
-              "type": "AMAZON.NUMBER"
-            }
-          ],
-          "samples": [
-            "turn it {direction}",
-            "turn the music {direction}",
-            "volume {direction}",
-            "make it {direction}",
-            "set the volume to {level}",
-            "volume {level}",
-            "turn {direction} the music",
-            "turn {direction} the volume",
-            "turn the volume {direction}"
-          ]
-        },
-        {
-          "name": "WhatsPlayingIntent",
-          "slots": [],
-          "samples": [
-            "what's playing",
-            "what song is this",
-            "what is playing",
-            "who is this",
-            "what's this song",
-            "what song is playing",
-            "who sings this"
+            "change the screen",
+            "show me {screen}",
+            "show me the {screen}",
+            "show me our {screen}",
+            "show {screen}",
+            "show the {screen} here",
+            "can you show me the {screen}",
+            "open {screen}",
+            "open the {screen}",
+            "open up the {screen}",
+            "put on the {screen}",
+            "put the {screen} on",
+            "put up the {screen}",
+            "display the {screen}",
+            "start the {screen}",
+            "bring up the {screen}",
+            "bring the {screen} up",
+            "turn on the {screen}",
+            "go to the {screen}",
+            "go to {screen}",
+            "switch to {screen}",
+            "change to {screen}",
+            "make this {screen}",
+            "use this as the {screen}",
+            "use this echo as the {screen}",
+            "i want the {screen}",
+            "i want to see the {screen}",
+            "let me see the {screen}",
+            "for the {screen}",
+            "for {screen}",
+            "{screen} please",
+            "choose {screen}"
           ]
         },
         {
@@ -142,8 +111,7 @@
             "show the orders",
             "show orders",
             "what do I make next",
-            "what should I cook next",
-            "show the kitchen"
+            "what should I cook next"
           ]
         },
         {
@@ -255,64 +223,9 @@
             "resume the video",
             "resume the ads"
           ]
-        },
-        {
-          "name": "ChooseSpeakerIntent",
-          "slots": [
-            {
-              "name": "speaker",
-              "type": "AMAZON.SearchQuery"
-            }
-          ],
-          "samples": [
-            "move the music to {speaker}",
-            "switch the music to {speaker}",
-            "send the music to {speaker}",
-            "change the speaker to {speaker}",
-            "use the speaker {speaker}",
-            "move it to {speaker}",
-            "cast the music to {speaker}"
-          ]
-        },
-        {
-          "name": "ShowSpeakersIntent",
-          "slots": [],
-          "samples": [
-            "show the speakers",
-            "show me the speakers",
-            "choose a speaker",
-            "change the speaker",
-            "which speakers are there",
-            "what speakers can you see",
-            "list the speakers"
-          ]
         }
       ],
       "types": [
-        {
-          "name": "VolumeDirection",
-          "values": [
-            {
-              "name": {
-                "value": "up",
-                "synonyms": [
-                  "louder",
-                  "higher"
-                ]
-              }
-            },
-            {
-              "name": {
-                "value": "down",
-                "synonyms": [
-                  "quieter",
-                  "lower",
-                  "softer"
-                ]
-              }
-            }
-          ]
-        },
         {
           "name": "ScreenName",
           "values": [
@@ -323,7 +236,15 @@
                 "synonyms": [
                   "kitchen",
                   "kitchen screen",
-                  "kitchen orders"
+                  "kitchen orders",
+                  "kitchen display screen",
+                  "kitchen view",
+                  "order screen",
+                  "orders screen",
+                  "order display",
+                  "chef screen",
+                  "kitchen monitor",
+                  "the kitchen"
                 ]
               }
             },
@@ -334,7 +255,16 @@
                 "synonyms": [
                   "customer",
                   "customer screen",
-                  "customers"
+                  "customers",
+                  "customer display screen",
+                  "customer view",
+                  "customer orders",
+                  "customer facing display",
+                  "customers screen",
+                  "collection screen",
+                  "order numbers",
+                  "till display",
+                  "customer monitor"
                 ]
               }
             },
@@ -345,7 +275,26 @@
                 "synonyms": [
                   "now playing screen",
                   "music screen",
-                  "the music"
+                  "the music",
+                  "music display",
+                  "song screen",
+                  "player"
+                ]
+              }
+            },
+            {
+              "id": "sounds",
+              "name": {
+                "value": "order sounds",
+                "synonyms": [
+                  "order sound",
+                  "order bell",
+                  "the bell",
+                  "kitchen sounds",
+                  "kitchen bell",
+                  "sounds",
+                  "order chime",
+                  "new order sounds"
                 ]
               }
             }

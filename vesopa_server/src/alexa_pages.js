@@ -15,9 +15,12 @@ const { shell, esc } = require('./play_site');
 
 const ROLES = [
   { role: 'kitchen', short: 'Kitchen', label: 'Kitchen Display', does: 'Orders as they come in. Say "order 12 is ready" to clear one.' },
-  { role: 'customer', short: 'Customer', label: 'Customer Display', does: 'Order numbers to collect, and your adverts.' },
-  { role: 'nowplaying', short: 'Now playing', label: 'Now playing', does: "The venue's music. Ask for a song, skip or turn it down." },
+  { role: 'customer', short: 'Customer', label: 'Customer Display', does: 'The bill as it is rung up, order numbers to collect, and your adverts.' },
+  { role: 'nowplaying', short: 'Now playing', label: 'Now playing', does: "The venue's music, with buttons to skip, like or turn it down." },
 ];
+const SOUNDS = { role: 'sounds', short: 'Order sounds', label: 'Order sounds' };
+/** What this Echo can be; one with no screen plays the music or rings for orders. */
+const choicesFor = (d) => (d.screen === false ? [{ role: 'nowplaying', short: 'Music' }, SOUNDS] : ROLES);
 
 const STYLE = `<style>
 main{max-width:1040px;padding-top:32px}footer{max-width:1040px}
@@ -96,8 +99,15 @@ function echo(role, { accent = '#A5C715', logo = null } = {}) {
     kitchen: `${t(24, 37, 12, accent, 'Orders')}${ticket(24, '12', '#FFB84D', [52, 60, 40, 48])}${ticket(112, '13', accent, [60, 44, 54], 'b')}${ticket(200, '14', accent, [48, 58], 'c')}`,
     customer: `${t(24, 37, 12, accent, 'Ready for collection')}<g class="new">${t(24, 90, 50, accent, '41')}</g><g class="new b">${t(24, 142, 50, accent, '42')}</g><rect x="164" y="26" width="1.5" height="122" fill="#2c3525"/>${t(182, 37, 12, '#F2EFE6', 'Being made')}${t(182, 74, 28, '#F2EFE6', '43')}${t(182, 108, 28, '#F2EFE6', '44')}${t(182, 142, 28, '#F2EFE6', '45')}`,
     nowplaying: `<rect x="28" y="36" width="100" height="100" rx="6" fill="${deep}"/><circle cx="78" cy="86" r="34" fill="${accent}"/><circle cx="78" cy="86" r="11" fill="#0B0E0A"/>${bar(146, 52, 120, '#F2EFE6', 11)}${bar(146, 73, 78, '#8d8b83', 8)}${bar(146, 112, 126, '#2c3525', 5)}<g class="fill">${bar(146, 112, 54, accent, 5)}</g>`,
-  }[role];
+  }[role] || t(24, 92, 17, '#c9c6bc', 'Choose a screen');
   return `<svg class="echo" viewBox="0 0 304 196" aria-hidden="true" focusable="false"><path d="M66 168h172l22 22a4 4 0 0 1-3 6H47a4 4 0 0 1-3-6z" fill="#1b1f18"/><rect x="1" y="1" width="302" height="174" rx="20" fill="#2a3024"/><rect x="1.500" y="1.500" width="301" height="173" rx="19.500" fill="none" stroke="#475040"/><circle cx="152" cy="8.500" r="2" fill="#0B0E0A"/><rect x="13" y="16" width="278" height="143" rx="7" fill="#0B0E0A"/>${inside}${logo && role !== 'customer' ? `<image href="${esc(logo)}" x="200" y="23" width="80" height="18" preserveAspectRatio="xMaxYMid meet"/>` : ''}</svg>`;
+}
+
+/** An Echo with no screen. The bell when it rings for new orders. */
+function speaker(role, { accent = '#A5C715' } = {}) {
+  return `<svg class="echo" viewBox="0 0 304 196" aria-hidden="true" focusable="false"><path d="M72 150a80 80 0 1 1 160 0q0 18-18 18H90q-18 0-18-18z" fill="#2a3024" stroke="#475040"/><path d="M94 160h116" stroke="${accent}" stroke-width="4" stroke-linecap="round"/>${role === 'sounds'
+    ? `<path d="M152 88c-13 0-21 10-21 23v13l-7 9h56l-7-9v-13c0-13-8-23-21-23zm-7 49a7 7 0 0 0 14 0z" fill="${accent}"/>`
+    : `<path d="M145 94v30a10 10 0 1 0 6 9v-27h16V94z" fill="${accent}"/>`}</svg>`;
 }
 
 // The Vesopa Go icon (public/play-assets/brand/go-icon.svg), in parts that move.
@@ -134,15 +144,15 @@ function introPage() {
 const when = (d) => (d ? new Date(d).toLocaleString('en-GB', { timeZone: 'Europe/London', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : null);
 const SAID = {
   connected: 'Alexa is connected. Say "Alexa, open Vesopa Screen" to each Echo, then choose what it shows.',
-  role: 'Changed. The Echo shows it the next time it refreshes, or say "Alexa, open Vesopa Screen".',
+  role: 'Changed. If the screen is off, or it is for order sounds, say "Alexa, open Vesopa Screen" to that Echo.',
   name: 'Name saved.',
-  settings: 'Saved. Each Echo changes the next time it refreshes.',
+  settings: 'Saved. Each Echo changes in a few seconds.',
   unlink: 'Unlinked. That Echo no longer shows this venue.',
   disconnect: 'Disconnected. Those Echos no longer show this venue.',
 };
 
 /** play.vesopa.com/alexa, signed in. */
-function managePage({ user, csrf, sites, site, accounts, echos, canConnect, done, settings = { look: 'vesopa', motion: true, adverts: true }, venueLook = {} }) {
+function managePage({ user, csrf, sites, site, accounts, echos, canConnect, done, settings = { look: 'vesopa', motion: true, adverts: true, sounds: true, locked: false }, venueLook = {} }) {
   const look = settings.look === 'venue' ? venueLook : {};
   const form = (act, id, inner, cls = '') => `<form method="post" action="/alexa/do"${cls ? ` class="${cls}"` : ''}><input type="hidden" name="csrf" value="${esc(csrf)}"><input type="hidden" name="site" value="${esc(site.id)}"><input type="hidden" name="id" value="${esc(id)}"><input type="hidden" name="act" value="${act}">${inner}</form>`;
   const said = Object.hasOwn(SAID, String(done)) ? SAID[done] : '';
@@ -155,8 +165,8 @@ function managePage({ user, csrf, sites, site, accounts, echos, canConnect, done
 
   const units = echos.map((d) => {
     const seen = when(d.last_seen);
-    return `<div class="unit">${echo(d.role, look)}<h3>${esc(d.name)}</h3><p class="muted">${seen ? `Last used ${esc(seen)}` : 'Not used yet'}</p>
-${form('role', d.id, `<div class="pick" role="group" aria-label="What ${esc(d.name)} shows">${ROLES.map((r) => `<button name="role" value="${r.role}" aria-pressed="${r.role === d.role}">${r.short}</button>`).join('')}</div>`)}
+    return `<div class="unit">${d.screen === false ? speaker(d.role, look) : echo(d.role, look)}<h3>${esc(d.name)}</h3><p class="muted">${seen ? `Last used ${esc(seen)}` : 'Not used yet'}</p>
+${form('role', d.id, `<div class="pick" role="group" aria-label="What ${esc(d.name)} does"${d.screen === false ? ' style="grid-template-columns:1fr 1fr"' : ''}>${choicesFor(d).map((r) => `<button name="role" value="${r.role}" aria-pressed="${r.role === d.role}">${r.short}</button>`).join('')}</div>`)}
 <details><summary>Rename or unlink</summary><div class="more">${form('name', d.id, `<input class="text" name="name" maxlength="60" value="${esc(d.named ? d.name : '')}" placeholder="Bar, Pass, Counter" aria-label="Name for this Echo"><button class="btn ghost">Save</button>`, 'row')}${form('unlink', d.id, '<button class="btn ghost" style="width:100%">Unlink this Echo</button>')}</div></details></div>`;
   }).join('');
 
@@ -176,6 +186,8 @@ ${units ? `<div class="grid">${units}</div>` : `<div class="panel start"><div><h
 <label><input type="radio" name="look" value="venue"${settings.look === 'venue' ? ' checked' : ''}>${echo('kitchen', venueLook)}<b>${esc(site.name)}</b><span class="muted">Your logo and colour</span></label></div>
 <label class="tick"><input type="checkbox" name="motion" value="1"${settings.motion ? ' checked' : ''}><span><b>Motion</b><span class="muted">New orders slide in and the icon draws itself when the screen opens</span></span></label>
 <label class="tick"><input type="checkbox" name="adverts" value="1"${settings.adverts ? ' checked' : ''}><span><b>Adverts</b><span class="muted">Your customer display adverts play on Echos too</span></span></label>
+<label class="tick"><input type="checkbox" name="sounds" value="1"${settings.sounds ? ' checked' : ''}><span><b>New order bell</b><span class="muted">A Kitchen Display rings once when an order comes in</span></span></label>
+<label class="tick"><input type="checkbox" name="locked" value="1"${settings.locked ? ' checked' : ''}><span><b>Lock the customer display</b><span class="muted">Nobody can change a customer's Echo by speaking to it</span></span></label>
 <button class="btn ghost" style="margin-top:10px">Save</button>`)}</div>
 <div class="end"><span class="muted">Signed in as ${esc(user.email)}</span>${form('signout', '', '<button class="btn ghost">Sign out</button>')}</div>`);
 }

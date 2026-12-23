@@ -29,7 +29,6 @@ import '../../data/api.dart';
 import '../../data/session.dart';
 import '../../play/play_state.dart';
 import '../../play/spotify_device.dart';
-import '../../config/constants.dart' show apiBase;
 import '../../play/apple_music.dart';
 import '../../play/audio_route.dart';
 import '../../play/cast.dart';
@@ -37,6 +36,7 @@ import '../../play/play_notice.dart';
 import '../../play/videos_page.dart';
 import '../theme.dart';
 import 'play_alexa.dart';
+import 'play_screens.dart';
 import 'package:vesopa_go/l10n/tr.dart';
 
 List<Map<String, dynamic>> _list(Object? v) => [for (final x in (v as List?) ?? const []) if (x is Map) Map<String, dynamic>.from(x)];
@@ -119,8 +119,9 @@ class _PlayPageState extends ConsumerState<PlayPage> {
     });
     _load();
     Future.microtask(() => _now.pageOpen = true);
+    playNudge.addListener(_nudged);
     _echos = Timer.periodic(const Duration(seconds: 10), (_) {
-      if (_section == 'alexa' && _alexa != null) unawaited(_loadAlexa());
+      if (const {'home', 'kitchen', 'customer', 'alexa'}.contains(_section) && _alexa != null) unawaited(_loadAlexa());
     });
     _tick = Timer.periodic(const Duration(seconds: 1), (_) { if (mounted) setState(() {}); });
   }
@@ -129,8 +130,22 @@ class _PlayPageState extends ConsumerState<PlayPage> {
   void dispose() {
     _tick?.cancel();
     _echos?.cancel();
+    _soon?.cancel();
+    playNudge.removeListener(_nudged);
     _now.pageOpen = false;
     super.dispose();
+  }
+
+  Timer? _soon;
+
+  /// An Echo, a setting or an order changed somewhere: read it again now.
+  void _nudged() {
+    if (playNudge.value.what == 'player') return;
+    _soon?.cancel();
+    _soon = Timer(const Duration(milliseconds: 300), () {
+      if (!mounted) return;
+      unawaited(playNudge.value.what == 'settings' ? _load() : _loadAlexa());
+    });
   }
 
   bool get _spotifyOn => (_status?['spotify'] as Map?)?['connected'] == true;
@@ -275,7 +290,7 @@ class _PlayPageState extends ConsumerState<PlayPage> {
       if (_spotifyOn && _section != 'apple') IconButton(onPressed: () => showPlayLibrary(context), icon: const Icon(Icons.library_music_rounded), tooltip: tr('Spotify library')),
       if (_spotifyOn && _section != 'apple') IconButton(onPressed: () => showPlaySearch(context), icon: const Icon(Icons.search_rounded), tooltip: tr('Search Spotify')),
       // Google TV and Chromecast, always at hand (owner, 2026-12-21).
-      if (VesopaCast.supported) const CastSignalButton(),
+      const CastSignalButton(),
     ];
     if (s == null) {
       return Scaffold(
@@ -351,10 +366,10 @@ class _PlayPageState extends ConsumerState<PlayPage> {
             const SizedBox(height: 12),
             Card(child: ListTile(
               leading: const Icon(Icons.cast_rounded),
-              title: Text(tr('TVs on this Wi-Fi (Google Cast)')),
-              subtitle: Text(tr('Show the Kitchen Display, Customer Display or Now playing on a Google TV or Chromecast')),
+              title: Text(tr('TVs and Echo screens')),
+              subtitle: Text(tr('Show the Customer Display, the Kitchen Display or the music on a Google TV, a Chromecast or an Echo Show')),
               trailing: const Icon(Icons.chevron_right_rounded),
-              onTap: () => pickAndCast(context, ref),
+              onTap: () => showScreens(context),
             )),
           ],
         ]);
@@ -604,6 +619,18 @@ class _SpeakersSheetState extends ConsumerState<_SpeakersSheet> {
     }
   }
 
+  Future<void> _playOn(Map<String, dynamic> d) async {
+    setState(() { _moving = '${d['id']}'; _error = null; });
+    final why = await playOnSpeaker(context, ref, d);
+    if (!mounted) return;
+    setState(() { _moving = null; _error = why == null || why.isEmpty ? null : why; });
+    if (why == null && !widget.embedded) {
+      Navigator.pop(context);
+    } else {
+      unawaited(_load());
+    }
+  }
+
   static IconData _icon(String type) => switch (type.toLowerCase()) {
         'computer' => Icons.computer_rounded,
         'smartphone' => Icons.smartphone_rounded,
@@ -665,23 +692,10 @@ class _SpeakersSheetState extends ConsumerState<_SpeakersSheet> {
                         ? const SizedBox(width: 22, height: 22, child: CircularProgressIndicator(strokeWidth: 2))
                         : d['active'] == true
                             ? const Icon(Icons.graphic_eq_rounded, color: Tp.brandLime)
-                            : (d['favourite'] == true ? const Icon(Icons.star_rounded) : null),
-                    onTap: d['active'] == true || d['restricted'] == true
-                        ? null
-                        : () async {
-                            setState(() => _moving = '${d['id']}');
-                            try {
-                              await ref.read(playNowProvider.notifier).transfer('${d['id']}');
-                              if (embedded) {
-                                if (mounted) setState(() => _moving = null);
-                                unawaited(_load());
-                              } else if (context.mounted) {
-                                Navigator.pop(context);
-                              }
-                            } on TapApiError catch (e) {
-                              if (mounted) setState(() { _moving = null; _error = e.message; });
-                            }
-                          },
+                            : d['asleep'] == true
+                                ? WakeButton(onPressed: _moving == null ? () => _playOn(d) : null)
+                                : (d['favourite'] == true ? const Icon(Icons.star_rounded) : null),
+                    onTap: d['active'] == true || d['restricted'] == true || _moving != null ? null : () => _playOn(d),
                   ),
               ]),
             ),
@@ -933,7 +947,7 @@ class _ApplePlayerCardState extends ConsumerState<_ApplePlayerCard> {
         const Spacer(),
         if (widget.connected) IconButton(onPressed: () => _showAppleLibrary(context), icon: const Icon(Icons.library_music_rounded), tooltip: tr('Apple Music library')),
         if (widget.connected) IconButton(onPressed: () => _showAppleSearch(context), icon: const Icon(Icons.search_rounded), tooltip: tr('Search Apple Music')),
-        if (VesopaCast.supported) const CastSignalButton(),
+        const CastSignalButton(),
       ]),
       const SizedBox(height: 8),
       if (!widget.connected) ...[
@@ -1699,23 +1713,6 @@ class _Sidebar extends StatelessWidget {
 
 const _roleNames = {'kitchen': 'Kitchen Display', 'customer': 'Customer Display', 'nowplaying': 'Now playing screen'};
 
-/// Which screen to show, then the TVs on this Wi-Fi to show it on.
-Future<void> pickAndCast(BuildContext context, WidgetRef ref) async {
-  final role = await showModalBottomSheet<String>(
-    context: context,
-    showDragHandle: true,
-    builder: (ctx) => SafeArea(child: Column(mainAxisSize: MainAxisSize.min, children: [
-      Padding(
-        padding: const EdgeInsets.fromLTRB(20, 0, 20, 8),
-        child: Text(tr('Show on a Google TV or Chromecast'), style: Theme.of(ctx).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w800)),
-      ),
-      for (final r in const ['nowplaying', 'kitchen', 'customer'])
-        ListTile(leading: const Icon(Icons.tv_rounded), title: Text(tr(_roleNames[r] ?? r)), onTap: () => Navigator.pop(ctx, r)),
-    ])),
-  );
-  if (role != null && context.mounted) await castScreen(context, ref, role);
-}
-
 /// The cast button: the screen-and-arcs mark, in the device's accent
 /// (Settings, Appearance). Its arcs light in turn, a signal going out, only
 /// while a TV is being opened or its connection is lost, and twice when a TV
@@ -1781,12 +1778,12 @@ class _CastSignalButtonState extends ConsumerState<CastSignalButton> with Single
     final idle = scheme.onSurface.withValues(alpha: 0.35);
     return IconButton(
       tooltip: switch (_phase) {
-        CastPhase.idle => tr('Cast to a TV'),
+        CastPhase.idle => tr('Screens and speakers'),
         CastPhase.connecting => tr('Connecting to the TV'),
         CastPhase.connected => tr('Showing on a TV'),
         CastPhase.lost => tr('The TV is not answering'),
       },
-      onPressed: () => pickAndCast(context, ref),
+      onPressed: () => showScreens(context),
       icon: SizedBox.square(
         dimension: widget.size,
         child: AnimatedBuilder(
@@ -1876,7 +1873,7 @@ class _EchoScreenCard extends ConsumerWidget {
     final fallback = switch (role) {
       'kitchen' => {'title': 'ORDERS', 'line1': tr('No orders waiting'), 'line2': tr('Say "Alexa, ask Vesopa Screen what\'s next"')},
       'customer' => {'title': tr('YOUR ORDER'), 'line1': tr('Welcome'), 'line2': tr('Orders ready for collection show here')},
-      _ => {'title': tr('VESOPA PLAY'), 'line1': tr('Nothing playing'), 'line2': tr('Say "Alexa, ask Vesopa Screen to play some jazz"')},
+      _ => {'title': tr('VESOPA PLAY'), 'line1': tr('Nothing playing'), 'line2': tr('Choose a playlist or a song')},
     };
     String word(String k) => '${screen[k] ?? fallback[k] ?? ''}';
     final linked = devices.isNotEmpty;
@@ -2036,17 +2033,7 @@ Future<void> castScreen(BuildContext context, WidgetRef ref, String role) async 
   );
   if (tv == null || !context.mounted) return;
   _say(context, tr('Opening Vesopa Play on {0}…', [tv.name]));
-  try {
-    final r = await ref.read(apiProvider).post('/till/play/cast/token', {'role': role});
-    await VesopaCast.show(tv, {'type': 'show', 'role': role, 'token': '${r['token']}', 'api': apiBase});
-    if (context.mounted) _say(context, tr('{0} is on {1}.', [_roleNames[role], tv.name]));
-  } on TapApiError catch (e) {
-    if (context.mounted) _say(context, e.message);
-  } on CastFailure catch (e) {
-    if (context.mounted) _say(context, e.message);
-  } catch (_) {
-    if (context.mounted) _say(context, tr('Could not reach {0}. Check it is on and on the same Wi-Fi.', [tv.name]));
-  }
+  await castTo(context, ref, tv, role);
 }
 
 /// The TVs on this Wi-Fi, found as the sheet opens; tap one to choose it.
@@ -2144,8 +2131,8 @@ class _AlexaHowTo extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final lines = role == 'kitchen'
-        ? const ['"Alexa, ask Vesopa Screen what\'s next"', '"Alexa, tell Vesopa Screen order 12 is ready"', '"Alexa, ask Vesopa Screen how many orders are waiting"']
-        : ['"Alexa, open Vesopa Screen" shows the order being rung up and its total', tr('Orders ready for collection appear by themselves'), '"Alexa, ask Vesopa Screen to play some jazz" plays on the venue\'s Spotify'];
+        ? const ['"Alexa, ask Vesopa Screen to show the kitchen display"', '"Alexa, ask Vesopa Screen what\'s next"', '"Alexa, tell Vesopa Screen order 12 is ready"', '"Alexa, ask Vesopa Screen how many orders are waiting"']
+        : ['"Alexa, ask Vesopa Screen to show the customer display"', tr('The bill shows as the till rings it up, with its total'), tr('Orders ready for collection appear by themselves')];
     return Card(
       child: Padding(
         padding: const EdgeInsets.all(16),

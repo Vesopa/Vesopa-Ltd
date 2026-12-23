@@ -82,12 +82,20 @@ class PlayNowNotifier extends Notifier<PlayNow> {
     ref.onDispose(() {
       _timer?.cancel();
       _volumeSend?.cancel();
+      playNudge.removeListener(_nudged);
     });
+    // Another device, an Echo or the back office changed the music.
+    playNudge.removeListener(_nudged);
+    playNudge.addListener(_nudged);
     // Only once the device is signed in to a venue.
     final ready = ref.watch(tapProvider.select((s) => s.phase == Phase.ready && !s.demo));
     _timer?.cancel();
     if (ready) _schedule(const Duration(seconds: 2));
     return const PlayNow();
+  }
+
+  void _nudged() {
+    if (playNudge.value.what == 'player' && state.connected) _schedule(const Duration(milliseconds: 400));
   }
 
   /// The Play page asks more often while it is open.

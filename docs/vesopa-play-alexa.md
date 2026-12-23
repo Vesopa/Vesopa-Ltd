@@ -1,14 +1,18 @@
 # Vesopa Play for Alexa: set-up guide
 
-Vesopa Play is an Alexa skill that does four things:
+Vesopa Play is an Alexa skill:
 
-- **Music by voice:** "Alexa, ask Vesopa Screen to play some jazz", "pause", "next song", "volume up", "what's playing". It plays on the venue's **Spotify**. Alexa doesn't let a skill play Apple Music, so Apple Music stays in Vesopa Go.
+- **Music by touch:** the player on an Echo Show, with buttons, swipes and sliders. **Music by voice is off since 2026-12-23** (the owner's decision): Spotify's Developer Policy bars apps that let people control Spotify by voice. To put it back: `ALEXA_SPOTIFY_VOICE=1` in the back office's `.env`, and paste `vesopa_server/alexa/vesopa-play/with-spotify-voice/en-GB.json` into the console and build. Saying "Alexa, play some jazz" with no skill name still works on Spotify itself, once Spotify is linked under **Settings › Music & Podcasts** in the Alexa app.
+- With music by voice on: "Alexa, ask Vesopa Screen to play some jazz", "pause", "next song", "volume up", "what's playing". It plays on the venue's **Spotify**. Alexa doesn't let a skill play Apple Music, so Apple Music stays in Vesopa Go.
 - **Kitchen Display on an Echo Show:** the open kitchen orders, oldest first, with rushed ones in amber. Staff can say "Alexa, ask Vesopa Screen what's next", "how many orders are waiting" or "tell Vesopa Screen order 12 is ready" (that order is marked ready).
-- **Customer Display on an Echo Show:** order numbers ready for collection, and the ones being made.
+- **Customer Display on an Echo Show:** the customer's bill as the till rings it up, then order numbers ready for collection and the ones being made.
+- **Order sounds on an Echo with no screen** (Pop, Dot): a bell for each new order.
 - **Adverts on an Echo Show:** the pictures and films from the back office (**Devices › Customer display adverts**). The Customer Display plays them all the time, with their sound, above the order numbers. The Kitchen Display plays them silently, only while no order is waiting. Alexa needs `https` media, so an advert on the venue's own network (`http://192.168…`) is left out. MP4 (H.264) films are the safest choice.
 - **Now playing screen on an Echo Show:** the song, the artist and the speaker, with buttons to control them.
 
-The screens ask for fresh orders every 20 seconds and stay up for 10 minutes after anyone last spoke to the Echo. After that, say "Alexa, open Vesopa Screen" to bring the screen back.
+**How live it is.** Alexa has no way to push to a screen, so an Echo asks: every 3 seconds on a Customer Display, 4 on a Kitchen Display, 10 on Now playing. An answer with nothing new draws nothing. The screen stays up until somebody closes it (`screenLock`). A TV is told over the back office's WebSocket (`cast.hello` / `cast.changed`) and changes in a fraction of a second, and so do Vesopa Go's lists (`play:changed`).
+
+**The bill** comes from the till's customer display link (`src/display_link.js`). A till sends its bill to the back office only while a display on another computer is connected to it, so while a venue has a Customer Display on an Echo (used in the last day) or a TV, each till also lists one called **Alexa and TV screens**. No till update is needed. With several tills, choose in Vesopa Go whose bill a screen shows; otherwise it is the last one touched. The member's name is never shown.
 
 The skill is called Vesopa Play, but people say **"Vesopa Screen"** to open it. Amazon won't build a skill with "play" in its spoken name, and an Echo Show 5 answered "open Vesopa Go" with a message about a video app (2026-12-22), so the spoken name is not "Vesopa Go" either.
 
@@ -20,16 +24,25 @@ First "Alexa, open Vesopa Screen", or put "Alexa, ask Vesopa Screen" in front. "
 
 | Say | What happens |
 | --- | --- |
+| "show the customer display", "show the kitchen screen" | Turns this Echo into that screen |
 | "what's next", "how many orders are waiting" | Reads the kitchen orders |
 | "what's in order 12" | Reads that order and says if it is ready |
 | "order 12 is ready" | Marks it ready |
 | "bring back order 12" | Undoes that, for 30 minutes |
 | "which orders are ready" | Reads the numbers to collect |
 | "pause the adverts", "resume the adverts" | Stops and starts the adverts on that screen |
-| "play some jazz", "pause", "next song", "volume up", "what's playing" | The venue's Spotify |
-| "show the speakers", "move the music to the bar" | Lists the speakers, or moves the music to one |
+| "play some jazz", "pause", "next song", "volume up", "what's playing" (only with music by voice on) | The venue's Spotify |
+| "show the speakers", "move the music to the bar" (only with music by voice on) | Lists the speakers, or moves the music to one |
 
-A Customer Display can't mark orders ready or bring them back, because customers can talk to it.
+A Customer Display can't mark orders ready or bring them back, because customers can talk to it. They could also ask it for another screen: **Lock the customer display** (Vesopa Go, Vesopa Play › Alexa) stops that.
+
+### "Alexa, show me the customer display", without naming the skill
+
+A skill can't claim words of its own: Amazon offers that (name-free interaction) only to published skills with a history of use, and doesn't promise it. A person can, with a routine in the Alexa app: **More › Routines › +**, **When** › Voice › "show me the customer display", **Add action** › Customised › "ask Vesopa Screen to show the customer display", **Hear Alexa from** › the device you speak to. Vesopa Go has both phrases to copy.
+
+### An Echo with no screen
+
+It is for the music until it is given **Order sounds**, in Vesopa Go or by saying "Alexa, ask Vesopa Screen for order sounds". Then say "Alexa, open Vesopa Screen" to it once to start, and "Alexa, stop" to end. It plays an endless stream from the back office, silence with a bell in it (`src/play_alexa_sounds.js`), so it can't play music at the same time. Needs **Build › Interfaces › Audio Player** on.
 
 ## What people can touch
 
@@ -82,7 +95,7 @@ You do steps 1 to 4 once, on your own Amazon Developer account. Claude can't cre
 2. Name it **Vesopa Play** with primary locale **English (UK)**. Choose **Other**, then **Custom** model, then **Provision your own** hosting, then **Start from scratch**.
 3. Open **Build › Interaction Model › JSON Editor**. Paste in the contents of `vesopa_server/alexa/vesopa-play/skill-package/interactionModels/custom/en-GB.json`, then choose **Save** and **Build skill**.
 4. Open **Build › Endpoint**. Choose **HTTPS** and enter `https://backoffice.vesopaepos.com/alexa/vesopa-play`. For the certificate choose "My development endpoint has a certificate from a trusted certificate authority". Save.
-5. Open **Build › Interfaces** and switch on **Alexa Presentation Language** for Echo Show (Hub Landscape, Hub Round). Save, then build again.
+5. Open **Build › Interfaces** and switch on **Audio Player**, and **Alexa Presentation Language** for Echo Show (Hub Landscape, Hub Round). Save, then build again.
 6. Copy the **Skill ID** (it starts `amzn1.ask.skill.`).
 
 Instead of steps 3 to 5, you can import the whole package with the ASK CLI: `ask deploy` from `vesopa_server/alexa/vesopa-play`.
@@ -146,7 +159,7 @@ Codes are sent only to the **Alexa Redirect URLs** of Vesopa's own developer acc
 
 1. In the Alexa app, open **More › Skills & Games › Your Skills** (**Dev** until the skill is published) and choose **Vesopa Play**.
 2. Enable it, sign in with a Vesopa account, choose the venue and tap **Allow**. The person's back-office role must allow connecting the venue's music.
-3. On each Echo, say **"Alexa, open Vesopa Screen"** and touch or say **Kitchen Display**, **Customer Display** or **Now playing**. Staff can change it later with "make this the customer display". A customer display can only be changed by unlinking that Echo in Vesopa Go, because customers can talk to it.
+3. To each Echo, say **"Alexa, open Vesopa Screen"** once. It appears in Vesopa Go straight away (cast button, or Vesopa Play › Alexa), and you choose what it shows there, on the Echo, or by voice. Amazon gives a skill no list of a person's Echos, so one that has never opened the skill can't be listed.
 
 To disconnect, disable the skill in the Alexa app, or use **Disconnect** in Vesopa Go under Vesopa Play. Both take effect at the Echo's next request.
 
