@@ -23,6 +23,7 @@
 
 const crypto = require('crypto');
 const { PLAY_HOST } = require('./play_site');
+const { parseSkills } = require('./alexa_skills');
 
 const GO_RETURN = `https://${PLAY_HOST}/alexa/app`;
 const SCOPE = 'alexa::skills:account_linking';
@@ -47,7 +48,7 @@ function createAmazon({
   stage = process.env.ALEXA_SKILL_STAGE || 'development',
   linking = Boolean(process.env.ALEXA_LINK_CLIENT_SECRET),
 }) {
-  const skill = String(skillId || '').split(',')[0].trim();
+  const skill = (parseSkills(skillId).find((s) => s.first) || {}).id || ''; // Vesopa Play, which has account linking
   const ready = Boolean(id && skill && linking);
   const trips = new Map(); // one per connection under way; a restart loses only those
 

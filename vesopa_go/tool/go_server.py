@@ -407,17 +407,24 @@ def stripe_live_keys(app):
 # live back office's .env (play_alexa.js refuses every request without it). It
 # is an id, not a password: Amazon still signs every request and the server
 # checks that signature. Only changed when it differs.
-ALEXA_ID = re.compile(r"amzn1\.ask\.skill\.[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}")
+ALEXA_ID = re.compile(r"amzn1\.ask\.skill\.[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}(=(customer|kitchen|nowplaying)(:link)?)?")
+
+
+def alexa_skill_ids():
+    """The ids, each with the screen it opens (vesopa_server/src/alexa_skills.js),
+    with commas and no spaces between them. Asked before anything is changed: a
+    placeholder nobody replaced stops the deploy there."""
+    value = os.environ.get("ALEXA_SKILL_ID", "").strip()
+    if value and not all(ALEXA_ID.fullmatch(v) for v in value.split(",")):
+        raise SystemExit("! ALEXA_SKILL_ID: not every entry is an Alexa skill id, or id=customer, =kitchen or =nowplaying. Nothing changed.")
+    return value
 
 
 def alexa_skill_id(app):
-    value = os.environ.get("ALEXA_SKILL_ID", "").strip()
+    value = alexa_skill_ids()
     if not value:
         note("  ALEXA_SKILL_ID: not given; .env unchanged")
         return
-    # Several ids may be given, with commas and no spaces between them.
-    if not all(ALEXA_ID.fullmatch(v) for v in value.split(",")):
-        raise SystemExit("! ALEXA_SKILL_ID does not look like an Alexa skill id; .env unchanged")
     now = text(f"cd {app} && grep '^ALEXA_SKILL_ID=' .env | tail -1 | cut -d= -f2-", check=False)
     if now == value:
         note(f"  ALEXA_SKILL_ID: already {value}")
@@ -602,6 +609,7 @@ def main():
     mode = sys.argv[1] if len(sys.argv) > 1 else ""
     if mode not in ("check", "staging", "live"):
         raise SystemExit(__doc__)
+    alexa_skill_ids()
     note(f"SSH: {'ok' if text('echo ok') == 'ok' else 'no'}")
     for m in (("staging", "live") if mode == "check" else (mode,)):
         domain, app = target(m)
