@@ -164,7 +164,7 @@ function build() {
   a.append(F.icon, F.name, F.tag);
   // 2  the kitchen
   const b = scene('b', 'lime'); F.d1 = device('opening', 'after'); F.b1 = make('cap', 'Every order,<br>as it comes in', 'left:64px;top:236px;font-size:50px;width:390px');
-  F.b2 = make('cap', 'Swipe it<br>when it’s ready', 'left:64px;top:236px;font-size:50px;width:390px'); F.b3 = make('say', '“Alexa, open Vesopa Screen”', 'left:398px;top:596px;font-size:34px'); F.b4 = make('say', 'Or say “order 12 is ready”', 'left:64px;top:374px;font-size:25px');
+  F.b2 = make('cap', 'Swipe it<br>when it’s ready', 'left:64px;top:236px;font-size:50px;width:390px'); F.b3 = make('say', '“Alexa, open Kitchen Display”', 'left:398px;top:596px;font-size:34px'); F.b4 = make('say', 'Or say “order 12 is ready”', 'left:64px;top:374px;font-size:25px');
   b.append(F.d1, F.b1, F.b2, F.b3, F.b4);
   // 3  the counter
   const c = scene('c', 'paper'); F.d2 = device('collect1', 'collect2'); F.c1 = make('cap', 'Customers see when to collect', 'left:884px;top:220px;font-size:54px;width:340px'); c.append(F.d2, F.c1);
@@ -173,7 +173,7 @@ function build() {
   F.m3 = make('cap', 'Choose where it plays', 'left:64px;top:206px;font-size:58px;width:320px'); m.append(F.d3, F.m1, F.m2, F.m3);
   // 5  the end
   const e = scene('e', 'lime'); F.icon2 = place(goIcon(150, '#0B0E0A'), 'left:565px;top:118px'); F.e1 = make('cap', 'Vesopa Play', 'left:0;width:1280px;text-align:center;top:300px;font-size:92px');
-  F.e2 = make('cap', 'Enable the skill, then link your Echo in Vesopa Go', 'left:0;width:1280px;text-align:center;top:418px;font-size:32px;font-weight:600;letter-spacing:-.005em'); F.e3 = make('say', '“Alexa, open Vesopa Screen”', 'left:426px;top:512px;font-size:32px');
+  F.e2 = make('cap', 'Enable the skill, then link your Echo in Vesopa Go', 'left:0;width:1280px;text-align:center;top:418px;font-size:32px;font-weight:600;letter-spacing:-.005em'); F.e3 = make('say', '“Alexa, open Customer Display”', 'left:402px;top:512px;font-size:32px');
   e.append(F.icon2, F.e1, F.e2, F.e3);
 }
 const showing = (d, name) => $$('.page', d).forEach((x) => { x.style.visibility = x.dataset.page === name ? 'visible' : 'hidden'; });
