@@ -1,6 +1,6 @@
 /**
  * Welsh for play.vesopa.com (owner, 2026-12-22): https://play.vesopa.com/cy/,
- * /cy/connect, /cy/player and /cy/alexa, and the pages between them (sign-in,
+ * /cy/guide, /cy/connect, /cy/player and /cy/alexa, and the pages between them (sign-in,
  * choosing a venue, back from Spotify), which keep one address and follow the
  * visitor's choice, the vesopa_lang cookie.
  *
@@ -17,7 +17,7 @@ const path = require('path');
 const { createWelsh } = require('./welsh/welsh');
 const { PLAY_HOST, hostOf, js } = require('./play_site');
 
-const PUBLIC = new Set(['/', '/connect', '/player', '/alexa']);
+const PUBLIC = new Set(['/', '/guide', '/connect', '/player', '/alexa']);
 const FOLLOW = new Set(['/connect/vesopa', '/connect/callback', '/connect/venue', '/alexa/start', '/alexa/callback', '/alexa/do', '/alexa/return', '/spotify/oauth/callback', '/spotify/callback', '/spotify/done']);
 const isPublic = (p) => PUBLIC.has(p);
 // Everything else on the server (the till's routes, Amazon's, JSON, files) is not a page of this site.
