@@ -280,7 +280,7 @@ FILMS = {
     'bar': ('bar2.jpg', (0, 60, 2200, 1640), 1200, None, fire_film, 10, 25, 1400),
     'bell': ('bell2.jpg', (500, 300, 2400, 1700), 1080, None, bell_film, 9, 25, 1200),
     'hero-leaves': ('hero.jpg', (2130, 360, 2752, 760), 622, None, leaves_film, 8, 26, None),
-    'glass-bill': ('hero.jpg', GLASS, 660, PANE, None, None, 23, 660),
+    'glass-bill': ('hero.jpg', GLASS, 660, PANE, None, None, 23, None),
     'glass-orders': ('hero.jpg', GLASS, 660, PANE, None, None, 23, 660),
     'glass-song': ('hero.jpg', GLASS, 660, PANE, None, None, 23, 660),
 }
