@@ -44,6 +44,7 @@ function fakePool() {
       if (/^DELETE FROM epos_play_alexa_devices WHERE office = \? AND link_id/.test(sql)) { db.devices = db.devices.filter((d) => !(d.office === a[0] && d.link_id === a[1])); return [{}]; }
       if (/^UPDATE epos_play_alexa_devices SET link_id/.test(sql)) { for (const d of db.devices) if (d.link_id === a[1]) d.link_id = a[0]; return [{}]; }
       if (/^UPDATE epos_play_alexa_devices SET (role|name|till) = \? WHERE office/.test(sql)) { const col = /SET (\w+)/.exec(sql)[1]; for (const d of db.devices) if (d.office === a[1] && d.id === a[2]) d[col] = a[0]; return [{}]; }
+      if (/^UPDATE epos_play_alexa_devices SET role = \?, skill = \? WHERE device_hash/.test(sql)) { for (const d of db.devices) if (d.device_hash === a[2]) Object.assign(d, { role: a[0], skill: a[1] }); return [{}]; }
       if (/^UPDATE epos_play_alexa_devices SET role/.test(sql)) { for (const d of db.devices) if (d.device_hash === a[1]) d.role = a[0]; return [{}]; }
       if (/^DELETE FROM epos_play_alexa_links WHERE expires_at/.test(sql)) { for (const [k, v] of db.links) if (v.expires_at < a[0]) db.links.delete(k); return [{}]; }
       if (/^SELECT code_hash FROM epos_play_alexa_links/.test(sql)) return [[db.links.get(a[0])].filter(Boolean)];
@@ -53,7 +54,7 @@ function fakePool() {
       if (/^INSERT INTO epos_play_alexa_devices/.test(sql)) {
         const prev = db.devices.find((d) => d.device_hash === a[1]);
         const own = /link_id, shape/.test(sql);
-        const more = { link_id: own ? a[7] : null, shape: (own ? a[8] : a[7]) || null };
+        const more = { link_id: own ? a[7] : null, shape: (own ? a[8] : a[7]) || null, skill: (own ? a[9] : a[8]) || null };
         if (prev) Object.assign(prev, { office: a[0], role: a[2], linked_by: a[4], ...more });
         else db.devices.push({ id: db.nextId++, office: a[0], device_hash: a[1], role: a[2], name: a[3], linked_by: a[4], linked_at: a[5], last_seen: a[6], till: null, ...more });
         return [{}];
@@ -62,7 +63,7 @@ function fakePool() {
       if (/^UPDATE epos_play_alexa_devices SET last_seen/.test(sql)) { for (const d of db.devices) if (d.id === a[2]) Object.assign(d, { last_seen: a[0], shape: a[1] }); return [{}]; }
       if (/^SELECT id FROM epos_play_alexa_devices WHERE office = \? AND role = 'customer'/.test(sql)) return [db.devices.filter((d) => d.office === a[0] && d.role === 'customer' && d.last_seen > a[1])];
       if (/^SELECT id, office, role FROM epos_play_alexa_devices WHERE id/.test(sql)) return [db.devices.filter((d) => d.id === a[0])];
-      if (/^SELECT id, role, name, linked_at, last_seen, shape, till FROM epos_play_alexa_devices/.test(sql)) return [db.devices.filter((d) => d.office === a[0])];
+      if (/^SELECT id, role, name, linked_at, last_seen, shape, till, skill FROM epos_play_alexa_devices/.test(sql)) return [db.devices.filter((d) => d.office === a[0])];
       if (/^DELETE FROM epos_play_alexa_devices/.test(sql)) { db.devices = db.devices.filter((d) => !(d.office === a[0] && d.id === a[1])); return [{}]; }
       if (/^SELECT look, motion, adverts, sounds, locked FROM epos_play_alexa_settings/.test(sql)) return [[db.settings.get(a[0])].filter(Boolean)];
       if (/^INSERT INTO epos_play_alexa_settings/.test(sql)) { db.settings.set(a[0], { look: a[1], motion: a[2], adverts: a[3], sounds: a[4], locked: a[5] }); return [{}]; }
@@ -111,6 +112,169 @@ const envelope = (request, { device = 'echo-1', screen = true } = {}) => ({
 });
 const intent = (name, slots = {}) => ({ type: 'IntentRequest', intent: { name, slots: Object.fromEntries(Object.entries(slots).map(([k, v]) => [k, { name: k, value: v }])) } });
 const words = (r) => r.response.outputSpeech && r.response.outputSpeech.text;
+
+/** "Alexa, open Customer Display", "... Kitchen Display", "... Display Music": three skills, one address. */
+async function threeNames() {
+  const { parseSkills } = require('../src/alexa_skills');
+  const [CUSTOMER, KITCHEN, MUSIC, BETA] = ['c', 'k', 'm', 'b'].map((x) => `amzn1.ask.skill.${x}`);
+  const IDS = `${CUSTOMER}=customer, ${KITCHEN}=kitchen,${MUSIC}=nowplaying,${BETA}`;
+
+  // The setting. A placeholder, or a screen there is not, is never one of ours.
+  assert.deepStrictEqual(parseSkills(`${IDS},MUSIC_SKILL_ID=nowplaying,${CUSTOMER}2=garden,,x`).map((x) => [x.id, x.role, x.first, x.link]),
+    [[CUSTOMER, 'customer', true, true], [KITCHEN, 'kitchen', false, false], [MUSIC, 'nowplaying', false, false], [BETA, null, false, false]]);
+  assert.strictEqual(parseSkills(`${CUSTOMER},${KITCHEN}=kitchen:link`)[1].link, true);
+  for (const none of ['', undefined, 'KITCHEN_SKILL_ID=kitchen']) assert.deepStrictEqual(parseSkills(none), []);
+  const signed = (id, skillId = IDS) => verifyAlexa({ headers: {}, rawBody: Buffer.from('{}'), body: { ...envelope({}), session: { application: { applicationId: id } } }, skillId });
+  for (const id of [CUSTOMER, KITCHEN, MUSIC, BETA]) await assert.rejects(signed(id), /Unsigned/, 'ours: on to the signature');
+  for (const id of [`${CUSTOMER}2`, 'MUSIC_SKILL_ID', `${KITCHEN}=kitchen`]) await assert.rejects(signed(id, `${IDS},MUSIC_SKILL_ID=nowplaying`), /Not the Vesopa Play skill/);
+  const { createAmazon } = require('../src/alexa_amazon');
+  const asked = [];
+  const am = createAmazon({ accounts: { grant: async () => 'C' }, skillId: IDS, id: 'A', linking: true, fetchImpl: async (url) => { asked.push(url); return { ok: true, json: async () => ({ access_token: 'T' }) }; } });
+  assert.ok(am.ready);
+  await am.enable({ code: '1', verifier: 'v', redirect: 'r', office: OFFICE });
+  assert.ok(asked[1].endsWith(`/skills/${CUSTOMER}/enablement`), 'Connect Alexa enables the first, without its screen');
+
+  const pool = fakePool();
+  const svc = make({ pool, play: fakePlay(), kitchen: fakeKitchen(), skillId: IDS, verify: false, adverts: async () => [], log: { warn() {} }, tokenKey: 'K', linkFromApp: true });
+  const { s256 } = require('../src/alexa_link');
+  const token = async () => (await svc.accounts.redeem(await svc.accounts.grant(OFFICE, 'm@x.test', 'r', s256('v')), 'r', 'v')).access_token;
+  // Amazon gives one Echo another id in each skill, as here.
+  const to = (id, request, { echo = 'echo', screen = true, accessToken = null, ring = true } = {}) => {
+    const e = envelope(request, { device: `${echo}@${id}`, screen });
+    e.session.application.applicationId = e.context.System.application.applicationId = id;
+    if (screen) e.context.Viewport = { pixelWidth: 960, pixelHeight: 480 };
+    else if (ring) e.context.System.device.supportedInterfaces.AudioPlayer = {};
+    if (accessToken) e.context.System.user = { accessToken };
+    return svc.handle(e);
+  };
+  const LAUNCH = { type: 'LaunchRequest' };
+  const row = (id, echo = 'echo') => pool.db.devices.find((d) => d.device_hash === crypto.createHash('sha256').update(`${echo}@${id}`).digest('hex'));
+  const drawnAs = (r) => /vesopa-play-(\w+)/.exec(r.response.directives[0].token)[1];
+
+  // Connected, never opened before: its screen at once, never the question.
+  const customers = await token();
+  for (const id of [CUSTOMER, KITCHEN, MUSIC]) {
+    const r = await to(id, LAUNCH, { echo: 'first', accessToken: customers });
+    const want = { [CUSTOMER]: 'customer', [KITCHEN]: 'kitchen', [MUSIC]: 'nowplaying' }[id];
+    assert.strictEqual(drawnAs(r), want);
+    assert.doesNotMatch(words(r), /What should/);
+    assert.deepStrictEqual([row(id, 'first').role, row(id, 'first').skill], [want, want]);
+  }
+  assert.match(words(await to(BETA, LAUNCH, { echo: 'first', accessToken: customers })), /What should this Echo show/, 'the test skill has no screen of its own');
+  pool.db.devices.length = 0;
+  ok('each name opens its own screen, the first time too');
+
+  // Not linked: the code's steps, and no Link Account card where there is no account linking.
+  let r = await to(KITCHEN, LAUNCH);
+  assert.ok(!r.response.card);
+  assert.match(words(r), /^Welcome to Kitchen Display\. .*six-digit code/);
+  assert.doesNotMatch(JSON.stringify(r), /Alexa app|link your account/);
+  assert.ok(r.response.directives[0].datasources.screen.steps.includes('3. Choose Kitchen Display'));
+  r = await to(CUSTOMER, LAUNCH);
+  assert.strictEqual(r.response.card.type, 'LinkAccount');
+  assert.match(JSON.stringify(r), /open Customer Display/);
+  // The name beats the screen the code was made for.
+  const code = async (role) => intent('LinkIntent', { code: (await svc.createLink(OFFICE, role, 'm@x.test')).code });
+  r = await to(KITCHEN, await code('customer'));
+  assert.match(words(r), /^Linked\. This Echo is now the Kitchen Display/);
+  assert.strictEqual(drawnAs(r), 'kitchen');
+  await to(BETA, await code('customer'));
+  assert.strictEqual(row(BETA).role, 'customer', 'a skill with no screen of its own goes by the code');
+  await svc.unlink(OFFICE, row(BETA).id);
+  ok('a skill without account linking asks for the code, and shows what its name says');
+
+  // One Echo, three rows: linking another leaves the first alone, and they are told apart.
+  await to(CUSTOMER, LAUNCH, { accessToken: customers });
+  await to(MUSIC, await code('nowplaying'));
+  assert.deepStrictEqual((await svc.devices(OFFICE)).map((d) => [d.name, d.role]).sort(), [['Echo Show 5 · Customer Display', 'customer'], ['Echo Show 5 · Display Music', 'nowplaying'], ['Echo Show 5 · Kitchen Display', 'kitchen']]);
+  await to(KITCHEN, await code('kitchen'), { echo: 'second' });
+  assert.ok((await svc.devices(OFFICE)).some((d) => d.name === 'Echo Show 5 · Kitchen Display 2'));
+  await svc.rename(OFFICE, row(KITCHEN, 'second').id, 'Pass');
+  assert.ok((await svc.devices(OFFICE)).some((d) => d.name === 'Pass'));
+
+  // Changed in Go, by voice or by touch it stays; a refresh does not turn it back; opening does.
+  const REFRESH = { type: 'Alexa.Presentation.APL.UserEvent', arguments: ['refresh'] };
+  assert.match(words(await to(KITCHEN, intent('ChooseScreenIntent', { screen: 'music screen' }))), /Here is the Now playing/);
+  for (let i = 0; i < 2; i++) assert.strictEqual(drawnAs(await to(KITCHEN, REFRESH)), 'nowplaying');
+  assert.strictEqual(row(KITCHEN).role, 'nowplaying');
+  await to(KITCHEN, intent('OrdersCountIntent'));
+  assert.strictEqual(row(KITCHEN).role, 'nowplaying');
+  assert.strictEqual(drawnAs(await to(KITCHEN, LAUNCH)), 'kitchen');
+  assert.strictEqual(row(KITCHEN).role, 'kitchen');
+  // From before there were three: the customer display's, whatever it shows now.
+  Object.assign(row(CUSTOMER), { role: 'kitchen', skill: null });
+  assert.strictEqual(drawnAs(await to(CUSTOMER, REFRESH, { accessToken: customers })), 'kitchen');
+  assert.ok((await svc.devices(OFFICE)).some((d) => d.name === 'Echo Show 5' && d.role === 'kitchen'), 'its plain name until it is opened again');
+  assert.strictEqual(drawnAs(await to(CUSTOMER, LAUNCH, { accessToken: customers })), 'customer');
+  assert.strictEqual(row(CUSTOMER).skill, 'customer');
+  ok('opening always shows the name\'s screen; a change in between is not turned back by a refresh');
+
+  // Asked in one breath, with no screen chosen yet (a row from before).
+  row(CUSTOMER).role = '';
+  assert.match(words(await to(CUSTOMER, intent('ReadyOrdersIntent'), { accessToken: customers })), /Ready to collect: number 11/);
+  assert.strictEqual(row(CUSTOMER).role, 'customer');
+
+  // A locked customer display is not changed by speaking, not by another name either.
+  await svc.saveSettings(OFFICE, { locked: true });
+  await svc.setRole(OFFICE, row(KITCHEN).id, 'customer');
+  r = await to(KITCHEN, LAUNCH);
+  assert.match(words(r), /it is locked/);
+  assert.strictEqual(drawnAs(r), 'customer');
+  assert.strictEqual(row(KITCHEN).role, 'customer');
+  await svc.saveSettings(OFFICE, { locked: false });
+  assert.strictEqual(drawnAs(await to(KITCHEN, LAUNCH)), 'kitchen');
+  ok('a locked customer display stays one');
+
+  // Disabling Customer Display in the Alexa app (no token any more), or
+  // disconnecting its account, ends its Echos and nobody else's.
+  assert.strictEqual((await to(CUSTOMER, LAUNCH)).response.card.type, 'LinkAccount');
+  assert.strictEqual(drawnAs(await to(KITCHEN, REFRESH)), 'kitchen');
+  await svc.disconnect(OFFICE, (await svc.view(OFFICE)).accounts[0].id);
+  assert.ok(!row(CUSTOMER));
+  for (const id of [KITCHEN, MUSIC]) assert.ok(row(id));
+  // With account linking on the kitchen too, each skill's connection is its own.
+  const [a, b] = [await token(), await token()];
+  await to(CUSTOMER, LAUNCH, { echo: 'both', accessToken: a });
+  await to(KITCHEN, LAUNCH, { echo: 'both', accessToken: b });
+  await to(CUSTOMER, LAUNCH, { echo: 'both', accessToken: await token() });
+  assert.strictEqual((await svc.view(OFFICE)).accounts.length, 2, 'connected again: only its own older connection is over');
+  assert.strictEqual(drawnAs(await to(KITCHEN, LAUNCH, { echo: 'both', accessToken: b })), 'kitchen');
+  await svc.unlink(OFFICE, row(CUSTOMER, 'both').id);
+  assert.ok(row(KITCHEN, 'both'));
+  ok('ending one name leaves the Echo\'s others');
+
+  // An Echo with no screen.
+  const pop = { echo: 'pop', screen: false };
+  r = await to(KITCHEN, await code('customer'), pop);
+  assert.match(words(r), /^Linked\. Order sounds are on/);
+  assert.strictEqual(r.response.directives[0].type, 'AudioPlayer.Play');
+  assert.strictEqual(row(KITCHEN, 'pop').role, 'sounds');
+  assert.ok((await svc.devices(OFFICE)).some((d) => d.name === 'Echo speaker · Kitchen Display'));
+  await svc.setRole(OFFICE, row(KITCHEN, 'pop').id, 'nowplaying');
+  r = await to(KITCHEN, LAUNCH, pop);
+  assert.strictEqual(r.response.directives[0].type, 'AudioPlayer.Play');
+  assert.strictEqual(row(KITCHEN, 'pop').role, 'sounds');
+  assert.match(words(await to(KITCHEN, intent('AMAZON.StopIntent'), pop)), /Order sounds are off/);
+  assert.match(words(await to(KITCHEN, intent('NextOrderIntent'), pop)), /number 12/);
+  assert.match(words(await to(KITCHEN, LAUNCH, { ...pop, ring: false })), /not switched on for this skill/);
+  assert.match(words(await to(CUSTOMER, await code('customer'), pop)), /^Linked\. The Customer Display needs an Echo with a screen/);
+  r = await to(CUSTOMER, LAUNCH, pop);
+  assert.match(words(r), /needs an Echo with a screen/);
+  assert.strictEqual(r.response.shouldEndSession, true);
+  await svc.setRole(OFFICE, row(CUSTOMER, 'pop').id, 'sounds');
+  assert.strictEqual((await to(CUSTOMER, LAUNCH, pop)).response.directives[0].type, 'AudioPlayer.Play', 'given order sounds in Go: it rings');
+  assert.match(words(await to(MUSIC, await code('nowplaying'), pop)), /choose the music in Vesopa Go/);
+  await svc.setRole(OFFICE, row(MUSIC, 'pop').id, 'sounds');
+  r = await to(MUSIC, LAUNCH, pop);
+  assert.match(words(r), /^Display Music shows the song on an Echo with a screen/);
+  assert.strictEqual(r.response.directives[0].type, 'AudioPlayer.Stop');
+  assert.strictEqual(row(MUSIC, 'pop').role, 'nowplaying');
+  ok('with no screen: the kitchen rings for orders, the others say what they need');
+
+  // Nothing said or shown tells people the old name.
+  for (const f of ['play_alexa.js', 'alexa_pages.js', 'welsh/cy.json', '../public/play.js']) assert.doesNotMatch(require('fs').readFileSync(require('path').join(__dirname, '../src', f), 'utf8'), /Vesopa Screen"/);
+  assert.match(JSON.stringify(await to(MUSIC, intent('AMAZON.HelpIntent'))), /ask Display Music/);
+}
 
 /** Connecting from the Alexa app: the whole trip, through the real routes. */
 async function fromTheAlexaApp() {
@@ -856,9 +1020,12 @@ async function musicByVoiceOff() {
   assert.match(lines[0], /^\[alexa\] IntentRequest, LinkIntent, .*not linked$/);
   assert.match(lines[1], /ERROR, INVALID_RESPONSE: Bad directive$/);
   assert.ok(!/918273|amzn1\.ask/.test(lines.join()));
-  for (const l of ['en-GB', 'en-US']) assert.strictEqual(require(`../alexa/vesopa-play/skill-package/interactionModels/custom/${l}.json`).interactionModel.languageModel.invocationName, 'vesopa screen');
+  assert.deepStrictEqual(Object.values(require('../alexa/make-skills').NAMES), ['customer display', 'kitchen display', 'display music']);
+  for (const [f, json] of Object.entries(require('../alexa/make-skills').files())) {
+    assert.deepStrictEqual(require(`../alexa/${f}`), json, `${f}: run node vesopa_server/alexa/make-skills.js`);
+  }
   assert.ok(!/(open|ask|tell) Vesopa Go\b/.test(JSON.stringify(await svc.screens(OFFICE))));
-  ok('a request is logged without the code or the Echo, and the spoken name is Vesopa Screen');
+  ok('a request is logged without the code or the Echo, and the three skills\' files are the ones made from one model');
 
   // A wrong code does nothing.
   r = await svc.handle(envelope(intent('LinkIntent', { code: '000001' })));
@@ -948,13 +1115,13 @@ async function musicByVoiceOff() {
   assert.ok(r.response.directives[0].datasources.screen.steps.includes('"order 12 is ready"'));
   assert.strictEqual(r.response.shouldEndSession, false);
   r = await svc.handle(envelope({ type: 'LaunchRequest' }, { device: 'new' }));
-  assert.match(r.response.directives[0].datasources.screen.steps[2], /Link an Echo Show/);
+  assert.match(r.response.directives[0].datasources.screen.steps[1], /Link an Echo with a code/);
   assert.strictEqual(r.response.shouldEndSession, false);
   ok('instructions are on the screen, and every size comes from the screen');
 
   // Every custom command in the model is answered, not turned away.
-  for (const l of ['skill-package/interactionModels/custom/en-GB', 'skill-package/interactionModels/custom/en-US', 'with-spotify-voice/en-GB', 'with-spotify-voice/en-US']) {
-    const model = require(`../alexa/vesopa-play/${l}.json`);
+  for (const l of ['kitchen-display/skill-package/interactionModels/custom/en-GB', 'display-music/with-spotify-voice/en-GB']) {
+    const model = require(`../alexa/${l}.json`);
     for (const it of model.interactionModel.languageModel.intents) {
       if (['AMAZON.FallbackIntent', 'AMAZON.NavigateHomeIntent'].includes(it.name)) continue;
       for (const x of [svc, make({ pool, play, kitchen, skillId: SKILL, verify: false, adverts: async () => [], log: { warn() {} } })]) assert.doesNotMatch(words(await x.handle(envelope(intent(it.name)))) || '', /can't do that/, it.name);
@@ -1101,6 +1268,7 @@ async function musicByVoiceOff() {
   await fromTheAlexaApp();
   await live();
   await musicByVoiceOff();
+  await threeNames();
   await noNumber();
   void crypto;
 

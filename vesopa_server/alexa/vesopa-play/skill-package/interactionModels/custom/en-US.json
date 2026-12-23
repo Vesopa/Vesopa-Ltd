@@ -1,7 +1,7 @@
 {
   "interactionModel": {
     "languageModel": {
-      "invocationName": "vesopa screen",
+      "invocationName": "customer display",
       "intents": [
         {
           "name": "AMAZON.CancelIntent",
@@ -277,6 +277,7 @@
                   "music screen",
                   "the music",
                   "music display",
+                  "display music",
                   "song screen",
                   "player"
                 ]
