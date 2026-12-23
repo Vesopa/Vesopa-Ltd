@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:vesopa_go/data/api.dart';
@@ -151,6 +153,35 @@ void main() {
       expect(await box.pending(), 2);
       await box.flush();
       expect(api.sent, ['/till/orders sale-1', '/till/kitchen/tickets t-1']);
+      expect(await box.pending(), 0);
+    });
+
+    test('one the server fails on does not hold back the rest, and is kept', () async {
+      final api = _FakeApi([500]);
+      final box = Outbox(api);
+      await box.add('/till/kitchen/tickets', {'id': 't-bad'});
+      expect(await box.pending(), 1);
+      api.answers.addAll([500, 'ok']);
+      await box.add('/till/orders', {'id': 'sale-3'});
+      expect(api.sent, ['/till/orders sale-3']);
+      expect(await box.pending(), 1);
+      await box.flush();
+      expect(api.sent.last, '/till/kitchen/tickets t-bad');
+      expect(await box.pending(), 0);
+    });
+
+    test('a kitchen order from yesterday is let go, a sale never is', () async {
+      final old = DateTime.now().subtract(const Duration(hours: 13)).toIso8601String();
+      SharedPreferences.setMockInitialValues({
+        'vesopa_go_outbox': jsonEncode([
+          {'path': '/till/kitchen/tickets', 'body': {'id': 't-old'}, 'at': old},
+          {'path': '/till/orders', 'body': {'id': 'sale-old'}, 'at': old},
+        ]),
+      });
+      final api = _FakeApi([]);
+      final box = Outbox(api);
+      await box.flush();
+      expect(api.sent, ['/till/orders sale-old']);
       expect(await box.pending(), 0);
     });
 

@@ -530,5 +530,62 @@ async function check(name, fn) {
     assert.ok(late > warn, `late ${late} must be after warn ${warn}`);
   });
 
+  // ---- The same line fired again (2026-12-23) ------------------------------
+
+  /** Keeps the tickets and lines, and refuses a key used twice as MariaDB does. */
+  function keepingPool() {
+    const tickets = new Set();
+    const lines = new Map(); // id -> [id, ticket_id, seq, quantity, name, note]
+    const run = async (sql, params = []) => {
+      if (sql.includes('INSERT IGNORE INTO epos_kitchen_tickets')) {
+        if (tickets.has(params[0])) return [{ affectedRows: 0 }, []];
+        tickets.add(params[0]);
+        return [{ affectedRows: 1 }, []];
+      }
+      if (sql.includes('INSERT INTO epos_kitchen_ticket_lines')) {
+        if (lines.has(params[0])) throw Object.assign(new Error('Duplicate entry'), { code: 'ER_DUP_ENTRY' });
+        lines.set(params[0], params);
+        return [{ affectedRows: 1 }, []];
+      }
+      if (sql.includes('SELECT id FROM epos_kitchen_ticket_lines WHERE id IN')) {
+        return [params.filter((id) => lines.has(id)).map((id) => ({ id })), []];
+      }
+      return sql.trim().startsWith('SELECT') ? [[], []] : [{ affectedRows: 1 }, []];
+    };
+    const conn = { query: run, execute: run, beginTransaction: async () => {}, commit: async () => {}, rollback: async () => {}, release: () => {} };
+    return { query: run, execute: run, getConnection: async () => conn, of: (t) => [...lines.values()].filter((l) => l[1] === t) };
+  }
+  const steak = { id: '0b0f0b9c-6d9e-4c43-9a51-7c1f9f1e0a01', name: 'Sirloin', quantity: 2, stations: 'kp1' };
+  const rare = { id: '0b0f0b9c-6d9e-4c43-9a51-7c1f9f1e0a02', name: 'Rare', quantity: 2, stations: 'kp1', is_modifier: true };
+
+  await check('a void of a line already sent reaches the kitchen', async () => {
+    const pool = keepingPool();
+    const server = await listen(appWith(pool));
+    const fire = (body) => call(server, 'POST', '/till/kitchen/tickets', { token: terminalToken, body: { office: 'venue@example.com', order_id: 'bill-1', ...body } });
+    const first = await fire({ id: 'ticket-1', kind: 'sale', lines: [steak, rare] });
+    const off = { id: '5d1c2a52-3f0e-4b7e-8d57-0e3f6c9b1a02', kind: 'void', lines: [{ ...steak, quantity: 1, note: 'VOID: changed mind' }, rare] };
+    const second = await fire(off);
+    const again = await fire(off);
+    server.close();
+    assert.strictEqual(first.status, 201);
+    assert.strictEqual(second.status, 201, JSON.stringify(second.body));
+    assert.strictEqual(again.body.status, 'duplicate', 'sent twice is still one ticket');
+    assert.deepStrictEqual(pool.of('ticket-1').map((l) => l[0]), ['0b0f0b9c-6d9e-4c43-9a51-7c1f9f1e0a01', '0b0f0b9c-6d9e-4c43-9a51-7c1f9f1e0a02'], 'the first keeps its own ids');
+    const lines = pool.of('5d1c2a52-3f0e-4b7e-8d57-0e3f6c9b1a02');
+    assert.deepStrictEqual(lines.map((l) => [l[2], l[4], l[5]]), [[0, 'Sirloin', 'VOID: changed mind'], [1, 'Rare', null]]);
+    assert.ok(lines.every((l) => l[0].length <= 36), 'the ids fit the column');
+  });
+
+  await check('one ticket naming a line twice is still taken whole', async () => {
+    const pool = keepingPool();
+    const server = await listen(appWith(pool));
+    const res = await call(server, 'POST', '/till/kitchen/tickets', {
+      token: terminalToken, body: { id: 'ticket-3', office: 'venue@example.com', lines: [steak, steak] },
+    });
+    server.close();
+    assert.strictEqual(res.status, 201, JSON.stringify(res.body));
+    assert.strictEqual(pool.of('ticket-3').length, 2);
+  });
+
   console.log(`\n${passed} checks passed`);
 })();
