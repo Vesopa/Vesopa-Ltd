@@ -221,7 +221,6 @@ jobs:
           # GitHub's machine has 16 GB: R8 needs more than the office PC's 3 GB
           # once Stripe's sign-up libraries are in (2026-11-17, out of heap).
           sed -i 's/-Xmx3G/-Xmx6G/' android/gradle.properties
-          grep -q '^org.gradle.parallel=' android/gradle.properties || echo 'org.gradle.parallel=true' >> android/gradle.properties
           # Reuse what an earlier run compiled (setup-gradle keeps it).
           grep -q '^org.gradle.caching=' android/gradle.properties || echo 'org.gradle.caching=true' >> android/gradle.properties
           flutter pub get
