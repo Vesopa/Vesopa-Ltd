@@ -6,8 +6,9 @@
  * A name in <b> is a button or page exactly as the till, Vesopa Go, the back
  * office or this site writes it. When one changes, change it here:
  *   vesopa_epos/lib/ui/play_page.dart, functions_page.dart
- *   vesopa_go/lib/ui/pages/play_page.dart, play_music.dart, play_settings.dart,
- *   play_speakers.dart, play_screens.dart, play_screens_panel.dart, play_alexa.dart
+ *   vesopa_go/lib/ui/pages/play_page.dart, play_player.dart, play_covers.dart,
+ *   play_controls.dart, play_settings.dart, play_speakers.dart, play_screens.dart,
+ *   play_screens_panel.dart, play_alexa.dart
  *   public/play.js (back office), play_site.js, play_connect.js, alexa_pages.js
  * What is said to Alexa stays English (data-no-tr); Vesopa Go's names in Welsh
  * are the app's own (vesopa_go/assets/translations/cy.json).
@@ -62,24 +63,28 @@ function guidePage(base, { canSignIn = false } = {}) {
 <div><h3><img src="/play-assets/apple-music-icon.svg" alt="" width="30" height="30"><span data-no-tr>Apple Music</span></h3>${steps('Apple opens a window of its own. Sign in with the Apple Account that has Apple Music.', 'Allow Vesopa Play to use it.', 'The window closes and the page says “Apple Music connected.”')}</div></div>`],
     ['speaker', 'Choose a speaker', `<h3>Spotify</h3>${steps('In Vesopa Play, look under <b>Speakers</b>.', 'Tap the speaker you want. The music plays there.', 'Choose a playlist, or search for a song.')}
 <p class="note">Is it not in the list? Open Spotify on that speaker’s own device and play something once. It then appears.</p>
-<h3>Apple Music</h3><p>Apple Music plays on the device where it is open. On an iPhone or iPad, send it to other speakers with AirPlay, from Control Centre. On the till, press <b>Open Apple Music player</b> and leave that page open.</p>`],
-    ['tv', 'Show a screen on a Google TV or Chromecast', `${steps('Switch the TV on. Put the phone or tablet that has Vesopa Go on the same Wi-Fi.', 'In Vesopa Go, open Vesopa Play and look under <b>Screens</b>. For the whole list, press <b>Add</b>.',
-    'Tap the TV and choose <b>Customer Display</b>, <b>Kitchen Display</b> or <b>Now playing screen</b>.', 'With more than one till, choose whose bill the Customer Display shows.')}
-<p>To take it off, tap the TV again and choose <b>Stop showing</b>.</p>`],
+<p>In Vesopa Go, the speaker that is playing is green. Tap the word <b>Speakers</b> to see all of them.</p>
+<h3>Apple Music</h3><p>Apple Music plays on the device where it is open. On an iPhone or iPad it plays inside Vesopa Go. To use another speaker, tap <b>Speakers</b>, then <b>Bluetooth and AirPlay</b>. On the till, press <b>Open Apple Music player</b> and leave that page open.</p>`],
+    ['player', 'Play, pause and volume', `<p>In Vesopa Go, tap a cover to play it. The black bar at the bottom shows the song, with play, next, shuffle, repeat and the volume. Tap the song to see it large, with <b>Up next</b>.</p>`],
+    ['tv', 'Show a screen on a Google TV or Chromecast', `${steps('Switch the TV on. Put the phone or tablet that has Vesopa Go on the same Wi-Fi.', 'In Vesopa Go, open Vesopa Play and look under <b>Screens</b>. For the whole list, press the <b>+</b>.',
+    'Under the TV there are three signs. Tap the shop for <b>Customer Display</b>, the ladle for <b>Kitchen Display</b> or the note for <b>Music</b>.', 'With more than one till, choose whose bill the Customer Display shows.')}
+<p>To take it off, tap the TV’s picture and choose <b>Stop showing</b>.</p>`],
     ['alexa', 'Set up Alexa', `${steps('In Vesopa Go, open Vesopa Play and press the gear. Open <b>Alexa settings</b> and press <b>Connect Alexa</b>. Or do the same at <a href="/alexa">play.vesopa.com/alexa</a>.',
     'Amazon asks if Vesopa Play may be used on your account. Agree.', 'Go to the Echo and say the name of the screen you want:')}
 <ul class="say" lang="en" data-no-tr><li>“Alexa, open Customer Display”</li><li>“Alexa, open Kitchen Display”</li><li>“Alexa, open Display Music”</li></ul>
-<h3>If it asks for a code</h3>${steps('In Vesopa Go, open Vesopa Play. Under <b>Screens</b>, press <b>Add</b>, then <b>Link an Echo with a code</b>.', 'Choose what the Echo should show. Six numbers appear.', 'Say the six numbers to the Echo. The code works for 15 minutes.')}
+<h3>If it asks for a code</h3>${steps('In Vesopa Go, open Vesopa Play. Beside <b>Screens</b>, press the <b>+</b>, then <b>Link an Echo with a code</b>.', 'Choose what the Echo should show. Six numbers appear.', 'Say the six numbers to the Echo. The code works for 15 minutes.')}
 <p class="note">Kitchen Display and Display Music each ask for a code once on each Echo. If Alexa does not know a name, enable that skill in the Alexa app first.</p>
 <p>An Echo with no screen, such as an Echo Pop, rings a bell for each new order when it is told to open Kitchen Display.</p>`],
-    ['change', 'Change or disconnect the account', `<h3>Use a different Spotify account</h3><p>${canSignIn ? 'Open play.vesopa.com again with a new code, or with <b>Connect with Vesopa</b>. Press <b>Connect a different account on Spotify</b>.' : 'Open play.vesopa.com again with a new code. Press <b>Connect a different account on Spotify</b>.'} In Vesopa Go, the gear in Vesopa Play has <b>Connect with another phone</b>, which makes the code.</p>
-<h3>Disconnect Spotify or Apple Music</h3><p>In the back office, open <b>Vesopa Play (Music)</b> and press <b>Disconnect</b> beside its name. The music stops being controlled from the tills and Vesopa Go.</p>
+    ['change', 'Change or disconnect the account', `<h3>Use a different Spotify account</h3><p>In Vesopa Go, open Vesopa Play and press <b>Change account</b>, by the account’s name. Spotify asks you to sign in again: use the other account. Is the button not there? Update Vesopa Go first.</p>
+<p>You can also do it on another phone. ${canSignIn ? 'Open play.vesopa.com again with a new code, or with <b>Connect with Vesopa</b>. Press <b>Connect a different account on Spotify</b>.' : 'Open play.vesopa.com again with a new code. Press <b>Connect a different account on Spotify</b>.'} In Vesopa Go, the gear in Vesopa Play has <b>Connect with another phone</b>, which makes the code.</p>
+<h3>Disconnect Spotify or Apple Music</h3><p>In Vesopa Go, open Vesopa Play and press the gear. Choose <b>Disconnect Spotify</b> or <b>Disconnect Apple Music</b>.</p>
+<p>Or in the back office, open <b>Vesopa Play (Music)</b> and press <b>Disconnect</b> beside its name. The music stops being controlled from the tills and Vesopa Go.</p>
 <h3>Disconnect Alexa</h3><p>In Vesopa Go, open <b>Alexa settings</b> and press <b>Disconnect</b>, or go to <a href="/alexa">play.vesopa.com/alexa</a>. Every Echo on that Amazon account stops showing the venue.</p>`],
     ['help', 'If something goes wrong', `<div class="fix">
 <h3>“That code has expired”</h3><p>Codes work for 15 minutes. Make a new one on the till or in Vesopa Go.</p>
 <h3>No speaker is listed</h3><p>Open Spotify on the speaker, phone or computer you want to use, signed in to the same account. A speaker is only listed while it is on.</p>
 <h3>“This account is not Premium”</h3><p>Spotify only lets Premium accounts be controlled. Upgrade the account, or connect one that has Premium.</p>
-<h3>“This Spotify account can’t be used yet”</h3><p>Spotify only lets accounts Vesopa has added use Vesopa Play. Connect another account, or send Vesopa support the email of this one to be added.</p>
+<h3>“This Spotify account can’t be used yet”, or “Spotify has not accepted this account yet”</h3><p>Spotify only lets accounts Vesopa has added use Vesopa Play. Connect another account, or send Vesopa support the email of this one to be added.</p>
 <h3>“Spotify asked to be connected again”</h3><p>Spotify asks for a new sign-in every 180 days. Connect it again, the same way as the first time.</p>
 <h3>“This Spotify sign-in has expired”</h3><p>The Spotify page was open for too long. Start again from the till, Vesopa Go or the back office.</p>
 <h3>Apple’s window does not open</h3><p>Allow pop-up windows for play.vesopa.com in your browser. Then press <b>Connect with Apple Music</b> again.</p>

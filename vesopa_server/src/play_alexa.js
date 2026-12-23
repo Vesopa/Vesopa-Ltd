@@ -224,8 +224,8 @@ const HELP_SAID_TOUCH = {
   nowplaying: 'You can say: show the kitchen display, show the customer display, or how many orders are waiting. For the music, use the buttons on the screen, or Vesopa Go.',
 };
 const MUSIC_INTENTS = ['PlayMusicIntent', 'VolumeIntent', 'WhatsPlayingIntent', 'ShowSpeakersIntent', 'ChooseSpeakerIntent', 'AMAZON.PauseIntent', 'AMAZON.ResumeIntent', 'AMAZON.NextIntent', 'AMAZON.PreviousIntent'];
-const GO_CHOICE = { kitchen: 'Kitchen Display', customer: 'Customer Display', nowplaying: 'Now playing screen' }; // as Vesopa Go lists them
-const linkSteps = (role) => ['1. Open Vesopa Go and choose Vesopa Play', '2. Beside Screens, tap Add, then "Link an Echo with a code"', `3. Choose ${GO_CHOICE[role] || 'Kitchen Display or Customer Display'}`, '4. Say the six numbers it shows'];
+const GO_CHOICE = { kitchen: 'Kitchen Display', customer: 'Customer Display', nowplaying: 'Music (or Now playing screen)' }; // as Vesopa Go lists them, now and up to 1.3.12
+const linkSteps = (role) => ['1. Open Vesopa Go and choose Vesopa Play', '2. Beside Screens, tap + (Add), then "Link an Echo with a code"', `3. Choose ${GO_CHOICE[role] || 'Kitchen Display or Customer Display'}`, '4. Say the six numbers it shows'];
 
 // The same, once venues can connect from the Alexa app (src/alexa_link.js).
 const CONNECT_STEPS = ['1. In the Alexa app, open More, Skills & Games, Your Skills', '2. Choose Vesopa Play and link your account', '3. Sign in with Vesopa and choose your venue', 'Or say the six-digit code from Vesopa Go'];
@@ -695,7 +695,7 @@ function createAlexa({ pool, play, kitchen = require('./kitchen'), adverts = (of
   });
   const linkMenu = (card, role) => (card
     ? ['Welcome to Vesopa Play. To connect your venue, open the Alexa app on your phone, find Vesopa Play under your skills, and link your account. Or say the six-digit code from Vesopa Go.', CONNECT_STEPS, `Say "Alexa, open ${spokenName(role)}" when you have linked it`]
-    : [`Welcome to ${role ? spokenName(role) : 'Vesopa Play'}. To link this Echo to your venue, open Vesopa Go, go to Vesopa Play, tap Add beside Screens, then Link an Echo with a code. Then say the six-digit code.`, linkSteps(role), 'The code works for 15 minutes']);
+    : [`Welcome to ${role ? spokenName(role) : 'Vesopa Play'}. To link this Echo to your venue, open Vesopa Go, go to Vesopa Play, tap the plus sign beside Screens, then Link an Echo with a code. Then say the six-digit code.`, linkSteps(role), 'The code works for 15 minutes']);
   /** The account is connected, but this Echo has not been told its screen. */
   const choose = (body, said) => say(said, {
     // Asks again by itself, so a screen chosen in Vesopa Go comes up here too.
