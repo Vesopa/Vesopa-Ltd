@@ -340,13 +340,15 @@ function appleWalletRoutes({ pool, secret, core }) {
     }
 
     try {
-      const built = await build(claims.office, claims.kind, claims.sub, req);
+      const nfc = await editionToOffer({ pool, config, claims, asked: String(req.query.card || '') });
+      const built = await build(claims.office, claims.kind, claims.sub, req, { nfc });
       walletLog.record(pool, {
         office: claims.office,
         event: 'downloaded',
         kind: claims.kind,
         subjectId: String(claims.sub),
         serial: built.serial,
+        detail: built.passTypeIdentifier,
         bytes: built.bytes ? built.bytes.length : null,
         req,
       });
@@ -764,6 +766,46 @@ function appleWalletRoutes({ pool, secret, core }) {
 }
 
 /**
+ * Which card to hand an iPhone: true for the Hold Near Reader edition, false
+ * for the standard card.
+ *
+ * An iPhone that will not take the Hold Near Reader card says nothing to
+ * anybody: the member taps Add and no card comes (owner, 2026-12-22, on his
+ * own phone: "not being added on my iphone"; "add proper fallback"). But a
+ * card that IS added registers with us within seconds. So a Hold Near Reader
+ * card that was fetched and has never registered was not added, and the next
+ * tap on the same button gives the standard card, QR and points as always. It
+ * works in the app as it is, because the app fetches this same link.
+ *
+ * Judged per pass type ID (the log's `detail`), so a new certificate and type
+ * gets a fresh try with everybody. `card=standard` and `card=tap` choose. Any
+ * doubt, or a database that cannot answer, offers the edition as before.
+ */
+const RETRY_AFTER_SECONDS = 10;
+async function editionToOffer({ pool, config, claims, asked = '' }) {
+  if (!A.nfcEdition(config, claims.kind) || asked === 'standard') return false;
+  if (asked === 'tap' || !config.webServiceUrl) return true;
+  try {
+    const [[pass]] = await pool.query(
+      'SELECT apple_serial FROM epos_wallet_passes WHERE office = ? AND kind = ? AND subject_id = ?',
+      [claims.office, claims.kind, String(claims.sub)]
+    );
+    if (!pass || !pass.apple_serial) return true;
+    const serial = pass.apple_serial + A.NFC_SERIAL_SUFFIX;
+    const [[seen]] = await pool.query(
+      `SELECT SUM(event = 'registered') AS added,
+              SUM(event = 'downloaded' AND detail = ? AND created_at < DATE_SUB(NOW(), INTERVAL ? SECOND)) AS fetched
+         FROM epos_wallet_events WHERE office = ? AND serial_number = ?`,
+      [config.nfcType, RETRY_AFTER_SECONDS, claims.office, serial]
+    );
+    return !(Number(seen && seen.fetched) > 0 && !Number(seen.added));
+  } catch (e) {
+    console.warn('[wallet] could not tell whether the card was added before:', e.message);
+    return true;
+  }
+}
+
+/**
  * Whether the request came from something that can open a `.pkpass`.
  *
  * User-Agent sniffing, which is normally a mistake — but the question here is
@@ -813,4 +855,4 @@ function simplePage(title, detail) {
 </main></body></html>`;
 }
 
-module.exports = { appleWalletRoutes, simplePage, wantsApple };
+module.exports = { appleWalletRoutes, simplePage, wantsApple, editionToOffer };

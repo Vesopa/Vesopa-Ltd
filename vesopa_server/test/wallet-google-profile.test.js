@@ -120,7 +120,7 @@ test('Apple NFC: only the NFC edition carries nfc, as a storeCard under the NFC 
   const fs = require('fs'); const os = require('os'); const path = require('path');
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'nfc-'));
   const on = {
-    APPLE_WALLET_NFC_KEY: 'MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAE',
+    APPLE_WALLET_NFC_KEY: 'MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEYlOpshCZJPcMMXj6nItseGEK7YfuR6bGd+yLibo/qNu72gCAQudvXhweQVtY6Fb0RYWv9uKC0PvmLvUGpfGfow==',
     APPLE_WALLET_NFC_TYPE: 'pass.com.vesopa.memberships',
     APPLE_WALLET_CERT_DIR: dir,
   };
@@ -136,6 +136,8 @@ test('Apple NFC: only the NFC edition carries nfc, as a storeCard under the NFC 
   // No certificate file yet: no NFC edition.
   assert.equal(A.nfcEdition(cfg(on), 'loyalty'), false);
   fs.writeFileSync(path.join(dir, 'memberships_pass.cer'), 'x');
+  assert.equal(A.nfcEdition(cfg(on), 'loyalty'), false, 'an ordinary certificate');
+  fs.writeFileSync(path.join(dir, 'memberships_pass.cer'), Buffer.from('060a2a864886f7636406011a', 'hex'));
   assert.equal(A.nfcEdition(cfg(on), 'loyalty'), true);
   assert.equal(A.nfcEdition(cfg(on), 'customer'), true);
   assert.equal(A.nfcEdition(cfg(on), 'giftcard'), false);
@@ -144,7 +146,7 @@ test('Apple NFC: only the NFC edition carries nfc, as a storeCard under the NFC 
   const nfc = pass(on, 'loyalty', true);
   assert.equal(nfc.passTypeIdentifier, 'pass.com.vesopa.memberships');
   assert.equal(nfc.serialNumber, 's.nfc');
-  assert.deepEqual(nfc.nfc, { message: '999800001', encryptionPublicKey: on.APPLE_WALLET_NFC_KEY, requiresAuthentication: false });
+  assert.deepEqual(nfc.nfc, { message: '999800001', encryptionPublicKey: A.compactReaderKey(on.APPLE_WALLET_NFC_KEY), requiresAuthentication: false });
   assert.ok(nfc.storeCard, 'Apple: nfc is for storeCard passes');
   assert.equal(nfc.eventTicket, undefined);
   assert.equal(nfc.groupingIdentifier, undefined, 'a storeCard does not group');

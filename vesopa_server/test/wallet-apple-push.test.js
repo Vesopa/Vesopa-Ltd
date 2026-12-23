@@ -486,7 +486,7 @@ const AUTH = { Authorization: 'ApplePass token-abcdefghijklmnop' };
   // ---------------------------------------------------------------------------
   const NFC_TYPE = 'pass.com.vesopa.memberships';
   const nfcDir = require('fs').mkdtempSync(require('path').join(require('os').tmpdir(), 'nfc-cer-'));
-  require('fs').writeFileSync(require('path').join(nfcDir, 'memberships_pass.cer'), 'not a real cer');
+  require('fs').writeFileSync(require('path').join(nfcDir, 'memberships_pass.cer'), Buffer.from('060a2a864886f7636406011a', 'hex')); // Apple's NFC mark
   const NFC_CONFIG = {
     teamId: 'G238FR2ZC9', certDir: nfcDir, nfcKey: 'MFkw', nfcType: NFC_TYPE,
     nfcCer: 'memberships_pass.cer', nfcKinds: ['loyalty', 'customer'],
