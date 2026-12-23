@@ -136,7 +136,7 @@ input{font:600 22px Archivo,system-ui,sans-serif;letter-spacing:.2em;text-transf
 <main${wide ? ' class="wide"' : ''}>
 ${body}
 </main>
-<footer${wide ? ' class="wide"' : ''}>Vesopa Play is made by <a href="https://vesopasoftware.com/">Vesopa Software</a>. Spotify is a trademark of Spotify AB. Apple Music is a trademark of Apple Inc. Alexa and Echo are trademarks of Amazon.com, Inc. or its affiliates. Google TV and Chromecast are trademarks of Google LLC. None of them endorses Vesopa.<br><a href="https://go.vesopa.com/">Vesopa Go</a> · <a href="https://vesopaepos.com/">Vesopa EPOS</a> · <a href="/guide">How to use Vesopa Play</a> · <a href="/alexa">Alexa</a> · <a href="https://vesopasoftware.com/privacy">Privacy</a> · <a href="https://vesopasoftware.com/terms">Terms</a></footer>
+<footer${wide ? ' class="wide"' : ''}>Vesopa Play is made by <a href="https://vesopasoftware.com/">Vesopa Software</a>. Spotify is a trademark of Spotify AB. Apple Music is a trademark of Apple Inc. Alexa and Echo are trademarks of Amazon.com, Inc. or its affiliates. Google TV and Chromecast are trademarks of Google LLC. The contactless symbol is a trademark of EMVCo, LLC. None of them endorses Vesopa.<br><a href="https://go.vesopa.com/">Vesopa Go</a> · <a href="https://vesopaepos.com/">Vesopa EPOS</a> · <a href="/guide">How to use Vesopa Play</a> · <a href="/alexa">Alexa</a> · <a href="https://vesopasoftware.com/privacy">Privacy</a> · <a href="https://vesopasoftware.com/terms">Terms</a></footer>
 ${script}</body></html>`;
 }
 
