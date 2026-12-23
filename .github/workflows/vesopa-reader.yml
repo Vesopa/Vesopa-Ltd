@@ -86,7 +86,8 @@ jobs:
           python3 "$core/tools/gen_esp32part.py" ../../build/reader/vesopa_reader.ino.partitions.bin | tee /tmp/parts.csv
           grep -q '^app1,app,ota_1,0x200000,1984K' /tmp/parts.csv
           grep -q '^nvs,data,nvs,0x9000,20K' /tmp/parts.csv
-          grep -rqs 'CONFIG_BOOTLOADER_APP_ROLLBACK_ENABLE 1' ~/.arduino15/packages/esp32/tools/*/*/esp32/ --include=sdkconfig.h
+          find ~/.arduino15/packages/esp32 -name 'sdkconfig*' -type f > /tmp/sdkconfigs; cat /tmp/sdkconfigs
+          xargs grep -lE '^(#define )?CONFIG_BOOTLOADER_APP_ROLLBACK_ENABLE[= ](y|1)' < /tmp/sdkconfigs | grep .
           grep -aq 'vesopa-reader-fw:' ../../build/reader/vesopa_reader.ino.bin
           # For moving a reader over by USB without losing its Wi-Fi and pairing (README, "Updates").
           cp "$core/tools/partitions/boot_app0.bin" ../../build/reader/boot_app0.bin

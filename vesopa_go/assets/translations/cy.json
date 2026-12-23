@@ -2147,5 +2147,18 @@
  "Vesopa Play settings": "Gosodiadau Vesopa Play",
  "Videos": "Fideos",
  "Volume": "Lefel y sain",
- "{0} is connected. Tap to connect again.": "Mae {0} wedi'i gysylltu. Tapiwch i gysylltu eto."
+ "{0} is connected. Tap to connect again.": "Mae {0} wedi'i gysylltu. Tapiwch i gysylltu eto.",
+ "The update starts when the reader is not in use.": "Mae'r diweddariad yn dechrau pan nad yw'r darllenydd yn cael ei ddefnyddio.",
+ "The update did not finish. Trying again soon.": "Ni orffennodd y diweddariad. Bydd yn rhoi cynnig arall arni'n fuan.",
+ "Updating now. It takes about a minute: do not unplug the reader.": "Yn diweddaru nawr. Mae'n cymryd tua munud: peidiwch â datgysylltu'r darllenydd.",
+ "The last update did not work and the reader kept its old version.": "Ni weithiodd y diweddariad diwethaf a chadwodd y darllenydd ei hen fersiwn.",
+ "This reader has the newest version.": "Mae'r fersiwn ddiweddaraf ar y darllenydd hwn.",
+ "This reader needs the new version once by USB cable. After that it updates over the Wi-Fi.": "Mae angen y fersiwn newydd ar y darllenydd hwn unwaith drwy gebl USB. Wedi hynny mae'n diweddaru dros y Wi-Fi.",
+ "Version {0} is ready. The reader cannot take cards for about a minute.": "Mae fersiwn {0} yn barod. Ni all y darllenydd gymryd cardiau am tua munud.",
+ "Updating the reader": "Yn diweddaru'r darllenydd",
+ "Reader update": "Diweddariad darllenydd",
+ "Reader up to date": "Darllenydd yn gyfredol",
+ "Update automatically": "Diweddaru'n awtomatig",
+ "Update": "Diweddaru",
+ "By itself, when the reader has not been used for ten minutes": "Ar ei ben ei hun, pan nad yw'r darllenydd wedi'i ddefnyddio am ddeng munud"
 }

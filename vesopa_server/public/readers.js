@@ -49,6 +49,43 @@ function readerStripeHtml(readerId, job) {
   return ' <span class="pill ' + (st.state === 'succeeded' ? 'on' : '') + '">Stripe test mode: ' + esc(st.state) + '</span>' + link + refund;
 }
 
+/** What the open reader's firmware update is doing (src/reader_firmware.js), in words. */
+function readerUpdateText(r) {
+  const u = r.update || {};
+  if (u.state === 'wanted') return u.note ? 'The update did not finish. Trying again soon.' : 'The update starts when the reader is not in use.';
+  if (u.state === 'sent') return 'Updating now. It takes about a minute: do not unplug the reader.';
+  if (u.available && !u.over_wifi) return 'A new version is ready. This reader needs it once by USB cable; after that it updates over the Wi-Fi.';
+  if (u.state === 'failed' && u.available) return 'The last update did not work and the reader kept its old version.' + (u.note ? ' ' + u.note : '');
+  if (u.available) return 'A new version is ready.';
+  return u.latest && r.fw ? 'This reader has the newest version.' : '';
+}
+
+function renderReaderUpdate(r) {
+  const box = $('readers-update');
+  if (!box) return;
+  const u = r && r.update;
+  box.hidden = !(u && u.latest);
+  if (box.hidden) return;
+  const busy = u.state === 'wanted' || u.state === 'sent';
+  const go = $('readers-update-now');
+  go.hidden = !(u.available && u.over_wifi) || busy;
+  go.disabled = !r.online;
+  $('readers-update-text').textContent = readerUpdateText(r) + (u.available && u.over_wifi && !busy ? ' ' + r.fw + ' → ' + u.latest + (u.notes ? ': ' + u.notes : '') : '');
+  $('readers-update-auto').checked = !!u.auto;
+}
+
+async function readerUpdateNow() {
+  const r = readerPage.rows.find((x) => x.reader_id === readerPage.open);
+  if (!r || !window.confirm('Update this reader now? It cannot take cards for about a minute. Keep it plugged in.')) return;
+  $('readers-update-now').disabled = true;
+  try {
+    r.update = (await api('/backoffice/readers/' + encodeURIComponent(r.reader_id) + '/update', { method: 'POST' })).update;
+  } catch (e) {
+    toast(e.message, 'error');
+  }
+  renderReaderUpdate(r);
+}
+
 async function readerRefund(readerId, jobId) {
   try {
     await api('/backoffice/readers/' + encodeURIComponent(readerId) + '/jobs/' + encodeURIComponent(jobId) + '/refund', { method: 'POST' });
@@ -86,6 +123,7 @@ function renderReaders() {
   if (!readerPage.rows.length) {
     box.innerHTML = '<p class="muted small">No reader has joined this venue yet. Get a pairing code below and type it into the reader.</p>';
     $('readers-actions').hidden = true;
+    renderReaderUpdate(null);
     $('readers-log-title').textContent = '';
     $('readers-recent').innerHTML = '';
     return;
@@ -109,6 +147,7 @@ function renderReaders() {
     const knowsRoles = fw[0] > 0 || fw[1] >= 8;
     $('readers-setup-note').textContent = knowsRoles ? '' : 'Roles and the buzzer need firmware 0.8.0 or newer.';
   }
+  renderReaderUpdate(r);
   const taps = (r && r.taps) || [];
   const TAP_ROLE = { checkin: 'Check-in', clock: 'Staff clock', kiosk: 'Kiosk', till: 'Till' };
   const TAP_OUT = { ok: 'OK', refused: 'Refused', unknown: 'Not known' };
@@ -297,6 +336,8 @@ function bindReaders() {
   $('readers-cancel').addEventListener('click', () => readerCancel());
   $('readers-rename').addEventListener('click', () => readerRename());
   $('readers-remove').addEventListener('click', () => readerRemove());
+  $('readers-update-now').addEventListener('click', () => readerUpdateNow());
+  $('readers-update-auto').addEventListener('change', () => readerSetup({ auto_update: $('readers-update-auto').checked }));
   $('readers-role').addEventListener('change', () => readerSetup({ role: $('readers-role').value }));
   $('readers-buzzer').addEventListener('change', () => readerSetup({ buzzer: $('readers-buzzer').value === '' ? null : Number($('readers-buzzer').value) }));
 }
@@ -309,6 +350,10 @@ async function readerSetup(change) {
     const out = await api('/backoffice/readers/' + encodeURIComponent(r.reader_id), { method: 'PATCH', body: JSON.stringify(change) });
     r.role = out.role;
     r.buzzer = out.buzzer;
+    if ('auto_update' in out) {
+      if (r.update) r.update.auto = out.auto_update;
+      return toast(out.auto_update ? 'Saved: this reader updates by itself when it is not in use.' : 'Saved: this reader updates only when you press Update.');
+    }
     toast(r.live ? 'Saved: the reader has it now.' : 'Saved: the reader takes it when it is next online.');
   } catch (e) {
     toast(e.message, 'error');

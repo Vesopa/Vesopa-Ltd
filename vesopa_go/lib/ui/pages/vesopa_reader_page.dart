@@ -28,6 +28,7 @@ class _VesopaReaderPageState extends ConsumerState<VesopaReaderPage> {
   Map<String, dynamic>? _ping;
   Map<String, dynamic>? _cloud;
   bool _checking = false;
+  bool _asking = false;
   Timer? _timer;
 
   @override
@@ -128,6 +129,22 @@ class _VesopaReaderPageState extends ConsumerState<VesopaReaderPage> {
                         unawaited(_check());
                       },
                     ),
+                  if (_update case final u?) ...[
+                    const Divider(height: 1),
+                    ListTile(
+                      leading: Icon(u.busy ? Icons.downloading_rounded : u.available ? Icons.system_update_rounded : Icons.verified_rounded),
+                      title: Text(u.busy ? tr('Updating the reader') : u.available ? tr('Reader update') : tr('Reader up to date')),
+                      subtitle: Text(u.text),
+                      trailing: u.canStart ? FilledButton(onPressed: _cloud?['online'] == true && !_asking ? () => _startUpdate(r) : null, child: Text(tr('Update'))) : null,
+                    ),
+                    SwitchListTile(
+                      secondary: const Icon(Icons.autorenew_rounded),
+                      title: Text(tr('Update automatically')),
+                      subtitle: Text(tr('By itself, when the reader has not been used for ten minutes')),
+                      value: u.auto,
+                      onChanged: _asking ? null : (on) => _ask(() => ref.read(apiProvider).readerAutoUpdate(r.id, on)),
+                    ),
+                  ],
                   const Divider(height: 1),
                   ListTile(
                     leading: const Icon(Icons.payments_rounded),
@@ -166,6 +183,23 @@ class _VesopaReaderPageState extends ConsumerState<VesopaReaderPage> {
         },
       ),
     );
+  }
+
+  ReaderUpdate? get _update => ReaderUpdate.fromJson(_cloud?['update']);
+
+  Future<void> _startUpdate(PairedReader r) => _ask(() => ref.read(apiProvider).updateReader(r.id));
+
+  /// Asks the server for a change to the reader's update and shows what it says now.
+  Future<void> _ask(Future<Object?> Function() call) async {
+    setState(() => _asking = true);
+    try {
+      final update = await call();
+      if (mounted) setState(() => _cloud = {...?_cloud, 'update': update});
+    } on TapApiError catch (e) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(e.message)));
+    } finally {
+      if (mounted) setState(() => _asking = false);
+    }
   }
 
   Future<void> _testPayment(PairedReader r) async {
