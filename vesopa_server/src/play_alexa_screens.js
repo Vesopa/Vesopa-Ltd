@@ -235,7 +235,7 @@ function kitchenBody(screen, look, { fresh, wait }) {
   if (!n) return [middle(true, look, { idle: true })];
   const s = cardSize(n);
   // Written out one by one, not bound to a list, so only a new one moves.
-  const isNew = cards.map((c) => fresh(c.badge));
+  const isNew = cards.map((c) => fresh(c.mark || c.badge));
   const card = (i) => {
     const at = (k) => `\${payload.screen.cards[${from + i}].${k}}`;
     const turn = isNew.slice(0, i).filter(Boolean).length;
@@ -469,7 +469,7 @@ const PLAIN = { own: false, accent: LIME, logo: null, motion: true };
  * This page's name, with what is on it: the Echo sends it back with its next
  * request, which tells what is new since. No state is kept here.
  */
-const listed = (role, screen) => (role === 'kitchen' ? (screen.cards || []).map((c) => c.badge) : role === 'customer' ? screen.ready || [] : role === 'nowplaying' && screen.track ? [screen.track] : []).map((n) => String(n).replace(/\W/g, ''));
+const listed = (role, screen) => (role === 'kitchen' ? (screen.cards || []).map((c) => c.mark || c.badge) : role === 'customer' ? screen.ready || [] : role === 'nowplaying' && screen.track ? [screen.track] : []).map((n) => String(n).replace(/\W/g, ''));
 /**
  * ... and a mark of everything on it, so a screen that asks again and has
  * nothing new is not drawn again. A song's own line moves by itself: only a jump

@@ -166,8 +166,13 @@ async function verifyAlexa({ headers, rawBody, body, skillId, fetchImpl = fetch,
 
 const minutesAgo = (at, now) => {
   const m = Math.max(0, Math.round((now.getTime() - new Date(at).getTime()) / 60000));
-  return m < 1 ? 'now' : `${m} min`;
+  return m < 1 ? 'now' : m < 120 ? `${m} min` : `${Math.floor(m / 60)} h`;
 };
+
+/** What an order is known by. Not every till numbers them: then its table, or just "Order". */
+const badgeOf = (t) => (t.ticketNo ? `#${t.ticketNo}` : t.tableNumber ? `T${t.tableNumber}` : 'Order');
+/** ... and said aloud, with where it goes: "number 12, Table 4", "Table 4". */
+const saidOf = (t) => [t.ticketNo ? `number ${t.ticketNo}` : '', ticketWords(t).where].filter(Boolean).join(', ') || 'an order';
 
 function ticketWords(t) {
   const where = t.tableNumber ? `Table ${t.tableNumber}` : (t.kind === 'takeaway' ? 'Takeaway' : (t.roomName || ''));
@@ -430,22 +435,25 @@ function createAlexa({ pool, play, kitchen = require('./kitchen'), adverts = (of
     out.kitchen = {
       waiting: live.length,
       title: live.length ? `Orders · ${live.length} live` : 'Orders',
-      line1: top ? `#${top.ticketNo || '?'} ${ticketWords(top).where}`.trim() : 'No orders waiting',
+      line1: top ? [...new Set([top.ticketNo || !top.tableNumber ? badgeOf(top) : '', ticketWords(top).where])].join(' ').trim() : 'No orders waiting',
       line2: top ? ticketWords(top).items : 'New orders appear here by themselves',
       cards: live.slice(0, 24).map((t) => ({
-        id: t.id, badge: `#${t.ticketNo || '?'}`, colour: t.rushed ? AMBER : look.accent, where: ticketWords(t).where, items: ticketWords(t).items, when: minutesAgo(t.placedAt, at),
+        id: t.id, badge: badgeOf(t), mark: t.ticketNo ? undefined : `${badgeOf(t)}${String(t.id).slice(0, 8)}`, colour: t.rushed ? AMBER : look.accent, where: ticketWords(t).where, items: ticketWords(t).items, when: minutesAgo(t.placedAt, at),
       })),
       rows: live.slice(top ? 1 : 0, 6).map((t) => ({
-        badge: `#${t.ticketNo || '?'}`, colour: t.rushed ? AMBER : look.accent,
+        badge: badgeOf(t), colour: t.rushed ? AMBER : look.accent,
         text: [ticketWords(t).where, ticketWords(t).items].filter(Boolean).join(' · '), when: minutesAgo(t.placedAt, at),
       })),
     };
+    // Customers collect by number: an order without one is not theirs to look for.
+    const toCollect = done.filter((t) => t.ticketNo);
+    const beingMade = live.filter((t) => t.ticketNo);
     out.customer = {
-      ready: done.slice(0, 6).map((t) => `#${t.ticketNo || '?'}`),
-      making: live.slice(0, 10).map((t) => `#${t.ticketNo || '?'}`),
-      title: done.length ? 'Ready for collection' : 'Welcome',
-      line1: done.length ? done.slice(0, 4).map((t) => `#${t.ticketNo || '?'}`).join('   ') : 'Your order will show here',
-      line2: live.length ? `Being made: ${live.slice(0, 6).map((t) => `#${t.ticketNo || '?'}`).join(', ')}` : 'Thank you for visiting',
+      ready: toCollect.slice(0, 6).map(badgeOf),
+      making: beingMade.slice(0, 10).map(badgeOf),
+      title: toCollect.length ? 'Ready for collection' : 'Welcome',
+      line1: toCollect.length ? toCollect.slice(0, 4).map(badgeOf).join('   ') : 'Your order will show here',
+      line2: beingMade.length ? `Being made: ${beingMade.slice(0, 6).map(badgeOf).join(', ')}` : 'Thank you for visiting',
       rows: [],
     };
     if (bill) {
@@ -470,7 +478,7 @@ function createAlexa({ pool, play, kitchen = require('./kitchen'), adverts = (of
       out.nowplaying = { title: 'Vesopa Play', line1: 'Spotify is not connected', line2: 'Connect it in Vesopa Go: More > Vesopa Play', rows: [] };
     }
     for (const r of ROLES) if (out[r]) Object.assign(out[r], { venue, look, hint: HINTS[r] });
-    if (bill) out.customer.hint = done.length ? `Ready to collect: ${out.customer.ready.join('  ')}` : '';
+    if (bill) out.customer.hint = toCollect.length ? `Ready to collect: ${out.customer.ready.join('  ')}` : '';
     return out;
   }
   const doneAt = (t) => Math.max(0, ...(t.stations || []).map((s) => (s.doneAt ? new Date(s.doneAt).getTime() : 0)));
@@ -716,7 +724,7 @@ function createAlexa({ pool, play, kitchen = require('./kitchen'), adverts = (of
   function isNewOrder(shown, s) {
     if (/^vesopa-play-adverts-kitchen/.test(shown || '')) return s.waiting > 0;
     const [page, ...before] = String(shown || '').split('.');
-    return page === 'vesopa-play-kitchen' && (s.cards || []).some((c) => !before.includes(String(c.badge).replace(/\W/g, '')));
+    return page === 'vesopa-play-kitchen' && (s.cards || []).some((c) => !before.includes(String(c.mark || c.badge).replace(/\W/g, '')));
   }
 
   const SPEAKERS = { castaudio: 'Google speaker or group', castvideo: 'TV with Google Cast', tv: 'TV', computer: 'Computer', smartphone: 'Phone', tablet: 'Tablet', avr: 'Amplifier' };
@@ -760,8 +768,8 @@ function createAlexa({ pool, play, kitchen = require('./kitchen'), adverts = (of
       const t = (await board(office)).find((x) => String(x.id) === String(a));
       if (!t) return to('kitchen'); // somebody else has done it
       const w = ticketWords(t);
-      const badge = `#${t.ticketNo || '?'}`;
-      if (what === 'read') return to('kitchen', `Order ${t.ticketNo}${w.where ? `, ${w.where}` : ''}: ${w.items}.`);
+      const badge = badgeOf(t);
+      if (what === 'read') return to('kitchen', `${t.ticketNo ? `Order ${t.ticketNo}${w.where ? `, ${w.where}` : ''}` : w.where || 'Order'}: ${w.items}.`);
       if (what === 'ready') {
         if (open(t)) { await kitchen.bumpTicket(pool, office, t.id, [], 'Alexa'); moved(office, t.id); }
         return to('kitchen', '', { patch: { undo: { id: t.id, badge } } });
@@ -844,7 +852,7 @@ function createAlexa({ pool, play, kitchen = require('./kitchen'), adverts = (of
     if (role === 'customer') return `Welcome${s.venue ? ` to ${s.venue}` : ''}. ${readyWords(s.ready)}`.trim();
     return `${s.line1}${s.line2 ? `. ${s.line2}` : ''}.`;
   }
-  const nextWords = (c) => `number ${c.badge.slice(1)}${c.where ? `, ${c.where}` : ''}: ${c.items}`;
+  const nextWords = (c) => `${[c.badge[0] === '#' ? `number ${c.badge.slice(1)}` : '', c.where].filter(Boolean).join(', ') || 'an order'}: ${c.items}`;
   const readyWords = (list) => (list.length ? `Ready to collect: ${list.length === 1 ? 'number' : 'numbers'} ${spokenList(list.map((x) => x.slice(1)))}.` : '');
 
   async function music(office, act) {
@@ -1043,8 +1051,8 @@ function createAlexa({ pool, play, kitchen = require('./kitchen'), adverts = (of
         const t = waiting[0];
         const w = ticketWords(t);
         const text = intent === 'OrdersCountIntent'
-          ? `${waiting.length} ${waiting.length === 1 ? 'order is' : 'orders are'} waiting. The oldest is number ${t.ticketNo}, ${w.where}.`
-          : `Next is number ${t.ticketNo}${w.where ? `, ${w.where}` : ''}: ${w.items}.`;
+          ? `${waiting.length} ${waiting.length === 1 ? 'order is' : 'orders are'} waiting. The oldest is ${saidOf(t)}.`
+          : `Next is ${saidOf(t)}: ${w.items}.`;
         return screenReply(office, 'kitchen', body, text, { home: role });
       }
       case 'ReadyOrdersIntent': {
