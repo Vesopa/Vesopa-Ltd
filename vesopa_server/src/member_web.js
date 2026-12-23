@@ -657,7 +657,9 @@ function memberWebRoutes({ secret, flutterPage }) {
     if (!['apple', 'google'].includes(req.params.kind) || !req.member.token) return next();
     const answer = await api(req, 'GET', '/loyalty/v1/me/wallet');
     if (!ok(answer) || !answer.body[req.params.kind]) return res.redirect(303, req.member.base);
-    res.set('Cache-Control', 'no-store').redirect(303, answer.body[req.params.kind]);
+    // The standard card, for an iPhone that did not take the Hold Near Reader one.
+    const standard = req.params.kind === 'apple' && req.query.card === 'standard' ? '&card=standard' : '';
+    res.set('Cache-Control', 'no-store').redirect(303, answer.body[req.params.kind] + standard);
   }));
 
   // ---- The account page --------------------------------------------------------------
