@@ -15,9 +15,10 @@
  *     changed by touch, by voice or in Vesopa Go stays until the next "Alexa,
  *     open ...". A Customer Display that is locked stays one.
  *   * Amazon gives one Echo a different id in each skill, so an Echo used with
- *     two names is two rows in epos_play_alexa_devices, each linked once and
- *     unlinked by itself. `skill` says whose row it is: the screen that skill
- *     opens. NULL is a row from before there were three.
+ *     two names is two rows in epos_play_alexa_devices, each linked once.
+ *     `skill` says whose row it is: the screen that skill opens. NULL is a row
+ *     from before there were three. alexa_echos.js says which rows are one Echo,
+ *     and people are shown one.
  *   * Linking: an Echo is linked to a venue with a six-digit code made in
  *     Vesopa Go (Play > Kitchen Display / Customer Display > Link an Echo
  *     Show). The person says "Alexa, open Kitchen Display" and then the code (Amazon
@@ -73,9 +74,10 @@
  * Routes:
  *   POST /alexa/vesopa-play                   (root) Alexa's requests
  *   GET  /till/play/alexa, /api/play/alexa    linked Echos and their screens
- *   POST .../play/alexa/link                  { role } -> { code, expires_at }
- *   POST .../play/alexa/devices/:id           { role?, name?, till? }
- *   POST .../play/alexa/devices/:id/unlink
+ *   POST .../play/alexa/link                  { role, echo? } -> { code, expires_at, say }
+ *   POST .../play/alexa/devices/:id           { role?, name?, till?, echo? }: the
+ *        name and the till are the whole Echo's; echo is 'own', or another's key
+ *   POST .../play/alexa/devices/:id/unlink    the whole Echo; { only: true } one name
  *   POST .../play/alexa/accounts/:id/disconnect
  *   POST .../play/alexa/settings              { look?, motion?, adverts?, sounds?, locked? }
  *   GET  /play/alexa/sounds/:token/live.mp3   Order sounds, for the Echo itself
@@ -93,6 +95,7 @@ const express = require('express');
 const { playable, advertToken, advertDocument, advertWords, pauseAdverts } = require('./play_alexa_adverts');
 const { createAccounts } = require('./alexa_link');
 const { createAmazon } = require('./alexa_amazon');
+const { echosOf, likelyEcho, skillOf: nameOf, shapeOf: sizeOf, seen: seenAt, starts, newKey } = require('./alexa_echos');
 const { parseSkills, spokenName, NAMES: SPOKEN } = require('./alexa_skills');
 const { createSettings } = require('./play_alexa_settings');
 const { createSounds } = require('./play_alexa_sounds');
@@ -325,25 +328,60 @@ function createAlexa({ pool, play, kitchen = require('./kitchen'), adverts = (of
         ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4`),
       pool.query(accounts.TABLE),
       pool.query(settings.TABLE),
-    ]).then(() => pool.query(accounts.UPGRADE)).then(() => pool.query('ALTER TABLE epos_play_alexa_devices ADD COLUMN IF NOT EXISTS link_id INT NULL, ADD COLUMN IF NOT EXISTS shape VARCHAR(24) NULL, ADD COLUMN IF NOT EXISTS till VARCHAR(64) NULL, ADD COLUMN IF NOT EXISTS skill VARCHAR(16) NULL')).then(() => pool.query(settings.UPGRADE)).catch((e) => { ready = null; throw e; });
+    ]).then(() => pool.query(accounts.UPGRADE)).then(() => pool.query('ALTER TABLE epos_play_alexa_devices ADD COLUMN IF NOT EXISTS link_id INT NULL, ADD COLUMN IF NOT EXISTS shape VARCHAR(24) NULL, ADD COLUMN IF NOT EXISTS till VARCHAR(64) NULL, ADD COLUMN IF NOT EXISTS skill VARCHAR(16) NULL, ADD COLUMN IF NOT EXISTS user_hash CHAR(64) NULL, ADD COLUMN IF NOT EXISTS echo VARCHAR(40) NULL'))
+      .then(() => pool.query('ALTER TABLE epos_play_alexa_links ADD COLUMN IF NOT EXISTS echo VARCHAR(40) NULL')).then(() => pool.query(settings.UPGRADE)).catch((e) => { ready = null; throw e; });
     return ready;
   }
 
-  async function devices(office) {
+  const rowsOf = async (office) => {
     await ensure();
-    const [rows] = await pool.query('SELECT id, role, name, linked_at, last_seen, shape, till, skill FROM epos_play_alexa_devices WHERE office = ? ORDER BY linked_at', [office]);
+    const [rows] = await pool.query('SELECT * FROM epos_play_alexa_devices WHERE office = ? ORDER BY linked_at, id', [office]);
+    // One playing the order sounds says nothing for hours, and is in use.
+    return rows.map((r) => (ringing(r) ? { ...r, last_seen: now() } : r));
+  };
+  const setOn = async (rows, column, value) => {
+    for (const r of rows) await pool.query(`UPDATE epos_play_alexa_devices SET ${column} = ? WHERE id = ?`, [value, r.id]);
+  };
+  const forget = async (rows) => {
+    for (const r of rows) { await pool.query('DELETE FROM epos_play_alexa_devices WHERE id = ?', [r.id]); sounds.stop(r.id); }
+  };
+  const ringing = (r) => r.role === 'sounds' && sounds.playing(r.id);
+
+  /**
+   * The venue's Echos: `echos`, with every name each is linked under;
+   * `devices`, the same Echos as an app from before that reads them, by the row
+   * in use; and `older_echos`, which are probably those same ones from before.
+   */
+  async function echoList(office) {
+    const { echos: found, older } = echosOf(await rowsOf(office), now().getTime());
     const alike = {};
-    return rows.map((r) => {
-      const kind = kindName(r.shape);
-      // One Echo is here once for each name it is opened with.
-      const known = SPOKEN[r.skill] ? `${kind} · ${SPOKEN[r.skill]}` : kind;
-      alike[known] = (alike[known] || 0) + 1;
-      const screen = r.shape !== 'none';
+    const devs = [];
+    const echos = found.map(({ key, rows }) => {
+      const shape = sizeOf({ rows });
+      const kind = kindName(shape);
+      alike[kind] = (alike[kind] || 0) + 1;
+      const own = rows.find((r) => r.name);
+      const screen = shape !== 'none';
+      const [top] = rows;
+      const about = { name: own ? own.name : `${kind}${alike[kind] > 1 ? ` (${alike[kind]})` : ''}`, named: Boolean(own), kind, screen, roles: screen ? ROLES : SPEAKER_ROLES, till: (rows.find((r) => r.till) || {}).till || null, linked_at: rows.map((r) => r.linked_at).sort((a, b) => new Date(a) - new Date(b))[0] };
+      devs.push({ id: top.id, role: top.role, skill: top.skill || null, echo: key, ...about, ringing: ringing(top), last_seen: top.last_seen });
       return {
-        id: r.id, role: r.role, named: Boolean(r.name), name: r.name || `${known}${alike[known] > 1 ? ` ${alike[known]}` : ''}`, kind, skill: r.skill || null, screen, roles: screen ? ROLES : SPEAKER_ROLES, till: r.till || null,
-        ringing: r.role === 'sounds' && sounds.playing(r.id), linked_at: r.linked_at, last_seen: r.last_seen,
+        key, ...about,
+        now: { id: top.id, role: top.role, skill: nameOf(top), last_seen: top.last_seen, ringing: ringing(top) },
+        names: rows.map((r) => ({ id: r.id, skill: nameOf(r), name: SPOKEN[nameOf(r)], role: r.role, last_seen: r.last_seen })),
       };
     });
+    return { echos, devices: devs, older_echos: older.map((r) => ({ id: r.id, name: r.name || kindName(r.shape), kind: kindName(r.shape), last_seen: r.last_seen })) };
+  }
+  const devices = async (office) => (await echoList(office)).devices;
+
+  /** One row and the Echo it is on, or null. An older one is by itself. */
+  async function echoWith(office, id) {
+    const rows = await rowsOf(office);
+    const row = rows.find((x) => x.id === Number(id));
+    if (!row) return null;
+    const { echos } = echosOf(rows, now().getTime());
+    return { row, echos, echo: echos.find((e) => e.rows.includes(row)) || { key: null, rows: [row] } };
   }
 
   /** A screen a customer sees is in use, so the tills send their bills here. */
@@ -355,7 +393,8 @@ function createAlexa({ pool, play, kitchen = require('./kitchen'), adverts = (of
   }
   const tvs = new Set(); // { office, role } for each TV connected now (attachCast)
 
-  async function createLink(office, role, by) {
+  /** `echo`: the Echo on the list it is for, which then gets this name too. */
+  async function createLink(office, role, by, echo = null) {
     if (!ROLES.includes(role)) throw err('Choose Kitchen Display, Customer Display or Now playing.', 400);
     await ensure();
     await pool.query('DELETE FROM epos_play_alexa_links WHERE expires_at < ?', [now()]);
@@ -366,33 +405,70 @@ function createAlexa({ pool, play, kitchen = require('./kitchen'), adverts = (of
       if (!taken) break;
     }
     const expires = new Date(now().getTime() + LINK_MINUTES * 60000);
-    await pool.query('INSERT INTO epos_play_alexa_links (code_hash, office, role, created_by, expires_at) VALUES (?, ?, ?, ?, ?)', [hash(code), office, role, by || null, expires]);
-    return { code, role, expires_at: expires.toISOString() };
+    let key = null;
+    if (echo) {
+      const e = echosOf(await rowsOf(office), now().getTime()).echos.find((x) => x.key === String(echo));
+      if (!e) throw err('That Echo is not on the list any more.', 404);
+      key = e.key;
+      // Not settled yet: a key that stays the same until the code is used.
+      if (e.rows.some((r) => r.echo !== key)) { key = newKey('x'); await setOn(e.rows, 'echo', key); }
+    }
+    await pool.query('INSERT INTO epos_play_alexa_links (code_hash, office, role, created_by, expires_at, echo) VALUES (?, ?, ?, ?, ?, ?)', [hash(code), office, role, by || null, expires, key]);
+    return { code, role, expires_at: expires.toISOString(), say: spokenName(role), echo: key };
   }
 
-  async function unlink(office, id) {
-    await ensure();
-    await pool.query('DELETE FROM epos_play_alexa_devices WHERE office = ? AND id = ?', [office, Number(id)]);
-    sounds.stop(Number(id));
+  /** The whole Echo, or `only` the one name. */
+  async function unlink(office, id, only = false) {
+    const it = await echoWith(office, id);
+    if (it) await forget(only ? [it.row] : it.echo.rows);
     changed(office);
     return { ok: true };
   }
 
   /** "Bar", "Pass": told apart when a venue has several. Empty clears it. */
   async function rename(office, id, name) {
-    await ensure();
     const clean = String(name || '').replace(/\s+/g, ' ').trim().slice(0, 60);
-    await pool.query('UPDATE epos_play_alexa_devices SET name = ? WHERE office = ? AND id = ?', [clean || null, office, Number(id)]);
+    const it = await echoWith(office, id);
+    if (it) await setOn(it.echo.rows, 'name', clean || null);
     changed(office);
     return { ok: true };
   }
 
+  /** The owner knows which names are on one Echo: 'own' for one that is by itself, or the key of the Echo it is on. */
+  async function setEcho(office, id, to) {
+    const it = await echoWith(office, id);
+    if (!it) throw err('That Echo is not on the list any more.', 404);
+    if (to === 'own') await setOn([it.row], 'echo', newKey('own-'));
+    else {
+      const other = it.echos.find((e) => e.key === String(to || ''));
+      if (!other) throw err('That Echo is not on the list any more.', 404);
+      if (other.rows.includes(it.row)) return { ok: true };
+      if (other.rows.some((r) => nameOf(r) === nameOf(it.row))) throw err('That is another Echo: it is already linked with the same name.', 409);
+      if (it.row.shape && sizeOf(other) && it.row.shape !== sizeOf(other)) throw err('That is another Echo: its screen is a different size.', 409);
+      await tie(it.row, other.rows, newKey('t'));
+    }
+    changed(office);
+    return { ok: true };
+  }
+  /** `row` is on the Echo that has `rows`, and is called what it is called. */
+  async function tie(row, rows, key) {
+    await setOn([row, ...rows].filter((r) => r.echo !== key), 'echo', key);
+    row.echo = key;
+    await calledAs(row, rows);
+  }
+  async function calledAs(row, rows) {
+    for (const column of ['name', 'till']) {
+      const value = (rows.find((r) => r[column]) || {})[column];
+      if (value && row[column] !== value) { await setOn([row], column, value); row[column] = value; }
+    }
+  }
+
   /** What this Echo does, chosen in Go or the back office. A screen changes at its next request, in seconds. */
   async function setRole(office, id, role) {
-    await ensure();
-    const it = (await devices(office)).find((d) => d.id === Number(id));
-    if (it && !it.roles.includes(role)) throw err(it.screen ? 'Choose Kitchen Display, Customer Display or Now playing.' : 'This Echo has no screen. Choose Music or Order sounds.', 400);
-    if (!it && !ROLES.includes(role)) throw err('Choose Kitchen Display, Customer Display or Now playing.', 400);
+    const found = await echoWith(office, id);
+    const screen = !found || found.row.shape !== 'none';
+    if (found && !(screen ? ROLES : SPEAKER_ROLES).includes(role)) throw err(screen ? 'Choose Kitchen Display, Customer Display or Now playing.' : 'This Echo has no screen. Choose Music or Order sounds.', 400);
+    if (!found && !ROLES.includes(role)) throw err('Choose Kitchen Display, Customer Display or Now playing.', 400);
     await pool.query('UPDATE epos_play_alexa_devices SET role = ? WHERE office = ? AND id = ?', [role, office, Number(id)]);
     if (role !== 'sounds') sounds.stop(Number(id));
     changed(office);
@@ -401,8 +477,8 @@ function createAlexa({ pool, play, kitchen = require('./kitchen'), adverts = (of
 
   /** Whose bill a Customer Display shows: one till's, or (null) the last one touched. */
   async function setTill(office, id, till) {
-    await ensure();
-    await pool.query('UPDATE epos_play_alexa_devices SET till = ? WHERE office = ? AND id = ?', [String(till || '').slice(0, 64) || null, office, Number(id)]);
+    const it = await echoWith(office, id);
+    if (it) await setOn(it.echo.rows, 'till', String(till || '').slice(0, 64) || null);
     changed(office);
     return { ok: true };
   }
@@ -507,21 +583,20 @@ function createAlexa({ pool, play, kitchen = require('./kitchen'), adverts = (of
 
   async function view(office) {
     await ensure();
-    const [list, s, linked, chosen, venue] = await Promise.all([devices(office), screens(office), accounts.list(office), settings.get(office), settings.venueBrand(office)]);
+    const [{ devices: list, echos, older_echos }, s, linked, chosen, venue] = await Promise.all([echoList(office), screens(office), accounts.list(office), settings.get(office), settings.venueBrand(office)]);
     const tills = relay ? relay.tills(office) : [];
     // A Customer Display that follows one till shows that till's bill, not the last one touched.
     const own = new Map();
     for (const till of new Set(list.filter((d) => d.role === 'customer' && d.till).map((d) => d.till))) own.set(till, (await screens(office, { only: 'customer', till })).customer);
-    for (const d of list) if (d.role === 'customer' && own.has(d.till)) d.shows = own.get(d.till);
-    return { tills, configured: skills.length > 0, skill_name: 'Vesopa Play', devices: list, screens: s, accounts: linked, settings: chosen, venue_look: venue, can_connect: amazon.ready };
+    list.forEach((d, i) => { if (d.role === 'customer' && own.has(d.till)) { d.shows = own.get(d.till); echos[i].now.shows = d.shows; } });
+    return { tills, configured: skills.length > 0, skill_name: 'Vesopa Play', devices: list, echos, older_echos, screens: s, accounts: linked, settings: chosen, venue_look: venue, can_connect: amazon.ready };
   }
 
   /** "Disconnect" in Go or the back office: that Amazon account's Echos. */
   async function disconnect(office, id) {
-    await ensure();
-    const had = await devices(office);
+    const had = await rowsOf(office);
     await accounts.remove(office, id);
-    const left = new Set((await devices(office)).map((d) => d.id));
+    const left = new Set((await rowsOf(office)).map((d) => d.id));
     for (const d of had) if (!left.has(d.id)) sounds.stop(d.id);
     changed(office);
     return { ok: true };
@@ -636,6 +711,7 @@ function createAlexa({ pool, play, kitchen = require('./kitchen'), adverts = (of
     if (row) {
       const away = !row.last_seen || now() - new Date(row.last_seen) > 60000;
       const kind = shape || row.shape || null;
+      if (starts(row, 'old-')) { await setOn([row], 'echo', null); row.echo = null; } // it is in use after all
       pool.query('UPDATE epos_play_alexa_devices SET last_seen = ?, shape = ? WHERE id = ?', [now(), kind, row.id])
         .then(() => { if (away || kind !== (row.shape || null)) changed(row.office); }).catch(() => {});
     }
@@ -646,7 +722,7 @@ function createAlexa({ pool, play, kitchen = require('./kitchen'), adverts = (of
   async function setScreen(key, acct, role, shape = null, skill = null) {
     await pool.query(
       `INSERT INTO epos_play_alexa_devices (office, device_hash, role, name, linked_by, linked_at, last_seen, link_id, shape, skill) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-       ON DUPLICATE KEY UPDATE office = VALUES(office), role = VALUES(role), linked_by = VALUES(linked_by), linked_at = VALUES(linked_at), link_id = VALUES(link_id), shape = VALUES(shape), skill = VALUES(skill)`,
+       ON DUPLICATE KEY UPDATE echo = IF(office = VALUES(office), echo, NULL), office = VALUES(office), role = VALUES(role), linked_by = VALUES(linked_by), linked_at = VALUES(linked_at), link_id = VALUES(link_id), shape = VALUES(shape), skill = VALUES(skill)`,
       [acct.office, key, role, null, acct.linked_by, now(), now(), acct.id, shape, skill]);
     const [[row]] = await pool.query('SELECT * FROM epos_play_alexa_devices WHERE device_hash = ?', [key]);
     changed(acct.office);
@@ -680,8 +756,48 @@ function createAlexa({ pool, play, kitchen = require('./kitchen'), adverts = (of
     // On the list from its first word, as what the skill's name says. A skill
     // with no screen of its own asks; with no screen there is nothing to
     // choose: it answers and plays music until it is given the order sounds.
-    if (!dev && acct && key) dev = await setScreen(key, acct, opensAs(skill, body) || (hasScreen(body) ? '' : 'nowplaying'), shape, skill.role);
+    if (!dev && acct && key) dev = { ...(await setScreen(key, acct, opensAs(skill, body) || (hasScreen(body) ? '' : 'nowplaying'), shape, skill.role)), arrived: true };
     return { acct, dev };
+  }
+
+  // ---- Which Echo it is (alexa_echos.js) ------------------------------------------
+  const userOf = (body) => { const u = body.context && body.context.System && body.context.System.user; return u && u.userId ? hash(u.userId) : null; };
+  const opened = new Map(); // echo -> { id, at }: the name it was last opened with
+
+  /** An Echo opens a skill, or is back after a while: rows it has left behind go, and it takes its place on the list. */
+  async function arrived(dev, body, skill, { quietFor = 0 } = {}) {
+    const at = now().getTime();
+    const user = userOf(body);
+    if (user && dev.user_hash !== user) await setOn([dev], 'user_hash', user);
+    Object.assign(dev, { user_hash: user || dev.user_hash || null, shape: shapeOf(body) || dev.shape });
+    let rows = (await rowsOf(dev.office)).filter((r) => r.id !== dev.id);
+    if (dev.link_id && skill.role && user) {
+      const dead = rows.filter((r) => r.link_id === dev.link_id && nameOf(r) === nameOf(dev) && r.user_hash && r.user_hash !== user);
+      if (dead.length) {
+        // The one Echo of this size there was: this is it, with its name.
+        const was = dead.filter((r) => r.shape === dev.shape);
+        await forget(dead);
+        rows = rows.filter((r) => !dead.includes(r));
+        if (was.length === 1 && !dev.echo) {
+          await calledAs(dev, was);
+          if (was[0].echo && !starts(was[0], 'old-')) { dev.echo = was[0].echo; await setOn([dev], 'echo', dev.echo); }
+        }
+        changed(dev.office);
+      }
+    }
+    if (!dev.echo) {
+      const e = likelyEcho(dev, [...rows, dev], at, quietFor);
+      if (e) { await tie(dev, e.rows, starts({ echo: e.key }, 'e') ? newKey('x') : e.key); changed(dev.office); }
+    }
+    return dev;
+  }
+  /** Still showing its page while the other name has been open for a while: two Echos, not one. */
+  async function twoAtOnce(dev) {
+    const o = opened.get(dev.echo);
+    if (!o || o.id === dev.id || !starts(dev, 'x') || now().getTime() - o.at < 20000) return;
+    opened.delete(dev.echo);
+    await setOn([{ id: o.id }], 'echo', newKey('own-'));
+    changed(dev.office);
   }
 
   /**
@@ -699,10 +815,22 @@ function createAlexa({ pool, play, kitchen = require('./kitchen'), adverts = (of
     const role = opensAs(skill, body) || link.role;
     await pool.query(
       `INSERT INTO epos_play_alexa_devices (office, device_hash, role, name, linked_by, linked_at, last_seen, shape, skill) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
-       ON DUPLICATE KEY UPDATE office = VALUES(office), role = VALUES(role), linked_by = VALUES(linked_by), linked_at = VALUES(linked_at), link_id = NULL, shape = VALUES(shape), skill = VALUES(skill)`,
+       ON DUPLICATE KEY UPDATE echo = IF(office = VALUES(office), echo, NULL), office = VALUES(office), role = VALUES(role), linked_by = VALUES(linked_by), linked_at = VALUES(linked_at), link_id = NULL, shape = VALUES(shape), skill = VALUES(skill)`,
       [link.office, key, role, null, link.created_by, now(), now(), shape, skill.role]);
     const [[row]] = await pool.query('SELECT * FROM epos_play_alexa_devices WHERE device_hash = ?', [key]);
     if (role !== 'sounds') sounds.stop(row.id);
+    const at = now().getTime();
+    const on = link.echo ? (await rowsOf(link.office)).filter((r) => r.echo === link.echo && r.id !== row.id) : [];
+    // Its row with this name from before, unless that one is in use now: then
+    // the code was said to another Echo than the one it was made for.
+    const before = on.filter((r) => nameOf(r) === nameOf(row));
+    if (on.length && !before.some((r) => at - seenAt(r) < 60000) && (!shape || !sizeOf({ rows: on }) || sizeOf({ rows: on }) === shape)) {
+      await tie(row, on, newKey('t'));
+      await setOn(before, 'echo', newKey('old-'));
+    }
+    // Somebody has been saying numbers to this Echo: one that has just asked for news is another.
+    await arrived(row, body, skill, { quietFor: 5000 });
+    if (row.echo) opened.set(row.echo, { id: row.id, at });
     changed(link.office);
     return row;
   }
@@ -928,6 +1056,7 @@ function createAlexa({ pool, play, kitchen = require('./kitchen'), adverts = (of
     try {
       return await act();
     } catch (e) {
+      if (e.code === 'spotify_refused') return 'Spotify does not allow this account in Vesopa Play yet. Use another account in Vesopa Go.';
       if (e.status === 404) return 'No Spotify speaker is playing. Choose a speaker in Vesopa Go first, or say "Alexa, Spotify Connect" to wake this Echo.';
       if (e.status === 409) return 'Spotify is not connected for this venue. Connect it in Vesopa Go under Vesopa Play.';
       if (e.status === 403) return 'Vesopa Play is switched off for this venue.';
@@ -967,6 +1096,15 @@ function createAlexa({ pool, play, kitchen = require('./kitchen'), adverts = (of
     let intent = req.type === 'IntentRequest' ? req.intent && req.intent.name : null;
 
     note(body, dev, intent, acct, skill);
+    if (dev) {
+      const launch = req.type === 'LaunchRequest';
+      const user = userOf(body);
+      if (launch || dev.arrived || !dev.last_seen || now() - new Date(dev.last_seen) > 60000 || (user && dev.user_hash !== user)) {
+        try { dev = await arrived(dev, body, skill); } catch (e) { if (log.warn) log.warn('[alexa] which Echo', e.message); }
+        if (dev.echo && (launch || dev.arrived)) opened.set(dev.echo, { id: dev.id, at: now().getTime() });
+      }
+      if (req.type === 'Alexa.Presentation.APL.UserEvent') await twoAtOnce(dev);
+    }
 
     const nothing = { version: '1.0', response: {} };
     if (req.type === 'SessionEndedRequest' || req.type === 'System.ExceptionEncountered') return nothing;
@@ -1252,7 +1390,7 @@ function createAlexa({ pool, play, kitchen = require('./kitchen'), adverts = (of
     });
   }
 
-  return { touched, changed, wantsBills, useRelay: (r) => { relay = r; }, attachCast, openSounds, setTill, ensure, accounts, amazon, disconnect, devices, createLink, unlink, setRole, rename, saveSettings, looks, screens, view, handle, castToken, castScreen, verifyOn: verify, skillId, fetchImpl, now };
+  return { echoList, setEcho, touched, changed, wantsBills, useRelay: (r) => { relay = r; }, attachCast, openSounds, setTill, ensure, accounts, amazon, disconnect, devices, createLink, unlink, setRole, rename, saveSettings, looks, screens, view, handle, castToken, castScreen, verifyOn: verify, skillId, fetchImpl, now };
 }
 
 /** Routes: the skill endpoint (root) plus the till and back-office views. */
@@ -1295,16 +1433,17 @@ function alexaRoutes({ svc, secret, pool }) {
   };
   const mount = (r, officeOf, byOf, view, admin) => {
     r.get('/play/alexa', view, wrap(officeOf, byOf, (req, o) => svc.view(o)));
-    r.post('/play/alexa/link', admin, wrap(officeOf, byOf, (req, o, by) => svc.createLink(o, String((req.body && req.body.role) || ''), by)));
+    r.post('/play/alexa/link', admin, wrap(officeOf, byOf, (req, o, by) => svc.createLink(o, String((req.body && req.body.role) || ''), by, req.body && req.body.echo)));
     r.post('/play/alexa/devices/:id', admin, wrap(officeOf, byOf, async (req, o) => {
       const b = req.body || {};
       if (b.role != null) await svc.setRole(o, req.params.id, String(b.role));
       if (b.name != null) await svc.rename(o, req.params.id, b.name);
       if (b.till !== undefined) await svc.setTill(o, req.params.id, b.till);
+      if (b.echo) await svc.setEcho(o, req.params.id, String(b.echo));
       return { ok: true };
     }));
     r.post('/play/alexa/settings', admin, wrap(officeOf, byOf, (req, o) => svc.saveSettings(o, req.body || {})));
-    r.post('/play/alexa/devices/:id/unlink', admin, wrap(officeOf, byOf, (req, o) => svc.unlink(o, req.params.id)));
+    r.post('/play/alexa/devices/:id/unlink', admin, wrap(officeOf, byOf, (req, o) => svc.unlink(o, req.params.id, Boolean(req.body && req.body.only === true))));
     r.post('/play/alexa/accounts/:id/disconnect', admin, wrap(officeOf, byOf, (req, o) => svc.disconnect(o, req.params.id)));
   };
 
