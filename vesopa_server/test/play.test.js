@@ -98,6 +98,7 @@ function fakeSpotify() {
     const token = String((opts.headers || {}).Authorization || '').replace('Bearer ', '');
     // As Spotify says it: a 403 whose body is not JSON.
     if (refuses.has(token)) return { ok: false, status: 403, text: async () => 'User not registered in the Developer Dashboard' };
+    if (answers[u.pathname] && answers[u.pathname][2] === 'plain') { const [status, words] = answers[u.pathname]; return { ok: false, status, text: async () => words }; }
     if (answers[u.pathname]) return reply(...answers[u.pathname]);
     if (u.pathname === '/v1/me') return reply(200, { id: 'kitchen', display_name: 'Kitchen Music', product: 'premium', country: 'GB' });
     if (u.pathname === '/v1/me/player/devices') return reply(200, { devices: [
@@ -261,6 +262,32 @@ function fakeSpotify() {
   await svc.spotifyAction(NEW, 'next');
   assert.strictEqual((await svc.status(NEW)).spotify.connected, true);
   ok('an account Spotify refuses is never "connected", never replaces one that works, and clears by itself');
+
+  // Spotify stopped the whole app: not this account's fault, and said so.
+  const OWNERS = 'Active premium subscription required for the owner of the app. When the subscription status changes, it can take a few hours.';
+  answers['/v1/me/player/next'] = [403, OWNERS, 'plain'];
+  await assert.rejects(svc.spotifyAction(NEW, 'next'), (e) => e.code === 'spotify_refused' && e.message === spotify.OWNER);
+  sv = (await svc.status(NEW)).spotify;
+  assert.deepStrictEqual([sv.refused, sv.refused_why], [true, 'vesopa']);
+  // Paid for, but the account is not on the list: the reason changes with it.
+  answers['/v1/me/player/next'] = [403, 'Check settings on https://developer.spotify.com/dashboard, the user may not be registered.', 'plain'];
+  await assert.rejects(svc.spotifyAction(NEW, 'next'), (e) => e.message === spotify.REFUSED);
+  sv = (await svc.status(NEW)).spotify;
+  assert.deepStrictEqual([sv.refused, sv.refused_why, sv.last_error], [true, null, spotify.REFUSED]);
+  delete answers['/v1/me/player/next'];
+  await svc.spotifyAction(NEW, 'next');
+  ok("Vesopa's own account without Premium is told apart from an account not on the list");
+
+  // The Spotify app on the phone asked: its own state, and no challenge to answer.
+  const app = await svc.beginSpotifyApp(NEW, 'boss@x.test');
+  assert.deepStrictEqual([app.client_id, app.redirect_uri], ['SPCLIENT', 'vesopago://spotify-auth']);
+  assert.ok(app.scopes.includes('user-modify-playback-state') && app.state.length === 48);
+  sp.calls.length = 0;
+  assert.strictEqual((await svc.finishSpotify(app.state, 'FROM-APP')).account, 'Kitchen Music');
+  const swap = new URLSearchParams(sp.calls.find((c) => c.path === '/api/token').body);
+  assert.deepStrictEqual([swap.get('code'), swap.get('redirect_uri'), swap.has('code_verifier')], ['FROM-APP', 'vesopago://spotify-auth', false]);
+  await assert.rejects(svc.finishSpotify(app.state, 'AGAIN'), /expired/);
+  ok('a sign-in through the Spotify app: one state, once, exchanged here');
 
   // Disconnect wins over a renewal that was on its way.
   pool.db.conns.get(`${NEW}|spotify`).access_until = null;

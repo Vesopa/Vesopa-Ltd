@@ -10,6 +10,7 @@
 // be installed; Spotify shows its own lock-screen controls.
 
 import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
 import 'package:spotify_sdk/spotify_sdk.dart';
 
 import '../config/constants.dart' show spotifyClientId, spotifySdkRedirect;
@@ -71,6 +72,34 @@ class SpotifyOnDevice {
         return tr('Spotify was not allowed. Try again and choose Agree in the Spotify app.');
       }
       return tr('Spotify did not connect: {0}', [text]);
+    }
+  }
+
+  static const _signIn = MethodChannel('com.vesopa.go/spotify');
+
+  /// Asks the Spotify app on this device to connect the venue's account
+  /// (owner, 2026-12-23: "Spotify should be connected using the app"), and
+  /// gives back the code for the back office. [asked] is the back office's own
+  /// `app` answer (vesopa_server src/play.js beginSpotifyApp).
+  ///
+  /// Null: there is no Spotify app here, so Spotify's web sign-in is used. A
+  /// [PlatformException] with 'CANCELED' when the person said no.
+  /// ios/Runner/SpotifySignIn.swift, android SpotifySignIn.kt.
+  static Future<String?> askApp(Map<String, dynamic> asked) async {
+    if (!supported) return null;
+    try {
+      final code = await _signIn.invokeMethod<String>('authorize', {
+        'clientId': '${asked['client_id']}',
+        'redirect': '${asked['redirect_uri']}',
+        'scopes': [for (final s in (asked['scopes'] as List? ?? const [])) '$s'],
+        'state': '${asked['state']}',
+      });
+      return (code ?? '').isEmpty ? null : code;
+    } on MissingPluginException {
+      return null;
+    } on PlatformException catch (e) {
+      if (e.code == 'NO_APP') return null;
+      rethrow;
     }
   }
 

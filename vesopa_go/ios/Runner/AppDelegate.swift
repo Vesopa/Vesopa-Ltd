@@ -12,6 +12,7 @@ import UIKit
   private var teya: TeyaBridge?
   private var appleMusic: AnyObject?
   private var audioRoute: GoAudioRoute?
+  private var spotifySignIn: SpotifySignIn?
 
   override func application(
     _ application: UIApplication,
@@ -34,6 +35,10 @@ import UIKit
     // Vesopa Play: this device's speaker (AirPlay, Bluetooth) and volume (GoAudioRoute below).
     if let registrar = engineBridge.pluginRegistry.registrar(forPlugin: "GoAudioRoute") {
       audioRoute = GoAudioRoute(messenger: registrar.messenger())
+    }
+    // Vesopa Play: the Spotify app connects the venue's account (SpotifySignIn.swift).
+    if let registrar = engineBridge.pluginRegistry.registrar(forPlugin: "SpotifySignIn") {
+      spotifySignIn = SpotifySignIn(messenger: registrar.messenger())
     }
     // Vesopa Play: Apple Music inside Go with Apple's MusicKit (GoAppleMusic below).
     if let registrar = engineBridge.pluginRegistry.registrar(forPlugin: "GoAppleMusic") {

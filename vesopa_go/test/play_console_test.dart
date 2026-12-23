@@ -211,6 +211,8 @@ class _FakeApi extends TapApi {
     posts.add((path, body));
     if (path.endsWith('/alexa/connect')) return const {'app': 'https://alexa.amazon.com/spa/skill-account-linking-consent?state=S9', 'web': 'https://www.amazon.com/ap/oa?state=S9', 'state': 'S9'};
     if (path.endsWith('/alexa/finish')) return {'connected': body['code'] != null};
+    if (path.endsWith('/spotify/connect')) return {'url': 'https://accounts.spotify.com/authorize?state=S', if (body['app'] == true) 'app': const {'client_id': 'CID', 'redirect_uri': 'vesopago://spotify-auth', 'scopes': ['a', 'b'], 'state': 'STATE-APP'}};
+    if (path.endsWith('/spotify/finish')) return const {'ok': true, 'account': 'Meirion Davies', 'premium': true};
     if (path.endsWith('/cast/token')) return {'token': 'T'};
     if (path.endsWith('/play/link')) return const {'code': 'K7QM2X', 'url': 'https://play.vesopa.com/connect?c=K7QM2X'};
     if (path.endsWith('/alexa/link')) return const {'code': '481920'};
@@ -1256,6 +1258,44 @@ void main() {
       expect(find.text('Spotify only allows accounts Vesopa has added. Ask Vesopa to add this account\'s email, then try again.'), findsOneWidget);
       expect(tester.takeException(), isNull);
       await _close(tester, box);
+    });
+  }
+
+  testWidgets('Spotify paused Vesopa Play itself: the venue is not told to change account', (tester) async {
+    final fake = _FakeApi()..spotify = {'connected': false, 'status': 'refused', 'refused': true, 'refused_why': 'vesopa', 'account': 'Meirion Davies'};
+    final (_, box) = await open(tester, const Size(1080, 810), Brightness.light, GlobalKey(), fake: fake);
+    await tester.pump(const Duration(seconds: 1));
+    expect(find.text('Spotify has paused Vesopa Play'), findsOneWidget);
+    expect(find.text('Try again'), findsOneWidget);
+    expect(find.text('Use another account'), findsNothing);
+    expect(tester.takeException(), isNull);
+    await _close(tester, box);
+  });
+
+  for (final (name, answer, said) in <(String, Object, String)>[
+    ('says yes', 'CODE-1', 'Meirion Davies is connected.'),
+    ('says no', PlatformException(code: 'CANCELED'), 'Spotify sign-in was cancelled.'),
+  ]) {
+    testWidgets('Connect with Spotify asks the Spotify app on the iPad, which $name', (tester) async {
+      debugDefaultTargetPlatformOverride = TargetPlatform.iOS;
+      const channel = MethodChannel('com.vesopa.go/spotify');
+      final asked = <MethodCall>[];
+      tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(channel, (c) async {
+        asked.add(c);
+        if (answer is PlatformException) throw answer;
+        return answer;
+      });
+      final (api, box) = await open(tester, const Size(1080, 810), Brightness.light, GlobalKey(), fake: _FakeApi()..spotify = {'connected': false});
+      await tapOn(tester, find.byType(SpotifyConnectButton).first);
+      await tester.pump(const Duration(milliseconds: 300));
+      expect(api.posts.firstWhere((p) => p.$1.endsWith('spotify/connect')).$2, {'via': 'app', 'app': true});
+      expect(asked.single.arguments, {'clientId': 'CID', 'redirect': 'vesopago://spotify-auth', 'scopes': ['a', 'b'], 'state': 'STATE-APP'});
+      expect([for (final p in api.posts) if (p.$1.endsWith('spotify/finish')) p.$2], answer == 'CODE-1' ? [{'code': 'CODE-1', 'state': 'STATE-APP'}] : isEmpty);
+      expect(find.text(said), findsOneWidget);
+      await tester.pump(const Duration(seconds: 5));
+      await _close(tester, box);
+      tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(channel, null);
+      debugDefaultTargetPlatformOverride = null;
     });
   }
 

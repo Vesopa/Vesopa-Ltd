@@ -248,10 +248,13 @@ class SpeakerAndVolume extends StatelessWidget {
 
 /// Spotify said no to the account: once, in plain words, with two ways out.
 class SpotifyRefusedNotice extends StatelessWidget {
-  const SpotifyRefusedNotice({super.key, this.account, required this.onOther, required this.onTryAgain});
+  const SpotifyRefusedNotice({super.key, this.account, this.byVesopa = false, required this.onOther, required this.onTryAgain});
 
   /// Null: Spotify often gives no name for an account it refuses.
   final String? account;
+
+  /// Spotify stopped Vesopa Play itself: no other account would help.
+  final bool byVesopa;
   final VoidCallback onOther;
   final VoidCallback onTryAgain;
 
@@ -268,13 +271,16 @@ class SpotifyRefusedNotice extends StatelessWidget {
         padding: const EdgeInsets.fromLTRB(16, 14, 16, 12),
         decoration: BoxDecoration(color: dark ? const Color(0xFF3A2E12) : const Color(0xFFFFF3D6), borderRadius: BorderRadius.circular(16)),
         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Text((account ?? '').isEmpty ? tr('Spotify has not accepted this account yet') : tr('Spotify has not accepted {0} yet', [account!]), style: const TextStyle(fontSize: 18, height: 1.25, fontWeight: FontWeight.w800)),
+          Text(byVesopa ? tr('Spotify has paused Vesopa Play') : (account ?? '').isEmpty ? tr('Spotify has not accepted this account yet') : tr('Spotify has not accepted {0} yet', [account!]), style: const TextStyle(fontSize: 18, height: 1.25, fontWeight: FontWeight.w800)),
           const SizedBox(height: 4),
-          Text(tr('Its music and speakers cannot be used here until it does.'), style: const TextStyle(fontSize: 16, height: 1.35)),
+          Text(byVesopa ? tr('Your account is fine. Vesopa has to renew its own Spotify Premium; it then works again by itself.') : tr('Its music and speakers cannot be used here until it does.'), style: const TextStyle(fontSize: 16, height: 1.35)),
           const SizedBox(height: 10),
           Wrap(spacing: 10, runSpacing: 8, children: [
-            FilledButton(style: FilledButton.styleFrom(minimumSize: const Size(48, 48), textStyle: style), onPressed: onOther, child: Text(tr('Use another account'))),
-            OutlinedButton(style: OutlinedButton.styleFrom(minimumSize: const Size(48, 48), textStyle: style), onPressed: () => showSpotifyFix(context, onTryAgain: onTryAgain), child: Text(tr('How to fix'))),
+            if (byVesopa) OutlinedButton(style: OutlinedButton.styleFrom(minimumSize: const Size(48, 48), textStyle: style), onPressed: onTryAgain, child: Text(tr('Try again')))
+            else ...[
+              FilledButton(style: FilledButton.styleFrom(minimumSize: const Size(48, 48), textStyle: style), onPressed: onOther, child: Text(tr('Use another account'))),
+              OutlinedButton(style: OutlinedButton.styleFrom(minimumSize: const Size(48, 48), textStyle: style), onPressed: () => showSpotifyFix(context, onTryAgain: onTryAgain), child: Text(tr('How to fix'))),
+            ],
           ]),
         ]),
       ),

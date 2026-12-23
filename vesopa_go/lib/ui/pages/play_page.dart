@@ -32,6 +32,7 @@ import '../../play/cast.dart';
 import '../../play/play_home.dart';
 import '../../play/play_state.dart';
 import '../../play/play_trouble.dart';
+import '../../play/spotify_device.dart';
 import '../../play/videos_page.dart';
 import '../theme.dart';
 import 'play_bits.dart';
@@ -140,16 +141,23 @@ class _PlayPageState extends ConsumerState<PlayPage> {
     }
   }
 
-  /// Spotify's own sign-in in the app's sign-in sheet (it hands over to the
-  /// Spotify app where one is installed), back to vesopago://spotify-auth.
+  /// The Spotify app on this device asks, where there is one; else Spotify's
+  /// web sign-in in the app's sign-in sheet, back to vesopago://spotify-auth.
+  /// (The sheet never hands over to the Spotify app by itself.)
   ///
   /// [another]: a sheet that keeps no cookies (iPhone, iPad, and Android's
   /// browsers that can), so Spotify asks who it is instead of offering the
   /// account that signed in last (owner, 2026-12-23: "I cannot use another
-  /// account").
+  /// account"). The Spotify app only ever offers the account it is on, so it
+  /// is not asked then.
   Future<void> _connectSpotifyHere({bool another = false}) async {
     try {
-      final r = await _api.post('/till/play/spotify/connect', const {'via': 'app'});
+      final r = await _api.post('/till/play/spotify/connect', {'via': 'app', if (!another) 'app': true});
+      final asked = r['app'];
+      if (asked is Map) {
+        final code = await SpotifyOnDevice.askApp(asked.cast<String, dynamic>());
+        if (code != null) return await _finishSpotify(code, '${asked['state']}');
+      }
       final answer = await FlutterWebAuth2.authenticate(url: r['url'] as String, callbackUrlScheme: 'vesopago', options: FlutterWebAuth2Options(preferEphemeral: another));
       final back = Uri.parse(answer);
       final code = back.queryParameters['code'];
@@ -157,14 +165,7 @@ class _PlayPageState extends ConsumerState<PlayPage> {
         if (mounted) playSay(context, back.queryParameters['error'] == 'access_denied' ? tr('Spotify sign-in was cancelled.') : tr('Spotify did not connect.'));
         return;
       }
-      final done = await _api.post('/till/play/spotify/finish', {'code': code, 'state': back.queryParameters['state']});
-      _home.forget('spotify');
-      if (mounted) {
-        playSay(context, done['premium'] == false
-            ? tr('{0} is connected, but it is not Premium: Spotify only lets Premium accounts be controlled.', [done['account']])
-            : tr('{0} is connected.', [done['account']]));
-      }
-      await _load();
+      await _finishSpotify(code, back.queryParameters['state']);
     } on PlatformException catch (e) {
       if (mounted) playSay(context, e.code == 'CANCELED' ? tr('Spotify sign-in was cancelled.') : tr('Spotify sign-in could not open here. Use another phone instead.'));
     } on TapApiError catch (e) {
@@ -172,10 +173,25 @@ class _PlayPageState extends ConsumerState<PlayPage> {
       if (troubleOf(e) != PlayTrouble.refused) return playSay(context, playWords(e));
       // The one that worked before still does; else the card says it all.
       final kept = '${e.body['kept'] ?? ''}';
+      if (e.body['why'] == 'vesopa') {
+        playSay(context, tr('Spotify has paused Vesopa Play. Vesopa has to put this right.'));
+        return _load();
+      }
       final who = '${e.body['account'] ?? ''}';
       if (kept.isNotEmpty) playSay(context, who.isEmpty ? tr('Spotify has not accepted that account yet. {0} is still connected.', [kept]) : tr('Spotify has not accepted {0} yet. {1} is still connected.', [who, kept]));
       await _load();
     }
+  }
+
+  Future<void> _finishSpotify(String code, String? state) async {
+    final done = await _api.post('/till/play/spotify/finish', {'code': code, 'state': state});
+    _home.forget('spotify');
+    if (mounted) {
+      playSay(context, done['premium'] == false
+          ? tr('{0} is connected, but it is not Premium: Spotify only lets Premium accounts be controlled.', [done['account']])
+          : tr('{0} is connected.', [done['account']]));
+    }
+    await _load();
   }
 
   Future<void> _disconnect(String provider, String name) async {
@@ -509,7 +525,7 @@ class _PlayPageState extends ConsumerState<PlayPage> {
     }
     if (!home.has('configured', 'spotify')) return words(tr('Not set up on this back office yet.'));
     if (_home.refused) {
-      return Padding(padding: const EdgeInsets.symmetric(vertical: 8), child: SpotifyRefusedNotice(account: '${home.spotifyAccount['account'] ?? ''}', onOther: () => _connectSpotifyHere(another: true), onTryAgain: () => unawaited(_load())));
+      return Padding(padding: const EdgeInsets.symmetric(vertical: 8), child: SpotifyRefusedNotice(account: '${home.spotifyAccount['account'] ?? ''}', byVesopa: home.spotifyAccount['refused_why'] == 'vesopa', onOther: () => _connectSpotifyHere(another: true), onTryAgain: () => unawaited(_load())));
     }
     if (!home.has('spotify', 'connected')) {
       return words(home.spotifyAccount['status'] == 'expired' ? tr('Spotify asked to be connected again.') : tr('Connect the venue\'s Spotify Premium account to choose music and speakers from here.'), [SpotifyConnectButton(onPressed: _connectSpotifyHere), other(tr('Use another phone instead'), _connect)]);

@@ -19,6 +19,13 @@ import io.flutter.plugin.common.MethodChannel
  */
 class MainActivity : AudioServiceFragmentActivity() {
 
+    private var spotifySignIn: SpotifySignIn? = null
+
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        if (spotifySignIn?.onActivityResult(requestCode, resultCode, data) == true) return
+        super.onActivityResult(requestCode, resultCode, data)
+    }
+
     private fun isTelevision(): Boolean {
         val pm = packageManager
         if (pm.hasSystemFeature(PackageManager.FEATURE_LEANBACK)) return true
@@ -48,6 +55,8 @@ class MainActivity : AudioServiceFragmentActivity() {
         GoNsd(applicationContext, flutterEngine.dartExecutor.binaryMessenger, "com.vesopa.go/castfind", "_googlecast._tcp.")
         // Teya card machines through Teya's own SDK, pairing code (TeyaBridge.kt).
         TeyaBridge(flutterEngine.dartExecutor.binaryMessenger)
+        // Vesopa Play: the Spotify app connects the venue's account (SpotifySignIn.kt).
+        spotifySignIn = SpotifySignIn(this, flutterEngine.dartExecutor.binaryMessenger)
         // Google Wallet Smart Tap: Go reads a member's Wallet card by NFC (SmartTapBridge.kt).
         SmartTapBridge(flutterEngine.dartExecutor.binaryMessenger)
         // This device's settings (lib/ui/device_prefs.dart, lib/ui/tv.dart).
