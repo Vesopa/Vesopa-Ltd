@@ -34,7 +34,7 @@ First "Alexa, open Vesopa Screen", or put "Alexa, ask Vesopa Screen" in front. "
 | "play some jazz", "pause", "next song", "volume up", "what's playing" (only with music by voice on) | The venue's Spotify |
 | "show the speakers", "move the music to the bar" (only with music by voice on) | Lists the speakers, or moves the music to one |
 
-A Customer Display can't mark orders ready or bring them back, because customers can talk to it. They could also ask it for another screen: **Lock the customer display** (Vesopa Go, Vesopa Play › Alexa) stops that.
+A Customer Display can't mark orders ready or bring them back, because customers can talk to it. They could also ask it for another screen: **Lock the customer display** (Vesopa Go, Vesopa Play, the gear, **Alexa settings**) stops that.
 
 ### "Alexa, show me the customer display", without naming the skill
 
@@ -63,7 +63,7 @@ Only the staff's screens (Kitchen Display and Now playing) have controls. A Cust
 
 ## How the screens look
 
-In Vesopa Go (1.3.10 and later: **Vesopa Play › Alexa**), the back office (**Vesopa Play**) and at play.vesopa.com/alexa. They change the same settings (`vesopa_server/src/play_alexa_settings.js`, table `epos_play_alexa_settings`):
+In Vesopa Go (**Vesopa Play**, the gear, **Alexa settings**), the back office (**Vesopa Play**) and at play.vesopa.com/alexa. They change the same settings (`vesopa_server/src/play_alexa_settings.js`, table `epos_play_alexa_settings`):
 
 - **Vesopa** (the Vesopa Go icon and lime) or **the venue's own** logo and colour, taken from its app, Wallet card or dine-in page. A dark colour is made lighter until it can be read.
 - **Movement:** the icon draws itself when the skill opens and new orders slide in. Off means nothing moves.
@@ -159,18 +159,16 @@ Codes are sent only to the **Alexa Redirect URLs** of Vesopa's own developer acc
 
 1. In the Alexa app, open **More › Skills & Games › Your Skills** (**Dev** until the skill is published) and choose **Vesopa Play**.
 2. Enable it, sign in with a Vesopa account, choose the venue and tap **Allow**. The person's back-office role must allow connecting the venue's music.
-3. To each Echo, say **"Alexa, open Vesopa Screen"** once. It appears in Vesopa Go straight away (cast button, or Vesopa Play › Alexa), and you choose what it shows there, on the Echo, or by voice. Amazon gives a skill no list of a person's Echos, so one that has never opened the skill can't be listed.
+3. To each Echo, say **"Alexa, open Vesopa Screen"** once. It appears in Vesopa Go straight away (under **Screens** on the Vesopa Play page, and behind its cast button), and you choose what it shows there, on the Echo, or by voice. Amazon gives a skill no list of a person's Echos, so one that has never opened the skill can't be listed.
 
 To disconnect, disable the skill in the Alexa app, or use **Disconnect** in Vesopa Go under Vesopa Play. Both take effect at the Echo's next request.
 
 ## Linking one Echo Show with a code
 
-1. In Vesopa Go, open **Vesopa Play**. On an iPad the screens are in the sidebar; on a phone they're tabs. Choose **Kitchen Display** or **Customer Display**. Then tap **Link an Echo Show**.
+1. In Vesopa Go, open **Vesopa Play**. Beside **Screens**, tap **Add**, then **Link an Echo with a code**, and choose **Kitchen Display**, **Customer Display** or **Now playing screen**.
 2. Go shows a six-digit code. It works for 15 minutes.
 3. On the Echo Show, say **"Alexa, open Vesopa Screen"**, then say the six numbers.
-4. The Echo now shows that screen. It appears under the screen's card in Go, where **Unlink** removes it.
-
-The "Now playing screen" card on the Vesopa Play console links an Echo Show to the now-playing screen in the same way.
+4. The Echo now shows that screen. It appears under **Screens** with a small live picture of what it shows. **Alexa settings** (the gear) has **Rename** and **Unlink**.
 
 ## Things to know
 

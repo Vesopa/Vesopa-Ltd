@@ -702,6 +702,16 @@ async function live() {
     assert.strictEqual((await ask(billed)).response.directives[0].datasources.screen.bill, undefined);
     await svc.setTill(OFFICE, echo.id, 't1');
     assert.strictEqual((await ask(billed)).response.directives[0].token, billed);
+    // Vesopa Go's picture of it is that till's too, and hears of a new bill.
+    const pictured = (await svc.view(OFFICE)).devices.find((d) => d.id === echo.id).shows;
+    assert.strictEqual(pictured.line1, 'Total £10.90');
+    await svc.setTill(OFFICE, echo.id, 'another till');
+    assert.strictEqual((await svc.view(OFFICE)).devices.find((d) => d.id === echo.id).shows.bill, undefined);
+    await svc.setTill(OFFICE, echo.id, 't1');
+    pushes.length = 0;
+    for (let i = 1; i < 6; i++) till.send(JSON.stringify({ type: 'display.basket', data: { ...sale, total_minor: 1000 + i } }));
+    await until('Go is told', () => pushes.some(([t, w]) => t === 'play:changed' && w === 'bill'));
+    assert.strictEqual(pushes.filter(([, w]) => w === 'bill').length, 1, 'once, not for every line');
     ok('with several tills, a screen can follow one of them');
 
     // An order: the TV is told, the kitchen Echo rings once, an Echo Pop too.

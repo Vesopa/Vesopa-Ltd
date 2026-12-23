@@ -251,6 +251,18 @@ function createAlexa({ pool, play, kitchen = require('./kitchen'), adverts = (of
     if (!office) return;
     if (what !== 'bill') { boards.delete(office); sounds.look(office); }
     for (const w of watchers) w(office);
+    if (what === 'bill') billNews(office);
+  }
+  /** Vesopa Go's small pictures of the screens follow the bill too: once a second at most, however fast it is rung up. */
+  const billSoon = new Set();
+  function billNews(office) {
+    if (!broadcast || billSoon.has(office)) return;
+    billSoon.add(office);
+    const t = setTimeout(() => {
+      billSoon.delete(office);
+      try { broadcast({ type: 'play:changed', what: 'bill' }, { office }); } catch { /* live update only */ }
+    }, 1000);
+    if (t.unref) t.unref();
   }
   /** An Echo, or what one shows, changed: Vesopa Go lists it again, and the tills know whether to send their bills. */
   function changed(office) {
@@ -467,6 +479,10 @@ function createAlexa({ pool, play, kitchen = require('./kitchen'), adverts = (of
     await ensure();
     const [list, s, linked, chosen, venue] = await Promise.all([devices(office), screens(office), accounts.list(office), settings.get(office), settings.venueBrand(office)]);
     const tills = relay ? relay.tills(office) : [];
+    // A Customer Display that follows one till shows that till's bill, not the last one touched.
+    const own = new Map();
+    for (const till of new Set(list.filter((d) => d.role === 'customer' && d.till).map((d) => d.till))) own.set(till, (await screens(office, { only: 'customer', till })).customer);
+    for (const d of list) if (d.role === 'customer' && own.has(d.till)) d.shows = own.get(d.till);
     return { tills, configured: Boolean(skillId), skill_name: 'Vesopa Play', devices: list, screens: s, accounts: linked, settings: chosen, venue_look: venue, can_connect: amazon.ready };
   }
 

@@ -13,7 +13,7 @@ import '../data/api.dart';
 import '../data/session.dart';
 import 'package:vesopa_go/l10n/tr.dart';
 
-/// The venue's films, for the Videos side of Vesopa Play.
+/// The venue's films, at the foot of Vesopa Play.
 class VenueVideos extends ConsumerStatefulWidget {
   const VenueVideos({super.key});
   @override
@@ -46,20 +46,20 @@ class _VenueVideosState extends ConsumerState<VenueVideos> {
   @override
   Widget build(BuildContext context) {
     final v = _videos;
-    if (_error != null) return Card(child: ListTile(leading: const Icon(Icons.error_outline_rounded), title: Text(_error!)));
+    if (_error != null) return ListTile(leading: const Icon(Icons.error_outline_rounded), title: Text(_error!));
     if (v == null) return const Padding(padding: EdgeInsets.all(24), child: Center(child: CircularProgressIndicator()));
     if (v.isEmpty) {
-      return Card(
-        child: ListTile(
-          leading: Icon(Icons.video_library_outlined),
-          title: Text(tr('No videos yet')),
-          subtitle: Text(tr('Add films in the back office, under Display adverts. They play here and on the customer displays.')),
-        ),
+      return ListTile(
+        leading: const Icon(Icons.video_library_outlined),
+        title: Text(tr('No videos yet')),
+        subtitle: Text(tr('Add films in the back office, under Display adverts. They play here and on the customer displays.')),
       );
     }
-    return Card(
-      child: Column(children: [
-        ListTile(title: Text(tr('Venue videos')), subtitle: Text(tr('Tap one to play. Picture-in-picture keeps it playing while you sell.'))),
+    return Column(children: [
+        Padding(
+          padding: const EdgeInsets.fromLTRB(16, 14, 16, 4),
+          child: SizedBox(width: double.infinity, child: Text(tr('Tap one to play. Picture-in-picture keeps it playing while you sell.'), style: const TextStyle(fontSize: 16))),
+        ),
         for (final a in v)
           ListTile(
             leading: const Icon(Icons.smart_display_rounded, size: 36),
@@ -72,8 +72,7 @@ class _VenueVideosState extends ConsumerState<VenueVideos> {
               Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => VideoPlayerPage(title: '${a['title'] ?? 'Video'}', url: url)));
             },
           ),
-      ]),
-    );
+      ]);
   }
 }
 

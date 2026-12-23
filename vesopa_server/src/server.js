@@ -511,7 +511,7 @@ app.use(require('./play').playPublicRoutes({ svc: play.service, secret: JWT_SECR
 // (POST /alexa/vesopa-play) and the linked Echo Shows for Go and the back office.
 const playAlexa = require('./play_alexa').createAlexa({ pool, play: play.service, broadcast, cacheMs: 3000 });
 onPush = (message, office) => {
-  if (/^kitchen\.|^play:changed/.test(message.type || '') && message.what !== 'screens') playAlexa.touched(office);
+  if (/^kitchen\.|^play:changed/.test(message.type || '') && !['screens', 'bill'].includes(message.what)) playAlexa.touched(office);
 };
 app.use(require('./play_alexa').alexaRoutes({ svc: playAlexa, secret: JWT_SECRET, pool }));
 // More than one site under one login: the list and the switch. See src/sites.js.

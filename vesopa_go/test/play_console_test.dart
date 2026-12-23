@@ -1,13 +1,15 @@
-// Vesopa Play's Venue Console (owner chose design C, 2026-12-20): a sidebar
-// on iPad and TV, tabs on phones; the console with the song, the live
-// speakers and the Echo Show screens; the Spotify seek bar that stays where
-// it was dropped.
+// Vesopa Play's one page (owner chose design A, 2026-12-22): the music card,
+// the playlists, each screen with a live picture, and the speakers, on every
+// size Go runs on and in every state; the Spotify seek bar that stays where it
+// was dropped.
 //
-// Also renders the console to PNGs for a look (not goldens):
+// Also renders the page to PNGs for a look (not goldens):
 //   SHOTS=dir flutter test test/play_console_test.dart
+import 'dart:async';
 import 'dart:io';
 import 'dart:ui' as ui;
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
@@ -18,16 +20,23 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:vesopa_go/data/api.dart';
 import 'package:vesopa_go/data/models.dart';
 import 'package:vesopa_go/data/session.dart';
+import 'package:vesopa_go/l10n/tr.dart';
+import 'package:vesopa_go/play/apple_music.dart';
+import 'package:vesopa_go/play/audio_route.dart';
 import 'package:vesopa_go/play/cast.dart';
 import 'package:vesopa_go/play/play_state.dart';
 import 'package:vesopa_go/ui/pages/play_alexa.dart';
+import 'package:vesopa_go/ui/pages/play_cast_button.dart';
 import 'package:vesopa_go/ui/pages/play_page.dart';
 import 'package:vesopa_go/ui/pages/play_screens.dart';
+import 'package:vesopa_go/ui/pages/play_speakers.dart';
 import 'package:vesopa_go/ui/theme.dart';
 
 class _FakeApi extends TapApi {
-  int spotifyProgress = 30000;
+  int spotifyProgress = 72000;
   final seeks = <int>[];
+  final volumes = <Object?>[];
+  final plays = <Object?>[];
   final posts = <(String, Map<String, Object?>)>[];
   bool alexaConnected = true;
   final reads = <String>[];
@@ -36,55 +45,111 @@ class _FakeApi extends TapApi {
   List<Map<String, dynamic>> tills = const [];
   List<Map<String, dynamic>> moreEchos = const [];
 
+  // The states a venue can be in.
+  bool enabled = true, down = false, playing = true, films = false;
+  bool alexaThere = true; // an older back office has none
+  bool? echos; // false: none yet
+  int speakers = 3;
+  String live = 'now'; // 'now' the bill, 'collect' numbers, 'idle', 'old' an older back office's words
+  Map<String, Object?> spotify = {'connected': true, 'account': 'Meirion Davies', 'premium': true};
+  Map<String, Object?> apple = {'connected': false};
+  Map<String, Object?> configured = {'spotify': true, 'apple': true};
+
+  Map<String, dynamic> _screens() {
+    const look = {'accent': '#C6E24A'};
+    if (live == 'old') {
+      return {
+        'kitchen': {'title': 'Orders · 3 live', 'line1': '#12 Table 4 · 2 mains', 'line2': 'Say "order 12 is ready"'},
+        'customer': {'title': 'Your order', 'line1': 'Flat white, Toastie', 'line2': 'Total £8.40 · #13 ready'},
+      };
+    }
+    return {
+      'kitchen': {
+        'title': 'Orders', 'waiting': live == 'idle' ? 0 : 3, 'look': look, 'venue': 'The Vesopa Kitchen', 'line1': live == 'idle' ? 'No orders waiting' : '#12 Table 4',
+        'cards': [
+          if (live != 'idle') ...[
+            {'id': 1, 'badge': '#12', 'colour': '#F5B301', 'where': 'Table 4', 'items': '2 Burger, Fries, Side salad', 'when': '8 min'},
+            {'id': 2, 'badge': '#13', 'colour': '#C6E24A', 'where': 'Takeaway', 'items': 'Toastie, Flat white', 'when': '3 min'},
+            {'id': 3, 'badge': '#14', 'colour': '#C6E24A', 'where': 'Table 7', 'items': 'Soup, Bread roll', 'when': 'now'},
+          ],
+        ],
+      },
+      'customer': {
+        'title': 'Your order', 'look': look, 'venue': 'The Vesopa Kitchen',
+        'ready': live == 'collect' ? ['#41', '#42'] : const [],
+        'making': live == 'collect' ? ['#43', '#44'] : const [],
+        if (live == 'now')
+          'bill': {
+            'paid': false, 'label': 'Total', 'total': '£15.10', 'change': '',
+            'lines': [
+              {'name': '2 x Flat white', 'more': false, 'price': '£6.40'},
+              {'name': 'Oat milk', 'more': true, 'price': ''},
+              {'name': 'Toastie', 'more': false, 'price': '£5.50'},
+              {'name': 'Welsh cakes', 'more': false, 'price': '£3.20'},
+            ],
+          },
+      },
+      'nowplaying': {'title': 'Now playing', 'look': look, 'line1': 'Late Service', 'line2': 'The Night Kitchen', 'image': 'https://art.test/1.png'},
+    };
+  }
+
   @override
   Future<Map<String, dynamic>> getJson(String path) async {
     reads.add(path);
-    if (path.startsWith('/till/play/status')) {
-      return {
-        'enabled': true,
-        'configured': {'spotify': true, 'apple': true},
-        'spotify': {'connected': true, 'account': 'Meirion Davies', 'premium': true},
-        'apple': {'connected': false},
-      };
-    }
+    if (down) throw const TapApiError(503, 'The back office cannot be reached.');
+    if (path.startsWith('/till/play/status')) return {'enabled': enabled, 'configured': configured, 'spotify': spotify, 'apple': apple};
+    if (path.startsWith('/till/play/spotify') && spotify['connected'] != true) throw const TapApiError(409, 'Spotify is not connected.');
     if (path.startsWith('/till/play/spotify/player')) {
+      if (!playing) return {'playing': false, 'item': null, 'device': null};
       return {
         'playing': true,
         'progress_ms': spotifyProgress,
-        'item': {'id': 't1', 'name': 'Late Service', 'artists': ['The Night Kitchen'], 'duration_ms': 191000},
-        'device': {'id': 'd1', 'name': 'Basement Echo Pop', 'volume': 49, 'supports_volume': true},
+        'item': {'id': 't1', 'name': 'Late Service', 'artists': ['The Night Kitchen'], 'duration_ms': 191000, 'image': 'https://art.test/1.png', 'link': 'https://open.spotify.com/track/t1'},
+        'device': {'id': 'd1', 'name': 'Basement Echo Pop', 'type': 'Speaker', 'volume': 49, 'supports_volume': true},
       };
     }
     if (path.startsWith('/till/play/spotify/devices')) {
       return {
         'devices': [
-          {'id': 'd1', 'name': 'Basement Echo Pop', 'type': 'speaker', 'active': true, 'volume': 49},
-          {'id': 'd2', 'name': 'Bar Echo Show', 'type': 'speaker'},
-          {'id': partyAwake ? 'd3-new' : 'd3', 'name': 'Party Time', 'type': 'speaker', 'asleep': !partyAwake},
-        ],
+          {'id': 'd1', 'name': 'Basement Echo Pop', 'type': 'Speaker', 'active': playing, 'volume': 49},
+          {'id': 'd2', 'name': 'Whole venue', 'type': 'CastAudio', 'favourite': true},
+          {'id': partyAwake ? 'd3-new' : 'd3', 'name': 'Terrace Echo', 'type': 'Speaker', 'asleep': !partyAwake},
+          for (var i = 4; i <= speakers; i++) {'id': 'd$i', 'name': 'Old speaker $i', 'type': 'Speaker', 'asleep': true},
+        ].take(speakers).toList(),
       };
     }
-    if (path.startsWith('/till/play/spotify/playlists')) return {'items': const []};
-    if (path.startsWith('/till/play/spotify/saved')) return {'saved': {'t1': false}};
+    if (path.startsWith('/till/play/spotify/playlists') || path.startsWith('/till/play/apple/library')) {
+      final apple = path.contains('apple');
+      final lists = [
+        for (final (i, n) in const ['Friday night', 'Sunday lunch', 'Quiet morning', 'Quiz night', 'Match day', 'Closing time'].indexed)
+          {'uri': 'spotify:playlist:p$i', 'id': 'p$i', if (apple) 'type': 'library-playlists', 'name': apple ? 'Apple $n' : n, 'owner': 'Meirion', 'tracks': 40, 'image': 'https://art.test/${i % 4 + 2}.png'},
+      ];
+      return apple ? {'songs': const [], 'albums': const [], 'playlists': lists} : {'items': lists};
+    }
+    if (path.startsWith('/till/play/spotify/saved')) return {'saved': {'t1': true}};
+    if (path.startsWith('/till/play/spotify/queue')) return {'current': {'name': 'Late Service', 'artists': ['The Night Kitchen']}, 'queue': [{'name': 'Second Sitting', 'artists': ['The Night Kitchen']}]};
+    if (path.startsWith('/till/play/spotify/')) return {'items': const []};
     if (path.startsWith('/till/play/alexa')) {
+      if (!alexaThere) throw const TapApiError(404, 'Not found');
       return {
         'configured': true,
         'accounts': [if (alexaConnected) {'id': 5, 'linked_by': 'Meirion', 'linked_at': '2026-12-22T10:00:00.000Z'}],
         'settings': {'look': 'vesopa', 'motion': true, 'adverts': true, 'sounds': true, 'locked': false},
         'venue_look': {'accent': '#E8A33D', 'logo': null},
         'devices': [
-          {'id': 'e1', 'name': 'Kitchen Echo Show 15', 'role': 'kitchen', 'last_seen': DateTime.now().toUtc().toIso8601String()},
-          {'id': 'e2', 'name': 'Counter Echo Show 8', 'role': 'customer'},
-          ...moreEchos,
+          if (echos != false) ...[
+            {'id': 'e1', 'name': 'Kitchen Echo Show 15', 'role': 'kitchen', 'last_seen': DateTime.now().toUtc().toIso8601String()},
+            {'id': 'e2', 'name': 'Counter Echo Show 8', 'role': 'customer'},
+            ...moreEchos,
+          ],
         ],
         'tills': tills,
-        'screens': {
-          'kitchen': {'title': 'Orders · 3 live', 'line1': '#12 Table 4 · 2 mains', 'line2': 'Say "order 12 is ready"'},
-          'customer': {'title': 'Your order', 'line1': 'Flat white, Toastie', 'line2': 'Total £8.40 · #13 ready'},
-        },
+        'screens': _screens(),
       };
     }
-    if (path.startsWith('/api/display/adverts')) return {'adverts': const []};
+    if (path.startsWith('/api/display/adverts')) {
+      return {'adverts': [if (films) {'kind': 'video', 'title': 'Christmas menu', 'bytes': 12000000, 'url': '/films/menu.mp4'}]};
+    }
     throw TapApiError(404, 'not faked: $path');
   }
 
@@ -95,6 +160,8 @@ class _FakeApi extends TapApi {
       if (body['device_id'] == 'd3') throw TapApiError(404, 'That speaker is asleep.');
     }
     if (path.endsWith('/seek')) seeks.add(body['position_ms']! as int);
+    if (path.endsWith('/volume')) volumes.add(body['volume']);
+    if (path.endsWith('/play')) plays.add(body['uri']);
     return const {};
   }
 
@@ -104,6 +171,8 @@ class _FakeApi extends TapApi {
     if (path.endsWith('/alexa/connect')) return const {'app': 'https://alexa.amazon.com/spa/skill-account-linking-consent?state=S9', 'web': 'https://www.amazon.com/ap/oa?state=S9', 'state': 'S9'};
     if (path.endsWith('/alexa/finish')) return {'connected': body['code'] != null};
     if (path.endsWith('/cast/token')) return {'token': 'T'};
+    if (path.endsWith('/play/link')) return const {'code': 'K7QM2X', 'url': 'https://play.vesopa.com/connect?c=K7QM2X'};
+    if (path.endsWith('/alexa/link')) return const {'code': '481920'};
     if (path.endsWith('/authorize')) return {'url': 'https://layla.amazon.com/api/skill/link/M1?code=c&state=${body['state']}&source=app'};
     return const {};
   }
@@ -129,8 +198,14 @@ Future<void> _fonts() async {
 
 Future<void> _shot(WidgetTester tester, GlobalKey key, String? dir, String name) async {
   if (dir == null) return;
-  await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 300)));
+  await tester.runAsync(() async {
+    for (final a in ['assets/play/apple-music-icon.png', 'assets/play/alexa-logo.png', 'assets/brand/go_mark.png']) {
+      await precacheImage(AssetImage(a), key.currentContext!);
+    }
+    await Future<void>.delayed(const Duration(milliseconds: 300));
+  });
   await tester.pump();
+  await tester.pump(const Duration(milliseconds: 50));
   await tester.runAsync(() async {
     final boundary = key.currentContext!.findRenderObject()! as RenderRepaintBoundary;
     final image = await boundary.toImage(pixelRatio: 1);
@@ -140,36 +215,104 @@ Future<void> _shot(WidgetTester tester, GlobalKey key, String? dir, String name)
   });
 }
 
+/// Four covers and a picture for the song, drawn here: nothing is fetched.
+final _covers = <String, Uint8List>{};
+Future<void> _drawCovers() async {
+  const looks = [(0xFF15403C, 0xFFF2C14E, 0xFFE4572E), (0xFFE4572E, 0xFF2B2D42, 0xFFF2C14E), (0xFFF2D8A7, 0xFFD9653B, 0xFF7A9E7E), (0xFFA9C6D9, 0xFFF7F3E8, 0xFF3C5A78), (0xFF3B2C59, 0xFFC86FC9, 0xFFF4D35E)];
+  for (final (i, (ground, disc, foot)) in looks.indexed) {
+    final rec = ui.PictureRecorder();
+    Canvas(rec)
+      ..drawRect(const Rect.fromLTWH(0, 0, 300, 300), Paint()..color = Color(ground))
+      ..drawCircle(Offset(i.isEven ? 198 : 150, i.isEven ? 108 : 150), 62, Paint()..color = Color(disc))
+      ..drawRect(Rect.fromLTWH(0, i.isEven ? 225 : 250, 300, 75), Paint()..color = Color(foot));
+    final image = await rec.endRecording().toImage(300, 300);
+    _covers['/${i + 1}.png'] = (await image.toByteData(format: ui.ImageByteFormat.png))!.buffer.asUint8List();
+  }
+}
+
+class _Covers implements HttpClient {
+  @override
+  Future<HttpClientRequest> getUrl(Uri url) async => _CoverRequest(_covers[url.path] ?? Uint8List(0));
+  @override
+  dynamic noSuchMethod(Invocation i) => null;
+}
+
+class _CoverRequest implements HttpClientRequest {
+  _CoverRequest(this.bytes);
+  final Uint8List bytes;
+  @override
+  Future<HttpClientResponse> close() async => _CoverResponse(bytes);
+  @override
+  HttpHeaders get headers => _NoHeaders();
+  @override
+  dynamic noSuchMethod(Invocation i) => null;
+}
+
+class _NoHeaders implements HttpHeaders {
+  @override
+  dynamic noSuchMethod(Invocation i) => null;
+}
+
+class _CoverResponse extends Stream<List<int>> implements HttpClientResponse {
+  _CoverResponse(this.bytes);
+  final Uint8List bytes;
+  @override
+  int get statusCode => bytes.isEmpty ? 404 : 200;
+  @override
+  int get contentLength => bytes.length;
+  @override
+  HttpClientResponseCompressionState get compressionState => HttpClientResponseCompressionState.notCompressed;
+  @override
+  StreamSubscription<List<int>> listen(void Function(List<int>)? onData, {Function? onError, void Function()? onDone, bool? cancelOnError}) =>
+      Stream<List<int>>.value(bytes).listen(onData, onError: onError, onDone: onDone, cancelOnError: cancelOnError);
+  @override
+  dynamic noSuchMethod(Invocation i) => null;
+}
+
 /// Takes the page down and stops Vesopa Play's polling, so no timer is left.
 Future<void> _close(WidgetTester tester, ProviderContainer box) async {
   await tester.pumpWidget(const SizedBox());
   box.dispose();
   await tester.pump(const Duration(seconds: 30));
+  debugNetworkImageHttpClientProvider = null;
 }
 
 void main() {
   final dir = Platform.environment['SHOTS'];
   setUpAll(() async {
-    if (dir != null) await _fonts();
+    await _fonts(); // real letters, so what fits here fits on a device
+    await _drawCovers();
   });
   setUp(() {
     FlutterSecureStorage.setMockInitialValues({});
     SharedPreferences.setMockInitialValues({});
+    AudioRoutes.debugRoute = const AudioRoute(volume: 0.5);
   });
+  tearDown(() => AudioRoutes.debugRoute = null);
 
-  Future<(_FakeApi, ProviderContainer)> open(WidgetTester tester, Size size, Brightness b, GlobalKey key) async {
+  const counterTv = CastTv(id: 'tv1', name: 'Counter TV', host: '192.168.1.40', port: 8009, model: 'Google TV Streamer');
+
+  Future<(_FakeApi, ProviderContainer)> open(WidgetTester tester, Size size, Brightness b, GlobalKey key, {_FakeApi? fake, double text = 1, List<CastTv> tvs = const [], List<CastTv> lit = const []}) async {
     tester.view.physicalSize = size;
     tester.view.devicePixelRatio = 1;
+    tester.platformDispatcher.textScaleFactorTestValue = text;
     addTearDown(tester.view.reset);
-    final api = _FakeApi();
+    addTearDown(tester.platformDispatcher.clearAllTestValues);
+    debugNetworkImageHttpClientProvider = _Covers.new;
+    final api = fake ?? _FakeApi();
     final box = ProviderContainer(overrides: [apiProvider.overrideWithValue(api)]);
     box.read(tapProvider.notifier).debugLoad(const {'staff': [], 'products': [], 'config': {}}, venue: _venue, clerk: _clerk);
-    final t = Tp.theme(b);
     await tester.pumpWidget(UncontrolledProviderScope(
       container: box,
       child: RepaintBoundary(
         key: key,
-        child: MaterialApp(theme: dir == null ? t : t.copyWith(textTheme: t.textTheme.apply(fontFamily: 'Roboto')), home: const PlayPage()),
+        // Pushed, as it is in Go, so it has its way back.
+        child: MaterialApp(
+          debugShowCheckedModeBanner: false,
+          theme: Tp.theme(b, font: 'Roboto'),
+          initialRoute: '/play',
+          routes: {'/': (_) => const Scaffold(), '/play': (_) => PlayPage(findTvs: (found) async => tvs, tvShowing: (tv) async => lit.contains(tv))},
+        ),
       ),
     ));
     for (var i = 0; i < 6; i++) {
@@ -178,59 +321,390 @@ void main() {
     return (api, box);
   }
 
-  for (final b in Brightness.values) {
-    testWidgets('iPad: the sidebar and the console (${b.name})', (tester) async {
-      final key = GlobalKey();
-      final (_, box) = await open(tester, const Size(1194, 834), b, key);
-      expect(tester.takeException(), isNull);
-      // The sidebar, not tabs.
-      expect(find.byType(TabBar), findsNothing);
-      for (final name in ['Now playing', 'Spotify', 'Apple Music', 'Speakers', 'Kitchen Display', 'Customer Display']) {
-        expect(find.text(name), findsWidgets, reason: name);
-      }
-      expect(find.text('Tonight at The Vesopa Kitchen'), findsOneWidget);
-      expect(find.text('Late Service'), findsWidgets);
-      expect(find.text('Echo Show screens'), findsOneWidget);
-      expect(find.text('Flat white, Toastie'), findsOneWidget);
-      expect(find.text('Bar Echo Show'), findsOneWidget);
-      await _shot(tester, key, dir, 'play-ipad-${b.name}');
+  /// Down the whole page, so everything on it has been laid out.
+  Future<void> toTheEnd(WidgetTester tester) async {
+    for (var i = 0; i < 12; i++) {
+      await tester.drag(find.byType(ListView).first, const Offset(0, -500), warnIfMissed: false);
+      await tester.pump(const Duration(milliseconds: 60));
+    }
+    await tester.pump(const Duration(seconds: 1));
+    await tester.pump(const Duration(seconds: 1));
+  }
 
-      // Kitchen Display: the big Echo Show card and what to say.
-      await tester.tap(find.text('Kitchen Display').first);
-      for (var i = 0; i < 3; i++) {
-        await tester.pump(const Duration(milliseconds: 300));
-      }
+  Future<void> tapOn(WidgetTester tester, Finder f) async {
+    await tester.ensureVisible(f);
+    await tester.pump(const Duration(milliseconds: 300));
+    await tester.tap(f);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 500));
+  }
+
+  for (final b in Brightness.values) {
+    testWidgets('iPad: everything on one page (${b.name})', (tester) async {
+      debugDefaultTargetPlatformOverride = TargetPlatform.iOS;
+      final key = GlobalKey();
+      final (_, box) = await open(tester, const Size(1194, 834), b, key, tvs: const [counterTv], lit: const [counterTv]);
       expect(tester.takeException(), isNull);
-      expect(find.text('What to say'), findsOneWidget);
-      expect(find.text('Kitchen Echo Show 15'), findsOneWidget);
-      await _shot(tester, key, dir, 'play-ipad-kitchen-${b.name}');
+      // No sidebar and no tabs.
+      expect(find.byType(TabBar), findsNothing);
+      for (final name in ['Vesopa Play', 'Late Service', 'The Night Kitchen', 'Open in Spotify', 'Playlists', 'Friday night', 'Screens', 'Counter TV', 'Speakers', 'Basement Echo Pop', 'This iPad']) {
+        expect(find.text(name), findsOneWidget, reason: name);
+      }
+      expect(find.byTooltip('Back'), findsOneWidget);
+      // The screens show the venue's own orders and bill.
+      final kitchen = find.byKey(const ValueKey('play-echo-e1'));
+      for (final t in ['#12', '#13', '#14', 'Table 4', '2 Burger', 'On now']) {
+        expect(find.descendant(of: kitchen, matching: find.text(t)), findsOneWidget, reason: t);
+      }
+      final counter = find.byKey(const ValueKey('play-echo-e2'));
+      for (final t in ['2 x Flat white', '£6.40', '£15.10', 'Customer Display']) {
+        expect(find.descendant(of: counter, matching: find.text(t)), findsOneWidget, reason: t);
+      }
+      expect(find.descendant(of: counter, matching: find.text('Oat milk')), findsNothing, reason: 'the small lines are left to the real one');
+      expect(find.descendant(of: counter, matching: find.text('On now')), findsNothing);
+      await _shot(tester, key, dir, 'ipad-landscape-${b.name}');
+      await _close(tester, box);
+      debugDefaultTargetPlatformOverride = null;
+    });
+
+    testWidgets('phone: music, screens, playlists, speakers in one scroll (${b.name})', (tester) async {
+      final key = GlobalKey();
+      final (api, box) = await open(tester, const Size(390, 844), b, key, fake: _FakeApi()..films = true, tvs: const [counterTv]);
+      expect(tester.takeException(), isNull);
+      expect(find.byType(TabBar), findsNothing);
+      await _shot(tester, key, dir, 'phone-${b.name}');
+      double top(String text) => tester.getTopLeft(find.text(text, skipOffstage: false).first).dy;
+      expect(top('Late Service') < top('Screens'), isTrue);
+      expect(top('Screens') < top('Playlists'), isTrue);
+      // The song's speaker opens them all, with the volume.
+      await tapOn(tester, find.byKey(const ValueKey('play-speaker')));
+      expect(find.byType(PlayVolume), findsOneWidget);
+      expect(find.text('Whole venue'), findsWidgets);
+      await _shot(tester, key, dir, 'phone-speakers-${b.name}');
+      await tapOn(tester, find.descendant(of: find.byType(BottomSheet), matching: find.text('Whole venue')));
+      await tester.pump(const Duration(seconds: 1));
+      expect(api.moves, ['d2']);
+      expect(find.byType(BottomSheet), findsNothing, reason: 'the music has moved: the sheet closes');
+      await toTheEnd(tester);
+      expect(find.text('Christmas menu'), findsOneWidget, reason: 'the venue has a film');
+      await _shot(tester, key, dir, 'phone-end-${b.name}');
+      expect(tester.takeException(), isNull);
       await _close(tester, box);
     });
   }
 
-  testWidgets('phone: the same parts as tabs', (tester) async {
+  for (final (name, size) in const [('phone-small', Size(360, 740)), ('phone', Size(390, 844)), ('phone-turned', Size(844, 390)), ('ipad-portrait', Size(834, 1194)), ('ipad', Size(1194, 834)), ('tv', Size(960, 540)), ('tv-1080', Size(1920, 1080))]) {
+    for (final text in const [1.0, 1.3, 2.0]) {
+      testWidgets('everything fits: $name, letters at $text', (tester) async {
+        final key = GlobalKey();
+        final b = size.width == 960 || size.width == 844 ? Brightness.dark : Brightness.light;
+        final fake = _FakeApi()
+          ..speakers = 12
+          ..films = true
+          ..moreEchos = const [{'id': 'e3', 'name': 'An Echo with quite a long name by the door', 'role': '', 'screen': true}, {'id': 'e4', 'name': 'Echo Pop', 'role': 'sounds', 'screen': false}]
+          ..tills = const [{'device': 't1', 'name': 'Bar till'}, {'device': 't2', 'name': 'Food till'}];
+        final (_, box) = await open(tester, size, b, key, fake: fake, text: text, tvs: const [counterTv, CastTv(id: 'tv2', name: 'Function room television', host: 'h', port: 1)], lit: const [counterTv]);
+        expect(tester.takeException(), isNull);
+        await _shot(tester, key, dir, 'fit-$name-$text');
+        await toTheEnd(tester);
+        expect(tester.takeException(), isNull);
+        if (text == 2.0) await _shot(tester, key, dir, 'fit-$name-$text-end');
+        await _close(tester, box);
+      });
+    }
+  }
+
+  for (final b in Brightness.values) {
+    for (final (name, size) in const [('ipad-portrait', Size(834, 1194)), ('tv', Size(960, 540)), ('phone-turned', Size(844, 390))]) {
+      testWidgets('$name (${b.name})', (tester) async {
+        final key = GlobalKey();
+        final (_, box) = await open(tester, size, b, key, tvs: const [counterTv], lit: const [counterTv]);
+        expect(tester.takeException(), isNull);
+        await _shot(tester, key, dir, '$name-${b.name}');
+        await _close(tester, box);
+      });
+    }
+  }
+
+  testWidgets('everything fits in Welsh', (tester) async {
+    SharedPreferences.setMockInitialValues({'vesopa_lang': 'cy'});
+    await tester.runAsync(Lang.load);
+    for (final (name, size) in const [('phone', Size(360, 740)), ('ipad', Size(1194, 834))]) {
+      final key = GlobalKey();
+      final (_, box) = await open(tester, size, Brightness.light, key, tvs: const [counterTv]);
+      expect(find.text('Sgriniau'), findsOneWidget);
+      await _shot(tester, key, dir, 'welsh-$name');
+      await toTheEnd(tester);
+      expect(tester.takeException(), isNull);
+      await _close(tester, box);
+    }
+    SharedPreferences.setMockInitialValues({});
+    await tester.runAsync(Lang.load);
+  });
+
+  // Each state the page can be in, what it says, and nothing broken.
+  final states = <String, (void Function(_FakeApi), List<String>, List<String>)>{
+    'off': ((a) => a.enabled = false, ['Vesopa Play is switched off'], ['Screens']),
+    'unreachable': ((a) => a.down = true, ['The back office cannot be reached.', 'Try again'], []),
+    'not-connected': ((a) => a.spotify = {'connected': false}, ['Connect with', 'Use another phone instead', 'Connect Spotify to choose a speaker.', 'Screens'], ['Playlists', 'Late Service']),
+    'expired': ((a) => a.spotify = {'connected': false, 'status': 'expired'}, ['Spotify asked to be connected again.', 'Connect with'], []),
+    'not-set-up': ((a) { a.configured = const {'spotify': false, 'apple': false}; a.spotify = {'connected': false}; }, ['Not set up on this back office yet.'], ['Connect with']),
+    'not-premium': ((a) => a.spotify = {'connected': true, 'premium': false, 'account': 'M'}, ['This account is not Premium: Spotify does not let it be controlled.', 'Late Service'], []),
+    'nothing-playing': ((a) => a.playing = false, ['Nothing playing', 'Choose a playlist and a speaker.', 'Playlists'], ['Open in Spotify']),
+    'old-back-office': ((a) => a.alexaThere = false, ['Echos need the newest back office.', 'Late Service'], ['Connect Alexa']),
+    'old-screens': ((a) => a.live = 'old', ['Flat white, Toastie', '#12 Table 4 · 2 mains'], []),
+    'no-screens': ((a) { a.echos = false; a.alexaConnected = false; }, ['No screens yet', 'Connect Alexa', 'Add'], []),
+    'idle-screens': ((a) => a.live = 'idle', ['No orders waiting', 'Welcome'], []),
+    'collect': ((a) => a.live = 'collect', ['Please collect', '#41', 'Being made', '#43'], []),
+    'no-speakers': ((a) => a.speakers = 0, ['No speakers are on. Play here through this device\'s Spotify app, or switch a speaker on.', 'This tablet'], ['Wake']),
+  };
+  for (final e in states.entries) {
+    testWidgets('state: ${e.key}', (tester) async {
+      final key = GlobalKey();
+      final fake = _FakeApi();
+      e.value.$1(fake);
+      final (_, box) = await open(tester, const Size(1194, 834), e.key.length.isEven ? Brightness.light : Brightness.dark, key, fake: fake);
+      expect(tester.takeException(), isNull);
+      for (final t in e.value.$2) {
+        expect(find.text(t), findsWidgets, reason: t);
+      }
+      for (final t in e.value.$3) {
+        expect(find.text(t), findsNothing, reason: t);
+      }
+      await _shot(tester, key, dir, 'state-${e.key}');
+      if (e.key == 'unreachable') {
+        fake.down = false;
+        await tapOn(tester, find.text('Try again'));
+        expect(find.text('Late Service'), findsOneWidget);
+      }
+      await _close(tester, box);
+    });
+  }
+
+  testWidgets('Apple Music inside Go: connect, then its own playlists and controls', (tester) async {
+    debugDefaultTargetPlatformOverride = TargetPlatform.iOS;
+    final calls = <String>[];
+    var song = <String, Object?>{'playing': true, 'title': 'Second Sitting', 'subtitle': 'The Night Kitchen', 'image': 'https://art.test/4.png', 'link': 'https://music.apple.com/x', 'time': 30.0, 'duration': 200.0};
+    tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(const MethodChannel('com.vesopa.go/applemusic'), (c) async {
+      calls.add(c.method);
+      return c.method == 'state' ? song : null;
+    });
+    final key = GlobalKey();
+    final fake = _FakeApi();
+    final (_, box) = await open(tester, const Size(1194, 834), Brightness.dark, key, fake: fake);
+    await tapOn(tester, find.byKey(const ValueKey('service-apple')));
+    expect(find.text('Connect Apple Music'), findsOneWidget);
+    expect(find.text('Playlists'), findsNothing);
+    expect(find.byTooltip('Search Spotify'), findsNothing);
+    fake.apple = {'connected': true};
+    playMoved('settings');
+    await tester.pump(const Duration(seconds: 1));
+    await tester.pump(const Duration(seconds: 1));
+    expect(find.text('Second Sitting'), findsOneWidget);
+    expect(find.text('Listen on Apple Music'), findsOneWidget);
+    expect(find.text('Apple Friday night'), findsOneWidget);
+    expect(find.byTooltip('Search Apple Music'), findsOneWidget);
+    expect(find.byKey(const ValueKey('device-speaker')), findsOneWidget);
+    await _shot(tester, key, dir, 'apple-ipad');
+    await tapOn(tester, find.byKey(const ValueKey('play-toggle')));
+    expect(calls, contains('pause'));
+    song = const {};
+    await tester.pump(const Duration(seconds: 2));
+    expect(find.text('Search to choose a song, album or playlist.'), findsOneWidget);
+    expect((await SharedPreferences.getInstance()).getString('play.service'), 'apple');
+    expect(tester.takeException(), isNull);
+    AppleMusicOnDevice.pending.value = null;
+    await _close(tester, box);
+    debugDefaultTargetPlatformOverride = null;
+  });
+
+  testWidgets('Apple Music on Android opens Apple\'s own player', (tester) async {
+    SharedPreferences.setMockInitialValues({'play.section': 'apple'});
     final key = GlobalKey();
     final (_, box) = await open(tester, const Size(390, 844), Brightness.light, key);
-    expect(tester.takeException(), isNull);
-    expect(find.byType(TabBar), findsOneWidget);
-    expect(find.text('Tonight at The Vesopa Kitchen'), findsOneWidget);
-    await _shot(tester, key, dir, 'play-phone');
+    expect(find.text('Open Apple Music player'), findsOneWidget, reason: 'the part it was left on before the one page');
+    final p = await SharedPreferences.getInstance();
+    expect((p.getString('play.section'), p.getString('play.service')), (null, 'apple'));
+    await _shot(tester, key, dir, 'apple-android');
     await _close(tester, box);
+  });
+
+  testWidgets('dragging: the volume answers at once and is sent once; the song stays where it was dropped', (tester) async {
+    final (api, box) = await open(tester, const Size(1194, 834), Brightness.light, GlobalKey());
+    final volume = tester.getRect(find.byKey(const ValueKey('play-volume')));
+    final drag = await tester.startGesture(volume.centerLeft + Offset(volume.width * 0.49, 0));
+    for (var i = 0; i < 6; i++) {
+      await drag.moveBy(Offset(volume.width * 0.05, 0));
+      await tester.pump(const Duration(milliseconds: 40));
+    }
+    final now = box.read(playNowProvider).volume!;
+    expect(now, inInclusiveRange(70, 82));
+    expect(find.text('$now'), findsOneWidget);
+    expect(api.volumes, isEmpty, reason: 'still dragging');
+    await drag.up();
+    await tester.pump(const Duration(milliseconds: 400));
+    expect(api.volumes, [now]);
+
+    final seek = tester.getRect(find.byKey(const ValueKey('play-seek')));
+    await tester.tapAt(seek.centerLeft + Offset(seek.width * 0.75, 0));
+    await tester.pump(const Duration(milliseconds: 100));
+    expect(api.seeks.single, closeTo(191000 * 0.75, 4000));
+    expect(box.read(playNowProvider).progressMs, api.seeks.single);
+    await tester.pump(const Duration(seconds: 1));
+    await _close(tester, box);
+  });
+
+  testWidgets('a playlist plays with one tap; See all has the library and the queue', (tester) async {
+    final key = GlobalKey();
+    final (api, box) = await open(tester, const Size(390, 844), Brightness.dark, key);
+    await tapOn(tester, find.text('Sunday lunch'));
+    await tester.pump(const Duration(seconds: 1));
+    expect(api.plays, ['spotify:playlist:p1']);
+    await tapOn(tester, find.text('See all'));
+    for (final t in ['Playlists', 'Liked Songs', 'Albums', 'Queue']) {
+      expect(find.widgetWithText(Tab, t), findsOneWidget);
+    }
+    await _shot(tester, key, dir, 'library');
+    await tapOn(tester, find.widgetWithText(Tab, 'Queue'));
+    await tester.pump(const Duration(milliseconds: 500));
+    expect(find.text('Second Sitting'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+    await _close(tester, box);
+  });
+
+  testWidgets('tapping a screen asks what it should show; Add has the code and Alexa', (tester) async {
+    final key = GlobalKey();
+    final (api, box) = await open(tester, const Size(1194, 834), Brightness.light, key, tvs: const [counterTv], lit: const [counterTv]);
+    await tapOn(tester, find.byKey(const ValueKey('play-tv-tv1')));
+    for (final r in ['customer', 'kitchen', 'nowplaying', 'stop']) {
+      expect(find.byKey(ValueKey('show-$r')), findsOneWidget, reason: r);
+    }
+    Navigator.of(tester.element(find.byKey(const ValueKey('show-stop')))).pop();
+    await tester.pump(const Duration(milliseconds: 500));
+    await tapOn(tester, find.byKey(const ValueKey('play-echo-e2')));
+    await tapOn(tester, find.byKey(const ValueKey('show-nowplaying')));
+    expect(api.posts.last.$1, '/till/play/alexa/devices/e2');
+    expect(api.posts.last.$2, {'role': 'nowplaying'});
+    await tester.pump(const Duration(seconds: 5)); // what it said has gone
+
+    await tapOn(tester, find.text('Add'));
+    await tapOn(tester, find.byKey(const ValueKey('screens-code')));
+    await tapOn(tester, find.byKey(const ValueKey('show-kitchen')));
+    expect(api.posts.last.$2, {'role': 'kitchen'});
+    expect(find.text('4 8 1 9 2 0'), findsOneWidget);
+    await tapOn(tester, find.text('Done'));
+    await tapOn(tester, find.byKey(const ValueKey('screens-alexa')));
+    expect(find.byType(AlexaSection), findsOneWidget);
+    expect(tester.takeException(), isNull);
+    await _close(tester, box);
+  });
+
+  testWidgets('a TV this device opened shows the picture of its screen, found or not', (tester) async {
+    addTearDown(() => VesopaCast.debugOn(null, null));
+    VesopaCast.debugOn(counterTv, 'kitchen');
+    final (_, box) = await open(tester, const Size(1194, 834), Brightness.dark, GlobalKey());
+    final tv = find.byKey(const ValueKey('play-tv-tv1'));
+    for (final t in ['Counter TV', 'Kitchen Display', 'On now', '#12']) {
+      expect(find.descendant(of: tv, matching: find.text(t)), findsOneWidget, reason: t);
+    }
+    VesopaCast.debugOn(counterTv, 'nowplaying');
+    await tester.pump();
+    playMoved('screens');
+    await tester.pump(const Duration(seconds: 1));
+    expect(find.descendant(of: tv, matching: find.text('Late Service')), findsOneWidget);
+    VesopaCast.debugOn(null, null);
+    await tester.pump();
+    expect(tv, findsNothing);
+    expect(tester.takeException(), isNull);
+    await _close(tester, box);
+  });
+
+  testWidgets('a TV stopped with its own remote is no longer on now', (tester) async {
+    addTearDown(() => VesopaCast.debugOn(null, null));
+    final (_, box) = await open(tester, const Size(1194, 834), Brightness.dark, GlobalKey(), tvs: const [counterTv], lit: const [counterTv]);
+    final on = find.descendant(of: find.byKey(const ValueKey('play-tv-tv1')), matching: find.byType(OnNow));
+    expect(on, findsOneWidget);
+    VesopaCast.debugOn(counterTv, 'customer');
+    await tester.pump();
+    expect(on, findsOneWidget);
+    VesopaCast.debugOn(null, null);
+    await tester.pump();
+    expect(on, findsNothing);
+    await _close(tester, box);
+  });
+
+  testWidgets('settings: the accounts, the library, the speaker and Alexa', (tester) async {
+    final key = GlobalKey();
+    final (_, box) = await open(tester, const Size(1194, 834), Brightness.dark, key);
+    await tapOn(tester, find.byKey(const ValueKey('play-settings')));
+    for (final k in ['spotify', 'phone', 'apple', 'library', 'speaker', 'screens', 'alexa']) {
+      expect(find.byKey(ValueKey('play-set-$k')), findsOneWidget, reason: k);
+    }
+    expect(find.textContaining('Meirion Davies'), findsOneWidget);
+    await _shot(tester, key, dir, 'settings');
+    await tapOn(tester, find.byKey(const ValueKey('play-set-phone')));
+    expect(find.text('K7QM2X'), findsOneWidget);
+    await _shot(tester, key, dir, 'connect-code');
+    expect(tester.takeException(), isNull);
+    await _close(tester, box);
+  });
+
+  testWidgets('a remote reaches the page, and leaves the volume with down', (tester) async {
+    final (api, box) = await open(tester, const Size(960, 540), Brightness.dark, GlobalKey());
+    final slider = find.descendant(of: find.byKey(const ValueKey('play-volume')), matching: find.byType(Slider));
+    Focus.of(tester.element(find.byKey(const ValueKey('play-toggle')))).unfocus();
+    // From the play button down to the volume, turned up, and on to the rest.
+    final play = tester.element(find.descendant(of: find.byKey(const ValueKey('play-toggle')), matching: find.byIcon(Icons.pause_rounded)));
+    Focus.of(play).requestFocus();
+    await tester.pump();
+    Rect at() => FocusManager.instance.primaryFocus!.rect;
+    await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(at().overlaps(tester.getRect(slider)), isTrue, reason: 'on the volume');
+    await tester.sendKeyEvent(LogicalKeyboardKey.arrowRight);
+    await tester.pump(const Duration(milliseconds: 400));
+    expect(api.volumes.single, greaterThan(49));
+    final before = at();
+    await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(at() == before, isFalse, reason: 'down leaves the volume');
+    expect(api.volumes, hasLength(1));
+    await _close(tester, box);
+  });
+
+  testWidgets('a screen reader hears each picture and every button', (tester) async {
+    final handle = tester.ensureSemantics();
+    final (_, box) = await open(tester, const Size(390, 844), Brightness.light, GlobalKey());
+    expect(find.bySemanticsLabel('Cover of Late Service'), findsOneWidget);
+    expect(find.bySemanticsLabel(RegExp('Orders waiting: 3')), findsWidgets);
+    expect(find.bySemanticsLabel(RegExp('Total £15.10')), findsWidgets);
+    expect(find.bySemanticsLabel(RegExp('Place in the song')), findsWidgets);
+    await expectLater(tester, meetsGuideline(labeledTapTargetGuideline));
+    await expectLater(tester, meetsGuideline(androidTapTargetGuideline));
+    await expectLater(tester, meetsGuideline(textContrastGuideline));
+    handle.dispose();
+    await _close(tester, box);
+  });
+
+  test('the accent reads on Day and Night, whichever is chosen', () {
+    double ratio(Color a, Color b) {
+      final (x, y) = (a.computeLuminance(), b.computeLuminance());
+      return (x > y ? x + 0.05 : y + 0.05) / (x > y ? y + 0.05 : x + 0.05);
+    }
+
+    for (final p in GoPalette.all) {
+      expect(ratio(Color.lerp(p.deep, Colors.black, 0.26)!, Tp.paper), greaterThan(4.5), reason: p.name);
+      if (p.id != 'pink') expect(ratio(p.colour, Tp.inkCard), greaterThan(4.5), reason: p.name);
+    }
   });
 
   for (final (name, size, b) in [('ipad', const Size(1194, 834), Brightness.light), ('phone', const Size(390, 844), Brightness.dark)]) {
     testWidgets('Alexa: accounts, Echos, the look, movement ($name)', (tester) async {
-      SharedPreferences.setMockInitialValues({'play.section': 'alexa'});
       final key = GlobalKey();
       final (api, box) = await open(tester, size, b, key);
-      if (dir != null) {
-        await tester.runAsync(() async {
-          for (final a in ['assets/brand/go_mark.png', 'assets/play/alexa-logo.png']) {
-            await precacheImage(AssetImage(a), key.currentContext!);
-          }
-        });
-        await tester.pump();
-      }
+      await tapOn(tester, find.byKey(const ValueKey('play-settings')));
+      await tapOn(tester, find.byKey(const ValueKey('play-set-alexa')));
+      await tester.pump(const Duration(milliseconds: 500));
       expect(tester.takeException(), isNull);
       expect(find.text('Alexa is connected'), findsOneWidget);
       expect(find.text('Kitchen Echo Show 15'), findsOneWidget);
@@ -328,8 +802,8 @@ void main() {
   }
 
   testWidgets('Wake: says the words, and plays there once the speaker is awake', (tester) async {
-    SharedPreferences.setMockInitialValues({'play.section': 'speakers'});
     final (api, box) = await open(tester, const Size(1194, 834), Brightness.light, GlobalKey());
+    await tester.ensureVisible(find.text('Wake'));
     await tester.tap(find.text('Wake'));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 500));
@@ -344,6 +818,20 @@ void main() {
     expect(api.moves, ['d3', 'd3-new'], reason: 'it came back under another id');
     expect(tester.takeException(), isNull);
     await tester.pump(const Duration(seconds: 1));
+    await _close(tester, box);
+  });
+
+  testWidgets('a Customer Display that follows one till is pictured with that till\'s bill', (tester) async {
+    final (api, box) = await open(tester, const Size(1194, 834), Brightness.light, GlobalKey());
+    expect(find.text('£99.00'), findsNothing);
+    api.moreEchos = const [
+      {'id': 'e9', 'name': 'Far till', 'role': 'customer', 'till': 't2', 'shows': {'title': 'Your order', 'line1': 'Total £99.00', 'bill': {'lines': [{'name': 'Party platter', 'more': false, 'price': '£99.00'}], 'total': '£99.00', 'label': 'Total', 'paid': false}}},
+    ];
+    playMoved('bill');
+    await tester.pump(const Duration(milliseconds: 400));
+    await tester.pump(const Duration(milliseconds: 400));
+    expect(find.text('Party platter'), findsOneWidget);
+    expect(tester.takeException(), isNull);
     await _close(tester, box);
   });
 
@@ -466,7 +954,7 @@ void main() {
     box.read(tapProvider.notifier).debugLoad(const {'staff': [], 'products': [], 'config': {}}, venue: _venue, clerk: _clerk);
     final key = GlobalKey();
     final opened = <Uri>[];
-    final t = Tp.theme(Brightness.light);
+    final t = Tp.theme(Brightness.light, font: 'Roboto');
     for (final allow in [true, false]) {
       await tester.pumpWidget(UncontrolledProviderScope(
         container: box,
@@ -474,7 +962,7 @@ void main() {
           key: key,
           child: MaterialApp(
             key: ValueKey(allow),
-            theme: dir == null ? t : t.copyWith(textTheme: t.textTheme.apply(fontFamily: 'Roboto')),
+            theme: t,
             home: Builder(builder: (context) => Scaffold(body: TextButton(
               onPressed: () => Navigator.push(context, MaterialPageRoute<void>(builder: (_) => AlexaAllowPage(asked: const {'state': 'S1'}, open: (u) async { opened.add(u); return true; }))),
               child: const Text('open'),

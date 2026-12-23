@@ -28,19 +28,14 @@ import 'package:url_launcher/url_launcher.dart';
 import '../../data/api.dart';
 import '../../data/session.dart';
 import '../theme.dart';
-import 'play_page.dart' show linkEcho;
+import 'play_bits.dart';
 import 'play_screens.dart';
 import 'package:vesopa_go/l10n/tr.dart';
 
 /// The same request on the web, for a device with no venue in Go.
 const _webLink = 'https://backoffice.vesopaepos.com/alexa/link';
 
-const _screens = [('kitchen', 'Kitchen Display'), ('customer', 'Customer Display'), ('nowplaying', 'Now playing screen')];
 const _onScreen = Color(0xFFC6E24A); // Vesopa's lime, as an Echo's screen shows it
-
-List<Map<String, dynamic>> _list(Object? v) => [for (final x in (v as List?) ?? const []) if (x is Map) Map<String, dynamic>.from(x)];
-
-void _say(BuildContext context, String text) => ScaffoldMessenger.maybeOf(context)?.showSnackBar(SnackBar(content: Text(text)));
 
 Color _colour(Object? hex, Color other) {
   final v = RegExp(r'^#([0-9a-fA-F]{6})$').firstMatch('${hex ?? ''}')?.group(1);
@@ -235,6 +230,60 @@ class _LinePainter extends CustomPainter {
 // The Alexa part of Vesopa Play.
 // ---------------------------------------------------------------------------
 
+/// The Alexa settings, from Vesopa Play's settings or its screens.
+Future<void> showAlexa(BuildContext context) => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const AlexaPage()));
+
+class AlexaPage extends ConsumerStatefulWidget {
+  const AlexaPage({super.key});
+  @override
+  ConsumerState<AlexaPage> createState() => _AlexaPageState();
+}
+
+class _AlexaPageState extends ConsumerState<AlexaPage> {
+  Map<String, dynamic>? _alexa;
+  bool _asked = false;
+  Timer? _again; // a new Echo appears by itself
+
+  @override
+  void initState() {
+    super.initState();
+    unawaited(_load());
+    playNudge.addListener(_nudged);
+    _again = Timer.periodic(const Duration(seconds: 10), (_) => _load());
+  }
+
+  @override
+  void dispose() {
+    _again?.cancel();
+    playNudge.removeListener(_nudged);
+    super.dispose();
+  }
+
+  void _nudged() {
+    if (const {'screens', 'settings'}.contains(playNudge.value.what)) unawaited(_load());
+  }
+
+  Future<void> _load() async {
+    try {
+      final a = await ref.read(apiProvider).getJson('/till/play/alexa');
+      if (mounted) setState(() => _alexa = a);
+    } catch (_) {
+      // Asked again in ten seconds; an older back office has no Alexa.
+    }
+    if (mounted && !_asked) setState(() => _asked = true);
+  }
+
+  @override
+  Widget build(BuildContext context) => Theme(
+        // The accent as words is 1.9:1 on Day's white: its darker ink instead.
+        data: Theme.of(context).copyWith(textButtonTheme: TextButtonThemeData(style: (Theme.of(context).textButtonTheme.style ?? const ButtonStyle()).copyWith(foregroundColor: WidgetStatePropertyAll(context.playInk)))),
+        child: Scaffold(
+          appBar: AppBar(toolbarHeight: 64, titleSpacing: 4, title: Text(tr('Alexa'), style: const TextStyle(fontSize: 24, fontWeight: FontWeight.w800, letterSpacing: -0.4))),
+          body: !_asked ? const Center(child: CircularProgressIndicator()) : AlexaSection(alexa: _alexa, onChanged: _load, padding: EdgeInsets.all(MediaQuery.sizeOf(context).width >= 840 ? 28 : 16)),
+        ),
+      );
+}
+
 class AlexaSection extends ConsumerStatefulWidget {
   const AlexaSection({super.key, required this.alexa, required this.onChanged, required this.padding});
   final Map<String, dynamic>? alexa;
@@ -251,8 +300,8 @@ class _AlexaSectionState extends ConsumerState<AlexaSection> with WidgetsBinding
   Timer? _waiting;
 
   static Set<String> _ids(Map<String, dynamic>? a) => {
-        for (final x in _list(a?['accounts'])) 'account ${x['id']}',
-        for (final x in _list(a?['devices'])) 'echo ${x['id']}',
+        for (final x in playList(a?['accounts'])) 'account ${x['id']}',
+        for (final x in playList(a?['devices'])) 'echo ${x['id']}',
       };
 
   void _stepped() {
@@ -303,7 +352,7 @@ class _AlexaSectionState extends ConsumerState<AlexaSection> with WidgetsBinding
       await ref.read(apiProvider).post('/till/play/alexa/$path', body);
       ok = true;
     } on TapApiError catch (e) {
-      if (mounted) _say(context, e.message);
+      if (mounted) playSay(context, e.message);
     }
     await widget.onChanged();
     return ok;
@@ -346,21 +395,6 @@ class _AlexaSectionState extends ConsumerState<AlexaSection> with WidgetsBinding
     if (name != null && name.trim().isNotEmpty) await _post('devices/${d['id']}', {'name': name.trim()});
   }
 
-  Future<void> _linkWithCode() async {
-    final role = await showModalBottomSheet<String>(
-      context: context,
-      showDragHandle: true,
-      builder: (ctx) => SafeArea(child: Column(mainAxisSize: MainAxisSize.min, children: [
-        Padding(
-          padding: const EdgeInsets.fromLTRB(20, 0, 20, 8),
-          child: Text(tr('What should this Echo show?'), style: Theme.of(ctx).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w800)),
-        ),
-        for (final (id, name) in _screens) ListTile(leading: const Icon(Icons.tv_rounded), title: Text(tr(name)), onTap: () => Navigator.pop(ctx, id)),
-      ])),
-    );
-    if (role != null && mounted) await linkEcho(context, ref, role, widget.onChanged);
-  }
-
   @override
   Widget build(BuildContext context) {
     final a = widget.alexa;
@@ -368,8 +402,8 @@ class _AlexaSectionState extends ConsumerState<AlexaSection> with WidgetsBinding
     if (a == null) {
       return ListView(padding: widget.padding, children: [Card(child: ListTile(leading: const Icon(Icons.cloud_off_rounded), title: Text(tr('Needs the newest back office.'))))]);
     }
-    final accounts = _list(a['accounts']);
-    final devices = _list(a['devices']);
+    final accounts = playList(a['accounts']);
+    final devices = playList(a['devices']);
     final settings = a['settings'] is Map ? {...Map<String, dynamic>.from(a['settings'] as Map), ..._pending} : null;
     final on = accounts.isNotEmpty || devices.isNotEmpty;
     return ListView(padding: widget.padding, children: [
@@ -390,13 +424,13 @@ class _AlexaSectionState extends ConsumerState<AlexaSection> with WidgetsBinding
         const SizedBox(height: 24),
         Row(children: [
           Expanded(child: Text(tr('Your Echos'), style: titles)),
-          TextButton.icon(onPressed: _linkWithCode, icon: const Icon(Icons.pin_rounded, size: 18), label: Text(tr('Link with a code'))),
+          TextButton.icon(onPressed: () => linkEchoWithCode(context, ref, widget.onChanged), icon: const Icon(Icons.pin_rounded, size: 18), label: Text(tr('Link with a code'))),
         ]),
         const SizedBox(height: 8),
         if (devices.isEmpty)
           Card(child: ListTile(leading: const Icon(Icons.tv_off_rounded), title: Text(tr('No Echo yet')), subtitle: Text(tr('Say "Alexa, open Vesopa Screen" to each Echo once. It appears here, and you choose what it shows.'))))
         else
-          Card(child: Column(children: [for (final d in devices) _echo(d, _list(a['tills']))])),
+          Card(child: Column(children: [for (final d in devices) _echo(d, playList(a['tills']))])),
         if (settings != null) ...[
           const SizedBox(height: 24),
           Text(tr('How the screens look'), style: titles),
@@ -448,9 +482,9 @@ class _AlexaSectionState extends ConsumerState<AlexaSection> with WidgetsBinding
             (Icons.swipe_right_rounded, tr('Swipe an order right when it is ready. Tap it to open it, hold it to hear it.')),
             (Icons.touch_app_rounded, tr('On the song: tap to pause, tap twice to like, swipe for the next one, drag the line to move through it.')),
             (Icons.speaker_group_rounded, tr('Tap the speaker\'s name to play somewhere else. Groups made in Google Home or the Alexa app show there too.')),
-            (Icons.mic_rounded, tr('Say "Alexa, ask Vesopa Screen what\'s next" or "to show the kitchen display".')),
           ])
-            ListTile(leading: Icon(icon), title: Text(text, style: const TextStyle(fontSize: 15))),
+            ListTile(leading: Icon(icon), title: Text(text, style: const TextStyle(fontSize: 16))),
+          const _WhatToSay(),
         ])),
       ]))),
     ]);
@@ -624,7 +658,7 @@ class _LookCard extends StatelessWidget {
                   Expanded(child: Text(title, style: const TextStyle(fontWeight: FontWeight.w800))),
                   Icon(selected ? Icons.check_circle_rounded : Icons.circle_outlined, size: 20, color: selected ? Tp.brandLime : Tp.muted),
                 ]),
-                Text(about, style: const TextStyle(color: Tp.muted, fontSize: 13)),
+                Text(about, style: TextStyle(color: context.playQuiet, fontSize: 14)),
               ]),
             ),
           ),
@@ -632,6 +666,32 @@ class _LookCard extends StatelessWidget {
       ),
     );
   }
+}
+
+/// What staff can say to an Echo: Alexa's own words, so they stay English.
+class _WhatToSay extends StatelessWidget {
+  const _WhatToSay();
+
+  static const _words = [
+    '"Alexa, ask Vesopa Screen to show the kitchen display"',
+    '"Alexa, ask Vesopa Screen to show the customer display"',
+    '"Alexa, ask Vesopa Screen what\'s next"',
+    '"Alexa, tell Vesopa Screen order 12 is ready"',
+    '"Alexa, ask Vesopa Screen how many orders are waiting"',
+  ];
+
+  @override
+  Widget build(BuildContext context) => ListTile(
+        leading: const Icon(Icons.mic_rounded),
+        title: Text(tr('What to say'), style: const TextStyle(fontSize: 16)),
+        subtitle: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          for (final w in _words) Padding(padding: const EdgeInsets.only(top: 6), child: Text(w, style: TextStyle(fontSize: 16, color: context.goText))),
+          const SizedBox(height: 10),
+          Text(tr('The bill shows as the till rings it up, with its total'), style: const TextStyle(fontSize: 15)),
+          Text(tr('Orders ready for collection appear by themselves'), style: const TextStyle(fontSize: 15)),
+          const SizedBox(height: 8),
+        ]),
+      );
 }
 
 /// "Alexa, show me the customer display", with no skill named: Alexa lets a
@@ -650,7 +710,7 @@ class _OwnWords extends StatelessWidget {
           padding: const EdgeInsets.only(top: 8),
           child: Row(children: [
             Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Text(label, style: const TextStyle(color: Tp.muted, fontSize: 13)),
+              Text(label, style: TextStyle(color: context.playQuiet, fontSize: 14)),
               Text(words, style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700)),
             ])),
             IconButton(
@@ -658,7 +718,7 @@ class _OwnWords extends StatelessWidget {
               icon: const Icon(Icons.copy_rounded, size: 20),
               onPressed: () {
                 unawaited(Clipboard.setData(ClipboardData(text: words)));
-                _say(context, tr('Copied'));
+                playSay(context, tr('Copied'));
               },
             ),
           ]),
@@ -674,7 +734,7 @@ class _OwnWords extends StatelessWidget {
             copy(tr('Alexa will (Add action, Customised)'), does),
           ],
           const SizedBox(height: 10),
-          Text(tr('Under "Hear Alexa from", choose the device you speak to.'), style: const TextStyle(color: Tp.muted, fontSize: 13)),
+          Text(tr('Under "Hear Alexa from", choose the device you speak to.'), style: TextStyle(color: context.playQuiet, fontSize: 14)),
         ]),
       ),
     );
@@ -775,7 +835,7 @@ class _AlexaAllowPageState extends ConsumerState<AlexaAllowPage> {
                     ListTile(leading: Icon(icon), title: Text(text)),
                 ])),
                 const SizedBox(height: 12),
-                Text(tr('This works on every Echo on that Amazon account, for anyone who can speak to it. Disconnect at any time here, under Vesopa Play.'), textAlign: TextAlign.center, style: const TextStyle(color: Tp.muted)),
+                Text(tr('This works on every Echo on that Amazon account, for anyone who can speak to it. Disconnect at any time here, under Vesopa Play.'), textAlign: TextAlign.center, style: TextStyle(color: context.playQuiet)),
                 if (_error != null) ...[
                   const SizedBox(height: 12),
                   Text(_error!, textAlign: TextAlign.center, style: const TextStyle(color: Tp.danger, fontWeight: FontWeight.w600)),

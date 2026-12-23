@@ -51,7 +51,7 @@ import 'ui/theme.dart';
 import 'l10n/tr.dart';
 import 'ui/tv.dart';
 import 'ui/resume_cover.dart';
-import 'ui/pages/play_page.dart' show PlayOverlay;
+import 'ui/pages/play_bubble.dart' show PlayOverlay;
 
 const demoOnly = bool.fromEnvironment('GO_DEMO_ONLY');
 
