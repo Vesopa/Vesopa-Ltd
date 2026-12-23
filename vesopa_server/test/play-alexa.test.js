@@ -39,7 +39,7 @@ function fakePool() {
       if (/^DELETE FROM epos_play_alexa_accounts WHERE office/.test(sql)) { const n = db.accounts.length; db.accounts = db.accounts.filter((x) => !(x.office === a[0] && x.id === a[1])); return [{ affectedRows: n - db.accounts.length }]; }
       if (/^DELETE FROM epos_play_alexa_devices WHERE office = \? AND link_id/.test(sql)) { db.devices = db.devices.filter((d) => !(d.office === a[0] && d.link_id === a[1])); return [{}]; }
       if (/^UPDATE epos_play_alexa_devices SET link_id/.test(sql)) { for (const d of db.devices) if (d.link_id === a[1]) d.link_id = a[0]; return [{}]; }
-      if (/^UPDATE epos_play_alexa_devices SET (role|name) = \? WHERE office/.test(sql)) { const col = /SET (\w+)/.exec(sql)[1]; for (const d of db.devices) if (d.office === a[1] && d.id === a[2]) d[col] = a[0]; return [{}]; }
+      if (/^UPDATE epos_play_alexa_devices SET (role|name|till) = \? WHERE office/.test(sql)) { const col = /SET (\w+)/.exec(sql)[1]; for (const d of db.devices) if (d.office === a[1] && d.id === a[2]) d[col] = a[0]; return [{}]; }
       if (/^UPDATE epos_play_alexa_devices SET role/.test(sql)) { for (const d of db.devices) if (d.device_hash === a[1]) d.role = a[0]; return [{}]; }
       if (/^DELETE FROM epos_play_alexa_links WHERE expires_at/.test(sql)) { for (const [k, v] of db.links) if (v.expires_at < a[0]) db.links.delete(k); return [{}]; }
       if (/^SELECT code_hash FROM epos_play_alexa_links/.test(sql)) return [[db.links.get(a[0])].filter(Boolean)];
@@ -48,16 +48,21 @@ function fakePool() {
       if (/^DELETE FROM epos_play_alexa_links WHERE code_hash/.test(sql)) { db.links.delete(a[0]); return [{}]; }
       if (/^INSERT INTO epos_play_alexa_devices/.test(sql)) {
         const prev = db.devices.find((d) => d.device_hash === a[1]);
-        if (prev) Object.assign(prev, { office: a[0], role: a[2], linked_by: a[4], link_id: a[7] || null });
-        else db.devices.push({ id: db.nextId++, office: a[0], device_hash: a[1], role: a[2], name: a[3], linked_by: a[4], linked_at: a[5], last_seen: a[6], link_id: a[7] || null });
+        const own = /link_id, shape/.test(sql);
+        const more = { link_id: own ? a[7] : null, shape: (own ? a[8] : a[7]) || null };
+        if (prev) Object.assign(prev, { office: a[0], role: a[2], linked_by: a[4], ...more });
+        else db.devices.push({ id: db.nextId++, office: a[0], device_hash: a[1], role: a[2], name: a[3], linked_by: a[4], linked_at: a[5], last_seen: a[6], till: null, ...more });
         return [{}];
       }
       if (/^SELECT \* FROM epos_play_alexa_devices WHERE device_hash/.test(sql)) return [[db.devices.find((d) => d.device_hash === a[0])].filter(Boolean)];
-      if (/^UPDATE epos_play_alexa_devices SET last_seen/.test(sql)) return [{}];
-      if (/^SELECT id, role, name, linked_at, last_seen FROM epos_play_alexa_devices/.test(sql)) return [db.devices.filter((d) => d.office === a[0])];
+      if (/^UPDATE epos_play_alexa_devices SET last_seen/.test(sql)) { for (const d of db.devices) if (d.id === a[2]) Object.assign(d, { last_seen: a[0], shape: a[1] }); return [{}]; }
+      if (/^SELECT id FROM epos_play_alexa_devices WHERE office = \? AND role = 'customer'/.test(sql)) return [db.devices.filter((d) => d.office === a[0] && d.role === 'customer' && d.last_seen > a[1])];
+      if (/^SELECT id, office, role FROM epos_play_alexa_devices WHERE id/.test(sql)) return [db.devices.filter((d) => d.id === a[0])];
+      if (/^SELECT id, role, name, linked_at, last_seen, shape, till FROM epos_play_alexa_devices/.test(sql)) return [db.devices.filter((d) => d.office === a[0])];
       if (/^DELETE FROM epos_play_alexa_devices/.test(sql)) { db.devices = db.devices.filter((d) => !(d.office === a[0] && d.id === a[1])); return [{}]; }
-      if (/^SELECT look, motion, adverts FROM epos_play_alexa_settings/.test(sql)) return [[db.settings.get(a[0])].filter(Boolean)];
-      if (/^INSERT INTO epos_play_alexa_settings/.test(sql)) { db.settings.set(a[0], { look: a[1], motion: a[2], adverts: a[3] }); return [{}]; }
+      if (/^SELECT look, motion, adverts, sounds, locked FROM epos_play_alexa_settings/.test(sql)) return [[db.settings.get(a[0])].filter(Boolean)];
+      if (/^INSERT INTO epos_play_alexa_settings/.test(sql)) { db.settings.set(a[0], { look: a[1], motion: a[2], adverts: a[3], sounds: a[4], locked: a[5] }); return [{}]; }
+      if (/bo_venue_region/.test(sql)) return [[]];
       if (/^SELECT \* FROM epos_loyalty_app/.test(sql)) return [[]];
       if (/^SELECT logo_url FROM epos_branding/.test(sql)) return [[{ logo_url: '/uploads/logo.png' }]];
       if (/^SELECT venue_name FROM epos_branding/.test(sql)) return [[{ venue_name: 'Tom & Co' }]];
@@ -264,9 +269,14 @@ async function fromTheAlexaApp() {
     assert.match(words(r), /now the kitchen/i);
     r = await say(tok.access_token, intent('ChooseScreenIntent', { screen: 'customer display' }), { device: 'echo-2' });
     assert.match(words(r), /now the customer/i);
-    assert.match(words(await say(tok.access_token, intent('ChooseScreenIntent', { screen: 'kitchen' }), { device: 'echo-2' })), /play\.vesopa\.com\/alexa/);
+    // Another screen by voice (owner, 2026-12-23), unless the venue locks the customer's.
+    assert.match(words(await say(tok.access_token, intent('ChooseScreenIntent', { screen: 'kitchen screen' }), { device: 'echo-2' })), /Here is the Kitchen Display/);
+    assert.match(words(await say(tok.access_token, intent('ChooseScreenIntent', { screen: 'customer display' }), { device: 'echo-2' })), /Here is the Customer Display/);
+    await svc.saveSettings(OFFICE, { locked: true });
+    assert.match(words(await say(tok.access_token, intent('ChooseScreenIntent', { screen: 'kitchen' }), { device: 'echo-2' })), /locked/);
+    await svc.saveSettings(OFFICE, { locked: false });
     assert.match(words(await say(tok.access_token, { type: 'LaunchRequest' }, { device: 'dot', screen: false })), /Late Service/);
-    ok('each Echo chooses its screen by touch or voice; customers cannot change theirs');
+    ok('each Echo chooses its screen by touch or voice; a venue may lock the customer\'s');
 
     // Connected again to the same venue: the Echos keep their screens.
     const tok2 = await (await swap(await connect(1))).json();
@@ -337,8 +347,8 @@ async function fromTheAlexaApp() {
     assert.ok(!(await open('?done=constructor')).includes('role="status"'));
     ok('play.vesopa.com/alexa: signed in, their venues only, change and name an Echo');
 
-    await act({ act: 'settings', look: 'venue', adverts: '1' });
-    assert.deepStrictEqual((await svc.looks(OFFICE)).settings, { look: 'venue', motion: false, adverts: true });
+    await act({ act: 'settings', look: 'venue', adverts: '1', locked: '1' });
+    assert.deepStrictEqual((await svc.looks(OFFICE)).settings, { look: 'venue', motion: false, adverts: true, sounds: false, locked: true });
     html = await open('?done=settings');
     assert.match(html, /value="venue" checked/);
     assert.ok(!/name="motion" value="1" checked/.test(html) && /name="adverts" value="1" checked/.test(html));
@@ -452,8 +462,9 @@ async function touches() {
     if (token.now) e.context['Alexa.Presentation.APL'] = { token: token.now };
     const { response } = await svc.handle(e);
     const d = response.directives[0];
+    if (d.type === 'Alexa.Presentation.APL.ExecuteCommands') return { ...token.was, said: response.outputSpeech && response.outputSpeech.text, same: true };
     token.now = d.token;
-    return { said: response.outputSpeech && response.outputSpeech.text, screen: d.datasources.screen, text: drawn(d), token: d.token, end: response.shouldEndSession };
+    return token.was = { said: response.outputSpeech && response.outputSpeech.text, screen: d.datasources.screen, text: drawn(d), token: d.token, end: response.shouldEndSession };
   };
 
   // Orders.
@@ -551,6 +562,7 @@ async function touches() {
   ok('Spotify away, choosing a screen, and an unknown touch all end somewhere');
 
   // A customer's Echo: nothing sent from it does anything.
+  await send('refresh'); // it has a screen again
   await svc.setRole(OFFICE, dev.id, 'customer');
   calls.length = 0;
   for (const args of [['ready', 'a'], ['media', 'pause'], ['media', 'speakers'], ['show', 'kitchen'], ['choose', 'kitchen']]) {
@@ -570,16 +582,185 @@ async function touches() {
   const before = s.token;
   s = await send('refresh');
   assert.strictEqual(s.token, before);
-  assert.ok(!/"AnimateItem"/.test(s.text.replace(/"onMount":\[\{"type":"Sequential","sequencer":"refresh".*?\]/, '')), 'only what is new moves');
+  assert.ok(s.same, 'nothing new: not drawn again');
   await svc.saveSettings(OFFICE, { look: 'venue', motion: false, nonsense: 1 });
-  assert.deepStrictEqual((await svc.looks(OFFICE)).settings, { look: 'venue', motion: false, adverts: true });
+  assert.deepStrictEqual((await svc.looks(OFFICE)).settings, { look: 'venue', motion: false, adverts: true, sounds: true, locked: false });
   s = await send('refresh');
   assert.strictEqual(s.screen.look.logo, 'https://office.test/uploads/logo.png');
   assert.match(s.screen.look.accent, /^#[0-9A-F]{6}$/);
   assert.notStrictEqual(s.screen.look.accent, '#C6E24A');
   assert.ok(!/"AnimateItem"/.test(s.text), 'motion off is off');
-  assert.deepStrictEqual((await svc.view(OFFICE)).settings, { look: 'venue', motion: false, adverts: true });
+  assert.deepStrictEqual((await svc.view(OFFICE)).settings, { look: 'venue', motion: false, adverts: true, sounds: true, locked: false });
   ok("the venue's own colour and logo, and motion on or off");
+}
+
+/**
+ * Live (owner, 2026-12-23: "why websockets in live not updating our options"):
+ * a till, a TV and an Echo on the real relay, over real sockets.
+ */
+async function live() {
+  const http = require('http');
+  const express = require('express');
+  const jwt = require('jsonwebtoken');
+  const { WebSocketServer, WebSocket } = require('ws');
+  const { attachDisplayRelay } = require('../src/display_link');
+  const { alexaRoutes } = require('../src/play_alexa');
+  const pool = fakePool();
+  const base = pool.query.bind(pool);
+  pool.query = async (sql, a) => (/epos_display_pairs/.test(sql) ? [[]] : base(sql, a));
+  const kitchen = fakeKitchen();
+  const pushes = [];
+  const svc = createAlexa({ pool, play: fakePlay(), kitchen, skillId: SKILL, verify: false, adverts: async () => [{ kind: 'image', url: '/a.png', seconds: 8 }], log: { warn() {} }, tokenKey: 'S', mediaBase: 'https://office.test', cacheMs: 3000, broadcast: (m, o) => pushes.push([m.type, m.what || m.id, o.office]) });
+  const acct = await svc.accounts.grant(OFFICE, 'm@x.test', 'r', require('../src/alexa_link').s256('v')).then((c) => svc.accounts.redeem(c, 'r', 'v'));
+  const say = (request, o) => { const e = envelope(request, o); e.context.System.user = { accessToken: acct.access_token }; e.context.Viewport = o && o.screen === false ? undefined : { pixelWidth: 960, pixelHeight: 480 }; if (o && o.audio) e.context.System.device.supportedInterfaces.AudioPlayer = {}; if (o && o.shown) e.context['Alexa.Presentation.APL'] = { token: o.shown }; return svc.handle(e); };
+  const ask = (shown, o = {}) => say({ type: 'Alexa.Presentation.APL.UserEvent', arguments: ['refresh'] }, { ...o, shown });
+  const until = async (what, fn) => { for (let i = 0; i < 100; i++) { const v = await fn(); if (v) return v; await new Promise((go) => { setTimeout(go, 20); }); } throw new Error(`never: ${what}`); };
+
+  // An Echo is on Go's list from its first word, and its screen is chosen there.
+  let r = await say({ type: 'LaunchRequest' });
+  const page = r.response.directives[0];
+  let [echo] = (await svc.view(OFFICE)).devices;
+  assert.deepStrictEqual([echo.name, echo.role, echo.screen, echo.roles], ['Echo Show 5', '', true, ['kitchen', 'customer', 'nowplaying']]);
+  assert.ok(pushes.some(([t, w, o]) => t === 'play:changed' && w === 'screens' && o === OFFICE), 'Go is told at once');
+  assert.ok(JSON.stringify(page.document).includes('"refresh"'), 'it waits for the choice');
+  r = await ask(page.token);
+  assert.strictEqual(r.response.outputSpeech, undefined);
+  assert.ok(!('shouldEndSession' in r.response), 'the microphone is not opened again');
+  await svc.setRole(OFFICE, echo.id, 'customer');
+  r = await ask(page.token);
+  const first = r.response.directives[0];
+  assert.match(first.token, /^vesopa-play-adverts-customer/);
+  ok('an Echo is listed the first time it opens, and takes the screen chosen in Vesopa Go');
+
+  const app = express();
+  app.use(express.json());
+  app.use(alexaRoutes({ svc, secret: 'S', pool }));
+  const server = http.createServer(app);
+  const wss = new WebSocketServer({ server });
+  let relay = null;
+  relay = attachDisplayRelay(wss, { pool, secret: 'S', wanted: (o) => svc.wantsBills(o), onBill: (o) => svc.touched(o, 'bill') });
+  svc.useRelay(relay);
+  svc.attachCast(wss, 'S');
+  await new Promise((go) => { server.listen(0, go); });
+  const { port } = server.address();
+  const socket = async (hello) => {
+    const ws = new WebSocket(`ws://127.0.0.1:${port}`);
+    ws.got = [];
+    ws.on('message', (m) => ws.got.push(JSON.parse(m)));
+    await new Promise((go) => { ws.on('open', go); });
+    ws.send(JSON.stringify(hello));
+    return ws;
+  };
+  const has = (ws, type, test = () => true) => until(type, () => ws.got.find((m) => m.type === type && test(m)));
+  try {
+    // A till sends its bill only when it has a display to send it to.
+    const till = await socket({ type: 'display.hello', role: 'till', device: 't1', name: 'Bar till', token: jwt.sign({ scope: 'terminal', office: OFFICE }, 'S') });
+    await has(till, 'display.paired_list', (m) => m.list.some((d) => d.name === 'Alexa and TV screens'));
+    assert.deepStrictEqual((await svc.view(OFFICE)).tills, [{ device: 't1', name: 'Bar till' }]);
+
+    // A TV with the same screen.
+    const cast = svc.castToken('S', OFFICE, 'customer').token;
+    const tv = await socket({ type: 'cast.hello', token: cast });
+    await has(tv, 'cast.ready');
+    const stranger = await socket({ type: 'cast.hello', token: svc.castToken('OTHER', OFFICE, 'customer').token });
+    await has(stranger, 'cast.refused');
+    tv.got.length = 0;
+
+    const sale = { state: 'sale', lines: [{ name: 'Flat white', quantity: 2, total_minor: 640 }, { name: 'Oat milk', quantity: 2, total_minor: 0, modifier: true }, { name: 'Toastie', quantity: 1, total_minor: 550 }], total_minor: 1090, discount_minor: 100, paid_minor: 0, customer_name: 'Ann Jones' };
+    till.send(JSON.stringify({ type: 'display.basket', data: sale }));
+    await has(tv, 'cast.changed');
+    assert.ok(!stranger.got.some((m) => m.type === 'cast.changed'));
+    const shown = await svc.castScreen('S', cast);
+    assert.strictEqual(shown.screen.line1, 'Total £10.90');
+    assert.deepStrictEqual(shown.screen.bill.lines[0], { name: '2 x Flat white', more: false, price: '£6.40' });
+    assert.deepStrictEqual(shown.adverts, [], 'the bill has the whole screen');
+    assert.ok(!JSON.stringify(shown).includes('Ann'), 'no name on a public screen');
+    r = await ask(first.token);
+    assert.strictEqual(r.response.directives[0].datasources.screen.title, 'Your order');
+    const text = drawn(r.response.directives[0]);
+    assert.ok(text.includes('payload.screen.bill.lines[2].name'));
+    const billed = r.response.directives[0].token;
+    r = await ask(billed);
+    assert.strictEqual(r.response.directives[0].type, 'Alexa.Presentation.APL.ExecuteCommands', 'the same bill is not drawn again');
+    till.send(JSON.stringify({ type: 'display.basket', data: { ...sale, state: 'paid', change_minor: 910 } }));
+    await until('paid', async () => (await svc.castScreen('S', cast)).screen.title === 'Thank you');
+    r = await ask(billed);
+    assert.strictEqual(r.response.directives[0].datasources.screen.line2, 'Your change is £9.10');
+    drawn(r.response.directives[0]);
+    till.send(JSON.stringify({ type: 'display.basket', data: { state: 'idle', lines: [] } }));
+    await until('adverts again', async () => (await svc.castScreen('S', cast)).adverts.length === 1);
+    ok("the customer's bill reaches the Echo and the TV as it is rung up, then the adverts come back");
+
+    // One till's bill only, when that is what was chosen.
+    till.send(JSON.stringify({ type: 'display.basket', data: sale }));
+    await until('bill', () => relay.bill(OFFICE));
+    await svc.setTill(OFFICE, echo.id, 'another till');
+    assert.strictEqual((await ask(billed)).response.directives[0].datasources.screen.bill, undefined);
+    await svc.setTill(OFFICE, echo.id, 't1');
+    assert.strictEqual((await ask(billed)).response.directives[0].token, billed);
+    ok('with several tills, a screen can follow one of them');
+
+    // An order: the TV is told, the kitchen Echo rings once, an Echo Pop too.
+    await svc.setRole(OFFICE, echo.id, 'kitchen');
+    r = await ask(billed);
+    const before = r.response.directives[0].token;
+    assert.strictEqual(r.response.outputSpeech, undefined, 'no bell for orders already there');
+    r = await say({ type: 'LaunchRequest' }, { device: 'pop', screen: false, audio: true });
+    const pop = (await svc.view(OFFICE)).devices.find((d) => !d.screen);
+    assert.deepStrictEqual([pop.name, pop.role, pop.roles], ['Echo speaker', 'nowplaying', ['nowplaying', 'sounds']]);
+    await assert.rejects(svc.setRole(OFFICE, pop.id, 'kitchen'), /no screen/);
+    assert.match(words(await say(intent('ChooseScreenIntent', { screen: 'kitchen screen' }), { device: 'pop', screen: false, audio: true })), /no screen/);
+    r = await say(intent('ChooseScreenIntent', { screen: 'order sounds' }), { device: 'pop', screen: false, audio: true });
+    const [d] = r.response.directives;
+    assert.strictEqual(d.type, 'AudioPlayer.Play');
+    const { url, token } = d.audioItem.stream;
+    assert.match(url, /^https:\/\/office\.test\/play\/alexa\/sounds\/\d+\.[\w-]+\/live\.mp3$/);
+    const at = (u) => `http://127.0.0.1:${port}${new URL(u).pathname}`;
+    assert.strictEqual((await fetch(at(url).replace(/sounds\/\d+/, 'sounds/999'))).status, 401);
+    const heard = [];
+    const radio = http.get(at(url), (res) => { assert.strictEqual(res.headers['content-type'], 'audio/mpeg'); res.on('data', (b) => heard.push(b)); });
+    await until('the stream', () => heard.length);
+    assert.strictEqual((await svc.view(OFFICE)).devices.find((x) => x.id === pop.id).ringing, true);
+    const bell = require('fs').readFileSync(require('path').join(__dirname, '../public/play-assets/sounds/order.mp3')).subarray(144 * 10, 144 * 12);
+    const rung = () => Buffer.concat(heard).includes(bell);
+    assert.ok(!rung());
+    tv.got.length = 0;
+    const board = kitchen.loadBoard;
+    kitchen.loadBoard = async () => [...await board(), { id: 'new', ticketNo: 14, tableNumber: 9, placedAt: new Date(), lines: [{ quantity: 1, name: 'Soup' }], stations: [{ status: 'open' }] }];
+    svc.touched(OFFICE);
+    await until('the bell', rung);
+    await has(tv, 'cast.changed');
+    const all = Buffer.concat(heard);
+    for (let i = 0; i < all.length - 1; i += 144) assert.ok(all[i] === 0xff && (all[i + 1] & 0xe0) === 0xe0, 'whole frames only');
+    r = await ask(before);
+    assert.match(r.response.outputSpeech.ssml, /<audio src="https:\/\/office\.test\/play-assets\/sounds\/order\.mp3"\/>/);
+    r = await ask(r.response.directives[0].token);
+    assert.strictEqual(r.response.outputSpeech, undefined, 'once');
+    kitchen.loadBoard = board;
+    // Alexa's own player: another stream lined up, "stop" stops, and unlinking ends it.
+    r = await say({ type: 'AudioPlayer.PlaybackNearlyFinished', token }, { device: 'pop', screen: false, audio: true });
+    assert.deepStrictEqual([r.response.directives[0].playBehavior, r.response.directives[0].audioItem.stream.expectedPreviousToken], ['ENQUEUE', token]);
+    assert.deepStrictEqual((await say({ type: 'AudioPlayer.PlaybackStarted' }, { device: 'pop', screen: false, audio: true })).response, {});
+    assert.strictEqual((await say(intent('AMAZON.PauseIntent'), { device: 'pop', screen: false, audio: true })).response.directives[0].type, 'AudioPlayer.Stop');
+    await svc.setRole(OFFICE, pop.id, 'nowplaying');
+    assert.strictEqual((await svc.view(OFFICE)).devices.find((x) => x.id === pop.id).ringing, false);
+    assert.strictEqual((await fetch(at(url))).status, 404);
+    radio.destroy();
+    ok('a new order rings once, on the kitchen Echo and as a live stream on an Echo with no screen');
+
+    // Ready on the Echo: the kitchen's other screens are told.
+    pushes.length = 0;
+    await say(intent('OrderReadyIntent', { number: '12' }));
+    assert.ok(pushes.some(([t, id]) => t === 'kitchen.ticket' && id === 'a'));
+    // A TV is on for days: a new token comes before the old one ends.
+    const tomorrow = createAlexa({ pool, play: fakePlay(), kitchen, skillId: SKILL, verify: false, adverts: async () => [], log: { warn() {} }, now: () => new Date(Date.now() + 13 * 3600000) });
+    assert.ok((await tomorrow.castScreen('S', cast)).token);
+    assert.ok(!(await svc.castScreen('S', cast)).token);
+    ok("an order marked ready on an Echo reaches the kitchen's screens, and a TV's link renews itself");
+    for (const ws of [till, tv, stranger]) ws.terminate();
+  } finally {
+    wss.close(); server.close(); if (server.closeAllConnections) server.closeAllConnections();
+  }
 }
 
 (async () => {
@@ -848,6 +1029,7 @@ async function touches() {
   ok('Google Cast: signed token per venue and screen; forged or other-secret tokens refused');
   await touches();
   await fromTheAlexaApp();
+  await live();
   void crypto;
 
   console.log(`\n${passed} passed`);

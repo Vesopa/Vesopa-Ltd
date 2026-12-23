@@ -30,6 +30,8 @@
  */
 'use strict';
 
+const crypto = require('crypto');
+
 const GROUND = '#111111';
 const CARD = '#20201D';
 const PER_PAGE = 6; // orders on one page
@@ -38,6 +40,7 @@ const AMBER = '#F5B301';
 const WHITE = '#F5F5F0';
 const GREY = '#B8B8AE';
 const NEWEST = '2023.3';
+const REFRESH_FOR_MS = 24 * 3600000;
 const ROUND = '${viewport.shape == \'round\'}';
 const WIDE = '${viewport.shape != \'round\'}';
 
@@ -281,7 +284,41 @@ const orderBody = (screen, look) => [{
   ],
 }];
 
+/** The bill as it is rung up: the last lines, and the total large beside them. */
+function billBody(screen, look) {
+  const { bill } = screen;
+  const from = Math.max(0, bill.lines.length - 7);
+  const at = (k) => `\${payload.screen.bill.${k}}`;
+  return [middle(ROUND, look), {
+    type: 'Container', when: WIDE, direction: 'row', width: '92vw', height: '72vh', alignItems: 'center',
+    items: [
+      {
+        type: 'Container', width: '56vw', height: '70vh', justifyContent: 'center', paddingRight: '3vw',
+        items: [
+          ...(from ? [text(`${from} more above`, '3.8vh', GREY, { paddingBottom: '1vh' })] : []),
+          ...bill.lines.slice(from).map((l, i) => ({
+            type: 'Container', direction: 'row', width: '100%', alignItems: 'center', paddingTop: '0.8vh', paddingBottom: '0.8vh', paddingLeft: l.more ? '2.4vw' : 0,
+            items: [
+              text(at(`lines[${from + i}].name`), l.more ? '4.4vh' : '5.8vh', l.more ? GREY : WHITE, { ...(l.more ? {} : { fontWeight: '700' }), grow: 1, shrink: 1 }),
+              ...(l.price ? [text(at(`lines[${from + i}].price`), l.more ? '4.4vh' : '5.8vh', l.more ? GREY : WHITE, { textAlign: 'right', spacing: '1.6vw' })] : []),
+            ],
+          })),
+        ],
+      },
+      {
+        type: 'Frame', width: '36vw', height: '56vh', borderRadius: '4vh', backgroundColor: bill.paid ? look.accent : CARD,
+        items: [filled([
+          text(at('label'), '5.4vh', bill.paid ? GROUND : GREY, { fontWeight: '700', textAlign: 'center' }),
+          text(at('total'), bill.total.length > 8 ? '11vh' : '15vh', bill.paid ? GROUND : look.accent, { ...bold, textAlign: 'center' }),
+          ...(bill.change ? [text(`Change ${at('change')}`, '5vh', GROUND, { fontWeight: '700', textAlign: 'center' })] : bill.saved ? [text(`You save ${at('saved')}`, '4.4vh', GREY, { textAlign: 'center' })] : []),
+        ])],
+      },
+    ],
+  }];
+}
+
 function customerBody(screen, look, { fresh, wait }) {
+  if (screen.bill) return billBody(screen, look);
   if (!(screen.ready || []).length && !(screen.making || []).length) return [middle(true, look, { idle: true })];
   const column = (title, name, width, colour, size, moves) => ({
     type: 'Container', width, height: '72vh', paddingRight: '2vw',
@@ -433,7 +470,17 @@ const PLAIN = { own: false, accent: LIME, logo: null, motion: true };
  * request, which tells what is new since. No state is kept here.
  */
 const listed = (role, screen) => (role === 'kitchen' ? (screen.cards || []).map((c) => c.badge) : role === 'customer' ? screen.ready || [] : role === 'nowplaying' && screen.track ? [screen.track] : []).map((n) => String(n).replace(/\W/g, ''));
-const screenToken = (role, screen) => [`vesopa-play-${role}`, ...listed(role, screen)].join('.');
+/**
+ * ... and a mark of everything on it, so a screen that asks again and has
+ * nothing new is not drawn again. A song's own line moves by itself: only a jump
+ * of 20 seconds or so counts.
+ */
+function screenMark(screen) {
+  const { progress, ...rest } = screen;
+  const at = !progress ? 0 : Math.round((screen.playing ? Date.now() - progress : progress) / 20000);
+  return `_${crypto.createHash('sha256').update(JSON.stringify([rest, at])).digest('hex').slice(0, 12)}`;
+}
+const screenToken = (role, screen) => [`vesopa-play-${role}`, ...listed(role, screen), screenMark(screen)].join('.');
 
 function screenDocument({ role, screen, refreshMs = 0, idleMs, maxVersion, shown = null, opened = false }) {
   const look = { ...PLAIN, ...screen.look };
@@ -454,7 +501,10 @@ function screenDocument({ role, screen, refreshMs = 0, idleMs, maxVersion, shown
     onMount: refreshMs ? [{
       type: 'Sequential',
       sequencer: 'refresh',
-      repeatCount: Math.floor(idleMs / refreshMs),
+      // The lock keeps the screen up: without it the Echo closed the page after
+      // idleMs, and a kitchen's orders stopped.
+      screenLock: true,
+      repeatCount: Math.floor(REFRESH_FOR_MS / refreshMs),
       commands: [{ type: 'Idle', delay: refreshMs }, { type: 'SendEvent', arguments: ['refresh'] }],
     }] : [],
     mainTemplate: {
@@ -470,4 +520,4 @@ function screenDocument({ role, screen, refreshMs = 0, idleMs, maxVersion, shown
   };
 }
 
-module.exports = { screenDocument, pill, GRAPHICS, screenToken, PER_PAGE, aplVersion, AMBER, LIME };
+module.exports = { screenDocument, pill, GRAPHICS, screenToken, PER_PAGE, aplVersion, AMBER, LIME, REFRESH_FOR_MS };

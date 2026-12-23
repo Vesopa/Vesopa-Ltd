@@ -231,7 +231,11 @@ const clients = new Set();
  * at all — the default is silence, not everybody, because the failure mode of
  * the other default is one venue's orders appearing on another's wall.
  */
+// Told of each push as it goes, for the Echo and TV screens (play_alexa.js).
+let onPush = null;
+
 function broadcast(message, options = {}) {
+  if (onPush && options.office) onPush(message, options.office);
   const payload = JSON.stringify(message);
   // `secret`: fields only a socket that proved it belongs to this venue gets
   // (2026-12-11: a sale's amount, table and payment). A bare subscribe is not
@@ -505,7 +509,10 @@ app.use('/api', play.router);
 app.use(require('./play').playPublicRoutes({ svc: play.service, secret: JWT_SECRET }));
 // Vesopa Play for Alexa (src/play_alexa.js, 2026-12-20): the skill's endpoint
 // (POST /alexa/vesopa-play) and the linked Echo Shows for Go and the back office.
-const playAlexa = require('./play_alexa').createAlexa({ pool, play: play.service });
+const playAlexa = require('./play_alexa').createAlexa({ pool, play: play.service, broadcast, cacheMs: 3000 });
+onPush = (message, office) => {
+  if (/^kitchen\.|^play:changed/.test(message.type || '') && message.what !== 'screens') playAlexa.touched(office);
+};
 app.use(require('./play_alexa').alexaRoutes({ svc: playAlexa, secret: JWT_SECRET, pool }));
 // More than one site under one login: the list and the switch. See src/sites.js.
 app.use('/api', siteRoutes({ pool, broadcast, secret: JWT_SECRET }));
@@ -2889,7 +2896,10 @@ server.on('upgrade', (req, socket, head) => {
   socket.write('HTTP/1.1 400 Bad Request\r\nConnection: close\r\nContent-Length: 0\r\n\r\n');
   socket.destroy();
 });
-attachDisplayRelay(wss, { pool, secret: JWT_SECRET });
+playAlexa.useRelay(attachDisplayRelay(wss, {
+  pool, secret: JWT_SECRET, wanted: (office) => playAlexa.wantsBills(office), onBill: (office) => playAlexa.touched(office, 'bill'),
+}));
+playAlexa.attachCast(wss, JWT_SECRET);
 
 wss.on('connection', (ws, req) => {
   // A back office's session cookie, sent by the browser with the upgrade: the

@@ -9,6 +9,8 @@
  *                      brandFor), so there is nothing to type in twice
  *   motion   the icon draws itself when the skill opens, new orders slide in
  *   adverts  the customer display adverts play on Echos too
+ *   sounds   a bell on a Kitchen Display when a new order comes
+ *   locked   a Customer Display is not changed by voice, only in Go or here
  *
  * Changed in Vesopa Go and the back office (Vesopa Play > Alexa) and at
  * play.vesopa.com/alexa.
@@ -16,7 +18,8 @@
 'use strict';
 
 const LIME = '#C6E24A';
-const DEFAULTS = Object.freeze({ look: 'vesopa', motion: true, adverts: true });
+const DEFAULTS = Object.freeze({ look: 'vesopa', motion: true, adverts: true, sounds: true, locked: false });
+const SWITCHES = ['motion', 'adverts', 'sounds', 'locked'];
 
 const rgb = (hex) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16));
 const luminance = (c) => c.map((v) => v / 255).map((v) => (v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4))
@@ -42,20 +45,23 @@ function createSettings({ pool, mediaBase, brandFor = (...a) => require('./loyal
       adverts TINYINT(1) NOT NULL DEFAULT 1
     ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci`;
 
+  // The table was live for a day before these two.
+  const UPGRADE = 'ALTER TABLE epos_play_alexa_settings ADD COLUMN IF NOT EXISTS sounds TINYINT(1) NOT NULL DEFAULT 1, ADD COLUMN IF NOT EXISTS locked TINYINT(1) NOT NULL DEFAULT 0';
+
   async function get(office) {
-    const [[row]] = await pool.query('SELECT look, motion, adverts FROM epos_play_alexa_settings WHERE office = ?', [office]);
-    return row ? { look: row.look === 'venue' ? 'venue' : 'vesopa', motion: Boolean(row.motion), adverts: Boolean(row.adverts) } : { ...DEFAULTS };
+    const [[row]] = await pool.query('SELECT look, motion, adverts, sounds, locked FROM epos_play_alexa_settings WHERE office = ?', [office]);
+    return row ? { look: row.look === 'venue' ? 'venue' : 'vesopa', ...Object.fromEntries(SWITCHES.map((k) => [k, Boolean(row[k])])) } : { ...DEFAULTS };
   }
 
   /** Only what is named changes; anything else sent is ignored. */
   async function save(office, patch = {}) {
     const s = await get(office);
     if (['vesopa', 'venue'].includes(patch.look)) s.look = patch.look;
-    for (const k of ['motion', 'adverts']) if (typeof patch[k] === 'boolean') s[k] = patch[k];
+    for (const k of SWITCHES) if (typeof patch[k] === 'boolean') s[k] = patch[k];
     await pool.query(
-      `INSERT INTO epos_play_alexa_settings (office, look, motion, adverts) VALUES (?, ?, ?, ?)
-       ON DUPLICATE KEY UPDATE look = VALUES(look), motion = VALUES(motion), adverts = VALUES(adverts)`,
-      [office, s.look, s.motion ? 1 : 0, s.adverts ? 1 : 0]);
+      `INSERT INTO epos_play_alexa_settings (office, look, motion, adverts, sounds, locked) VALUES (?, ?, ?, ?, ?, ?)
+       ON DUPLICATE KEY UPDATE look = VALUES(look), motion = VALUES(motion), adverts = VALUES(adverts), sounds = VALUES(sounds), locked = VALUES(locked)`,
+      [office, s.look, ...SWITCHES.map((k) => (s[k] ? 1 : 0))]);
     return s;
   }
 
@@ -85,7 +91,7 @@ function createSettings({ pool, mediaBase, brandFor = (...a) => require('./loyal
     return { own: s.look === 'venue', motion: s.motion, ...(s.look === 'venue' ? await venueBrand(office) : { accent: LIME, logo: null }) };
   }
 
-  return { TABLE, get, save, lookOf, venueBrand };
+  return { TABLE, UPGRADE, get, save, lookOf, venueBrand };
 }
 
 module.exports = { createSettings, onDark, isColour, DEFAULTS };

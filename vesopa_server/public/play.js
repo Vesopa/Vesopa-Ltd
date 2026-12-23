@@ -120,6 +120,7 @@ function playRender() {
  * asks the person; everything after it is here too.
  */
 const PLAY_ALEXA_SCREENS = [['kitchen', 'Kitchen display'], ['customer', 'Customer display'], ['nowplaying', 'Now playing']];
+const PLAY_ALEXA_SPEAKER = [['nowplaying', 'Music'], ['sounds', 'Order sounds']];
 const playSeen = (d) => (d ? new Date(d).toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : '');
 
 async function playLoadAlexa(said = '') {
@@ -140,12 +141,12 @@ async function playLoadAlexa(said = '') {
         <img src="/play-assets/alexa-logo.png" alt="Alexa" style="width:44px;height:44px;border-radius:10px;border:1px solid #ddd;background:#fff;object-fit:contain">
         <span style="margin-left:14px">Alexa</span></h3>
       ${admin ? `<a class="btn${on ? '' : ' primary'}" href="https://play.vesopa.com/alexa" target="_blank" rel="noopener">${on ? 'Connect another account' : 'Connect Alexa'}</a>` : ''}</div>
-    <p class="muted small">${on ? 'Choose what each Echo shows and how its screen looks. Say "Alexa, open Vesopa Screen" to start one.' : 'Show kitchen orders, a collection screen or the music on an Amazon Echo Show, and change songs by voice or touch.'}</p>
+    <p class="muted small">${on ? 'Choose what each Echo shows and how its screen looks. Say "Alexa, open Vesopa Screen" to an Echo and it is listed here.' : 'Show kitchen orders, a collection screen or the music on an Amazon Echo Show, and change songs by voice or touch.'}</p>
     ${a.accounts.map((x) => `<div style="display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;padding:6px 0"><span>Amazon account connected by ${esc(x.linked_by)} <span class="muted small">${esc(playSeen(x.linked_at))}</span></span>
       ${admin ? `<button class="btn" data-alexa-account="${esc(x.id)}">Disconnect</button>` : ''}</div>`).join('')}
     ${a.devices.length ? `<table><thead><tr><th>Echo</th><th>Shows</th><th>Last used</th><th></th></tr></thead><tbody>${a.devices.map((d) => `<tr>
       <td><input data-alexa-name="${esc(d.id)}" value="${esc(d.name)}" maxlength="60" aria-label="Name" ${off}></td>
-      <td><select data-alexa-role="${esc(d.id)}" aria-label="Shows" ${off}>${PLAY_ALEXA_SCREENS.map(([v, t]) => `<option value="${v}" ${v === d.role ? 'selected' : ''}>${t}</option>`).join('')}</select></td>
+      <td><select data-alexa-role="${esc(d.id)}" aria-label="Shows" ${off}>${d.role ? '' : '<option value="" selected disabled>Choose a screen</option>'}${(d.screen === false ? PLAY_ALEXA_SPEAKER : PLAY_ALEXA_SCREENS).map(([v, t]) => `<option value="${v}" ${v === d.role ? 'selected' : ''}>${t}</option>`).join('')}</select></td>
       <td class="muted small">${esc(playSeen(d.last_seen))}</td>
       <td>${admin ? `<button class="btn" data-alexa-unlink="${esc(d.id)}">Unlink</button>` : ''}</td></tr>`).join('')}</tbody></table>` : ''}
     <h4 style="margin:18px 0 6px">How the screens look</h4>
@@ -153,9 +154,11 @@ async function playLoadAlexa(said = '') {
     <label class="check"><input type="radio" name="play-alexa-look" value="venue" ${look === 'venue' ? 'checked' : ''} ${off}> This venue: your own logo and colour ${swatch(a.venue_look.accent)}</label>
     <label class="check"><input type="checkbox" id="play-alexa-motion" ${a.settings.motion ? 'checked' : ''} ${off}> Motion: new orders slide in and the icon draws itself</label>
     <label class="check"><input type="checkbox" id="play-alexa-adverts" ${a.settings.adverts ? 'checked' : ''} ${off}> Adverts: your customer display adverts play on Echos too</label>
+    <label class="check"><input type="checkbox" id="play-alexa-sounds" ${a.settings.sounds ? 'checked' : ''} ${off}> New order bell: a kitchen display rings once when an order comes in</label>
+    <label class="check"><input type="checkbox" id="play-alexa-locked" ${a.settings.locked ? 'checked' : ''} ${off}> Lock the customer display: nobody can change it by speaking to it</label>
     <span class="small muted" role="status">${esc(said)}</span>`;
   const send = async (path, body, done) => {
-    try { await api(`/play/alexa/${path}`, { method: 'POST', body: JSON.stringify(body || {}) }); playLoadAlexa(done || 'Saved. Each Echo changes the next time it refreshes.'); }
+    try { await api(`/play/alexa/${path}`, { method: 'POST', body: JSON.stringify(body || {}) }); playLoadAlexa(done || 'Saved. Each Echo changes in a few seconds.'); }
     catch (e) { toast(e.message, 'error'); playLoadAlexa(); }
   };
   box.querySelectorAll('[data-alexa-role]').forEach((x) => { x.onchange = () => send(`devices/${x.dataset.alexaRole}`, { role: x.value }); });
@@ -164,6 +167,8 @@ async function playLoadAlexa(said = '') {
   box.querySelectorAll('[data-alexa-account]').forEach((x) => { x.onclick = async () => { if (await confirmDialog('Disconnect this Amazon account? Its Echos stop showing this venue straight away.', { confirmLabel: 'Disconnect' })) send(`accounts/${x.dataset.alexaAccount}/disconnect`, null, 'Disconnected.'); }; });
   box.querySelectorAll('[name="play-alexa-look"]').forEach((x) => { x.onchange = () => send('settings', { look: x.value }); });
   $('play-alexa-motion').onchange = (e) => send('settings', { motion: e.target.checked });
+  $('play-alexa-sounds').onchange = (e) => send('settings', { sounds: e.target.checked });
+  $('play-alexa-locked').onchange = (e) => send('settings', { locked: e.target.checked });
   $('play-alexa-adverts').onchange = (e) => send('settings', { adverts: e.target.checked });
 }
 

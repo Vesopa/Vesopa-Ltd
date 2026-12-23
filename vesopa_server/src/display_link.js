@@ -37,6 +37,14 @@
  * basket and settings a till sent are kept in memory, so a display that
  * reconnects is showing the bill again at once rather than after the next
  * item is rung up.
+ *
+ * ECHOS AND TVS (2026-12-23)
+ *
+ * An Echo Show or a Google TV can be a customer display too (play_alexa.js).
+ * Neither can join this link, so the server reads the bill for them: a till
+ * sends its bill here only while a display on another computer is connected to
+ * it, so each till is told of one more, SCREENS, while the venue has such a
+ * screen. attachDisplayRelay gives back `bill`, `tills` and `refresh` for it.
  */
 'use strict';
 
@@ -47,6 +55,10 @@ const licences = require('./licences');
 
 const DISPLAY_TOKEN_TTL = '3650d';
 const MAX_MESSAGE = 256 * 1024;
+const SCREENS = { device: 'vesopa-play-screens', name: 'Alexa and TV screens', online: true };
+const PAID_MS = 15000; // how long a finished sale says thank you
+const BILL_MS = 30 * 60000; // a bill nobody has touched since is not in front of a customer
+const GONE_MS = 60000; // a till that dropped off may be back in a moment
 
 const clamp = (v, n) => (v == null ? null : String(v).trim().slice(0, n) || null);
 
@@ -128,7 +140,7 @@ function displayLinkRoutes({ pool, secret }) {
  * The relay, on the server's existing WebSocket. Adds its own listener to each
  * connection and leaves everything else on the socket alone.
  */
-function attachDisplayRelay(wss, { pool, secret }) {
+function attachDisplayRelay(wss, { pool, secret, wanted = async () => false, onBill = () => {}, now = () => Date.now() }) {
   /** office -> Map(device -> ws) for each role. */
   const tills = new Map();
   const displays = new Map();
@@ -181,18 +193,40 @@ function attachDisplayRelay(wss, { pool, secret }) {
         waiting.push({ device, name: ws.deviceName, code: ws.code, version: ws.version });
       }
     }
+    const screens = tills.has(office) && tills.get(office).size ? await wanted(office).catch(() => false) : false;
     for (const [terminal, ws] of roleMap(tills, office)) {
       send(ws, { type: 'display.requests', list: waiting });
       const pairs = await pairsFor(office, terminal);
       send(ws, {
         type: 'display.paired_list',
-        list: pairs.map((p) => ({
+        list: [...pairs.map((p) => ({
           device: p.display_device,
           name: p.display_name || 'Customer display',
           online: roleMap(displays, office).has(p.display_device),
-        })),
+        })), ...(screens ? [SCREENS] : [])],
       });
     }
+  }
+
+  /** The tills connected now, for choosing which one a screen follows. */
+  const connectedTills = (office) => [...(tills.get(office) || new Map())].map(([device, ws]) => ({ device, name: ws.deviceName }));
+
+  /**
+   * The bill in front of a customer: [till]'s, or the last one touched at any
+   * till. Null between sales.
+   */
+  function bill(office, till = null) {
+    const all = [];
+    for (const [key, last] of lastSent) {
+      const at = key.lastIndexOf('|');
+      if (key.slice(0, at) !== office || !last.basket || (till && key.slice(at + 1) !== till)) continue;
+      const b = last.basket;
+      const age = now() - last.at;
+      const here = (tills.get(office) || new Map()).has(key.slice(at + 1));
+      if (!here && age > GONE_MS) continue;
+      if (b.state === 'paid' ? age < PAID_MS : b.state !== 'idle' && age < BILL_MS && Array.isArray(b.lines) && b.lines.length) all.push({ at: last.at, basket: b });
+    }
+    return all.sort((x, y) => y.at - x.at).map((x) => x.basket)[0] || null;
   }
 
   function verify(token, scope) {
@@ -299,9 +333,14 @@ function attachDisplayRelay(wss, { pool, secret }) {
       if (!msg.data || typeof msg.data !== 'object') return;
       const key = `${office}|${terminal}`;
       const last = lastSent.get(key) || {};
-      if (msg.type === 'display.basket') last.basket = msg.data;
+      if (msg.type === 'display.basket') Object.assign(last, { basket: msg.data, at: now() });
       else last.control = msg.data;
       lastSent.set(key, last);
+      if (msg.type === 'display.basket') {
+        onBill(office);
+        // Thank you, then back to what was there before.
+        if (msg.data.state === 'paid') setTimeout(() => onBill(office), PAID_MS + 100).unref();
+      }
       for (const d of roleMap(displays, office).values()) {
         if (d.pairedTo === terminal) send(d, { type: msg.type, data: msg.data });
       }
@@ -341,6 +380,8 @@ function attachDisplayRelay(wss, { pool, secret }) {
       refreshTills(office).catch(() => {});
     });
   });
+
+  return { bill, tills: connectedTills, refresh: (office) => refreshTills(office).catch(() => {}) };
 }
 
 module.exports = { displayLinkRoutes, attachDisplayRelay };

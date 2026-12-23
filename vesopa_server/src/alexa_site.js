@@ -123,7 +123,7 @@ function siteRoutes({ pool, svc, client, signedIn, sitesOf, now = () => Date.now
     if (b.act === 'disconnect') await svc.disconnect(office, b.id);
     else if (b.act === 'unlink') await svc.unlink(office, b.id);
     else if (b.act === 'role') await svc.setRole(office, b.id, String(b.role));
-    else if (b.act === 'settings') await svc.saveSettings(office, { look: b.look, motion: b.motion === '1', adverts: b.adverts === '1' });
+    else if (b.act === 'settings') await svc.saveSettings(office, { look: b.look, motion: b.motion === '1', adverts: b.adverts === '1', sounds: b.sounds === '1', locked: b.locked === '1' });
     else if (b.act === 'name') await svc.rename(office, b.id, b.name);
     else return sorry(res, 400, 'Choose something to do.');
     console.log(`[alexa] ${s.user.email} ${b.act} at ${site.name} (${site.id}) from ${PLAY_HOST}`);
