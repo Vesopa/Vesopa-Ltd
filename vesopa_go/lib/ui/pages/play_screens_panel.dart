@@ -51,7 +51,7 @@ class _ScreensPanelState extends ConsumerState<ScreensPanel> {
     super.initState();
     VesopaCast.phase.addListener(_drawn);
     if (widget.find == null) {
-      _tvs = VesopaCast.tvs.value;
+      _tvs = VesopaCast.tvs.value.where((t) => t.video).toList();
       VesopaCast.tvs.addListener(_found);
     }
     unawaited(_lookForTvs());
@@ -82,8 +82,9 @@ class _ScreensPanelState extends ConsumerState<ScreensPanel> {
   void _found() => _show(VesopaCast.tvs.value);
 
   /// All at once, not one by one: the list does not jump under a finger.
-  void _show(List<CastTv> tvs) {
+  void _show(List<CastTv> found) {
     if (!mounted) return;
+    final tvs = found.where((t) => t.video).toList(); // speakers are under Speakers
     setState(() => _tvs = tvs);
     for (final tv in tvs) {
       if (VesopaCast.on == tv) continue;
@@ -100,7 +101,9 @@ class _ScreensPanelState extends ConsumerState<ScreensPanel> {
     if (find == null) {
       await VesopaCast.find(); // answered through [_found]
     } else {
-      _show(await find((_) {}));
+      final found = await find((_) {});
+      _show(found);
+      VesopaCast.tvs.value = found;
     }
     _looking = false;
     if (mounted) setState(() {});
@@ -137,7 +140,7 @@ class _ScreensPanelState extends ConsumerState<ScreensPanel> {
     final all = [if (here != null && !_tvs.contains(here)) here, ..._tvs];
     var idle = 0;
     final tvs = [for (final tv in all) if (_on(tv) || idle++ < _idle) tv];
-    final echos = playList(widget.alexa?['devices']).where(echoHasScreen).toList();
+    final echos = playEchos(widget.alexa).where(echoHasScreen).toList();
     final tills = playList(widget.alexa?['tills']);
     final unlinked = widget.alexa != null && echos.isEmpty && playList(widget.alexa?['accounts']).isEmpty;
     final rows = [
@@ -158,7 +161,7 @@ class _ScreensPanelState extends ConsumerState<ScreensPanel> {
         ),
       for (final d in echos)
         _ScreenRow(
-          key: ValueKey('play-echo-${d['id']}'),
+          key: ValueKey('play-echo-${echoKey(d)}'),
           name: '${d['name'] ?? 'Echo Show'}',
           does: echoWords(d, tills),
           asks: '${d['role'] ?? ''}'.isEmpty,

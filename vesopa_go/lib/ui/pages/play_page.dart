@@ -28,12 +28,14 @@ import '../../data/session.dart';
 import '../../play/apple_music.dart';
 import '../../play/cast.dart';
 import '../../play/play_state.dart';
+import '../../play/play_trouble.dart';
 import '../../play/videos_page.dart';
 import 'play_bits.dart';
 import 'play_cast_button.dart';
+import 'play_controls.dart';
 import 'play_library.dart';
 import 'play_music.dart';
-import 'play_screens.dart' show echoHasScreen;
+import 'play_screens.dart' show playEchos;
 import 'play_screens_panel.dart';
 import 'play_settings.dart';
 import 'play_speakers.dart';
@@ -116,7 +118,11 @@ class _PlayPageState extends ConsumerState<PlayPage> {
   }
 
   bool _has(String who, String what) => (_status?[who] as Map?)?[what] == true;
-  bool get _spotifyOn => _has('spotify', 'connected');
+
+  /// Spotify said no to the account: told by the back office's status, or by
+  /// the player's own answer from one that does not say.
+  bool get _refused => spotifyRefused(_status) || _has('spotify', 'connected') && ref.read(playNowProvider).refused;
+  bool get _spotifyOn => _has('spotify', 'connected') && !_refused;
 
   /// Apple Music with a library to choose from: only inside Go (MusicKit).
   bool get _appleOn => AppleMusicOnDevice.native && _has('configured', 'apple') && _has('apple', 'connected');
@@ -143,8 +149,9 @@ class _PlayPageState extends ConsumerState<PlayPage> {
         if (mounted) setState(() => _hasVideos = any);
       }, onError: (Object _) {}));
       unawaited(_loadApple());
-      if (_spotifyOn) {
-        unawaited(_now.refresh());
+      if (_has('spotify', 'connected')) {
+        await _now.refresh();
+        if (!mounted || !_spotifyOn) return;
         final d = await _api.getJson('/till/play/spotify/playlists');
         if (mounted) setState(() => _playlists = playList(d['items']));
       }
@@ -176,10 +183,15 @@ class _PlayPageState extends ConsumerState<PlayPage> {
 
   /// Spotify's own sign-in in the app's sign-in sheet (it hands over to the
   /// Spotify app where one is installed), back to vesopago://spotify-auth.
-  Future<void> _connectSpotifyHere() async {
+  ///
+  /// [another]: a sheet that keeps no cookies (iPhone, iPad, and Android's
+  /// browsers that can), so Spotify asks who it is instead of offering the
+  /// account that signed in last (owner, 2026-12-23: "I cannot use another
+  /// account").
+  Future<void> _connectSpotifyHere({bool another = false}) async {
     try {
       final r = await _api.post('/till/play/spotify/connect', const {'via': 'app'});
-      final answer = await FlutterWebAuth2.authenticate(url: r['url'] as String, callbackUrlScheme: 'vesopago');
+      final answer = await FlutterWebAuth2.authenticate(url: r['url'] as String, callbackUrlScheme: 'vesopago', options: FlutterWebAuth2Options(preferEphemeral: another));
       final back = Uri.parse(answer);
       final code = back.queryParameters['code'];
       if (code == null) {
@@ -187,7 +199,9 @@ class _PlayPageState extends ConsumerState<PlayPage> {
         return;
       }
       final done = await _api.post('/till/play/spotify/finish', {'code': code, 'state': back.queryParameters['state']});
+      _now.forget();
       if (mounted) {
+        setState(() => _playlists = null);
         playSay(context, done['premium'] == false
             ? tr('{0} is connected, but it is not Premium: Spotify only lets Premium accounts be controlled.', [done['account']])
             : tr('{0} is connected.', [done['account']]));
@@ -195,6 +209,29 @@ class _PlayPageState extends ConsumerState<PlayPage> {
       await _load();
     } on PlatformException catch (e) {
       if (mounted) playSay(context, e.code == 'CANCELED' ? tr('Spotify sign-in was cancelled.') : tr('Spotify sign-in could not open here. Use another phone instead.'));
+    } on TapApiError catch (e) {
+      if (!mounted) return;
+      if (troubleOf(e) != PlayTrouble.refused) return playSay(context, playWords(e));
+      // The one that worked before still does; else the card says it all.
+      final kept = '${e.body['kept'] ?? ''}';
+      final who = '${e.body['account'] ?? ''}';
+      if (kept.isNotEmpty) playSay(context, who.isEmpty ? tr('Spotify has not accepted that account yet. {0} is still connected.', [kept]) : tr('Spotify has not accepted {0} yet. {1} is still connected.', [who, kept]));
+      await _load();
+    }
+  }
+
+  Future<void> _disconnect(String provider, String name) async {
+    if (!await sureToDisconnect(context, name) || !mounted) return;
+    try {
+      await _api.post('/till/play/$provider/disconnect', const {});
+      if (provider == 'apple') {
+        await AppleMusicOnDevice.stop();
+        await AppleMusicOnDevice.forget();
+      } else {
+        _now.forget();
+      }
+      if (mounted) setState(() => provider == 'apple' ? _applePlaylists = null : _playlists = null);
+      await _load();
     } on TapApiError catch (e) {
       if (mounted) playSay(context, e.message);
     }
@@ -248,6 +285,7 @@ class _PlayPageState extends ConsumerState<PlayPage> {
 
   @override
   Widget build(BuildContext context) {
+    ref.watch(playNowProvider.select((n) => n.refused));
     final s = _status;
     if (s == null) {
       return Scaffold(
@@ -299,7 +337,10 @@ class _PlayPageState extends ConsumerState<PlayPage> {
             context,
             status: s,
             alexa: _alexa,
+            refused: _refused,
             onSpotify: _connectSpotifyHere,
+            onChangeSpotify: () => _connectSpotifyHere(another: true),
+            onDisconnect: _disconnect,
             onOtherPhone: _connect,
             onApple: () => _pickService('apple'),
             onAlexaChanged: _loadAlexa,
@@ -328,12 +369,17 @@ class _PlayPageState extends ConsumerState<PlayPage> {
       onConnectSpotify: _connectSpotifyHere,
       onOtherPhone: _connect,
       onAppleWeb: () => _connect(apple: true),
+      onChangeSpotify: () => _connectSpotifyHere(another: true),
+      onDisconnectApple: () => _disconnect('apple', tr('Apple Music')),
+      onLibrary: () => _service == 'apple' ? showAppleLibrary(context) : showPlayLibrary(context),
+      refused: _refused,
+      playlists: (_service == 'apple' ? _applePlaylists : _playlists) ?? const [],
     );
     final playlists = _playlistsPart(context, wide: wide, bleed: !two);
     final screens = ScreensPanel(alexa: _alexa, asked: _alexaAsked, onChanged: _loadAlexa, look: _look, find: widget.findTvs, showing: widget.tvShowing);
     final speakers = Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
       PlayHead(tr('Speakers')),
-      PlayCard(child: SpeakersList(connected: _spotifyOn, echos: [for (final d in playList(_alexa?['devices'])) if (!echoHasScreen(d)) d], onEchos: _loadAlexa)),
+      PlayCard(child: SpeakersList(connected: _spotifyOn, refused: _refused, service: _service, echos: playEchos(_alexa), tills: playList(_alexa?['tills']), onEchos: _loadAlexa)),
     ]);
     final videos = _hasVideos ? Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [PlayHead(tr('Videos')), const PlayCard(child: VenueVideos())]) : null;
     final foot = MediaQuery.paddingOf(context).bottom + 26;

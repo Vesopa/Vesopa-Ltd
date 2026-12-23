@@ -18,8 +18,10 @@ import '../../data/api.dart';
 import '../../data/session.dart';
 import '../../play/apple_music.dart';
 import '../../play/play_state.dart';
+import '../../play/play_trouble.dart';
 import '../theme.dart';
 import 'play_bits.dart';
+import 'play_controls.dart';
 import 'play_screens.dart' show speakerIcon;
 import 'play_speakers.dart';
 import 'package:vesopa_go/l10n/tr.dart';
@@ -35,6 +37,11 @@ class MusicCard extends StatelessWidget {
     required this.onConnectSpotify,
     required this.onOtherPhone,
     required this.onAppleWeb,
+    required this.onChangeSpotify,
+    required this.onDisconnectApple,
+    required this.onLibrary,
+    this.refused = false,
+    this.playlists = const [],
   });
 
   /// GET /till/play/status.
@@ -51,20 +58,33 @@ class MusicCard extends StatelessWidget {
   final VoidCallback onOtherPhone;
   final VoidCallback onAppleWeb;
 
+  /// Another Spotify account; and Apple Music taken off the venue.
+  final VoidCallback onChangeSpotify;
+  final VoidCallback onDisconnectApple;
+  final VoidCallback onLibrary;
+
+  /// Spotify does not accept the account that signed in.
+  final bool refused;
+
+  /// The playlists of the service in use: Play starts one when nothing is on.
+  final List<Map<String, dynamic>> playlists;
+
   bool _set(String who, String what) => (status[who] as Map?)?[what] == true;
 
   @override
   Widget build(BuildContext context) {
     final Widget body;
+    final spotify = (status['spotify'] as Map?) ?? const {};
+    final account = '${spotify['account'] ?? ''}';
     if (service == 'apple') {
       body = _set('configured', 'apple') && AppleMusicOnDevice.native
-          ? _ApplePlayer(wide: wide, connected: _set('apple', 'connected'), onConnected: onChanged, top: _top)
+          ? _ApplePlayer(wide: wide, connected: _set('apple', 'connected'), onConnected: onChanged, top: _top, playlists: playlists, onLibrary: onLibrary, onDisconnect: onDisconnectApple)
           : _appleElsewhere(context);
     } else if (!_set('configured', 'spotify')) {
       body = _words(context, [Text(tr('Not set up on this back office yet.'))]);
-    } else if (!_set('spotify', 'connected')) {
+    } else if (!refused && !_set('spotify', 'connected')) {
       body = _words(context, [
-        Text((status['spotify'] as Map?)?['status'] == 'expired' ? tr('Spotify asked to be connected again.') : tr('Connect the venue\'s Spotify Premium account to choose music and speakers from here.')),
+        Text(spotify['status'] == 'expired' ? tr('Spotify asked to be connected again.') : tr('Connect the venue\'s Spotify Premium account to choose music and speakers from here.')),
         const SizedBox(height: 18),
         SpotifyConnectButton(onPressed: onConnectSpotify),
         const SizedBox(height: 6),
@@ -75,7 +95,17 @@ class MusicCard extends StatelessWidget {
         ),
       ]);
     } else {
-      body = _SpotifyPlayer(wide: wide, premium: (status['spotify'] as Map?)?['premium'] != false, top: _top);
+      body = _SpotifyPlayer(
+        wide: wide,
+        premium: spotify['premium'] != false,
+        refused: refused,
+        account: account,
+        playlists: playlists,
+        onLibrary: onLibrary,
+        onChange: onChangeSpotify,
+        onTryAgain: () => unawaited(onChanged()),
+        top: _top,
+      );
     }
     return PlayCard(padding: EdgeInsets.all(wide ? 22 : 16), child: body);
   }
@@ -181,7 +211,7 @@ Widget _link(BuildContext context, String words, String url) => Semantics(
 
 /// The song, laid out for the room there is. Both services use it.
 class _Player extends StatelessWidget {
-  const _Player({required this.wide, required this.top, required this.image, required this.title, this.about, this.link, this.notice, this.loading = false, this.seek, this.buttons, this.foot});
+  const _Player({required this.wide, required this.top, required this.image, required this.title, this.about, this.link, this.like, this.notice, this.loading = false, required this.seek, required this.buttons, required this.foot});
   final bool wide;
   final Widget Function(BuildContext context, {Widget? link}) top;
   final String? image;
@@ -190,11 +220,13 @@ class _Player extends StatelessWidget {
   final String? title;
   final String? about;
   final Widget? link;
+  final Widget? like;
   final Widget? notice;
   final bool loading;
-  final Widget? seek;
-  final Widget? buttons;
-  final Widget? foot;
+
+  /// Always here, whatever plays (owner, 2026-12-23): a control that cannot
+  /// work just now says why.
+  final Widget seek, buttons, foot;
 
   @override
   Widget build(BuildContext context) => LayoutBuilder(builder: (context, box) {
@@ -214,15 +246,21 @@ class _Player extends StatelessWidget {
         final cover = song == null ? null : tr('Cover of {0}', [song]);
         if (!wide) {
           final art = playArt(image, large ? 160 : 112, loading: loading, corner: 6, label: cover);
-          final about = Column(crossAxisAlignment: CrossAxisAlignment.start, children: [words(25, 17), if (link != null) link! else const SizedBox(height: 4)]);
+          final about = Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            words(25, 17),
+            if (link != null || like != null) Row(children: [if (link != null) Flexible(child: link!), const Spacer(), ?like]) else const SizedBox(height: 4),
+          ]);
           return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
             top(context),
             const SizedBox(height: 14),
             if (large) ...[Align(alignment: Alignment.centerLeft, child: art), const SizedBox(height: 12), about] else Row(children: [art, const SizedBox(width: 16), Expanded(child: about)]),
-            if (notice != null) ...[const SizedBox(height: 8), notice!],
-            if (seek != null) ...[const SizedBox(height: 4), seek!],
-            if (buttons != null) ...[SizedBox(height: seek == null ? 14 : 2), buttons!],
-            if (foot != null) ...[const SizedBox(height: 14), foot!],
+            if (notice != null) ...[const SizedBox(height: 12), notice!],
+            const SizedBox(height: 4),
+            seek,
+            const SizedBox(height: 2),
+            buttons,
+            const SizedBox(height: 14),
+            foot,
           ]);
         }
         // Never so tall that the buttons leave a TV's or a turned phone's page.
@@ -236,97 +274,32 @@ class _Player extends StatelessWidget {
             const SizedBox(width: 24),
             Expanded(
               child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                words(small ? 28 : box.maxWidth > 900 ? 44 : 36, small ? 17 : box.maxWidth > 900 ? 22 : 19),
-                if (notice != null) ...[const SizedBox(height: 8), notice!],
-                if (seek != null) ...[const SizedBox(height: 6), seek!],
-                if (buttons != null) ...[SizedBox(height: seek == null ? 18 : 4), buttons!],
+                Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  Expanded(child: words(small ? 28 : box.maxWidth > 900 ? 44 : 34, small ? 17 : box.maxWidth > 900 ? 22 : 19)),
+                  if (like != null) ...[const SizedBox(width: 8), like!],
+                ]),
+                const SizedBox(height: 6),
+                seek,
+                const SizedBox(height: 4),
+                buttons,
               ]),
             ),
           ]),
-          if (foot != null) ...[const SizedBox(height: 10), foot!],
-        ]);
-      });
-}
-
-/// Where the song is, with its times.
-class _Seek extends StatelessWidget {
-  const _Seek({required this.at, required this.of, required this.onChanged, required this.onChangeEnd});
-
-  /// In milliseconds.
-  final int at, of;
-  final ValueChanged<double> onChanged, onChangeEnd;
-
-  @override
-  Widget build(BuildContext context) {
-    final style = TextStyle(fontSize: 15, color: context.playQuiet, fontFeatures: Tp.tabular);
-    return MediaQuery.withClampedTextScaling(
-      maxScaleFactor: 1.5,
-      child: Row(children: [
-        ExcludeSemantics(child: Text(playClock(at.clamp(0, of)), style: style)),
-        const SizedBox(width: 12),
-        Expanded(
-          child: PlaySlider(
-            key: const ValueKey('play-seek'),
-            label: tr('Place in the song'),
-            words: (v) => tr('{0} of {1}', [playClock(v.round()), playClock(of)]),
-            value: at.toDouble(),
-            max: of.toDouble(),
-            onChanged: onChanged,
-            onChangeEnd: onChangeEnd,
-          ),
-        ),
-        const SizedBox(width: 12),
-        ExcludeSemantics(child: Text(playClock(of), style: style)),
-      ]),
-    );
-  }
-}
-
-/// Back, play or pause (large, in Vesopa's lime), next, and the heart.
-class _Buttons extends StatelessWidget {
-  const _Buttons({required this.playing, required this.onBack, required this.onPlay, required this.onNext, this.like, this.centred = false});
-  final bool playing;
-  final VoidCallback onBack, onPlay, onNext;
-  final Widget? like;
-  final bool centred;
-
-  @override
-  Widget build(BuildContext context) => LayoutBuilder(builder: (context, box) {
-        final others = like == null ? 2 : 3;
-        final tight = box.maxWidth < 72 + others * (56 + 8);
-        final side = tight ? 48.0 : 56.0;
-        final main = tight ? 64.0 : 72.0;
-        final gap = ((box.maxWidth - main - others * side) / others).clamp(0.0, 18.0);
-        Widget key(IconData icon, String name, VoidCallback go) => SizedBox.square(
-              dimension: side,
-              child: IconButton(iconSize: 34, padding: EdgeInsets.zero, style: IconButton.styleFrom(foregroundColor: context.goText), tooltip: name, onPressed: go, icon: Icon(icon)),
-            );
-        return Row(mainAxisAlignment: centred ? MainAxisAlignment.center : MainAxisAlignment.start, children: [
-          key(Icons.skip_previous_rounded, tr('Back one song'), onBack),
-          SizedBox(width: gap),
-          SizedBox.square(
-            dimension: main,
-            child: IconButton.filled(
-              key: const ValueKey('play-toggle'),
-              style: IconButton.styleFrom(backgroundColor: Tp.brandLime, foregroundColor: GoPalette.lime.on),
-              iconSize: 40,
-              padding: EdgeInsets.zero,
-              tooltip: playing ? tr('Pause') : tr('Play'),
-              onPressed: onPlay,
-              icon: Icon(playing ? Icons.pause_rounded : Icons.play_arrow_rounded),
-            ),
-          ),
-          SizedBox(width: gap),
-          key(Icons.skip_next_rounded, tr('Next song'), onNext),
-          if (like != null) ...[SizedBox(width: gap), SizedBox.square(dimension: side, child: like)],
+          if (notice != null) ...[const SizedBox(height: 16), notice!],
+          const SizedBox(height: 14),
+          foot,
         ]);
       });
 }
 
 class _SpotifyPlayer extends ConsumerStatefulWidget {
-  const _SpotifyPlayer({required this.wide, required this.premium, required this.top});
+  const _SpotifyPlayer({required this.wide, required this.premium, required this.refused, required this.account, required this.playlists, required this.onLibrary, required this.onChange, required this.onTryAgain, required this.top});
   final bool wide;
   final bool premium;
+  final bool refused;
+  final String account;
+  final List<Map<String, dynamic>> playlists;
+  final VoidCallback onLibrary, onChange, onTryAgain;
   final Widget Function(BuildContext context, {Widget? link}) top;
   @override
   ConsumerState<_SpotifyPlayer> createState() => _SpotifyPlayerState();
@@ -334,6 +307,7 @@ class _SpotifyPlayer extends ConsumerStatefulWidget {
 
 class _SpotifyPlayerState extends ConsumerState<_SpotifyPlayer> {
   double? _drag;
+  bool _starting = false;
   Timer? _tick;
 
   @override
@@ -355,8 +329,23 @@ class _SpotifyPlayerState extends ConsumerState<_SpotifyPlayer> {
     try {
       await f();
     } on TapApiError catch (e) {
-      if (mounted) playSay(context, e.message);
+      if (mounted) playSay(context, playWords(e));
     }
+  }
+
+  /// Play with nothing on: what this device played last, else the first
+  /// playlist, else whatever Spotify still has, else the library to choose from.
+  Future<void> _start() async {
+    if (_starting) return;
+    setState(() => _starting = true);
+    final n = ref.read(playNowProvider.notifier);
+    await _guard(() async {
+      final uri = n.last ?? widget.playlists.map((p) => '${p['uri'] ?? ''}').where((u) => u.isNotEmpty).firstOrNull;
+      if (uri != null) return n.play(uri);
+      await n.toggle();
+      if (mounted && !ref.read(playNowProvider).playing) widget.onLibrary();
+    });
+    if (mounted) setState(() => _starting = false);
   }
 
   @override
@@ -367,48 +356,65 @@ class _SpotifyPlayerState extends ConsumerState<_SpotifyPlayer> {
     final device = now.device;
     final dur = now.durationMs;
     final at = _drag?.round() ?? now.positionAt(DateTime.now());
-    final volume = device != null && device['supports_volume'] != false ? now.volume : null;
+    final red = context.goDark ? const Color(0xFFFF8A8D) : const Color(0xFFB3261E);
+    final shut = widget.refused ? tr('Spotify has not accepted this account yet.') : widget.premium ? null : tr('Spotify lets only Premium accounts be controlled.');
     return _Player(
       wide: widget.wide,
       top: widget.top,
       image: item?['image'] as String?,
+      loading: _starting,
       title: item == null ? null : '${item['name']}',
       about: item != null
           ? ((item['artists'] as List?) ?? const []).join(', ')
-          : device == null
-              ? tr('Choose a playlist and a speaker.')
-              : tr('Choose a playlist. It plays on {0}.', [device['name']]),
+          : widget.refused
+              ? null
+              : device == null
+                  ? tr('Choose a playlist and a speaker.')
+                  : tr('Choose a playlist. It plays on {0}.', [device['name']]),
       link: item?['link'] == null ? null : _link(context, tr('Open in Spotify'), '${item!['link']}'),
-      notice: widget.premium ? null : Text(tr('This account is not Premium: Spotify does not let it be controlled.'), style: TextStyle(fontSize: 16, fontWeight: FontWeight.w600, color: context.goDark ? const Color(0xFFFF8A8D) : const Color(0xFFB3261E))),
-      seek: item == null || dur <= 0
-          ? null
-          : _Seek(
-              at: at,
-              of: dur,
-              onChanged: (v) => setState(() => _drag = v),
-              onChangeEnd: (v) {
-                setState(() => _drag = null);
-                _guard(() => n.seek(v.round()));
-              },
-            ),
-      buttons: _Buttons(
+      like: item?['id'] == null ? null : SizedBox.square(dimension: 48, child: LikeButton(id: '${item!['id']}', size: 28)),
+      notice: widget.refused
+          ? SpotifyRefusedNotice(account: widget.account, onOther: widget.onChange, onTryAgain: widget.onTryAgain)
+          : widget.premium
+              ? null
+              : Text(tr('This account is not Premium: Spotify does not let it be controlled.'), style: TextStyle(fontSize: 16, fontWeight: FontWeight.w600, color: red)),
+      seek: PlaySeek(
+        at: at,
+        of: item == null || shut != null ? 0 : dur,
+        onChanged: (v) => setState(() => _drag = v),
+        onChangeEnd: (v) {
+          setState(() => _drag = null);
+          _guard(() => n.seek(v.round()));
+        },
+      ),
+      buttons: PlayButtons(
         playing: now.playing,
+        busy: _starting,
+        playWhy: shut,
+        skipWhy: shut ?? (item == null ? tr('Play something first.') : null),
+        modeWhy: shut ?? (device == null ? tr('Choose a speaker first.') : null),
+        onPlay: item == null ? _start : () => _guard(n.toggle),
         onBack: () => _guard(n.previous),
-        onPlay: () => _guard(n.toggle),
         onNext: () => _guard(n.next),
-        like: item?['id'] == null ? null : LikeButton(id: '${item!['id']}', size: 28),
+        shuffle: now.shuffle,
+        onShuffle: (on) => _guard(() => n.setShuffle(on)),
+        repeat: now.repeat,
+        onRepeat: (to) => _guard(() => n.setRepeat(to)),
         centred: !widget.wide,
       ),
-      // On a phone the speaker stands for them all; wider, they are beside.
-      foot: widget.wide
-          ? const PlayVolume()
-          : SpeakerButton(
-              key: const ValueKey('play-speaker'),
-              icon: speakerIcon('${device?['type'] ?? ''}'),
-              name: device == null ? tr('Choose a speaker') : '${device['name']}',
-              volume: volume,
-              onTap: () => showPlaySpeakers(context),
-            ),
+      foot: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        SpeakerAndVolume(
+          speaker: SpeakerButton(
+            key: const ValueKey('play-speaker'),
+            icon: speakerIcon('${device?['type'] ?? ''}'),
+            name: device == null ? tr('Choose a speaker') : '${device['name']}',
+            onTap: () => showPlaySpeakers(context),
+          ),
+          volume: const PlayVolume(),
+        ),
+        // A refused account is changed from the notice above.
+        if (!widget.refused) PlayAccountLine(text: widget.account.isEmpty ? tr('Spotify is connected') : tr('Spotify: {0}', [widget.account]), action: tr('Change account'), onAction: widget.onChange),
+      ]),
     );
   }
 }
@@ -417,11 +423,13 @@ class _SpotifyPlayerState extends ConsumerState<_SpotifyPlayer> {
 /// Apple's own sign-in, search on the venue's account, and the song with a
 /// slider, back / play / next. iOS adds the lock screen controls and AirPlay.
 class _ApplePlayer extends ConsumerStatefulWidget {
-  const _ApplePlayer({required this.wide, required this.connected, required this.onConnected, required this.top});
+  const _ApplePlayer({required this.wide, required this.connected, required this.onConnected, required this.top, required this.playlists, required this.onLibrary, required this.onDisconnect});
   final bool wide;
   final Widget Function(BuildContext context, {Widget? link}) top;
   final bool connected;
   final Future<void> Function() onConnected;
+  final List<Map<String, dynamic>> playlists;
+  final VoidCallback onLibrary, onDisconnect;
   @override
   ConsumerState<_ApplePlayer> createState() => _ApplePlayerState();
 }
@@ -491,6 +499,16 @@ class _ApplePlayerState extends ConsumerState<_ApplePlayer> {
     }
   }
 
+  /// Play with nothing queued: what this device played last, else the first
+  /// playlist, else the library to choose from.
+  Future<void> _start() async {
+    if (AppleMusicOnDevice.pending.value != null) return;
+    final t = await AppleMusicOnDevice.last() ?? widget.playlists.firstOrNull;
+    if (!mounted) return;
+    if (t == null) return widget.onLibrary();
+    await _do(() => AppleMusicOnDevice.playItem(t));
+  }
+
   @override
   Widget build(BuildContext context) {
     final s = _s;
@@ -513,31 +531,42 @@ class _ApplePlayerState extends ConsumerState<_ApplePlayer> {
       image: image,
       loading: pending != null,
       title: starting ? '${pending['name'] ?? ''}' : s.title,
-      about: starting ? tr('Starting on Apple Music…') : s.title == null ? tr('Search to choose a song, album or playlist.') : s.subtitle,
+      about: starting ? tr('Starting on Apple Music…') : s.title == null ? tr('Press play, or choose a playlist.') : s.subtitle,
       link: s.link == null ? null : _link(context, tr('Listen on Apple Music'), s.link!),
-      seek: s.title == null || s.duration <= 0
-          ? null
-          : _Seek(
-              at: (pos * 1000).round(),
-              of: (s.duration * 1000).round(),
-              onChanged: (v) => setState(() => _drag = v / 1000),
-              onChangeEnd: (v) {
-                setState(() { _drag = null; _seekTo = v / 1000; _seekAt = DateTime.now(); });
-                _do(() => AppleMusicOnDevice.seek(v / 1000));
-              },
-            ),
-      buttons: s.title == null
-          ? null
-          : _Buttons(
-              playing: s.playing,
-              onBack: () => _do(AppleMusicOnDevice.previous),
-              onPlay: () => _do(s.playing ? AppleMusicOnDevice.pause : AppleMusicOnDevice.resume),
-              onNext: () => _do(AppleMusicOnDevice.next),
-              centred: !widget.wide,
-            ),
+      seek: PlaySeek(
+        at: (pos * 1000).round(),
+        of: s.title == null ? 0 : (s.duration * 1000).round(),
+        onChanged: (v) => setState(() => _drag = v / 1000),
+        onChangeEnd: (v) {
+          setState(() { _drag = null; _seekTo = v / 1000; _seekAt = DateTime.now(); });
+          _do(() => AppleMusicOnDevice.seek(v / 1000));
+        },
+      ),
+      buttons: PlayButtons(
+        playing: s.playing,
+        busy: pending != null,
+        skipWhy: s.title == null ? tr('Play something first.') : null,
+        onPlay: s.title == null ? _start : () => _do(s.playing ? AppleMusicOnDevice.pause : AppleMusicOnDevice.resume),
+        onBack: () => _do(AppleMusicOnDevice.previous),
+        onNext: () => _do(AppleMusicOnDevice.next),
+        shuffle: s.shuffle,
+        onShuffle: (on) {
+          setState(() => _s = s.copyWith(shuffle: on));
+          _do(() => AppleMusicOnDevice.shuffle(on));
+        },
+        repeat: s.repeat,
+        onRepeat: (to) {
+          setState(() => _s = s.copyWith(repeat: to));
+          _do(() => AppleMusicOnDevice.repeat(to));
+        },
+        centred: !widget.wide,
+      ),
       // Where it plays and how loud: Apple's speaker picker (AirPlay,
       // Bluetooth) and this device's volume (owner, 2026-12-20).
-      foot: s.title == null ? null : const DeviceSpeakerRow(),
+      foot: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        const DeviceSpeakerRow(),
+        PlayAccountLine(text: tr('Apple Music is connected'), action: tr('Disconnect'), onAction: widget.onDisconnect),
+      ]),
     );
   }
 }

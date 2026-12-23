@@ -301,7 +301,7 @@ class _AlexaSectionState extends ConsumerState<AlexaSection> with WidgetsBinding
 
   static Set<String> _ids(Map<String, dynamic>? a) => {
         for (final x in playList(a?['accounts'])) 'account ${x['id']}',
-        for (final x in playList(a?['devices'])) 'echo ${x['id']}',
+        for (final x in playEchos(a)) 'echo ${echoKey(x)}',
       };
 
   void _stepped() {
@@ -403,7 +403,8 @@ class _AlexaSectionState extends ConsumerState<AlexaSection> with WidgetsBinding
       return ListView(padding: widget.padding, children: [Card(child: ListTile(leading: const Icon(Icons.cloud_off_rounded), title: Text(tr('Needs the newest back office.'))))]);
     }
     final accounts = playList(a['accounts']);
-    final devices = playList(a['devices']);
+    final devices = playEchos(a);
+    final older = playList(a['older_echos']);
     final settings = a['settings'] is Map ? {...Map<String, dynamic>.from(a['settings'] as Map), ..._pending} : null;
     final on = accounts.isNotEmpty || devices.isNotEmpty;
     return ListView(padding: widget.padding, children: [
@@ -431,6 +432,23 @@ class _AlexaSectionState extends ConsumerState<AlexaSection> with WidgetsBinding
           Card(child: ListTile(leading: const Icon(Icons.tv_off_rounded), title: Text(tr('No Echo yet')), subtitle: Text(tr('Say "Alexa, open Customer Display" to each Echo once. It appears here, and you choose what it shows.'))))
         else
           Card(child: Column(children: [for (final d in devices) _echo(d, playList(a['tills']))])),
+        if (older.isNotEmpty) ...[
+          const SizedBox(height: 16),
+          Text(tr('Older Echos'), style: Theme.of(context).textTheme.titleSmall?.copyWith(fontWeight: FontWeight.w800)),
+          const SizedBox(height: 2),
+          Text(tr('Probably an Echo above, from before its skill was switched off and on.'), style: TextStyle(fontSize: 15, color: context.playQuiet)),
+          const SizedBox(height: 8),
+          Card(child: Column(children: [
+            for (final d in older)
+              ListTile(
+                key: ValueKey('alexa-older-${d['id']}'),
+                leading: const Icon(Icons.history_rounded),
+                title: Text('${d['name'] ?? 'Echo'}'),
+                subtitle: '${d['last_seen'] ?? ''}'.isEmpty ? null : Text(tr('Last seen {0}', ['${d['last_seen']}'.split('T').first])),
+                trailing: TextButton(style: TextButton.styleFrom(minimumSize: const Size(48, 48)), onPressed: () => _unlink(d), child: Text(tr('Unlink'))),
+              ),
+          ])),
+        ],
         if (settings != null) ...[
           const SizedBox(height: 24),
           Text(tr('How the screens look'), style: titles),
@@ -684,7 +702,7 @@ class _WhatToSay extends StatelessWidget {
         subtitle: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
           for (final w in _words) Padding(padding: const EdgeInsets.only(top: 6), child: Text(w, style: TextStyle(fontSize: 16, color: context.goText))),
           const SizedBox(height: 10),
-          Text(tr('Each name is linked to an Echo once, and is in the list once. Kitchen Display and Display Music ask for a code.'), style: const TextStyle(fontSize: 15)),
+          Text(tr('Each name is linked to an Echo once. Kitchen Display and Display Music ask for a code.'), style: const TextStyle(fontSize: 15)),
           Text(tr('The bill shows as the till rings it up, with its total'), style: const TextStyle(fontSize: 15)),
           Text(tr('Orders ready for collection appear by themselves'), style: const TextStyle(fontSize: 15)),
           const SizedBox(height: 8),

@@ -9,7 +9,7 @@ import '../theme.dart';
 import 'play_alexa.dart' show showAlexa;
 import 'play_bits.dart';
 import 'play_library.dart';
-import 'play_screens.dart' show showScreens;
+import 'play_screens.dart' show playEchos, showScreens;
 import 'play_speakers.dart';
 import 'package:vesopa_go/l10n/tr.dart';
 
@@ -18,16 +18,19 @@ Future<void> showPlaySettings(
   BuildContext context, {
   required Map<String, dynamic> status,
   required Map<String, dynamic>? alexa,
+  required bool refused,
   required VoidCallback onSpotify,
+  required VoidCallback onChangeSpotify,
+  required void Function(String provider, String name) onDisconnect,
   required VoidCallback onOtherPhone,
   required VoidCallback onApple,
   required VoidCallback onAlexaChanged,
 }) {
   bool has(String who, String what) => (status[who] as Map?)?[what] == true;
-  final spotify = has('spotify', 'connected');
+  final spotify = has('spotify', 'connected') && !refused;
   final apple = has('apple', 'connected');
   final account = '${(status['spotify'] as Map?)?['account'] ?? ''}';
-  final linked = playList(alexa?['accounts']).isNotEmpty || playList(alexa?['devices']).isNotEmpty;
+  final linked = playList(alexa?['accounts']).isNotEmpty || playEchos(alexa).isNotEmpty;
   return showModalBottomSheet<void>(
     context: context,
     showDragHandle: true,
@@ -56,12 +59,15 @@ Future<void> showPlaySettings(
             ),
             if (has('configured', 'spotify')) ...[
               row('spotify', spotifyMark(ctx.goDark ? 'icon-white' : 'icon-black', height: 30), tr('Spotify'),
-                  !spotify ? tr('Connect on this device') : tr('{0} is connected. Tap to connect again.', [account.isEmpty ? tr('An account') : account]), onSpotify),
+                  refused ? tr('Spotify has not accepted this account yet. Change account.') : !spotify ? tr('Connect on this device') : tr('{0} is connected. Change account.', [account.isEmpty ? tr('An account') : account]),
+                  spotify || refused ? onChangeSpotify : onSpotify),
+              if (spotify || refused) row('spotify-off', const Icon(Icons.link_off_rounded, size: 28), tr('Disconnect Spotify'), null, () => onDisconnect('spotify', tr('Spotify'))),
               row('phone', const Icon(Icons.qr_code_rounded, size: 28), tr('Connect with another phone'), tr('Show a code to scan'), onOtherPhone),
             ],
             if (has('configured', 'apple'))
               row('apple', Image.asset('assets/play/apple-music-icon.png', width: 32, height: 32, excludeFromSemantics: true), tr('Apple Music'),
                   apple ? tr('Connected') : AppleMusicOnDevice.native ? tr('Connect on this device') : tr('Plays in Apple\'s web player'), onApple),
+            if (apple) row('apple-off', const Icon(Icons.link_off_rounded, size: 28), tr('Disconnect Apple Music'), null, () => onDisconnect('apple', tr('Apple Music'))),
             if (spotify) row('library', const Icon(Icons.library_music_rounded, size: 28), tr('Spotify library'), tr('Liked Songs, albums, playlists and the queue'), () => showPlayLibrary(context)),
             if (AudioRoutes.supported) row('speaker', const Icon(Icons.speaker_phone_rounded, size: 28), tr('This device\'s speaker'), tr('Bluetooth, AirPlay and volume'), () => showDeviceSpeaker(context)),
             row('screens', const Icon(Icons.cast_rounded, size: 28), tr('Screens and speakers'), tr('Google TVs, Echos and the venue\'s speakers'), () => showScreens(context)),

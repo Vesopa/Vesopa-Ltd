@@ -25,6 +25,9 @@ import 'package:vesopa_go/play/apple_music.dart';
 import 'package:vesopa_go/play/audio_route.dart';
 import 'package:vesopa_go/play/cast.dart';
 import 'package:vesopa_go/play/play_state.dart';
+import 'package:vesopa_go/play/play_trouble.dart';
+import 'package:vesopa_go/play/spotify_device.dart';
+import 'package:vesopa_go/play/spotify_home.dart';
 import 'package:vesopa_go/ui/pages/play_alexa.dart';
 import 'package:vesopa_go/ui/pages/play_cast_button.dart';
 import 'package:vesopa_go/ui/pages/play_page.dart';
@@ -49,6 +52,13 @@ class _FakeApi extends TapApi {
   bool enabled = true, down = false, playing = true, films = false;
   bool alexaThere = true; // an older back office has none
   bool? echos; // false: none yet
+  bool refuses = false; // today's back office: every Spotify call answers 403
+  bool volumeShut = false;
+  Map<String, Object?>? device = const {'id': 'd1', 'name': 'Basement Echo Pop', 'type': 'Speaker', 'volume': 49, 'supports_volume': true};
+  Map<String, Object?> alexaMore = const {};
+  bool shuffle = false;
+  String repeat = 'off';
+  final puts = <(String, Map<String, Object?>)>[];
   int speakers = 3;
   String live = 'now'; // 'now' the bill, 'collect' numbers, 'idle', 'old' an older back office's words
   Map<String, Object?> spotify = {'connected': true, 'account': 'Meirion Davies', 'premium': true};
@@ -99,13 +109,18 @@ class _FakeApi extends TapApi {
     if (down) throw const TapApiError(503, 'The back office cannot be reached.');
     if (path.startsWith('/till/play/status')) return {'enabled': enabled, 'configured': configured, 'spotify': spotify, 'apple': apple};
     if (path.startsWith('/till/play/spotify') && spotify['connected'] != true) throw const TapApiError(409, 'Spotify is not connected.');
+    if (path.startsWith('/till/play/spotify') && refuses) {
+      throw const TapApiError(403, 'Spotify refused this account: the Spotify account connected here is not yet allowed to use Vesopa Play. Vesopa adds it at developer.spotify.com (User Management); then try again.');
+    }
     if (path.startsWith('/till/play/spotify/player')) {
       if (!playing) return {'playing': false, 'item': null, 'device': null};
       return {
         'playing': true,
         'progress_ms': spotifyProgress,
         'item': {'id': 't1', 'name': 'Late Service', 'artists': ['The Night Kitchen'], 'duration_ms': 191000, 'image': 'https://art.test/1.png', 'link': 'https://open.spotify.com/track/t1'},
-        'device': {'id': 'd1', 'name': 'Basement Echo Pop', 'type': 'Speaker', 'volume': 49, 'supports_volume': true},
+        'shuffle': shuffle,
+        'repeat': repeat,
+        'device': device,
       };
     }
     if (path.startsWith('/till/play/spotify/devices')) {
@@ -145,6 +160,7 @@ class _FakeApi extends TapApi {
         ],
         'tills': tills,
         'screens': _screens(),
+        ...alexaMore,
       };
     }
     if (path.startsWith('/api/display/adverts')) {
@@ -155,6 +171,10 @@ class _FakeApi extends TapApi {
 
   @override
   Future<Map<String, dynamic>> put(String path, Map<String, Object?> body) async {
+    puts.add((path.split('/').last, body));
+    if (path.endsWith('/shuffle')) shuffle = body['state'] == true;
+    if (path.endsWith('/repeat')) repeat = '${body['state']}';
+    if (path.endsWith('/volume') && volumeShut) throw const TapApiError(403, 'Player command failed: Cannot control device volume');
     if (path.endsWith('/transfer')) {
       moves.add(body['device_id']);
       if (body['device_id'] == 'd3') throw TapApiError(404, 'That speaker is asleep.');
@@ -284,9 +304,15 @@ void main() {
     await _drawCovers();
   });
   setUp(() {
+    // One that failed leaves nothing for the next.
+    debugDefaultTargetPlatformOverride = null;
+    debugNetworkImageHttpClientProvider = null;
     FlutterSecureStorage.setMockInitialValues({});
     SharedPreferences.setMockInitialValues({});
     AudioRoutes.debugRoute = const AudioRoute(volume: 0.5);
+    AudioRoutes.debugOutputs = const [];
+    AudioRoutes.debugVolumes.clear();
+    VesopaCast.tvs.value = const [];
   });
   tearDown(() => AudioRoutes.debugRoute = null);
 
@@ -348,7 +374,8 @@ void main() {
       // No sidebar and no tabs.
       expect(find.byType(TabBar), findsNothing);
       for (final name in ['Vesopa Play', 'Late Service', 'The Night Kitchen', 'Open in Spotify', 'Playlists', 'Friday night', 'Screens', 'Counter TV', 'Speakers', 'Basement Echo Pop', 'This iPad']) {
-        expect(find.text(name), findsOneWidget, reason: name);
+        // The TV is under Screens and Speakers; the speaker by the song too.
+        expect(find.text(name), findsWidgets, reason: name);
       }
       expect(find.byTooltip('Back'), findsOneWidget);
       // The screens show the venue's own orders and bill.
@@ -378,7 +405,7 @@ void main() {
       expect(top('Screens') < top('Playlists'), isTrue);
       // The song's speaker opens them all, with the volume.
       await tapOn(tester, find.byKey(const ValueKey('play-speaker')));
-      expect(find.byType(PlayVolume), findsOneWidget);
+      expect(find.descendant(of: find.byType(BottomSheet), matching: find.byType(PlayVolume)), findsOneWidget);
       expect(find.text('Whole venue'), findsWidgets);
       await _shot(tester, key, dir, 'phone-speakers-${b.name}');
       await tapOn(tester, find.descendant(of: find.byType(BottomSheet), matching: find.text('Whole venue')));
@@ -510,7 +537,7 @@ void main() {
     expect(calls, contains('pause'));
     song = const {};
     await tester.pump(const Duration(seconds: 2));
-    expect(find.text('Search to choose a song, album or playlist.'), findsOneWidget);
+    expect(find.text('Press play, or choose a playlist.'), findsOneWidget);
     expect((await SharedPreferences.getInstance()).getString('play.service'), 'apple');
     expect(tester.takeException(), isNull);
     AppleMusicOnDevice.pending.value = null;
@@ -557,6 +584,7 @@ void main() {
   testWidgets('a playlist plays with one tap; See all has the library and the queue', (tester) async {
     final key = GlobalKey();
     final (api, box) = await open(tester, const Size(390, 844), Brightness.dark, key);
+    await tester.dragUntilVisible(find.text('Sunday lunch'), find.byType(ListView).first, const Offset(0, -200));
     await tapOn(tester, find.text('Sunday lunch'));
     await tester.pump(const Duration(seconds: 1));
     expect(api.plays, ['spotify:playlist:p1']);
@@ -637,10 +665,10 @@ void main() {
     final key = GlobalKey();
     final (_, box) = await open(tester, const Size(1194, 834), Brightness.dark, key);
     await tapOn(tester, find.byKey(const ValueKey('play-settings')));
-    for (final k in ['spotify', 'phone', 'apple', 'library', 'speaker', 'screens', 'alexa']) {
+    for (final k in ['spotify', 'spotify-off', 'phone', 'apple', 'library', 'speaker', 'screens', 'alexa']) {
       expect(find.byKey(ValueKey('play-set-$k')), findsOneWidget, reason: k);
     }
-    expect(find.textContaining('Meirion Davies'), findsOneWidget);
+    expect(find.text('Meirion Davies is connected. Change account.'), findsOneWidget);
     await _shot(tester, key, dir, 'settings');
     await tapOn(tester, find.byKey(const ValueKey('play-set-phone')));
     expect(find.text('K7QM2X'), findsOneWidget);
@@ -658,8 +686,10 @@ void main() {
     Focus.of(play).requestFocus();
     await tester.pump();
     Rect at() => FocusManager.instance.primaryFocus!.rect;
-    await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
-    await tester.pump(const Duration(milliseconds: 300));
+    for (var i = 0; i < 3 && !at().overlaps(tester.getRect(slider)); i++) {
+      await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
+      await tester.pump(const Duration(milliseconds: 300));
+    }
     expect(at().overlaps(tester.getRect(slider)), isTrue, reason: 'on the volume');
     await tester.sendKeyEvent(LogicalKeyboardKey.arrowRight);
     await tester.pump(const Duration(milliseconds: 400));
@@ -1020,5 +1050,218 @@ void main() {
     expect(box.read(playNowProvider).progressMs, 121000);
     expect(api.seeks, [120000]);
     await _close(tester, box);
+  });
+
+  // ---- What the owner found on 2026-12-23 ------------------------------------
+
+  Future<List<MethodCall>> appleOn(WidgetTester tester, Map<String, Object?> Function() state, {Object? Function(MethodCall)? answer}) async {
+    final calls = <MethodCall>[];
+    tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(const MethodChannel('com.vesopa.go/applemusic'), (c) async {
+      if (c.method != 'state') calls.add(c);
+      return c.method == 'state' ? state() : answer?.call(c);
+    });
+    addTearDown(() => AppleMusicOnDevice.pending.value = null);
+    SharedPreferences.setMockInitialValues({'play.service': 'apple'});
+    return calls;
+  }
+
+  testWidgets('Apple Music with nothing on: every control is there, and Play starts the first playlist', (tester) async {
+    debugDefaultTargetPlatformOverride = TargetPlatform.iOS;
+    final calls = await appleOn(tester, () => const {'playing': false, 'time': 0.0, 'shuffle': false, 'repeat': 'off'});
+    final fake = _FakeApi()..apple = {'connected': true};
+    final (_, box) = await open(tester, const Size(1194, 834), Brightness.light, GlobalKey(), fake: fake);
+    for (final k in ['play-shuffle', 'play-back', 'play-toggle', 'play-next', 'play-repeat', 'play-seek', 'device-volume']) {
+      expect(find.byKey(ValueKey(k)), findsOneWidget, reason: k);
+    }
+    // Back has nothing to go back to: it says so and does nothing.
+    await tapOn(tester, find.byKey(const ValueKey('play-back')));
+    expect(find.text('Play something first.'), findsOneWidget);
+    expect(calls, isEmpty);
+    await tapOn(tester, find.byKey(const ValueKey('play-shuffle')));
+    expect(calls.last.arguments, {'on': true});
+    await tapOn(tester, find.byKey(const ValueKey('play-repeat')));
+    expect(calls.last.arguments, {'mode': 'context'});
+    await tapOn(tester, find.byKey(const ValueKey('play-toggle')));
+    expect(calls.last.method, 'play');
+    expect((calls.last.arguments as Map)['type'], 'playlists');
+    // This device's own volume.
+    final line = tester.getRect(find.byKey(const ValueKey('device-volume')));
+    await tester.tapAt(line.centerLeft + Offset(line.width * 0.8, 0));
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(AudioRoutes.debugVolumes.last, closeTo(0.8, 0.05));
+    expect(tester.takeException(), isNull);
+    await _close(tester, box);
+    debugDefaultTargetPlatformOverride = null;
+  });
+
+  test('Apple Music is given both ids: the catalogue\'s and the library\'s own', () async {
+    TestWidgetsFlutterBinding.ensureInitialized();
+    SharedPreferences.setMockInitialValues({});
+    final calls = <MethodCall>[];
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger.setMockMethodCallHandler(const MethodChannel('com.vesopa.go/applemusic'), (c) async {
+      calls.add(c);
+      return c.method == 'tracks' ? [{'id': 'i.1', 'name': 'One', 'artist': 'A', 'image': ''}] : null;
+    });
+    addTearDown(() => AppleMusicOnDevice.pending.value = null);
+    const favourites = {'type': 'playlists', 'id': 'p.AbC', 'library_id': 'p.AbC', 'name': 'Favorite Songs'};
+    await AppleMusicOnDevice.playItem(favourites);
+    expect(calls.last.arguments, {'type': 'playlists', 'id': 'p.AbC', 'libraryId': 'p.AbC'});
+    expect(AppleMusicOnDevice.hasTracks(favourites), isTrue);
+    expect((await AppleMusicOnDevice.tracks(favourites)).single['name'], 'One');
+    await AppleMusicOnDevice.playItem(favourites, startAt: 7);
+    expect((calls.last.arguments as Map)['startAt'], 7);
+    const songs = [{'type': 'songs', 'id': '111', 'library_id': 'i.1'}, {'type': 'songs', 'id': 'i.2', 'library_id': 'i.2'}];
+    await AppleMusicOnDevice.playItem(songs[1], startAt: 1, songs: songs);
+    expect((calls.last.arguments as Map)['songs'], [{'id': '111', 'libraryId': 'i.1'}, {'id': 'i.2', 'libraryId': 'i.2'}]);
+    // A search result is only in the catalogue.
+    await AppleMusicOnDevice.playItem(const {'type': 'albums', 'id': '222', 'name': 'X'});
+    expect(calls.last.arguments, {'type': 'albums', 'id': '222'});
+    expect((await AppleMusicOnDevice.last())?['id'], '222');
+  });
+
+  testWidgets('Spotify: shuffle, repeat, and a volume that is always there', (tester) async {
+    final (api, box) = await open(tester, const Size(1194, 834), Brightness.light, GlobalKey());
+    await tapOn(tester, find.byKey(const ValueKey('play-shuffle')));
+    expect(api.puts.last.$1, 'shuffle');
+    expect(api.puts.last.$2, {'state': true, 'device_id': 'd1'});
+    for (final want in ['context', 'track', 'off']) {
+      await tapOn(tester, find.byKey(const ValueKey('play-repeat')));
+      expect(api.puts.last.$2['state'], want);
+    }
+    // The speaker keeps its volume to itself: the line stays, still, and says so.
+    api.volumeShut = true;
+    box.read(playNowProvider.notifier).setVolume(80);
+    await tester.pump(const Duration(milliseconds: 400));
+    await tester.pump(const Duration(seconds: 1));
+    expect(find.byKey(const ValueKey('play-volume')), findsOneWidget);
+    expect(tester.widget<Slider>(find.descendant(of: find.byKey(const ValueKey('play-volume')), matching: find.byType(Slider))).onChanged, isNull);
+    expect(find.text('Only Basement Echo Pop itself can change its volume.'), findsOneWidget);
+    await _close(tester, box);
+  });
+
+  testWidgets('nothing on: the volume is this device\'s, and Play starts the first playlist', (tester) async {
+    final (api, box) = await open(tester, const Size(1194, 834), Brightness.light, GlobalKey(), fake: _FakeApi()..playing = false);
+    expect(find.byKey(const ValueKey('device-volume')), findsOneWidget);
+    expect(find.byKey(const ValueKey('play-seek')), findsOneWidget);
+    await tapOn(tester, find.byKey(const ValueKey('play-toggle')));
+    await tester.pump(const Duration(seconds: 1));
+    expect(api.plays, hasLength(1));
+    expect(tester.takeException(), isNull);
+    await _close(tester, box);
+  });
+
+  testWidgets('"Playing on this device" only when it is', (tester) async {
+    debugDefaultTargetPlatformOverride = TargetPlatform.iOS;
+    SpotifyOnDevice.debugConnect = (_) async => null; // the Spotify app opened
+    addTearDown(() => SpotifyOnDevice.debugConnect = null);
+    final (api, box) = await open(tester, const Size(1194, 834), Brightness.light, GlobalKey(), fake: _FakeApi()..playing = false);
+    Future<void> here() async {
+      await tapOn(tester, find.byKey(const ValueKey('speaker-here')));
+      for (var i = 0; i < 9; i++) {
+        await tester.pump(const Duration(seconds: 1));
+      }
+    }
+
+    await here();
+    expect(find.text('Playing on this device through Spotify.'), findsNothing);
+    expect(find.text('Spotify is open but nothing is playing. Choose a playlist.'), findsOneWidget);
+    api.playing = true;
+    await tapOn(tester, find.byKey(const ValueKey('speaker-here')));
+    await tester.pump(const Duration(seconds: 3));
+    expect(find.text('Playing on this device through Spotify.'), findsOneWidget);
+    await tester.pump(const Duration(seconds: 5));
+    await _close(tester, box);
+    debugDefaultTargetPlatformOverride = null;
+  });
+
+  for (final (name, set) in <(String, void Function(_FakeApi))>[
+    ('today\'s back office', (a) => a.refuses = true),
+    ('a newer one', (a) => a.spotify = {'connected': false, 'status': 'refused', 'refused': true, 'account': null}),
+  ]) {
+    testWidgets('a refused account: one clear message, and the speakers stay ($name)', (tester) async {
+      final key = GlobalKey();
+      final fake = _FakeApi();
+      set(fake);
+      final (_, box) = await open(tester, const Size(1194, 834), Brightness.light, key, fake: fake, tvs: const [counterTv]);
+      await tester.pump(const Duration(seconds: 1));
+      expect(find.byKey(const ValueKey('spotify-refused')), findsOneWidget);
+      expect(find.text('Use another account'), findsOneWidget);
+      expect(find.textContaining('developer.spotify.com'), findsNothing);
+      expect(find.text('This tablet'), findsWidgets);
+      expect(find.text('Counter TV'), findsWidgets);
+      expect(find.text('Kitchen Echo Show 15'), findsWidgets);
+      await _shot(tester, key, dir, 'refused-${name.contains('newer') ? 'new' : 'old'}');
+      await tapOn(tester, find.text('How to fix'));
+      expect(find.text('Spotify only allows accounts Vesopa has added. Ask Vesopa to add this account\'s email, then try again.'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+      await _close(tester, box);
+    });
+  }
+
+  testWidgets('Disconnect asks once, and takes the account off the venue', (tester) async {
+    final (api, box) = await open(tester, const Size(1194, 834), Brightness.light, GlobalKey());
+    await tapOn(tester, find.byKey(const ValueKey('play-settings')));
+    await tapOn(tester, find.byKey(const ValueKey('play-set-spotify-off')));
+    expect(api.posts.where((p) => p.$1.endsWith('disconnect')), isEmpty);
+    await tapOn(tester, find.byKey(const ValueKey('play-disconnect-yes')));
+    expect(api.posts.last.$1, '/till/play/spotify/disconnect');
+    await _close(tester, box);
+  });
+
+  test('each trouble is told from the others, with or without a code', () {
+    TapApiError e(String m, [String? code]) => TapApiError(403, m, {'code': ?code});
+    expect(troubleOf(e('x', 'spotify_refused')), PlayTrouble.refused);
+    expect(troubleOf(e('Spotify refused this account: ...')), PlayTrouble.refused);
+    expect(troubleOf(e('No speaker is awake. Choose a speaker: ...')), PlayTrouble.noSpeaker);
+    expect(troubleOf(e('x', 'spotify_premium')), PlayTrouble.premium);
+    expect(troubleOf(e('Something else')), PlayTrouble.other);
+    expect(playWords(e('Something else')), 'Something else');
+  });
+
+  test('one thing in the room is one row', () {
+    const spotify = [{'id': 'a', 'name': 'Bar Speaker', 'type': 'CastAudio'}, {'id': 'b', 'name': 'Basement Echo Show 5', 'type': 'Speaker'}];
+    const casts = [CastTv(id: 'c1', name: 'bar speaker', host: 'h', port: 1, video: false), counterTv];
+    expect([for (final t in apartFrom(spotify, casts, const []).$1) t.name], ['Counter TV']);
+    // The only Echo, never named, is the only Echo Spotify lists.
+    expect(apartFrom(spotify, const [], const [{'id': 'e', 'name': 'Echo Show', 'named': false}]).$2, isEmpty);
+    expect(apartFrom(spotify, const [], const [{'id': 'e', 'name': 'Till Echo', 'named': true}]).$2, hasLength(1));
+    // Speakers are told from TVs by what they say they can do.
+    CastTv found(String md, [String? ca]) => VesopaCast.tvFrom('x', {'fn': 'x', 'md': md, 'ca': ?ca}, ['10.0.0.9'], 8009)!;
+    expect((found('Google Nest Mini', '199172').video, found('Chromecast', '465413').video, found('Google Cast Group', '199204').group), (false, true, true));
+    expect((found('Google Home Mini').video, found('Google TV Streamer').video), (false, true));
+  });
+
+  testWidgets('an Echo is one row, whichever of its names is open; a new name brings its code', (tester) async {
+    final fake = _FakeApi()
+      ..alexaMore = {
+        'echos': [
+          {
+            'key': 'k1', 'name': 'Echo Show 5', 'named': false, 'kind': 'show', 'screen': true, 'till': '',
+            'now': {'id': 11, 'role': 'customer', 'skill': 'customer', 'last_seen': '2026-12-20T10:00:00.000Z', 'ringing': false},
+            'names': [{'id': 11, 'skill': 'customer', 'name': 'Customer Display', 'role': 'customer'}, {'id': 12, 'skill': 'kitchen', 'name': 'Kitchen Display', 'role': 'kitchen'}],
+          },
+        ],
+        'older_echos': [{'id': 9, 'name': 'Echo Show 2', 'kind': 'show', 'last_seen': '2026-12-01T10:00:00.000Z'}],
+      };
+    final (api, box) = await open(tester, const Size(1194, 834), Brightness.light, GlobalKey(), fake: fake);
+    expect(find.byKey(const ValueKey('play-echo-k1')), findsOneWidget);
+    expect(find.text('Kitchen Echo Show 15'), findsNothing, reason: 'the old list has it too');
+    expect(find.text('Echo Show 2'), findsNothing);
+    final context = tester.element(find.byType(PlayPage));
+    unawaited(showAlexa(context));
+    await tester.pump(const Duration(seconds: 1));
+    await tester.pump(const Duration(seconds: 1));
+    expect(find.text('Older Echos', skipOffstage: false), findsOneWidget);
+    Navigator.of(context).pop();
+    await tester.pump(const Duration(seconds: 1));
+    final echos = playEchos({'echos': fake.alexaMore['echos']});
+    expect((echos.single['id'], echoKey(echos.single), echos.single['name'], echos.single['role']), (11, 'k1', 'Echo Show 5', 'customer'));
+    api.posts.clear();
+    await _close(tester, box);
+  });
+
+  test('the front of Spotify: what a part that failed leaves', () {
+    final h = SpotifyHome.from({'recent': [{'uri': 'spotify:track:1', 'name': 'One'}], 'playlists': [], 'liked_total': 41, 'failed': ['liked']});
+    expect((h.recent.single['name'], h.liked.length, h.likedTotal, h.failed.single), ('One', 0, 41, 'liked'));
   });
 }
