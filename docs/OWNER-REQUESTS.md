@@ -708,6 +708,7 @@ Deploy note 2026-12-16: the live back office's src/server.js, public/app.js and 
 | Ask | Status |
 | --- | --- |
 | "How does the updates happens?", then "yes, build the Wi-Fi update with the Update button or update automatically using the button from the Vesopa Reader option" (owner, 2026-12-23) | **Built, not live.** Firmware 0.10.0, server `src/reader_firmware.js`, Update button and an Update automatically switch (off by default) in the back office and in Go's Vesopa Reader Connect. Releases are signed; the private key is in Documents/Vesopa-Keys/VesopaReaderFirmware. Tested in code and compiled by Actions; **not yet tried on a real reader**. Still to do, each on the owner's OK: back office deploy, 0.10.0 by USB once on each reader, then a Go release |
+| "Apple [Hold] near reader also shown for the membership cards, loyalty cards ... I need a same way to read membership card" (owner, 2026-12-23) | **Built, not live.** Reader firmware 0.11.0 brings up the member's card on an iPhone and passes it on encrypted; `src/reader_apple_pass.js` opens it and finds the member (identify, Read a card, check-in, kiosk). Checked against a published recording of a real iPhone; **not yet tried on a real iPhone with our reader**. Members' cards can only do this once Apple approves NFC (case 24212344); until then the bench test uses PassKit's draft card. The reader is not on Apple's certified list: ask Apple before using it with members |
 
 ## Vesopa Go live on Google Play: site, intro switch and blog, 2026-12-18
 
