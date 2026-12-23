@@ -14,7 +14,7 @@
  *   D  no Hold Near Reader: if D is added and A is refused, the certificate is
  *      an ordinary one, not Apple's "with NFC support"
  *
- * SAMPLE_CARDS=AD picks some; SAMPLE_NAME goes before the letter on the card; SAMPLE_TYPE and SAMPLE_CER try another pass type
+ * SAMPLE_CARDS=AD picks some; SAMPLE_NAME goes before the letter on the card, SAMPLE_MEMBER replaces both; SAMPLE_TYPE and SAMPLE_CER try another pass type
  * ID and its certificate (a file name in APPLE_WALLET_CERT_DIR).
  *
  * [source-folder] holds another copy of src/ and assets/ to build with, so a
@@ -39,12 +39,14 @@ if (process.env.SAMPLE_TYPE) env.APPLE_WALLET_NFC_TYPE = process.env.SAMPLE_TYPE
 if (process.env.SAMPLE_CER) env.APPLE_WALLET_NFC_CER = process.env.SAMPLE_CER;
 const config = A.readConfig(env);
 if (config.problems.length) throw new Error(config.problems.join('; '));
-if (!A.nfcEdition(config, 'loyalty')) throw new Error('the Hold Near Reader card is not switched on here');
+const cards = process.env.SAMPLE_CARDS || 'ABC';
+// D has no tap, so it needs no NFC certificate from Apple.
+if (cards !== 'D' && !A.nfcEdition(config, 'loyalty')) throw new Error("no Hold Near Reader cards here: the certificate is not Apple's NFC one, or the key or pass type is not set");
 
 const expires = new Date(Date.now() + 14 * 86400000).toISOString().slice(0, 10);
 fs.mkdirSync(out, { recursive: true });
 for (const [letter, extra] of [['A', {}], ['B', { qr: false }], ['C', { faceId: false }], ['D', { tap: false }]]) {
-  if (!(process.env.SAMPLE_CARDS || 'ABC').includes(letter)) continue;
+  if (!cards.includes(letter)) continue;
   const built = A.buildPkpass({
     kind: 'loyalty', config, nfc: true, serial: `sample-${letter}-${Date.now()}.nfc`,
     assetsDir: path.resolve(from, 'assets', 'wallet'),
@@ -55,7 +57,7 @@ for (const [letter, extra] of [['A', {}], ['B', { qr: false }], ['C', { faceId: 
       terms: `Test card ${letter}. Not a real membership.`,
     },
     subject: {
-      id: `sample-${letter}`, name: `Test Card ${process.env.SAMPLE_NAME || ''}${letter}`, card_number: '000000000', member_no: '0', points: 105,
+      id: `sample-${letter}`, name: process.env.SAMPLE_MEMBER || `Test Card ${process.env.SAMPLE_NAME || ''}${letter}`, card_number: '000000000', member_no: '0', points: 105,
       tier: 'Gold', membership_until: '2027-09-30', expires_on: expires, scheme: 'Full member',
     },
   });

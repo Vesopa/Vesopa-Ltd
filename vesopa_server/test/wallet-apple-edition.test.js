@@ -9,7 +9,7 @@ const path = require('path');
 const { editionToOffer } = require('../src/wallet_apple_service');
 
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'vesopa-edition-'));
-fs.writeFileSync(path.join(dir, 'm.cer'), 'x');
+fs.writeFileSync(path.join(dir, 'm.cer'), Buffer.from('060a2a864886f7636406011a', 'hex'));
 const config = { nfcKey: 'k', nfcType: 'pass.com.vesopa.memberships', nfcKinds: ['loyalty'], certDir: dir, nfcCer: 'm.cer', webServiceUrl: 'https://x' };
 const claims = { office: 'club@example.com', kind: 'loyalty', sub: 7 };
 const db = ({ pass = { apple_serial: 'S1' }, seen = {}, fail = false } = {}) => ({

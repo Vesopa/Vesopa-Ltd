@@ -408,15 +408,40 @@ function splitSerial(serial) {
 }
 
 /**
+ * Whether a certificate is Apple's "Enhanced Pass Certificate", the only kind
+ * Wallet takes a card with `nfc` from: it carries the extension
+ * 1.2.840.113635.100.6.1.26 beside the ordinary pass one, 6.1.16 (Apple's
+ * WWDR Certification Practice Statement 1.32, 4.11.17). Only Apple can issue
+ * one, after approving NFC for the team (case 24212344). Until this was
+ * checked, 2026-12-22, members were handed tap cards signed with an ordinary
+ * certificate, which every iPhone refuses without a word.
+ */
+const ENHANCED_PASS = Buffer.from('060a2a864886f7636406011a', 'hex');
+const enhancedSeen = new Map();
+function enhancedCertificate(file) {
+  try {
+    const { mtimeMs, size } = fs.statSync(file);
+    const known = enhancedSeen.get(file);
+    if (known && known.mtimeMs === mtimeMs && known.size === size) return known.yes;
+    const yes = fs.readFileSync(file).includes(ENHANCED_PASS);
+    enhancedSeen.set(file, { mtimeMs, size, yes });
+    if (!yes) console.warn(`[wallet] ${path.basename(file)} is an ordinary pass certificate, not Apple's NFC one: members get the standard card`);
+    return yes;
+  } catch {
+    return false;
+  }
+}
+
+/**
  * Whether this kind of card is issued in its NFC edition: the reader's key,
- * the NFC pass type and its certificate are all present, and the kind is one
+ * the NFC pass type and its NFC certificate are all present, and the kind is one
  * that carries NFC (the member's card).
  */
 function nfcEdition(config, kind) {
   return Boolean(
     config && config.nfcKey && config.nfcType &&
       (config.nfcKinds || []).includes(kind) &&
-      existsSafely(path.join(config.certDir, config.nfcCer || ''))
+      enhancedCertificate(path.join(config.certDir, config.nfcCer || ''))
   );
 }
 
@@ -1047,6 +1072,19 @@ function buildPassJson({ kind, config, brand, subject, serial, authToken, link, 
         push(body.headerFields, 'points', 'POINTS', Number(subject.points) || 0, {
           changeMessage: '+%@ points. Show the card at the till to spend them.',
         });
+        // The drawn Hold Near Reader card keeps words off its picture: Wallet
+        // sets a primary field so large that a name ran across the fire and
+        // the chair (iPhone simulator, 2026-12-22). Its number is on the back.
+        if (own) {
+          push(body.secondaryFields, 'member', [subject.scheme || 'Member', subject.tier].filter(Boolean).join(' \u00b7 ').toUpperCase(), subject.name);
+          push(body.auxiliaryFields, 'until', subject.membership_frozen ? 'FROZEN, UNTIL' : 'MEMBER UNTIL',
+            dayMonthYear(subject.membership_until), { changeMessage: 'Your membership now runs to %@.', textAlignment: 'PKTextAlignmentRight' });
+          push(back, 'number', 'Member no.', memberNumber(brand, subject));
+          push(back, 'since', 'Member since', subject.member_since);
+          const recent = historyLines(subject.history);
+          if (recent) push(back, 'history', 'Recent points', recent, { textAlignment: 'PKTextAlignmentLeft' });
+          break;
+        }
         push(body.primaryFields, 'member', String(subject.scheme || 'Member').toUpperCase(), subject.name);
         push(body.secondaryFields, 'tier', 'TIER', tierLine(subject));
         push(body.secondaryFields, 'number', 'MEMBER NO.', memberNumber(brand, subject));
@@ -1981,6 +2019,7 @@ module.exports = {
   pemBlock,
   NFC_SERIAL_SUFFIX,
   compactReaderKey,
+  enhancedCertificate,
   splitSerial,
   nfcEdition,
   appleTypeFor,

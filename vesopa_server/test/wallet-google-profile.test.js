@@ -136,6 +136,8 @@ test('Apple NFC: only the NFC edition carries nfc, as a storeCard under the NFC 
   // No certificate file yet: no NFC edition.
   assert.equal(A.nfcEdition(cfg(on), 'loyalty'), false);
   fs.writeFileSync(path.join(dir, 'memberships_pass.cer'), 'x');
+  assert.equal(A.nfcEdition(cfg(on), 'loyalty'), false, 'an ordinary certificate');
+  fs.writeFileSync(path.join(dir, 'memberships_pass.cer'), Buffer.from('060a2a864886f7636406011a', 'hex'));
   assert.equal(A.nfcEdition(cfg(on), 'loyalty'), true);
   assert.equal(A.nfcEdition(cfg(on), 'customer'), true);
   assert.equal(A.nfcEdition(cfg(on), 'giftcard'), false);

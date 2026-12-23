@@ -48,6 +48,7 @@ const ssl = (args) => execFileSync('openssl', args, { stdio: 'pipe', cwd: dir })
 ssl(['req', '-x509', '-newkey', 'rsa:2048', '-nodes', '-keyout', at('ca.key'), '-out', at('wwdr.pem'),
   '-days', '2', '-subj', '/CN=Test WWDR']);
 ssl(['genrsa', '-out', at('pass.key'), '2048']);
+fs.writeFileSync(at('nfc.ext'), '1.2.840.113635.100.6.1.26=ASN1:NULL\n');
 for (const [file, type] of [
   ['loyalty_pass', 'pass.com.vesopa.loyalty'],
   ['membership_pass', 'pass.com.vesopa.membership'],
@@ -55,7 +56,9 @@ for (const [file, type] of [
 ]) {
   ssl(['req', '-new', '-key', at('pass.key'), '-out', at(`${file}.csr`), '-subj', `/UID=${type}/CN=Pass Type ID: ${type}`]);
   ssl(['x509', '-req', '-in', at(`${file}.csr`), '-CA', at('wwdr.pem'), '-CAkey', at('ca.key'),
-    '-CAcreateserial', '-days', '2', '-out', at(`${file}.pem`)]);
+    '-CAcreateserial', '-days', '2', '-out', at(`${file}.pem`),
+    // Apple's mark of an NFC ("enhanced") pass certificate, on that one only.
+    ...(file === 'memberships_pass' ? ['-extfile', at('nfc.ext')] : [])]);
   ssl(['x509', '-in', at(`${file}.pem`), '-outform', 'DER', '-out', at(`${file}.cer`)]);
 }
 ssl(['pkcs12', '-export', '-inkey', at('pass.key'), '-in', at('loyalty_pass.pem'), '-out', at('vesopa_wallet.p12'),
@@ -74,6 +77,19 @@ const config = A.readConfig(env);
 check('the server reads the set-up as complete', () => {
   assert.deepStrictEqual(config.problems, []);
   assert.strictEqual(A.nfcEdition(config, 'loyalty'), true);
+});
+
+check('an ordinary pass certificate never makes a tap card', () => {
+  assert.strictEqual(A.enhancedCertificate(at('memberships_pass.cer')), true);
+  assert.strictEqual(A.enhancedCertificate(at('loyalty_pass.cer')), false);
+  assert.strictEqual(A.enhancedCertificate(at('none.cer')), false);
+  assert.strictEqual(A.nfcEdition(A.readConfig({ ...env, APPLE_WALLET_NFC_CER: 'loyalty_pass.cer' }), 'loyalty'), false);
+  // Every certificate held on 2026-12-22 is the ordinary kind.
+  const held = path.join(__dirname, '..', '..', 'passes_and_oauth');
+  for (const f of fs.readdirSync(held).filter((n) => n.endsWith('.cer'))) {
+    const der = fs.readFileSync(path.join(held, f));
+    assert.ok(der.includes(Buffer.from('060a2a864886f76364060110', 'hex')), `${f} is a pass certificate`);
+  }
 });
 
 /** The files of a .pkpass, from its central directory. */
@@ -183,6 +199,9 @@ check("a venue's own Hold Near Reader look: poster, QR, its art, its message; th
   assert.strictEqual(json.sharingProhibited, true);
   assert.strictEqual(json.locations.length, 1);
   assert.strictEqual(json.locations[0].relevantText, look.nfcCard.nearby);
+  assert.deepStrictEqual(json.storeCard.primaryFields, [], 'no words over the picture');
+  assert.strictEqual(json.storeCard.secondaryFields[0].value, 'Alex');
+  assert.strictEqual(json.storeCard.secondaryFields[0].label, 'MEMBER \u00b7 GOLD');
   assert.deepStrictEqual(json.posterGeneric.primaryFields.map((f) => f.key), ['member', 'tier', 'until']);
   const art = (n) => fs.readFileSync(path.join(assetsDir, 'looks', 'pontardawe-rfc', 'lounge', n));
   for (const n of ['artwork@3x.png', 'primaryLogo@2x.png', 'strip@2x.png', 'logo@2x.png', 'icon@3x.png']) assert.ok(files[n].equals(art(n)), n);
