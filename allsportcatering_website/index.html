@@ -504,6 +504,23 @@ html.a11y-noimg main img,html.a11y-noimg main .hero-art,html.a11y-noimg main .cu
 html.a11y-still *,html.a11y-still *::before,html.a11y-still *::after{animation-play-state:paused!important;transition:none!important;scroll-behavior:auto!important}
 html.a11y-cursor,html.a11y-cursor *{cursor:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='48' height='48' viewBox='0 0 48 48'%3E%3Cpath d='M6 4l30 16-13 3-6 13z' fill='%23121212' stroke='%23fff' stroke-width='3'/%3E%3C/svg%3E") 4 4,auto!important}
 html.a11y-contrast-2 img{filter:invert(1) hue-rotate(180deg)}
+/* ---------- Christmas (owner, 2026-12-23): shown 1 Dec to 6 Jan only, then off by itself ---------- */
+.xmas-only{display:none!important}
+html.xmas .xmas-only{display:block!important}
+html.xmas header .brand{position:relative}
+.xmas-hat{position:absolute;left:9px;top:-13px;width:30px;height:24px;transform:rotate(-14deg);pointer-events:none}
+.xmas-lights{position:absolute;left:0;right:0;bottom:-13px;height:16px;overflow:hidden;pointer-events:none}
+.xmas-lights::before{content:"";position:absolute;left:0;right:0;top:0;height:7px;border-bottom:2px solid #2b3a2b;opacity:.55}
+.xmas-lights i{position:absolute;top:4px;width:7px;height:11px;border-radius:50% 50% 50% 50%/40% 40% 60% 60%;background:var(--c);box-shadow:0 0 8px 1px var(--c);animation:xmasTwinkle 2.4s ease-in-out infinite;animation-delay:var(--d)}
+.xmas-lights i::before{content:"";position:absolute;left:1.5px;top:-3px;width:4px;height:4px;border-radius:1px;background:#3a3a3a}
+@keyframes xmasTwinkle{0%,100%{opacity:1}50%{opacity:.35;box-shadow:none}}
+.xmas-banner{background:#14532d;color:#fff;text-align:center;padding:16px 16px 12px;margin-top:0;position:relative;overflow:hidden}
+.xmas-banner p{font:400 clamp(1.15rem,3.6vw,1.6rem)/1.2 var(--script);display:flex;align-items:center;justify-content:center;gap:10px;flex-wrap:wrap}
+.xmas-banner p small{display:block;width:100%;font:500 .82rem/1.4 var(--sans);letter-spacing:.06em;opacity:.9;margin-top:4px}
+.xmas-banner svg{width:26px;height:30px;flex:none}
+.xmas-banner .gold{color:#F6C453}
+#xmas-snow{position:fixed;inset:0;width:100%;height:100%;pointer-events:none;z-index:15}
+html.a11y-noimg #xmas-snow{display:none!important}
 @media (prefers-reduced-motion:reduce){
   .rv{opacity:1;transform:none}
   html{scroll-behavior:auto}
@@ -589,6 +606,7 @@ html.a11y-contrast-2 img{filter:invert(1) hue-rotate(180deg)}
   <div class="wrap nav">
     <a href="#home" class="brand" aria-label="Scrum V Café &amp; Bistro, home">
       <svg aria-hidden="true"><use href="#logo"/></svg>
+      <svg class="xmas-hat xmas-only" viewBox="0 0 40 32" aria-hidden="true"><path d="M4 26C8 14 16 4 28 3c6 0 9 5 8 11l-4-3c-4 2-6 8-7 15z" fill="#E63B3D" stroke="#121212" stroke-width="2" stroke-linejoin="round"/><rect x="1" y="23" width="28" height="7" rx="3.5" fill="#fff" stroke="#121212" stroke-width="2"/><circle cx="34" cy="14" r="4.2" fill="#fff" stroke="#121212" stroke-width="2"/></svg>
       <span class="wm"><b>Scrum V</b><small>Café <i>&amp;</i> Bistro</small></span>
     </a>
     <div class="nav-right">
@@ -606,7 +624,13 @@ html.a11y-contrast-2 img{filter:invert(1) hue-rotate(180deg)}
       </ul>
     </nav>
   </div>
+  <div class="xmas-lights xmas-only" id="xmas-lights" aria-hidden="true"></div>
 </header>
+<div class="xmas-banner xmas-only" role="note">
+  <p><svg viewBox="0 0 26 30" aria-hidden="true"><path d="M13 1l3 6h-2l5 7h-3l6 9H4l6-9H7l5-7h-2z" fill="#3f9b5a" stroke="#fff" stroke-width="1.2" stroke-linejoin="round"/><rect x="11" y="23" width="4" height="5" fill="#8a5a2b"/><circle cx="13" cy="2" r="2" fill="#F6C453"/></svg>
+  <span>Merry Christmas <span class="gold">&amp;</span> a Happy New Year</span>
+  <small>from all of us at Scrum V Café &amp; Bistro</small></p>
+</div>
 <div class="site-notice" id="site-notice" role="status" hidden></div>
 <a class="trk-bar" id="trk-bar" href="#order" hidden></a>
 
@@ -1862,6 +1886,51 @@ html.a11y-contrast-2 img{filter:invert(1) hue-rotate(180deg)}
     var t = b.textContent; b.classList.add('added'); b.textContent = 'Added ✓';
     setTimeout(function(){ b.classList.remove('added'); b.textContent = t; }, 1100);
   });
+})();
+</script>
+<script>
+/* Christmas look (owner, 2026-12-23): on from 1 December to 6 January, then off by
+   itself. The snow stops for anyone who asks for less motion (phone setting or the
+   accessibility panel), and while the tab is hidden. */
+(function(){
+  var d = new Date(), m = d.getMonth(), q = location.search;
+  var on = m === 11 || (m === 0 && d.getDate() <= 6);
+  if (/[?&]xmas=1/.test(q)) on = true;
+  if (/[?&]xmas=0/.test(q)) on = false;
+  if (!on) return;
+  document.documentElement.classList.add('xmas');
+  var lights = document.getElementById('xmas-lights'), cols = ['#E63B3D', '#F6C453', '#3f9b5a', '#5aa9e6'];
+  function hang(){
+    var n = Math.ceil(window.innerWidth / 34), h = '';
+    for (var i = 0; i < n; i++) h += '<i style="left:' + (i * 34 + 12) + 'px;--c:' + cols[i % 4] + ';--d:' + (-(i % 5) * .45).toFixed(2) + 's"></i>';
+    lights.innerHTML = h;
+  }
+  var cv = document.createElement('canvas'); cv.id = 'xmas-snow'; cv.setAttribute('aria-hidden', 'true');
+  document.body.appendChild(cv);
+  var cx = cv.getContext('2d'), W, H, flakes = [], raf = 0;
+  function size(){ var r = window.devicePixelRatio || 1; W = innerWidth; H = innerHeight; cv.width = W * r; cv.height = H * r; cx.setTransform(r, 0, 0, r, 0, 0); }
+  function make(y){ return { x: Math.random() * W, y: y == null ? Math.random() * H : y, r: 1 + Math.random() * 2.6, s: .35 + Math.random() * .8, w: Math.random() * 6.28, a: .45 + Math.random() * .45 }; }
+  hang(); size();
+  window.addEventListener('resize', function(){ hang(); size(); });
+  var N = Math.min(90, Math.round(W / 14)); for (var i = 0; i < N; i++) flakes.push(make());
+  function still(){ return window.SV_STILL || matchMedia('(prefers-reduced-motion: reduce)').matches; }
+  function tick(){
+    cx.clearRect(0, 0, W, H);
+    for (var i = 0; i < flakes.length; i++) {
+      var f = flakes[i]; f.y += f.s; f.w += .012; f.x += Math.sin(f.w) * .35;
+      if (f.y > H + 4) flakes[i] = f = make(-4);
+      cx.beginPath(); cx.arc(f.x, f.y, f.r, 0, 6.283); cx.fillStyle = 'rgba(180,198,216,' + f.a + ')'; cx.fill();
+    }
+    raf = requestAnimationFrame(tick);
+  }
+  function run(){
+    cancelAnimationFrame(raf); raf = 0;
+    if (still() || document.hidden) { cx.clearRect(0, 0, W, H); cv.style.display = 'none'; return; }
+    cv.style.display = ''; tick();
+  }
+  document.addEventListener('sv-motion', run);
+  document.addEventListener('visibilitychange', run);
+  run();
 })();
 </script>
 </body>
