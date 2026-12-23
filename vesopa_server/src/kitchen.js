@@ -230,6 +230,28 @@ async function siteOfTill(conn, office, terminal) {
 }
 
 /**
+ * The id each line is stored under. A till fires the same line of a bill more
+ * than once: a void after it was sent, a reprint, one more of the same. That is
+ * a new ticket, but the line kept its id, and the id is the table's key: the
+ * whole ticket was refused, and the sender kept it and everything after it back
+ * (2026-12-23: no void from Vesopa Go had ever reached a kitchen). A line id
+ * another ticket has already is made anew from this ticket and the line, the
+ * same each time, so a ticket sent twice is still the same ticket.
+ */
+async function lineIds(conn, ticketId, lines) {
+  const wanted = lines.map((l) => lineId(l.id));
+  if (!wanted.length) return wanted;
+  const [rows] = await conn.query(
+    `SELECT id FROM epos_kitchen_ticket_lines WHERE id IN (${wanted.map(() => '?').join(',')})`, wanted);
+  const taken = new Set(rows.map((r) => r.id.toLowerCase())); // the key ignores case
+  return wanted.map((id, i) => {
+    const own = taken.has(id.toLowerCase()) ? lineId(`${ticketId}/${id}/${i}`) : id;
+    taken.add(own.toLowerCase()); // and never one line's id twice on one ticket
+    return own;
+  });
+}
+
+/**
  * Write one fired ticket: the header, its lines, and a progress row for each
  * station it is waiting on.
  *
@@ -303,6 +325,7 @@ async function recordTicket(conn, ticket) {
     for (const r of rows) allergensByPlu.set(r.pluid, r.allergens);
   }
 
+  const ids = await lineIds(conn, ticket.id, lines);
   let seq = 0;
   for (const line of lines) {
     // What the sender said wins over what the catalogue says, because a till
@@ -320,7 +343,7 @@ async function recordTicket(conn, ticket) {
           allergens)
        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       [
-        lineId(line.id),
+        ids[seq],
         ticket.id,
         seq++,
         Number(line.quantity) || 1,

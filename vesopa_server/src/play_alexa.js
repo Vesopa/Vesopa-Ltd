@@ -174,10 +174,11 @@ const badgeOf = (t) => (t.ticketNo ? `#${t.ticketNo}` : t.tableNumber ? `T${t.ta
 /** ... and said aloud, with where it goes: "number 12, Table 4", "Table 4". */
 const saidOf = (t) => [t.ticketNo ? `number ${t.ticketNo}` : '', ticketWords(t).where].filter(Boolean).join(', ') || 'an order';
 
+/** Where it goes and what is in it. With each item's note: "no nuts", or "VOID", must not be missed. */
 function ticketWords(t) {
   const where = t.tableNumber ? `Table ${t.tableNumber}` : (t.kind === 'takeaway' ? 'Takeaway' : (t.roomName || ''));
   const lines = (t.lines || []).filter((l) => !l.madeAt);
-  const items = (lines.length ? lines : t.lines || []).map((l) => `${l.quantity > 1 ? `${l.quantity} ` : ''}${l.name}`).join(', ');
+  const items = (lines.length ? lines : t.lines || []).map((l) => `${l.quantity > 1 ? `${l.quantity} ` : ''}${l.name}${l.note ? ` (${l.note})` : ''}`).join(', ');
   return { where, items };
 }
 

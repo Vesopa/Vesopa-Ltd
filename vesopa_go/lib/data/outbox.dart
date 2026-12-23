@@ -49,25 +49,45 @@ class Outbox {
     await flush();
   }
 
-  /// Send what is waiting, oldest first; stop at the first that cannot go.
+  /// A kitchen order this old is not worth cooking, as on the till: it is let go.
+  static const _ticketLife = Duration(hours: 12);
+
+  static bool _stale(Map<String, dynamic> item) {
+    if (item['path'] != '/till/kitchen/tickets') return false;
+    final at = DateTime.tryParse('${item['at'] ?? ''}');
+    return at != null && DateTime.now().difference(at) > _ticketLife;
+  }
+
+  /// Send what is waiting, oldest first. With no connection, or the server down,
+  /// it stops there. One the server itself fails on (a 500) stays for next time
+  /// and the rest still go: a single ticket it could not store used to hold back
+  /// every order and sale after it (2026-12-23).
   Future<void> flush() async {
     if (_busy) return;
     _busy = true;
     try {
-      final items = await _read();
-      while (items.isNotEmpty) {
-        final item = items.first;
-        try {
-          await api.post(item['path'] as String, Map<String, Object?>.from(item['body'] as Map));
-        } on TapApiError catch (e) {
-          // 409 duplicate: the server already has it. Other 4xx: it never will.
-          if (e.status == 0 || e.status >= 500) break;
+      final tried = <String>{}; // each once a go, even if the phone cannot save
+      while (true) {
+        // Read each time: something may have been added while the last was sent.
+        final items = await _read();
+        final item = items.where((e) => !tried.contains(_mark(e))).firstOrNull;
+        if (item == null) return;
+        tried.add(_mark(item));
+        if (!_stale(item)) {
+          try {
+            await api.post(item['path'] as String, Map<String, Object?>.from(item['body'] as Map));
+          } on TapApiError catch (e) {
+            // 409 duplicate: the server already has it. Other 4xx: it never will.
+            if (e.status == 0 || (e.status > 500 && e.status < 600)) return;
+            if (e.status == 500) continue;
+          }
         }
-        items.removeAt(0);
-        await _write(items);
+        await _write([for (final e in await _read()) if (_mark(e) != _mark(item)) e]);
       }
     } finally {
       _busy = false;
     }
   }
+
+  static String _mark(Map<String, dynamic> item) => '${item['path']} ${(item['body'] as Map?)?['id']} ${item['at']}';
 }
