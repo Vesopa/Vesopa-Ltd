@@ -428,7 +428,7 @@ class _AlexaSectionState extends ConsumerState<AlexaSection> with WidgetsBinding
         ]),
         const SizedBox(height: 8),
         if (devices.isEmpty)
-          Card(child: ListTile(leading: const Icon(Icons.tv_off_rounded), title: Text(tr('No Echo yet')), subtitle: Text(tr('Say "Alexa, open Vesopa Screen" to each Echo once. It appears here, and you choose what it shows.'))))
+          Card(child: ListTile(leading: const Icon(Icons.tv_off_rounded), title: Text(tr('No Echo yet')), subtitle: Text(tr('Say "Alexa, open Customer Display" to each Echo once. It appears here, and you choose what it shows.'))))
         else
           Card(child: Column(children: [for (final d in devices) _echo(d, playList(a['tills']))])),
         if (settings != null) ...[
@@ -471,10 +471,6 @@ class _AlexaSectionState extends ConsumerState<AlexaSection> with WidgetsBinding
           ])),
         ],
         const SizedBox(height: 24),
-        Text(tr('Say it your way'), style: titles),
-        const SizedBox(height: 8),
-        const _OwnWords(),
-        const SizedBox(height: 24),
         Text(tr('What to touch and say'), style: titles),
         const SizedBox(height: 8),
         Card(child: Column(children: [
@@ -504,7 +500,7 @@ class _AlexaSectionState extends ConsumerState<AlexaSection> with WidgetsBinding
             Text(busy ? tr('Connecting Alexa…') : on ? tr('Alexa is connected') : tr('Vesopa Play on Alexa'), textAlign: TextAlign.center, style: const TextStyle(color: Color(0xFFF5F5F0), fontSize: 22, fontWeight: FontWeight.w800, letterSpacing: -0.4)),
             const SizedBox(height: 6),
             Text(
-              busy ? tr('Say yes in the Alexa app. It brings you back here.') : on ? tr('Say "Alexa, open Vesopa Screen" on any Echo Show.') : tr('Kitchen orders, a collection screen or the music on an Echo Show, by voice or touch.'),
+              busy ? tr('Say yes in the Alexa app. It brings you back here.') : on ? tr('Say "Alexa, open Customer Display", "Alexa, open Kitchen Display" or "Alexa, open Display Music".') : tr('Kitchen orders, a collection screen or the music on an Echo Show, by voice or touch.'),
               textAlign: TextAlign.center,
               style: const TextStyle(color: Color(0xFFB8B8AE), fontSize: 15),
             ),
@@ -673,11 +669,12 @@ class _WhatToSay extends StatelessWidget {
   const _WhatToSay();
 
   static const _words = [
-    '"Alexa, ask Vesopa Screen to show the kitchen display"',
-    '"Alexa, ask Vesopa Screen to show the customer display"',
-    '"Alexa, ask Vesopa Screen what\'s next"',
-    '"Alexa, tell Vesopa Screen order 12 is ready"',
-    '"Alexa, ask Vesopa Screen how many orders are waiting"',
+    '"Alexa, open Customer Display"',
+    '"Alexa, open Kitchen Display"',
+    '"Alexa, open Display Music"',
+    '"Alexa, ask Kitchen Display what\'s next"',
+    '"Alexa, tell Kitchen Display order 12 is ready"',
+    '"Alexa, ask Kitchen Display how many orders are waiting"',
   ];
 
   @override
@@ -687,58 +684,12 @@ class _WhatToSay extends StatelessWidget {
         subtitle: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
           for (final w in _words) Padding(padding: const EdgeInsets.only(top: 6), child: Text(w, style: TextStyle(fontSize: 16, color: context.goText))),
           const SizedBox(height: 10),
+          Text(tr('Each name is linked to an Echo once, and is in the list once. Kitchen Display and Display Music ask for a code.'), style: const TextStyle(fontSize: 15)),
           Text(tr('The bill shows as the till rings it up, with its total'), style: const TextStyle(fontSize: 15)),
           Text(tr('Orders ready for collection appear by themselves'), style: const TextStyle(fontSize: 15)),
           const SizedBox(height: 8),
         ]),
       );
-}
-
-/// "Alexa, show me the customer display", with no skill named: Alexa lets a
-/// person teach it that, in a routine, but not a skill. The words to copy.
-class _OwnWords extends StatelessWidget {
-  const _OwnWords();
-
-  static const _pairs = [
-    ('show me the customer display', 'ask Vesopa Screen to show the customer display'),
-    ('show me the kitchen screen', 'ask Vesopa Screen to show the kitchen screen'),
-  ];
-
-  @override
-  Widget build(BuildContext context) {
-    Widget copy(String label, String words) => Padding(
-          padding: const EdgeInsets.only(top: 8),
-          child: Row(children: [
-            Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Text(label, style: TextStyle(color: context.playQuiet, fontSize: 14)),
-              Text(words, style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700)),
-            ])),
-            IconButton(
-              tooltip: tr('Copy'),
-              icon: const Icon(Icons.copy_rounded, size: 20),
-              onPressed: () {
-                unawaited(Clipboard.setData(ClipboardData(text: words)));
-                playSay(context, tr('Copied'));
-              },
-            ),
-          ]),
-        );
-    return Card(
-      child: Padding(
-        padding: const EdgeInsets.fromLTRB(16, 16, 8, 16),
-        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Text(tr('It already knows "Alexa, ask Vesopa Screen to show the customer display". To say just "Alexa, show me the customer display", make a routine once in the Alexa app: More, Routines, +.'), style: const TextStyle(fontSize: 15)),
-          for (final (say, does) in _pairs) ...[
-            const Divider(height: 28),
-            copy(tr('When you say (Voice)'), say),
-            copy(tr('Alexa will (Add action, Customised)'), does),
-          ],
-          const SizedBox(height: 10),
-          Text(tr('Under "Hear Alexa from", choose the device you speak to.'), style: TextStyle(color: context.playQuiet, fontSize: 14)),
-        ]),
-      ),
-    );
-  }
 }
 
 class _NameDialog extends StatefulWidget {

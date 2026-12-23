@@ -8,7 +8,8 @@
 // Dot) plays the music or rings for new orders.
 //
 // Alexa gives a skill no list of a home's Echos: one is here from the first
-// time it is told "Alexa, open Vesopa Screen".
+// time it is told "Alexa, open Customer Display" (or Kitchen Display, or
+// Display Music: each name is a skill of its own and lists the Echo once).
 
 import 'dart:async';
 
@@ -36,6 +37,21 @@ const speakerRoles = [
   ('sounds', 'Order sounds', Icons.notifications_active_rounded),
 ];
 
+/// What people say to Alexa for a screen, after "Alexa, open": English in every
+/// language (vesopa_server src/alexa_skills.js). Kitchen Display also rings the
+/// order sounds on an Echo with no screen.
+String alexaName(Object? role) => switch (role) {
+      'kitchen' || 'sounds' => 'Kitchen Display',
+      'nowplaying' => 'Display Music',
+      _ => 'Customer Display',
+    };
+
+/// An Echo learns each name once, with a code. Empty when [d] was linked under
+/// the name for [role] already; one linked before there were three names is the
+/// Customer Display's.
+String _firstTime(Map<String, dynamic> d, String role) =>
+    alexaName(d['skill']) == alexaName(role) ? '' : ' ${tr('The first time, it asks for a code: use "Link an Echo with a code".')}';
+
 /// An older back office does not say: those were all Echo Shows.
 bool echoHasScreen(Map<String, dynamic> d) => d['screen'] != false;
 
@@ -53,7 +69,7 @@ String echoDoes(Map<String, dynamic> d) {
   final screen = echoHasScreen(d);
   final name = [for (final (id, name, _) in screen ? screenRoles : speakerRoles) if (id == d['role']) tr(name)].firstOrNull;
   if (name == null) return tr('Choose what it shows');
-  if (d['role'] == 'sounds' && d['ringing'] != true) return '$name · ${tr('say "Alexa, open Vesopa Screen" to it to start')}';
+  if (d['role'] == 'sounds' && d['ringing'] != true) return '$name · ${tr('say "Alexa, open {0}" to it to start', [alexaName('sounds')])}';
   return name;
 }
 
@@ -250,7 +266,7 @@ class _ScreensSheetState extends ConsumerState<ScreensSheet> {
             ListTile(
               leading: const Icon(Icons.tv_off_rounded, color: Tp.muted),
               title: Text(tr('No Echo yet')),
-              subtitle: Text(tr('Say "Alexa, open Vesopa Screen" to an Echo Show. It appears here, and you choose what it shows.')),
+              subtitle: Text(tr('Say "Alexa, open Customer Display" to an Echo Show. It appears here, and you choose what it shows.')),
             ),
           if (_alexa != null) ...[
             ListTile(
@@ -431,9 +447,9 @@ Future<void> chooseForEcho(BuildContext context, WidgetRef ref, Map<String, dyna
   try {
     await ref.read(apiProvider).post('/till/play/alexa/devices/${d['id']}', {'role': pick, if (pick == 'customer' && tills.length > 1) 'till': till});
     if (pick == 'sounds') {
-      say(tr('Now say "Alexa, open Vesopa Screen" to that Echo to start the order sounds.'));
+      say(tr('Now say "Alexa, open {0}" to that Echo to start the order sounds.', [alexaName(pick)]) + _firstTime(d, pick));
     } else if (screen && !echoOn(d)) {
-      say(tr('Saved. Say "Alexa, open Vesopa Screen" to that Echo to show it.'));
+      say(tr('Saved. Say "Alexa, open {0}" to that Echo to show it.', [alexaName(pick)]) + _firstTime(d, pick));
     }
   } on TapApiError catch (e) {
     say(e.message);
@@ -546,8 +562,8 @@ Future<void> linkEchoWithCode(BuildContext context, WidgetRef ref, Future<void> 
   if (role != null && context.mounted) await linkEcho(context, ref, role, onChanged);
 }
 
-/// A six-digit code the Echo Show is told once: "Alexa, open Vesopa Screen",
-/// then the code. The skill then knows the venue and which screen to draw.
+/// A six-digit code the Echo Show is told once: "Alexa, open Kitchen Display",
+/// then the code. The code is for the venue; the name says which screen.
 Future<void> linkEcho(BuildContext context, WidgetRef ref, String role, Future<void> Function() onChanged) async {
   try {
     final r = await ref.read(apiProvider).post('/till/play/alexa/link', {'role': role});
@@ -558,13 +574,13 @@ Future<void> linkEcho(BuildContext context, WidgetRef ref, String role, Future<v
       builder: (ctx) => AlertDialog(
         title: Text(tr('Link an Echo Show: {0}', [_roleName(role)])),
         content: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Text(tr('1. On the Echo Show, say "Alexa, open Vesopa Screen".')),
+          Text(tr('1. On the Echo Show, say "Alexa, open {0}".', [alexaName(role)])),
           const SizedBox(height: 6),
           Text(tr('2. When it asks for the code, say these six numbers:')),
           const SizedBox(height: 12),
           Center(child: SelectableText(code.split('').join(' '), style: const TextStyle(fontSize: 34, fontWeight: FontWeight.w800, letterSpacing: 4))),
           const SizedBox(height: 8),
-          Text(tr('The code works for 15 minutes. The Vesopa Play skill must be enabled in the Alexa app first.'), style: TextStyle(color: ctx.playQuiet, fontSize: 14)),
+          Text(tr('The code works for 15 minutes. If Alexa does not know that name, enable the skill in the Alexa app first.'), style: TextStyle(color: ctx.playQuiet, fontSize: 14)),
         ]),
         actions: [TextButton(onPressed: () => Navigator.pop(ctx), child: Text(tr('Done')))],
       ),
