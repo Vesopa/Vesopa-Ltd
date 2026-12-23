@@ -182,8 +182,8 @@ def patch_hunks(server, base, ours):
         failed = re.findall(r"Hunk #\d+ FAILED at \d+", r.stdout.decode(errors="replace"))
         rej = Path(t, "rej").read_bytes() if Path(t, "rej").exists() else b""
         # A failed hunk leaves the server's own version of that spot, as it is
-        # today. That is fine unless the hunk is part of Go (tap/go routes).
-        essential = bool(re.search(rb"^[+-].*\b(tap|Tap|tapPhones|/api/go|go_)\b", rej, re.M))
+        # today. That is fine unless the hunk is part of Go (tap/go routes) or Vesopa Play.
+        essential = bool(re.search(rb"^[+-].*\b(tap|Tap|tapPhones|/api/go|go_|play\w*|onPush)\b", rej, re.M))
         return ps.read_bytes(), failed, essential
 
 
@@ -208,6 +208,10 @@ def plan(app):
             continue
         # Edited on the server: merge from the git version nearest to it.
         server = remote_file(app, path)
+        # A copy edited on a Windows PC has other line ends: no line of it matches,
+        # and every change to it was skipped (server.js, 2026-12-23).
+        if b"\0" not in server[:8000] and b"\r" not in mine:
+            server = server.replace(b"\r\n", b"\n")
         if b"\0" in server[:8000] or not versions:
             (kept if path.startswith("public/") else conflicts).append(path)
             continue
