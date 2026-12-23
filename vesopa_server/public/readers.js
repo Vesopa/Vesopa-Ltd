@@ -55,7 +55,7 @@ function readerUpdateText(r) {
   if (u.state === 'wanted') return u.note ? 'The update did not finish. Trying again soon.' : 'The update starts when the reader is not in use.';
   if (u.state === 'sent') return 'Updating now. It takes about a minute: do not unplug the reader.';
   if (u.available && !u.over_wifi) return 'A new version is ready. This reader needs it once by USB cable; after that it updates over the Wi-Fi.';
-  if (u.state === 'failed' && u.available) return 'The last update did not work and the reader kept its old version.' + (u.note ? ' ' + u.note : '');
+  if (u.state === 'failed' && u.available) return 'The last update did not work and the reader kept its old version.' + (u.note ? ' ' + u.note.replace(/[.\s]*$/, '.') : '');
   if (u.available) return 'A new version is ready.';
   return u.latest && r.fw ? 'This reader has the newest version.' : '';
 }

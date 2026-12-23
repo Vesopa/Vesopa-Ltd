@@ -47,10 +47,9 @@ and the pairing.
 ## Firmware
 
 `firmware/vesopa_reader/`: Arduino sketch. Board `esp32:esp32:esp32` (core
-3.3.x), Tools > Partition Scheme > **Huge APP**, library **ArduinoJson** 7.
+3.3.x), Tools > Partition Scheme > **Custom** (`partitions.csv` in the sketch), library **ArduinoJson** 7.
 The workflow "Vesopa Reader - firmware" compiles it on every pull request and
-keeps the `.bin` files as a download (flash `vesopa_reader.ino.merged.bin` at
-0x0 with esptool or the ESP Web Flasher).
+keeps the `.bin` files as a download.
 
 - `pn532.h`: a small PN532 I2C driver (replies up to 255 bytes; the usual
   libraries stop at 64, too short for card records).
@@ -59,6 +58,49 @@ keeps the `.bin` files as a download (flash `vesopa_reader.ino.merged.bin` at
   `g++ -std=c++17 -Wall -Werror -I firmware/vesopa_reader test/emv_test.cpp -o /tmp/emv_test && /tmp/emv_test`
 - `certs.h`: the Let's Encrypt roots the reader checks the Vesopa server
   against.
+
+- `ota_sign.h`: is an update genuine and newer? Tested by `test/ota_test.cpp`.
+
+## Updates (firmware 0.10.0)
+
+Owner, 2026-12-23: "build the Wi-Fi update with the Update button or update
+automatically". A reader is updated over its Wi-Fi from the back office
+(Devices > Vesopa Readers > **Update**) or Vesopa Go (Vesopa Reader Connect >
+**Update**). **Update automatically** is a switch per reader, off until
+someone turns it on: the reader then updates by itself once it has not been
+used for ten minutes.
+
+How it goes (`vesopa_server/src/reader_firmware.js`): the server offers the
+version (`{"t":"update","version","size","sha256","sig"}` on the live link, or
+`update` in the answer to a hello). The reader checks Vesopa's signature, waits
+until no card is awaited, closes the live link (only one TLS session fits in
+memory), downloads the file into its second program slot, checks its SHA-256
+and restarts: about a minute, the blue LED flashing very fast. The new version
+is kept once it has reached the Vesopa server. If it crashes, restarts or has
+not got there in 5 minutes, the ESP32 starts the old one again, which says so
+in its next hello. A download that stopped is tried three times; a version that
+was sent back is only tried again when someone presses Update.
+
+**Signing.** Every reader holds Vesopa's public key and installs nothing else.
+The private key is Vesopa's, outside this public repository
+(Documents/Vesopa-Keys/VesopaReaderFirmware). If it is lost, every reader needs
+a USB cable again.
+
+**Releasing a version:** raise `FW_VERSION`, merge, wait for the workflow, then
+
+    python vesopa_go/vesopa_reader/tool/release_firmware.py --run <run id> --notes "What is new"
+
+and put the two files it names on the server with the line it prints. A program
+may be up to 0x1F0000 bytes (0.10.0 is 95% of that; the workflow stops one that
+is bigger).
+
+**By USB, once, for a reader on 0.9.2 or older** (it has one slot). This keeps
+its Wi-Fi and pairing, because it leaves 0x9000 to 0xDFFF alone:
+
+    esptool --chip esp32 --baud 460800 write-flash 0x1000 vesopa_reader.ino.bootloader.bin 0x8000 vesopa_reader.ino.partitions.bin 0xe000 boot_app0.bin 0x10000 vesopa_reader.ino.bin
+
+A new board can take `vesopa_reader.ino.merged.bin` at 0x0 instead. On a reader
+that is set up, that file wipes the Wi-Fi and the pairing.
 
 ## Live log and set-up over USB
 
