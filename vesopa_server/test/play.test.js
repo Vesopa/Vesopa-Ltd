@@ -136,7 +136,9 @@ function fakeSpotify() {
   assert.notStrictEqual(conn.access_enc, 'AT1');
   assert.strictEqual(unseal(conn.access_enc), 'AT1');
   assert.strictEqual(unseal(conn.refresh_enc), 'RT0');
-  await assert.rejects(svc.finishSpotify(state, 'CODE'), /expired/, 'a state is used once');
+  await assert.rejects(svc.finishSpotify(state, 'OTHER'), /expired/, 'a state is used once');
+  assert.strictEqual((await svc.finishSpotify(state, 'CODE')).account, 'Kitchen Music', 'the same page opened again says what the first one did');
+  assert.strictEqual(sp.calls.filter((c) => c.path === '/api/token').length, 1, 'and the code is exchanged once');
   ok('callback: code exchanged with the same redirect, tokens sealed, state single-use');
 
   const st = await svc.status(OFFICE);

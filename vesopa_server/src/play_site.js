@@ -146,7 +146,7 @@ ${back ? `<p><a class="btn ghost" href="${esc(back)}">Back</a></p>` : '<p class=
 
 function connectPage(base, code, venue, only = null) {
   return shell('Connect music · Vesopa Play', `${MARK}<h1>Connect music${venue ? ` for ${esc(venue)}` : ''}</h1>
-<p>Sign in with the account the venue plays from. You can connect both.</p>
+<p>Use the account the venue plays from. You can connect both. You sign in on Spotify's or Apple's own page: Vesopa never asks for your music password.</p>
 <div class="card" id="sp-card"${only === 'apple' ? ' hidden' : ''}><h2><img src="/play-assets/spotify-logo-white.svg" alt="Spotify" onerror="this.replaceWith(document.createTextNode('Spotify'))" data-no-tr></h2>
 <p id="sp-state" class="muted">Checking…</p>
 <button class="btn spotify" id="sp-go" aria-label="Connect with Spotify"><span id="sp-go-text">Connect with</span><img src="/play-assets/spotify-logo-green.svg" alt="Spotify"></button></div>
