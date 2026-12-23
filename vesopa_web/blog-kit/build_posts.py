@@ -10,10 +10,11 @@ B='https://backoffice.vesopaepos.com/v2/'; PS='https://play.google.com/store/app
 ASP='https://apps.apple.com/gb/app/pontardawe-rfc/id6821217200'
 slug=dict(teya='vesopa-epos-certified-by-teya',counter='vesopa-epos-passes-dojo-accreditation-pay-at-counter',online='dojo-online-checkout-approved-vesopa-online-ordering',pont='pontardawe-rfc-club-app-live-app-store-google-play',go='vesopa-go-live-on-google-play',stripe='stripe-joins-dojo-and-teya-on-vesopa-epos',wallet='member-cards-in-google-wallet',lough='loughor-rfc-club-app-on-google-play',xero='send-daily-takings-to-xero-from-vesopa-epos',
  reports='sales-reports-by-email-vesopa-epos',stock='stock-control-in-vesopa-epos',members='club-memberships-in-vesopa-epos',events='sell-event-tickets-online-with-vesopa-epos',points='loyalty-points-worth-every-penny',gift='gift-cards-in-vesopa-epos',local='vesopa-epos-keeps-working-without-internet',qr='qr-pay-customers-pay-on-their-own-phone',ai='vesopa-ai-ask-about-your-takings',bo='new-vesopa-back-office-phone-ipad-computer',welsh='vesopa-in-welsh',
- hosting='vesopa-hosting-is-live',mail='vesopa-business-email',domain='find-your-domain-name-with-vesopa')
+ hosting='vesopa-hosting-is-live',mail='vesopa-business-email',domain='find-your-domain-name-with-vesopa',
+ play='vesopa-play-kitchen-display-tv-echo-show')
 def b(k,t): return a('/blog/'+slug[k],t)
 P=[]
-def post(k,date,title,cover,ex,tags,body): P.append(dict(slug=slug[k],title=title,date=date,cover_url=f'{U}blog-{cover}-cover.jpg',excerpt=ex,seo_description=ex,tags=tags,body='\n'.join(body)))
+def post(k,date,title,cover,ex,tags,body,seo=None): P.append(dict(slug=slug[k],title=title,seo_title=seo,date=date,cover_url=f'{U}blog-{cover}-cover.jpg',excerpt=ex,seo_description=ex,tags=tags,body='\n'.join(body)))
 
 post('counter','2026-10-12','Vesopa EPOS Passes Dojo Accreditation for Pay at Counter','dojo-counter','Vesopa EPOS passed Dojo’s acceptance testing for Pay at Counter on 12 October 2026. The till sends the amount to the Dojo card machine and records the real result.','Dojo, card payments, EPOS, accreditation',[
 '<p>Vesopa EPOS passed Dojo’s acceptance testing for <strong>Pay at Counter</strong> on 12 October 2026. Your till and your Dojo card machine now work as one: ring up the round, press Card, and the amount appears on the machine.</p>',
@@ -217,6 +218,55 @@ f'<p>Prices on 22 December 2026, with VAT. We sell 680 endings: {a(H2+"domains/p
 '<h2>Included with every name</h2><ul><li>Your home address kept off the public record, where the rules allow it.</li><li>A lock, so nobody can move your name without you.</li><li>Email forwarding to an inbox you already use.</li><li>Full control of your settings.</li></ul>',
 '<h2>Three tips for a good name</h2><ul><li>Keep it short and easy to spell.</li><li>Say it out loud. Would somebody type it correctly?</li><li>Buy it when you find it. Names go quickly.</li></ul>',
 f'<p>Then put it to work with {b("hosting","a website")} and {b("mail","business email")}.</p>'])
+
+
+Y='https://play.vesopa.com/'
+MAIL=a("mailto:info@vesopasoftware.com?subject=Vesopa%20Play","info@vesopasoftware.com")
+post('play','2026-12-23','Vesopa Play: Put Your Orders on a TV or Echo Show','play','Use a TV, Chromecast or Echo Show as a kitchen display or an order ready screen, and choose the music too. A step-by-step guide to Vesopa Play.','Vesopa Play, kitchen display, order ready screen, customer display, Echo Show, Chromecast, music',[
+'<p>A kitchen display is one of the best things you can add to a busy café, pub or club. It is also one of the easiest to put off, because it usually means buying a special screen. <strong>Vesopa Play</strong> lets you use a screen you may already own: a Google TV, a TV with a Chromecast, or an Amazon Echo Show.</p>',
+f'<p>This guide shows you what it does, how to set it up, and what to know before you start. You can also see it at {a(Y,"play.vesopa.com")}.</p>',
+fig('play-overview','A kitchen display on a TV above the pass, an order ready screen on a wall, and an Echo Show with a customer’s bill','1: the Kitchen Display. 2: order numbers to collect. 3: the customer’s bill on an Echo Show.'),
+'<h2>What is Vesopa Play?</h2><p>Vesopa Play is part of Vesopa EPOS and Vesopa Go. It does two jobs from one page:</p>',
+'<ul><li><strong>Screens.</strong> Send your kitchen orders, a customer’s bill or the numbers ready to collect to a TV or an Echo Show.</li><li><strong>Music.</strong> Choose a song, a playlist and a speaker from the till or your phone, using your own Spotify or Apple Music.</li></ul>',
+'<p>Nothing is stored on the TV. The orders come from your till, so there is nothing to type in twice.</p>',
+'<h2>What you need</h2><ul><li>Vesopa EPOS on your till, or Vesopa Go on a phone or tablet.</li><li>A Google TV, a TV with a Chromecast, or an Amazon Echo Show.</li><li>Wi-Fi. For a TV, your phone and the TV must be on the same network.</li></ul>',
+'<p>For music you also need Spotify Premium or an Apple Music subscription.</p>',
+'<h2>Step 1: Open Vesopa Play</h2><ul><li><strong>In Vesopa Go:</strong> open <strong>More</strong>, then <strong>Vesopa Play</strong>.</li><li><strong>On the till:</strong> open <strong>Functions</strong>, then <strong>Vesopa Play</strong>.</li></ul><p>Everything is on one page.</p>',
+fig('play-home','The Vesopa Play page on a tablet, with numbers beside the screens, speakers, music service, song controls and playlists','The Vesopa Play page. The songs here are made up.'),
+'<ol><li><strong>Screens:</strong> every TV and Echo, and what each one shows now.</li><li><strong>Speakers:</strong> where the music is playing.</li><li><strong>Music service:</strong> Spotify or Apple Music.</li><li><strong>The song:</strong> pause, skip, or change the volume.</li><li><strong>Playlists:</strong> tap one to start it.</li></ol>',
+'<h2>Step 2: Turn a TV or Echo Show into a kitchen display</h2><p>This takes three taps.</p>',
+fig('play-choose','Two phone screens: the Add button beside Screens, then an Echo Show with Kitchen Display chosen','Add a screen, choose the device, then choose what it shows.'),
+'<ol><li>Beside <strong>Screens</strong>, tap <strong>Add</strong>.</li><li>Tap the TV or Echo you want to use.</li><li>Tap <strong>Kitchen Display</strong>.</li></ol>',
+'<p>The orders appear as the till sends them, with the oldest first. Each one shows the order number, the table and how long it has been waiting. A rushed order turns amber, so the team can see what to cook next.</p><p><strong>Tip:</strong> put the screen where the chef can see it without turning round, and away from steam and splashes. A TV on the wall by the pass works well.</p>',
+'<h2>Step 3: Show an order ready screen to your customers</h2><p>Do people stand at the counter asking if their food is ready? Give them a screen to look at. Add another TV or Echo Show and choose <strong>Customer Display</strong>.</p>',
+fig('play-collect','An order ready screen on a wall, with numbers to collect on the left and numbers being made on the right','An order ready screen for collections.'),
+'<ol><li><strong>Please collect:</strong> these orders are ready.</li><li><strong>Being made:</strong> these are still in the kitchen.</li></ol>',
+'<p>When the kitchen finishes an order, its number moves across. While a sale is being rung up, the same screen can show the bill, so customers can check it before they pay. Your own adverts can play in between, such as the Sunday lunch menu or next week’s quiz.</p>',
+'<h2>Step 4: Use an Echo Show with Alexa</h2><p>An Echo Show is small enough for a shelf or a food truck, and the kitchen can talk to it with messy hands.</p>',
+f'<ol><li>Go to {a(Y+"alexa","play.vesopa.com/alexa")} and sign in with your Vesopa account.</li><li>Connect your Amazon account. You only do this once.</li><li>Say <strong>“Alexa, open Vesopa Screen”</strong>.</li></ol>',
+fig('play-echo','Kitchen orders on an Echo Show, with the words Order 12 is ready','Kitchen orders on an Echo Show. Say an order is ready, or swipe it.'),
+'<p>Then try saying:</p><ul><li>“Alexa, ask Vesopa Screen what’s next.”</li><li>“Alexa, ask Vesopa Screen how many orders are waiting.”</li><li>“Alexa, tell Vesopa Screen order 12 is ready.”</li></ul><p>Made a mistake? You can bring an order back for 30 minutes. An Echo with no screen, such as an Echo Pop, can ring a bell for each new order.</p>',
+'<h2>Step 5: Connect your music</h2><p>In Vesopa Play, press <strong>Connect</strong>. It shows you a short code.</p>',
+fig('play-code','The play.vesopa.com page with a box to type a code and a button to sign in with Vesopa','Connect your music at play.vesopa.com.'),
+f'<ol><li><strong>Have a code?</strong> Type it at {a(Y,"play.vesopa.com")} and press <strong>Continue</strong>.</li><li><strong>No code?</strong> Press <strong>Connect with Vesopa</strong> and choose your venue.</li></ol>',
+'<p>Then sign in to Spotify or Apple Music on their own page. Vesopa never sees that password. When you are connected, choose where the music plays.</p>',
+fig('play-speakers','The list of speakers in Vesopa Play, with numbers beside the volume, the speaker playing now, a group and a sleeping speaker','Choose a speaker.'),
+'<ol><li><strong>Volume:</strong> slide to turn it up or down.</li><li><strong>Playing:</strong> the speaker in use now.</li><li><strong>A group:</strong> several speakers together. Make groups in the Google Home or Alexa app.</li><li><strong>Wake:</strong> tap this if a speaker is asleep.</li></ol>',
+'<p>Apple Music works a little differently. It plays on the device where you connected it, and on AirPlay speakers from an iPhone, iPad or Mac.</p>',
+'<h2>Before you play music to customers</h2><p>Please read this part. Spotify and Apple Music subscriptions are for <strong>personal use</strong>. Connecting one to Vesopa Play does not give you the right to play it to the public.</p>',
+f'<ul><li>In the UK, most venues that play music to customers or staff need {a("https://pplprs.co.uk/restaurants-cafes-themusiclicence/","TheMusicLicence")} from PPL PRS.</li><li>That licence does not change a music service’s own rules. PPL PRS explains this on its {a("https://pplprs.co.uk/background-music/streaming/","page about streaming")}.</li><li>For music in the bar or restaurant, use a service that allows business use.</li></ul>',
+'<p>The screens in steps 2, 3 and 4 have nothing to do with music licences. You can use them without connecting any music.</p>',
+'<h2>Make it look like yours</h2><p>Your screens can use your own logo and colour in place of ours. You can also turn off movement, and choose whether adverts play. Look for the gear at the top of Vesopa Play.</p>',
+'<h2>Common questions</h2>',
+'<h3>Can I use any TV as a kitchen display?</h3><p>It needs Google TV, or a Chromecast plugged into it. If you are not sure, look for the Cast sign in an app such as YouTube.</p>',
+'<h3>My TV is not in the list. What should I do?</h3><p>Check that the TV is on, and that your phone is on the same Wi-Fi. Guest Wi-Fi often keeps devices apart, so use your main network. On an iPhone or iPad, allow Local Network for Vesopa Go in Settings.</p>',
+'<h3>Can customers change the customer display?</h3><p>It has no buttons to press. On an Echo Show, turn on <strong>Lock the customer display</strong> in Alexa settings, so nobody can ask it for another screen.</p>',
+f'<h3>Do I still need a kitchen printer?</h3><p>That is up to you. Many kitchens like paper as well. You can {a("/hardware","see our kitchen printers and screens")} here.</p>',
+'<h2>How to get Vesopa Play</h2><p>We are opening Vesopa Play to venues <strong>a few at a time</strong>. Spotify and Alexa need us to add your account first, and you need the newest version of Vesopa Go or the till.</p>',
+f'<p>Email {MAIL} with the name of your venue and what you would like to use: a TV, an Echo Show, music, or all three. We will switch it on and help you set it up.</p>',
+f'<p>New to Vesopa? {a("/trial","Start a free trial")}, or read about {b("go","Vesopa Go")} and {b("local","tills that keep working without the internet")}.</p>',
+'<p><em>Spotify is a trademark of Spotify AB. Apple Music is a trademark of Apple Inc. Alexa and Echo are trademarks of Amazon.com, Inc. or its affiliates. Google TV and Chromecast are trademarks of Google LLC. None of them endorses Vesopa.</em></p>'],
+ seo='Kitchen Display on a TV or Echo Show: Vesopa Play')
 
 P.sort(key=lambda p:p['date'])
 for p in P:

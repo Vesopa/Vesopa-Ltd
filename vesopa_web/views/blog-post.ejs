@@ -69,7 +69,7 @@
 
 <% if (layout === 'standard' && post.cover_url) { %>
     <figure class="bl-post-cover">
-      <img src="<%= post.cover_url %>" alt="">
+      <img src="<%= post.cover_url %>" alt="<%= own(post.slug) ? '' : post.title %>">
     </figure>
 <% } %>
 <% } %>
@@ -124,5 +124,7 @@
 
   </div>
 </article>
+
+<script type="application/ld+json"><%- JSON.stringify(ld).replace(/</g, '\\u003c') %></script>
 
 <%- include('partials/footer') %>
