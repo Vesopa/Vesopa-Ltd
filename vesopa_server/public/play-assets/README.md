@@ -12,6 +12,7 @@ recolour, crop or redraw them.
 | `alexa-logo.png` | Amazon's Alexa logo, supplied by the owner 2026-12-22; shown unaltered, on white |
 | `home/*.webp`, `home/*.mp4`, `home/og.jpg` | The home page's photographs and films: see below |
 | `films.js` | Plays a film only while it is seen |
+| `reader.js` | Fetches the Vesopa Reader's 3D when its button is pressed |
 | `brand/go-icon.svg`, `brand/go-icon-256.png` | Vesopa Go's own icon, from `vesopa_go/store/icon-1024.png` |
 
 Spotify rules in short: green logo only on black or white; otherwise black on
@@ -56,6 +57,16 @@ light are worked out from the photograph itself; no video tool was used.
 A film lies over its own first frame, has no sound track, and is played by
 `films.js` only while it is on screen in a tab that is showing. After making
 them again raise `V` in `src/play_home.js`.
+
+### The Vesopa Reader (2026-12-23)
+
+`home/reader.webp`, `home/reader.mp4` and `home/reader-3d.js` ("Turn it in 3D")
+are made by `tools/play_films/reader/` (`build.mjs`, then `reader.py`). The oak
+counter with the coffee is generated, with nothing on it; the reader is its real
+3D design, lit from where the lamp in the photograph is. The design folder is
+not in this public repository, and what is inside the case is cut out of the 3D
+file. The reader is a design still being developed: the page says so, and it
+must until one can be bought. three.js 0.170: MIT licence.
 
 ## Vesopa Play's logo
 
