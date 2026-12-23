@@ -30,8 +30,8 @@
         <% if (post.author) { %><span>· <%= post.author %></span><% } %>
         <% if (readingMinutes) { %><span>· <%= readingMinutes %> min read</span><% } %>
       </p>
-      <h1 class="bl-post-title"><%= post.title %></h1>
-      <% if (post.excerpt) { %><p class="bl-post-lede"><%= post.excerpt %></p><% } %>
+      <h1 class="bl-post-title<%= own(post.slug) %>"><%= post.title %></h1>
+      <% if (post.excerpt) { %><p class="bl-post-lede<%= own(post.slug) %>"><%= post.excerpt %></p><% } %>
     </div>
   </header>
 <% } %>
@@ -59,10 +59,10 @@
           <% if (readingMinutes) { %><span>· <%= readingMinutes %> min read</span><% } %>
         </p>
 
-        <h1 class="bl-post-title"><%= post.title %></h1>
+        <h1 class="bl-post-title<%= own(post.slug) %>"><%= post.title %></h1>
 
         <% if (post.excerpt) { %>
-        <p class="bl-post-lede"><%= post.excerpt %></p>
+        <p class="bl-post-lede<%= own(post.slug) %>"><%= post.excerpt %></p>
         <% } %>
       </header>
     </div>
@@ -79,7 +79,7 @@
       sanitiser in src/admin/sanitise.js — the raw `post.body` column is never
       printed anywhere.
     %>
-    <div class="bl-post-body bp-body"><%- bodyHtml %></div>
+    <div class="bl-post-body bp-body<%= own(post.slug) %>"<%- own(post.slug) ? ' lang="en"' : '' %>><%- bodyHtml %></div>
 
 <% if (post.tags) { %>
     <p class="bl-tags">
@@ -113,7 +113,7 @@
 <% } %>
             <div class="bl-card-body">
               <p class="bl-card-meta"><time datetime="<%= isoDateTime(p.published_at) %>"><%= formatDate(p.published_at) %></time></p>
-              <h2 class="bl-card-title"><%= p.title %></h2>
+              <h2 class="bl-card-title<%= own(p.slug) %>"><%= p.title %></h2>
             </div>
           </a>
         </article>

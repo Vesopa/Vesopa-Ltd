@@ -1,0 +1,26 @@
+# GitHub keeps 10 GB of build caches for the whole repository and drops the
+# oldest when it is full. What a pull request saved is no use once it is closed,
+# so it goes at once, and main's caches (Flutter, Gradle, Swift) stay.
+
+name: Tidy build caches
+
+on:
+  pull_request:
+    types: [closed]
+
+permissions:
+  actions: write
+
+jobs:
+  tidy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Remove this pull request's caches
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REF: refs/pull/${{ github.event.pull_request.number }}/merge
+        run: |
+          gh api --paginate "repos/$GITHUB_REPOSITORY/actions/caches?ref=$REF" --jq '.actions_caches[].id' | while read -r id; do
+            gh api -X DELETE "repos/$GITHUB_REPOSITORY/actions/caches/$id" && echo "removed $id"
+          done

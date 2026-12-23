@@ -116,12 +116,16 @@ jobs:
 
       # The Swift packages (Stripe and the rest) kept between runs, so they
       # are not fetched afresh on every build.
-      - uses: actions/cache@v4
+      # One copy, saved by runs on main and read everywhere: a copy per pull
+      # request (2.3 GB each) filled GitHub's 10 GB and pushed Gradle's out
+      # (2026-12-22). The key follows this app's own packages only.
+      - uses: actions/cache/restore@v4
+        id: spm
         with:
           path: |
             ~/Library/Caches/org.swift.swiftpm
             ~/Library/org.swift.swiftpm
-          key: spm-${{ runner.os }}-${{ hashFiles('**/Package.resolved', '**/pubspec.lock') }}
+          key: spm-${{ runner.os }}-${{ hashFiles('vesopa_go/ios/**/Package.resolved', 'vesopa_go/pubspec.lock') }}
           restore-keys: spm-${{ runner.os }}-
 
       - uses: subosito/flutter-action@v2
@@ -259,7 +263,9 @@ jobs:
           fb=()
           while IFS= read -r line; do [ -n "$line" ] && fb+=("--dart-define=$line"); done < "$RUNNER_TEMP/firebase.defines"
           echo "Notifications in this build: $([ ${#fb[@]} -gt 0 ] && echo yes || echo no)"
-          flutter build ios --release --no-codesign --build-number="$BUILD_NUMBER" --dart-define=IOS_TAP_TO_PAY="$TAP_TO_PAY" "${fb[@]}"
+          # Only the settings here: "Archive" below compiles the app, once. A
+          # whole build first made every release compile twice (2026-12-22).
+          flutter build ios --config-only --release --no-codesign --build-number="$BUILD_NUMBER" --dart-define=IOS_TAP_TO_PAY="$TAP_TO_PAY" "${fb[@]}"
 
       # As ios-venue-app.yml: a distribution certificate and App Store profile
       # made for this run, in a keychain of the run's own.
@@ -330,6 +336,15 @@ jobs:
             -configuration Release \
             -destination 'generic/platform=iOS' \
             -archivePath "$RUNNER_TEMP/Go.xcarchive"
+
+      - name: Keep the Swift packages for the next run
+        if: inputs.testflight_build == '' && !inputs.listing_only && !inputs.devices_only && !inputs.store_check && !inputs.submit_review && github.ref == 'refs/heads/main' && steps.spm.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: |
+            ~/Library/Caches/org.swift.swiftpm
+            ~/Library/org.swift.swiftpm
+          key: ${{ steps.spm.outputs.cache-primary-key }}
 
       - name: Sign and upload to App Store Connect
         if: inputs.testflight_build == '' && !inputs.listing_only && !inputs.devices_only && !inputs.store_check && !inputs.submit_review

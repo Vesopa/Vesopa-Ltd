@@ -233,12 +233,15 @@ jobs:
           # The same build as an APK, signed with the upload key, for
           # go.vesopa.com/install (owner, 2026-11-09: "Can we do the same for
           # Android?"). Kept apart from android-builds so Play never sees it.
-          flutter build apk --release \
-            --build-name="${{ steps.num.outputs.version }}" --build-number="${{ steps.num.outputs.build }}"
-          apk="$RUNNER_TEMP/android-apk"
-          mkdir -p "$apk"
-          cp build/app/outputs/flutter-apk/app-release.apk "$apk/VesopaGo-${{ steps.num.outputs.version }}-${{ steps.num.outputs.build }}.apk"
-          ls -la "$apk"
+          # A TV-only run has no use for it (2026-12-22).
+          if [ "${{ inputs.part }}" != "tv" ]; then
+            flutter build apk --release \
+              --build-name="${{ steps.num.outputs.version }}" --build-number="${{ steps.num.outputs.build }}"
+            apk="$RUNNER_TEMP/android-apk"
+            mkdir -p "$apk"
+            cp build/app/outputs/flutter-apk/app-release.apk "$apk/VesopaGo-${{ steps.num.outputs.version }}-${{ steps.num.outputs.build }}.apk"
+            ls -la "$apk"
+          fi
           # Android TV's own track (owner, 2026-11-19: dedicated tracks) takes
           # only a bundle that requires the TV's leanback feature, as the Wear
           # OS track takes a watch-only one: the same app with it required,
@@ -262,7 +265,7 @@ jobs:
           retention-days: 30
 
       - uses: actions/upload-artifact@v4
-        if: inputs.mode != 'listing' && inputs.mode != 'promote' && inputs.mode != 'status' && inputs.mode != 'halt'
+        if: inputs.part != 'tv' && inputs.mode != 'listing' && inputs.mode != 'promote' && inputs.mode != 'status' && inputs.mode != 'halt'
         with:
           name: vesopa-go-apk
           path: ${{ runner.temp }}/android-apk/*.apk

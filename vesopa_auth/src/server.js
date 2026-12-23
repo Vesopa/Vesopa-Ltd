@@ -24,6 +24,7 @@ const captcha = require('./captcha');
 const webhooks = require('./webhooks');
 const selfcheck = require('./selfcheck');
 const { securityHeaders, requestContext } = require('./middleware');
+const { welsh, sitemap } = require('./welsh-site');
 const pages = require('./routes/pages');
 const auth = require('./routes/auth');
 const stepup = require('./routes/stepup');
@@ -62,6 +63,9 @@ app.set('views', path.join(__dirname, '..', 'views'));
 
 app.use(compression());
 app.use(securityHeaders);
+// Welsh (2026-12-22): changes finished HTML pages only, never the protocol or a
+// JSON answer. Before anything reads the address. src/welsh-site.js.
+app.use(welsh.middleware);
 app.use(cookieParser());
 app.use(express.urlencoded({ extended: false, limit: '32kb' }));
 app.use(express.json({ limit: '32kb' }));
@@ -148,6 +152,8 @@ app.get('/robots.txt', (req, res) => {
     ].join('\n'),
   );
 });
+
+app.get('/sitemap.xml', sitemap);
 
 /** RFC 9116 — where to report a security problem. */
 app.get('/.well-known/security.txt', (req, res) => {

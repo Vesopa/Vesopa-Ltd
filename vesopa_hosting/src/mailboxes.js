@@ -65,9 +65,13 @@ async function allowance(customer) {
 
   let used = null;
   let error = '';
+  // Kept as well as counted: the create path needs to know which domains the
+  // node already has, and asking for the same list twice is a second wait.
+  let mailDomains = [];
   if (customer.hestia_user) {
     try {
-      used = await hestia.countMailAccounts(customer.hestia_user);
+      mailDomains = await hestia.listMailDomains(customer.hestia_user);
+      used = mailDomains.reduce((sum, d) => sum + d.accounts, 0);
     } catch (err) {
       error = err.message;
     }
@@ -82,6 +86,7 @@ async function allowance(customer) {
     used,
     remaining: used === null ? null : Math.max(0, total - used),
     full: used !== null && used >= total,
+    mailDomains,
     sources,
     error,
   };
@@ -117,6 +122,24 @@ async function canCreate(customer) {
     };
   }
   return { ok: true, quota };
+}
+
+/**
+ * What to tell the customer when the node would not create a mailbox.
+ *
+ * "Already exists" (Hestia's code 4) is nearly always the same person pressing
+ * Create a second time, so it says the mailbox is there and which password it
+ * has: the one from the attempt that made it, not the one just typed.
+ */
+function explainRefusal(address, err) {
+  if (err.code === 4) {
+    return {
+      kind: 'warn',
+      message: `${address} already exists, so nothing was changed. If you have just created it, it is ready to `
+        + 'use with the password you chose the first time. You can set a new password from its settings.',
+    };
+  }
+  return { kind: 'error', message: `The mail server refused that: ${err.message}` };
 }
 
 /**
@@ -401,6 +424,7 @@ async function checkMailRecords(domain) {
 module.exports = {
   allowance,
   canCreate,
+  explainRefusal,
   usableDomains,
   connectionSettings,
   recordsFor,
