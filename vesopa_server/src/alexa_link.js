@@ -342,4 +342,4 @@ function linkRoutes({
   return router;
 }
 
-module.exports = { createAccounts, linkRoutes, authorizeInGo, sitesToConnect, signedIn, random, same, s256, CLIENT_ID, REDIRECTS };
+module.exports = { createAccounts, linkRoutes, alexaClient, authorizeInGo, sitesToConnect, signedIn, random, same, s256, CLIENT_ID, REDIRECTS };

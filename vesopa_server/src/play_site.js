@@ -7,9 +7,13 @@
  * music password is typed into a shared till. The code names the venue for
  * 15 minutes and nothing else.
  *
+ * Or they sign in with Vesopa and choose the venue (play_connect.js), which
+ * makes the same code for them.
+ *
  * Served on PLAY_HOST (default play.vesopa.com), and on every host under
  * /vesopa-play so it works before the domain points here. Later this host
- * becomes the 3D "Vesopa Shop" walk-through; these paths stay.
+ * becomes the 3D "Vesopa Shop" walk-through; these paths stay. The home page is
+ * play_home.js; every page in Welsh, under /cy/, is play_welsh.js.
  *
  * Brand: the website palette (#0B0E0A, #A5C715, #5E7A0E, #F2EFE6) and Archivo.
  * Spotify and Apple Music marks are their owners' official files in
@@ -29,10 +33,17 @@ const MUSICKIT_JS = 'https://js-cdn.music.apple.com/musickit/v3/musickit.js';
 const js = (v) => JSON.stringify(v).replace(/[<>&\u2028\u2029]/g, (c) => `\\u${c.charCodeAt(0).toString(16).padStart(4, '0')}`);
 const cleanCode = (c) => String(c || '').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 16);
 
-const DESCRIPTION = 'Vesopa Play connects a venue\'s Spotify or Apple Music to Vesopa EPOS and Vesopa Go: choose the music and the speaker from the till or a phone.';
+const DESCRIPTION = 'Play your own Spotify or Apple Music from the till, and show orders and bills on an Echo Show, a Google TV or a Chromecast.';
 const BRAND = path.join(__dirname, '..', 'public', 'play-assets', 'brand');
+const OG = `https://${PLAY_HOST}/play-assets/home/og.jpg?v=1`;
+const FONT = 'https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@100..125,400..800&display=swap';
 
-function shell(title, body, { script = '', head = '', canonical = null } = {}) {
+/**
+ * Every page of this host. `wide` pages (the home page) lay themselves out;
+ * the others sit in one column. The page is written in English; play_welsh.js
+ * turns the finished page into Welsh and adds English | Cymraeg to the header.
+ */
+function shell(title, body, { script = '', head = '', canonical = null, wide = false, nav = '', cta = '' } = {}) {
   return `<!doctype html><html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>${esc(title)}</title>
@@ -43,50 +54,58 @@ ${canonical ? `<link rel="canonical" href="https://${PLAY_HOST}${canonical}">` :
 <meta name="apple-mobile-web-app-title" content="Vesopa Play">
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="Vesopa">
-<meta property="og:title" content="Vesopa Play: the venue's music, from the till">
+<meta property="og:title" content="Vesopa Play: music and screens for your venue">
 <meta property="og:description" content="${esc(DESCRIPTION)}">
 <meta property="og:url" content="https://${PLAY_HOST}/">
-<meta property="og:image" content="https://${PLAY_HOST}/play-assets/brand/og-play.png?v=2">
+<meta property="og:image" content="${OG}">
 <meta property="og:image:width" content="1200"><meta property="og:image:height" content="630">
-<meta property="og:image:alt" content="Vesopa Play: the venue's music, from the till and Vesopa Go.">
+<meta property="og:image:alt" content="A café counter with a small screen showing a customer's bill.">
 <meta property="og:locale" content="en_GB">
 <meta name="twitter:card" content="summary_large_image">
-<meta name="twitter:title" content="Vesopa Play: the venue's music, from the till">
+<meta name="twitter:title" content="Vesopa Play: music and screens for your venue">
 <meta name="twitter:description" content="${esc(DESCRIPTION)}">
-<meta name="twitter:image" content="https://${PLAY_HOST}/play-assets/brand/og-play.png?v=2">
+<meta name="twitter:image" content="${OG}">
 <link rel="icon" href="/play-assets/brand/logo.svg" type="image/svg+xml">
 <link rel="icon" href="/play-assets/brand/icon-32.png" sizes="32x32" type="image/png">
 <link rel="alternate icon" href="/favicon.ico" sizes="48x48 32x32 16x16">
 <link rel="apple-touch-icon" href="/play-assets/brand/apple-touch-icon.png">
 <link rel="manifest" href="/play-assets/brand/play.webmanifest">
-<link rel="preconnect" href="https://fonts.googleapis.com"><link href="https://fonts.googleapis.com/css2?family=Archivo:wght@400;600;800&display=swap" rel="stylesheet">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link href="${FONT}" rel="stylesheet">
 <style>
-:root{--ink:#0B0E0A;--lime:#A5C715;--olive:#5E7A0E;--paper:#F2EFE6}
-*{box-sizing:border-box}body{margin:0;font-family:Archivo,system-ui,sans-serif;background:var(--ink);color:var(--paper);min-height:100vh}
-main{max-width:560px;margin:0 auto;padding:28px 20px 60px}
-.brand{display:flex;align-items:center;gap:10px;font-weight:800;letter-spacing:.02em;margin-bottom:26px}
-.brand{display:inline-flex;align-items:flex-end;gap:9px;text-decoration:none;color:var(--lime);font-size:22px;line-height:.85}.brand img{height:21px;display:block}
-footer{max-width:560px;margin:0 auto;padding:0 20px 40px;color:#77756e;font-size:13px;line-height:1.6}footer a{color:#9c9a92}
-h1{font-size:30px;line-height:1.1;margin:0 0 10px}p{line-height:1.5;color:#d9d6cc}
+:root{--ink:#0B0E0A;--lime:#A5C715;--olive:#5E7A0E;--paper:#F2EFE6;--slate:#2A312B;--side:max(20px,${wide ? '5vw,calc((100vw - 1240px)/2)' : 'calc((100vw - 560px)/2)'})}
+*{box-sizing:border-box}html{-webkit-text-size-adjust:100%}
+body{margin:0;font-family:Archivo,system-ui,sans-serif;background:var(--ink);color:var(--paper);min-height:100vh;overflow-wrap:break-word}
+:focus-visible{outline:3px solid var(--paper);outline-offset:3px;border-radius:6px}
+.site{display:flex;align-items:center;gap:8px 28px;padding:18px var(--side);min-height:76px}
+.brand{display:inline-flex;align-items:flex-end;gap:9px;margin-right:auto;text-decoration:none;color:var(--lime);font-weight:800;letter-spacing:.02em;font-size:22px;line-height:.85;padding:11px 0}.brand img{height:21px;width:auto;display:block}
+.site nav{display:flex;align-items:center;gap:6px 26px}.site nav a{color:var(--paper);text-decoration:none;font-weight:600;font-size:16px;padding:10px 0;min-height:44px;display:inline-flex;align-items:center}.site nav a:hover{text-decoration:underline;text-underline-offset:5px;text-decoration-thickness:2px}
+main{max-width:600px;margin:0 auto;padding:12px 20px 60px}main.wide{max-width:none;padding:0}
+footer{max-width:600px;margin:0 auto;padding:0 20px 40px;color:#a5a298;font-size:14px;line-height:1.6}footer.wide{max-width:none;padding:36px var(--side) 44px}footer a{color:#d9d6cc}
+h1{font-size:32px;line-height:1.08;font-weight:800;font-stretch:110%;letter-spacing:-.015em;text-wrap:balance;margin:0 0 10px}p{line-height:1.5;color:#d9d6cc}
 .card{background:#151a13;border:1px solid #273021;border-radius:16px;padding:18px;margin:14px 0}
 .card h2{margin:0 0 6px;font-size:19px;display:flex;align-items:center;gap:10px}
 .card h2 img{height:26px}
-.btn{display:inline-flex;align-items:center;gap:8px;border:0;border-radius:999px;padding:12px 20px;font:600 16px Archivo,system-ui;cursor:pointer;text-decoration:none}
-.btn.main{background:var(--lime);color:var(--ink)}.btn.ghost{background:transparent;color:var(--paper);border:1px solid #3a4532}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:48px;border:0;border-radius:999px;padding:12px 22px;font:600 16px Archivo,system-ui,sans-serif;cursor:pointer;text-decoration:none}.btn:focus-visible{border-radius:999px}
+.btn.main{background:var(--lime);color:var(--ink)}.btn.ghost{background:transparent;color:var(--paper);border:1px solid #6d7a63}
 .btn.spotify{background:#000;color:#fff;border:1px solid #2a2a2a;padding:12px 22px}.btn.spotify img{height:28px}.btn.spotify span{font-weight:600}.btn.apple{background:#fff;color:#000}
 .btn img{height:20px}
-.ok{color:var(--lime)}.bad{color:#ff8a7a}.muted{color:#9c9a92;font-size:14px}
-input{font:600 22px Archivo,system-ui;letter-spacing:.2em;text-transform:uppercase;padding:12px 14px;border-radius:12px;border:1px solid #3a4532;background:#0f130d;color:var(--paper);width:100%}
-.row{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+.ok{color:var(--lime)}.bad{color:#ff8a7a}.muted{color:#a5a298;font-size:15px}
+input{font:600 22px Archivo,system-ui,sans-serif;letter-spacing:.2em;text-transform:uppercase;padding:12px 14px;border-radius:12px;border:1px solid #6d7a63;background:#0f130d;color:var(--paper);width:100%}
+[type=range]{accent-color:var(--lime)}.row{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
 .list{list-style:none;padding:0;margin:8px 0}.list li{display:flex;gap:12px;align-items:center;padding:8px 0;border-bottom:1px solid #222a1d}
 .list img.art{width:52px;height:52px;border-radius:6px}.list .t{flex:1;min-width:0}.list .t b{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.list a{color:var(--lime);font-size:13px}
-</style>${head}</head><body><main>
-<a class="brand" href="/" aria-label="Vesopa Play home"><img src="/play-assets/brand/vesopa-wordmark-on-dark.svg" alt="Vesopa"><span>Play</span></a>
+.list a{color:var(--lime);font-size:14px}
+.venues{list-style:none;padding:0;margin:20px 0;display:grid;gap:10px}.venues form{margin:0}.venues button{width:100%;min-height:64px;display:flex;align-items:center;justify-content:space-between;gap:16px;text-align:left;font:600 19px/1.25 Archivo,system-ui,sans-serif;color:var(--paper);background:#151a13;border:1px solid #3a4532;border-radius:14px;padding:14px 20px;cursor:pointer;overflow-wrap:anywhere}
+.venues button:hover{border-color:var(--lime);background:#1b2117}.venues button::after{content:"";flex:none;width:10px;height:10px;border:solid var(--lime);border-width:3px 3px 0 0;transform:rotate(45deg)}
+.find{letter-spacing:0;text-transform:none;font-size:17px;margin-top:8px}
+.end{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-top:28px;padding-top:18px;border-top:1px solid #273021}.end form{margin:0}
+@media(prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important;scroll-behavior:auto!important}}
+</style>${head}</head><body>
+<header class="site"><a class="brand" href="/" aria-label="Vesopa Play home"><img src="/play-assets/brand/vesopa-wordmark-on-dark.svg" alt="Vesopa"><span data-no-tr>Play</span></a><nav aria-label="Vesopa Play">${nav}<!--lang-->${cta}</nav></header>
+<main${wide ? ' class="wide"' : ''}>
 ${body}
 </main>
-<footer>Vesopa Play is made by <a href="https://vesopasoftware.com/">Vesopa Software</a>. Spotify is a trademark of Spotify AB. Apple Music is a trademark of Apple Inc. Alexa and Echo are trademarks of Amazon.com, Inc. or its affiliates. None of them endorses Vesopa.
-· <a href="https://vesopasoftware.com/privacy">Privacy</a> · <a href="https://vesopasoftware.com/terms">Terms</a></footer>
+<footer${wide ? ' class="wide"' : ''}>Vesopa Play is made by <a href="https://vesopasoftware.com/">Vesopa Software</a>. Spotify is a trademark of Spotify AB. Apple Music is a trademark of Apple Inc. Alexa and Echo are trademarks of Amazon.com, Inc. or its affiliates. Google TV and Chromecast are trademarks of Google LLC. None of them endorses Vesopa.<br><a href="https://vesopasoftware.com/privacy">Privacy</a> · <a href="https://vesopasoftware.com/terms">Terms</a></footer>
 ${script}</body></html>`;
 }
 
@@ -96,22 +115,10 @@ ${back ? `<p><a class="btn ghost" href="${esc(back)}">Back</a></p>` : '<p class=
 <script>(function(){try{if(window.opener&&window.opener.location.origin===location.origin){window.opener.postMessage({type:'vesopa:play',ok:${ok ? 'true' : 'false'}},location.origin);setTimeout(function(){window.close();},900);}}catch(e){}})()</script>`);
 }
 
-function landing(base) {
-  return shell('Vesopa Play: the venue\'s music, from the till', `<h1>The venue's music, from the till.</h1>
-<p>Vesopa Play connects your Spotify or Apple Music account to Vesopa EPOS and Vesopa Go, so the team can choose the music and the speaker from the till or a phone.</p>
-<div class="card"><h2>Got a code from the till?</h2>
-<p class="muted">On the till or in Vesopa Go, open Vesopa Play and press Connect. Type the code it shows.</p>
-<form class="row" action="${base}/connect" method="get"><input name="code" maxlength="10" autocomplete="off" placeholder="ABCD2345" required>
-<button class="btn main" type="submit">Continue</button></form></div>
-<div class="card"><h2>Alexa</h2><p class="muted">Show orders and play the venue's music on an Amazon Echo.</p>
-<a class="btn ghost" href="https://${PLAY_HOST}/alexa">Connect or manage Alexa</a></div>
-<p class="muted">Spotify Premium or an Apple Music subscription is needed. Music is played under your own account.</p>`, { canonical: '/' });
-}
-
 function connectPage(base, code, venue, only = null) {
   return shell('Connect music · Vesopa Play', `<h1>Connect music${venue ? ` for ${esc(venue)}` : ''}</h1>
 <p>Sign in with the account the venue plays from. You can connect both.</p>
-<div class="card" id="sp-card"${only === 'apple' ? ' hidden' : ''}><h2><img src="/play-assets/spotify-logo-white.svg" alt="Spotify" onerror="this.replaceWith(document.createTextNode('Spotify'))"></h2>
+<div class="card" id="sp-card"${only === 'apple' ? ' hidden' : ''}><h2><img src="/play-assets/spotify-logo-white.svg" alt="Spotify" onerror="this.replaceWith(document.createTextNode('Spotify'))" data-no-tr></h2>
 <p id="sp-state" class="muted">Checking…</p>
 <button class="btn spotify" id="sp-go" aria-label="Connect with Spotify"><span id="sp-go-text">Connect with</span><img src="/play-assets/spotify-logo-green.svg" alt="Spotify"></button></div>
 <div class="card"><h2><img src="/play-assets/apple-music-icon.svg" alt="" style="height:30px;border-radius:7px">Apple Music</h2>
@@ -126,8 +133,9 @@ const say=(t,bad)=>{const m=document.getElementById('msg');m.textContent=t||'';m
 async function j(path,opts){const r=await fetch(BASE+path,Object.assign({headers:{'Content-Type':'application/json'}},opts||{}));const b=await r.json().catch(()=>({}));if(!r.ok)throw new Error(b.error||('Error '+r.status));return b}
 function show(s){
   const sp=s.spotify||{},am=s.apple||{};
-  document.getElementById('sp-state').innerHTML=!s.configured.spotify?'Not set up yet.':sp.connected?'<span class="ok">Connected: '+(sp.account||'Spotify')+'</span>'+(sp.premium===false?' <span class="bad">(not Premium)</span>':''):'Not connected.';
-  document.getElementById('am-state').innerHTML=!s.configured.apple?'Not set up yet.':am.connected?'<span class="ok">Connected</span>':'Not connected.';
+  const state=(id,ready,on,text,warn)=>{const e=document.getElementById(id);e.textContent=!ready?'Not set up yet.':on?text:'Not connected.';e.className=ready&&on?(warn?'bad':'ok'):'muted'};
+  state('sp-state',s.configured.spotify,sp.connected,'Connected: '+(sp.account||'Spotify')+(sp.premium===false?' (not Premium)':''),sp.premium===false);
+  state('am-state',s.configured.apple,am.connected,'Connected');
   document.getElementById('sp-go-text').textContent=sp.connected?'Connect a different account on':'Connect with';
 }
 j('/connect/status?code='+encodeURIComponent(CODE)).then(show).catch(e=>say(e.message,true));
@@ -193,13 +201,21 @@ start();
   });
 }
 
-function siteRoutes({ svc }) {
+/** The one page a search engine may list, in both languages. */
+function sitemap() {
+  const both = [['en-GB', '/'], ['cy', '/cy/'], ['x-default', '/']];
+  const url = (u) => `<url><loc>https://${PLAY_HOST}${u}</loc>${both.map(([l, h]) => `<xhtml:link rel="alternate" hreflang="${l}" href="https://${PLAY_HOST}${h}"/>`).join('')}</url>`;
+  return `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:xhtml="http://www.w3.org/1999/xhtml">\n${url('/')}\n${url('/cy/')}\n</urlset>\n`;
+}
+
+/** `canSignIn`: Connect with Vesopa is set up (play_connect.js). */
+function siteRoutes({ svc, canSignIn = false }) {
   const router = express.Router();
   const json = express.json({ limit: '16kb' });
   const mount = (base) => {
     const r = express.Router();
     const fail = (res, e) => res.status(e.status && e.status < 600 ? e.status : 500).json({ error: e.message || 'Something went wrong.' });
-    r.get('/', (req, res) => res.type('html').set('Cache-Control', 'public, max-age=300').send(landing(base)));
+    r.get('/', (req, res) => res.type('html').set('Cache-Control', 'private, max-age=300').send(homePage(base, { canSignIn })));
     r.get('/connect', async (req, res) => {
       const code = cleanCode(req.query.code);
       if (!code) return res.redirect(base || '/');
@@ -212,7 +228,8 @@ function siteRoutes({ svc }) {
       }
     });
     r.get('/favicon.ico', (req, res) => res.set('Cache-Control', 'public, max-age=86400').sendFile(path.join(BRAND, 'favicon.ico')));
-    r.get('/robots.txt', (req, res) => res.type('text/plain').send('User-agent: *\nAllow: /$\nDisallow: /connect\nDisallow: /alexa/\nDisallow: /player\n'));
+    r.get('/robots.txt', (req, res) => res.type('text/plain').send(`User-agent: *\nAllow: /$\nDisallow: /connect\nDisallow: /cy/connect\nDisallow: /alexa/\nDisallow: /cy/player\nDisallow: /player\nSitemap: https://${PLAY_HOST}/sitemap.xml\n`));
+    r.get('/sitemap.xml', (req, res) => res.type('application/xml').send(sitemap()));
     r.get('/player', (req, res) => res.type('html').set('Cache-Control', 'no-store').send(playerPage(base, cleanCode(req.query.code))));
     r.get('/connect/status', async (req, res) => {
       try { res.json(await svc.status(await svc.officeForLink(req.query.code))); } catch (e) { fail(res, e); }
@@ -241,3 +258,4 @@ function siteRoutes({ svc }) {
 }
 
 module.exports = { siteRoutes, resultPage, PLAY_HOST, shell, hostOf, esc };
+const { homePage } = require('./play_home'); // it needs shell(), above

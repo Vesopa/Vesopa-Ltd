@@ -30,7 +30,7 @@ const { PLAY_HOST, hostOf } = require('./play_site');
 const { introPage, managePage, siteSorry } = require('./alexa_pages');
 const { random, same } = require('./alexa_link');
 
-const COOKIE = 'vesopa_play_alexa';
+const COOKIE = 'vesopa_play_echos'; // for /alexa and, in Welsh, /cy/alexa
 const SIGN_IN_MS = 15 * 60000;
 const SESSION_MS = 60 * 60000;
 const MAX_SESSIONS = 5000;
@@ -50,7 +50,7 @@ function siteRoutes({ pool, svc, client, signedIn, sitesOf, now = () => Date.now
     const id = random();
     const ms = extra.user ? SESSION_MS : SIGN_IN_MS;
     sessions.set(id, { until: now() + ms, csrf: random(), ...extra });
-    res.append('Set-Cookie', `${COOKIE}=${id}; Path=/alexa; HttpOnly; Secure; SameSite=Lax; Max-Age=${ms / 1000}`);
+    res.append('Set-Cookie', `${COOKIE}=${id}; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=${ms / 1000}`);
     return id;
   };
   const current = (req) => {

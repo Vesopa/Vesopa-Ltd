@@ -506,7 +506,7 @@ app.use(require('./xero').xeroPublicRoutes({ svc: xero.service, secret: JWT_SECR
 // steered from the tills, Vesopa Go and play.vesopa.com.
 const play = require('./play').playRoutes({ pool, secret: JWT_SECRET, broadcast });
 app.use('/api', play.router);
-app.use(require('./play').playPublicRoutes({ svc: play.service, secret: JWT_SECRET }));
+app.use(require('./play').playPublicRoutes({ svc: play.service, secret: JWT_SECRET, pool }));
 // Vesopa Play for Alexa (src/play_alexa.js, 2026-12-20): the skill's endpoint
 // (POST /alexa/vesopa-play) and the linked Echo Shows for Go and the back office.
 const playAlexa = require('./play_alexa').createAlexa({ pool, play: play.service, broadcast, cacheMs: 3000 });

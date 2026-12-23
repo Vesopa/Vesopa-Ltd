@@ -23,7 +23,7 @@ const SOUNDS = { role: 'sounds', short: 'Order sounds', label: 'Order sounds' };
 const choicesFor = (d) => (d.screen === false ? [{ role: 'nowplaying', short: 'Music' }, SOUNDS] : ROLES);
 
 const STYLE = `<style>
-main{max-width:1040px;padding-top:32px}footer{max-width:1040px}
+:root{--side:max(20px,calc((100vw - 1000px)/2))}main{max-width:1040px;padding-top:32px}footer{max-width:1040px}
 main.narrow,.narrow main{max-width:480px}
 h1{font-weight:800;font-size:clamp(30px,5.4vw,46px);line-height:1.04;letter-spacing:-.02em;text-wrap:balance;margin:0 0 14px}
 h2{font-size:21px;font-weight:800;letter-spacing:-.01em;margin:0}
@@ -113,7 +113,7 @@ function speaker(role, { accent = '#A5C715' } = {}) {
 // The Vesopa Go icon (public/play-assets/brand/go-icon.svg), in parts that move.
 const GO_ICON = '<svg class="mark" viewBox="0 0 1024 1024" aria-hidden="true"><rect width="1024" height="1024" fill="#1a1d10"/><path class="ring" pathLength="1" d="M649 253.5A293 293 0 1 0 796 440" fill="none" stroke="#fff" stroke-width="30" stroke-linecap="round"/><path class="v" d="M222 314h130l236 430H457z" fill="#A5C715"/><path class="v" d="M580 529h129L592 744H461z" fill="#fff"/><path class="v" d="M696 314h129L709 529H580z" fill="#A5C715"/><circle class="dot" cx="649.5" cy="253" r="29" fill="#A5C715"/></svg>';
 const pair = `<div class="pair" role="img" aria-label="Vesopa Go and Alexa">${GO_ICON}<i></i><span><img src="/play-assets/alexa-logo.png" alt="" width="62" height="62"></span></div>`;
-const page = (title, body, { narrow = false } = {}) => shell(title, narrow ? `<div class="ask">${body}</div>` : body, { head: narrow ? `${STYLE}<style>main,footer{max-width:480px}</style>` : STYLE });
+const page = (title, body, { narrow = false } = {}) => shell(title, narrow ? `<div class="ask">${body}</div>` : body, { head: narrow ? `${STYLE}<style>:root{--side:max(20px,calc((100vw - 440px)/2))}main,footer{max-width:480px}</style>` : STYLE });
 
 const STEPS = `<ol><li>In the Alexa app, open <b>More</b>, then <b>Skills &amp; Games</b>, then <b>Your Skills</b>.</li>
 <li>Choose <b>Vesopa Play</b> and enable it.</li><li>Sign in with Vesopa, choose the venue and tap <b>Allow</b>.</li></ol>`;
