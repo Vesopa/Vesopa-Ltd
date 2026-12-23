@@ -22,6 +22,7 @@
  */
 
 const creds = require('./reader_credentials');
+const { PASS_TEXT } = require('./reader_apple_pass');
 
 const ROLES = ['till', 'checkin', 'clock', 'kiosk'];
 /** Pins a buzzer may use: outputs that are free on the reader (not the PN532's 21/22, the LED's 2 or BOOT). */
@@ -77,7 +78,7 @@ function checkinStore(pool) {
  * One tap on a reader in an always-on role: { outcome, reason?, message }.
  * at: when the card was tapped (ms); the reader's own clock for a queued tap.
  */
-async function roleTap({ office, readerId, role, credential, at, queued, credentials, staff, checkins, sun, now }) {
+async function roleTap({ office, readerId, role, credential, at, queued, credentials, staff, checkins, sun, passes, now }) {
   let cred = creds.credentialOf(credential);
   if (!cred) return { outcome: 'unknown', reason: 'unreadable', message: 'That card could not be read.' };
   if (cred.type === 'phone') {
@@ -91,7 +92,16 @@ async function roleTap({ office, readerId, role, credential, at, queued, credent
     if (!c.cred) return { outcome: c.outcome, reason: c.reason, message: c.reason === 'replayed' ? 'That tap was seen before: a copy?' : 'That secure tag did not check out.' };
     cred = c.cred;
   }
-  let who = credentials.resolve(office, cred);
+  let who;
+  if (cred.type === 'vas') {
+    // A member's card in Apple Wallet (reader_apple_pass.js).
+    who = passes ? await passes.check(office, cred.value) : { outcome: 'unknown', reason: 'pass_off' };
+    cred = { ...cred, identity: who.identity };
+    if (who.outcome !== 'ok') {
+      credentials.noteTap(office, readerId, cred, role, who.outcome, null);
+      return { outcome: who.outcome, reason: who.reason, message: PASS_TEXT[who.reason] || 'That Wallet card could not be read.' };
+    }
+  } else who = credentials.resolve(office, cred);
   // The back office's own staff cards (bo_clarks.swipe_card) count for the clock.
   if (who.outcome === 'unknown' && role === 'clock' && cred.type === 'uid') {
     const s = await staff.byCard(office, cred.value);

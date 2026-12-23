@@ -10,6 +10,8 @@
 #include <Arduino.h>
 #include <Wire.h>
 
+#include "vas.h"
+
 namespace pn532 {
 
 constexpr uint8_t ADDR = 0x24;
@@ -148,6 +150,35 @@ inline int thru(const uint8_t *c, size_t len, uint8_t *out, size_t cap) {
   if ((size_t)(n - 1) > cap) return -1;
   memcpy(out, r + 1, n - 1);
   return n - 1;
+}
+
+// How long InCommunicateThru waits for an answer: 100 us x 2^(n-1). The chip starts at 0x0A (51 ms).
+inline void thruTimeout(uint8_t n) {
+  const uint8_t cmd[] = {0x32, 0x02, 0x00, 0x0B, n};
+  uint8_t r[4];
+  call(cmd, sizeof(cmd), r, sizeof(r), 100);
+}
+
+// How often find() asks before it gives up (0: once, so announce() comes round quickly).
+inline void findRetries(uint8_t n) {
+  const uint8_t cmd[] = {0x32, 0x05, 0xFF, 0x01, n};
+  uint8_t r[4];
+  call(cmd, sizeof(cmd), r, sizeof(r), 100);
+}
+
+// Tells an iPhone nearby that this reader reads passes, not bank cards (Apple's "enhanced contactless
+// polling", version 1, passes only), so it brings up the membership card. Right after a find() that
+// found nothing: the field is on and the chip is set for type A. Nothing answers it.
+inline void announce() {
+  const uint8_t bits[] = {0x08, 0x63, 0x3D, 0x00};  // WriteRegister BitFraming: whole bytes (find() leaves 7 bits)
+  uint8_t r[4];
+  if (call(bits, sizeof(bits), r, sizeof(r), 100) < 0) return;
+  uint8_t frame[7] = {0x6A, 0x01, 0x00, 0x00, 0x02};
+  const uint16_t crc = vas::crcA(frame, 5);
+  frame[5] = (uint8_t)crc;
+  frame[6] = (uint8_t)(crc >> 8);
+  uint8_t none[4];
+  thru(frame, sizeof(frame), none, sizeof(none));
 }
 
 inline void release() {
