@@ -29,6 +29,7 @@ import '../../data/api.dart';
 import '../../data/session.dart';
 import '../theme.dart';
 import 'play_page.dart' show linkEcho;
+import 'play_screens.dart';
 import 'package:vesopa_go/l10n/tr.dart';
 
 /// The same request on the web, for a device with no venue in Go.
@@ -388,14 +389,14 @@ class _AlexaSectionState extends ConsumerState<AlexaSection> with WidgetsBinding
         ],
         const SizedBox(height: 24),
         Row(children: [
-          Expanded(child: Text(tr('Echo screens'), style: titles)),
+          Expanded(child: Text(tr('Your Echos'), style: titles)),
           TextButton.icon(onPressed: _linkWithCode, icon: const Icon(Icons.pin_rounded, size: 18), label: Text(tr('Link with a code'))),
         ]),
         const SizedBox(height: 8),
         if (devices.isEmpty)
-          Card(child: ListTile(leading: const Icon(Icons.tv_off_rounded), title: Text(tr('No Echo yet')), subtitle: Text(tr('On an Echo Show, say "Alexa, open Vesopa Screen" and choose what it shows.'))))
+          Card(child: ListTile(leading: const Icon(Icons.tv_off_rounded), title: Text(tr('No Echo yet')), subtitle: Text(tr('Say "Alexa, open Vesopa Screen" to each Echo once. It appears here, and you choose what it shows.'))))
         else
-          Card(child: Column(children: [for (final d in devices) _echo(d)])),
+          Card(child: Column(children: [for (final d in devices) _echo(d, _list(a['tills']))])),
         if (settings != null) ...[
           const SizedBox(height: 24),
           Text(tr('How the screens look'), style: titles),
@@ -417,8 +418,28 @@ class _AlexaSectionState extends ConsumerState<AlexaSection> with WidgetsBinding
               title: Text(tr('Adverts')),
               subtitle: Text(tr('Your customer display adverts play on Echos too')),
             ),
+            if (settings.containsKey('sounds'))
+              SwitchListTile(
+                key: const ValueKey('alexa-sounds'),
+                value: settings['sounds'] != false,
+                onChanged: (v) => _set('sounds', v),
+                title: Text(tr('New order bell')),
+                subtitle: Text(tr('A Kitchen Display rings once when an order comes in')),
+              ),
+            if (settings.containsKey('locked'))
+              SwitchListTile(
+                key: const ValueKey('alexa-locked'),
+                value: settings['locked'] == true,
+                onChanged: (v) => _set('locked', v),
+                title: Text(tr('Lock the customer display')),
+                subtitle: Text(tr('Nobody can change a customer\'s Echo by speaking to it')),
+              ),
           ])),
         ],
+        const SizedBox(height: 24),
+        Text(tr('Say it your way'), style: titles),
+        const SizedBox(height: 8),
+        const _OwnWords(),
         const SizedBox(height: 24),
         Text(tr('What to touch and say'), style: titles),
         const SizedBox(height: 8),
@@ -476,38 +497,10 @@ class _AlexaSectionState extends ConsumerState<AlexaSection> with WidgetsBinding
       );
   }
 
-  /// An Echo's screen asks for fresh orders every 20 seconds, so one that has
-  /// asked in the last minute and a half is showing the venue now.
-  static bool _active(Map<String, dynamic> d) {
-    final seen = DateTime.tryParse('${d['last_seen'] ?? ''}');
-    return seen != null && DateTime.now().difference(seen).inSeconds < 90;
-  }
-
-  Widget _echo(Map<String, dynamic> d) => ListTile(
-        key: ValueKey('alexa-echo-${d['id']}'),
-        leading: const Icon(Icons.tv_rounded),
-        title: Row(children: [
-          Flexible(child: Text('${d['name'] ?? 'Echo Show'}', maxLines: 1, overflow: TextOverflow.ellipsis)),
-          if (_active(d)) ...[
-            const SizedBox(width: 10),
-            Container(width: 8, height: 8, decoration: const BoxDecoration(color: Tp.brandLime, shape: BoxShape.circle)),
-            const SizedBox(width: 6),
-            Text(tr('On now'), style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600)),
-          ],
-        ]),
-        subtitle: Align(
-          alignment: Alignment.centerLeft,
-          child: ConstrainedBox(constraints: const BoxConstraints(maxWidth: 260), child: DropdownButton<String>(
-            isExpanded: true, // large text shortens the name, never the row
-            value: _screens.any((s) => s.$1 == d['role']) ? '${d['role']}' : null,
-            isDense: true,
-            underline: const SizedBox.shrink(),
-            items: [for (final (id, name) in _screens) DropdownMenuItem(value: id, child: Text(tr(name), maxLines: 1, overflow: TextOverflow.ellipsis))],
-            onChanged: (v) {
-              if (v != null && v != d['role']) unawaited(_post('devices/${d['id']}', {'role': v}));
-            },
-          )),
-        ),
+  Widget _echo(Map<String, dynamic> d, List<Map<String, dynamic>> tills) => EchoTile(
+        device: d,
+        tills: tills,
+        onChanged: widget.onChanged,
         trailing: PopupMenuButton<String>(
           onSelected: (v) => v == 'name' ? _rename(d) : _unlink(d),
           itemBuilder: (_) => [
@@ -636,6 +629,53 @@ class _LookCard extends StatelessWidget {
             ),
           ),
         ),
+      ),
+    );
+  }
+}
+
+/// "Alexa, show me the customer display", with no skill named: Alexa lets a
+/// person teach it that, in a routine, but not a skill. The words to copy.
+class _OwnWords extends StatelessWidget {
+  const _OwnWords();
+
+  static const _pairs = [
+    ('show me the customer display', 'ask Vesopa Screen to show the customer display'),
+    ('show me the kitchen screen', 'ask Vesopa Screen to show the kitchen screen'),
+  ];
+
+  @override
+  Widget build(BuildContext context) {
+    Widget copy(String label, String words) => Padding(
+          padding: const EdgeInsets.only(top: 8),
+          child: Row(children: [
+            Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Text(label, style: const TextStyle(color: Tp.muted, fontSize: 13)),
+              Text(words, style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700)),
+            ])),
+            IconButton(
+              tooltip: tr('Copy'),
+              icon: const Icon(Icons.copy_rounded, size: 20),
+              onPressed: () {
+                unawaited(Clipboard.setData(ClipboardData(text: words)));
+                _say(context, tr('Copied'));
+              },
+            ),
+          ]),
+        );
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(16, 16, 8, 16),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Text(tr('It already knows "Alexa, ask Vesopa Screen to show the customer display". To say just "Alexa, show me the customer display", make a routine once in the Alexa app: More, Routines, +.'), style: const TextStyle(fontSize: 15)),
+          for (final (say, does) in _pairs) ...[
+            const Divider(height: 28),
+            copy(tr('When you say (Voice)'), say),
+            copy(tr('Alexa will (Add action, Customised)'), does),
+          ],
+          const SizedBox(height: 10),
+          Text(tr('Under "Hear Alexa from", choose the device you speak to.'), style: const TextStyle(color: Tp.muted, fontSize: 13)),
+        ]),
       ),
     );
   }

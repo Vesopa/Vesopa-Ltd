@@ -1,0 +1,405 @@
+// Screens and speakers (owner, 2026-12-23: "cast icon should show the GOOGLE TV
+// and Alexa all devices. Tapping a screen device like Alexa Show and TV should
+// give options to choose Customer Display and Kitchen Screen").
+//
+// One sheet, from the cast button: the Google TVs and Chromecasts on this
+// Wi-Fi, the venue's Echos, and the speakers its Spotify can play on. A TV or an
+// Echo with a screen is then asked what it should show; an Echo with none (Pop,
+// Dot) plays the music or rings for new orders.
+//
+// Alexa gives a skill no list of a home's Echos: one is here from the first
+// time it is told "Alexa, open Vesopa Screen".
+
+import 'dart:async';
+
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+import '../../config/constants.dart' show apiBase;
+import '../../data/api.dart';
+import '../../data/session.dart';
+import '../../play/cast.dart';
+import '../../play/play_state.dart';
+import '../theme.dart';
+import 'package:vesopa_go/l10n/tr.dart';
+
+/// What a screen can show, and what an Echo with no screen can do.
+const screenRoles = [
+  ('customer', 'Customer Display', Icons.storefront_rounded),
+  ('kitchen', 'Kitchen Display', Icons.soup_kitchen_rounded),
+  ('nowplaying', 'Now playing screen', Icons.graphic_eq_rounded),
+];
+const speakerRoles = [
+  ('nowplaying', 'Music', Icons.music_note_rounded),
+  ('sounds', 'Order sounds', Icons.notifications_active_rounded),
+];
+
+List<Map<String, dynamic>> _list(Object? v) => [for (final x in (v as List?) ?? const []) if (x is Map) Map<String, dynamic>.from(x)];
+
+void _say(BuildContext context, String text) => ScaffoldMessenger.maybeOf(context)?.showSnackBar(SnackBar(content: Text(text)));
+
+/// An older back office does not say: those were all Echo Shows.
+bool echoHasScreen(Map<String, dynamic> d) => d['screen'] != false;
+
+/// An Echo's screen asks for news every few seconds, so one that has asked in
+/// the last minute is showing the venue now.
+bool echoOn(Map<String, dynamic> d) {
+  if (d['ringing'] == true) return true;
+  if (!echoHasScreen(d)) return false;
+  final seen = DateTime.tryParse('${d['last_seen'] ?? ''}');
+  return seen != null && DateTime.now().difference(seen).inSeconds < 60;
+}
+
+/// What an Echo does, in words, or what is left to do.
+String echoDoes(Map<String, dynamic> d) {
+  final screen = echoHasScreen(d);
+  final name = [for (final (id, name, _) in screen ? screenRoles : speakerRoles) if (id == d['role']) tr(name)].firstOrNull;
+  if (name == null) return tr('Choose what it shows');
+  if (d['role'] == 'sounds' && d['ringing'] != true) return '$name · ${tr('say "Alexa, open Vesopa Screen" to it to start')}';
+  return name;
+}
+
+class OnNow extends StatelessWidget {
+  const OnNow({super.key});
+  @override
+  Widget build(BuildContext context) => Row(mainAxisSize: MainAxisSize.min, children: [
+        Container(width: 8, height: 8, decoration: const BoxDecoration(color: Tp.brandLime, shape: BoxShape.circle)),
+        const SizedBox(width: 6),
+        Text(tr('On now'), style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600)),
+      ]);
+}
+
+/// The sheet behind the cast button.
+Future<void> showScreens(BuildContext context) => showModalBottomSheet<void>(
+      context: context,
+      showDragHandle: true,
+      isScrollControlled: true,
+      constraints: const BoxConstraints(maxWidth: 640),
+      builder: (_) => const ScreensSheet(),
+    );
+
+class ScreensSheet extends ConsumerStatefulWidget {
+  const ScreensSheet({super.key, this.find, this.showing});
+
+  /// Finds the TVs, and asks one whether Vesopa is on it. Replaced in tests.
+  final Future<List<CastTv>> Function(void Function(CastTv) onFound)? find;
+  final Future<bool> Function(CastTv)? showing;
+  @override
+  ConsumerState<ScreensSheet> createState() => _ScreensSheetState();
+}
+
+class _ScreensSheetState extends ConsumerState<ScreensSheet> {
+  final _tvs = <CastTv>[];
+  final _lit = <String>{}; // TVs showing Vesopa
+  bool _looking = false;
+  Map<String, dynamic>? _alexa;
+  List<Map<String, dynamic>> _speakers = const [];
+  String? _moving; // a TV being opened, or a speaker being changed
+  String? _note; // said here: a snack bar would be under the sheet
+  Timer? _again;
+
+  bool get _cast => widget.find != null || VesopaCast.supported;
+  TapApi get _api => ref.read(apiProvider);
+
+  @override
+  void initState() {
+    super.initState();
+    playNudge.addListener(_nudged);
+    VesopaCast.phase.addListener(_drawn);
+    unawaited(_lookForTvs());
+    _load();
+    _again = Timer.periodic(const Duration(seconds: 10), (_) => _load());
+  }
+
+  @override
+  void dispose() {
+    _again?.cancel();
+    playNudge.removeListener(_nudged);
+    VesopaCast.phase.removeListener(_drawn);
+    super.dispose();
+  }
+
+  void _drawn() {
+    if (mounted) setState(() {});
+  }
+
+  void _tell(String words) {
+    if (mounted) setState(() => _note = words);
+  }
+
+  void _nudged() {
+    if (playNudge.value.what != 'orders') _load();
+  }
+
+  void _load() {
+    unawaited(_echos());
+    unawaited(_spotify());
+  }
+
+  Future<void> _echos() async {
+    try {
+      final a = await _api.getJson('/till/play/alexa');
+      if (mounted) setState(() => _alexa = a);
+    } catch (_) {}
+  }
+
+  Future<void> _spotify() async {
+    try {
+      final d = await _api.getJson('/till/play/spotify/devices');
+      if (mounted) setState(() => _speakers = _list(d['devices']));
+    } catch (_) {} // Spotify not connected: no speakers here
+  }
+
+  Future<void> _lookForTvs() async {
+    if (!_cast || _looking) return;
+    setState(() {
+      _looking = true;
+      _tvs.clear();
+    });
+    void found(CastTv tv) {
+      if (!mounted || _tvs.contains(tv)) return;
+      setState(() => _tvs.add(tv));
+      unawaited((widget.showing ?? VesopaCast.showing)(tv).then((on) {
+        if (mounted) setState(() => on ? _lit.add(tv.id) : _lit.remove(tv.id));
+      }));
+    }
+
+    final all = await (widget.find ?? (f) => VesopaCast.find(onFound: f))(found);
+    all.forEach(found);
+    if (mounted) setState(() => _looking = false);
+  }
+
+  Future<void> _tv(CastTv tv) async {
+    final own = VesopaCast.on == tv;
+    final on = own || _lit.contains(tv.id);
+    final pick = await _options(context, title: tv.name, about: tv.model ?? tr('Google Cast'), roles: screenRoles, current: own ? VesopaCast.role : null, extra: [if (on) ('stop', 'Stop showing', Icons.stop_screen_share_rounded)]);
+    if (pick == null || !mounted) return;
+    if (pick == 'stop') {
+      try {
+        await VesopaCast.stop(tv);
+        if (mounted) setState(() => _lit.remove(tv.id));
+      } on CastFailure catch (e) {
+        _tell(e.message);
+      }
+      return;
+    }
+    final till = await _whichTill(context, pick, _list(_alexa?['tills']));
+    if (till == null || !mounted) return;
+    setState(() {
+      _moving = tv.id;
+      _note = null;
+    });
+    final opened = await castTo(context, ref, tv, pick, till: till, say: _tell);
+    if (!mounted) return;
+    setState(() {
+      _moving = null;
+      if (opened) _lit.add(tv.id);
+    });
+  }
+
+  Future<void> _play(Map<String, dynamic> d) async {
+    setState(() => _moving = '${d['id']}');
+    try {
+      await ref.read(playNowProvider.notifier).transfer('${d['id']}');
+      await _spotify();
+    } on TapApiError catch (e) {
+      _tell(e.message);
+    }
+    if (mounted) setState(() => _moving = null);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final echos = _list(_alexa?['devices']);
+    final screens = echos.where(echoHasScreen).toList();
+    final silent = echos.where((d) => !echoHasScreen(d)).toList();
+    final head = Theme.of(context).textTheme.titleSmall?.copyWith(fontWeight: FontWeight.w800);
+    Widget title(String text, {Widget? trailing}) => Padding(
+          padding: const EdgeInsets.fromLTRB(20, 14, 12, 2),
+          child: SizedBox(height: 40, child: Row(children: [Expanded(child: Text(text, style: head)), ?trailing])),
+        );
+    return SafeArea(
+      child: ConstrainedBox(
+        constraints: BoxConstraints(maxHeight: MediaQuery.sizeOf(context).height * 0.85),
+        child: ListView(shrinkWrap: true, padding: const EdgeInsets.only(bottom: 16), children: [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(20, 0, 20, 0),
+            child: Text(tr('Screens and speakers'), style: Theme.of(context).textTheme.titleLarge?.copyWith(fontWeight: FontWeight.w800)),
+          ),
+          if (_note != null)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(20, 10, 20, 0),
+              child: Semantics(liveRegion: true, child: Text(_note!, key: const ValueKey('screens-note'), style: TextStyle(color: Theme.of(context).colorScheme.primary, fontWeight: FontWeight.w700))),
+            ),
+          if (_cast) ...[
+            title(tr('TVs'), trailing: _looking
+                ? const Padding(padding: EdgeInsets.all(10), child: SizedBox.square(dimension: 18, child: CircularProgressIndicator(strokeWidth: 2.5)))
+                : IconButton(onPressed: _lookForTvs, icon: const Icon(Icons.refresh_rounded, size: 20), tooltip: tr('Look again'))),
+            for (final tv in _tvs)
+              ListTile(
+                key: ValueKey('screen-tv-${tv.id}'),
+                leading: const Icon(Icons.tv_rounded),
+                title: Text(tv.name),
+                subtitle: Text([
+                  if (VesopaCast.on == tv) for (final (id, name, _) in screenRoles) if (id == VesopaCast.role) tr(name),
+                  tv.model ?? tr('Google Cast'),
+                ].join(' · ')),
+                trailing: _moving == tv.id ? const SizedBox.square(dimension: 20, child: CircularProgressIndicator(strokeWidth: 2.5)) : VesopaCast.on == tv || _lit.contains(tv.id) ? const OnNow() : const Icon(Icons.chevron_right_rounded),
+                onTap: _moving == null ? () => _tv(tv) : null,
+              ),
+            if (_tvs.isEmpty)
+              ListTile(
+                leading: const Icon(Icons.tv_off_rounded, color: Tp.muted),
+                title: Text(_looking ? tr('Looking for TVs…') : tr('No TV found')),
+                subtitle: _looking ? null : Text(tr('Check the TV is on and on the same Wi-Fi. On iPhone and iPad, allow Local Network for Vesopa Go in Settings.')),
+              ),
+          ],
+          title(tr('Echo screens')),
+          for (final d in screens) EchoTile(device: d, tills: _list(_alexa?['tills']), onChanged: _echos, say: _tell),
+          if (screens.isEmpty)
+            ListTile(
+              leading: const Icon(Icons.tv_off_rounded, color: Tp.muted),
+              title: Text(tr('No Echo yet')),
+              subtitle: Text(tr('Say "Alexa, open Vesopa Screen" to an Echo Show. It appears here, and you choose what it shows.')),
+            ),
+          if (silent.isNotEmpty || _speakers.isNotEmpty) title(tr('Speakers')),
+          for (final d in silent) EchoTile(device: d, tills: const [], onChanged: _echos, say: _tell),
+          for (final d in _speakers)
+            ListTile(
+              key: ValueKey('screen-speaker-${d['id']}'),
+              leading: Icon(switch ('${d['type']}'.toLowerCase()) { 'castaudio' || 'castvideo' => Icons.cast_rounded, 'tv' => Icons.tv_rounded, 'computer' => Icons.computer_rounded, 'smartphone' || 'tablet' => Icons.smartphone_rounded, _ => Icons.speaker_rounded }, color: d['asleep'] == true ? Tp.muted : null),
+              title: Text('${d['name']}'),
+              subtitle: Text(d['active'] == true ? tr('Playing') : d['asleep'] == true ? tr('Asleep') : tr('Tap to play here')),
+              trailing: _moving == '${d['id']}' ? const SizedBox.square(dimension: 20, child: CircularProgressIndicator(strokeWidth: 2.5)) : d['active'] == true ? const Icon(Icons.graphic_eq_rounded, color: Tp.brandLime) : null,
+              onTap: d['active'] == true || d['restricted'] == true || _moving != null ? null : () => _play(d),
+            ),
+        ]),
+      ),
+    );
+  }
+}
+
+/// One Echo: tap it to choose what it does.
+class EchoTile extends ConsumerWidget {
+  const EchoTile({super.key, required this.device, required this.tills, required this.onChanged, this.trailing, this.say});
+  final Map<String, dynamic> device;
+  final List<Map<String, dynamic>> tills;
+  final Future<void> Function() onChanged;
+  final Widget? trailing;
+  final void Function(String)? say;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final d = device;
+    final waiting = echoHasScreen(d) && '${d['role'] ?? ''}'.isEmpty;
+    final till = tills.length > 1 && d['role'] == 'customer' ? [for (final t in tills) if (t['device'] == d['till']) '${t['name']}'].firstOrNull : null;
+    return ListTile(
+      key: ValueKey('alexa-echo-${d['id']}'),
+      leading: Icon(echoHasScreen(d) ? Icons.tablet_rounded : Icons.speaker_rounded),
+      title: Row(children: [
+        Flexible(child: Text('${d['name'] ?? 'Echo Show'}', maxLines: 1, overflow: TextOverflow.ellipsis)),
+        if (echoOn(d)) ...[const SizedBox(width: 10), const OnNow()],
+      ]),
+      subtitle: Text([echoDoes(d), ?till].join(' · '), style: waiting ? TextStyle(color: Theme.of(context).colorScheme.primary, fontWeight: FontWeight.w700) : null),
+      trailing: trailing ?? const Icon(Icons.chevron_right_rounded),
+      onTap: () => chooseForEcho(context, ref, d, tills, onChanged, say: say),
+    );
+  }
+}
+
+/// What this Echo should do. A screen changes within a few seconds.
+Future<void> chooseForEcho(BuildContext context, WidgetRef ref, Map<String, dynamic> d, List<Map<String, dynamic>> tills, Future<void> Function() onChanged, {void Function(String)? say}) async {
+  say ??= (t) { if (context.mounted) _say(context, t); };
+  final screen = echoHasScreen(d);
+  final pick = await _options(
+    context,
+    title: '${d['name'] ?? 'Echo Show'}',
+    about: screen ? tr('What should this Echo show?') : tr('This Echo has no screen. Order sounds ring a bell for each new order.'),
+    roles: screen ? screenRoles : speakerRoles,
+    current: '${d['role'] ?? ''}',
+  );
+  if (pick == null || !context.mounted) return;
+  final till = screen ? await _whichTill(context, pick, tills, now: d['till'] as String?) : '';
+  if (till == null || !context.mounted) return;
+  try {
+    await ref.read(apiProvider).post('/till/play/alexa/devices/${d['id']}', {'role': pick, if (pick == 'customer' && tills.length > 1) 'till': till});
+    if (pick == 'sounds') {
+      say(tr('Now say "Alexa, open Vesopa Screen" to that Echo to start the order sounds.'));
+    } else if (screen && !echoOn(d)) {
+      say(tr('Saved. Say "Alexa, open Vesopa Screen" to that Echo to show it.'));
+    }
+  } on TapApiError catch (e) {
+    say(e.message);
+  }
+  await onChanged();
+}
+
+/// Things to choose, the one in use ticked.
+Future<String?> _options(BuildContext context, {required String title, required String about, required List<(String, String, IconData)> roles, String? current, List<(String, String, IconData)> extra = const []}) => showModalBottomSheet<String>(
+      context: context,
+      showDragHandle: true,
+      isScrollControlled: true,
+      constraints: const BoxConstraints(maxWidth: 560),
+      builder: (ctx) => SafeArea(
+        child: SingleChildScrollView(
+          child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(20, 0, 20, 10),
+              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Text(title, style: Theme.of(ctx).textTheme.titleLarge?.copyWith(fontWeight: FontWeight.w800)),
+                const SizedBox(height: 2),
+                Text(about, style: const TextStyle(color: Tp.muted)),
+              ]),
+            ),
+            for (final (id, name, icon) in roles)
+              ListTile(
+                key: ValueKey('show-$id'),
+                minTileHeight: 60,
+                leading: Icon(icon),
+                title: Text(tr(name), style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w600)),
+                trailing: id == current ? const Icon(Icons.check_circle_rounded, color: Tp.brandLime) : null,
+                onTap: () => Navigator.pop(ctx, id),
+              ),
+            if (extra.isNotEmpty) const Divider(),
+            for (final (id, name, icon) in extra) ListTile(key: ValueKey('show-$id'), minTileHeight: 56, leading: Icon(icon), title: Text(tr(name)), onTap: () => Navigator.pop(ctx, id)),
+            const SizedBox(height: 12),
+          ]),
+        ),
+      ),
+    );
+
+/// With several tills, whose bill a Customer Display shows: its device, '' for
+/// the last one touched, null when the question was closed.
+Future<String?> _whichTill(BuildContext context, String role, List<Map<String, dynamic>> tills, {String? now}) async {
+  if (role != 'customer' || tills.length < 2) return '';
+  return _options(
+    context,
+    title: tr('Whose bill?'),
+    about: tr('The bill of the till beside this screen'),
+    current: now ?? '',
+    roles: [
+      for (final t in tills) ('${t['device']}', '${t['name']}', Icons.point_of_sale_rounded),
+      ('', 'Any till, the last one used', Icons.all_inclusive_rounded),
+    ],
+  );
+}
+
+/// Puts [role] on [tv]: Vesopa's Cast receiver, given a token for this venue and
+/// screen by the back office. True when it is on.
+Future<bool> castTo(BuildContext context, WidgetRef ref, CastTv tv, String role, {String till = '', void Function(String)? say}) async {
+  say ??= (t) { if (context.mounted) _say(context, t); };
+  final name = [for (final (id, name, _) in screenRoles) if (id == role) tr(name)].firstOrNull ?? role;
+  try {
+    final r = await ref.read(apiProvider).post('/till/play/cast/token', {'role': role, if (till.isNotEmpty) 'till': till});
+    await VesopaCast.show(tv, {'type': 'show', 'role': role, 'token': '${r['token']}', 'api': apiBase});
+    say(tr('{0} is on {1}.', [name, tv.name]));
+    return true;
+  } on TapApiError catch (e) {
+    say(e.message);
+  } on CastFailure catch (e) {
+    say(e.message);
+  } catch (_) {
+    say(tr('Could not reach {0}. Check it is on and on the same Wi-Fi.', [tv.name]));
+  }
+  return false;
+}

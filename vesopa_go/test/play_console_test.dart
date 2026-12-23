@@ -22,6 +22,7 @@ import 'package:vesopa_go/play/cast.dart';
 import 'package:vesopa_go/play/play_state.dart';
 import 'package:vesopa_go/ui/pages/play_alexa.dart';
 import 'package:vesopa_go/ui/pages/play_page.dart';
+import 'package:vesopa_go/ui/pages/play_screens.dart';
 import 'package:vesopa_go/ui/theme.dart';
 
 class _FakeApi extends TapApi {
@@ -29,9 +30,13 @@ class _FakeApi extends TapApi {
   final seeks = <int>[];
   final posts = <(String, Map<String, Object?>)>[];
   bool alexaConnected = true;
+  final reads = <String>[];
+  List<Map<String, dynamic>> tills = const [];
+  List<Map<String, dynamic>> moreEchos = const [];
 
   @override
   Future<Map<String, dynamic>> getJson(String path) async {
+    reads.add(path);
     if (path.startsWith('/till/play/status')) {
       return {
         'enabled': true,
@@ -63,12 +68,14 @@ class _FakeApi extends TapApi {
       return {
         'configured': true,
         'accounts': [if (alexaConnected) {'id': 5, 'linked_by': 'Meirion', 'linked_at': '2026-12-22T10:00:00.000Z'}],
-        'settings': {'look': 'vesopa', 'motion': true, 'adverts': true},
+        'settings': {'look': 'vesopa', 'motion': true, 'adverts': true, 'sounds': true, 'locked': false},
         'venue_look': {'accent': '#E8A33D', 'logo': null},
         'devices': [
           {'id': 'e1', 'name': 'Kitchen Echo Show 15', 'role': 'kitchen', 'last_seen': DateTime.now().toUtc().toIso8601String()},
           {'id': 'e2', 'name': 'Counter Echo Show 8', 'role': 'customer'},
+          ...moreEchos,
         ],
+        'tills': tills,
         'screens': {
           'kitchen': {'title': 'Orders · 3 live', 'line1': '#12 Table 4 · 2 mains', 'line2': 'Say "order 12 is ready"'},
           'customer': {'title': 'Your order', 'line1': 'Flat white, Toastie', 'line2': 'Total £8.40 · #13 ready'},
@@ -90,6 +97,7 @@ class _FakeApi extends TapApi {
     posts.add((path, body));
     if (path.endsWith('/alexa/connect')) return const {'app': 'https://alexa.amazon.com/spa/skill-account-linking-consent?state=S9', 'web': 'https://www.amazon.com/ap/oa?state=S9', 'state': 'S9'};
     if (path.endsWith('/alexa/finish')) return {'connected': body['code'] != null};
+    if (path.endsWith('/cast/token')) return {'token': 'T'};
     if (path.endsWith('/authorize')) return {'url': 'https://layla.amazon.com/api/skill/link/M1?code=c&state=${body['state']}&source=app'};
     return const {};
   }
@@ -242,6 +250,90 @@ void main() {
       await _close(tester, box);
     });
   }
+
+  for (final (name, size, b) in [('ipad', const Size(1194, 834), Brightness.light), ('phone', const Size(390, 844), Brightness.dark)]) {
+    testWidgets('the cast button lists TVs, Echos and speakers; each screen asks what to show ($name)', (tester) async {
+      final key = GlobalKey();
+      final (api, box) = await open(tester, size, b, key);
+      const tv = CastTv(id: 'tv1', name: 'Bar TV', host: '192.168.1.40', port: 8009, model: 'Google TV Streamer');
+      api.moreEchos = const [
+        {'id': 'e3', 'name': 'Echo Show 5', 'role': '', 'screen': true},
+        {'id': 'e4', 'name': 'Echo speaker', 'role': 'nowplaying', 'screen': false},
+      ];
+      api.tills = const [{'device': 't1', 'name': 'Bar till'}, {'device': 't2', 'name': 'Food till'}];
+      await tester.tap(find.byType(CastSignalButton).first);
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 500));
+      expect(find.text('Screens and speakers'), findsOneWidget, reason: 'the cast button opens it');
+      Navigator.of(tester.element(find.text('Screens and speakers'))).pop();
+      await tester.pump(const Duration(milliseconds: 500));
+
+      final context = tester.element(find.byType(PlayPage));
+      showModalBottomSheet<void>(context: context, isScrollControlled: true, constraints: const BoxConstraints(maxWidth: 640), builder: (_) => ScreensSheet(find: (found) async { found(tv); return [tv]; }, showing: (_) async => true));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 600));
+      await tester.pump(const Duration(milliseconds: 100));
+      expect(tester.takeException(), isNull);
+      final sheet = find.byType(ScreensSheet);
+      Finder inSheet(String t) => find.descendant(of: sheet, matching: find.text(t));
+      expect(inSheet('Bar TV'), findsOneWidget);
+      expect(inSheet('Kitchen Echo Show 15'), findsOneWidget);
+      expect(inSheet('Choose what it shows'), findsOneWidget, reason: 'an Echo is listed before it has a screen');
+      await _shot(tester, key, dir, 'screens-$name');
+      Future<void> tap(Finder f) async {
+        await tester.ensureVisible(f);
+        await tester.pump(const Duration(milliseconds: 300));
+        await tester.tap(f);
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 500));
+      }
+
+      // An Echo Show: which screen, then whose bill.
+      await tester.dragUntilVisible(find.byKey(const ValueKey('alexa-echo-e3')), find.descendant(of: sheet, matching: find.byType(ListView)), const Offset(0, -80));
+      await tap(find.descendant(of: sheet, matching: find.byKey(const ValueKey('alexa-echo-e3'))));
+      for (final r in ['customer', 'kitchen', 'nowplaying']) {
+        expect(find.byKey(ValueKey('show-$r')), findsOneWidget);
+      }
+      await _shot(tester, key, dir, 'screens-choose-$name');
+      await tap(find.byKey(const ValueKey('show-customer')));
+      expect(find.text('Whose bill?'), findsOneWidget);
+      await tap(find.byKey(const ValueKey('show-t2')));
+      expect(api.posts.last.$1, '/till/play/alexa/devices/e3');
+      expect(api.posts.last.$2, {'role': 'customer', 'till': 't2'});
+
+      // An Echo with no screen: music or order sounds, never a screen.
+      await tester.dragUntilVisible(find.byKey(const ValueKey('alexa-echo-e4')), find.descendant(of: sheet, matching: find.byType(ListView)), const Offset(0, -80));
+      await tap(find.descendant(of: sheet, matching: find.byKey(const ValueKey('alexa-echo-e4'))));
+      expect(find.byKey(const ValueKey('show-kitchen')), findsNothing);
+      await tap(find.byKey(const ValueKey('show-sounds')));
+      expect(api.posts.last.$1, '/till/play/alexa/devices/e4');
+      expect(api.posts.last.$2, {'role': 'sounds'});
+
+      // A TV already showing Vesopa can be given another screen, or stopped.
+      await tester.dragUntilVisible(find.byKey(const ValueKey('screen-tv-tv1')), find.descendant(of: sheet, matching: find.byType(ListView)), const Offset(0, 80));
+      await tap(find.byKey(const ValueKey('screen-tv-tv1')));
+      expect(find.byKey(const ValueKey('show-stop')), findsOneWidget);
+      expect(find.byKey(const ValueKey('show-kitchen')), findsOneWidget);
+      Navigator.of(tester.element(find.byKey(const ValueKey('show-stop')))).pop();
+      await tester.pump(const Duration(milliseconds: 500));
+      expect(tester.takeException(), isNull);
+      await _close(tester, box);
+    });
+  }
+
+  testWidgets('a change made somewhere else shows without waiting', (tester) async {
+    final (api, box) = await open(tester, const Size(1194, 834), Brightness.light, GlobalKey());
+    api.reads.clear();
+    playMoved('screens');
+    await tester.pump(const Duration(milliseconds: 400));
+    expect(api.reads, contains('/till/play/alexa'));
+    api.reads.clear();
+    playMoved('player');
+    await tester.pump(const Duration(milliseconds: 500));
+    expect(api.reads, contains('/till/play/spotify/player'));
+    await tester.pump(const Duration(seconds: 1));
+    await _close(tester, box);
+  });
 
   test('only the Alexa app\'s own address asks to connect', () {
     const q = '?client_id=vesopa-play-alexa&state=A%2BB';

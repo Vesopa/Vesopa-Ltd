@@ -42,6 +42,11 @@ class VesopaCast {
   /// found or opened, and while a connection is lost (owner, 2026-12-22).
   static final phase = ValueNotifier<CastPhase>(CastPhase.idle);
   static CastTv? _on;
+
+  /// The TV showing Vesopa now, and which of its screens this device put there
+  /// (null when another device did).
+  static CastTv? get on => _on;
+  static String? role;
   static Timer? _watch;
   static int _misses = 0;
 
@@ -85,6 +90,7 @@ class VesopaCast {
     } else if (showing == false || _misses >= 9) {
       _watch?.cancel();
       _on = null;
+      role = null;
       phase.value = CastPhase.idle;
     } else if (_misses >= 2) {
       phase.value = CastPhase.lost;
@@ -100,7 +106,8 @@ class VesopaCast {
   static const _finder = MethodChannel('com.vesopa.go/castfind');
 
   /// The TVs that answer within [wait].
-  static Future<List<CastTv>> find({Duration wait = const Duration(seconds: 4)}) async {
+  /// [onFound] is told of each as it answers.
+  static Future<List<CastTv>> find({Duration wait = const Duration(seconds: 4), void Function(CastTv tv)? onFound}) async {
     if (!supported) return const [];
     final found = <String, CastTv>{};
     _finder.setMethodCallHandler((call) async {
@@ -108,7 +115,10 @@ class VesopaCast {
       final a = Map<String, dynamic>.from(call.arguments as Map);
       final txt = a['txt'] is Map ? {for (final e in (a['txt'] as Map).entries) '${e.key}': '${e.value}'} : const <String, String>{};
       final tv = tvFrom('${a['service'] ?? ''}', txt, ['${a['host'] ?? ''}'].where((h) => h.isNotEmpty).toList(), a['port'] is num ? (a['port'] as num).toInt() : 0);
-      if (tv != null) found[tv.id] = tv;
+      if (tv != null) {
+        found[tv.id] = tv;
+        onFound?.call(tv);
+      }
       return null;
     });
     try {
@@ -137,6 +147,39 @@ class VesopaCast {
     return CastTv(id: (txt['id'] ?? '').isNotEmpty ? txt['id']! : service, name: name, host: host, port: port, model: txt['md']);
   }
 
+  /// Whether [tv] shows Vesopa now, for one another device or an earlier run of
+  /// Go put it on. Such a TV is then followed as this device's own.
+  static Future<bool> showing(CastTv tv) async {
+    try {
+      final link = await _CastLink.open(tv);
+      try {
+        final on = await link.showing(appId).timeout(const Duration(seconds: 5));
+        if (on && _on == null && phase.value == CastPhase.idle) _follow(tv);
+        return on;
+      } finally {
+        await link.close();
+      }
+    } catch (_) {
+      return false;
+    }
+  }
+
+  /// Takes Vesopa off [tv]; it goes back to its own home screen.
+  static Future<void> stop(CastTv tv) async {
+    final link = await _CastLink.open(tv);
+    try {
+      await link.stop(appId).timeout(const Duration(seconds: 8), onTimeout: () => throw CastFailure(tr('The TV did not answer in time. Check it is on and on the same Wi-Fi.')));
+    } finally {
+      await link.close();
+    }
+    if (_on == tv) {
+      _watch?.cancel();
+      _on = null;
+      role = null;
+      phase.value = CastPhase.idle;
+    }
+  }
+
   /// Opens Vesopa's receiver on [tv] and sends it [message] (JSON). Throws a
   /// [CastFailure] with words a clerk can act on.
   static Future<void> show(CastTv tv, Map<String, Object?> message, {Duration timeout = const Duration(seconds: 20)}) async {
@@ -151,6 +194,7 @@ class VesopaCast {
         await link.close();
       }
       opened = true;
+      role = message['role'] as String?;
     } finally {
       if (opened) {
         _follow(tv);
@@ -254,6 +298,22 @@ class _CastLink {
     final s = (await status).json!['status'];
     final apps = s is Map ? s['applications'] : null;
     return apps is List && apps.any((a) => a is Map && a['appId'] == appId);
+  }
+
+  Future<void> stop(String appId) async {
+    Future<Map?> running() async {
+      final status = _inbox.stream.firstWhere((f) => f.namespace == _nsReceiver && f.json?['type'] == 'RECEIVER_STATUS');
+      _send('receiver-0', _nsReceiver, {'type': 'GET_STATUS', 'requestId': ++_request});
+      final s = (await status).json!['status'];
+      final apps = s is Map ? s['applications'] : null;
+      return apps is List ? apps.whereType<Map>().where((a) => a['appId'] == appId).firstOrNull : null;
+    }
+
+    _send('receiver-0', _nsConnection, const {'type': 'CONNECT'});
+    final app = await running();
+    if (app == null) return;
+    _send('receiver-0', _nsReceiver, {'type': 'STOP', 'sessionId': '${app['sessionId']}', 'requestId': ++_request});
+    await Future<void>.delayed(const Duration(milliseconds: 600));
   }
 
   Future<void> close() async {
