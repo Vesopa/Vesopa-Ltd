@@ -187,6 +187,8 @@ function walletCore({ pool, secret, clock = () => new Date(), dayNightSchedule =
     // card still carried the Vesopa V and green band because a logo had been
     // uploaded on the Wallet screen, which used to switch the look off).
     brand.look_art = String(slug).toLowerCase();
+    // The Hold Near Reader card's own look (wallet_apple.js, NFC edition only).
+    if (look.nfcCard) brand.nfc_card = look.nfcCard;
 
     // A card with a day look and a night look (venue_looks.js `card`,
     // wallet_daynight.js): the phase's colours, Google pictures and Apple art
@@ -2343,13 +2345,16 @@ ${socialHead({
   p{margin:0 0 20px;color:#9aa7b4;font-size:.95rem}
   a{display:block;margin-top:12px;text-decoration:none}
   a svg{display:block;width:100%;height:auto;max-width:15rem;margin:0 auto}
+  .again{margin:10px 0 0;font-size:.85rem}
+  .again a{display:inline;margin:0;color:#e6edf3;text-decoration:underline}
   .fine{margin:18px 0 0;color:#6b7889;font-size:.78rem}
 </style>
 <div class="card">
   ${logo ? `<img class="logo" src="${escapeHtml(logo)}" alt="">` : ''}
   <h1>You're in</h1>
   <p>Add your card to your phone.</p>
-  ${available.apple ? `<a href="/wallet/c/${encodeURIComponent(token)}">${appleWalletBadge()}</a>` : ''}
+  ${available.apple ? `<a href="/wallet/c/${encodeURIComponent(token)}">${appleWalletBadge()}</a>
+  <p class="again">No card in Wallet? Tap the button again, or <a href="/wallet/c/${encodeURIComponent(token)}?card=standard">get the standard card</a>.</p>` : ''}
   ${available.google ? `<a href="/wallet/s/${encodeURIComponent(token)}">${googleWalletBadge()}</a>` : ''}
   <p class="fine">Show the card at the till to collect points.</p>
 </div>`;
