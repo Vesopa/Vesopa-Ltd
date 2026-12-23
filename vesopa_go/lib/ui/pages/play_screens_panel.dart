@@ -21,7 +21,10 @@ import 'play_speakers.dart' show PlayBusy;
 import 'package:vesopa_go/l10n/tr.dart';
 
 class ScreensPanel extends ConsumerStatefulWidget {
-  const ScreensPanel({super.key, required this.alexa, required this.asked, required this.onChanged, required this.down, this.look = 0, this.find, this.showing});
+  const ScreensPanel({super.key, required this.alexa, required this.asked, required this.onChanged, required this.down, this.low = false, this.look = 0, this.find, this.showing});
+
+  /// A page with little height: a small picture beside the name, keys under.
+  final bool low;
 
   /// One under another (a phone); else side by side, sliding when they are many.
   final bool down;
@@ -181,6 +184,7 @@ class _ScreensPanelState extends ConsumerState<ScreensPanel> {
           onTap: () => _tv(tv),
           onRole: (role) => _put(tv, role),
           down: widget.down,
+          low: widget.low,
         ),
       for (final d in echos)
         _ScreenCard(
@@ -197,6 +201,7 @@ class _ScreensPanelState extends ConsumerState<ScreensPanel> {
           onTap: () => chooseForEcho(context, ref, d, tills, widget.onChanged),
           onRole: (role) => _echo(d, role),
           down: widget.down,
+          low: widget.low,
         ),
     ];
     final plain = TextStyle(fontSize: 16, height: 1.35, color: context.playQuiet);
@@ -207,16 +212,16 @@ class _ScreensPanelState extends ConsumerState<ScreensPanel> {
         widget.down
             ? Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [for (final (i, c) in cards.indexed) ...[if (i > 0) const SizedBox(height: 22), c]])
             : LayoutBuilder(builder: (context, box) {
-                const gap = 20.0;
+                final gap = widget.low ? 14.0 : 20.0;
                 // Two of them fill the column beside the speakers; on a whole
                 // row of their own, as many as there is room for.
-                final least = 158 * context.playText.clamp(1.0, 1.5);
+                final least = (widget.low ? 172 : 158) * context.playText.clamp(1.0, 1.5);
                 final across = ((box.maxWidth + gap) / (least + gap)).floor().clamp(1, cards.length.clamp(2, 5));
                 final width = math.min((box.maxWidth - gap * (across - 1)) / across, 300.0);
                 return SingleChildScrollView(
                   scrollDirection: Axis.horizontal,
                   clipBehavior: Clip.none,
-                  child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [for (final (i, c) in cards.indexed) ...[if (i > 0) const SizedBox(width: gap), SizedBox(width: width, child: c)]]),
+                  child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [for (final (i, c) in cards.indexed) ...[if (i > 0) SizedBox(width: gap), SizedBox(width: width, child: c)]]),
                 );
               }),
       if (more > 0)
@@ -265,9 +270,9 @@ class _ScreensPanelState extends ConsumerState<ScreensPanel> {
 }
 
 class _ScreenCard extends StatelessWidget {
-  const _ScreenCard({super.key, required this.id, required this.name, required this.does, required this.on, required this.role, required this.screen, required this.onTap, required this.onRole, required this.moving, required this.down, this.asks = false});
+  const _ScreenCard({super.key, required this.id, required this.name, required this.does, required this.on, required this.role, required this.screen, required this.onTap, required this.onRole, required this.moving, required this.down, required this.low, this.asks = false});
   final String id, name, does, role;
-  final bool on, down;
+  final bool on, down, low;
 
   /// It waits for somebody to choose.
   final bool asks;
@@ -291,6 +296,36 @@ class _ScreenCard extends StatelessWidget {
           ]),
         ]);
         final keys = _Keys(id: id, role: role, moving: moving, onRole: onRole);
+        if (low) {
+          return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+            Semantics(
+              container: true,
+              button: true,
+              child: InkWell(
+                borderRadius: BorderRadius.circular(10),
+                onTap: moving == null ? onTap : null,
+                child: SizedBox(
+                  height: 52,
+                  child: Row(children: [
+                    ScreenPicture(role: role, screen: screen, width: 64),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Column(mainAxisAlignment: MainAxisAlignment.center, crossAxisAlignment: CrossAxisAlignment.start, children: [
+                        Row(children: [
+                          if (on) const Padding(padding: EdgeInsets.only(right: 6), child: OnNow(small: true)),
+                          Expanded(child: Text(name, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 17, height: 1.2, fontWeight: FontWeight.w700))),
+                        ]),
+                        Text(asks || role == screenOff ? tr('Choose') : does, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 15, height: 1.25, fontWeight: asks ? FontWeight.w700 : null, color: asks ? context.playInk : context.playQuiet)),
+                      ]),
+                    ),
+                  ]),
+                ),
+              ),
+            ),
+            const SizedBox(height: 8),
+            keys,
+          ]);
+        }
         return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
           Semantics(
             container: true,

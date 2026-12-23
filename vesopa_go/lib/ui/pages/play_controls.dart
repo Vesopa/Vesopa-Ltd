@@ -70,6 +70,7 @@ class PlayButtons extends StatelessWidget {
     this.modeWhy,
     this.centred = false,
     this.spread = false,
+    this.low = false,
   });
   final bool playing;
   final bool busy;
@@ -88,11 +89,14 @@ class PlayButtons extends StatelessWidget {
   /// From one side of the room to the other, as in the bar.
   final bool spread;
 
+  /// The bar of a page with little height: a smaller Play, still 60.
+  final bool low;
+
   @override
   Widget build(BuildContext context) => LayoutBuilder(builder: (context, box) {
-        final tight = box.maxWidth < 72 + 4 * 56;
+        final tight = low || box.maxWidth < 72 + 4 * 56;
         final side = tight ? 48.0 : 56.0;
-        final main = tight ? (box.maxWidth - 4 * side).clamp(48.0, 64.0) : 72.0;
+        final main = tight ? (box.maxWidth - 4 * side).clamp(48.0, low ? 60.0 : 64.0) : 72.0;
         final gap = ((box.maxWidth - main - 4 * side) / 4).clamp(0.0, spread ? 40.0 : 14.0);
         final go = playWhy == null ? onPlay : () => playSay(context, playWhy!);
         final next = switch (repeat) { 'off' => 'context', 'context' => 'track', _ => 'off' };

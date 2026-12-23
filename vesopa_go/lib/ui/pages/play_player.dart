@@ -87,7 +87,7 @@ class PlayerView {
 
   Widget seek() => PlaySeek(at: at, of: of, still: last, onChanged: onSeek, onChangeEnd: onSeekEnd);
 
-  Widget buttons({bool centred = true, bool spread = false}) => PlayButtons(
+  Widget buttons({bool centred = true, bool spread = false, bool low = false}) => PlayButtons(
         playing: playing,
         busy: loading,
         onPlay: onPlay,
@@ -102,6 +102,7 @@ class PlayerView {
         modeWhy: modeWhy,
         centred: centred,
         spread: spread,
+        low: low,
       );
 
   Widget volume({bool thick = false}) => apple ? DeviceVolume(thick: thick) : PlayVolume(thick: thick);
@@ -377,7 +378,10 @@ BuildContext _page(BuildContext context) => Navigator.of(context).context;
 ///   * a phone: song, controls, volume and the speaker;
 ///   * a TV or a phone turned: one slim row, the place in the song along its top.
 class PlayBar extends StatelessWidget {
-  const PlayBar({super.key, required this.connected});
+  const PlayBar({super.key, required this.connected, this.low = false});
+
+  /// The page has little height to spare (an iPad across, but for the largest).
+  final bool low;
 
   /// Spotify can be asked for its speakers.
   final bool connected;
@@ -410,7 +414,7 @@ class PlayBar extends StatelessWidget {
                 child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
                   if (!wide && !two) _Along(v: v),
                   Padding(
-                    padding: EdgeInsets.fromLTRB(edge + safe.left, slim ? 6 : 12, edge + safe.right, (slim ? 6 : 12) + safe.bottom),
+                    padding: EdgeInsets.fromLTRB(edge + safe.left, slim ? 6 : wide && low ? 4 : 12, edge + safe.right, (slim ? 6 : wide && low ? 4 : 12) + safe.bottom),
                     child: FocusTraversalGroup(child: body),
                   ),
                 ]),
@@ -421,9 +425,9 @@ class PlayBar extends StatelessWidget {
       );
 
   Widget _wide(BuildContext context, PlayerView v) => Row(children: [
-        Expanded(child: _Song(v: v, cover: 92, size: 24)),
+        Expanded(child: _Song(v: v, cover: low ? 76 : 92, size: low ? 22 : 24)),
         const SizedBox(width: 36),
-        Expanded(child: Column(mainAxisSize: MainAxisSize.min, children: [v.buttons(spread: true), v.seek()])),
+        Expanded(child: Column(mainAxisSize: MainAxisSize.min, children: [v.buttons(spread: true, low: low), v.seek()])),
         const SizedBox(width: 36),
         Expanded(child: Row(children: [Expanded(child: v.volume(thick: true)), const SizedBox(width: 8), const _Open()])),
       ]);

@@ -2,6 +2,7 @@
 // whole, 4 px corners and nothing on top of them, as Spotify asks; one tap plays.
 
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -34,16 +35,22 @@ class PlayShelf {
 
 /// The parts side by side, each two covers deep.
 class CoverColumns extends StatelessWidget {
-  const CoverColumns({super.key, required this.shelves, required this.gap});
+  const CoverColumns({super.key, required this.shelves, required this.gap, this.most = double.infinity});
   final List<PlayShelf> shelves;
   final double gap;
+
+  /// The largest a cover may be, where the page is low.
+  final double most;
 
   @override
   Widget build(BuildContext context) => LayoutBuilder(builder: (context, box) {
         const between = 20.0;
         final each = (box.maxWidth - gap * (shelves.length - 1)) / shelves.length;
-        final across = ((each + between) / 213).round().clamp(2, 8);
-        final size = (each - between * (across - 1)) / across;
+        var across = ((each + between) / 213).round().clamp(2, 8);
+        final size = math.min((each - between * (across - 1)) / across, most);
+        across = math.max(across, ((each + 14) / (size + 14)).floor());
+        // Smaller covers still reach both edges of their part.
+        final apart = (each - size * across) / (across - 1) - 0.01;
         return Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
           for (final (i, s) in shelves.indexed) ...[
             if (i > 0) SizedBox(width: gap),
@@ -52,7 +59,7 @@ class CoverColumns extends StatelessWidget {
               child: FocusTraversalGroup(
                 child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                   ShelfName(s),
-                  Wrap(spacing: between, runSpacing: 8, children: [for (final c in s.covers.take(across * 2)) CoverTile(c, size: size)]),
+                  Wrap(spacing: apart, runSpacing: 8, children: [for (final c in s.covers.take(across * 2)) CoverTile(c, size: size)]),
                 ]),
               ),
             ),

@@ -122,9 +122,14 @@ IconData speakerIcon(String type) => switch (type.toLowerCase()) {
 String speakerName(Object? name) => '${name ?? ''}'.toLowerCase().replaceAll(RegExp(r'[^\p{L}\p{N}]+', unicode: true), '');
 
 class OnNow extends StatelessWidget {
-  const OnNow({super.key});
+  const OnNow({super.key, this.small = false});
+
+  /// The dot alone, where there is no room for its words; they are read out.
+  final bool small;
   @override
-  Widget build(BuildContext context) => Row(mainAxisSize: MainAxisSize.min, children: [
+  Widget build(BuildContext context) => small
+      ? Semantics(label: tr('On now'), child: Container(width: 9, height: 9, decoration: const BoxDecoration(color: Tp.brandLime, shape: BoxShape.circle)))
+      : Row(mainAxisSize: MainAxisSize.min, children: [
         Container(width: 9, height: 9, decoration: const BoxDecoration(color: Tp.brandLime, shape: BoxShape.circle)),
         const SizedBox(width: 7),
         Text(tr('On now'), style: TextStyle(fontSize: 15, fontWeight: FontWeight.w600, color: context.playInk)),

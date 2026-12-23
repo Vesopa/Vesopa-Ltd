@@ -119,6 +119,7 @@ class AppleMusicOnDevice {
   /// Stops and empties what was queued: the account has been disconnected.
   static Future<void> stop() async {
     pending.value = null;
+    now.value = const AppleMusicState();
     try {
       await _ch.invokeMethod('stop');
     } catch (_) {}

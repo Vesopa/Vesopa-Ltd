@@ -333,6 +333,7 @@ void main() {
     AudioRoutes.debugRoute = const AudioRoute(volume: 0.5);
     AudioRoutes.debugOutputs = const [];
     AudioRoutes.debugVolumes.clear();
+    AppleMusicOnDevice.now.value = const AppleMusicState();
     VesopaCast.tvs.value = const [];
   });
   tearDown(() => AudioRoutes.debugRoute = null);
@@ -406,15 +407,16 @@ void main() {
       expect(tops.toSet(), hasLength(1));
       // The screens show the venue's own orders and bill.
       final kitchen = find.byKey(const ValueKey('play-echo-e1'));
-      for (final t in ['#12', '#13', '#14', 'Table 4', '2 Burger', 'On now']) {
+      for (final t in ['#12', '#13', '#14', 'Table 4', '2 Burger']) {
         expect(find.descendant(of: kitchen, matching: find.text(t)), findsOneWidget, reason: t);
       }
+      expect(find.descendant(of: kitchen, matching: find.byType(OnNow)), findsOneWidget);
       final counter = find.byKey(const ValueKey('play-echo-e2'));
       for (final t in ['2 x Flat white', '£6.40', '£15.10', 'Customer Display']) {
         expect(find.descendant(of: counter, matching: find.text(t)), findsOneWidget, reason: t);
       }
       expect(find.descendant(of: counter, matching: find.text('Oat milk')), findsNothing, reason: 'the small lines are left to the real one');
-      expect(find.descendant(of: counter, matching: find.text('On now')), findsNothing);
+      expect(find.descendant(of: counter, matching: find.byType(OnNow)), findsNothing);
       await _shot(tester, key, dir, 'ipad-landscape-${b.name}');
       await _close(tester, box);
       debugDefaultTargetPlatformOverride = null;
@@ -683,9 +685,10 @@ void main() {
     VesopaCast.debugOn(counterTv, 'kitchen');
     final (_, box) = await open(tester, const Size(1194, 834), Brightness.dark, GlobalKey());
     final tv = find.byKey(const ValueKey('play-tv-tv1'));
-    for (final t in ['Counter TV', 'Kitchen Display', 'On now', '#12']) {
+    for (final t in ['Counter TV', 'Kitchen Display', '#12']) {
       expect(find.descendant(of: tv, matching: find.text(t)), findsOneWidget, reason: t);
     }
+    expect(find.descendant(of: tv, matching: find.byType(OnNow)), findsOneWidget);
     VesopaCast.debugOn(counterTv, 'nowplaying');
     await tester.pump();
     playMoved('screens');
@@ -894,7 +897,7 @@ void main() {
 
   testWidgets('Wake: says the words, and plays there once the speaker is awake', (tester) async {
     final (api, box) = await open(tester, const Size(1194, 834), Brightness.light, GlobalKey());
-    expect(find.text('Asleep, tap to wake'), findsOneWidget);
+    expect(find.text('Asleep'), findsOneWidget);
     await tapOn(tester, find.text('Terrace Echo'));
     expect(api.moves, ['d3'], reason: 'some wake by themselves');
     expect(find.text('"Alexa, Spotify Connect"'), findsOneWidget);
@@ -1387,4 +1390,76 @@ void main() {
       debugDefaultTargetPlatformOverride = null;
     });
   }
+
+  // The owner's own iPad is 1080 by 810; the smallest is 1024 by 768. All that
+  // the design shows is in sight there, over the bar, without scrolling.
+  for (final (name, size, b, apple) in const [
+    ('ipad-10-spotify-light', Size(1080, 810), Brightness.light, false),
+    ('ipad-10-spotify-dark', Size(1080, 810), Brightness.dark, false),
+    ('ipad-10-apple-light', Size(1080, 810), Brightness.light, true),
+    ('ipad-10-apple-dark', Size(1080, 810), Brightness.dark, true),
+    ('ipad-1024x768', Size(1024, 768), Brightness.light, false),
+    ('ipad-11', Size(1194, 834), Brightness.light, false),
+  ]) {
+    testWidgets('all in sight without scrolling: $name', (tester) async {
+      debugDefaultTargetPlatformOverride = TargetPlatform.iOS;
+      // The status bar, and on the 11-inch the home bar too.
+      tester.view.padding = FakeViewPadding(top: 24, bottom: size.width == 1194 ? 20 : 0);
+      if (apple) {
+        await appleOn(tester, () => const {'playing': true, 'title': 'Second Sitting', 'subtitle': 'The Night Kitchen', 'image': 'https://art.test/4.png', 'link': 'https://music.apple.com/x', 'time': 30.0, 'duration': 200.0}, answer: (c) {
+          Map<String, Object?> row(int i, String n, String type) => {'type': type, 'id': '90$i', 'library_id': 'i.$i', 'name': n, 'artist': 'Nan Bowen', 'image': 'https://art.test/${i % 6 + 1}.png'};
+          return switch (c.method) {
+            'recent' => [for (final (i, n) in ['Slow Tides', 'Brass Band', 'Shelf Radio', 'Morning Mix'].indexed) row(i + 3, n, 'albums')],
+            'tracks' => [for (final (i, n) in ['Velvet Ferry', 'Pickled Moon', 'Night Tram', 'Late Service'].indexed) row(i, n, 'songs')],
+            _ => null,
+          };
+        });
+      }
+      final fake = _FakeApi()
+        ..apple = {'connected': true}
+        ..alexaMore = {
+          'devices': [{'id': 'e1', 'name': 'Echo Show 5', 'role': 'kitchen', 'last_seen': DateTime.now().toUtc().toIso8601String()}],
+        };
+      final key = GlobalKey();
+      final (_, box) = await open(tester, size, b, key, fake: fake, tvs: const [counterTv], lit: const [counterTv]);
+      expect(tester.takeException(), isNull);
+      final bar = tester.getRect(find.byKey(const ValueKey('play-bar'))).top;
+      for (final f in [find.byType(CoverTile), find.byKey(const ValueKey('speaker-here')), find.byKey(const ValueKey('speaker-cast-tv1')), find.byKey(const ValueKey('speaker-echo-e1')), find.byKey(const ValueKey('set-e1-kitchen')), find.byKey(const ValueKey('set-tv1-customer'))]) {
+        expect(f, findsWidgets);
+        for (final e in f.evaluate()) {
+          final r = tester.getRect(find.byElementPredicate((x) => x == e));
+          expect(r.bottom, lessThanOrEqualTo(bar), reason: '$f');
+          expect(r.right, lessThanOrEqualTo(size.width), reason: '$f');
+        }
+      }
+      expect(tester.getSize(find.byType(CoverTile).first).width, greaterThanOrEqualTo(130));
+      expect(size.height - bar, lessThanOrEqualTo(117 + (size.width == 1194 ? 20 : 0)));
+      // One speaker is lit: the chosen service's. The other says what it plays.
+      final lit = find.byType(PlayingBars).evaluate().length;
+      expect(lit, apple ? 1 : 2, reason: 'the speaker, and on Spotify the cover too');
+      if (apple) expect(find.text('Playing Spotify'), findsOneWidget);
+      // What each screen shows is there in full words.
+      final words = tester.renderObject<RenderParagraph>(find.descendant(of: find.byKey(const ValueKey('play-echo-e1')), matching: find.text('Kitchen Display')));
+      expect(words.didExceedMaxLines, isFalse);
+      await _shot(tester, key, dir, name);
+      await _close(tester, box);
+      debugDefaultTargetPlatformOverride = null;
+    });
+  }
+
+  testWidgets('Apple Music left playing here is said beside Spotify, until it stops', (tester) async {
+    debugDefaultTargetPlatformOverride = TargetPlatform.iOS;
+    var playing = true;
+    await appleOn(tester, () => {'playing': playing, 'title': 'Second Sitting', 'time': 30.0, 'duration': 200.0});
+    SharedPreferences.setMockInitialValues({});
+    AppleMusicOnDevice.now.value = const AppleMusicState(playing: true, title: 'Second Sitting');
+    final (_, box) = await open(tester, const Size(1366, 1024), Brightness.light, GlobalKey());
+    expect(find.text('Playing Apple Music'), findsOneWidget);
+    playing = false;
+    await tester.pump(const Duration(seconds: 5));
+    await tester.pump(const Duration(milliseconds: 200));
+    expect(find.text('Playing Apple Music'), findsNothing);
+    await _close(tester, box);
+    debugDefaultTargetPlatformOverride = null;
+  });
 }

@@ -278,6 +278,9 @@ class _PlayPageState extends ConsumerState<PlayPage> {
     // Large letters take the room of a smaller page.
     final room = width / (1 + (context.playText - 1).clamp(0, 2) * 0.6);
     final wide = room >= 1000 && MediaQuery.sizeOf(context).height >= 620;
+    // An iPad across is low: the strips under the covers are smaller there, so
+    // that all of it is in sight at once (owner's iPad, 1080 by 810).
+    final low = wide && MediaQuery.sizeOf(context).height < 900;
     final settings = IconButton(
       key: const ValueKey('play-settings'),
       iconSize: 28,
@@ -298,13 +301,13 @@ class _PlayPageState extends ConsumerState<PlayPage> {
       ),
     );
     return Scaffold(
-      appBar: wide ? _wideTop(context, home, settings, width) : _bar(context, actions: [const CastSignalButton(size: 26), settings]),
+      appBar: wide ? _wideTop(context, home, settings, width, low: low) : _bar(context, actions: [const CastSignalButton(size: 26), settings]),
       body: SafeArea(
         top: false,
         bottom: false,
-        child: RefreshIndicator(onRefresh: _refresh, child: _body(context, home, width: width, room: room, wide: wide)),
+        child: RefreshIndicator(onRefresh: _refresh, child: LayoutBuilder(builder: (context, box) => _body(context, home, width: width, room: room, wide: wide, low: low ? box.maxHeight : null))),
       ),
-      bottomNavigationBar: PlayBar(connected: _home.spotifyOn),
+      bottomNavigationBar: PlayBar(connected: _home.spotifyOn, low: low),
     );
   }
 
@@ -319,8 +322,8 @@ class _PlayPageState extends ConsumerState<PlayPage> {
   }
 
   /// A wide page: everything about whose music it is, and Search, in one line.
-  PreferredSizeWidget _wideTop(BuildContext context, PlayHome home, Widget settings, double width) => AppBar(
-        toolbarHeight: 88,
+  PreferredSizeWidget _wideTop(BuildContext context, PlayHome home, Widget settings, double width, {required bool low}) => AppBar(
+        toolbarHeight: low ? 72 : 88,
         titleSpacing: 0,
         title: Row(children: [
           Text(tr('Vesopa Play'), style: const TextStyle(fontSize: 30, fontWeight: FontWeight.w800, letterSpacing: -0.5)),
@@ -344,7 +347,13 @@ class _PlayPageState extends ConsumerState<PlayPage> {
 
   VoidCallback? _search(PlayHome home) => home.service == 'apple' ? (home.appleOn ? () => showAppleSearch(context) : null) : (_home.spotifyOn ? () => showPlaySearch(context) : null);
 
-  Widget _body(BuildContext context, PlayHome home, {required double width, required double room, required bool wide}) {
+  /// All there is on a low page besides the covers themselves: their heading,
+  /// names and gap, the heading of the strips, the strips, and the foot.
+  static const _under = 48.0 + 34 * 2 + 8 + 48 + _lowStrip + 10;
+  static const _lowStrip = 116.0;
+
+  /// [low]: the height there is, where everything is to be in sight at once.
+  Widget _body(BuildContext context, PlayHome home, {required double width, required double room, required bool wide, double? low}) {
     final edge = width >= 1000 ? 32.0 : width >= 640 ? 24.0 : 16.0;
     final large = room >= 640;
     final gap = (width * 0.031).clamp(28.0, 42.0);
@@ -358,7 +367,7 @@ class _PlayPageState extends ConsumerState<PlayPage> {
     if (panel != null) {
       covers = inset(panel);
     } else if (shelves.isNotEmpty) {
-      covers = wide ? inset(CoverColumns(shelves: shelves, gap: gap)) : CoverRows(shelves: shelves, size: size, edge: edge);
+      covers = wide ? inset(CoverColumns(shelves: shelves, gap: gap, most: low == null ? double.infinity : ((low - _under) / 2).clamp(130, 400).toDouble())) : CoverRows(shelves: shelves, size: size, edge: edge);
     } else if (reading) {
       covers = inset(CoversComing(size: size, count: wide ? 6 : 4));
     } else {
@@ -371,7 +380,7 @@ class _PlayPageState extends ConsumerState<PlayPage> {
     final speakers = Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
       PlayTitle(tr('Speakers'), hint: tr('Shows all of them'), onTap: () => showPlaySpeakers(context, service: home.service, connected: _home.spotifyOn)),
       SpeakersList(
-        look: large ? SpeakersLook.strip : SpeakersLook.rows,
+        look: low != null ? SpeakersLook.low : large ? SpeakersLook.strip : SpeakersLook.rows,
         connected: _home.spotifyOn,
         refused: _home.refused,
         service: home.service,
@@ -380,20 +389,22 @@ class _PlayPageState extends ConsumerState<PlayPage> {
         onEchos: _home.loadAlexa,
       ),
     ]);
-    final screens = ScreensPanel(alexa: home.alexa, asked: home.alexaAsked, onChanged: _home.loadAlexa, down: !large, look: _look, find: widget.findTvs, showing: widget.tvShowing);
+    final screens = ScreensPanel(alexa: home.alexa, asked: home.alexaAsked, onChanged: _home.loadAlexa, down: !large, low: low != null, look: _look, find: widget.findTvs, showing: widget.tvShowing);
     final videos = _hasVideos ? Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [PlayTitle(tr('Videos')), const PlayCard(child: VenueVideos())]) : null;
 
-    return ListView(padding: EdgeInsets.fromLTRB(0, wide ? 0 : 2, 0, 28), children: [
+    return ListView(padding: EdgeInsets.fromLTRB(0, wide ? 0 : 2, 0, low == null ? 28 : 10), children: [
       if (!wide) inset(_top(context, home, width: width, large: large)),
       covers,
-      SizedBox(height: wide ? 8 : 12),
+      SizedBox(height: low != null ? 0 : wide ? 8 : 12),
       if (wide)
         inset(LayoutBuilder(builder: (context, box) {
           final each = (box.maxWidth - gap * 2) / 3;
+          // Low: more to the screens, so that two of them have their words.
+          final right = low == null ? each : (box.maxWidth - gap) * 0.42;
           return Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            SizedBox(width: each * 2 + gap, child: FocusTraversalGroup(child: speakers)),
+            SizedBox(width: box.maxWidth - gap - right, child: FocusTraversalGroup(child: speakers)),
             SizedBox(width: gap),
-            SizedBox(width: each, child: FocusTraversalGroup(child: screens)),
+            SizedBox(width: right, child: FocusTraversalGroup(child: screens)),
           ]);
         }))
       else ...[

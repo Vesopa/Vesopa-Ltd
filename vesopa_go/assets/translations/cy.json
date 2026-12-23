@@ -2225,5 +2225,9 @@
  "Needs Spotify": "Mae angen Spotify",
  "Ask Alexa on it": "Gofynnwch i Alexa arno",
  "Say \"Alexa, Spotify Connect\"": "Dywedwch \"Alexa, Spotify Connect\"",
- "All speakers": "Pob seinydd"
+ "All speakers": "Pob seinydd",
+ "Playing Spotify": "Yn chwarae Spotify",
+ "Playing Apple Music": "Yn chwarae Apple Music",
+ "No Apple Music": "Dim Apple Music",
+ "Not on Spotify": "Ddim ar Spotify"
 }

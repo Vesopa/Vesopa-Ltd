@@ -164,6 +164,9 @@ enum SpeakersLook {
   /// Side by side, on a wide page.
   strip,
 
+  /// The same on a page with little height: two rows of three.
+  low,
+
   /// One under another, on a phone.
   rows,
 }
@@ -248,6 +251,8 @@ class _SpeakersListState extends ConsumerState<SpeakersList> {
     unawaited(AudioRoutes.outputs().then((o) {
       if (mounted) setState(() => _outputs = o);
     }));
+    // While Spotify is chosen nothing else asks whether Apple Music still plays.
+    if (!_apple && AppleMusicOnDevice.native && AppleMusicOnDevice.now.value.playing) unawaited(AppleMusicOnDevice.state());
     if (widget.echos == null && _turn++ % 4 == 0) unawaited(_readEchos());
     if (!widget.connected || widget.refused) return;
     try {
@@ -313,17 +318,17 @@ class _SpeakersListState extends ConsumerState<SpeakersList> {
     final active = d['active'] == true;
     final asleep = d['asleep'] == true;
     final shut = d['restricted'] == true;
-    final wrong = _apple && !active; // it can play Spotify, not what is chosen
+    final wrong = _apple; // it can play Spotify, not what is chosen
     return PlayRow(
       key: ValueKey('speaker-${d['id']}'),
       icon: speakerIcon('${d['type']}'),
       title: '${d['name']}',
-      about: wrong ? tr('Plays Spotify, not Apple Music') : asleep ? tr('Asleep') : shut ? tr('Only its own app can change it') : _kind(d),
+      about: _apple && active && ref.watch(playNowProvider).playing ? tr('Playing Spotify') : wrong ? tr('Plays Spotify, not Apple Music') : asleep ? tr('Asleep') : shut ? tr('Only its own app can change it') : _kind(d),
       star: d['favourite'] == true,
-      lit: active,
+      lit: active && !wrong,
       trailing: _moving == '${d['id']}'
           ? const PlayBusy()
-          : active
+          : active && !wrong
               ? Row(mainAxisSize: MainAxisSize.min, children: [
                   Text(tr('Playing'), style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700, color: context.playInk)),
                   const SizedBox(width: 8),
@@ -459,14 +464,15 @@ class _SpeakersListState extends ConsumerState<SpeakersList> {
           id: '${d['id']}',
           icon: speakerIcon('${d['type']}'),
           name: '${d['name']}',
-          about: _apple && d['active'] != true ? tr('Spotify only') : d['asleep'] == true ? tr('Asleep, tap to wake') : tr('Spotify speaker'),
-          // With Apple Music chosen, only one that really plays Spotify beside it.
-          on: d['active'] == true && (!_apple || now.playing),
+          about: _apple ? (d['active'] == true && now.playing ? tr('Playing Spotify') : tr('Spotify only')) : d['asleep'] == true ? tr('Asleep, tap to wake') : tr('Spotify speaker'),
+          brief: _apple ? null : d['active'] == true ? (now.playing ? tr('Playing') : tr('Ready')) : d['asleep'] == true ? tr('Asleep') : null,
+          // Only the chosen service's speaker is lit; another that plays says so.
+          on: d['active'] == true && !_apple,
           moving: d['active'] == true && now.playing,
           star: d['favourite'] == true,
-          off: _apple && d['active'] != true || d['restricted'] == true,
+          off: _apple || d['restricted'] == true,
           busy: _moving == '${d['id']}',
-          onTap: d['active'] == true
+          onTap: d['active'] == true && !_apple
               ? null
               : () {
                   if (_apple) return playSay(context, tr('Plays Spotify, not Apple Music'));
@@ -480,6 +486,7 @@ class _SpeakersListState extends ConsumerState<SpeakersList> {
           icon: t.video ? Icons.cast_rounded : t.group ? Icons.speaker_group_rounded : Icons.speaker_rounded,
           name: t.name,
           about: tr('Google Cast'),
+          brief: _apple ? tr('No Apple Music') : _spotify ? tr('Not on Spotify') : tr('Needs Spotify'),
           // Said here, not after a tap that fails.
           but: _apple ? tr('Not for Apple Music') : _spotify ? tr('Play to it once from Spotify') : tr('Needs Spotify'),
           onTap: () => t.video ? unawaited(chooseForTv(context, ref, t, on: VesopaCast.on == t, tills: widget.tills)) : playSay(context, _apple ? tr('Apple Music cannot play there from Go.') : _spotify ? tr('For music, play to it once from the Spotify app.') : tr('For music, connect Spotify.')),
@@ -491,19 +498,22 @@ class _SpeakersListState extends ConsumerState<SpeakersList> {
           icon: Icons.speaker_rounded,
           name: '${d['name'] ?? 'Echo'}',
           about: 'Echo',
+          brief: _apple ? tr('Ask Alexa on it') : _spotify ? tr('Not on Spotify') : tr('Needs Spotify'),
           but: _apple ? tr('Ask Alexa on it') : _spotify ? tr('Say "Alexa, Spotify Connect"') : tr('Needs Spotify'),
           onTap: () => unawaited(chooseForEcho(context, ref, d, widget.tills, widget.onEchos ?? _readEchos)),
         ),
     ];
-    final playsHere = _apple && AppleMusicOnDevice.now.value.title != null;
+    final apple = AppleMusicOnDevice.now.value;
+    final playsHere = _apple && apple.title != null;
     final here = SpotifyOnDevice.supported || AudioRoutes.supported
         ? _Spot(
             id: 'here',
             icon: GoDevice.isTv ? Icons.tv_rounded : MediaQuery.sizeOf(context).shortestSide >= 600 ? Icons.tablet_rounded : Icons.smartphone_rounded,
             name: thisDevice(context),
-            about: r != null && r.kind != 'device' ? r.label('') : ios ? tr('Bluetooth or AirPlay') : tr('Its own speaker or Bluetooth'),
+            about: !_apple && apple.playing ? tr('Playing Apple Music') : r != null && r.kind != 'device' ? r.label('') : ios ? tr('Bluetooth or AirPlay') : tr('Its own speaker or Bluetooth'),
+            brief: playsHere ? (apple.playing ? tr('Playing') : tr('Ready')) : apple.playing ? tr('Apple Music') : r != null && r.kind != 'device' ? r.name : tr('Speaker'),
             on: playsHere,
-            moving: playsHere && AppleMusicOnDevice.now.value.playing,
+            moving: playsHere && apple.playing,
             busy: _moving == 'here',
             onTap: () {
               if (_moving != null) return;
@@ -529,13 +539,22 @@ class _SpeakersListState extends ConsumerState<SpeakersList> {
       if (hint != null) Padding(padding: const EdgeInsets.only(bottom: 10), child: Text(hint, style: TextStyle(fontSize: 16, height: 1.35, color: context.playQuiet))),
       LayoutBuilder(builder: (context, box) {
         final strip = widget.look == SpeakersLook.strip;
+        final low = widget.look == SpeakersLook.low;
         final room = strip ? (box.maxWidth / (146 * context.playText.clamp(1.0, 1.6))).floor().clamp(3, 9) : 6;
         final cut = total > room;
         final shown = [...cut ? spots.take(room - 1 - (here == null ? 0 : 1)) : spots, ?here];
         final tiles = [
-          for (final s in shown) strip ? _Tile(s) : _Line(s),
-          if (cut) strip ? _Tile(_Spot(id: 'more', icon: Icons.more_horiz_rounded, name: tr('All speakers'), about: '$total', onTap: more)) : _Line(_Spot(id: 'more', icon: Icons.more_horiz_rounded, name: tr('All speakers ({0})', [total]), about: '', onTap: more)),
+          for (final s in shown) strip ? _Tile(s) : _Line(s, small: low),
+          if (cut) strip ? _Tile(_Spot(id: 'more', icon: Icons.more_horiz_rounded, name: tr('All speakers'), about: '$total', onTap: more)) : _Line(small: low, _Spot(id: 'more', icon: Icons.more_horiz_rounded, name: tr('All speakers ({0})', [total]), about: '', onTap: more)),
         ];
+        if (low) {
+          Widget line(List<Widget> some) => IntrinsicHeight(
+                child: Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                  for (var i = 0; i < 3; i++) ...[if (i > 0) VerticalDivider(width: 1, thickness: 1, color: context.playLine), Expanded(child: i < some.length ? some[i] : const SizedBox())],
+                ]),
+              );
+          return PlayCard(child: Column(children: playRows(context, [line(tiles.take(3).toList()), if (tiles.length > 3) line(tiles.skip(3).toList())])));
+        }
         return PlayCard(
           child: strip
               ? IntrinsicHeight(
@@ -552,12 +571,15 @@ class _SpeakersListState extends ConsumerState<SpeakersList> {
 
 /// One place the music can come out, as the page shows it.
 class _Spot {
-  const _Spot({required this.id, required this.icon, required this.name, required this.about, this.but, this.alexa = false, this.on = false, this.moving = false, this.star = false, this.off = false, this.busy = false, required this.onTap, this.onPick});
+  const _Spot({required this.id, required this.icon, required this.name, required this.about, this.but, this.brief, this.alexa = false, this.on = false, this.moving = false, this.star = false, this.off = false, this.busy = false, required this.onTap, this.onPick});
   final String id, name, about;
   final IconData icon;
 
   /// What it cannot do just now, in a few words.
   final String? but;
+
+  /// The same in two or three words, where there is one short line for it.
+  final String? brief;
   final bool alexa, on, moving, star, off, busy;
   final VoidCallback? onTap;
 
@@ -573,17 +595,19 @@ class _Spot {
 
   static const _onLime = Color(0xFF10120F);
 
-  Widget words(BuildContext context, {int lines = 2}) {
+  /// [brief]: one short line under the name, what it cannot do before what it is.
+  Widget words(BuildContext context, {int lines = 2, bool brief = false}) {
+    final about = brief ? this.brief ?? this.about : this.about;
     final quiet = TextStyle(fontSize: 15, height: 1.27, color: on ? _onLime : context.playQuiet);
     return Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
       Text.rich(
         TextSpan(children: [TextSpan(text: name), if (star) WidgetSpan(alignment: PlaceholderAlignment.middle, child: Padding(padding: const EdgeInsets.only(left: 5), child: Icon(Icons.star_rounded, size: 18, color: on ? _onLime : context.playInk, semanticLabel: tr('Favourite'))))]),
         maxLines: lines,
         overflow: TextOverflow.ellipsis,
-        style: TextStyle(fontSize: 18, height: 1.2, fontWeight: FontWeight.w700, color: on ? _onLime : off ? context.playQuiet : null),
+        style: TextStyle(fontSize: brief ? 17 : 18, height: 1.2, fontWeight: FontWeight.w700, color: on ? _onLime : off ? context.playQuiet : null),
       ),
       if (about.isNotEmpty) Padding(padding: const EdgeInsets.only(top: 2), child: Text(about, maxLines: lines, overflow: TextOverflow.ellipsis, style: quiet)),
-      if (but != null) Text(but!, maxLines: 3, overflow: TextOverflow.ellipsis, style: quiet),
+      if (!brief && but != null) Text(but!, maxLines: 3, overflow: TextOverflow.ellipsis, style: quiet),
     ]);
   }
 }
@@ -627,8 +651,11 @@ class _Tile extends StatelessWidget {
 }
 
 class _Line extends StatelessWidget {
-  const _Line(this.s);
+  const _Line(this.s, {this.small = false});
   final _Spot s;
+
+  /// A third of a low page's width: one line each for the name and the rest.
+  final bool small;
 
   @override
   Widget build(BuildContext context) => Semantics(
@@ -641,14 +668,14 @@ class _Line extends StatelessWidget {
           child: InkWell(
             onTap: s.onTap,
             child: ConstrainedBox(
-              constraints: const BoxConstraints(minHeight: 60),
+              constraints: BoxConstraints(minHeight: small ? 56 : 60),
               child: Padding(
-                padding: const EdgeInsets.fromLTRB(16, 8, 8, 8),
+                padding: small ? const EdgeInsets.fromLTRB(12, 4, 4, 4) : const EdgeInsets.fromLTRB(16, 8, 8, 8),
                 child: Row(children: [
-                  SizedBox(width: 46, child: Align(alignment: Alignment.centerLeft, child: s.mark(context, 32))),
-                  const SizedBox(width: 12),
-                  Expanded(child: s.words(context)),
-                  if (s.on) Padding(padding: const EdgeInsets.symmetric(horizontal: 8), child: PlayingBars(size: 28, colour: _Spot._onLime, moving: s.moving)),
+                  SizedBox(width: small ? 36 : 46, child: Align(alignment: Alignment.centerLeft, child: s.mark(context, small ? 26 : 32))),
+                  SizedBox(width: small ? 8 : 12),
+                  Expanded(child: s.words(context, lines: small ? 1 : 2, brief: small)),
+                  if (s.on) Padding(padding: EdgeInsets.symmetric(horizontal: small ? 4 : 8), child: PlayingBars(size: small ? 22 : 28, colour: _Spot._onLime, moving: s.moving)),
                   if (!s.on && s.onPick != null) IconButton(constraints: const BoxConstraints.tightFor(width: 48, height: 48), tooltip: tr('Choose a Bluetooth or AirPlay speaker'), onPressed: s.onPick, icon: Icon(Icons.bluetooth_audio_rounded, color: context.playInk)),
                   if (s.id == 'more') Icon(Icons.chevron_right_rounded, color: context.playQuiet),
                 ]),
