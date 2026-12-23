@@ -48,7 +48,7 @@
  "Pick a speaker for the music, and a TV or an Echo for the orders and bills.": "Dewiswch seinydd i'r gerddoriaeth, a set deledu neu Echo i'r archebion a'r biliau.",
  "Type a code": "Teipio cod",
  "New to Vesopa? See Vesopa Go": "Newydd i Vesopa? Dysgwch am Vesopa Go",
- "Vesopa Play is made by <1>Vesopa Software</1>. Spotify is a trademark of Spotify AB. Apple Music is a trademark of Apple Inc. Alexa and Echo are trademarks of Amazon.com, Inc. or its affiliates. Google TV and Chromecast are trademarks of Google LLC. None of them endorses Vesopa.<br><2>Privacy</2> · <3>Terms</3>": "<1>Vesopa Software</1> sy'n gwneud Vesopa Play. Mae Spotify yn nod masnach Spotify AB. Mae Apple Music yn nod masnach Apple Inc. Mae Alexa ac Echo yn nodau masnach Amazon.com, Inc. neu ei gwmnïau cysylltiedig. Mae Google TV a Chromecast yn nodau masnach Google LLC. Nid yw'r un ohonynt yn cymeradwyo Vesopa.<br><2>Preifatrwydd</2> · <3>Telerau</3>",
+ "Vesopa Play is made by <1>Vesopa Software</1>. Spotify is a trademark of Spotify AB. Apple Music is a trademark of Apple Inc. Alexa and Echo are trademarks of Amazon.com, Inc. or its affiliates. Google TV and Chromecast are trademarks of Google LLC. None of them endorses Vesopa.<br><2>Vesopa Go</2> · <3>Vesopa EPOS</3> · <4>Alexa</4> · <5>Privacy</5> · <6>Terms</6>": "<1>Vesopa Software</1> sy'n gwneud Vesopa Play. Mae Spotify yn nod masnach Spotify AB. Mae Apple Music yn nod masnach Apple Inc. Mae Alexa ac Echo yn nodau masnach Amazon.com, Inc. neu ei gwmnïau cysylltiedig. Mae Google TV a Chromecast yn nodau masnach Google LLC. Nid yw'r un ohonynt yn cymeradwyo Vesopa.<br><2>Vesopa Go</2> · <3>Vesopa EPOS</3> · <4>Alexa</4> · <5>Preifatrwydd</5> · <6>Telerau</6>",
  "Connect with Vesopa · Vesopa Play": "Cysylltu gyda Vesopa · Vesopa Play",
  "Choose your venue · Vesopa Play": "Dewiswch eich lleoliad · Vesopa Play",
  "Which venue?": "Pa leoliad?",
@@ -161,5 +161,7 @@
  "Name saved.": "Mae'r enw wedi'i gadw.",
  "Saved. Each Echo changes in a few seconds.": "Wedi cadw. Bydd pob Echo yn newid ymhen ychydig eiliadau.",
  "Unlinked. That Echo no longer shows this venue.": "Wedi datgysylltu. Nid yw'r Echo hwnnw'n dangos y lleoliad hwn mwyach.",
- "Disconnected. Those Echos no longer show this venue.": "Wedi datgysylltu. Nid yw'r Echos hynny'n dangos y lleoliad hwn mwyach."
+ "Disconnected. Those Echos no longer show this venue.": "Wedi datgysylltu. Nid yw'r Echos hynny'n dangos y lleoliad hwn mwyach.",
+ "Alexa for your venue · Vesopa Play": "Alexa i'ch lleoliad · Vesopa Play",
+ "Show kitchen orders, a customer's bill or the venue's music on an Amazon Echo Show. Connect your Amazon account once, then choose what each Echo shows.": "Dangoswch archebion y gegin, bil cwsmer neu gerddoriaeth y lleoliad ar Amazon Echo Show. Cysylltwch eich cyfrif Amazon unwaith, yna dewiswch beth mae pob Echo yn ei ddangos."
 }

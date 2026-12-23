@@ -261,6 +261,38 @@ function browser(base) {
     const canonical = path.join(__dirname, '..', '..', 'shared', 'welsh');
     if (fs.existsSync(canonical)) for (const f of ['welsh.js', 'welsh-client.js']) assert.strictEqual(fs.readFileSync(path.join(__dirname, '..', 'src', 'welsh', f), 'utf8'), fs.readFileSync(path.join(canonical, f), 'utf8'), `${f}: run python tool/sync_welsh.py`);
     ok('JSON, other hosts, robots and the sitemap');
+
+    // ---- Search engines and shared links -------------------------------------------------
+    const file = (u) => path.join(__dirname, '..', 'public', new URL(u, 'https://play.vesopa.com').pathname);
+    const seen = [];
+    for (const [at, lang, pic, other] of [['/', 'en-GB', 'og.jpg', 'cy_GB'], ['/cy/', 'cy', 'og-cy.jpg', 'en_GB'], ['/alexa', 'en-GB', 'og-alexa.jpg', 'cy_GB'], ['/cy/alexa', 'cy', 'og-alexa-cy.jpg', 'en_GB']]) {
+      r = await browser(base)(at);
+      const one = (re) => { const all = [...r.text.matchAll(re)]; assert.strictEqual(all.length, 1, `${at} ${re}`); return all[0][1]; };
+      assert.strictEqual(one(/<link rel="canonical" href="([^"]+)"/g), `https://play.vesopa.com${at}`);
+      assert.match(one(/<meta name="robots" content="([^"]+)"/g), /^index/);
+      assert.strictEqual(one(/property="og:url" content="([^"]+)"/g), `https://play.vesopa.com${at}`);
+      assert.strictEqual(one(/og:locale:alternate" content="([^"]+)"/g), other);
+      for (const u of [one(/property="og:image" content="([^"]+)"/g), one(/name="twitter:image" content="([^"]+)"/g)]) { assert.ok(u.includes(`/${pic}?`), u); assert.ok(fs.existsSync(file(u)), u); }
+      assert.strictEqual([...r.text.matchAll(/rel="alternate" hreflang/g)].length, 3);
+      const facts = JSON.parse(one(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/g))['@graph'];
+      const page = facts.find((x) => x['@type'] === 'WebPage');
+      assert.deepStrictEqual([page.url, page.inLanguage], [`https://play.vesopa.com${at}`, lang]);
+      assert.ok(page.primaryImageOfPage.url.includes(pic));
+      const words = one(/<meta name="description" content="([^"]+)"/g);
+      assert.ok(words.length > 60 && words.length < 200, `${at}: ${words.length}`);
+      seen.push(page.name, page.description, facts.find((x) => x['@type'] === 'SoftwareApplication').description);
+      for (const [, u] of r.text.matchAll(/<link rel="(?:icon|apple-touch-icon|manifest)" href="([^"]+)"/g)) assert.ok(u.startsWith('/favicon.ico') || fs.existsSync(file(u)), u);
+    }
+    assert.strictEqual(new Set(seen).size, 8, 'each page and language in its own words');
+    const app = JSON.parse(fs.readFileSync(file('/play-assets/brand/play.webmanifest'), 'utf8'));
+    for (const i of app.icons) assert.ok(fs.existsSync(file(i.src)), i.src);
+    r = await browser(base)('/sitemap.xml');
+    assert.deepStrictEqual([...r.text.matchAll(/<url><loc>https:\/\/play\.vesopa\.com([^<]*)</g)].map((x) => x[1]), ['/', '/cy/', '/alexa', '/cy/alexa']);
+    for (const [, u] of r.text.matchAll(/<image:loc>([^<]+)</g)) assert.ok(fs.existsSync(file(u)), u);
+    assert.match((await browser(base)('/robots.txt')).text, /Sitemap: https:\/\/play\.vesopa\.com\/sitemap\.xml/);
+    assert.match((await browser(base)('/player?code=ABCD2345')).text, /name="robots" content="noindex"/);
+    assert.ok(!(await browser(base)('/player?code=ABCD2345')).text.includes('ld+json'), 'nothing said about a private page');
+    ok('search and shared links: own words, picture and facts for each page and language; the files are there');
   } finally {
     server.close();
     server.closeAllConnections();

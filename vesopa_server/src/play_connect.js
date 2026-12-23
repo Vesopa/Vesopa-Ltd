@@ -25,7 +25,7 @@
 'use strict';
 
 const express = require('express');
-const { shell, esc, hostOf, PLAY_HOST } = require('./play_site');
+const { shell, esc, hostOf, PLAY_HOST, MARK } = require('./play_site');
 const { createClient } = require('./vesopa_oidc');
 const { sitesToConnect, signedIn, random, same } = require('./alexa_link');
 
@@ -35,12 +35,12 @@ const MAX_TRIPS = 5000;
 
 const OTHER = '/connect/vesopa?as=other'; // asks Vesopa Auth which account
 
-const sorryPage = (text, other) => shell('Connect with Vesopa · Vesopa Play', `<h1>That did not work</h1><p>${esc(text)}</p>
+const sorryPage = (text, other) => shell('Connect with Vesopa · Vesopa Play', `${MARK}<h1>That did not work</h1><p>${esc(text)}</p>
 <p class="row"><a class="btn main" href="${other ? OTHER : '/connect/vesopa'}">${other ? 'Use another account' : 'Try again'}</a><a class="btn ghost" href="/#connect">Use a code instead</a></p>`);
 
 /** Each venue is a button: one press and it is chosen. A long list can be searched. */
 function venuePage({ user, sites, csrf }) {
-  return shell('Choose your venue · Vesopa Play', `<h1>Which venue?</h1><p>Choose the venue whose music you want to connect.</p>
+  return shell('Choose your venue · Vesopa Play', `${MARK}<h1>Which venue?</h1><p>Choose the venue whose music you want to connect.</p>
 ${sites.length > 8 ? '<label for="find">Find a venue</label><input class="find" id="find" type="search" autocomplete="off">' : ''}
 <form method="post" action="/connect/venue"><input type="hidden" name="csrf" value="${esc(csrf)}"><ul class="venues">${sites.map((s) => `<li><button name="site" value="${esc(s.id)}" data-no-tr>${esc(s.name)}</button></li>`).join('')}</ul></form>
 <div class="end"><span class="muted">Signed in as ${esc(user.email)}</span><a class="btn ghost" href="${OTHER}">Use another account</a></div>`, {

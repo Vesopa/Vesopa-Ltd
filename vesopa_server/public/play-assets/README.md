@@ -42,3 +42,12 @@ The Echo screens are `src/play_alexa_screens.js` drawn by
 `vesopa_go/web/site/app/cast/google/index.html`, both with example orders. When
 those screens change their look, make these again. Never let a picture tool draw
 a screen: it invents an app that does not exist.
+
+## Vesopa Play's logo
+
+"Light running round", chosen by the owner 2026-12-23. All of it, icons, animation
+and the sign-in page's copy, is drawn by `tools/make_play_logo.py`: change it
+there, never by hand, and raise the `?v=` in `src/play_site.js` and
+`brand/play.webmanifest`. `logo-animated.svg` draws itself once;
+`logo-playing.svg` goes round and is for something playing or loading. The
+pictures shared links show (`home/og*.jpg`) come from `tools/make_play_og.py`.

@@ -35,7 +35,35 @@ const cleanCode = (c) => String(c || '').toUpperCase().replace(/[^A-Z0-9]/g, '')
 
 const DESCRIPTION = 'Play your own Spotify or Apple Music from the till, and show orders and bills on an Echo Show, a Google TV or a Chromecast.';
 const BRAND = path.join(__dirname, '..', 'public', 'play-assets', 'brand');
-const OG = `https://${PLAY_HOST}/play-assets/home/og.jpg?v=1`;
+// Pictures for a shared link, 1200 x 630 (tools/make_play_og.py). Each has a
+// Welsh one beside it, <name>-cy.jpg, which play_welsh.js puts in.
+const ART = {
+  home: { url: `https://${PLAY_HOST}/play-assets/home/og.jpg?v=3`, alt: "A café counter with a small screen showing a customer's bill." },
+  alexa: { url: `https://${PLAY_HOST}/play-assets/home/og-alexa.jpg?v=3`, alt: 'A small round speaker on a slate shelf beside a café kitchen.' },
+};
+/** The logo, drawing itself once (tools/make_play_logo.py). Above a heading, on the pages after the first. */
+const MARK = '<img class="sign" src="/play-assets/brand/logo-animated.svg?v=3" width="92" height="92" alt="">';
+
+/** What a page is, for search engines (schema.org). Only what the page itself says. */
+function facts({ title, description, canonical, art }) {
+  const site = `https://${PLAY_HOST}`;
+  const maker = { '@id': 'https://vesopasoftware.com/#organization' };
+  return {
+    '@context': 'https://schema.org',
+    '@graph': [
+      { '@type': 'Organization', ...maker, name: 'Vesopa Software Ltd', url: 'https://vesopasoftware.com/' },
+      { '@type': 'WebSite', '@id': `${site}/#website`, url: `${site}/`, name: 'Vesopa Play', inLanguage: ['en-GB', 'cy'], publisher: maker },
+      {
+        '@type': 'SoftwareApplication', '@id': `${site}/#app`, name: 'Vesopa Play', url: `${site}/`, applicationCategory: 'BusinessApplication', operatingSystem: 'Android, iOS, Windows',
+        description: DESCRIPTION, image: `${site}/play-assets/brand/icon-512.png?v=3`, featureList: ['Your own music, from the till', 'Customer Display', 'Kitchen Display', 'Ask Alexa for a screen'], publisher: maker,
+      },
+      {
+        '@type': 'WebPage', '@id': `${site}${canonical}#page`, url: `${site}${canonical}`, name: title, description, inLanguage: 'en-GB', isPartOf: { '@id': `${site}/#website` }, about: { '@id': `${site}/#app` },
+        primaryImageOfPage: { '@type': 'ImageObject', url: art.url, width: 1200, height: 630 },
+      },
+    ],
+  };
+}
 const FONT = 'https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@100..125,400..800&display=swap';
 
 /**
@@ -43,34 +71,34 @@ const FONT = 'https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@100..12
  * the others sit in one column. The page is written in English; play_welsh.js
  * turns the finished page into Welsh and adds English | Cymraeg to the header.
  */
-function shell(title, body, { script = '', head = '', canonical = null, wide = false, nav = '', cta = '' } = {}) {
+function shell(title, body, { script = '', head = '', canonical = null, wide = false, nav = '', cta = '', description = DESCRIPTION, art = ART.home } = {}) {
+  const page = `https://${PLAY_HOST}${canonical || '/'}`;
   return `<!doctype html><html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>${esc(title)}</title>
-<meta name="description" content="${esc(DESCRIPTION)}">
-${canonical ? `<link rel="canonical" href="https://${PLAY_HOST}${canonical}">` : '<meta name="robots" content="noindex">'}
+<meta name="description" content="${esc(description)}">
+${canonical ? `<link rel="canonical" href="${page}">\n<meta name="robots" content="index,follow,max-image-preview:large">` : '<meta name="robots" content="noindex">'}
 <meta name="theme-color" content="#0B0E0A">
 <meta name="application-name" content="Vesopa Play">
 <meta name="apple-mobile-web-app-title" content="Vesopa Play">
 <meta property="og:type" content="website">
-<meta property="og:site_name" content="Vesopa">
-<meta property="og:title" content="Vesopa Play: music and screens for your venue">
-<meta property="og:description" content="${esc(DESCRIPTION)}">
-<meta property="og:url" content="https://${PLAY_HOST}/">
-<meta property="og:image" content="${OG}">
-<meta property="og:image:width" content="1200"><meta property="og:image:height" content="630">
-<meta property="og:image:alt" content="A café counter with a small screen showing a customer's bill.">
-<meta property="og:locale" content="en_GB">
+<meta property="og:site_name" content="Vesopa Play">
+<meta property="og:title" content="${esc(title)}">
+<meta property="og:description" content="${esc(description)}">
+<meta property="og:url" content="${page}">
+<meta property="og:image" content="${art.url}">
+<meta property="og:image:type" content="image/jpeg"><meta property="og:image:width" content="1200"><meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="${esc(art.alt)}">
+<meta property="og:locale" content="en_GB"><meta property="og:locale:alternate" content="cy_GB">
 <meta name="twitter:card" content="summary_large_image">
-<meta name="twitter:title" content="Vesopa Play: music and screens for your venue">
-<meta name="twitter:description" content="${esc(DESCRIPTION)}">
-<meta name="twitter:image" content="${OG}">
-<link rel="icon" href="/play-assets/brand/logo.svg" type="image/svg+xml">
-<link rel="icon" href="/play-assets/brand/icon-32.png" sizes="32x32" type="image/png">
-<link rel="alternate icon" href="/favicon.ico" sizes="48x48 32x32 16x16">
-<link rel="apple-touch-icon" href="/play-assets/brand/apple-touch-icon.png">
-<link rel="manifest" href="/play-assets/brand/play.webmanifest">
-<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link href="${FONT}" rel="stylesheet">
+<meta name="twitter:title" content="${esc(title)}">
+<meta name="twitter:description" content="${esc(description)}">
+<meta name="twitter:image" content="${art.url}"><meta name="twitter:image:alt" content="${esc(art.alt)}">
+<link rel="icon" href="/favicon.ico?v=3" sizes="48x48">
+<link rel="icon" href="/play-assets/brand/logo-small.svg?v=3" type="image/svg+xml" sizes="any">
+<link rel="apple-touch-icon" href="/play-assets/brand/apple-touch-icon.png?v=3">
+<link rel="manifest" href="/play-assets/brand/play.webmanifest?v=3">
+${canonical ? `<script type="application/ld+json">${js(facts({ title, description, canonical, art }))}</script>\n` : ''}<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link href="${FONT}" rel="stylesheet">
 <style>
 :root{--ink:#0B0E0A;--lime:#A5C715;--olive:#5E7A0E;--paper:#F2EFE6;--slate:#2A312B;--side:max(20px,${wide ? '5vw,calc((100vw - 1240px)/2)' : 'calc((100vw - 560px)/2)'})}
 *{box-sizing:border-box}html{-webkit-text-size-adjust:100%}
@@ -98,6 +126,7 @@ input{font:600 22px Archivo,system-ui,sans-serif;letter-spacing:.2em;text-transf
 .venues{list-style:none;padding:0;margin:20px 0;display:grid;gap:10px}.venues form{margin:0}.venues button{width:100%;min-height:64px;display:flex;align-items:center;justify-content:space-between;gap:16px;text-align:left;font:600 19px/1.25 Archivo,system-ui,sans-serif;color:var(--paper);background:#151a13;border:1px solid #3a4532;border-radius:14px;padding:14px 20px;cursor:pointer;overflow-wrap:anywhere}
 .venues button:hover{border-color:var(--lime);background:#1b2117}.venues button::after{content:"";flex:none;width:10px;height:10px;border:solid var(--lime);border-width:3px 3px 0 0;transform:rotate(45deg)}
 .find{letter-spacing:0;text-transform:none;font-size:17px;margin-top:8px}
+.sign{display:block;margin:4px 0 18px -6px}
 .end{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-top:28px;padding-top:18px;border-top:1px solid #273021}.end form{margin:0}
 @media(prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important;scroll-behavior:auto!important}}
 </style>${head}</head><body>
@@ -105,18 +134,18 @@ input{font:600 22px Archivo,system-ui,sans-serif;letter-spacing:.2em;text-transf
 <main${wide ? ' class="wide"' : ''}>
 ${body}
 </main>
-<footer${wide ? ' class="wide"' : ''}>Vesopa Play is made by <a href="https://vesopasoftware.com/">Vesopa Software</a>. Spotify is a trademark of Spotify AB. Apple Music is a trademark of Apple Inc. Alexa and Echo are trademarks of Amazon.com, Inc. or its affiliates. Google TV and Chromecast are trademarks of Google LLC. None of them endorses Vesopa.<br><a href="https://vesopasoftware.com/privacy">Privacy</a> · <a href="https://vesopasoftware.com/terms">Terms</a></footer>
+<footer${wide ? ' class="wide"' : ''}>Vesopa Play is made by <a href="https://vesopasoftware.com/">Vesopa Software</a>. Spotify is a trademark of Spotify AB. Apple Music is a trademark of Apple Inc. Alexa and Echo are trademarks of Amazon.com, Inc. or its affiliates. Google TV and Chromecast are trademarks of Google LLC. None of them endorses Vesopa.<br><a href="https://go.vesopa.com/">Vesopa Go</a> · <a href="https://vesopaepos.com/">Vesopa EPOS</a> · <a href="/alexa">Alexa</a> · <a href="https://vesopasoftware.com/privacy">Privacy</a> · <a href="https://vesopasoftware.com/terms">Terms</a></footer>
 ${script}</body></html>`;
 }
 
 function resultPage({ ok, title, text, back = null }) {
-  return shell(title, `<h1 class="${ok ? 'ok' : 'bad'}">${esc(title)}</h1><p>${esc(text)}</p>
+  return shell(title, `${MARK}<h1 class="${ok ? 'ok' : 'bad'}">${esc(title)}</h1><p>${esc(text)}</p>
 ${back ? `<p><a class="btn ghost" href="${esc(back)}">Back</a></p>` : '<p class="muted">You can close this page.</p>'}
 <script>(function(){try{if(window.opener&&window.opener.location.origin===location.origin){window.opener.postMessage({type:'vesopa:play',ok:${ok ? 'true' : 'false'}},location.origin);setTimeout(function(){window.close();},900);}}catch(e){}})()</script>`);
 }
 
 function connectPage(base, code, venue, only = null) {
-  return shell('Connect music · Vesopa Play', `<h1>Connect music${venue ? ` for ${esc(venue)}` : ''}</h1>
+  return shell('Connect music · Vesopa Play', `${MARK}<h1>Connect music${venue ? ` for ${esc(venue)}` : ''}</h1>
 <p>Sign in with the account the venue plays from. You can connect both.</p>
 <div class="card" id="sp-card"${only === 'apple' ? ' hidden' : ''}><h2><img src="/play-assets/spotify-logo-white.svg" alt="Spotify" onerror="this.replaceWith(document.createTextNode('Spotify'))" data-no-tr></h2>
 <p id="sp-state" class="muted">Checking…</p>
@@ -202,10 +231,15 @@ start();
 }
 
 /** The one page a search engine may list, in both languages. */
+const CHANGED = '2026-12-23'; // the public pages' words or pictures last changed
 function sitemap() {
-  const both = [['en-GB', '/'], ['cy', '/cy/'], ['x-default', '/']];
-  const url = (u) => `<url><loc>https://${PLAY_HOST}${u}</loc>${both.map(([l, h]) => `<xhtml:link rel="alternate" hreflang="${l}" href="https://${PLAY_HOST}${h}"/>`).join('')}</url>`;
-  return `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:xhtml="http://www.w3.org/1999/xhtml">\n${url('/')}\n${url('/cy/')}\n</urlset>\n`;
+  const site = `https://${PLAY_HOST}`;
+  const urls = [['/', ART.home], ['/alexa', ART.alexa]].flatMap(([en, art]) => {
+    const cy = en === '/' ? '/cy/' : `/cy${en}`;
+    const both = [['en-GB', en], ['cy', cy], ['x-default', en]].map(([l, h]) => `<xhtml:link rel="alternate" hreflang="${l}" href="${site}${h}"/>`).join('');
+    return [[en, art.url], [cy, art.url.replace('.jpg', '-cy.jpg')]].map(([u, image]) => `<url><loc>${site}${u}</loc><lastmod>${CHANGED}</lastmod>${both}<image:image><image:loc>${image}</image:loc></image:image></url>`);
+  });
+  return `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:xhtml="http://www.w3.org/1999/xhtml" xmlns:image="http://www.google.com/schemas/sitemap-image/1.1">\n${urls.join('\n')}\n</urlset>\n`;
 }
 
 /** `canSignIn`: Connect with Vesopa is set up (play_connect.js). */
@@ -257,5 +291,5 @@ function siteRoutes({ svc, canSignIn = false }) {
   return router;
 }
 
-module.exports = { siteRoutes, resultPage, PLAY_HOST, shell, hostOf, esc };
+module.exports = { siteRoutes, resultPage, PLAY_HOST, shell, hostOf, esc, ART, MARK, js };
 const { homePage } = require('./play_home'); // it needs shell(), above

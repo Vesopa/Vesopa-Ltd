@@ -11,7 +11,7 @@
  */
 'use strict';
 
-const { shell, esc } = require('./play_site');
+const { shell, esc, ART } = require('./play_site');
 
 const ROLES = [
   { role: 'kitchen', short: 'Kitchen', label: 'Kitchen Display', does: 'Orders as they come in. Say "order 12 is ready" to clear one.' },
@@ -113,7 +113,7 @@ function speaker(role, { accent = '#A5C715' } = {}) {
 // The Vesopa Go icon (public/play-assets/brand/go-icon.svg), in parts that move.
 const GO_ICON = '<svg class="mark" viewBox="0 0 1024 1024" aria-hidden="true"><rect width="1024" height="1024" fill="#1a1d10"/><path class="ring" pathLength="1" d="M649 253.5A293 293 0 1 0 796 440" fill="none" stroke="#fff" stroke-width="30" stroke-linecap="round"/><path class="v" d="M222 314h130l236 430H457z" fill="#A5C715"/><path class="v" d="M580 529h129L592 744H461z" fill="#fff"/><path class="v" d="M696 314h129L709 529H580z" fill="#A5C715"/><circle class="dot" cx="649.5" cy="253" r="29" fill="#A5C715"/></svg>';
 const pair = `<div class="pair" role="img" aria-label="Vesopa Go and Alexa">${GO_ICON}<i></i><span><img src="/play-assets/alexa-logo.png" alt="" width="62" height="62"></span></div>`;
-const page = (title, body, { narrow = false } = {}) => shell(title, narrow ? `<div class="ask">${body}</div>` : body, { head: narrow ? `${STYLE}<style>:root{--side:max(20px,calc((100vw - 440px)/2))}main,footer{max-width:480px}</style>` : STYLE });
+const page = (title, body, { narrow = false, ...more } = {}) => shell(title, narrow ? `<div class="ask">${body}</div>` : body, { head: narrow ? `${STYLE}<style>:root{--side:max(20px,calc((100vw - 440px)/2))}main,footer{max-width:480px}</style>` : STYLE, ...more });
 
 const STEPS = `<ol><li>In the Alexa app, open <b>More</b>, then <b>Skills &amp; Games</b>, then <b>Your Skills</b>.</li>
 <li>Choose <b>Vesopa Play</b> and enable it.</li><li>Sign in with Vesopa, choose the venue and tap <b>Allow</b>.</li></ol>`;
@@ -135,10 +135,12 @@ const appSorry = (text) => page('Vesopa Play', `${pair}<h1>Alexa was not connect
 const siteSorry = (text) => page('Alexa · Vesopa Play', `${pair}<h1>That did not work</h1><p>${esc(text)}</p><p><a class="btn ghost" href="/alexa">Back to Alexa</a></p>`, { narrow: true });
 
 function introPage() {
-  return page('Alexa · Vesopa Play', `<div class="hero"><div>${pair}<h1>Put your venue on an Echo</h1>
+  return page('Alexa for your venue · Vesopa Play', `<div class="hero"><div>${pair}<h1>Put your venue on an Echo</h1>
 <p>Orders in the kitchen, numbers at the counter, music at the bar. Connect your Amazon account once, then choose what each Echo shows.</p>
 <p style="margin-top:24px"><a class="btn main" href="/alexa/start">Sign in with Vesopa</a></p><p class="muted">Use the account you sign in to the back office with.</p></div><div class="stage">${ROLES.map((r) => echo(r.role)).join('')}</div></div>
-<div class="three">${ROLES.map((r) => `<div>${echo(r.role)}<h2>${r.label}</h2><p>${esc(r.does)}</p></div>`).join('')}</div>`);
+<div class="three">${ROLES.map((r) => `<div>${echo(r.role)}<h2>${r.label}</h2><p>${esc(r.does)}</p></div>`).join('')}</div>`, {
+    canonical: '/alexa', art: ART.alexa, description: "Show kitchen orders, a customer's bill or the venue's music on an Amazon Echo Show. Connect your Amazon account once, then choose what each Echo shows.",
+  });
 }
 
 const when = (d) => (d ? new Date(d).toLocaleString('en-GB', { timeZone: 'Europe/London', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : null);
