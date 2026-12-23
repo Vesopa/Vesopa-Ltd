@@ -36,6 +36,7 @@ class PlayNow {
     this.shuffle = false,
     this.repeat = 'off',
     this.refused = false,
+    this.context,
   });
 
   final bool connected;
@@ -53,6 +54,9 @@ class PlayNow {
 
   /// Spotify refused the account: nothing can be shown or steered.
   final bool refused;
+
+  /// The playlist or album the song comes from, as Spotify names it.
+  final String? context;
 
   int get durationMs => (item?['duration_ms'] as num?)?.toInt() ?? 0;
 
@@ -75,6 +79,7 @@ class PlayNow {
         shuffle: shuffle ?? this.shuffle,
         repeat: repeat ?? this.repeat,
         refused: refused,
+        context: context,
       );
 }
 
@@ -157,6 +162,7 @@ class PlayNowNotifier extends Notifier<PlayNow> {
         // A volume the person just set wins until it has been sent.
         volume: _volumeSend?.isActive == true ? state.volume : (device?['volume'] as num?)?.toInt(),
         shuffle: p['shuffle'] == true,
+        context: p['context'] is Map ? '${(p['context'] as Map)['uri'] ?? ''}' : null,
         repeat: const {'context', 'track'}.contains(p['repeat']) ? '${p['repeat']}' : 'off',
       );
       _schedule(Duration(seconds: _pageOpen ? 3 : (state.playing ? 6 : 15)));
@@ -227,7 +233,7 @@ class PlayNowNotifier extends Notifier<PlayNow> {
   /// failing to play on my iPad"). With none active: the venue's favourite (or
   /// the first one on) takes over; with none on at all, Spotify's SDK wakes
   /// the Spotify app on this device and it plays here.
-  Future<void> _withSpeaker(Future<void> Function() act, {String uri = ''}) async {
+  Future<void> _withSpeaker(Future<void> Function() act, {String uri = '', Map<String, Object?>? start}) async {
     try {
       await act();
       return;
@@ -239,7 +245,7 @@ class PlayNowNotifier extends Notifier<PlayNow> {
     if (list.isNotEmpty) {
       final pick = list.firstWhere((x) => x['favourite'] == true, orElse: () => list.first);
       await _api.put('/till/play/spotify/transfer', {'device_id': pick['id'], 'play': uri.isEmpty});
-      if (uri.isNotEmpty) await _api.put('/till/play/spotify/play', {'uri': uri, 'device_id': pick['id']});
+      if (uri.isNotEmpty) await _api.put('/till/play/spotify/play', {...start ?? {'uri': uri}, 'device_id': pick['id']});
     } else {
       final why = await SpotifyOnDevice.connect(uri: uri);
       if (why != null) throw TapApiError(409, why);
@@ -287,6 +293,13 @@ class PlayNowNotifier extends Notifier<PlayNow> {
   Future<void> play(String uri) async {
     await _withSpeaker(() => _put('play', {'uri': uri, ..._here}), uri: uri);
     last = uri;
+  }
+
+  /// A song from a list, and the rest of the list after it.
+  Future<void> playSongs(List<String> uris, int at) async {
+    final start = {'uris': uris, 'offset': at};
+    await _withSpeaker(() => _put('play', {...start, ..._here}), uri: uris[at], start: start);
+    last = null;
   }
 
   /// Another account, or none: nothing of the last one stays on the page.

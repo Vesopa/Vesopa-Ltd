@@ -19,6 +19,7 @@ import '../theme.dart';
 import '../tv.dart';
 import 'play_bits.dart';
 import 'play_controls.dart';
+import 'play_covers.dart' show PlayingBars;
 import 'play_screens.dart';
 import 'package:vesopa_go/l10n/tr.dart';
 
@@ -51,7 +52,7 @@ Future<void> showPlaySpeakers(BuildContext context, {String service = 'spotify',
                 service == 'apple' ? const DeviceVolume() : const PlayVolume(),
               ]),
             ),
-            SpeakersList(connected: connected, service: service, sheet: true, onDone: () => Navigator.pop(ctx)),
+            SpeakersList(connected: connected, service: service, onDone: () => Navigator.pop(ctx)),
           ]),
         ),
       ),
@@ -62,14 +63,16 @@ Future<void> showPlaySpeakers(BuildContext context, {String service = 'spotify',
 /// says that speaker's volume cannot be changed. It answers at once, and
 /// Spotify hears the last of a drag.
 class PlayVolume extends ConsumerWidget {
-  const PlayVolume({super.key});
+  const PlayVolume({super.key, this.thick = false});
+  final bool thick;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final now = ref.watch(playNowProvider);
     final d = now.device;
-    if (d == null) return const DeviceVolume(named: true);
+    if (d == null) return DeviceVolume(named: true, thick: thick);
     return PlayLoudness(
+      thick: thick,
       sliderKey: const ValueKey('play-volume'),
       value: now.volume == null ? null : now.volume! / 100,
       why: d['supports_volume'] == false ? tr('Only {0} itself can change its volume.', [d['name']]) : null,
@@ -114,7 +117,8 @@ class _WithAudioRouteState extends State<WithAudioRoute> {
 
 /// This device's own volume: the one its side buttons move.
 class DeviceVolume extends StatefulWidget {
-  const DeviceVolume({super.key, this.named = false});
+  const DeviceVolume({super.key, this.named = false, this.thick = false});
+  final bool thick;
 
   /// Says that it is this device's, where a speaker's could be meant.
   final bool named;
@@ -129,6 +133,7 @@ class _DeviceVolumeState extends State<DeviceVolume> {
   Widget build(BuildContext context) => WithAudioRoute(
         builder: (context, route, again) => PlayLoudness(
           sliderKey: const ValueKey('device-volume'),
+          thick: widget.thick,
           value: _drag ?? route?.volume,
           of: widget.named ? thisDevice(context) : null,
           why: AudioRoutes.supported ? null : tr('Choose a speaker first.'),
@@ -152,8 +157,19 @@ class _DeviceVolumeState extends State<DeviceVolume> {
 ///   * the Google Cast speakers and TVs on this Wi-Fi;
 ///   * the Echos.
 /// It stays full when Spotify is refused or not connected.
+enum SpeakersLook {
+  /// Everything, in parts, each with all it has to say.
+  sheet,
+
+  /// Side by side, on a wide page.
+  strip,
+
+  /// One under another, on a phone.
+  rows,
+}
+
 class SpeakersList extends ConsumerStatefulWidget {
-  const SpeakersList({super.key, required this.connected, this.refused = false, this.service = 'spotify', this.sheet = false, this.echos, this.tills = const [], this.onEchos, this.onDone});
+  const SpeakersList({super.key, required this.connected, this.refused = false, this.service = 'spotify', this.look = SpeakersLook.sheet, this.echos, this.tills = const [], this.onEchos, this.onDone});
 
   /// Spotify is connected, and accepts the account.
   final bool connected;
@@ -163,7 +179,7 @@ class SpeakersList extends ConsumerStatefulWidget {
   final String service;
 
   /// In the sheet every speaker is listed; on the page the first few.
-  final bool sheet;
+  final SpeakersLook look;
 
   /// The Echos, and reading them again. Null: read here.
   final List<Map<String, dynamic>>? echos;
@@ -178,8 +194,6 @@ class SpeakersList extends ConsumerStatefulWidget {
 }
 
 class _SpeakersListState extends ConsumerState<SpeakersList> {
-  static const _few = 5; // Spotify's on the page; the sheet has them all
-  static const _fewer = 3; // cast speakers, and Echos
   List<Map<String, dynamic>>? _devices;
   AudioRoute? _route;
   List<AudioRoute> _outputs = const [];
@@ -198,7 +212,8 @@ class _SpeakersListState extends ConsumerState<SpeakersList> {
   void initState() {
     super.initState();
     VesopaCast.tvs.addListener(_drawn);
-    if (widget.sheet && VesopaCast.supported) unawaited(VesopaCast.find());
+    AppleMusicOnDevice.now.addListener(_drawn);
+    if (widget.look == SpeakersLook.sheet && VesopaCast.supported) unawaited(VesopaCast.find());
     _load();
     // Kept up to date while open: no refresh button (owner, 2026-12-20).
     _live = Timer.periodic(const Duration(seconds: 4), (_) => _load());
@@ -218,6 +233,7 @@ class _SpeakersListState extends ConsumerState<SpeakersList> {
   void dispose() {
     _live?.cancel();
     VesopaCast.tvs.removeListener(_drawn);
+    AppleMusicOnDevice.now.removeListener(_drawn);
     super.dispose();
   }
 
@@ -388,10 +404,7 @@ class _SpeakersListState extends ConsumerState<SpeakersList> {
         );
     final all = _spotify ? _devices ?? const <Map<String, dynamic>>[] : const <Map<String, dynamic>>[];
     final (casts, echos) = apartFrom(all, VesopaCast.tvs.value, widget.echos ?? _ownEchos);
-    List<T> few<T>(List<T> list, int n) => widget.sheet || list.length <= n + 1 ? list : list.take(n).toList();
-    final shown = few(all, _few), someCasts = few(casts, _fewer), someEchos = few(echos, _fewer);
-    final total = all.length + casts.length + echos.length;
-    final more = total - shown.length - someCasts.length - someEchos.length;
+    if (widget.look != SpeakersLook.sheet) return _page(context, all, casts, echos);
     final ios = Theme.of(context).platform == TargetPlatform.iOS;
 
     final here = [
@@ -419,27 +432,230 @@ class _SpeakersListState extends ConsumerState<SpeakersList> {
         const Padding(padding: EdgeInsets.all(20), child: Center(child: PlayBusy()))
       else if (_devices != null && all.isEmpty)
         words(SpotifyOnDevice.supported ? tr('No speakers are on. Play here through this device\'s Spotify app, or switch a speaker on.') : tr('No speakers are on. Open Spotify on one.')),
-      for (final d in shown) _speaker(d),
+      for (final d in all) _speaker(d),
     ];
     return Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
       if (_note != null) Semantics(liveRegion: true, child: words(_note!, colour: Theme.of(context).colorScheme.onSurface)),
       ...playRows(context, here),
       _Part(tr('Spotify speakers'), first: here.isEmpty),
       ...playRows(context, spotify),
-      if (casts.isNotEmpty) ...[_Part(tr('Google Cast')), ...playRows(context, [for (final t in someCasts) _cast(t)])],
-      if (echos.isNotEmpty) ...[_Part(tr('Echos')), ...playRows(context, [for (final d in someEchos) _echo(d)])],
-      if (more > 0) ...[
-        Divider(height: 1, thickness: 1, color: context.playLine),
-        PlayRow(
-          icon: Icons.more_horiz_rounded,
-          title: tr('All speakers ({0})', [total]),
-          trailing: Icon(Icons.chevron_right_rounded, color: context.playQuiet),
-          onTap: () => showPlaySpeakers(context, service: widget.service, connected: _spotify),
-        ),
-      ],
+      if (casts.isNotEmpty) ...[_Part(tr('Google Cast')), ...playRows(context, [for (final t in casts) _cast(t)])],
+      if (echos.isNotEmpty) ...[_Part(tr('Echos')), ...playRows(context, [for (final d in echos) _echo(d)])],
       const SizedBox(height: 4),
     ]);
   }
+
+  /// The page's few: the one playing first, this device last, and the way to
+  /// all of them when there are more.
+  Widget _page(BuildContext context, List<Map<String, dynamic>> all, List<CastTv> casts, List<Map<String, dynamic>> echos) {
+    final now = ref.watch(playNowProvider);
+    final spotify = !_apple && _spotify && SpotifyOnDevice.supported;
+    final ios = Theme.of(context).platform == TargetPlatform.iOS;
+    final r = _route;
+    final ordered = [...all.where((d) => d['active'] == true), ...all.where((d) => d['active'] != true)];
+    final spots = [
+      for (final d in ordered)
+        _Spot(
+          id: '${d['id']}',
+          icon: speakerIcon('${d['type']}'),
+          name: '${d['name']}',
+          about: _apple && d['active'] != true ? tr('Spotify only') : d['asleep'] == true ? tr('Asleep, tap to wake') : tr('Spotify speaker'),
+          on: d['active'] == true,
+          moving: d['active'] == true && now.playing,
+          star: d['favourite'] == true,
+          off: _apple && d['active'] != true || d['restricted'] == true,
+          busy: _moving == '${d['id']}',
+          onTap: d['active'] == true
+              ? null
+              : () {
+                  if (_apple) return playSay(context, tr('Plays Spotify, not Apple Music'));
+                  if (d['restricted'] == true) return playSay(context, tr('Only its own app can change it'));
+                  if (_moving == null) unawaited(_playOn(d));
+                },
+        ),
+      for (final t in casts)
+        _Spot(
+          id: 'cast-${t.id}',
+          icon: t.video ? Icons.cast_rounded : t.group ? Icons.speaker_group_rounded : Icons.speaker_rounded,
+          name: t.name,
+          about: tr('Google Cast'),
+          // Said here, not after a tap that fails.
+          but: _apple ? tr('Not for Apple Music') : _spotify ? tr('Play to it once from Spotify') : tr('Needs Spotify'),
+          onTap: () => t.video ? unawaited(chooseForTv(context, ref, t, on: VesopaCast.on == t, tills: widget.tills)) : playSay(context, _apple ? tr('Apple Music cannot play there from Go.') : _spotify ? tr('For music, play to it once from the Spotify app.') : tr('For music, connect Spotify.')),
+        ),
+      for (final d in echos)
+        _Spot(
+          id: 'echo-${echoKey(d)}',
+          alexa: true,
+          icon: Icons.speaker_rounded,
+          name: '${d['name'] ?? 'Echo'}',
+          about: 'Echo',
+          but: _apple ? tr('Ask Alexa on it') : _spotify ? tr('Say "Alexa, Spotify Connect"') : tr('Needs Spotify'),
+          onTap: () => unawaited(chooseForEcho(context, ref, d, widget.tills, widget.onEchos ?? _readEchos)),
+        ),
+    ];
+    final playsHere = _apple && AppleMusicOnDevice.now.value.title != null;
+    final here = SpotifyOnDevice.supported || AudioRoutes.supported
+        ? _Spot(
+            id: 'here',
+            icon: GoDevice.isTv ? Icons.tv_rounded : MediaQuery.sizeOf(context).shortestSide >= 600 ? Icons.tablet_rounded : Icons.smartphone_rounded,
+            name: thisDevice(context),
+            about: r != null && r.kind != 'device' ? r.label('') : ios ? tr('Bluetooth or AirPlay') : tr('Its own speaker or Bluetooth'),
+            on: playsHere,
+            moving: playsHere && AppleMusicOnDevice.now.value.playing,
+            busy: _moving == 'here',
+            onTap: () {
+              if (_moving != null) return;
+              if (spotify) {
+                unawaited(_playHere());
+              } else {
+                unawaited(showDeviceSpeaker(context));
+              }
+            },
+            onPick: AudioRoutes.supported ? _pick : null,
+          )
+        : null;
+    final total = spots.length + (here == null ? 0 : 1);
+    final hint = _refused || widget.refused
+        ? null
+        : widget.connected && _devices != null && all.isEmpty && !_apple
+            ? (SpotifyOnDevice.supported ? tr('No speakers are on. Play here through this device\'s Spotify app, or switch a speaker on.') : tr('No speakers are on. Open Spotify on one.'))
+            : null;
+    final said = _note ?? _error;
+    void more() => unawaited(showPlaySpeakers(context, service: widget.service, connected: _spotify));
+    return Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+      if (said != null) Padding(padding: const EdgeInsets.only(bottom: 10), child: Semantics(liveRegion: true, child: Text(said, style: const TextStyle(fontSize: 16, height: 1.35, fontWeight: FontWeight.w600)))),
+      if (hint != null) Padding(padding: const EdgeInsets.only(bottom: 10), child: Text(hint, style: TextStyle(fontSize: 16, height: 1.35, color: context.playQuiet))),
+      LayoutBuilder(builder: (context, box) {
+        final strip = widget.look == SpeakersLook.strip;
+        final room = strip ? (box.maxWidth / (146 * context.playText.clamp(1.0, 1.6))).floor().clamp(3, 9) : 6;
+        final cut = total > room;
+        final shown = [...cut ? spots.take(room - 1 - (here == null ? 0 : 1)) : spots, ?here];
+        final tiles = [
+          for (final s in shown) strip ? _Tile(s) : _Line(s),
+          if (cut) strip ? _Tile(_Spot(id: 'more', icon: Icons.more_horiz_rounded, name: tr('All speakers'), about: '$total', onTap: more)) : _Line(_Spot(id: 'more', icon: Icons.more_horiz_rounded, name: tr('All speakers ({0})', [total]), about: '', onTap: more)),
+        ];
+        return PlayCard(
+          child: strip
+              ? IntrinsicHeight(
+                  child: Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                    for (final (i, t) in tiles.indexed) ...[if (i > 0) VerticalDivider(width: 1, thickness: 1, color: context.playLine), Expanded(child: t)],
+                  ]),
+                )
+              : Column(children: playRows(context, tiles)),
+        );
+      }),
+    ]);
+  }
+}
+
+/// One place the music can come out, as the page shows it.
+class _Spot {
+  const _Spot({required this.id, required this.icon, required this.name, required this.about, this.but, this.alexa = false, this.on = false, this.moving = false, this.star = false, this.off = false, this.busy = false, required this.onTap, this.onPick});
+  final String id, name, about;
+  final IconData icon;
+
+  /// What it cannot do just now, in a few words.
+  final String? but;
+  final bool alexa, on, moving, star, off, busy;
+  final VoidCallback? onTap;
+
+  /// The system's own list of Bluetooth and AirPlay speakers.
+  final VoidCallback? onPick;
+
+  Widget mark(BuildContext context, double size) {
+    if (busy) return SizedBox.square(dimension: size, child: Padding(padding: EdgeInsets.all(size * 0.15), child: const CircularProgressIndicator(strokeWidth: 3)));
+    // Amazon's own mark, unaltered, on white.
+    if (alexa) return Container(width: size + 14, height: size + 6, alignment: Alignment.center, decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(10)), child: Image.asset('assets/play/alexa-logo.png', width: size + 10, height: size + 4, fit: BoxFit.contain, excludeFromSemantics: true));
+    return Icon(icon, size: size, color: on ? _onLime : off ? context.playQuiet.withValues(alpha: 0.6) : context.playQuiet);
+  }
+
+  static const _onLime = Color(0xFF10120F);
+
+  Widget words(BuildContext context, {int lines = 2}) {
+    final quiet = TextStyle(fontSize: 15, height: 1.27, color: on ? _onLime : context.playQuiet);
+    return Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+      Text.rich(
+        TextSpan(children: [TextSpan(text: name), if (star) WidgetSpan(alignment: PlaceholderAlignment.middle, child: Padding(padding: const EdgeInsets.only(left: 5), child: Icon(Icons.star_rounded, size: 18, color: on ? _onLime : context.playInk, semanticLabel: tr('Favourite'))))]),
+        maxLines: lines,
+        overflow: TextOverflow.ellipsis,
+        style: TextStyle(fontSize: 18, height: 1.2, fontWeight: FontWeight.w700, color: on ? _onLime : off ? context.playQuiet : null),
+      ),
+      if (about.isNotEmpty) Padding(padding: const EdgeInsets.only(top: 2), child: Text(about, maxLines: lines, overflow: TextOverflow.ellipsis, style: quiet)),
+      if (but != null) Text(but!, maxLines: 3, overflow: TextOverflow.ellipsis, style: quiet),
+    ]);
+  }
+}
+
+class _Tile extends StatelessWidget {
+  const _Tile(this.s);
+  final _Spot s;
+
+  @override
+  Widget build(BuildContext context) => Semantics(
+        container: true,
+        button: s.onTap != null,
+        selected: s.on,
+        child: Material(
+          key: ValueKey('speaker-${s.id}'),
+          color: s.on ? Tp.brandLime : Colors.transparent,
+          child: InkWell(
+            onTap: s.onTap,
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(minHeight: 176),
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(16, 18, 8, 16),
+                child: Column(mainAxisAlignment: MainAxisAlignment.spaceBetween, crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  SizedBox(
+                    height: 52,
+                    child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                      s.mark(context, 42),
+                      const Spacer(),
+                      if (s.on) Padding(padding: const EdgeInsets.only(right: 8), child: PlayingBars(size: 30, colour: _Spot._onLime, moving: s.moving)),
+                      if (!s.on && s.onPick != null) IconButton(constraints: const BoxConstraints.tightFor(width: 48, height: 48), tooltip: tr('Choose a Bluetooth or AirPlay speaker'), onPressed: s.onPick, icon: Icon(Icons.bluetooth_audio_rounded, color: context.playInk)),
+                    ]),
+                  ),
+                  const SizedBox(height: 16),
+                  s.words(context),
+                ]),
+              ),
+            ),
+          ),
+        ),
+      );
+}
+
+class _Line extends StatelessWidget {
+  const _Line(this.s);
+  final _Spot s;
+
+  @override
+  Widget build(BuildContext context) => Semantics(
+        container: true,
+        button: s.onTap != null,
+        selected: s.on,
+        child: Material(
+          key: ValueKey('speaker-${s.id}'),
+          color: s.on ? Tp.brandLime : Colors.transparent,
+          child: InkWell(
+            onTap: s.onTap,
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(minHeight: 60),
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(16, 8, 8, 8),
+                child: Row(children: [
+                  SizedBox(width: 46, child: Align(alignment: Alignment.centerLeft, child: s.mark(context, 32))),
+                  const SizedBox(width: 12),
+                  Expanded(child: s.words(context)),
+                  if (s.on) Padding(padding: const EdgeInsets.symmetric(horizontal: 8), child: PlayingBars(size: 28, colour: _Spot._onLime, moving: s.moving)),
+                  if (!s.on && s.onPick != null) IconButton(constraints: const BoxConstraints.tightFor(width: 48, height: 48), tooltip: tr('Choose a Bluetooth or AirPlay speaker'), onPressed: s.onPick, icon: Icon(Icons.bluetooth_audio_rounded, color: context.playInk)),
+                  if (s.id == 'more') Icon(Icons.chevron_right_rounded, color: context.playQuiet),
+                ]),
+              ),
+            ),
+          ),
+        ),
+      );
 }
 
 /// The cast speakers and Echos that Spotify's own list does not have already:

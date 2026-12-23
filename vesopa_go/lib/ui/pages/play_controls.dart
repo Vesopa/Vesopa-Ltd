@@ -69,6 +69,7 @@ class PlayButtons extends StatelessWidget {
     this.skipWhy,
     this.modeWhy,
     this.centred = false,
+    this.spread = false,
   });
   final bool playing;
   final bool busy;
@@ -84,12 +85,15 @@ class PlayButtons extends StatelessWidget {
   final String? playWhy, skipWhy, modeWhy;
   final bool centred;
 
+  /// From one side of the room to the other, as in the bar.
+  final bool spread;
+
   @override
   Widget build(BuildContext context) => LayoutBuilder(builder: (context, box) {
         final tight = box.maxWidth < 72 + 4 * 56;
         final side = tight ? 48.0 : 56.0;
         final main = tight ? (box.maxWidth - 4 * side).clamp(48.0, 64.0) : 72.0;
-        final gap = ((box.maxWidth - main - 4 * side) / 4).clamp(0.0, 14.0);
+        final gap = ((box.maxWidth - main - 4 * side) / 4).clamp(0.0, spread ? 40.0 : 14.0);
         final go = playWhy == null ? onPlay : () => playSay(context, playWhy!);
         final next = switch (repeat) { 'off' => 'context', 'context' => 'track', _ => 'off' };
         return Row(mainAxisAlignment: centred ? MainAxisAlignment.center : MainAxisAlignment.start, children: [
@@ -178,8 +182,11 @@ class PlaySeek extends StatelessWidget {
 /// How loud. [value] is 0 to 1, or null while it is not known; with a [why] the
 /// line lies still and the reason stands under it.
 class PlayLoudness extends StatelessWidget {
-  const PlayLoudness({super.key, this.sliderKey, required this.value, this.of, this.why, this.onChanged, this.onChangeEnd});
+  const PlayLoudness({super.key, this.sliderKey, required this.value, this.of, this.why, this.onChanged, this.onChangeEnd, this.thick = false});
   final Key? sliderKey;
+
+  /// The bar's: a broad line between a quiet and a loud speaker, no number.
+  final bool thick;
   final double? value;
 
   /// Whose volume it is, when that is not the speaker named beside it.
@@ -196,7 +203,7 @@ class PlayLoudness extends StatelessWidget {
     final under = why ?? of;
     return Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
       Row(children: [
-        Icon(shut ? Icons.volume_mute_rounded : Icons.volume_up_rounded, size: 24, color: context.playQuiet),
+        Icon(shut ? Icons.volume_mute_rounded : thick ? Icons.volume_down_rounded : Icons.volume_up_rounded, size: thick ? 28 : 24, color: thick ? context.goText : context.playQuiet),
         const SizedBox(width: 12),
         Expanded(
           child: PlaySlider(
@@ -207,10 +214,12 @@ class PlayLoudness extends StatelessWidget {
             max: 1,
             onChanged: shut ? null : onChanged,
             onChangeEnd: shut ? null : onChangeEnd,
+            thick: thick,
           ),
         ),
-        const SizedBox(width: 12),
-        ExcludeSemantics(child: ConstrainedBox(constraints: const BoxConstraints(minWidth: 26), child: Text(number, textAlign: TextAlign.end, style: quiet))),
+        SizedBox(width: thick ? 6 : 12),
+        if (thick && MediaQuery.sizeOf(context).width >= 1000) Icon(Icons.volume_up_rounded, size: 28, color: context.goText),
+        if (!thick) ExcludeSemantics(child: ConstrainedBox(constraints: const BoxConstraints(minWidth: 26), child: Text(number, textAlign: TextAlign.end, style: quiet))),
       ]),
       if (under != null) Text(under, style: TextStyle(fontSize: 15, height: 1.3, color: context.playQuiet)),
     ]);
@@ -227,34 +236,6 @@ class SpeakerAndVolume extends StatelessWidget {
         builder: (context, box) => box.maxWidth / context.playText >= 520
             ? Row(children: [Expanded(child: speaker), const SizedBox(width: 24), Expanded(child: volume)])
             : Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [speaker, const SizedBox(height: 4), volume]),
-      );
-}
-
-/// Whose account plays, with the way to another one.
-class PlayAccountLine extends StatelessWidget {
-  const PlayAccountLine({super.key, required this.text, required this.action, required this.onAction});
-  final String text;
-  final String action;
-  final VoidCallback onAction;
-
-  @override
-  Widget build(BuildContext context) => Padding(
-        padding: const EdgeInsets.only(top: 10),
-        child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-          Divider(height: 1, thickness: 1, color: context.playLine),
-          Padding(
-            padding: const EdgeInsets.only(top: 4),
-            child: Wrap(alignment: WrapAlignment.spaceBetween, crossAxisAlignment: WrapCrossAlignment.center, spacing: 12, children: [
-              Text(text, style: TextStyle(fontSize: 16, color: context.playQuiet)),
-              TextButton(
-                key: const ValueKey('play-account'),
-                style: TextButton.styleFrom(foregroundColor: context.playInk, padding: EdgeInsets.zero, minimumSize: const Size(48, 48), textStyle: Theme.of(context).textTheme.labelLarge?.copyWith(fontSize: 16, fontWeight: FontWeight.w700)),
-                onPressed: onAction,
-                child: Text(action),
-              ),
-            ]),
-          ),
-        ]),
       );
 }
 

@@ -1,13 +1,16 @@
 // Vesopa Play (owner, 2026-12-19): the venue's music and screens from Vesopa Go.
 //
-// One page (owner chose design A, "the one page design", 2026-12-22). iPad and
-// TV: the music card with the playlists under it, and beside them the screens
-// and the speakers. A phone: the same in one scroll. There is no sidebar and
-// there are no tabs; the gear has the accounts and Alexa.
+// "Covers first" (the owner chose layout B, 2026-12-23): what was played last,
+// the favourites and the playlists as large covers; under them the speakers and
+// the screens; and a black player along the foot that is always there. The page
+// is laid out by the room it has, not by the device: three parts side by side
+// on a wide page, rows that slide sideways on the others.
 //
-// The parts: play_music.dart (the card), play_screens_panel.dart and
-// play_picture.dart (each screen with a live picture), play_speakers.dart,
-// play_library.dart (search and library), play_settings.dart. The bubble over
+// The parts: play_player.dart (the bar and the full player), play_covers.dart,
+// play_speakers.dart, play_screens_panel.dart with play_picture.dart (each
+// screen with a live picture), play_library.dart (search and library),
+// play_settings.dart, play_controls.dart (the keys and lines). What the page
+// shows is kept in play/play_home.dart, so it opens at once. The bubble over
 // Go's other pages is play_bubble.dart.
 //
 // Connecting: "Sign in on this device" opens play.vesopa.com in the app's own
@@ -20,21 +23,23 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_web_auth_2/flutter_web_auth_2.dart';
 import 'package:qr_flutter/qr_flutter.dart';
-import 'package:shared_preferences/shared_preferences.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../../data/api.dart';
 import '../../data/session.dart';
 import '../../play/apple_music.dart';
 import '../../play/cast.dart';
+import '../../play/play_home.dart';
 import '../../play/play_state.dart';
 import '../../play/play_trouble.dart';
 import '../../play/videos_page.dart';
+import '../theme.dart';
 import 'play_bits.dart';
 import 'play_cast_button.dart';
 import 'play_controls.dart';
+import 'play_covers.dart';
 import 'play_library.dart';
-import 'play_music.dart';
+import 'play_player.dart';
 import 'play_screens.dart' show playEchos;
 import 'play_screens_panel.dart';
 import 'play_settings.dart';
@@ -52,30 +57,28 @@ class PlayPage extends ConsumerStatefulWidget {
 }
 
 class _PlayPageState extends ConsumerState<PlayPage> {
-  Map<String, dynamic>? _status;
-  List<Map<String, dynamic>>? _playlists;
-  List<Map<String, dynamic>>? _applePlaylists;
-  String? _error;
   bool _hasVideos = false; // shown only when the venue has films (owner, 2026-12-20)
-  String _service = 'spotify'; // Spotify or Apple Music, remembered
-  Map<String, dynamic>? _alexa; // the venue's Echos and what each screen shows
-  bool _alexaAsked = false;
+  bool _busy = false; // Apple Music being connected
   int _look = 0;
   Timer? _echos; // a new Echo appears by itself
   Timer? _soon;
+  Timer? _played; // what was played last has changed
   late final PlayNowNotifier _now = ref.read(playNowProvider.notifier);
+  late final PlayHomeNotifier _home = ref.read(playHomeProvider.notifier);
 
   TapApi get _api => ref.read(apiProvider);
 
   @override
   void initState() {
     super.initState();
-    unawaited(_remembered());
-    _load();
-    Future.microtask(() => _now.pageOpen = true);
+    Future.microtask(() {
+      if (!mounted) return;
+      _now.pageOpen = true;
+      _load();
+    });
     playNudge.addListener(_nudged);
     _echos = Timer.periodic(const Duration(seconds: 10), (_) {
-      if (_alexa != null) unawaited(_loadAlexa());
+      if (ref.read(playHomeProvider).alexa != null) unawaited(_home.loadAlexa());
     });
   }
 
@@ -83,28 +86,10 @@ class _PlayPageState extends ConsumerState<PlayPage> {
   void dispose() {
     _echos?.cancel();
     _soon?.cancel();
+    _played?.cancel();
     playNudge.removeListener(_nudged);
     _now.pageOpen = false;
     super.dispose();
-  }
-
-  Future<void> _remembered() async {
-    final p = await SharedPreferences.getInstance();
-    var service = p.getString('play.service') ?? 'spotify';
-    // Before the one page, a device came back to the part it was left on. The
-    // Spotify and Apple Music parts are the switch now; the others are in sight.
-    final part = p.getString('play.section');
-    if (part != null) {
-      if (part == 'apple' || part == 'spotify') {
-        service = part;
-        await p.setString('play.service', part);
-      }
-      await p.remove('play.section');
-    }
-    if (mounted && service != _service) {
-      setState(() => _service = service);
-      unawaited(_loadApple());
-    }
   }
 
   /// An Echo, a setting or an order changed somewhere: read it again now.
@@ -113,61 +98,18 @@ class _PlayPageState extends ConsumerState<PlayPage> {
     _soon?.cancel();
     _soon = Timer(const Duration(milliseconds: 300), () {
       if (!mounted) return;
-      unawaited(playNudge.value.what == 'settings' ? _load() : _loadAlexa());
+      unawaited(playNudge.value.what == 'settings' ? _load() : _home.loadAlexa());
     });
   }
 
-  bool _has(String who, String what) => (_status?[who] as Map?)?[what] == true;
-
-  /// Spotify said no to the account: told by the back office's status, or by
-  /// the player's own answer from one that does not say.
-  bool get _refused => spotifyRefused(_status) || _has('spotify', 'connected') && ref.read(playNowProvider).refused;
-  bool get _spotifyOn => _has('spotify', 'connected') && !_refused;
-
-  /// Apple Music with a library to choose from: only inside Go (MusicKit).
-  bool get _appleOn => AppleMusicOnDevice.native && _has('configured', 'apple') && _has('apple', 'connected');
-
-  /// The Echos and their screens; an older back office has none.
-  Future<void> _loadAlexa() async {
-    try {
-      final a = await _api.getJson('/till/play/alexa');
-      if (mounted) setState(() => _alexa = a);
-    } catch (_) {
-      // Asked again on the next change, or when the page is pulled down.
-    }
-    if (mounted && !_alexaAsked) setState(() => _alexaAsked = true);
-  }
-
   Future<void> _load() async {
-    unawaited(_loadAlexa());
+    await _home.load();
+    if (!mounted || ref.read(playHomeProvider).status == null) return;
     try {
-      final s = await _api.getJson('/till/play/status');
-      if (!mounted) return;
-      setState(() { _status = s; _error = null; });
-      unawaited(_api.getJson('/api/display/adverts').then((r) {
-        final any = ((r['adverts'] as List?) ?? const []).any((a) => a is Map && a['kind'] == 'video' && a['link'] != true);
-        if (mounted) setState(() => _hasVideos = any);
-      }, onError: (Object _) {}));
-      unawaited(_loadApple());
-      if (_has('spotify', 'connected')) {
-        await _now.refresh();
-        if (!mounted || !_spotifyOn) return;
-        final d = await _api.getJson('/till/play/spotify/playlists');
-        if (mounted) setState(() => _playlists = playList(d['items']));
-      }
-    } on TapApiError catch (e) {
-      if (mounted) setState(() => _error = e.message);
-    }
-  }
-
-  Future<void> _loadApple() async {
-    if (_service != 'apple' || !_appleOn) return;
-    try {
-      final r = await _api.getJson('/till/play/apple/library');
-      if (mounted) setState(() => _applePlaylists = playList(r['playlists']));
-    } on TapApiError catch (_) {
-      if (mounted) setState(() => _applePlaylists ??= const []);
-    }
+      final r = await _api.getJson('/api/display/adverts');
+      final any = ((r['adverts'] as List?) ?? const []).any((a) => a is Map && a['kind'] == 'video' && a['link'] != true);
+      if (mounted && any != _hasVideos) setState(() => _hasVideos = any);
+    } catch (_) {} // no films, or not reached: the part is left out
   }
 
   Future<void> _refresh() async {
@@ -175,10 +117,27 @@ class _PlayPageState extends ConsumerState<PlayPage> {
     await _load();
   }
 
-  void _pickService(String v) {
-    setState(() => _service = v);
-    SharedPreferences.getInstance().then((p) => p.setString('play.service', v));
-    unawaited(_loadApple());
+  Future<void> _connectApple() async {
+    setState(() => _busy = true);
+    try {
+      final dev = await _api.getJson('/till/play/apple/developer-token');
+      final r = await AppleMusicOnDevice.authorize(dev['token'] as String);
+      // 'authorized', or an older build's 'Status.authorized'.
+      if (!'${r['status']}'.toLowerCase().endsWith('authorized')) {
+        if (mounted) playSay(context, tr('Apple Music was not allowed ({0}). Allow it in Settings > Vesopa Go > Media & Apple Music.', [r['status']]));
+        return;
+      }
+      final token = r['userToken'] as String?;
+      if (token != null && token.isNotEmpty) await _api.post('/till/play/apple/token', {'music_user_token': token});
+      if (r['canPlay'] == false && mounted) playSay(context, tr('This Apple ID has no Apple Music subscription, so songs cannot play.'));
+      await _load();
+    } on TapApiError catch (e) {
+      if (mounted) playSay(context, e.message);
+    } on PlatformException catch (e) {
+      if (mounted) playSay(context, e.message ?? tr('Apple Music did not connect.'));
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
   }
 
   /// Spotify's own sign-in in the app's sign-in sheet (it hands over to the
@@ -199,9 +158,8 @@ class _PlayPageState extends ConsumerState<PlayPage> {
         return;
       }
       final done = await _api.post('/till/play/spotify/finish', {'code': code, 'state': back.queryParameters['state']});
-      _now.forget();
+      _home.forget('spotify');
       if (mounted) {
-        setState(() => _playlists = null);
         playSay(context, done['premium'] == false
             ? tr('{0} is connected, but it is not Premium: Spotify only lets Premium accounts be controlled.', [done['account']])
             : tr('{0} is connected.', [done['account']]));
@@ -227,10 +185,8 @@ class _PlayPageState extends ConsumerState<PlayPage> {
       if (provider == 'apple') {
         await AppleMusicOnDevice.stop();
         await AppleMusicOnDevice.forget();
-      } else {
-        _now.forget();
       }
-      if (mounted) setState(() => provider == 'apple' ? _applePlaylists = null : _playlists = null);
+      _home.forget(provider);
       await _load();
     } on TapApiError catch (e) {
       if (mounted) playSay(context, e.message);
@@ -273,30 +229,27 @@ class _PlayPageState extends ConsumerState<PlayPage> {
     }
   }
 
-  AppBar _bar(BuildContext context, {List<Widget> actions = const []}) {
-    final wide = MediaQuery.sizeOf(context).width >= 640;
-    return AppBar(
-      toolbarHeight: 64,
-      titleSpacing: 4,
-      title: FittedBox(fit: BoxFit.scaleDown, child: Text(tr('Vesopa Play'), style: TextStyle(fontSize: wide ? 28 : 24, fontWeight: FontWeight.w800, letterSpacing: -0.4))),
-      actions: [...actions, SizedBox(width: wide ? 20 : 8)],
-    );
-  }
-
   @override
   Widget build(BuildContext context) {
+    final home = ref.watch(playHomeProvider);
     ref.watch(playNowProvider.select((n) => n.refused));
-    final s = _status;
+    // Another song: what was played last is a little different soon after.
+    ref.listen(playNowProvider.select((n) => n.item?['uri']), (_, uri) {
+      if (uri == null) return;
+      _played?.cancel();
+      _played = Timer(const Duration(seconds: 8), () { if (mounted) unawaited(_home.covers()); });
+    });
+    final s = home.status;
     if (s == null) {
       return Scaffold(
         appBar: _bar(context),
         body: Center(
-          child: _error == null
+          child: home.error == null
               ? const CircularProgressIndicator()
               : Padding(
                   padding: const EdgeInsets.all(24),
                   child: Column(mainAxisSize: MainAxisSize.min, children: [
-                    Text(_error!, textAlign: TextAlign.center, style: const TextStyle(fontSize: 17)),
+                    Text(home.error!, textAlign: TextAlign.center, style: const TextStyle(fontSize: 17)),
                     const SizedBox(height: 16),
                     OutlinedButton.icon(onPressed: _load, icon: const Icon(Icons.refresh_rounded), label: Text(tr('Try again'))),
                   ]),
@@ -321,117 +274,392 @@ class _PlayPageState extends ConsumerState<PlayPage> {
         ),
       );
     }
-    final apple = _service == 'apple';
-    final search = apple ? (_appleOn ? showAppleSearch : null) : (_spotifyOn ? showPlaySearch : null);
+    final width = MediaQuery.sizeOf(context).width - MediaQuery.paddingOf(context).horizontal;
+    // Large letters take the room of a smaller page.
+    final room = width / (1 + (context.playText - 1).clamp(0, 2) * 0.6);
+    final wide = room >= 1000 && MediaQuery.sizeOf(context).height >= 620;
+    final settings = IconButton(
+      key: const ValueKey('play-settings'),
+      iconSize: 28,
+      constraints: const BoxConstraints.tightFor(width: 52, height: 52),
+      tooltip: tr('Settings'),
+      icon: const Icon(Icons.settings_rounded),
+      onPressed: () => showPlaySettings(
+        context,
+        status: s,
+        alexa: home.alexa,
+        refused: _home.refused,
+        onSpotify: _connectSpotifyHere,
+        onChangeSpotify: () => _connectSpotifyHere(another: true),
+        onDisconnect: _disconnect,
+        onOtherPhone: _connect,
+        onApple: () => _home.pick('apple'),
+        onAlexaChanged: _home.loadAlexa,
+      ),
+    );
     return Scaffold(
-      appBar: _bar(context, actions: [
-        if (search != null) IconButton(iconSize: 26, onPressed: () => search(context), icon: const Icon(Icons.search_rounded), tooltip: apple ? tr('Search Apple Music') : tr('Search Spotify')),
-        // Google TV and Chromecast, always at hand (owner, 2026-12-21).
-        const CastSignalButton(),
-        IconButton(
-          key: const ValueKey('play-settings'),
-          iconSize: 26,
-          tooltip: tr('Settings'),
-          icon: const Icon(Icons.settings_rounded),
-          onPressed: () => showPlaySettings(
-            context,
-            status: s,
-            alexa: _alexa,
-            refused: _refused,
-            onSpotify: _connectSpotifyHere,
-            onChangeSpotify: () => _connectSpotifyHere(another: true),
-            onDisconnect: _disconnect,
-            onOtherPhone: _connect,
-            onApple: () => _pickService('apple'),
-            onAlexaChanged: _loadAlexa,
-          ),
-        ),
-      ]),
+      appBar: wide ? _wideTop(context, home, settings, width) : _bar(context, actions: [const CastSignalButton(size: 26), settings]),
       body: SafeArea(
         top: false,
         bottom: false,
-        child: RefreshIndicator(onRefresh: _refresh, child: LayoutBuilder(builder: (context, box) => _body(context, s, box.maxWidth))),
+        child: RefreshIndicator(onRefresh: _refresh, child: _body(context, home, width: width, room: room, wide: wide)),
+      ),
+      bottomNavigationBar: PlayBar(connected: _home.spotifyOn),
+    );
+  }
+
+  AppBar _bar(BuildContext context, {List<Widget> actions = const []}) {
+    final big = MediaQuery.sizeOf(context).width >= 640;
+    return AppBar(
+      toolbarHeight: MediaQuery.sizeOf(context).height < 620 ? 56 : 60,
+      titleSpacing: 4,
+      title: FittedBox(fit: BoxFit.scaleDown, child: Text(tr('Vesopa Play'), style: TextStyle(fontSize: big ? 28 : 25, fontWeight: FontWeight.w800, letterSpacing: -0.5))),
+      actions: [...actions, SizedBox(width: big ? 14 : 4)],
+    );
+  }
+
+  /// A wide page: everything about whose music it is, and Search, in one line.
+  PreferredSizeWidget _wideTop(BuildContext context, PlayHome home, Widget settings, double width) => AppBar(
+        toolbarHeight: 88,
+        titleSpacing: 0,
+        title: Row(children: [
+          Text(tr('Vesopa Play'), style: const TextStyle(fontSize: 30, fontWeight: FontWeight.w800, letterSpacing: -0.5)),
+          const SizedBox(width: 26),
+          _ServiceSwitch(service: home.service, onPick: _home.pick, wide: true),
+          const SizedBox(width: 22),
+          if (_account(home) case final who?) ...[ConstrainedBox(constraints: BoxConstraints(maxWidth: width * 0.17), child: _Who(name: who.$1, action: who.$2, onAction: who.$3)), const SizedBox(width: 22)],
+          Expanded(child: _SearchField(onTap: _search(home))),
+        ]),
+        actions: [const SizedBox(width: 10), settings, const SizedBox(width: 20)],
+      );
+
+  /// The account in use, and what can be done about it. Null while there is
+  /// none: the panel in the covers' place has the way in.
+  (String, String, VoidCallback)? _account(PlayHome home) {
+    if (home.service == 'apple') return home.appleOn ? (tr('Connected'), tr('Disconnect'), () => _disconnect('apple', tr('Apple Music'))) : null;
+    if (!_home.spotifyOn) return null;
+    final name = '${home.spotifyAccount['account'] ?? ''}';
+    return (name.isEmpty ? tr('Connected') : name, tr('Change account'), () => _connectSpotifyHere(another: true));
+  }
+
+  VoidCallback? _search(PlayHome home) => home.service == 'apple' ? (home.appleOn ? () => showAppleSearch(context) : null) : (_home.spotifyOn ? () => showPlaySearch(context) : null);
+
+  Widget _body(BuildContext context, PlayHome home, {required double width, required double room, required bool wide}) {
+    final edge = width >= 1000 ? 32.0 : width >= 640 ? 24.0 : 16.0;
+    final large = room >= 640;
+    final gap = (width * 0.031).clamp(28.0, 42.0);
+    Widget inset(Widget child) => Padding(padding: EdgeInsets.symmetric(horizontal: edge), child: child);
+
+    final panel = _panel(context, home);
+    final shelves = panel == null ? _shelves(home) : const <PlayShelf>[];
+    final reading = panel == null && (home.service == 'apple' ? home.apple == null : home.spotify == null);
+    final size = large ? 164.0 : 150.0;
+    final Widget covers;
+    if (panel != null) {
+      covers = inset(panel);
+    } else if (shelves.isNotEmpty) {
+      covers = wide ? inset(CoverColumns(shelves: shelves, gap: gap)) : CoverRows(shelves: shelves, size: size, edge: edge);
+    } else if (reading) {
+      covers = inset(CoversComing(size: size, count: wide ? 6 : 4));
+    } else {
+      covers = inset(Padding(
+        padding: const EdgeInsets.symmetric(vertical: 20),
+        child: Text((home.spotify?.failed.length ?? 0) > 2 && home.service != 'apple' ? tr('The music could not be read just now. Pull down to try again.') : tr('No music here yet. Search to choose some.'), style: TextStyle(fontSize: 17, height: 1.35, color: context.playQuiet)),
+      ));
+    }
+
+    final speakers = Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+      PlayTitle(tr('Speakers'), hint: tr('Shows all of them'), onTap: () => showPlaySpeakers(context, service: home.service, connected: _home.spotifyOn)),
+      SpeakersList(
+        look: large ? SpeakersLook.strip : SpeakersLook.rows,
+        connected: _home.spotifyOn,
+        refused: _home.refused,
+        service: home.service,
+        echos: playEchos(home.alexa),
+        tills: playList(home.alexa?['tills']),
+        onEchos: _home.loadAlexa,
+      ),
+    ]);
+    final screens = ScreensPanel(alexa: home.alexa, asked: home.alexaAsked, onChanged: _home.loadAlexa, down: !large, look: _look, find: widget.findTvs, showing: widget.tvShowing);
+    final videos = _hasVideos ? Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [PlayTitle(tr('Videos')), const PlayCard(child: VenueVideos())]) : null;
+
+    return ListView(padding: EdgeInsets.fromLTRB(0, wide ? 0 : 2, 0, 28), children: [
+      if (!wide) inset(_top(context, home, width: width, large: large)),
+      covers,
+      SizedBox(height: wide ? 18 : 12),
+      if (wide)
+        inset(LayoutBuilder(builder: (context, box) {
+          final each = (box.maxWidth - gap * 2) / 3;
+          return Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            SizedBox(width: each * 2 + gap, child: FocusTraversalGroup(child: speakers)),
+            SizedBox(width: gap),
+            SizedBox(width: each, child: FocusTraversalGroup(child: screens)),
+          ]);
+        }))
+      else ...[
+        inset(FocusTraversalGroup(child: speakers)),
+        const SizedBox(height: 14),
+        inset(FocusTraversalGroup(child: screens)),
+      ],
+      if (videos != null) ...[const SizedBox(height: 14), inset(videos)],
+    ]);
+  }
+
+  /// A narrower page: the same under one another, and it goes up with the page.
+  Widget _top(BuildContext context, PlayHome home, {required double width, required bool large}) {
+    final who = _account(home);
+    final search = _SearchField(onTap: _search(home));
+    final choose = _ServiceSwitch(service: home.service, onPick: _home.pick, wide: large);
+    if (large) {
+      // One line where it fits, and always where the page is low.
+      final one = width / context.playText >= (MediaQuery.sizeOf(context).height < 620 ? 760 : 900);
+      return Padding(
+        padding: const EdgeInsets.only(bottom: 6),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+          Row(children: [
+            if (width / context.playText >= 600) choose else Flexible(flex: 3, child: choose),
+            const SizedBox(width: 20),
+            if (who != null) one ? ConstrainedBox(constraints: BoxConstraints(maxWidth: width * 0.2), child: _Who(name: who.$1, action: who.$2, onAction: who.$3)) : Flexible(flex: 2, child: _Who(name: who.$1, action: who.$2, onAction: who.$3)),
+            if (one) ...[const SizedBox(width: 20), Expanded(child: search)],
+          ]),
+          if (!one) ...[const SizedBox(height: 10), search],
+        ]),
+      );
+    }
+    return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+      choose,
+      if (who != null) _Who(name: who.$1, action: who.$2, onAction: who.$3, across: true) else const SizedBox(height: 10),
+      search,
+      const SizedBox(height: 8),
+    ]);
+  }
+
+  List<PlayShelf> _shelves(PlayHome home) {
+    List<PlayShelf> some(List<PlayShelf> all) => [for (final s in all) if (s.covers.isNotEmpty) s];
+    if (home.service == 'apple') {
+      final a = home.apple;
+      if (a == null) return const [];
+      PlayCover cover(Map<String, dynamic> t, Future<void> Function() play) => PlayCover(name: '${t['name'] ?? ''}', about: '${t['artist'] ?? ((t['artists'] as List?) ?? const []).join(', ')}', image: t['image'] as String?, on: AppleMusicOnDevice.now.value.playing && AppleMusicOnDevice.now.value.title == t['name'], play: play);
+      final list = a.favouritesList;
+      return some([
+        PlayShelf(name: tr('Recently played'), covers: [for (final t in a.recent) cover(t, () => AppleMusicOnDevice.playItem(t))]),
+        if (list != null) PlayShelf(name: tr('Favourites'), onAll: () => showAppleTracks(context, list), covers: [for (final (i, t) in a.favourites.indexed) cover(t, () => AppleMusicOnDevice.playItem({...list, 'name': t['name'], 'image': t['image']}, startAt: i))]),
+        PlayShelf(name: tr('Playlists'), onAll: () => showAppleLibrary(context), covers: [for (final t in a.playlists) cover(t, () => AppleMusicOnDevice.playItem(t))]),
+      ]);
+    }
+    final h = home.spotify;
+    if (h == null) return const [];
+    final now = ref.watch(playNowProvider.select((n) => (n.item?['uri'], n.context, n.playing)));
+    List<PlayCover> songs(List<Map<String, dynamic>> list) {
+      final good = [for (final t in list) if ('${t['uri'] ?? ''}'.isNotEmpty) t];
+      final uris = [for (final t in good) '${t['uri']}'];
+      return [
+        for (final (i, t) in good.indexed) PlayCover(name: '${t['name'] ?? ''}', about: ((t['artists'] as List?) ?? const []).join(', '), image: t['image'] as String?, on: now.$3 && now.$1 == t['uri'], play: () => _now.playSongs(uris, i)),
+      ];
+    }
+
+    return some([
+      PlayShelf(name: tr('Recently played'), covers: songs(h.recent), onAll: () => showPlayLibrary(context, open: 'recent')),
+      PlayShelf(name: tr('Favourites'), covers: songs(h.liked), onAll: () => showPlayLibrary(context, open: 'liked')),
+      PlayShelf(name: tr('Playlists'), onAll: () => showPlayLibrary(context), covers: [for (final p in h.playlists) PlayCover(name: '${p['name'] ?? ''}', about: '${p['owner'] ?? ''}', image: p['image'] as String?, on: now.$3 && now.$2 == p['uri'], play: () => _now.play('${p['uri']}'))]),
+    ]);
+  }
+
+  /// In the covers' place while there is no music to choose from: what is the
+  /// matter, and the way out of it. The speakers and screens stay under it.
+  Widget? _panel(BuildContext context, PlayHome home) {
+    Widget words(String text, [List<Widget> below = const []]) => Padding(
+          padding: const EdgeInsets.symmetric(vertical: 8),
+          child: PlayCard(
+            padding: const EdgeInsets.all(22),
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              ConstrainedBox(constraints: const BoxConstraints(maxWidth: 640), child: Text(text, style: const TextStyle(fontSize: 18, height: 1.4))),
+              if (below.isNotEmpty) ...[const SizedBox(height: 18), Wrap(spacing: 14, runSpacing: 8, crossAxisAlignment: WrapCrossAlignment.center, children: below)],
+            ]),
+          ),
+        );
+    Widget other(String text, VoidCallback go) => TextButton(
+          style: TextButton.styleFrom(foregroundColor: context.playInk, minimumSize: const Size(48, 48), padding: const EdgeInsets.symmetric(horizontal: 8), textStyle: Theme.of(context).textTheme.labelLarge?.copyWith(fontSize: 16, fontWeight: FontWeight.w700)),
+          onPressed: go,
+          child: Text(text),
+        );
+    if (home.service == 'apple') {
+      if (!home.has('configured', 'apple')) return words(tr('Not set up on this back office yet.'));
+      if (!AppleMusicOnDevice.native) {
+        return words(
+          home.has('apple', 'connected')
+              ? tr('Connected. Apple Music plays on the device where it is open. On an iPhone or iPad, send it to speakers with AirPlay from Control Centre.')
+              : tr('Connect the venue\'s Apple Music subscription on the device that plays.'),
+          [FilledButton(onPressed: () => _connect(apple: true), child: Text(tr('Open Apple Music player')))],
+        );
+      }
+      if (home.has('apple', 'connected')) return null;
+      return words(tr('Connect the venue\'s Apple Music subscription. It plays on this device; send it to speakers with AirPlay.'), [FilledButton(onPressed: _busy ? null : _connectApple, child: Text(_busy ? tr('Connecting…') : tr('Connect Apple Music')))]);
+    }
+    if (!home.has('configured', 'spotify')) return words(tr('Not set up on this back office yet.'));
+    if (_home.refused) {
+      return Padding(padding: const EdgeInsets.symmetric(vertical: 8), child: SpotifyRefusedNotice(account: '${home.spotifyAccount['account'] ?? ''}', onOther: () => _connectSpotifyHere(another: true), onTryAgain: () => unawaited(_load())));
+    }
+    if (!home.has('spotify', 'connected')) {
+      return words(home.spotifyAccount['status'] == 'expired' ? tr('Spotify asked to be connected again.') : tr('Connect the venue\'s Spotify Premium account to choose music and speakers from here.'), [SpotifyConnectButton(onPressed: _connectSpotifyHere), other(tr('Use another phone instead'), _connect)]);
+    }
+    if (home.spotifyAccount['premium'] == false) {
+      return words(tr('This account is not Premium: Spotify does not let it be controlled.'), [FilledButton(onPressed: () => _connectSpotifyHere(another: true), child: Text(tr('Use another account')))]);
+    }
+    return null;
+  }
+}
+
+/// Whose account it is, with what can be done about it.
+class _Who extends StatelessWidget {
+  const _Who({required this.name, required this.action, required this.onAction, this.across = false});
+  final String name, action;
+  final VoidCallback onAction;
+
+  /// On one line, from side to side (a phone).
+  final bool across;
+
+  @override
+  Widget build(BuildContext context) {
+    final who = Text(name, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 17, height: 1.25, fontWeight: FontWeight.w700));
+    final what = Text(action, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 16, height: 1.25, fontWeight: FontWeight.w700, color: context.playInk));
+    // The two lines are one thing to touch.
+    return Semantics(
+      container: true,
+      button: true,
+      child: InkWell(
+        key: const ValueKey('play-account'),
+        borderRadius: BorderRadius.circular(10),
+        onTap: onAction,
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(minHeight: 48),
+          child: across && context.playText < 1.4
+              ? Row(children: [Expanded(child: who), const SizedBox(width: 12), what])
+              : Column(mainAxisSize: MainAxisSize.min, mainAxisAlignment: MainAxisAlignment.center, crossAxisAlignment: CrossAxisAlignment.start, children: [who, what]),
+        ),
       ),
     );
   }
+}
 
-  Widget _body(BuildContext context, Map<String, dynamic> s, double width) {
-    // Large letters take the room of a smaller page.
-    final room = width / (1 + (context.playText - 1).clamp(0, 2) * 0.6);
-    final two = room >= 940;
-    final wide = room >= 640;
-    final music = MusicCard(
-      status: s,
-      service: _service,
-      wide: wide,
-      onService: _pickService,
-      onChanged: _load,
-      onConnectSpotify: _connectSpotifyHere,
-      onOtherPhone: _connect,
-      onAppleWeb: () => _connect(apple: true),
-      onChangeSpotify: () => _connectSpotifyHere(another: true),
-      onDisconnectApple: () => _disconnect('apple', tr('Apple Music')),
-      onLibrary: () => _service == 'apple' ? showAppleLibrary(context) : showPlayLibrary(context),
-      refused: _refused,
-      playlists: (_service == 'apple' ? _applePlaylists : _playlists) ?? const [],
-    );
-    final playlists = _playlistsPart(context, wide: wide, bleed: !two);
-    final screens = ScreensPanel(alexa: _alexa, asked: _alexaAsked, onChanged: _loadAlexa, look: _look, find: widget.findTvs, showing: widget.tvShowing);
-    final speakers = Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-      PlayHead(tr('Speakers')),
-      PlayCard(child: SpeakersList(connected: _spotifyOn, refused: _refused, service: _service, echos: playEchos(_alexa), tills: playList(_alexa?['tills']), onEchos: _loadAlexa)),
-    ]);
-    final videos = _hasVideos ? Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [PlayHead(tr('Videos')), const PlayCard(child: VenueVideos())]) : null;
-    final foot = MediaQuery.paddingOf(context).bottom + 26;
+/// Looks like a field, and opens the search with the keyboard up.
+class _SearchField extends StatelessWidget {
+  const _SearchField({required this.onTap});
 
-    if (two) {
-      final side = (width * 0.374).clamp(360.0, 540.0);
-      final edge = width > 1000 ? 28.0 : 20.0;
-      return ListView(padding: EdgeInsets.fromLTRB(edge, 6, edge, foot), children: [
-        Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Expanded(
-            child: FocusTraversalGroup(child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [music, if (playlists != null) ...[const SizedBox(height: 14), playlists], if (videos != null) ...[const SizedBox(height: 14), videos]])),
+  /// Null: no music to search in yet.
+  final VoidCallback? onTap;
+
+  @override
+  Widget build(BuildContext context) => Semantics(
+        container: true,
+        button: true,
+        enabled: onTap != null,
+        label: tr('Search'),
+        excludeSemantics: true,
+        onTap: onTap,
+        child: Material(
+          color: context.goCard,
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16), side: BorderSide(color: context.playLine)),
+          child: InkWell(
+            key: const ValueKey('play-search'),
+            borderRadius: BorderRadius.circular(16),
+            onTap: onTap,
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(minHeight: 54),
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 16),
+                child: Row(children: [
+                  Icon(Icons.search_rounded, size: 28, color: onTap == null ? context.playQuiet.withValues(alpha: 0.5) : context.goText),
+                  const SizedBox(width: 12),
+                  Expanded(child: Text(tr('Search'), maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 18, color: context.playQuiet))),
+                ]),
+              ),
+            ),
           ),
-          SizedBox(width: edge),
-          SizedBox(width: side, child: FocusTraversalGroup(child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [screens, const SizedBox(height: 8), speakers]))),
-        ]),
-      ]);
-    }
-    final edge = wide ? 24.0 : 16.0;
-    return ListView(padding: EdgeInsets.fromLTRB(edge, 4, edge, foot), children: [
-      music,
-      const SizedBox(height: 10),
-      if (room >= 740)
-        Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Expanded(child: FocusTraversalGroup(child: screens)),
-          const SizedBox(width: 20),
-          Expanded(child: FocusTraversalGroup(child: speakers)),
-        ])
-      else
-        screens,
-      if (playlists != null) ...[const SizedBox(height: 10), playlists],
-      if (room < 740) ...[const SizedBox(height: 10), speakers],
-      if (videos != null) ...[const SizedBox(height: 10), videos],
-    ]);
-  }
-
-  /// The playlists of the service in use, as covers.
-  Widget? _playlistsPart(BuildContext context, {required bool wide, required bool bleed}) {
-    final apple = _service == 'apple';
-    if (apple ? !_appleOn : !_spotifyOn) return null;
-    final items = apple ? _applePlaylists : _playlists;
-    if (items == null) return null;
-    return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-      PlayHead(tr('Playlists'), action: tr('See all'), onAction: () => apple ? showAppleLibrary(context) : showPlayLibrary(context)),
-      if (items.isEmpty)
-        Text(tr('No playlists here yet. See all has the rest of the library.'), style: TextStyle(fontSize: 16, color: context.playQuiet))
-      else
-        PlaylistCovers(
-          items: items.take(12).toList(),
-          size: wide ? 151 : 132,
-          bleed: bleed,
-          onPlay: (p) => apple ? AppleMusicOnDevice.playItem(p) : _now.play('${p['uri']}'),
         ),
-    ]);
+      );
+}
+
+/// Spotify | Apple Music, each by its own mark, as both ask.
+class _ServiceSwitch extends StatelessWidget {
+  const _ServiceSwitch({required this.service, required this.onPick, required this.wide});
+  final String service;
+  final ValueChanged<String> onPick;
+  final bool wide;
+
+  @override
+  Widget build(BuildContext context) {
+    Widget key(String id, String name, Widget mark) {
+      final on = service == id;
+      final fill = on ? (context.goDark ? const Color(0xFF3C3C37) : Colors.white) : Colors.transparent;
+      final button = Semantics(
+        container: true,
+        button: true,
+        selected: on,
+        label: name,
+        excludeSemantics: true,
+        onTap: () => onPick(id),
+        child: Material(
+          key: ValueKey('service-$id'),
+          color: fill,
+          borderRadius: BorderRadius.circular(12),
+          child: InkWell(
+            borderRadius: BorderRadius.circular(12),
+            onTap: () => onPick(id),
+            child: Container(
+              height: 48,
+              padding: EdgeInsets.symmetric(horizontal: wide ? 20 : 10),
+              alignment: wide ? null : Alignment.center,
+              child: FittedBox(fit: BoxFit.scaleDown, child: mark),
+            ),
+          ),
+        ),
+      );
+      return wide ? Flexible(child: button) : Expanded(child: button);
+    }
+
+    return Container(
+      padding: const EdgeInsets.all(4),
+      decoration: BoxDecoration(color: context.playWell, borderRadius: BorderRadius.circular(16)),
+      child: Row(mainAxisSize: wide ? MainAxisSize.min : MainAxisSize.max, children: [
+        key('spotify', tr('Spotify'), spotifyLogo(context, height: 24)),
+        const SizedBox(width: 4),
+        key('apple', tr('Apple Music'), Row(mainAxisSize: MainAxisSize.min, children: [
+          Image.asset('assets/play/apple-music-icon.png', width: 26, height: 26),
+          const SizedBox(width: 9),
+          Text(tr('Apple Music'), style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w700)),
+        ])),
+      ]),
+    );
   }
+}
+
+/// "Connect with Spotify". Spotify's design guidelines give no sign-in button,
+/// so this is the official full logo, green on black (the green logo is only
+/// allowed on black or white), unaltered, after plain words.
+class SpotifyConnectButton extends StatelessWidget {
+  const SpotifyConnectButton({required this.onPressed, this.words = 'Connect with', super.key});
+  final VoidCallback onPressed;
+  final String words;
+  @override
+  Widget build(BuildContext context) => Semantics(
+        button: true,
+        label: tr('{0} Spotify', [words]),
+        child: Material(
+          color: Colors.black,
+          shape: const StadiumBorder(side: BorderSide(color: Color(0xFF2A2A2A))),
+          child: InkWell(
+            customBorder: const StadiumBorder(),
+            onTap: onPressed,
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 22, vertical: 12),
+              child: Row(mainAxisSize: MainAxisSize.min, children: [
+                Text(words, style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w600, fontSize: 16)),
+                const SizedBox(width: 10),
+                spotifyMark('logo-green', height: 28, label: tr('Spotify')),
+              ]),
+            ),
+          ),
+        ),
+      );
 }

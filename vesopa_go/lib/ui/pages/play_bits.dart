@@ -190,8 +190,9 @@ List<Widget> playRows(BuildContext context, List<Widget> rows) => [
 /// right move it, and up and down go on to the next thing (a plain [Slider]
 /// takes all four).
 class PlaySlider extends StatelessWidget {
-  const PlaySlider({super.key, required this.label, required this.words, required this.value, required this.max, required this.onChanged, this.onChangeEnd});
+  const PlaySlider({super.key, required this.label, required this.words, required this.value, required this.max, required this.onChanged, this.onChangeEnd, this.thick = false});
   final String label;
+  final bool thick;
 
   /// The value as a screen reader says it.
   final String Function(double v) words;
@@ -210,13 +211,13 @@ class PlaySlider extends StatelessWidget {
               data: MediaQuery.of(context).copyWith(navigationMode: NavigationMode.directional),
               child: SliderTheme(
                 data: SliderThemeData(
-                  trackHeight: 6,
+                  trackHeight: thick ? 12 : 6,
                   padding: EdgeInsets.zero,
                   activeTrackColor: Tp.lime,
                   inactiveTrackColor: context.goDark ? const Color(0xFF44443F) : context.playLine,
                   thumbColor: context.goDark ? Colors.white : context.playInk,
                   overlayColor: Tp.lime.withValues(alpha: 0.2),
-                  thumbShape: const RoundSliderThumbShape(enabledThumbRadius: 8, elevation: 0, pressedElevation: 0),
+                  thumbShape: RoundSliderThumbShape(enabledThumbRadius: thick ? 13 : 9, disabledThumbRadius: thick ? 10 : 7, elevation: 0, pressedElevation: 0),
                   overlayShape: const RoundSliderOverlayShape(overlayRadius: 20),
                 ),
                 child: Slider(value: value.clamp(0, max).toDouble(), max: max, onChanged: onChanged, onChangeEnd: onChangeEnd, semanticFormatterCallback: words),

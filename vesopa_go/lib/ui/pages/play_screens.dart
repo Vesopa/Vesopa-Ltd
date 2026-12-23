@@ -31,7 +31,7 @@ import 'package:vesopa_go/l10n/tr.dart';
 const screenRoles = [
   ('customer', 'Customer Display', Icons.storefront_rounded),
   ('kitchen', 'Kitchen Display', Icons.soup_kitchen_rounded),
-  ('nowplaying', 'Music', Icons.graphic_eq_rounded),
+  ('nowplaying', 'Music', Icons.music_note_rounded),
 ];
 const speakerRoles = [
   ('nowplaying', 'Music', Icons.music_note_rounded),
@@ -486,6 +486,13 @@ Future<void> chooseForEcho(BuildContext context, WidgetRef ref, Map<String, dyna
     says: (role) => screen || role == 'sounds' ? tr('Say "Alexa, open {0}"', [alexaName(role)]) : null,
   );
   if (pick == null || !context.mounted) return;
+  await setForEcho(context, ref, d, pick, tills, onChanged, say: say);
+}
+
+/// Gives an Echo its new job, and says what is left to do by voice.
+Future<void> setForEcho(BuildContext context, WidgetRef ref, Map<String, dynamic> d, String pick, List<Map<String, dynamic>> tills, Future<void> Function() onChanged, {void Function(String)? say}) async {
+  say ??= (t) { if (context.mounted) playSay(context, t); };
+  final screen = echoHasScreen(d);
   final till = screen ? await _whichTill(context, pick, tills, now: d['till'] as String?) : '';
   if (till == null || !context.mounted) return;
   try {
@@ -524,6 +531,11 @@ Future<bool?> chooseForTv(BuildContext context, WidgetRef ref, CastTv tv, {requi
       return null;
     }
   }
+  return setForTv(context, ref, tv, pick, tills: tills, busy: busy, say: say);
+}
+
+/// Puts one of the venue's screens on a TV. True when it is on, null when not.
+Future<bool?> setForTv(BuildContext context, WidgetRef ref, CastTv tv, String pick, {required List<Map<String, dynamic>> tills, void Function(bool)? busy, void Function(String)? say}) async {
   final till = await _whichTill(context, pick, tills);
   if (till == null || !context.mounted) return null;
   busy?.call(true);

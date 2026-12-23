@@ -104,6 +104,21 @@ final class GoAppleMusic {
         }
         let rows = try await libraryRows(type: type, id: id)
         result(rows.map { GoAppleMusic.view(of: $0) })
+      case "recent":
+        // Albums and playlists played last on this account (radio stations are
+        // left out: they are not in the library or the catalogue as a list).
+        let rows = try await fetch("/v1/me/recent/played", ["limit": "10"])
+        result(rows.map { GoAppleMusic.view(of: $0) }.filter { ["albums", "playlists"].contains($0["type"] as? String ?? "") })
+      case "queue":
+        // What comes after the song that plays, as far as MusicKit has it.
+        var after = false
+        var next: [[String: Any]] = []
+        let current = player.queue.currentEntry
+        for entry in player.queue.entries {
+          if after && next.count < 20 { next.append(["name": entry.title, "artist": entry.subtitle ?? ""]) }
+          if entry.id == current?.id { after = true }
+        }
+        result(next)
       case "shuffle":
         player.state.shuffleMode = (args["on"] as? Bool ?? false) ? MusicPlayer.ShuffleMode.songs : MusicPlayer.ShuffleMode.off
         result(nil)
@@ -326,6 +341,7 @@ final class GoAppleMusic {
     let attributes = row["attributes"] as? [String: Any]
     let play = attributes?["playParams"] as? [String: Any]
     if let id = play?["catalogId"] as? String, !id.isEmpty { return id }
+    if let id = play?["globalId"] as? String, !id.isEmpty { return id }
     if row["type"] as? String == "songs", let id = row["id"] as? String, !id.isEmpty, !inLibrary(id) { return id }
     return nil
   }
@@ -344,14 +360,20 @@ final class GoAppleMusic {
     let a = row["attributes"] as? [String: Any] ?? [:]
     let art = a["artwork"] as? [String: Any]
     let image = (art?["url"] as? String ?? "")
-      .replacingOccurrences(of: "{w}", with: "300").replacingOccurrences(of: "{h}", with: "300")
+      .replacingOccurrences(of: "{w}", with: "600").replacingOccurrences(of: "{h}", with: "600")
       .replacingOccurrences(of: "{c}", with: "bb").replacingOccurrences(of: "{f}", with: "jpg")
-    return [
-      "id": catalogueId(of: row) ?? (row["id"] as? String ?? ""),
+    let own = row["id"] as? String ?? ""
+    let type = row["type"] as? String ?? "songs"
+    // A catalogue row carries its id itself, whatever its kind.
+    var v: [String: Any] = [
+      "id": catalogueId(of: row) ?? own,
+      "type": type.replacingOccurrences(of: "library-", with: ""),
       "name": a["name"] as? String ?? "",
       "artist": a["artistName"] as? String ?? "",
       "image": image,
     ]
+    if type.hasPrefix("library-") { v["library_id"] = own }
+    return v
   }
 
   /// Plain words for what went wrong (owner, 2026-12-20: "fix the errors of

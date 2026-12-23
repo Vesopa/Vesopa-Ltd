@@ -86,6 +86,25 @@ class AppleMusicOnDevice {
     return [for (final x in r ?? const []) if (x is Map) Map<String, dynamic>.from(x)];
   }
 
+  static Future<List<Map<String, dynamic>>> _list(String method) async {
+    if (!native) return const [];
+    try {
+      final r = await _ch.invokeListMethod<Object?>(method);
+      return [for (final x in r ?? const []) if (x is Map) Map<String, dynamic>.from(x)];
+    } catch (_) {
+      return const []; // Apple gives no such list: that part is left out
+    }
+  }
+
+  /// The albums and playlists played last on this account, wherever.
+  static Future<List<Map<String, dynamic>>> recent() => _list('recent');
+
+  /// The songs that come after the one playing: name and artist.
+  static Future<List<Map<String, dynamic>>> queue() => _list('queue');
+
+  /// What plays, as last read by whichever part of the page asked.
+  static final now = ValueNotifier<AppleMusicState>(const AppleMusicState());
+
   /// It can be opened to see its songs.
   static bool hasTracks(Map<String, dynamic> t) => t['library_id'] != null && _type(t) != 'songs';
 
@@ -152,7 +171,7 @@ class AppleMusicOnDevice {
   static Future<AppleMusicState> state() async {
     try {
       final m = await _ch.invokeMapMethod<Object?, Object?>('state');
-      return m == null ? const AppleMusicState() : AppleMusicState.from(m);
+      return now.value = m == null ? const AppleMusicState() : AppleMusicState.from(m);
     } catch (_) {
       return const AppleMusicState();
     }
