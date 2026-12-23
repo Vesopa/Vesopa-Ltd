@@ -4,10 +4,7 @@
  * instead of fetching a code from the till.
  *
  *   GET  /connect/vesopa   off to auth.vesopa.com
- *   GET  /alexa/callback   back again. The Alexa page's address, because it is
- *                          the one Vesopa Auth already knows on this host; only
- *                          a sign-in begun here is taken, the rest go on to
- *                          alexa_site.js
+ *   GET  /connect/callback back again
  *   GET  /connect/venue    which venue, when there are several
  *   POST /connect/venue    that one
  *
@@ -20,12 +17,17 @@
  * is theirs, asked again when they choose. State and PKCE are vesopa_oidc.js's;
  * a cookie of this page's own ties the trip to the browser that began it. No
  * session outlives the choice, and none is shared with the back office.
+ *
+ * It signs in as Vesopa Play's own application in Vesopa Auth, with its name and
+ * logo (vesopa_auth/scripts/play-client.js). Until its id and secret are in .env
+ * (the "Go - server" workflow makes them) the button is not shown.
  */
 'use strict';
 
 const express = require('express');
 const { shell, esc, hostOf, PLAY_HOST } = require('./play_site');
-const { alexaClient, sitesToConnect, signedIn, random, same } = require('./alexa_link');
+const { createClient } = require('./vesopa_oidc');
+const { sitesToConnect, signedIn, random, same } = require('./alexa_link');
 
 const COOKIE = 'vesopa_play_connect';
 const TRIP_MS = 10 * 60000; // as long as Vesopa Auth's answer is waited for
@@ -46,7 +48,14 @@ ${sites.length > 8 ? '<label for="find">Find a venue</label><input class="find" 
   });
 }
 
-function connectRoutes({ pool, svc, client = alexaClient(PLAY_HOST), find, sitesOf = sitesToConnect, now = () => Date.now() }) {
+const playClient = () => createClient({
+  label: 'play',
+  clientId: process.env.VESOPA_AUTH_PLAY_CLIENT_ID || '',
+  clientSecret: process.env.VESOPA_AUTH_PLAY_CLIENT_SECRET || '',
+  redirectUri: `https://${PLAY_HOST}/connect/callback`,
+});
+
+function connectRoutes({ pool, svc, client = playClient(), find, sitesOf = sitesToConnect, now = () => Date.now() }) {
   const router = express.Router();
   const form = express.urlencoded({ extended: false, limit: '4kb' });
   const { readCookie } = require('./bo_cookie');
@@ -103,9 +112,8 @@ function connectRoutes({ pool, svc, client = alexaClient(PLAY_HOST), find, sites
     return goTo(res, url);
   }));
 
-  router.get('/alexa/callback', only(async (req, res, next) => {
+  router.get('/connect/callback', only(async (req, res) => {
     const state = String(req.query.state || '');
-    if (!state || ![...trips.values()].some((t) => t.state === state)) return next();
     // The browser that began is the one that ends.
     const trip = current(req);
     if (!trip || !trip.state || !same(trip.state, state)) return sorry(res, 400, 'That took too long, or it was opened in another browser.');

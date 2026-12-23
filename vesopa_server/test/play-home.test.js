@@ -121,14 +121,14 @@ function browser(base) {
     const cookie = r.jar.get('vesopa_play_connect').raw;
     assert.match(cookie, /HttpOnly; Secure; SameSite=Lax/);
     let state = stateOf(r);
-    r = await quiet(() => go(`/alexa/callback?code=1&state=${state}`));
+    r = await quiet(() => go(`/connect/callback?code=1&state=${state}`));
     assert.match(r.to, /^\/connect\?code=[A-HJ-NP-Z2-9]{8}$/);
     assert.ok(!r.jar.has('vesopa_play_connect'), 'nothing is left signed in');
     assert.deepStrictEqual([...pool.links.values()].map((l) => [l.office, l.created_by]), [['one@x.test', 'manager@x.test']]);
     r = await go(r.to);
     assert.match(r.text, /Connect music for Tom &#38; Co/);
     ok('one venue: signed in, and the ordinary connect page opens with a code for it');
-    r = await quiet(() => go(`/alexa/callback?code=1&state=${state}`));
+    r = await quiet(() => go(`/connect/callback?code=1&state=${state}`));
     assert.strictEqual(r.status, 400);
     assert.strictEqual(pool.links.size, 1);
     ok('the same answer from Vesopa Auth cannot be used twice');
@@ -136,7 +136,7 @@ function browser(base) {
     // ---- several venues -------------------------------------------------------------
     sites = VENUES;
     state = stateOf(await go('/connect/vesopa'));
-    r = await go(`/alexa/callback?code=1&state=${state}`);
+    r = await go(`/connect/callback?code=1&state=${state}`);
     assert.strictEqual(r.to, '/connect/venue');
     r = await go('/connect/venue');
     assert.match(r.text, /Which venue\?/);
@@ -159,18 +159,18 @@ function browser(base) {
     // ---- refused --------------------------------------------------------------------
     const codes = pool.links.size;
     state = stateOf(await go('/connect/vesopa'));
-    r = await browser(base)(`/alexa/callback?code=1&state=${state}`);
+    r = await browser(base)(`/connect/callback?code=1&state=${state}`);
     assert.strictEqual(r.status, 400);
     assert.match(r.text, /another browser/);
     const other = browser(base);
     await other('/connect/vesopa');
-    assert.strictEqual((await other(`/alexa/callback?code=1&state=${state}`)).status, 400, "a second browser with a sign-in of its own");
-    assert.strictEqual((await quiet(() => go('/alexa/callback?code=1&state=made-up'))).status, 400);
-    r = await quiet(() => go(`/alexa/callback?error=access_denied&state=${state}`));
+    assert.strictEqual((await other(`/connect/callback?code=1&state=${state}`)).status, 400, "a second browser with a sign-in of its own");
+    assert.strictEqual((await quiet(() => go('/connect/callback?code=1&state=made-up'))).status, 400);
+    r = await quiet(() => go(`/connect/callback?error=access_denied&state=${state}`));
     assert.match(r.text, /Nothing was connected/);
     ok('a wrong state, a second browser and a cancelled sign-in get nothing');
 
-    const signIn = async () => go(`/alexa/callback?code=1&state=${stateOf(await go('/connect/vesopa'))}`);
+    const signIn = async () => go(`/connect/callback?code=1&state=${stateOf(await go('/connect/vesopa'))}`);
     refused = true;
     r = await signIn();
     assert.strictEqual(r.status, 403);
@@ -188,7 +188,7 @@ function browser(base) {
     assert.strictEqual((await go('/connect/vesopa', null, { 'x-forwarded-host': 'backoffice.vesopaepos.com' })).status, 404, 'only on play.vesopa.com');
     ok('refused: the role, no venue, an unconfirmed address; another account can be asked for');
 
-    // ---- Alexa's own sign-in shares the return address --------------------------------
+    // ---- Alexa's own sign-in is another application's ----------------------------------
     await go('/connect/vesopa');
     r = await go('/alexa/start');
     r = await go(`/alexa/callback?code=1&state=${stateOf(r)}`);
@@ -217,10 +217,10 @@ function browser(base) {
       await see('/cy/alexa');
       await see('/spotify/oauth/callback?error=access_denied');
       await see('/spotify/oauth/callback?state=x&code=1');
-      await see('/alexa/callback?code=1&state=none');
+      await see('/connect/callback?code=1&state=none');
       r = await cy('/connect/vesopa');
       assert.match(r.to, /&ui_locales=cy$/, 'Vesopa Auth is asked for Welsh');
-      r = await cy(`/alexa/callback?code=1&state=${stateOf(r)}`);
+      r = await cy(`/connect/callback?code=1&state=${stateOf(r)}`);
       r = await see('/connect/venue');
       const token = /name="csrf" value="([^"]+)"/.exec(r.text)[1];
       await see('/connect/venue', { site: 99, csrf: token });
@@ -228,7 +228,7 @@ function browser(base) {
       assert.match(r.to, /^\/cy\/connect\?code=/);
       await see(r.to);
       refused = true;
-      await see(`/alexa/callback?code=1&state=${stateOf(await cy('/connect/vesopa'))}`);
+      await see(`/connect/callback?code=1&state=${stateOf(await cy('/connect/vesopa'))}`);
       refused = false;
       r = await cy(`/alexa/callback?code=1&state=${stateOf(await cy('/alexa/start'))}`);
       assert.strictEqual(r.to, '/cy/alexa');
