@@ -54,7 +54,7 @@ test('the weight where the supplier gives one, never a guess', () => {
 test('every photo the pages use is on disk', () => {
   for (const p of hw.PRODUCTS) {
     for (const src of [p.img, hw.small(p.img), ...p.gallery]) {
-      assert.ok(fs.existsSync(path.join(PUBLIC, src)), `${p.sku}: ${src}`);
+      assert.ok(fs.existsSync(path.join(PUBLIC, src.split('?')[0])), `${p.sku}: ${src}`);
     }
   }
 });

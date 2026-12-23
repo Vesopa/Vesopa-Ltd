@@ -16,6 +16,7 @@ const { clientId: paypalClientId, IS_LIVE: paypalIsLive } = require('../paypal')
 const { isConfigured: stripeConfigured } = require('../stripe');
 const { findPaymentByReference } = require('../payments');
 const hardware = require('../hardware-catalogue');
+const { isPublic: hasWelsh } = require('../welsh-site');
 
 const router = express.Router();
 
@@ -393,17 +394,24 @@ router.get('/sitemap.xml', async (_req, res, next) => {
     console.error('[sitemap] could not list posts:', e.message);
   }
 
+  // A page with a Welsh address is listed in both languages, each naming the
+  // other, as Google asks (hreflang in a sitemap; the pages say the same).
+  const url = (loc, priority, lastmod, alternates = '') =>
+    `  <url>\n    <loc>${SITE_URL}${loc.replace(/&/g, '&amp;')}</loc>\n${alternates}` +
+    `    <lastmod>${lastmod || today}</lastmod>\n    <changefreq>monthly</changefreq>\n` +
+    `    <priority>${priority}</priority>\n  </url>`;
   const urls = pages
-    .map(
-      ([loc, priority, lastmod]) =>
-        `  <url>\n    <loc>${SITE_URL}${loc.replace(/&/g, '&amp;')}</loc>\n` +
-        `    <lastmod>${lastmod || today}</lastmod>\n    <changefreq>monthly</changefreq>\n` +
-        `    <priority>${priority}</priority>\n  </url>`
-    )
+    .flatMap(([loc, priority, lastmod]) => {
+      if (!hasWelsh(loc)) return [url(loc, priority, lastmod)];
+      const cy = loc === '/' ? '/cy/' : `/cy${loc}`;
+      const both = [['en-GB', loc], ['cy', cy], ['x-default', loc]]
+        .map(([l, p]) => `    <xhtml:link rel="alternate" hreflang="${l}" href="${SITE_URL}${p}"/>\n`).join('');
+      return [url(loc, priority, lastmod, both), url(cy, priority, lastmod, both)];
+    })
     .join('\n');
 
   res.type('application/xml').send(
-    `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${urls}\n</urlset>\n`
+    `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:xhtml="http://www.w3.org/1999/xhtml">\n${urls}\n</urlset>\n`
   );
 });
 

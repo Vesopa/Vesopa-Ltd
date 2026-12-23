@@ -1058,22 +1058,12 @@ async function listMailDomains(username) {
     // Present means Hestia is publishing `mail.<domain>` as a webmail vhost.
     // We take that off — see removeWebmailAlias.
     webmailAlias: d.WEBMAIL_ALIAS || '',
+    // The webmail app that vhost runs, and the one to branch on: Hestia fills
+    // WEBMAIL_ALIAS from its own default even after the vhost has been removed,
+    // and empties this.
+    webmail: d.WEBMAIL || '',
     suspended: String(d.SUSPENDED || 'no') === 'yes',
   }));
-}
-
-/**
- * How many mailboxes this account is using, across every mail domain on it.
- *
- * Counted on the NODE, not in our database. The allowance is enforced against
- * this number, and a count we keep ourselves would drift the first time support
- * added a mailbox by hand — in the direction that lets a customer exceed what
- * they bought.
- */
-async function countMailAccounts(username) {
-  if (!isLive()) return 0;
-  const domains = await listMailDomains(username);
-  return domains.reduce((sum, d) => sum + d.accounts, 0);
 }
 
 /**
@@ -1446,7 +1436,6 @@ module.exports = {
   addMailDomain,
   addMailAccount,
   listMailDomains,
-  countMailAccounts,
   listMailAccounts,
   mailAccount,
   changeMailPassword,

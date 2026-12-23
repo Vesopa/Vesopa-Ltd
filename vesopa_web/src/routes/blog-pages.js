@@ -10,6 +10,7 @@ const { pool } = require('../db');
 const { sanitiseHtml, stripTags } = require('../admin/sanitise');
 const { resolveLayout } = require('../blog-layouts');
 const { formatDate, isoDateTime } = require('../admin/util');
+const { isPublic } = require('../welsh-site');
 
 const router = express.Router();
 
@@ -64,6 +65,8 @@ const TAG_MATCH = `CONCAT(',', REPLACE(REPLACE(tags, ', ', ','), ' ,', ','), ','
 
 router.use((_req, res, next) => {
   res.locals.tagSlug = tagSlug;
+  // Marks the words of a post that has no Welsh, so the Welsh site leaves them alone.
+  res.locals.own = (slug) => (isPublic(`/blog/${slug}`) ? '' : ' bl-own');
   next();
 });
 

@@ -2,6 +2,7 @@
 
     python tool/deploy_hosting_checkout.py            # back up, deploy, restart, verify
     python tool/deploy_hosting_checkout.py --check    # only show what it would do
+    python tool/deploy_hosting_checkout.py --base <commit> [--check]    # a later fix: what changed since <commit>
 
 Sends every vesopa_hosting file changed since 94c2970: the phone field as a
 country-code picker plus the number (checkout, sign-up, account settings), and
@@ -27,7 +28,8 @@ import deploy_websites_cookie_notice as base
 
 DOMAIN = "cloud.vesopa.com"
 FOLDER = "vesopa_hosting"
-BASE_COMMIT = "94c2970"  # main before the checkout fixes
+# --base <commit>: the version live now, which this deploy replaces.
+BASE_COMMIT = sys.argv[sys.argv.index("--base") + 1] if "--base" in sys.argv else "94c2970"
 APP = f"/home/{base.USER}/web/{DOMAIN}/private/nodeapp"
 
 
@@ -42,7 +44,8 @@ def at_base(path):
 def main():
     check_only = "--check" in sys.argv
     base.BASE_COMMIT = BASE_COMMIT
-    files = base.changed_files(FOLDER)
+    # Only what the app runs: notes and tests stay in git.
+    files = [f for f in base.changed_files(FOLDER) if f.split("/")[1] in ("src", "views", "public")]
     client = base.vesopa_ssh.connect()
     try:
         status, _ = base.sh(client, f"test -d {APP}", quiet=True)

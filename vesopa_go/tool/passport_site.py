@@ -30,12 +30,12 @@ import go_site  # noqa: E402  (same folder: sh, status, the box's address)
 REPO = Path(__file__).resolve().parents[2]
 PASSPORT = REPO / "vesopa_go" / "web" / "passport"
 SITE = REPO / "vesopa_go" / "web" / "site"
-SHARED = ["style.css", "favicon.png", "js/accent.js", "js/signup.js", "img/go-mark.png", "img/apple-touch-icon.png"]
+SHARED = ["style.css", "favicon.png", "js/accent.js", "js/signup.js", "js/welsh.js", "img/go-mark.png", "img/apple-touch-icon.png"]
 DOMAIN = "passport.vesopa.com"
 ZONE = "vesopa.com"
 IP = go_site.HOST.split("@", 1)[1]
 H = go_site.H
-PAGES = ["/", "/flow/", "/passport.css", "/style.css", "/js/signup.js", "/js/passport-config.js", "/js/accent.js", "/img/go-mark.png"]
+PAGES = ["/", "/flow/", "/cy/", "/cy/flow/", "/js/welsh.js", "/sitemap.xml", "/passport.css", "/style.css", "/js/signup.js", "/js/passport-config.js", "/js/accent.js", "/img/go-mark.png"]
 sh, status = go_site.sh, go_site.status
 
 

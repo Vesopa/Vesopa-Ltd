@@ -2,6 +2,21 @@
 <html lang="en-GB">
 <head>
 <meta charset="utf-8">
+<script>
+/* Welsh (2026-12-22): Vesopa's sign-in and Stripe always come back to /flow/, the
+   one address registered with them; someone who began on /cy/flow/ is taken back
+   to it. Choosing English there ends that. */
+(function () {
+  try {
+    var k = 'go-signup-lang';
+    if (/^\/cy\//.test(location.pathname)) sessionStorage.setItem(k, 'cy');
+    else if (sessionStorage.getItem(k)) {
+      if (document.referrer.indexOf(location.origin + '/cy/') === 0) sessionStorage.removeItem(k);
+      else location.replace('/cy/flow/' + location.search + location.hash);
+    }
+  } catch (e) { /* private window */ }
+}());
+</script>
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Vesopa Passport · Verify and open your account</title>
 <meta name="description" content="Verify your identity and open your Vesopa account with Stripe.">
@@ -80,11 +95,16 @@
   main.doc{padding-bottom:calc(40px + env(safe-area-inset-bottom))}
   @media (max-width:560px){.su-step .act .btn{flex:1 1 100%;justify-content:center;min-height:52px} .su-progress small{font-size:.7em}}
 </style>
+<!--cy--><link rel="alternate" hreflang="en-GB" href="https://passport.vesopa.com/flow/">
+<link rel="alternate" hreflang="cy" href="https://passport.vesopa.com/cy/flow/">
+<link rel="alternate" hreflang="x-default" href="https://passport.vesopa.com/flow/">
+<style>.lang-switch .ls-short{display:none}header.top .lang-switch{color:var(--text,#f2efe6);font-weight:700;font-size:14px;text-decoration:none;white-space:nowrap;padding:8px 2px}header.top .lang-switch:hover{color:var(--lime,#a5c715)}header.top .lang-switch .ls-full{display:none}header.top .lang-switch .ls-short{display:inline}@media(min-width:1000px){header.top .wrap{gap:10px}header.top nav.links{gap:17px}html[lang=cy] header.top .wrap{gap:9px}html[lang=cy] header.top nav.links{gap:13px;font-size:14px}html[lang=cy] header.top .get-app{display:none}}@media(min-width:1000px) and (max-width:1160px){header.top nav.links{gap:12px;font-size:14px}html[lang=cy] header.top nav.links{gap:10px;font-size:13px}}@media(max-width:760px){header.top .lang-switch{margin-left:auto}header.top .lang-switch~.btn,header.top .lang-switch~.sound-btn,header.top .lang-switch~.acc-wrap{margin-left:0}}@media(max-width:380px){header.top .wrap{gap:5px}header.top .lang-switch{font-size:13px;padding:8px 0}header.top .btn.small{padding-left:9px;padding-right:9px;font-size:13px}}</style><!--/cy-->
 </head>
 <body>
 <header class="top"><div class="wrap">
   <a class="brand" href="/"><img src="/img/go-mark.png" alt="">Vesopa <b>Passport</b></a>
   <nav class="links"><a href="/">About</a><a href="https://go.vesopa.com/support">Support</a></nav>
+    <!--cy--><a class="lang-switch " data-lang-switch data-no-tr data-no-router lang="cy" hreflang="cy" href="/cy/flow/" title="Darllen yn Gymraeg" aria-label="Cymraeg"><span class="ls-full">Cymraeg</span><span class="ls-short" aria-hidden="true">CY</span></a><!--/cy-->
 </div></header>
 
 <main class="doc">
@@ -107,6 +127,6 @@
 <script src="https://js.stripe.com/v3/"></script>
 <script src="https://connect-js.stripe.com/v1.0/connect.js" async></script>
 <script src="/js/passport-config.js?v=1"></script>
-<script src="/js/signup.js?v=6"></script>
+<script src="/js/signup.js?v=7"></script>
 </body>
 </html>
