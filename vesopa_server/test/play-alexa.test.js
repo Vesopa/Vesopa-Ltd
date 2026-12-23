@@ -777,6 +777,33 @@ async function live() {
   }
 }
 
+/** A till that does not number its orders (Vesopa Go): never "#?", and customers are not shown one. */
+async function noNumber() {
+  const at = (hours) => new Date(Date.now() - hours * 3600000);
+  const board = [
+    { id: '1111aaaa-x', ticketNo: null, tableNumber: 7, placedAt: at(33.4), lines: [{ quantity: 1, name: 'IPA Pint' }], stations: [{ status: 'open' }] },
+    { id: '2222bbbb-x', ticketNo: null, kind: 'takeaway', placedAt: at(0), lines: [{ quantity: 1, name: 'Toastie' }], stations: [{ status: 'open' }] },
+  ];
+  const pool = fakePool();
+  const svc = make({ pool, play: fakePlay(), kitchen: { async loadBoard() { return board; } }, skillId: SKILL, verify: false, adverts: async () => [], log: { warn() {} } });
+  const s = await svc.screens(OFFICE);
+  assert.deepStrictEqual(s.kitchen.cards.map((c) => [c.badge, c.where, c.when]), [['T7', 'Table 7', '33 h'], ['Order', 'Takeaway', 'now']]);
+  assert.strictEqual(s.kitchen.line1, 'Table 7');
+  assert.deepStrictEqual([s.customer.making, s.customer.line2], [[], 'Thank you for visiting']);
+  assert.ok(!/#\?|(number|order) null|undefined/i.test(JSON.stringify(s)));
+  const { code } = await svc.createLink(OFFICE, 'kitchen', 'x');
+  await svc.handle(envelope(intent('LinkIntent', { code })));
+  assert.strictEqual(words(await svc.handle(envelope(intent('NextOrderIntent')))), 'Next is Table 7: 1 IPA Pint.'.replace('1 ', ''));
+  assert.strictEqual(words(await svc.handle(envelope(intent('OrdersCountIntent')))), '2 orders are waiting. The oldest is Table 7.');
+  // A second order for the same table is still a new one.
+  const first = (await svc.handle(envelope({ type: 'LaunchRequest' }))).response.directives[0].token;
+  board.push({ ...board[0], id: '3333cccc-x', placedAt: at(0) });
+  const e = envelope({ type: 'Alexa.Presentation.APL.UserEvent', arguments: ['refresh'] });
+  e.context['Alexa.Presentation.APL'] = { token: first };
+  assert.match((await svc.handle(e)).response.outputSpeech.ssml, /order\.mp3/);
+  ok('orders without a number go by their table, and stay off the customer\'s screen');
+}
+
 /** Spotify's policy bars voice control: by voice nothing reaches Spotify; by touch everything does. */
 async function musicByVoiceOff() {
   const pool = fakePool();
@@ -1074,6 +1101,7 @@ async function musicByVoiceOff() {
   await fromTheAlexaApp();
   await live();
   await musicByVoiceOff();
+  await noNumber();
   void crypto;
 
   console.log(`\n${passed} passed`);
