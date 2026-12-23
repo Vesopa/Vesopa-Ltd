@@ -263,3 +263,6 @@ AuthKey_*
 *.certSigningRequest
 *.p12
 *.mobileprovision
+
+# Signed Vesopa Reader firmware (vesopa_go/vesopa_reader/tool/release_firmware.py): deployed, never committed.
+vesopa_server/firmware/

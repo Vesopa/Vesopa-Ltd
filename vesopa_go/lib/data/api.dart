@@ -748,6 +748,12 @@ class TapApi {
   Future<List<Map<String, dynamic>>> readers() async =>
       [for (final r in ((await _send('GET', '/api/go/readers'))['readers'] as List? ?? const [])) if (r is Map) Map<String, dynamic>.from(r)];
 
+  /// Update a reader's firmware over the Wi-Fi (vesopa_server/src/reader_firmware.js); its update back.
+  Future<Object?> updateReader(String readerId) async =>
+      (await _send('POST', '/api/go/readers/${Uri.encodeComponent(readerId)}/update'))['update'];
+  Future<Object?> readerAutoUpdate(String readerId, bool on) async =>
+      (await _send('POST', '/api/go/readers/${Uri.encodeComponent(readerId)}/auto-update', {'on': on}))['update'];
+
   /// A job for a reader through the Vesopa server: `pay` (a TEST payment) or `read`.
   Future<Map<String, dynamic>> readerJob(String readerId, {required String id, required String kind, int amountMinor = 0, String? purpose, String? prompt}) =>
       _send('POST', '/api/go/readers/${Uri.encodeComponent(readerId)}/jobs', {

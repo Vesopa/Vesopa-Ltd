@@ -14,7 +14,7 @@
 // "approved (test)". No money moves; nothing goes to a bank. The whole card
 // number never leaves this reader (emv.h).
 //
-// Board: ESP32 (esp32:esp32:esp32, core 3.x), Partition Scheme "Huge APP".
+// Board: ESP32 (esp32:esp32:esp32, core 3.x), Partition Scheme "Custom" (partitions.csv here).
 // Library: ArduinoJson 7. Wiring: README.md.
 
 #include <Arduino.h>
@@ -26,11 +26,13 @@
 #include <ESPmDNS.h>
 #include <HTTPClient.h>
 #include <Preferences.h>
+#include <Update.h>
 #include <WebServer.h>
 #include <WiFi.h>
 #include <WiFiClientSecure.h>
 #include <esp_bt.h>
 #include <esp_mac.h>
+#include <esp_ota_ops.h>
 #include <esp_random.h>
 #include <time.h>
 
@@ -40,8 +42,11 @@
 #include "ws_link.h"
 #include "lan_crypto.h"
 #include "ble_crypto.h"
+#include "ota_sign.h"
 
-#define FW_VERSION "0.9.2"
+#define FW_VERSION "0.10.0"
+// Found in the built file by tool/release_firmware.py, so a release is never named the wrong version.
+static const char FW_MARK[] = "vesopa-reader-fw:" FW_VERSION;
 
 static const int PIN_SDA = 22;  // as wired on the bench (the reverse of the usual pins)
 static const int PIN_SCL = 21;
@@ -96,6 +101,31 @@ static volatile bool bleUsed = false;
 static void bleHold(uint32_t ms) {
   const uint32_t until = millis() + ms;
   if ((int32_t)(until - bleHoldUntil) > 0) bleHoldUntil = until;
+}
+
+// ---- Updates over the Wi-Fi (0.10.0; ota_sign.h, vesopa_server/src/reader_firmware.js) ---------
+// The server offers a version ({"t":"update"} on the live link, or in the answer to a hello) when
+// someone presses Update, or when the venue has "Update automatically" on for this reader. Once no
+// payment or tap is in hand, the reader closes the link (one TLS session fits in memory), writes the
+// new version into the other slot, checks it and restarts. The new version counts only once it has
+// reached the Vesopa server: until then a crash, a restart or 5 minutes without the server puts the
+// old one back, and the old one says so in its next hello.
+static const uint32_t OTA_PROVE_MS = 5 * 60 * 1000;
+static volatile bool otaWaiting = false;  // offered and checked: starts when the reader is idle
+static volatile bool updating = false;    // downloading: no job is taken
+static volatile bool otaProving = false;  // a new version that has not reached the server yet
+static String otaVersion, otaSha;         // the offer (cloudTask only)
+static uint32_t otaSize = 0;
+static String otaError;                   // told to the server in the next hello
+static bool otaRetry = false;             // worth trying again by itself (the network, not the file)
+
+// The Arduino core would call a new version good before setup() has run: the reader decides itself.
+extern "C" bool verifyRollbackLater() { return true; }
+
+// The slot a new version goes into; null on a reader still laid out for one version ("Huge APP").
+static const esp_partition_t *otaSlot() {
+  const esp_partition_t *p = esp_ota_get_next_update_partition(nullptr);
+  return p && p != esp_ota_get_running_partition() ? p : nullptr;
 }
 
 // ---- The job in hand ----------------------------------------------------------
@@ -258,9 +288,15 @@ static size_t takeLogs(String *out, size_t max) {
   return n;
 }
 
+// Why startJob() said no.
+static const char *busyText() {
+  return updating ? "The reader is updating. Try again in a minute." : "The reader is busy with another payment.";
+}
+
 static bool startJob(const String &id, const String &kind, uint32_t amount, const String &currency, bool fromCloud,
                      const String &purpose = "", const String &prompt = "") {
   Guard g;
+  if (updating) return false;
   if (job.state == WAITING) return job.id == id;  // the same job twice is fine
   job.id = id;
   job.kind = kind;
@@ -337,6 +373,7 @@ static void ledTick() {
   bool on;
   if (beepLed >= 0) on = beepLed;  // a tap's answer: the LED flashes with the buzzer
   else if ((int32_t)(ledUntil - millis()) > 0) on = true;  // a result, held for a moment
+  else if (updating) on = (millis() / 80) % 2;  // very fast: do not unplug
   else if (job.state == WAITING) on = (millis() / 250) % 2;
   else if (wifiState != "online") on = (millis() / 1000) % 2;
   else on = false;
@@ -527,7 +564,7 @@ static void roleTick() {
     }
     liveTapId = 0;
   }
-  if (r == ROLE_TILL || !pn532Ok || job.state == WAITING) return;  // a job from Go comes first
+  if (r == ROLE_TILL || !pn532Ok || updating || job.state == WAITING) return;  // a job from Go comes first
   static uint32_t nextPoll = 0;
   if ((int32_t)(nextPoll - millis()) > 0) return;
   nextPoll = millis() + 150;
@@ -658,7 +695,7 @@ static void setupWeb() {
       } else if (!pn532Ok) {
         code = 503, out = "{\"error\":\"The reader's NFC board is not answering. Check its wiring.\"}";
       } else if (!startJob(id, kind, amount, d["currency"] | "GBP", false, d["purpose"] | "", d["prompt"] | "")) {
-        code = 409, out = "{\"error\":\"The reader is busy with another payment.\"}";
+        code = 409, out = String("{\"error\":\"") + busyText() + "\"}";
       } else {
         out = jobJson();
       }
@@ -726,6 +763,50 @@ static bool sendLink(JsonDocument &d) {
   return liveLink.sendText(out);
 }
 
+static void otaFail(bool retry, const String &why) {
+  otaError = why.substring(0, 120);
+  otaRetry = retry;
+  otaWaiting = false;
+  rlog("update: %s", otaError.c_str());
+}
+
+// What a hello says about updates; the error goes once (otaHelloSent()).
+static void otaHello(JsonDocument &d) {
+  if (otaSlot()) d["ota"] = 1;
+  if (otaWaiting) d["ota_wait"] = true;
+  if (otaError.length()) {
+    d["ota_error"] = otaError;
+    d["ota_retry"] = otaRetry;
+  }
+}
+
+// The server has answered this version: it works, so it stays.
+static void otaProved() {
+  if (!otaProving) return;
+  otaProving = false;
+  esp_ota_mark_app_valid_cancel_rollback();
+  prefs.remove("otaTo");
+  rlog("update done: firmware %s reached the Vesopa server and is kept", FW_VERSION);
+}
+
+// An offer from the server: {"version","size","sha256","sig"}. Nothing is downloaded unless Vesopa signed it.
+static void takeOffer(JsonObject m) {
+  if (updating || otaWaiting) return;
+  const String version = m["version"] | "", sha = m["sha256"] | "", sig = m["sig"] | "";
+  const uint32_t size = m["size"] | 0;
+  if (version == FW_VERSION) return;  // the hello says so already
+  const esp_partition_t *slot = otaSlot();
+  if (!slot) return otaFail(false, "This reader needs one update by USB cable first");
+  if (!ota::newer(version.c_str(), FW_VERSION)) return otaFail(false, "Refused: not a newer version");
+  if (!size || size > slot->size) return otaFail(false, "Refused: the new version does not fit");
+  if (!ota::genuine(version.c_str(), size, sha.c_str(), sig.c_str())) return otaFail(false, "Refused: not signed by Vesopa");
+  otaVersion = version;
+  otaSha = sha;
+  otaSize = size;
+  otaWaiting = true;
+  rlog("update to %s offered and genuine: it starts when the reader is idle", version.c_str());
+}
+
 static void linkHelloNow() {
   JsonDocument d;
   d["t"] = "hello";
@@ -733,7 +814,8 @@ static void linkHelloNow() {
   d["ip"] = WiFi.localIP().toString();
   d["port"] = LOCAL_PORT;
   d["roles"] = 1;  // 0.8.0: send this reader its role ({"t":"config"})
-  sendLink(d);
+  otaHello(d);
+  if (sendLink(d)) otaError = "";
   linkHello = millis();
 }
 
@@ -748,7 +830,7 @@ static void onLinkText(const char *text, size_t len) {
       d["t"] = "result";
       d["id"] = id;
       d["status"] = "error";
-      d["message"] = "The reader is busy with another payment.";
+      d["message"] = busyText();
       sendLink(d);
     }
   } else if (t == "cancel" || t == "hello") {
@@ -780,6 +862,8 @@ static void onLinkText(const char *text, size_t len) {
       prefs.putChar("buzz", newPin);
       if (newPin >= 0) rlog("buzzer on GPIO %d", newPin); else rlog("no buzzer");
     }
+  } else if (t == "update") {
+    takeOffer(m.as<JsonObject>());
   } else if (t == "tap_result") {
     const uint32_t id = strtoul(m["id"] | "0", nullptr, 16);
     const String outcome = m["outcome"] | "unknown";
@@ -880,6 +964,109 @@ static void linkTick() {
   }
 }
 
+// Nothing in hand: no card awaited, no result still to send, nobody waiting for a tap's answer.
+// Marks the reader as updating in the same breath, so no job can start in between.
+static bool otaBegin() {
+  if (liveTapId) return false;
+  Guard g;
+  if (job.state == WAITING || (job.state == DONE && job.fromCloud && !job.reported)) return false;
+  // A result Go fetches itself over the Wi-Fi: it has a while to do so.
+  if (job.state == DONE && !job.fromCloud && millis() - job.started < JOB_MS + 30000) return false;
+  updating = true;
+  return true;
+}
+
+// Downloads the offered version into the other slot, checks it and restarts into it. Returns only
+// when it did not work: the version running now was never touched.
+static void otaRun() {
+  const String version = otaVersion;
+  otaWaiting = false;
+  rlog("updating from %s to %s (%lu KB): do not unplug the reader", FW_VERSION, version.c_str(), (unsigned long)(otaSize / 1024));
+  if (liveLink.connected()) linkTick();  // the log lines first
+  liveLink.close();
+  linkUp = false;
+  linkWasOpen = false;
+  linkRetryAt = millis();
+
+  String why;
+  bool retry = true;
+  const uint32_t started = millis();
+  uint8_t *buf = (uint8_t *)malloc(4096);
+  mbedtls_md_context_t md;
+  mbedtls_md_init(&md);
+  HTTPClient http;
+  http.setReuse(false);
+  http.setTimeout(20000);
+  http.setConnectTimeout(8000);
+  if (!buf || mbedtls_md_setup(&md, mbedtls_md_info_from_type(MBEDTLS_MD_SHA256), 0) || mbedtls_md_starts(&md)) {
+    why = "Not enough memory to update";
+  } else if (!http.begin(tls, server + "/api/reader/firmware/" + version)) {
+    why = "Could not reach the Vesopa server";
+  } else {
+    http.addHeader("Authorization", "Bearer " + cloudToken);
+    const int code = http.GET();
+    if (code != 200) {
+      why = "The download did not start (" + String(code) + ")";
+    } else if (http.getSize() != (int)otaSize) {
+      why = "The download is not the size it should be";
+    } else if (!Update.begin(otaSize, U_FLASH)) {
+      why = String("Could not prepare the memory: ") + Update.errorString();
+      retry = false;
+    } else {
+      auto *in = http.getStreamPtr();
+      uint32_t got = 0, heard = millis();
+      int told = 0;
+      while (got < otaSize) {
+        const int ready = in->available();
+        if (ready <= 0) {
+          if (!in->connected() || millis() - heard > 20000 || millis() - started > 8 * 60 * 1000) break;
+          delay(5);
+          continue;
+        }
+        const size_t want = min((size_t)min((uint32_t)4096, otaSize - got), (size_t)ready);
+        const int n = in->read(buf, want);
+        if (n <= 0) { delay(5); if (millis() - heard > 20000) break; continue; }
+        mbedtls_md_update(&md, buf, n);
+        if (Update.write(buf, n) != (size_t)n) { why = String("Could not write the memory: ") + Update.errorString(); break; }
+        got += n;
+        heard = millis();
+        if ((int)(got * 4ULL / otaSize) > told) { told = got * 4ULL / otaSize; rlog("update: %d%%", told * 25); }
+        delay(1);
+      }
+      if (!why.length() && got < otaSize) why = "The download stopped part way";
+      if (!why.length()) {
+        uint8_t sum[32];
+        mbedtls_md_finish(&md, sum);
+        String hex = hexOf(sum, sizeof(sum));
+        hex.toLowerCase();
+        if (hex != otaSha) why = "The downloaded file was damaged";
+      }
+      // Until end(), the new slot cannot start: the old version stays the one to boot.
+      if (why.length()) {
+        Update.abort();
+      } else {
+        prefs.putString("otaTo", version);
+        if (Update.end()) {
+          rlog("update written and checked in %lu s: restarting into %s", (unsigned long)((millis() - started) / 1000), version.c_str());
+          http.end();
+          Serial.flush();
+          delay(300);
+          ESP.restart();
+        }
+        prefs.remove("otaTo");
+        why = String("The new version was refused: ") + Update.errorString();
+        retry = false;
+      }
+    }
+    http.end();
+  }
+  mbedtls_md_free(&md);
+  free(buf);
+  tls.stop();
+  otaFail(retry, why);
+  updating = false;
+}
+
 static void cloudTask(void *) {
   tls.setCACert(VESOPA_ROOTS);
   liveLink.setCACert(VESOPA_ROOTS);
@@ -931,6 +1118,7 @@ static void cloudTask(void *) {
     }
     if (!cloudToken.length()) { cloudOk = false; if (liveLink.connected()) liveLink.close(); delay(1000); continue; }
     if (!bleOffForServer()) { delay(500); continue; }
+    if (otaWaiting && otaBegin()) { otaRun(); continue; }
     // The live link first.
     if (!liveLink.connected() && (int32_t)(millis() - linkRetryAt) >= 0) {
       if (linkOpen()) {
@@ -938,6 +1126,7 @@ static void cloudTask(void *) {
         linkLastFail = 0;
         if (!linkWasOpen) rlog("live link to the Vesopa server open (TLS): jobs arrive at once");
         linkWasOpen = true;
+        otaProved();  // the server took the token and answered over TLS
       } else {
         const int st = liveLink.lastStatus();
         if (st != linkLastFail) {
@@ -967,14 +1156,18 @@ static void cloudTask(void *) {
       d["fw"] = FW_VERSION;
       d["ip"] = WiFi.localIP().toString();
       d["port"] = LOCAL_PORT;
+      otaHello(d);
       String body;
       serializeJson(d, body);
       const int code = cloudCall("POST", "/api/reader/hello", body, reply, 10000);
       cloudOk = code == 200;
       lastHello = millis();
       if (code == 200) {
+        otaProved();
+        otaError = "";
         JsonDocument r;
         if (!deserializeJson(r, reply)) {
+          if (r["update"].is<JsonObject>()) takeOffer(r["update"]);
           for (JsonVariant c : r["cancel"].as<JsonArray>()) if (job.id == c.as<String>() && job.state == WAITING) job.cancel = true;
         }
       } else if (code == 401) {
@@ -1015,7 +1208,7 @@ static void cloudTask(void *) {
         JsonObject j = r["job"];
         const String id = j["id"] | "";
         if (!startJob(id, j["kind"] | "pay", j["amount_minor"] | 0, j["currency"] | "GBP", true, j["purpose"] | "", j["prompt"] | "")) {
-          String b = "{\"status\":\"error\",\"message\":\"The reader is busy with another payment.\"}";
+          String b = String("{\"status\":\"error\",\"message\":\"") + busyText() + "\"}";
           cloudCall("POST", "/api/reader/jobs/" + id + "/result", b, reply, 10000);
         }
       }
@@ -1317,6 +1510,19 @@ void setup() {
   pn532Ok = pn532::begin(PIN_SDA, PIN_SCL);
   rlog("Vesopa Reader %s, firmware %s, PN532 %s", readerId.c_str(), FW_VERSION, pn532Ok ? "found" : "NOT FOUND (check DIP 1 ON 2 OFF, SDA 22, SCL 21)");
   if (role != ROLE_TILL) rlog("role: %s, %u tap(s) waiting to be sent%s", ROLE_NAMES[role], (unsigned)tapN, buzzPin >= 0 ? ", buzzer on" : "");
+  {
+    // Just updated? Running the new version: it has 5 minutes to reach the server. Running the old
+    // one: the new one crashed, restarted or never got there, and the chip went back.
+    const String to = prefs.isKey("otaTo") ? prefs.getString("otaTo", "") : String();
+    esp_ota_img_states_t st = ESP_OTA_IMG_UNDEFINED;
+    esp_ota_get_state_partition(esp_ota_get_running_partition(), &st);
+    otaProving = st == ESP_OTA_IMG_PENDING_VERIFY;
+    if (otaProving) rlog("new firmware (%s): kept once it reaches the Vesopa server, else the old one comes back", FW_MARK);
+    else if (to.length()) {
+      prefs.remove("otaTo");
+      if (to != FW_VERSION) otaFail(false, "Version " + to + " did not reach the Vesopa server, so the reader went back to " FW_VERSION);
+    }
+  }
   rlog("serial commands (one line of JSON, 115200 baud): {\"op\":\"wifi\",\"ssid\":\"...\",\"pass\":\"...\"}  {\"op\":\"claim\",\"code\":\"123456\"}  {\"op\":\"info\"}");
 
   const bool bleWindow = bleNextBoot == BLE_WINDOW_BOOT;
@@ -1382,6 +1588,15 @@ void loop() {
       delay(200);
       ESP.restart();
     }
+  }
+
+  // A new version that has not reached the server in 5 minutes: the old one again.
+  if (otaProving && millis() > OTA_PROVE_MS) {
+    rlog("firmware %s has not reached the Vesopa server in 5 minutes: going back to the version before", FW_VERSION);
+    Serial.flush();
+    delay(200);
+    esp_ota_mark_app_invalid_rollback_and_reboot();
+    otaProving = false;  // nothing to go back to
   }
 
   // BOOT held 5 seconds: back to the box. A short press (0.9.2): Bluetooth on for 3 minutes.
