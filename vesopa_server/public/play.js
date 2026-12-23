@@ -61,8 +61,9 @@ function playProviderCard(key, s, admin) {
       <p class="muted">${isSp
         ? 'Sign in with the venue\'s Spotify Premium account. Then every till and Vesopa Go device can choose the music and send it to any speaker: a Spotify Connect speaker, a till, or a phone.'
         : 'Connect the venue\'s Apple Music subscription. Apple Music plays on the device where it is connected: the till, an iPad, or the Vesopa Play player page. On an iPhone or iPad, use AirPlay from Control Centre to send it to speakers.'}</p>
-      ${p.status === 'expired' ? `<p class="error small">${esc(p.last_error || `${name} asked to be connected again.`)}</p>` : ''}
-      ${admin ? (isSp ? playSpotifyButton('Connect with') : `<button class="btn primary" data-play-connect="${key}">Connect Apple Music</button>`) : `<p class="muted small">An admin connects ${name}.</p>`}</div>`;
+      ${p.refused && p.account ? `<p>Spotify account: <b>${esc(p.account)}</b></p>` : ''}
+      ${p.status === 'expired' || p.refused ? `<p class="error small">${esc(p.last_error || `${name} asked to be connected again.`)}</p>` : ''}
+      ${admin ? (isSp ? `${playSpotifyButton(p.refused ? 'Connect a different account on' : 'Connect with')}${p.refused ? ' <button class="btn" data-play-disconnect="spotify">Disconnect</button>' : ''}` : `<button class="btn primary" data-play-connect="${key}">Connect Apple Music</button>`) : `<p class="muted small">An admin connects ${name}.</p>`}</div>`;
   }
   return `<div class="card rd-card">
     <div class="pp-head"><h3 style="margin:0">${logo} <span style="margin-left:8px">Connected${p.account ? ` to ${esc(p.account)}` : ''}</span></h3>
@@ -144,11 +145,12 @@ async function playLoadAlexa(said = '') {
     <p class="muted small">${on ? 'Choose what each Echo shows and how its screen looks. Say "Alexa, open Customer Display", "Alexa, open Kitchen Display" or "Alexa, open Display Music" to an Echo and it is listed here.' : 'Show kitchen orders, a collection screen or the music on an Amazon Echo Show, by voice, and change songs by touch.'}</p>
     ${a.accounts.map((x) => `<div style="display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;padding:6px 0"><span>Amazon account connected by ${esc(x.linked_by)} <span class="muted small">${esc(playSeen(x.linked_at))}</span></span>
       ${admin ? `<button class="btn" data-alexa-account="${esc(x.id)}">Disconnect</button>` : ''}</div>`).join('')}
-    ${a.devices.length ? `<table><thead><tr><th>Echo</th><th>Shows</th><th>Last used</th><th></th></tr></thead><tbody>${a.devices.map((d) => `<tr>
-      <td><input data-alexa-name="${esc(d.id)}" value="${esc(d.name)}" maxlength="60" aria-label="Name" ${off}></td>
+    ${a.devices.length ? `<table><thead><tr><th>Echo</th><th>Shows</th><th>Last used</th><th></th></tr></thead><tbody>${a.devices.map((d, i) => `<tr>
+      <td><input data-alexa-name="${esc(d.id)}" value="${esc(d.name)}" maxlength="60" aria-label="Name" ${off}>${((a.echos[i] || {}).names || []).length > 1 ? `<div class="muted small">${esc(a.echos[i].names.map((n) => n.name).join(', '))}</div>` : ''}</td>
       <td><select data-alexa-role="${esc(d.id)}" aria-label="Shows" ${off}>${d.role ? '' : '<option value="" selected disabled>Choose a screen</option>'}${(d.screen === false ? PLAY_ALEXA_SPEAKER : PLAY_ALEXA_SCREENS).map(([v, t]) => `<option value="${v}" ${v === d.role ? 'selected' : ''}>${t}</option>`).join('')}</select></td>
       <td class="muted small">${esc(playSeen(d.last_seen))}</td>
       <td>${admin ? `<button class="btn" data-alexa-unlink="${esc(d.id)}">Unlink</button>` : ''}</td></tr>`).join('')}</tbody></table>` : ''}
+    ${a.older_echos.length ? `<details><summary class="small">Older Echos</summary><p class="muted small">These are probably the same Echos from before Alexa was connected again. One that is used comes back to the list.</p>${a.older_echos.map((d) => `<div style="display:flex;align-items:center;justify-content:space-between;gap:12px;padding:6px 0"><span>${esc(d.name)} <span class="muted small">${esc(playSeen(d.last_seen))}</span></span>${admin ? `<button class="btn" data-alexa-unlink="${esc(d.id)}">Unlink</button>` : ''}</div>`).join('')}</details>` : ''}
     <h4 style="margin:18px 0 6px">How the screens look</h4>
     <label class="check"><input type="radio" name="play-alexa-look" value="vesopa" ${look === 'venue' ? '' : 'checked'} ${off}> Vesopa: the Vesopa Go icon and lime</label>
     <label class="check"><input type="radio" name="play-alexa-look" value="venue" ${look === 'venue' ? 'checked' : ''} ${off}> This venue: your own logo and colour ${swatch(a.venue_look.accent)}</label>

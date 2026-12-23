@@ -88,8 +88,12 @@ function browser(base) {
   let refused = false;
   const user = { id: 7, email: 'manager@x.test', role: 'office' };
   const over = { find: async () => user, sitesOf: async () => ({ sites, refused }) };
-  const echo = [{ id: 1, name: 'Pass', role: 'kitchen', screen: true, last_seen: new Date() }];
-  const alexa = { amazon: { ready: true }, ensure: async () => {}, accounts: { list: async () => [{ id: 1, linked_by: 'manager@x.test', linked_at: new Date() }] }, devices: async () => echo, looks: async () => ({}), rename: async () => {} };
+  const NAME = (skill, name) => ({ id: 1, skill, name });
+  const echo = [
+    { id: 1, name: 'Pass', kind: 'Echo Show 5', echo: 'x1', role: 'kitchen', screen: true, last_seen: new Date(), names: [NAME('kitchen', 'Kitchen Display'), NAME('customer', 'Customer Display')] },
+    { id: 2, name: 'Pass', kind: 'Echo Show 5', echo: 'x2', role: 'nowplaying', screen: true, last_seen: new Date(), names: [NAME('nowplaying', 'Display Music')] },
+  ];
+  const alexa = { amazon: { ready: true }, ensure: async () => {}, accounts: { list: async () => [{ id: 1, linked_by: 'manager@x.test', linked_at: new Date() }] }, echoList: async () => ({ devices: echo, echos: echo.map((d) => ({ names: d.names })), older_echos: [{ id: 9, name: 'Pass', kind: 'Echo Show 5', last_seen: new Date() }] }), setEcho: async () => { throw Object.assign(new Error('That is another Echo: its screen is a different size.'), { status: 409 }); }, looks: async () => ({}), rename: async () => {} };
   const app = express();
   app.use(playPublicRoutes({ svc, secret: 'S', pool, signIn: { client: auth, ...over } }));
   app.use(linkRoutes({ pool, svc: alexa, secret: 'CLIENT-SECRET', client: auth, playClient: auth, ...over }));
@@ -109,10 +113,37 @@ function browser(base) {
     assert.match(r.text, /href="\/connect\/vesopa">Connect with Vesopa</);
     assert.match(r.text, /hreflang="cy" href="https:\/\/play\.vesopa\.com\/cy\/"/);
     assert.match(r.text, /href="\/cy\/"[^>]*>.*Cymraeg/);
-    for (const [, src] of r.text.matchAll(/(?:src|srcset)="(\/play-assets\/[^" ]+)/g)) assert.ok(fs.existsSync(path.join(__dirname, '..', 'public', src)), src);
+    for (const [, src] of r.text.matchAll(/(?:src|srcset)="(\/play-assets\/[^" ]+)/g)) assert.ok(fs.existsSync(path.join(__dirname, '..', 'public', src.split('?')[0])), src);
+    // Its films: off until films.js starts them, no player, and no sound track in any file.
+    const films = [...r.text.matchAll(/<video [^>]*>/g)].map((x) => x[0]);
+    assert.ok(films.length >= 6);
+    for (const f of films) {
+      assert.ok(!/autoplay|controls| src=/.test(f) && ['muted', 'loop', 'playsinline', 'preload="none"', 'disablepictureinpicture', 'disableremoteplayback'].every((a) => f.includes(a)), f);
+      const file = fs.readFileSync(path.join(__dirname, '..', 'public', /data-src="([^"?]+)/.exec(f)[1]));
+      assert.ok(file.includes('vide') && !file.includes('soun'), `${f}: a sound track`);
+      assert.ok(file.length < 720 * 1024 && file.indexOf('moov') < file.indexOf('mdat'), f);
+    }
+    assert.match(r.text, /class="hold" hidden aria-label="Pause the films"/);
+    assert.deepStrictEqual([...r.text.matchAll(/“(Alexa, [^”]+)”/g)].map((x) => x[1]), ['Alexa, open Customer Display', 'Alexa, open Kitchen Display', 'Alexa, open Display Music']);
     assert.ok(!homePage('', { canSignIn: false }).includes('Connect with Vesopa'), 'no button until sign-in is set up');
     assert.match(homePage('/vesopa-play', { canSignIn: true }), /action="\/vesopa-play\/connect"[\s\S]*href="https:\/\/play\.vesopa\.com\/connect\/vesopa"/);
-    ok('home: the code box and Connect with Vesopa, both languages named, every picture is there');
+    ok('home: the code box and Connect with Vesopa, both languages named, every picture is there, films with no sound that wait to be seen');
+
+    // ---- the instructions --------------------------------------------------------
+    assert.ok([...r.text.matchAll(/href="\/guide(?:#[a-z-]+)?"/g)].length >= 5, 'the header, the first picture, Alexa, How to start and the footer');
+    const guide = await go('/guide');
+    assert.strictEqual(guide.status, 200);
+    for (const [, id] of guide.text.matchAll(/href="#([a-z-]+)"/g)) assert.ok(guide.text.includes(`id="${id}"`), id);
+    for (const said of ['Use a phone instead', 'Use another phone instead', 'Connect with Vesopa', 'Link an Echo with a code', 'Stop showing']) assert.ok(guide.text.includes(`<b>${said}</b>`), said);
+    assert.match(guide.text, /15 minutes/);
+    // Every button named in it is still one of the apps', the back office's or this site's own.
+    const repo = path.join(__dirname, '..', '..');
+    const words = ['vesopa_epos/lib/ui/play_page.dart', 'vesopa_epos/lib/ui/functions_page.dart', ...['play_page', 'play_music', 'play_settings', 'play_speakers', 'play_screens', 'play_screens_panel', 'play_alexa', 'more', 'home'].map((f) => `vesopa_go/lib/ui/pages/${f}.dart`), 'vesopa_server/public/play.js', 'vesopa_server/src/play_home.js', 'vesopa_server/src/play_site.js']
+      .map((f) => path.join(repo, f)).filter((f) => fs.existsSync(f)).map((f) => fs.readFileSync(f, 'utf8')).join('\n');
+    if (fs.existsSync(path.join(repo, 'vesopa_go'))) for (const [, name] of guide.text.matchAll(/<b>([^<]+)<\/b>/g)) assert.ok(words.includes(name.replace(/ (?:Spotify|Apple Music)$/, '')), `no button "${name}"`);
+    assert.ok(!(await go('/connect?code=0')).text.includes('data-web-components'));
+    for (const at of ['/', '/guide', '/player?code=1']) { const t = (await go(at)).text; assert.ok(!/Vesopa Screen|autoplay/i.test(t), at); assert.match(t, /href="\/guide[#"]/); }
+    ok('the guide: every step, its links lead somewhere, and every button it names exists');
 
     // ---- one venue ----------------------------------------------------------------
     sites = [VENUES[0]];
@@ -207,6 +238,12 @@ function browser(base) {
     r = await go(r.to);
     assert.match(r.text, /Spotify connected[\s\S]*not Premium[\s\S]*href="\/vesopa-play\?a&#61;1"|Spotify connected[\s\S]*not Premium[\s\S]*href="\/vesopa-play\?a=1"/);
     assert.strictEqual(r.headers.get('x-frame-options'), 'SAMEORIGIN');
+    svc.finishSpotify = async () => ({ office: 'v', account: 'Other', refused: 'x', kept: 'Bar', returnTo: null });
+    r = await go('/spotify/oauth/callback?state=s&code=LONG');
+    assert.strictEqual(r.to, '/spotify/done?refused=kept');
+    svc.finishSpotify = finishSpotify;
+    r = await go(r.to);
+    assert.ok(!r.text.includes('Spotify connected') && /can&#39;t be used yet[\s\S]*still plays/.test(r.text), 'a refused account is never called connected');
     r = await go('/spotify/done?back=https://evil.test/');
     assert.ok(!/href="(https:)?\/\/evil/.test(r.text) && !r.text.includes('>Back<'), 'it only goes back to its own site');
     r = await go('/spotify/oauth/callback?error=Call+0800+EVIL+now');
@@ -221,12 +258,15 @@ function browser(base) {
     assert.match(r.text, /hreflang="en-GB" href="https:\/\/play\.vesopa\.com\/"/);
     assert.match(r.text, /og:locale" content="cy_GB"/);
     assert.match(r.text, /<title>Vesopa Play: cerddoriaeth/);
-    assert.match(r.text, /“Alexa, open Vesopa Screen”/, 'what is said to Alexa stays English');
+    assert.match(r.text, /“Alexa, open Customer Display”/, 'what is said to Alexa stays English');
+    assert.ok(!r.text.includes('Vesopa Screen'));
     assert.strictEqual((await cy('/')).to, '/cy/', 'the choice is remembered');
     assert.strictEqual((await cy('/connect?code=ABCD')).to, '/cy/connect?code=ABCD');
     const pages = [['/cy/', r.text]];
     const see = async (at, body) => { const x = await cy(at, body); if (!x.to) pages.push([at, x.text]); return x; };
     await quiet(async () => {
+      r = await see('/cy/guide');
+      assert.match(r.text, /“Alexa, open Kitchen Display”[\s\S]*Cysylltu Echo â chod/);
       await see('/cy/connect?code=ZZZZZZZZ');
       await see('/cy/connect?code=1');
       await see('/cy/player?code=1');
@@ -236,6 +276,8 @@ function browser(base) {
       await see('/spotify/oauth/callback?error=server_error');
       await see('/spotify/done');
       await see('/spotify/done?free=1');
+      await see('/spotify/done?refused=1');
+      await see('/spotify/done?refused=kept');
       await see('/connect/callback?code=1&state=none');
       r = await cy('/connect/vesopa');
       assert.match(r.to, /&ui_locales=cy$/, 'Vesopa Auth is asked for Welsh');
@@ -251,7 +293,9 @@ function browser(base) {
       refused = false;
       r = await cy(`/alexa/callback?code=1&state=${stateOf(await cy('/alexa/start'))}`);
       assert.strictEqual(r.to, '/cy/alexa');
-      for (const done of ['', '?done=name', '?done=role', '?done=connected', '?done=settings', '?done=unlink', '?done=disconnect']) await see(`/cy/alexa${done}`);
+      for (const done of ['', '?done=name', '?done=role', '?done=connected', '?done=settings', '?done=unlink', '?done=disconnect', '?done=echo']) await see(`/cy/alexa${done}`);
+      const csrf = /name="csrf" value="([^"]+)"/.exec((await see('/cy/alexa')).text)[1];
+      assert.strictEqual((await see('/alexa/do', { csrf, site: 1, act: 'echo', id: 1, echo: 'x2' })).status, 409);
       echo.length = 0;
       await see('/cy/alexa');
     });
@@ -281,10 +325,14 @@ function browser(base) {
     if (fs.existsSync(canonical)) for (const f of ['welsh.js', 'welsh-client.js']) assert.strictEqual(fs.readFileSync(path.join(__dirname, '..', 'src', 'welsh', f), 'utf8'), fs.readFileSync(path.join(canonical, f), 'utf8'), `${f}: run python tool/sync_welsh.py`);
     ok('JSON, other hosts, robots and the sitemap');
 
+    // Until sign-in is set up the guide leaves it out, and says so in Welsh too.
+    const { guidePage } = require('../src/play_guide');
+    assert.ok(!guidePage('', { canSignIn: false }).includes('Connect with Vesopa'));
+
     // ---- Search engines and shared links -------------------------------------------------
     const file = (u) => path.join(__dirname, '..', 'public', new URL(u, 'https://play.vesopa.com').pathname);
     const seen = [];
-    for (const [at, lang, pic, other] of [['/', 'en-GB', 'og.jpg', 'cy_GB'], ['/cy/', 'cy', 'og-cy.jpg', 'en_GB'], ['/alexa', 'en-GB', 'og-alexa.jpg', 'cy_GB'], ['/cy/alexa', 'cy', 'og-alexa-cy.jpg', 'en_GB']]) {
+    for (const [at, lang, pic, other] of [['/', 'en-GB', 'og.jpg', 'cy_GB'], ['/cy/', 'cy', 'og-cy.jpg', 'en_GB'], ['/guide', 'en-GB', 'og.jpg', 'cy_GB'], ['/cy/guide', 'cy', 'og-cy.jpg', 'en_GB'], ['/alexa', 'en-GB', 'og-alexa.jpg', 'cy_GB'], ['/cy/alexa', 'cy', 'og-alexa-cy.jpg', 'en_GB']]) {
       r = await browser(base)(at);
       const one = (re) => { const all = [...r.text.matchAll(re)]; assert.strictEqual(all.length, 1, `${at} ${re}`); return all[0][1]; };
       assert.strictEqual(one(/<link rel="canonical" href="([^"]+)"/g), `https://play.vesopa.com${at}`);
@@ -302,11 +350,11 @@ function browser(base) {
       seen.push(page.name, page.description, facts.find((x) => x['@type'] === 'SoftwareApplication').description);
       for (const [, u] of r.text.matchAll(/<link rel="(?:icon|apple-touch-icon|manifest)" href="([^"]+)"/g)) assert.ok(u.startsWith('/favicon.ico') || fs.existsSync(file(u)), u);
     }
-    assert.strictEqual(new Set(seen).size, 8, 'each page and language in its own words');
+    assert.strictEqual(new Set(seen).size, 12, 'each page and language in its own words');
     const app = JSON.parse(fs.readFileSync(file('/play-assets/brand/play.webmanifest'), 'utf8'));
     for (const i of app.icons) assert.ok(fs.existsSync(file(i.src)), i.src);
     r = await browser(base)('/sitemap.xml');
-    assert.deepStrictEqual([...r.text.matchAll(/<url><loc>https:\/\/play\.vesopa\.com([^<]*)</g)].map((x) => x[1]), ['/', '/cy/', '/alexa', '/cy/alexa']);
+    assert.deepStrictEqual([...r.text.matchAll(/<url><loc>https:\/\/play\.vesopa\.com([^<]*)</g)].map((x) => x[1]), ['/', '/cy/', '/guide', '/cy/guide', '/alexa', '/cy/alexa']);
     for (const [, u] of r.text.matchAll(/<image:loc>([^<]+)</g)) assert.ok(fs.existsSync(file(u)), u);
     assert.match((await browser(base)('/robots.txt')).text, /Sitemap: https:\/\/play\.vesopa\.com\/sitemap\.xml/);
     assert.match((await browser(base)('/player?code=ABCD2345')).text, /name="robots" content="noindex"/);
