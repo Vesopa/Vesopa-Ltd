@@ -1,0 +1,111 @@
+{
+  "manifest": {
+    "publishingInformation": {
+      "locales": {
+        "en-GB": {
+          "name": "Vesopa Display Music",
+          "summary": "The song playing in your venue on an Echo Show, with buttons, for venues that use Vesopa.",
+          "description": "See the song playing in your venue on an Echo Show, and pause, skip, choose a playlist or change the speaker by touch. For venues that use Vesopa. Link the Echo from Vesopa Go: Vesopa Play, Now playing screen, Link an Echo with a code.",
+          "examplePhrases": [
+            "Alexa, open Display Music",
+            "Alexa, ask Display Music to show the music",
+            "Alexa, ask Display Music for help"
+          ],
+          "keywords": [
+            "Vesopa",
+            "music",
+            "now playing",
+            "restaurant",
+            "bar"
+          ],
+          "smallIconUri": "file://assets/images/en-GB_smallIcon.png",
+          "largeIconUri": "file://assets/images/en-GB_largeIcon.png"
+        },
+        "en-US": {
+          "name": "Vesopa Display Music",
+          "summary": "The song playing in your venue on an Echo Show, with buttons, for venues that use Vesopa.",
+          "description": "See the song playing in your venue on an Echo Show, and pause, skip, choose a playlist or change the speaker by touch. For venues that use Vesopa. Link the Echo from Vesopa Go: Vesopa Play, Now playing screen, Link an Echo with a code.",
+          "examplePhrases": [
+            "Alexa, open Display Music",
+            "Alexa, ask Display Music to show the music",
+            "Alexa, ask Display Music for help"
+          ],
+          "keywords": [
+            "Vesopa",
+            "music",
+            "now playing",
+            "restaurant",
+            "bar"
+          ],
+          "smallIconUri": "file://assets/images/en-GB_smallIcon.png",
+          "largeIconUri": "file://assets/images/en-GB_largeIcon.png"
+        }
+      },
+      "isAvailableWorldwide": false,
+      "distributionCountries": [
+        "GB",
+        "US",
+        "IE"
+      ],
+      "testingInstructions": "Make a link code in Vesopa Go (Vesopa Play > Now playing screen > Link an Echo), then say: open Display Music, and the six-digit code.",
+      "category": "BUSINESS_AND_FINANCE"
+    },
+    "apis": {
+      "custom": {
+        "endpoint": {
+          "uri": "https://backoffice.vesopaepos.com/alexa/vesopa-play",
+          "sslCertificateType": "Trusted"
+        },
+        "interfaces": [
+          {
+            "type": "ALEXA_PRESENTATION_APL",
+            "supportedViewports": [
+              {
+                "mode": "HUB",
+                "shape": "RECTANGLE",
+                "minWidth": 960,
+                "maxWidth": 2560,
+                "minHeight": 480,
+                "maxHeight": 1600
+              },
+              {
+                "mode": "HUB",
+                "shape": "ROUND",
+                "minWidth": 480,
+                "maxWidth": 480,
+                "minHeight": 480,
+                "maxHeight": 480
+              }
+            ]
+          },
+          {
+            "type": "AUDIO_PLAYER"
+          }
+        ]
+      }
+    },
+    "manifestVersion": "1.0",
+    "privacyAndCompliance": {
+      "allowsPurchases": false,
+      "usesPersonalInfo": false,
+      "isChildDirected": false,
+      "isExportCompliant": true,
+      "containsAds": false,
+      "locales": {
+        "en-GB": {
+          "privacyPolicyUrl": "https://go.vesopa.com/privacy/",
+          "termsOfUseUrl": "https://go.vesopa.com/terms/"
+        },
+        "en-US": {
+          "privacyPolicyUrl": "https://go.vesopa.com/privacy/",
+          "termsOfUseUrl": "https://go.vesopa.com/terms/"
+        }
+      }
+    },
+    "permissions": [
+      {
+        "name": "alexa::person_id:read"
+      }
+    ]
+  }
+}

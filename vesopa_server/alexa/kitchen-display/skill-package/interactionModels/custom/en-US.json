@@ -1,7 +1,7 @@
 {
   "interactionModel": {
     "languageModel": {
-      "invocationName": "vesopa screen",
+      "invocationName": "kitchen display",
       "intents": [
         {
           "name": "AMAZON.CancelIntent",
@@ -29,14 +29,6 @@
         },
         {
           "name": "AMAZON.ResumeIntent",
-          "samples": []
-        },
-        {
-          "name": "AMAZON.NextIntent",
-          "samples": []
-        },
-        {
-          "name": "AMAZON.PreviousIntent",
           "samples": []
         },
         {
@@ -105,60 +97,6 @@
             "for {screen}",
             "{screen} please",
             "choose {screen}"
-          ]
-        },
-        {
-          "name": "PlayMusicIntent",
-          "slots": [
-            {
-              "name": "query",
-              "type": "AMAZON.SearchQuery"
-            }
-          ],
-          "samples": [
-            "play {query}",
-            "put on {query}",
-            "play some {query}",
-            "start {query}",
-            "play the {query} playlist",
-            "play music by {query}"
-          ]
-        },
-        {
-          "name": "VolumeIntent",
-          "slots": [
-            {
-              "name": "direction",
-              "type": "VolumeDirection"
-            },
-            {
-              "name": "level",
-              "type": "AMAZON.NUMBER"
-            }
-          ],
-          "samples": [
-            "turn it {direction}",
-            "turn the music {direction}",
-            "volume {direction}",
-            "make it {direction}",
-            "set the volume to {level}",
-            "volume {level}",
-            "turn {direction} the music",
-            "turn {direction} the volume",
-            "turn the volume {direction}"
-          ]
-        },
-        {
-          "name": "WhatsPlayingIntent",
-          "slots": [],
-          "samples": [
-            "what's playing",
-            "what song is this",
-            "what is playing",
-            "who is this",
-            "what's this song",
-            "what song is playing",
-            "who sings this"
           ]
         },
         {
@@ -285,64 +223,9 @@
             "resume the video",
             "resume the ads"
           ]
-        },
-        {
-          "name": "ChooseSpeakerIntent",
-          "slots": [
-            {
-              "name": "speaker",
-              "type": "AMAZON.SearchQuery"
-            }
-          ],
-          "samples": [
-            "move the music to {speaker}",
-            "switch the music to {speaker}",
-            "send the music to {speaker}",
-            "change the speaker to {speaker}",
-            "use the speaker {speaker}",
-            "move it to {speaker}",
-            "cast the music to {speaker}"
-          ]
-        },
-        {
-          "name": "ShowSpeakersIntent",
-          "slots": [],
-          "samples": [
-            "show the speakers",
-            "show me the speakers",
-            "choose a speaker",
-            "change the speaker",
-            "which speakers are there",
-            "what speakers can you see",
-            "list the speakers"
-          ]
         }
       ],
       "types": [
-        {
-          "name": "VolumeDirection",
-          "values": [
-            {
-              "name": {
-                "value": "up",
-                "synonyms": [
-                  "louder",
-                  "higher"
-                ]
-              }
-            },
-            {
-              "name": {
-                "value": "down",
-                "synonyms": [
-                  "quieter",
-                  "lower",
-                  "softer"
-                ]
-              }
-            }
-          ]
-        },
         {
           "name": "ScreenName",
           "values": [
@@ -394,6 +277,7 @@
                   "music screen",
                   "the music",
                   "music display",
+                  "display music",
                   "song screen",
                   "player"
                 ]
