@@ -1,9 +1,3 @@
-https://backoffice.vesopaepos.com/pass-test-a905b5c40745/v0-control-no-tap.pkpass
-https://backoffice.vesopaepos.com/pass-test-a905b5c40745/v1-generic.pkpass
-https://backoffice.vesopaepos.com/pass-test-a905b5c40745/v2-storecard.pkpass
-https://backoffice.vesopaepos.com/pass-test-a905b5c40745/v3-eventticket.pkpass
-https://backoffice.vesopaepos.com/pass-test-a905b5c40745/v4-faceid-noshare.pkpass
-https://backoffice.vesopaepos.com/pass-test-a905b5c40745/v5-like-passkit.pkpass
-https://backoffice.vesopaepos.com/pass-test-a905b5c40745/v6-membership-cert.pkpass
-https://backoffice.vesopaepos.com/pass-test-a905b5c40745/v7-loyalty-cert.pkpass
-https://backoffice.vesopaepos.com/pass-test-a905b5c40745/v8-memberships-cert.pkpass
+#simulator
+https://backoffice.vesopaepos.com/pass-test-a905b5c40745/lounge-short.pkpass
+https://backoffice.vesopaepos.com/pass-test-a905b5c40745/lounge-long.pkpass
