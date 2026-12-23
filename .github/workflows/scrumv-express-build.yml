@@ -201,7 +201,9 @@ jobs:
         working-directory: scrumv_express
         run: |
           flutter pub get
-          flutter build ios --release --no-codesign $DEFINES ${BUILD_NUMBER:+--build-number=$BUILD_NUMBER}
+          # Signed: "Archive" below compiles it, so only the settings here.
+          once=""; [ "$SIGNED" = "true" ] && once="--config-only"
+          flutter build ios $once --release --no-codesign $DEFINES ${BUILD_NUMBER:+--build-number=$BUILD_NUMBER}
 
       # ---- signed App Store build (only with "signed"; nothing uploaded) ----
       - name: App Store Connect key

@@ -16,7 +16,7 @@ const { shell, esc, ART } = require('./play_site');
 const ROLES = [
   { role: 'kitchen', short: 'Kitchen', label: 'Kitchen Display', does: 'Orders as they come in. Say "order 12 is ready" to clear one.' },
   { role: 'customer', short: 'Customer', label: 'Customer Display', does: 'The bill as it is rung up, order numbers to collect, and your adverts.' },
-  { role: 'nowplaying', short: 'Now playing', label: 'Now playing', does: "The venue's music. Ask for a song, skip or turn it down." },
+  { role: 'nowplaying', short: 'Now playing', label: 'Now playing', does: "The venue's music, with buttons to skip, like or turn it down." },
 ];
 const SOUNDS = { role: 'sounds', short: 'Order sounds', label: 'Order sounds' };
 /** What this Echo can be; one with no screen plays the music or rings for orders. */

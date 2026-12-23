@@ -1,8 +1,9 @@
 # Vesopa Play for Alexa: set-up guide
 
-Vesopa Play is an Alexa skill that does five things:
+Vesopa Play is an Alexa skill:
 
-- **Music by voice:** "Alexa, ask Vesopa Screen to play some jazz", "pause", "next song", "volume up", "what's playing". It plays on the venue's **Spotify**. Alexa doesn't let a skill play Apple Music, so Apple Music stays in Vesopa Go.
+- **Music by touch:** the player on an Echo Show, with buttons, swipes and sliders. **Music by voice is off since 2026-12-23** (the owner's decision): Spotify's Developer Policy bars apps that let people control Spotify by voice. To put it back: `ALEXA_SPOTIFY_VOICE=1` in the back office's `.env`, and paste `vesopa_server/alexa/vesopa-play/with-spotify-voice/en-GB.json` into the console and build. Saying "Alexa, play some jazz" with no skill name still works on Spotify itself, once Spotify is linked under **Settings › Music & Podcasts** in the Alexa app.
+- With music by voice on: "Alexa, ask Vesopa Screen to play some jazz", "pause", "next song", "volume up", "what's playing". It plays on the venue's **Spotify**. Alexa doesn't let a skill play Apple Music, so Apple Music stays in Vesopa Go.
 - **Kitchen Display on an Echo Show:** the open kitchen orders, oldest first, with rushed ones in amber. Staff can say "Alexa, ask Vesopa Screen what's next", "how many orders are waiting" or "tell Vesopa Screen order 12 is ready" (that order is marked ready).
 - **Customer Display on an Echo Show:** the customer's bill as the till rings it up, then order numbers ready for collection and the ones being made.
 - **Order sounds on an Echo with no screen** (Pop, Dot): a bell for each new order.
@@ -30,8 +31,8 @@ First "Alexa, open Vesopa Screen", or put "Alexa, ask Vesopa Screen" in front. "
 | "bring back order 12" | Undoes that, for 30 minutes |
 | "which orders are ready" | Reads the numbers to collect |
 | "pause the adverts", "resume the adverts" | Stops and starts the adverts on that screen |
-| "play some jazz", "pause", "next song", "volume up", "what's playing" | The venue's Spotify |
-| "show the speakers", "move the music to the bar" | Lists the speakers, or moves the music to one |
+| "play some jazz", "pause", "next song", "volume up", "what's playing" (only with music by voice on) | The venue's Spotify |
+| "show the speakers", "move the music to the bar" (only with music by voice on) | Lists the speakers, or moves the music to one |
 
 A Customer Display can't mark orders ready or bring them back, because customers can talk to it. They could also ask it for another screen: **Lock the customer display** (Vesopa Go, Vesopa Play › Alexa) stops that.
 

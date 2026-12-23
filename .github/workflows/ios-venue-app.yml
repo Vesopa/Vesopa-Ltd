@@ -106,12 +106,16 @@ jobs:
 
       # The Swift packages (Stripe and the rest) kept between runs, so they
       # are not fetched afresh on every build.
-      - uses: actions/cache@v4
+      # One copy, saved by runs on main and read everywhere: a copy per pull
+      # request (2.3 GB each) filled GitHub's 10 GB and pushed Gradle's out
+      # (2026-12-22). The key follows this app's own packages only.
+      - uses: actions/cache/restore@v4
+        id: spm
         with:
           path: |
             ~/Library/Caches/org.swift.swiftpm
             ~/Library/org.swift.swiftpm
-          key: spm-${{ runner.os }}-${{ hashFiles('**/Package.resolved', '**/pubspec.lock') }}
+          key: spm-${{ runner.os }}-${{ hashFiles('vesopa_loyalty/ios/**/Package.resolved', 'vesopa_loyalty/pubspec.lock') }}
           restore-keys: spm-${{ runner.os }}-
 
       - uses: subosito/flutter-action@v2
@@ -178,9 +182,13 @@ jobs:
         working-directory: ${{ inputs.venue }}/build/app
         env:
           BUILD_NUMBER: ${{ steps.asc.outputs.build }}
+          ARCHIVES: ${{ steps.key.outputs.upload == 'true' && inputs.mode == 'full' }}
         run: |
           flutter pub get
-          flutter build ios --release --no-codesign --dart-define-from-file=venue_defines.json \
+          # When "Archive" below compiles the app, only its settings are made
+          # here, so a release is compiled once and not twice (2026-12-22).
+          once=""; [ "$ARCHIVES" = "true" ] && once="--config-only"
+          flutter build ios $once --release --no-codesign --dart-define-from-file=venue_defines.json \
             ${BUILD_NUMBER:+--build-number=$BUILD_NUMBER}
 
       # Xcode's automatic signing wants a development profile to archive, and

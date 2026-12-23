@@ -619,6 +619,18 @@ class _SpeakersSheetState extends ConsumerState<_SpeakersSheet> {
     }
   }
 
+  Future<void> _playOn(Map<String, dynamic> d) async {
+    setState(() { _moving = '${d['id']}'; _error = null; });
+    final why = await playOnSpeaker(context, ref, d);
+    if (!mounted) return;
+    setState(() { _moving = null; _error = why == null || why.isEmpty ? null : why; });
+    if (why == null && !widget.embedded) {
+      Navigator.pop(context);
+    } else {
+      unawaited(_load());
+    }
+  }
+
   static IconData _icon(String type) => switch (type.toLowerCase()) {
         'computer' => Icons.computer_rounded,
         'smartphone' => Icons.smartphone_rounded,
@@ -680,23 +692,10 @@ class _SpeakersSheetState extends ConsumerState<_SpeakersSheet> {
                         ? const SizedBox(width: 22, height: 22, child: CircularProgressIndicator(strokeWidth: 2))
                         : d['active'] == true
                             ? const Icon(Icons.graphic_eq_rounded, color: Tp.brandLime)
-                            : (d['favourite'] == true ? const Icon(Icons.star_rounded) : null),
-                    onTap: d['active'] == true || d['restricted'] == true
-                        ? null
-                        : () async {
-                            setState(() => _moving = '${d['id']}');
-                            try {
-                              await ref.read(playNowProvider.notifier).transfer('${d['id']}');
-                              if (embedded) {
-                                if (mounted) setState(() => _moving = null);
-                                unawaited(_load());
-                              } else if (context.mounted) {
-                                Navigator.pop(context);
-                              }
-                            } on TapApiError catch (e) {
-                              if (mounted) setState(() { _moving = null; _error = e.message; });
-                            }
-                          },
+                            : d['asleep'] == true
+                                ? WakeButton(onPressed: _moving == null ? () => _playOn(d) : null)
+                                : (d['favourite'] == true ? const Icon(Icons.star_rounded) : null),
+                    onTap: d['active'] == true || d['restricted'] == true || _moving != null ? null : () => _playOn(d),
                   ),
               ]),
             ),
@@ -1874,7 +1873,7 @@ class _EchoScreenCard extends ConsumerWidget {
     final fallback = switch (role) {
       'kitchen' => {'title': 'ORDERS', 'line1': tr('No orders waiting'), 'line2': tr('Say "Alexa, ask Vesopa Screen what\'s next"')},
       'customer' => {'title': tr('YOUR ORDER'), 'line1': tr('Welcome'), 'line2': tr('Orders ready for collection show here')},
-      _ => {'title': tr('VESOPA PLAY'), 'line1': tr('Nothing playing'), 'line2': tr('Say "Alexa, ask Vesopa Screen to play some jazz"')},
+      _ => {'title': tr('VESOPA PLAY'), 'line1': tr('Nothing playing'), 'line2': tr('Choose a playlist or a song')},
     };
     String word(String k) => '${screen[k] ?? fallback[k] ?? ''}';
     final linked = devices.isNotEmpty;
@@ -2133,7 +2132,7 @@ class _AlexaHowTo extends StatelessWidget {
   Widget build(BuildContext context) {
     final lines = role == 'kitchen'
         ? const ['"Alexa, ask Vesopa Screen to show the kitchen display"', '"Alexa, ask Vesopa Screen what\'s next"', '"Alexa, tell Vesopa Screen order 12 is ready"', '"Alexa, ask Vesopa Screen how many orders are waiting"']
-        : ['"Alexa, ask Vesopa Screen to show the customer display"', tr('The bill shows as the till rings it up, with its total'), tr('Orders ready for collection appear by themselves'), '"Alexa, ask Vesopa Screen to play some jazz" plays on the venue\'s Spotify'];
+        : ['"Alexa, ask Vesopa Screen to show the customer display"', tr('The bill shows as the till rings it up, with its total'), tr('Orders ready for collection appear by themselves')];
     return Card(
       child: Padding(
         padding: const EdgeInsets.all(16),

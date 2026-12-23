@@ -99,6 +99,7 @@
           code_challenge_method: 'S256',
         });
         if (create) q.set('prompt', 'create');
+        if (window.VESOPA_CY) q.set('ui_locales', 'cy'); // Vesopa's sign-in in Welsh too
         location.assign(String(c.issuer || 'https://auth.vesopa.com').replace(/\/+$/, '') + '/oauth/authorize?' + q.toString());
       });
     }).catch(fail);

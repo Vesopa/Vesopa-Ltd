@@ -795,7 +795,8 @@ router.post('/services/:id/email', async (req, res, next) => {
       });
       flash(res, `${account}@${target} is ready. Sign in to webmail with the password you just set.`);
     } catch (err) {
-      flash(res, `The mail server refused that: ${err.message}`, 'error');
+      const refused = mailboxes.explainRefusal(`${account}@${target}`, err);
+      flash(res, refused.message, refused.kind);
     }
     res.redirect(back);
   } catch (err) {

@@ -742,7 +742,7 @@ router.post('/coupons', async (req, res, next) => {
           kind, value, min_spend_pence, applies_to,
           max_uses, first_order_only, public_offer, countries, expires_at, active,
           requires_tld, grants_plan_slug, grants_months)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?, ?)
        ON DUPLICATE KEY UPDATE
          description = VALUES(description), headline = VALUES(headline),
          headline_bn = VALUES(headline_bn), description_bn = VALUES(description_bn),

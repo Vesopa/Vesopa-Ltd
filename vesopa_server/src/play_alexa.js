@@ -18,7 +18,11 @@
  *     then only asks which screen it is, and disabling the skill in the Alexa
  *     app disconnects them all. play.vesopa.com/alexa does the same from a
  *     browser (src/alexa_site.js).
- *   * Music by voice: the venue's Spotify (src/play.js) plays, pauses, skips,
+ *   * Music by voice is OFF since 2026-12-23, the owner's decision: Spotify's
+ *     Developer Policy bars apps that let people control Spotify by voice. Every
+ *     button and touch control stays. To put it back: ALEXA_SPOTIFY_VOICE=1 in
+ *     .env, and the voice model in alexa/vesopa-play/with-spotify-voice.
+ *     When it is on, the venue's Spotify (src/play.js) plays, pauses, skips,
  *     changes the volume and says what is playing. Alexa gives a skill no way
  *     to play Apple Music, so this is Spotify only.
  *   * Screens (Echo Show, APL): Kitchen Display lists the open kitchen tickets
@@ -188,6 +192,14 @@ const HELP_SAID = {
   customer: 'You can say: which orders are ready, pause the adverts, or resume the adverts. For music, say play some jazz, or what\'s playing.',
   nowplaying: 'You can say: play some jazz, pause, next song, volume up, show the speakers, or move the music to, and a speaker\'s name.',
 };
+// Said instead while music by voice is off (spotifyVoice below).
+const HELP_TOUCH = { ...HELP, customer: HELP.customer.slice(0, 3), nowplaying: ['"show the kitchen display"', '"show the customer display"', '"what\'s next"', 'Music: use the buttons on the screen, or Vesopa Go'] };
+const HELP_SAID_TOUCH = {
+  kitchen: HELP_SAID.kitchen.split(' For music')[0],
+  customer: HELP_SAID.customer.split(' For music')[0],
+  nowplaying: 'You can say: show the kitchen display, show the customer display, or what\'s next. For the music, use the buttons on the screen, or Vesopa Go.',
+};
+const MUSIC_INTENTS = ['PlayMusicIntent', 'VolumeIntent', 'WhatsPlayingIntent', 'ShowSpeakersIntent', 'ChooseSpeakerIntent', 'AMAZON.PauseIntent', 'AMAZON.ResumeIntent', 'AMAZON.NextIntent', 'AMAZON.PreviousIntent'];
 const LINK_STEPS = ['1. Open Vesopa Go and choose Vesopa Play', '2. Choose Kitchen Display or Customer Display', '3. Tap "Link an Echo Show"', '4. Say the six numbers it shows'];
 
 // The same, once venues can connect from the Alexa app (src/alexa_link.js).
@@ -211,7 +223,7 @@ const open = (t) => (t.stations || []).some((s) => s.status !== 'done');
 // ---- The service ----------------------------------------------------------------
 
 function createAlexa({ pool, play, kitchen = require('./kitchen'), adverts = (office) => require('./display_adverts').advertsFor(pool, office), mediaBase = process.env.BACKOFFICE_URL || 'https://backoffice.vesopaepos.com', skillId = process.env.ALEXA_SKILL_ID, fetchImpl = fetch, now = () => new Date(), verify = true, log = console, tokenKey = process.env.JWT_SECRET, linkFromApp = Boolean(process.env.ALEXA_LINK_CLIENT_SECRET), brandFor, settleMs = 500, amazon: amazonKeys = {},
-  broadcast = null, cacheMs = 0, moneyOf = null }) {
+  broadcast = null, cacheMs = 0, moneyOf = null, spotifyVoice = process.env.ALEXA_SPOTIFY_VOICE === '1' }) {
   const accounts = createAccounts({ pool, tokenKey, now });
   const amazon = createAmazon({ accounts, skillId, fetchImpl, now: () => now().getTime(), log, linking: linkFromApp, ...amazonKeys });
   const settings = createSettings({ pool, mediaBase, log, ...(brandFor ? { brandFor } : {}) });
@@ -441,7 +453,7 @@ function createAlexa({ pool, play, kitchen = require('./kitchen'), adverts = (of
       };
       out.nowplaying = p && p.item
         ? { ...player, track: p.item.id || p.item.uri || p.item.name, liked: p.item.id || null, duration: p.item.duration_ms || 0, progress: p.progress_ms || 0, title: p.playing ? 'Now playing' : 'Paused', line1: p.item.name, line2: (p.item.artists || []).join(', '), image: p.item.image || null, on: p.device ? `Playing on ${p.device.name}` : '', rows: p.device ? [{ badge: 'ON', colour: look.accent, text: p.device.name, when: p.device.volume != null ? `${p.device.volume}%` : '' }] : [] }
-        : { ...player, title: 'Vesopa Play', line1: 'Nothing playing', line2: 'Say "Alexa, ask Vesopa Screen to play some jazz"', rows: [] };
+        : { ...player, title: 'Vesopa Play', line1: 'Nothing playing', line2: spotifyVoice ? 'Say "Alexa, ask Vesopa Screen to play some jazz"' : 'Choose a playlist or a song', rows: [] };
     } catch {
       out.nowplaying = { title: 'Vesopa Play', line1: 'Spotify is not connected', line2: 'Connect it in Vesopa Go: More > Vesopa Play', rows: [] };
     }
@@ -856,7 +868,7 @@ function createAlexa({ pool, play, kitchen = require('./kitchen'), adverts = (of
     const req = (body && body.request) || {};
     const key = deviceKey(body);
     const { dev, acct } = await whose(body, key);
-    const intent = req.type === 'IntentRequest' ? req.intent && req.intent.name : null;
+    let intent = req.type === 'IntentRequest' ? req.intent && req.intent.name : null;
 
     note(body, dev, intent, acct);
 
@@ -923,6 +935,14 @@ function createAlexa({ pool, play, kitchen = require('./kitchen'), adverts = (of
       // Staff screens greet by name; the customer screen is for everybody.
       return screenReply(office, role, body, await welcome(office, role), { greet: role !== 'customer', opened: true, till: dev.till });
     }
+    if (!spotifyVoice && MUSIC_INTENTS.includes(intent)) {
+      // "Alexa, pause" while a film plays means the film.
+      const ad = /^vesopa-play-adverts-/.test(shownOn(body) || '');
+      if (intent === 'AMAZON.PauseIntent' && ad) intent = 'PauseAdvertsIntent';
+      else if (intent === 'AMAZON.ResumeIntent' && ad) intent = 'ResumeAdvertsIntent';
+      else if (role === 'customer') return screenReply(office, role, body, 'The team choose the music in Vesopa Go.', { till: dev.till });
+      else return screenReply(office, 'nowplaying', body, hasScreen(body) ? 'Use the buttons here to change the music, or Vesopa Go.' : 'Change the music in Vesopa Go.', { home: role });
+    }
     switch (intent) {
       case 'LinkIntent': {
         const link = await linkWithCode(key, slot(req, 'code'), shapeOf(body));
@@ -936,7 +956,7 @@ function createAlexa({ pool, play, kitchen = require('./kitchen'), adverts = (of
           await pool.query('UPDATE epos_play_alexa_devices SET role = ? WHERE device_hash = ?', [to, key]);
           if (to !== 'sounds') sounds.stop(dev.id);
           changed(office);
-          if (to !== 'sounds') return rings ? ringOff('Done. This Echo is for the music now.') : say('This Echo is for the music. Say, play some jazz.', { end: true });
+          if (to !== 'sounds') return rings ? ringOff('Done. This Echo is for the music now.') : say(spotifyVoice ? 'This Echo is for the music. Say, play some jazz.' : 'This Echo is for the music. Choose it in Vesopa Go.', { end: true });
           return canRing(body) ? ringOn(dev.id, 'Order sounds are on. A bell rings for each new order.') : say('Order sounds are not switched on for this skill yet.', { end: true });
         }
         // Customers can talk to their screen, so a venue may lock it.
@@ -1058,7 +1078,7 @@ function createAlexa({ pool, play, kitchen = require('./kitchen'), adverts = (of
         return screenReply(office, role, body, `Order ${n} is ready.`);
       }
       case 'AMAZON.HelpIntent':
-        return steps(body, HELP_SAID[role], 'You can say', HELP[role], 'From the home screen, start with "Alexa, ask Vesopa Screen"', 'What would you like?', await venueName(office));
+        return steps(body, (spotifyVoice ? HELP_SAID : HELP_SAID_TOUCH)[role], 'You can say', (spotifyVoice ? HELP : HELP_TOUCH)[role], 'From the home screen, start with "Alexa, ask Vesopa Screen"', 'What would you like?', await venueName(office));
       case 'AMAZON.FallbackIntent':
       default:
         return say('Sorry, Vesopa Play can\'t do that. Say help to hear what it can do.', { reprompt: 'What would you like?' });

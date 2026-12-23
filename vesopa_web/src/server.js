@@ -8,6 +8,7 @@ const { createActivityLog } = require('./activity_log');
 
 const config = require('./config');
 const { assetVersions, staticCache } = require('./assets');
+const { welsh } = require('./welsh-site');
 const { pagesRouter } = require('./routes/pages');
 const { formsRouter } = require('./routes/forms');
 const { checkoutApiRouter } = require('./routes/checkout-api');
@@ -48,6 +49,9 @@ app.set('view engine', 'ejs');
 app.set('views', path.join(__dirname, '..', 'views'));
 
 app.use(compression());
+// Welsh (2026-12-22): /cy/ and the pages under it, and the accounts of visitors
+// who read in Welsh. Ahead of everything that reads the address. src/welsh-site.js.
+app.use(welsh.middleware);
 // 1 MB rather than 256 KB: a blog post body is a form field, and the editor
 // caps it at 200 KB of HTML, which a 256 KB limit clips once images are pasted
 // in as data URIs. File uploads do not come through here — multer streams

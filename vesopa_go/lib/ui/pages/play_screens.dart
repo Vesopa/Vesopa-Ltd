@@ -199,12 +199,9 @@ class _ScreensSheetState extends ConsumerState<ScreensSheet> {
 
   Future<void> _play(Map<String, dynamic> d) async {
     setState(() => _moving = '${d['id']}');
-    try {
-      await ref.read(playNowProvider.notifier).transfer('${d['id']}');
-      await _spotify();
-    } on TapApiError catch (e) {
-      _tell(e.message);
-    }
+    final why = await playOnSpeaker(context, ref, d);
+    if (why != null && why.isNotEmpty) _tell(why);
+    await _spotify();
     if (mounted) setState(() => _moving = null);
   }
 
@@ -270,11 +267,109 @@ class _ScreensSheetState extends ConsumerState<ScreensSheet> {
               leading: Icon(switch ('${d['type']}'.toLowerCase()) { 'castaudio' || 'castvideo' => Icons.cast_rounded, 'tv' => Icons.tv_rounded, 'computer' => Icons.computer_rounded, 'smartphone' || 'tablet' => Icons.smartphone_rounded, _ => Icons.speaker_rounded }, color: d['asleep'] == true ? Tp.muted : null),
               title: Text('${d['name']}'),
               subtitle: Text(d['active'] == true ? tr('Playing') : d['asleep'] == true ? tr('Asleep') : tr('Tap to play here')),
-              trailing: _moving == '${d['id']}' ? const SizedBox.square(dimension: 20, child: CircularProgressIndicator(strokeWidth: 2.5)) : d['active'] == true ? const Icon(Icons.graphic_eq_rounded, color: Tp.brandLime) : null,
+              trailing: _moving == '${d['id']}' ? const SizedBox.square(dimension: 20, child: CircularProgressIndicator(strokeWidth: 2.5)) : d['active'] == true ? const Icon(Icons.graphic_eq_rounded, color: Tp.brandLime) : d['asleep'] == true ? WakeButton(onPressed: _moving == null ? () => _play(d) : null) : null,
               onTap: d['active'] == true || d['restricted'] == true || _moving != null ? null : () => _play(d),
             ),
         ]),
       ),
+    );
+  }
+}
+
+class WakeButton extends StatelessWidget {
+  const WakeButton({super.key, required this.onPressed});
+  final VoidCallback? onPressed;
+  @override
+  Widget build(BuildContext context) => OutlinedButton(onPressed: onPressed, child: Text(tr('Wake')));
+}
+
+/// Plays on a speaker from Spotify's list. One that is asleep is tried first,
+/// since some wake by themselves. Neither Spotify nor Amazon lets an app wake
+/// the others, so then it shows what to say to it, watches for it, and plays
+/// there as soon as it is awake. Null when it plays there, '' when the person
+/// gave up, else what went wrong.
+Future<String?> playOnSpeaker(BuildContext context, WidgetRef ref, Map<String, dynamic> d) async {
+  final player = ref.read(playNowProvider.notifier);
+  try {
+    await player.transfer('${d['id']}');
+    return null;
+  } on TapApiError catch (e) {
+    if (d['asleep'] != true || e.status != 404) return e.message;
+  }
+  if (!context.mounted) return '';
+  final awake = await showDialog<String>(context: context, builder: (_) => WakeDialog(speaker: d));
+  if (awake == null) return '';
+  try {
+    await player.transfer(awake);
+    return null;
+  } on TapApiError catch (e) {
+    return e.message;
+  }
+}
+
+/// "Say this to it": closes with the speaker's id once Spotify can see it.
+class WakeDialog extends ConsumerStatefulWidget {
+  const WakeDialog({super.key, required this.speaker});
+  final Map<String, dynamic> speaker;
+  @override
+  ConsumerState<WakeDialog> createState() => _WakeDialogState();
+}
+
+class _WakeDialogState extends ConsumerState<WakeDialog> {
+  late final Timer _watch = Timer.periodic(const Duration(seconds: 3), (_) => _look());
+  bool _asking = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _watch;
+  }
+
+  @override
+  void dispose() {
+    _watch.cancel();
+    super.dispose();
+  }
+
+  Future<void> _look() async {
+    if (_asking) return;
+    _asking = true;
+    try {
+      final d = await ref.read(apiProvider).getJson('/till/play/spotify/devices');
+      // An Echo may come back with another id, under the same name.
+      final awake = _list(d['devices']).where((x) => x['asleep'] != true && (x['id'] == widget.speaker['id'] || x['name'] == widget.speaker['name'])).firstOrNull;
+      if (awake != null && mounted && (ModalRoute.of(context)?.isCurrent ?? false)) {
+        _watch.cancel();
+        Navigator.of(context).pop('${awake['id']}');
+      }
+    } catch (_) {
+      // Asked again in three seconds.
+    } finally {
+      _asking = false;
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final app = const {'computer', 'smartphone', 'tablet'}.contains('${widget.speaker['type']}'.toLowerCase());
+    return AlertDialog(
+      title: Text(tr('Wake {0}', ['${widget.speaker['name']}'])),
+      content: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Text(app ? tr('Open Spotify on it.') : tr('If it is an Echo, say to it:')),
+        if (!app) ...[
+          const SizedBox(height: 10),
+          const Text('"Alexa, Spotify Connect"', style: TextStyle(fontSize: 24, fontWeight: FontWeight.w800)),
+          const SizedBox(height: 10),
+          Text(tr('For another speaker, open Spotify and play to it once.'), style: const TextStyle(color: Tp.muted)),
+        ],
+        const SizedBox(height: 20),
+        Row(children: [
+          const SizedBox.square(dimension: 18, child: CircularProgressIndicator(strokeWidth: 2.5)),
+          const SizedBox(width: 12),
+          Expanded(child: Text(tr('The music moves there as soon as it wakes.'))),
+        ]),
+      ]),
+      actions: [TextButton(onPressed: () => Navigator.pop(context), child: Text(tr('Cancel')))],
     );
   }
 }
