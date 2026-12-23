@@ -88,8 +88,12 @@ function browser(base) {
   let refused = false;
   const user = { id: 7, email: 'manager@x.test', role: 'office' };
   const over = { find: async () => user, sitesOf: async () => ({ sites, refused }) };
-  const echo = [{ id: 1, name: 'Pass', role: 'kitchen', screen: true, last_seen: new Date() }];
-  const alexa = { amazon: { ready: true }, ensure: async () => {}, accounts: { list: async () => [{ id: 1, linked_by: 'manager@x.test', linked_at: new Date() }] }, devices: async () => echo, looks: async () => ({}), rename: async () => {} };
+  const NAME = (skill, name) => ({ id: 1, skill, name });
+  const echo = [
+    { id: 1, name: 'Pass', kind: 'Echo Show 5', echo: 'x1', role: 'kitchen', screen: true, last_seen: new Date(), names: [NAME('kitchen', 'Kitchen Display'), NAME('customer', 'Customer Display')] },
+    { id: 2, name: 'Pass', kind: 'Echo Show 5', echo: 'x2', role: 'nowplaying', screen: true, last_seen: new Date(), names: [NAME('nowplaying', 'Display Music')] },
+  ];
+  const alexa = { amazon: { ready: true }, ensure: async () => {}, accounts: { list: async () => [{ id: 1, linked_by: 'manager@x.test', linked_at: new Date() }] }, echoList: async () => ({ devices: echo, echos: echo.map((d) => ({ names: d.names })), older_echos: [{ id: 9, name: 'Pass', kind: 'Echo Show 5', last_seen: new Date() }] }), setEcho: async () => { throw Object.assign(new Error('That is another Echo: its screen is a different size.'), { status: 409 }); }, looks: async () => ({}), rename: async () => {} };
   const app = express();
   app.use(playPublicRoutes({ svc, secret: 'S', pool, signIn: { client: auth, ...over } }));
   app.use(linkRoutes({ pool, svc: alexa, secret: 'CLIENT-SECRET', client: auth, playClient: auth, ...over }));
@@ -207,6 +211,12 @@ function browser(base) {
     r = await go(r.to);
     assert.match(r.text, /Spotify connected[\s\S]*not Premium[\s\S]*href="\/vesopa-play\?a&#61;1"|Spotify connected[\s\S]*not Premium[\s\S]*href="\/vesopa-play\?a=1"/);
     assert.strictEqual(r.headers.get('x-frame-options'), 'SAMEORIGIN');
+    svc.finishSpotify = async () => ({ office: 'v', account: 'Other', refused: 'x', kept: 'Bar', returnTo: null });
+    r = await go('/spotify/oauth/callback?state=s&code=LONG');
+    assert.strictEqual(r.to, '/spotify/done?refused=kept');
+    svc.finishSpotify = finishSpotify;
+    r = await go(r.to);
+    assert.ok(!r.text.includes('Spotify connected') && /can&#39;t be used yet[\s\S]*still plays/.test(r.text), 'a refused account is never called connected');
     r = await go('/spotify/done?back=https://evil.test/');
     assert.ok(!/href="(https:)?\/\/evil/.test(r.text) && !r.text.includes('>Back<'), 'it only goes back to its own site');
     r = await go('/spotify/oauth/callback?error=Call+0800+EVIL+now');
@@ -236,6 +246,8 @@ function browser(base) {
       await see('/spotify/oauth/callback?error=server_error');
       await see('/spotify/done');
       await see('/spotify/done?free=1');
+      await see('/spotify/done?refused=1');
+      await see('/spotify/done?refused=kept');
       await see('/connect/callback?code=1&state=none');
       r = await cy('/connect/vesopa');
       assert.match(r.to, /&ui_locales=cy$/, 'Vesopa Auth is asked for Welsh');
@@ -251,7 +263,9 @@ function browser(base) {
       refused = false;
       r = await cy(`/alexa/callback?code=1&state=${stateOf(await cy('/alexa/start'))}`);
       assert.strictEqual(r.to, '/cy/alexa');
-      for (const done of ['', '?done=name', '?done=role', '?done=connected', '?done=settings', '?done=unlink', '?done=disconnect']) await see(`/cy/alexa${done}`);
+      for (const done of ['', '?done=name', '?done=role', '?done=connected', '?done=settings', '?done=unlink', '?done=disconnect', '?done=echo']) await see(`/cy/alexa${done}`);
+      const csrf = /name="csrf" value="([^"]+)"/.exec((await see('/cy/alexa')).text)[1];
+      assert.strictEqual((await see('/alexa/do', { csrf, site: 1, act: 'echo', id: 1, echo: 'x2' })).status, 409);
       echo.length = 0;
       await see('/cy/alexa');
     });

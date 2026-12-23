@@ -24,7 +24,9 @@ All three use the same address on the back office, and understand the same words
 
 **Opening always shows the name's screen**, whatever that Echo showed before. A screen changed on the Echo, by voice or in Vesopa Go stays until the next "Alexa, open …". Two exceptions: a Customer Display that is locked stays one, and an Echo with no screen that was given order sounds rings for them when it is opened as Customer Display.
 
-**One Echo, up to three rows.** Amazon gives the same Echo a different id in each skill, so each name is linked once on each Echo and is listed by itself: "Echo Show 5 · Kitchen Display". Unlinking one, or disabling its skill, leaves the others.
+**One Echo, up to three names.** Amazon gives the same Echo a different id in each skill and never says they are the same one, so each name is linked once on each Echo. Vesopa Go, the back office and play.vesopa.com/alexa show it as one Echo. A code made for an Echo already on the list ties the new name to it. Otherwise a new name is taken to be on the Echo of the same size that was used last, and the owner can put that right ("is on another Echo", "Same Echo as"). Unlinking takes the whole Echo off the list, or one name.
+
+**Older Echos.** Switching a skill off and on again gives the Echo a new id, so its old line stays behind. When Amazon's own account id proves it, the old line is removed. When it is only likely, it moves to **Older Echos**, and comes back to the list if that Echo is used. The rules are in `vesopa_server/src/alexa_echos.js`.
 
 Amazon won't build a skill with "play" in its spoken name. Until 2026-12-23 there was one skill, opened as "Vesopa Screen".
 
