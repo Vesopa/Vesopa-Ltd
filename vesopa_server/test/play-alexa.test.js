@@ -15,8 +15,12 @@
 
 const assert = require('assert');
 const crypto = require('crypto');
-const { createAlexa, certUrlOk, verifyAlexa, checkChain } = require('../src/play_alexa');
+const { createAlexa: make, certUrlOk, verifyAlexa, checkChain } = require('../src/play_alexa');
 const { screenDocument, aplVersion } = require('../src/play_alexa_screens');
+
+// Music by voice is off (2026-12-23) and may come back, so its tests still run,
+// with it on; musicByVoiceOff() below is how it is now.
+const createAlexa = (o) => make({ spotifyVoice: true, ...o });
 
 let passed = 0;
 const ok = (name) => { passed++; console.log(`  ok  ${name}`); };
@@ -763,6 +767,35 @@ async function live() {
   }
 }
 
+/** Spotify's policy bars voice control: by voice nothing reaches Spotify; by touch everything does. */
+async function musicByVoiceOff() {
+  const pool = fakePool();
+  const play = fakePlay();
+  const film = [{ kind: 'video', url: 'https://x.test/a.mp4', seconds: 8 }];
+  const svc = make({ pool, play, kitchen: fakeKitchen(), skillId: SKILL, verify: false, adverts: async () => film, log: { warn() {} }, settleMs: 0 });
+  for (const [role, device, screen] of [['kitchen', 'k', true], ['customer', 'c', true], ['nowplaying', 'n', true], ['nowplaying', 'pop', false]]) {
+    const { code } = await svc.createLink(OFFICE, role, 'x');
+    await svc.handle(envelope(intent('LinkIntent', { code }), { device, screen }));
+    for (const [name, slots] of [['PlayMusicIntent', { query: 'jazz' }], ['VolumeIntent', { direction: 'up' }], ['WhatsPlayingIntent'], ['ShowSpeakersIntent'], ['ChooseSpeakerIntent', { speaker: 'bar' }], ['AMAZON.PauseIntent'], ['AMAZON.ResumeIntent'], ['AMAZON.NextIntent'], ['AMAZON.PreviousIntent']]) {
+      const r = await svc.handle(envelope(intent(name, slots), { device, screen }));
+      assert.match(words(r), /Vesopa Go/, `${name} on ${device}`);
+    }
+    assert.doesNotMatch(JSON.stringify(await svc.handle(envelope(intent('AMAZON.HelpIntent'), { device, screen }))), /jazz|next song|volume up/i);
+  }
+  assert.deepStrictEqual(play.calls, []);
+  assert.strictEqual(pool.db.devices.find((d) => d.role === 'kitchen').role, 'kitchen', 'still the kitchen\'s');
+  // By touch, as before.
+  await svc.handle(envelope({ type: 'Alexa.Presentation.APL.UserEvent', arguments: ['media', 'next'] }, { device: 'n' }));
+  assert.deepStrictEqual(play.calls.pop(), ['next', {}]);
+  // "Alexa, pause" while an advert plays pauses the advert.
+  let r = await svc.handle(envelope({ type: 'LaunchRequest' }, { device: 'c' }));
+  const paused = envelope(intent('AMAZON.PauseIntent'), { device: 'c' });
+  paused.context['Alexa.Presentation.APL'] = { token: r.response.directives[0].token };
+  r = await svc.handle(paused);
+  assert.match(words(r), /Adverts paused/);
+  ok('music by voice is off: Spotify hears nothing from a voice, everything from a touch');
+}
+
 (async () => {
   console.log('Vesopa Play for Alexa');
   const pool = fakePool();
@@ -883,11 +916,11 @@ async function live() {
   ok('instructions are on the screen, and every size comes from the screen');
 
   // Every custom command in the model is answered, not turned away.
-  for (const l of ['en-GB', 'en-US']) {
-    const model = require(`../alexa/vesopa-play/skill-package/interactionModels/custom/${l}.json`);
+  for (const l of ['skill-package/interactionModels/custom/en-GB', 'skill-package/interactionModels/custom/en-US', 'with-spotify-voice/en-GB', 'with-spotify-voice/en-US']) {
+    const model = require(`../alexa/vesopa-play/${l}.json`);
     for (const it of model.interactionModel.languageModel.intents) {
       if (['AMAZON.FallbackIntent', 'AMAZON.NavigateHomeIntent'].includes(it.name)) continue;
-      assert.doesNotMatch(words(await svc.handle(envelope(intent(it.name)))) || '', /can't do that/, it.name);
+      for (const x of [svc, make({ pool, play, kitchen, skillId: SKILL, verify: false, adverts: async () => [], log: { warn() {} } })]) assert.doesNotMatch(words(await x.handle(envelope(intent(it.name)))) || '', /can't do that/, it.name);
     }
   }
   play.calls.length = 0;
@@ -1030,6 +1063,7 @@ async function live() {
   await touches();
   await fromTheAlexaApp();
   await live();
+  await musicByVoiceOff();
   void crypto;
 
   console.log(`\n${passed} passed`);

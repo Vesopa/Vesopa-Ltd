@@ -2109,5 +2109,13 @@
  "Alexa will (Add action, Customised)": "Bydd Alexa yn (Add action, Customised)",
  "Under \"Hear Alexa from\", choose the device you speak to.": "O dan \"Hear Alexa from\", dewiswch y ddyfais rydych yn siarad â hi.",
  "Copy": "Copïo",
- "Copied": "Wedi'i gopïo"
+ "Copied": "Wedi'i gopïo",
+ "Wake": "Deffro",
+ "Wake {0}": "Deffro {0}",
+ "Open Spotify on it.": "Agorwch Spotify arno.",
+ "If it is an Echo, say to it:": "Os Echo ydyw, dywedwch wrtho:",
+ "For another speaker, open Spotify and play to it once.": "Ar gyfer seinydd arall, agorwch Spotify a chwaraewch arno unwaith.",
+ "The music moves there as soon as it wakes.": "Bydd y gerddoriaeth yn symud yno cyn gynted ag y bydd yn deffro.",
+ "Choose a playlist or a song": "Dewiswch restr chwarae neu gân",
+ "Say \"Alexa, ask Vesopa Screen what's next\" or \"to show the kitchen display\".": "Dywedwch \"Alexa, ask Vesopa Screen what's next\" neu \"to show the kitchen display\"."
 }

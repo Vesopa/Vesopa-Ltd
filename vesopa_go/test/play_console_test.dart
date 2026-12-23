@@ -31,6 +31,8 @@ class _FakeApi extends TapApi {
   final posts = <(String, Map<String, Object?>)>[];
   bool alexaConnected = true;
   final reads = <String>[];
+  final moves = <Object?>[];
+  bool partyAwake = false;
   List<Map<String, dynamic>> tills = const [];
   List<Map<String, dynamic>> moreEchos = const [];
 
@@ -58,7 +60,7 @@ class _FakeApi extends TapApi {
         'devices': [
           {'id': 'd1', 'name': 'Basement Echo Pop', 'type': 'speaker', 'active': true, 'volume': 49},
           {'id': 'd2', 'name': 'Bar Echo Show', 'type': 'speaker'},
-          {'id': 'd3', 'name': 'Party Time', 'type': 'speaker', 'asleep': true},
+          {'id': partyAwake ? 'd3-new' : 'd3', 'name': 'Party Time', 'type': 'speaker', 'asleep': !partyAwake},
         ],
       };
     }
@@ -88,6 +90,10 @@ class _FakeApi extends TapApi {
 
   @override
   Future<Map<String, dynamic>> put(String path, Map<String, Object?> body) async {
+    if (path.endsWith('/transfer')) {
+      moves.add(body['device_id']);
+      if (body['device_id'] == 'd3') throw TapApiError(404, 'That speaker is asleep.');
+    }
     if (path.endsWith('/seek')) seeks.add(body['position_ms']! as int);
     return const {};
   }
@@ -320,6 +326,26 @@ void main() {
       await _close(tester, box);
     });
   }
+
+  testWidgets('Wake: says the words, and plays there once the speaker is awake', (tester) async {
+    SharedPreferences.setMockInitialValues({'play.section': 'speakers'});
+    final (api, box) = await open(tester, const Size(1194, 834), Brightness.light, GlobalKey());
+    await tester.tap(find.text('Wake'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 500));
+    expect(api.moves, ['d3'], reason: 'some wake by themselves');
+    expect(find.text('"Alexa, Spotify Connect"'), findsOneWidget);
+    await tester.pump(const Duration(seconds: 4));
+    expect(find.byType(WakeDialog), findsOneWidget, reason: 'still asleep');
+    api.partyAwake = true;
+    await tester.pump(const Duration(seconds: 4));
+    await tester.pump(const Duration(seconds: 1));
+    expect(find.byType(WakeDialog), findsNothing);
+    expect(api.moves, ['d3', 'd3-new'], reason: 'it came back under another id');
+    expect(tester.takeException(), isNull);
+    await tester.pump(const Duration(seconds: 1));
+    await _close(tester, box);
+  });
 
   testWidgets('a change made somewhere else shows without waiting', (tester) async {
     final (api, box) = await open(tester, const Size(1194, 834), Brightness.light, GlobalKey());

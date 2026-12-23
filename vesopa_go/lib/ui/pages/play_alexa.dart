@@ -448,7 +448,7 @@ class _AlexaSectionState extends ConsumerState<AlexaSection> with WidgetsBinding
             (Icons.swipe_right_rounded, tr('Swipe an order right when it is ready. Tap it to open it, hold it to hear it.')),
             (Icons.touch_app_rounded, tr('On the song: tap to pause, tap twice to like, swipe for the next one, drag the line to move through it.')),
             (Icons.speaker_group_rounded, tr('Tap the speaker\'s name to play somewhere else. Groups made in Google Home or the Alexa app show there too.')),
-            (Icons.mic_rounded, tr('Say "Alexa, ask Vesopa Screen what\'s next" or "to play some jazz".')),
+            (Icons.mic_rounded, tr('Say "Alexa, ask Vesopa Screen what\'s next" or "to show the kitchen display".')),
           ])
             ListTile(leading: Icon(icon), title: Text(text, style: const TextStyle(fontSize: 15))),
         ])),

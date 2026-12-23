@@ -141,7 +141,7 @@ async function playLoadAlexa(said = '') {
         <img src="/play-assets/alexa-logo.png" alt="Alexa" style="width:44px;height:44px;border-radius:10px;border:1px solid #ddd;background:#fff;object-fit:contain">
         <span style="margin-left:14px">Alexa</span></h3>
       ${admin ? `<a class="btn${on ? '' : ' primary'}" href="https://play.vesopa.com/alexa" target="_blank" rel="noopener">${on ? 'Connect another account' : 'Connect Alexa'}</a>` : ''}</div>
-    <p class="muted small">${on ? 'Choose what each Echo shows and how its screen looks. Say "Alexa, open Vesopa Screen" to an Echo and it is listed here.' : 'Show kitchen orders, a collection screen or the music on an Amazon Echo Show, and change songs by voice or touch.'}</p>
+    <p class="muted small">${on ? 'Choose what each Echo shows and how its screen looks. Say "Alexa, open Vesopa Screen" to an Echo and it is listed here.' : 'Show kitchen orders, a collection screen or the music on an Amazon Echo Show, by voice, and change songs by touch.'}</p>
     ${a.accounts.map((x) => `<div style="display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;padding:6px 0"><span>Amazon account connected by ${esc(x.linked_by)} <span class="muted small">${esc(playSeen(x.linked_at))}</span></span>
       ${admin ? `<button class="btn" data-alexa-account="${esc(x.id)}">Disconnect</button>` : ''}</div>`).join('')}
     ${a.devices.length ? `<table><thead><tr><th>Echo</th><th>Shows</th><th>Last used</th><th></th></tr></thead><tbody>${a.devices.map((d) => `<tr>
