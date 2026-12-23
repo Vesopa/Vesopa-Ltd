@@ -40,10 +40,10 @@ const ok = (name) => { passed++; console.log(`  ok  ${name}`); };
   app.use(alexaRoutes({ svc, secret: 'S', pool }));
   // The page as it is served, but for the one address it may talk to and
   // Google's script.
+  const html = fs.readFileSync(PAGE, 'utf8');
+  const here = html.replace(/<script src="https:\/\/www\.gstatic[^>]*><\/script>/, '').replace(/var API_OK = .*;/, 'var API_OK = /^http:\\/\\/127\\.0\\.0\\.1/;');
+  assert.notStrictEqual(here, html);
   app.get('/tv', (req, res) => {
-    const html = fs.readFileSync(PAGE, 'utf8');
-    const here = html.replace(/<script src="https:\/\/www\.gstatic[^>]*><\/script>/, '').replace(/var API_OK = .*;/, 'var API_OK = /^http:\\/\\/127\\.0\\.0\\.1/;');
-    assert.notStrictEqual(here, html);
     res.type('html').send(here);
   });
   const server = http.createServer(app);
