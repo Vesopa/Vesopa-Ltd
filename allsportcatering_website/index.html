@@ -519,6 +519,55 @@ html.xmas header .brand{position:relative}
 .xmas-banner p small{display:block;width:100%;font:500 .82rem/1.4 var(--sans);letter-spacing:.06em;opacity:.9;margin-top:4px}
 .xmas-banner svg{width:26px;height:30px;flex:none}
 .xmas-banner .gold{color:#F6C453}
+.xmas-banner .xb-status{display:block;width:100%;font:600 .9rem/1.4 var(--sans);letter-spacing:.02em;margin-top:8px;color:#F6C453}
+.xmas-banner .xb-status:empty{display:none}
+/* Christmas hub on the home page */
+.xhub{scroll-margin-top:84px;background:radial-gradient(120% 90% at 80% 0%,#1f5a3a 0,#0e2a1c 55%,#08170f 100%);color:#fff;padding:56px 0 64px;position:relative;overflow:hidden}
+.xhub .wrap{position:relative;z-index:1}
+.xhub-top{display:grid;gap:30px;align-items:center}
+@media (min-width:900px){.xhub-top{grid-template-columns:1.15fr .85fr}}
+.xhub .kicker{color:#F6C453}
+.xhub h2{font:700 clamp(2.1rem,6vw,3.6rem)/1 var(--head);text-transform:uppercase;margin:0 0 10px}
+.xhub h2 .script{display:block;font:400 .62em/1.15 var(--script);text-transform:none;color:#F6C453;margin-top:6px}
+.xhub .lead{color:#d7e6dc;max-width:560px}
+.xstate{display:inline-flex;align-items:center;gap:8px;border-radius:999px;padding:6px 14px;font:700 .8rem var(--sans);letter-spacing:.08em;text-transform:uppercase;background:#E63B3D;margin:18px 0 12px}
+.xstate::before{content:"";width:8px;height:8px;border-radius:50%;background:#fff;animation:xmasTwinkle 1.6s infinite}
+.xstate.open{background:#2f8f53}
+.xcount{display:flex;gap:10px;flex-wrap:wrap;margin:6px 0 22px}
+.xcount[hidden]{display:none}
+.xcount div{min-width:74px;text-align:center;background:rgba(255,255,255,.08);border:1px solid rgba(255,255,255,.18);border-radius:14px;padding:10px 8px 8px}
+.xcount b{display:block;font:700 2.2rem/1 var(--head);font-variant-numeric:tabular-nums;color:#fff}
+.xcount small{font:600 .7rem var(--sans);letter-spacing:.12em;text-transform:uppercase;color:#b9d3c3}
+.xhub .btn{background:#fff;color:var(--ink);border-color:#fff}
+.xhub .btn:hover{background:#F6C453;border-color:#F6C453;color:var(--ink)}
+.xhub .btn.ghost{background:transparent;color:#fff;border-color:rgba(255,255,255,.6)}
+.xbtns{display:flex;gap:12px;flex-wrap:wrap}
+/* snow globe */
+.globe{position:relative;width:min(340px,82vw);margin:0 auto;cursor:pointer;-webkit-tap-highlight-color:transparent;border:0;background:none;color:inherit;display:block}
+.globe svg{width:100%;height:auto;display:block;overflow:visible}
+.globe.shake svg{animation:globeShake .9s cubic-bezier(.36,.07,.19,.97)}
+@keyframes globeShake{10%,90%{transform:rotate(-2deg)}20%,80%{transform:rotate(4deg)}30%,50%,70%{transform:rotate(-7deg)}40%,60%{transform:rotate(7deg)}}
+.globe-hint{text-align:center;font:600 .82rem var(--sans);color:#b9d3c3;margin-top:10px}
+/* the Christmas dates, as gift tags on a string */
+.xtags{position:relative;margin-top:46px;padding-top:26px;display:grid;gap:16px;grid-template-columns:repeat(auto-fit,minmax(190px,1fr))}
+.xtags::before{content:"";position:absolute;left:-40px;right:-40px;top:6px;height:22px;border-top:2px solid rgba(255,255,255,.35);border-radius:50%}
+.xtag{position:relative;background:#fbf7ef;color:var(--ink);border-radius:10px 10px 14px 14px;padding:22px 16px 16px;transform:rotate(var(--r,0deg));box-shadow:0 12px 24px rgba(0,0,0,.28);transition:transform .25s ease}
+.xtag:hover{transform:rotate(0) translateY(-4px)}
+.xtag::before{content:"";position:absolute;left:50%;top:8px;width:10px;height:10px;margin-left:-5px;border-radius:50%;background:#0e2a1c;box-shadow:0 0 0 3px #d9cdb5}
+.xtag::after{content:"";position:absolute;left:50%;top:-24px;width:2px;height:30px;background:rgba(255,255,255,.5)}
+.xtag time{display:block;padding-right:56px;font:700 .78rem var(--sans);letter-spacing:.14em;text-transform:uppercase;color:var(--red);margin:6px 0 4px}
+.xtag h3{font:700 1.25rem/1.1 var(--head);text-transform:uppercase;margin:0 0 4px}
+.xtag p{font-size:.92rem;color:var(--muted);margin:0}
+.xtag .stamp{position:absolute;right:10px;top:12px;font:700 .68rem var(--sans);letter-spacing:.12em;text-transform:uppercase;border:2px solid currentColor;border-radius:6px;padding:2px 6px;transform:rotate(8deg)}
+.xtag.past{opacity:.72}
+.xtag.past .stamp{color:#2f8f53}
+.xtag.now{background:#E63B3D;color:#fff;box-shadow:0 0 0 3px #F6C453,0 14px 30px rgba(230,59,61,.45)}
+.xtag.now time,.xtag.now p{color:#ffe7e7}
+.xtag.now .stamp{color:#F6C453}
+.xtag.next{box-shadow:0 0 0 3px #2f8f53,0 12px 24px rgba(0,0,0,.28)}
+.xtag.next .stamp{color:#2f8f53}
+.xclosed-note{border:2px solid var(--red-bright);background:var(--red-tint);border-radius:14px;padding:14px 16px;margin-bottom:18px;font-size:.95rem}
+.xclosed-note strong{color:var(--red)}
 #xmas-snow{position:fixed;inset:0;width:100%;height:100%;pointer-events:none;z-index:15}
 html.a11y-noimg #xmas-snow{display:none!important}
 @media (prefers-reduced-motion:reduce){
@@ -629,7 +678,8 @@ html.a11y-noimg #xmas-snow{display:none!important}
 <div class="xmas-banner xmas-only" role="note">
   <p><svg viewBox="0 0 26 30" aria-hidden="true"><path d="M13 1l3 6h-2l5 7h-3l6 9H4l6-9H7l5-7h-2z" fill="#3f9b5a" stroke="#fff" stroke-width="1.2" stroke-linejoin="round"/><rect x="11" y="23" width="4" height="5" fill="#8a5a2b"/><circle cx="13" cy="2" r="2" fill="#F6C453"/></svg>
   <span>Merry Christmas <span class="gold">&amp;</span> a Happy New Year</span>
-  <small>from all of us at Scrum V Café &amp; Bistro</small></p>
+  <small>from all of us at Scrum V Café &amp; Bistro</small>
+  <a class="xb-status" id="xb-status" href="#home" style="color:#F6C453;text-decoration:none"></a></p>
 </div>
 <div class="site-notice" id="site-notice" role="status" hidden></div>
 <a class="trk-bar" id="trk-bar" href="#order" hidden></a>
@@ -661,6 +711,59 @@ html.a11y-noimg #xmas-snow{display:none!important}
           <img class="cup-photo" src="img/scrumv-cup.webp" alt="A latte with a heart in the café's black cup" width="1100" height="868">
           <p class="spin-hint" aria-hidden="true">Drag to turn the cup</p>
         </div>
+      </div>
+    </div>
+
+    <!-- Christmas at Scrum V (owner, 2026-12-23, from the café's Christmas opening hours post) -->
+    <div class="xhub xmas-only" id="xmas" aria-labelledby="xhub-h">
+      <div class="wrap">
+        <div class="xhub-top">
+          <div>
+            <p class="kicker">Christmas at the club</p>
+            <h2 id="xhub-h">Christmas at Scrum V<span class="script">festive hours &amp; happenings</span></h2>
+            <p class="lead" id="xhub-lead">The kitchen's been busy with Breakfasts with Santa and proper Christmas dinners. Now the team are taking a well-earned break.</p>
+            <span class="xstate" id="xstate">Closed for Christmas</span>
+            <div class="xcount" id="xcount" role="timer" aria-live="off" aria-label="Time until we reopen">
+              <div><b data-u="d">0</b><small>days</small></div>
+              <div><b data-u="h">0</b><small>hours</small></div>
+              <div><b data-u="m">0</b><small>mins</small></div>
+              <div><b data-u="s">0</b><small>secs</small></div>
+            </div>
+            <div class="xbtns">
+              <a class="btn" href="#book">Book a table for January</a>
+              <a class="btn ghost" href="#menu">Browse the menu</a>
+            </div>
+          </div>
+          <div>
+            <button class="globe" id="globe" type="button" aria-label="Shake the snow globe">
+              <svg viewBox="0 0 300 330" aria-hidden="true">
+                <defs>
+                  <radialGradient id="gl-glass" cx="38%" cy="30%" r="75%"><stop offset="0" stop-color="#ffffff" stop-opacity=".35"/><stop offset=".55" stop-color="#bfe3ff" stop-opacity=".10"/><stop offset="1" stop-color="#9fc8e8" stop-opacity=".28"/></radialGradient>
+                  <linearGradient id="gl-base" x1="0" x2="0" y1="0" y2="1"><stop offset="0" stop-color="#C8222A"/><stop offset="1" stop-color="#7d1217"/></linearGradient>
+                  <clipPath id="gl-clip"><circle cx="150" cy="140" r="118"/></clipPath>
+                </defs>
+                <circle cx="150" cy="140" r="118" fill="#0b2418"/>
+                <g clip-path="url(#gl-clip)">
+                  <ellipse cx="150" cy="248" rx="150" ry="44" fill="#f4f7fb"/>
+                  <g fill="#2f8f53"><path d="M62 230l20-46 20 46z"/><path d="M68 206l14-34 14 34z"/><path d="M212 232l18-40 18 40z"/><path d="M217 210l13-30 13 30z"/></g>
+                  <g fill="#f4f7fb" opacity=".9"><path d="M74 196l8-18 8 18z"/><path d="M222 198l8-16 8 16z"/></g>
+                  <svg x="92" y="120" width="116" height="97" viewBox="0 0 120 100"><rect x="14" y="24" width="88" height="56" rx="20" fill="#fff"/><use href="#logo"/></svg>
+                  <path d="M118 128C122 110 132 98 150 96c10 0 15 7 13 18l-6-4c-6 3-9 11-10 22z" fill="#E63B3D" stroke="#121212" stroke-width="2.5" stroke-linejoin="round" transform="rotate(-10 140 120)"/>
+                  <rect x="112" y="124" width="40" height="9" rx="4.5" fill="#fff" stroke="#121212" stroke-width="2.5" transform="rotate(-10 140 120)"/>
+                  <circle cx="165" cy="108" r="5.5" fill="#fff" stroke="#121212" stroke-width="2.5"/>
+                  <g id="globe-snow" fill="#fff"></g>
+                </g>
+                <circle cx="150" cy="140" r="118" fill="url(#gl-glass)" stroke="rgba(255,255,255,.55)" stroke-width="3"/>
+                <path d="M78 74c18-26 48-40 80-38" fill="none" stroke="#fff" stroke-opacity=".55" stroke-width="7" stroke-linecap="round"/>
+                <path d="M58 252h184l-14 58H72z" fill="url(#gl-base)"/>
+                <rect x="50" y="244" width="200" height="16" rx="8" fill="#121212"/>
+                <text x="150" y="292" text-anchor="middle" fill="#fff" font-family="Kaushan Script, cursive" font-size="22">Scrum V</text>
+              </svg>
+            </button>
+            <p class="globe-hint" aria-hidden="true">Tap the globe to shake it</p>
+          </div>
+        </div>
+        <div class="xtags" id="xtags"></div>
       </div>
     </div>
 
@@ -811,6 +914,7 @@ html.a11y-noimg #xmas-snow{display:none!important}
       <h1 id="order-h">Order <span class="red">ahead</span></h1>
       <p class="lead">Pick your food, choose a collection time and pay at the counter.</p>
       <div class="demo-banner" role="note" data-mode-note="order"><span class="tag">DEMO</span><span><strong>Online ordering isn't connected on this preview.</strong> This form checks your order but doesn't send it. To order now, call <a href="tel:+441792864811">+44 1792 864811</a>.</span></div>
+      <div class="xclosed-note" id="order-closed" role="note" hidden></div>
       <div id="tracker" class="tracker" hidden aria-live="polite"></div>
       <div class="order-layout">
         <div><details class="filter" data-filter>
@@ -862,6 +966,7 @@ html.a11y-noimg #xmas-snow{display:none!important}
       <p class="lead">Planning a team meal or a family brunch? Send us a request and we'll call you back to confirm.</p>
       <div class="card" style="max-width:720px">
         <div class="demo-banner" role="note" data-mode-note="book"><span class="tag">DEMO</span><span><strong>Booking isn't connected on this preview.</strong> This form checks your details but doesn't send them. To book now, call <a href="tel:+441792864811">+44 1792 864811</a>.</span></div>
+        <div class="xclosed-note" id="book-closed" role="note" hidden></div>
         <form id="book-form" novalidate>
           <div class="hp" aria-hidden="true"><label for="b-web">Leave this empty</label><input id="b-web" tabindex="-1" autocomplete="off"></div>
           <div class="two">
@@ -1931,6 +2036,119 @@ html.a11y-noimg #xmas-snow{display:none!important}
   document.addEventListener('sv-motion', run);
   document.addEventListener('visibilitychange', run);
   run();
+
+  // ---------- Christmas dates (owner's Christmas opening hours post, 2026-12-23) ----------
+  // Dates are UK (Europe/London). The server refuses orders and table requests for the
+  // closed days too (app/server.js CLOSED), so keep the two lists the same.
+  var CLOSED = {from:'2026-12-23', to:'2027-01-03'}, REOPEN = Date.parse('2027-01-04T09:00:00Z'); // GMT in January
+  var DATES = [
+    {from:'2026-12-12', title:'Breakfast with Santa', note:'A ticketed morning with the big man himself.'},
+    {from:'2026-12-15', to:'2026-12-22', title:'Christmas dinners', note:'Midday to 3pm, Christmas dinner only.'},
+    {from:'2026-12-19', title:'Breakfast with Santa', note:'Round two. Ticketed, and the elves were busy.'},
+    {from:'2026-12-23', to:'2027-01-03', title:'Closed for Christmas', note:'The team are home with their families. Merry Christmas!'},
+    {from:'2027-01-04', title:'Back open', note:'9am to 3pm as normal. Brews and brunch are back.'}
+  ];
+  var MON = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+  var DAY = ['Sun','Mon','Tue','Wed','Thu','Fri','Sat'];
+  function ukDay(t){ return new Date(t == null ? Date.now() : t).toLocaleDateString('en-CA', {timeZone:'Europe/London'}); }
+  function show(iso){ var d = new Date(iso + 'T12:00:00Z'); return DAY[d.getUTCDay()] + ' ' + d.getUTCDate() + ' ' + MON[d.getUTCMonth()]; }
+  function isClosed(iso){ return iso >= CLOSED.from && iso <= CLOSED.to; }
+  var today = ukDay(), nextSet = false;
+  document.getElementById('xtags').innerHTML = DATES.map(function(x, i){
+    var to = x.to || x.from, cls = '', stamp = '';
+    if (today > to) { cls = 'past'; stamp = 'Done'; }
+    else if (today >= x.from) { cls = 'now'; stamp = 'Now'; }
+    else if (!nextSet) { cls = 'next'; stamp = 'Next'; nextSet = true; }
+    var when = show(x.from) + (x.to ? ' – ' + show(x.to) : '');
+    return '<article class="xtag ' + cls + '" style="--r:' + ['-2.5deg','1.8deg','-1.2deg','2.4deg','-1.8deg'][i % 5] + '">' +
+      (stamp ? '<span class="stamp">' + stamp + '</span>' : '') + '<time>' + when + '</time><h3>' + x.title + '</h3><p>' + x.note + '</p></article>';
+  }).join('');
+  var state = document.getElementById('xstate'), lead = document.getElementById('xhub-lead'), count = document.getElementById('xcount');
+  var status = document.getElementById('xb-status');
+  var closedNow = isClosed(today), backAgain = today > CLOSED.to;
+  if (backAgain) {
+    state.textContent = 'Open again'; state.classList.add('open'); count.hidden = true;
+    lead.textContent = 'We\'re back! Happy New Year from all of us. Doors open 9am to 3pm, so come and see us.';
+    status.textContent = 'We\'re open again: 9am to 3pm. Happy New Year!';
+  } else if (!closedNow) {
+    state.textContent = 'Christmas hours'; state.classList.add('open'); count.hidden = true;
+    lead.textContent = 'Christmas dinners, Breakfast with Santa, and then a short break. Here\'s when we\'re open.';
+    status.textContent = 'Closed 23 Dec – 3 Jan · back Mon 4 Jan, 9am';
+  } else {
+    status.textContent = 'We\'re closed until Mon 4 January, 9am · see our Christmas hours';
+  }
+  status.addEventListener('click', function(e){
+    e.preventDefault();
+    var go = function(){ document.getElementById('xmas').scrollIntoView({behavior: still() ? 'auto' : 'smooth', block:'start'}); };
+    if ((location.hash || '#home') !== '#home') { location.hash = '#home'; setTimeout(go, 60); } else go();
+  });
+  var units = {}; count.querySelectorAll('[data-u]').forEach(function(b){ units[b.dataset.u] = b; });
+  function tickCount(){
+    var left = Math.max(0, REOPEN - Date.now()), sec = Math.floor(left / 1000);
+    units.d.textContent = Math.floor(sec / 86400); units.h.textContent = Math.floor(sec % 86400 / 3600);
+    units.m.textContent = Math.floor(sec % 3600 / 60); units.s.textContent = sec % 60;
+    count.setAttribute('aria-label', 'We reopen in ' + Math.floor(sec / 86400) + ' days and ' + Math.floor(sec % 86400 / 3600) + ' hours');
+  }
+  if (closedNow) { tickCount(); setInterval(tickCount, 1000); }
+
+  // Ordering and table requests while closed
+  var msg = '<strong>We\'re closed for Christmas from Wednesday 23 December to Sunday 3 January.</strong> ';
+  if (closedNow) {
+    var oc = document.getElementById('order-closed');
+    oc.innerHTML = msg + 'Online orders are paused until we\'re back on <strong>Monday 4 January at 9am</strong>. You can still look through the menu and fill your basket.';
+    oc.hidden = false;
+    var sb = document.querySelector('[data-submit-order]'); if (sb) { sb.disabled = true; sb.textContent = 'Ordering opens Mon 4 Jan, 9am'; }
+  }
+  if (today <= CLOSED.to) {
+    var bc = document.getElementById('book-closed');
+    bc.innerHTML = msg + 'Table requests for January are very welcome.'; bc.hidden = false;
+    var bd = document.getElementById('b-date'); if (bd && closedNow) bd.min = '2027-01-04';
+  }
+  document.addEventListener('submit', function(e){
+    var id = e.target && e.target.id, n;
+    if (id === 'order-form' && isClosed(ukDay())) n = 'order-notice';
+    else if (id === 'book-form') { var v = (document.getElementById('b-date') || {}).value; if (v && isClosed(v)) n = 'book-notice'; }
+    if (!n) return;
+    e.preventDefault(); e.stopImmediatePropagation();
+    var el = document.getElementById(n);
+    el.innerHTML = n === 'order-notice' ? 'We\'re closed for Christmas, so online orders are paused until Monday 4 January at 9am.' : 'We\'re closed from 23 December to 3 January. Please choose a date from Monday 4 January.';
+    el.classList.add('show', 'err');
+  }, true);
+
+  // ---------- snow globe ----------
+  var globe = document.getElementById('globe'), gs = document.getElementById('globe-snow'), gf = [], graf = 0;
+  function seed(){
+    gs.innerHTML = ''; gf = [];
+    for (var i = 0; i < 46; i++) {
+      var c = document.createElementNS('http://www.w3.org/2000/svg', 'circle');
+      c.setAttribute('r', (1.2 + Math.random() * 2.4).toFixed(1)); gs.appendChild(c);
+      gf.push({el:c, x:40 + Math.random() * 220, y:205 + Math.random() * 40, vx:0, vy:0, w:Math.random() * 6.28});
+    }
+    draw();
+  }
+  function draw(){ gf.forEach(function(f){ f.el.setAttribute('cx', f.x.toFixed(1)); f.el.setAttribute('cy', f.y.toFixed(1)); }); }
+  function inside(f){ var dx = f.x - 150, dy = f.y - 140, r = Math.sqrt(dx * dx + dy * dy); if (r > 112) { f.x = 150 + dx / r * 112; f.y = 140 + dy / r * 112; f.vx *= -.4; f.vy *= -.4; } }
+  function settle(){
+    var moving = false;
+    gf.forEach(function(f){
+      f.w += .05; f.vy = Math.min(f.vy + .035, .55 + (f.el.r.baseVal.value / 6)); f.vx *= .97;
+      f.x += f.vx + Math.sin(f.w) * .4; f.y += f.vy; inside(f);
+      if (f.y < 236) moving = true; else f.vy = 0;
+    });
+    draw(); graf = moving ? requestAnimationFrame(settle) : 0;
+  }
+  function shake(){
+    if (still()) return;
+    globe.classList.remove('shake'); void globe.offsetWidth; globe.classList.add('shake');
+    gf.forEach(function(f){ f.x = 50 + Math.random() * 200; f.y = 40 + Math.random() * 180; f.vx = (Math.random() - .5) * 3; f.vy = -1 - Math.random() * 2.5; });
+    cancelAnimationFrame(graf); settle();
+  }
+  seed();
+  globe.addEventListener('click', shake);
+  if ('IntersectionObserver' in window) {
+    var gio = new IntersectionObserver(function(es){ if (es[0].isIntersecting) { shake(); gio.disconnect(); } }, {threshold:.6});
+    gio.observe(globe);
+  }
 })();
 </script>
 </body>
