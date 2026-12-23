@@ -436,23 +436,25 @@ fi""")
     note(f"  ALEXA_LINK_CLIENT_SECRET: {'made, in .env' if 'made' in out else 'already in .env'}")
 
 
-# Alexa's own application in Vesopa Auth, with its logo (vesopa_auth/scripts/
-# alexa-client.js), and its client id and secret into the back office's .env.
-# The secret travels in a 0600 file on the server and is never printed.
-def alexa_auth_client(app, auth):
+# Alexa's and Vesopa Play's own applications in Vesopa Auth, each with its logo
+# (vesopa_auth/scripts/<name>-client.js), and their client ids and secrets into
+# the back office's .env. A secret travels in a 0600 file on the server and is
+# never printed.
+def own_auth_client(app, auth, name):
+    key = f"VESOPA_AUTH_{name.upper()}_CLIENT"
     owner = text(f"stat -c %U {auth}")
-    for name in ("alexa-client.js", "alexa-client-logo.png"):
-        sh(f"mkdir -p {auth}/scripts && cat > {auth}/scripts/{name} && chown {owner}:{owner} {auth}/scripts/{name}",
-           data=(REPO / "vesopa_auth" / "scripts" / name).read_bytes())
-    have = text(f"cd {app} && grep -q '^VESOPA_AUTH_ALEXA_CLIENT_ID=.' .env && grep -q '^VESOPA_AUTH_ALEXA_CLIENT_SECRET=.' .env && echo yes", check=False)
+    for file in ("lib/own-client.js", f"{name}-client.js", f"{name}-client-logo.png"):
+        sh(f"mkdir -p {auth}/scripts/lib && cat > {auth}/scripts/{file} && chown {owner}:{owner} {auth}/scripts/lib {auth}/scripts/{file}",
+           data=(REPO / "vesopa_auth" / "scripts" / file).read_bytes())
+    have = text(f"cd {app} && grep -q '^{key}_ID=.' .env && grep -q '^{key}_SECRET=.' .env && echo yes", check=False)
     out = text(f"""set -e
 D=$(su - {owner} -s /bin/bash -c 'mktemp -d'); trap 'rm -rf "$D"' EXIT
-su - {owner} -s /bin/bash -c "cd {auth} && node scripts/alexa-client.js scripts/alexa-client-logo.png {'' if have == 'yes' else '$D/secret'}"
+su - {owner} -s /bin/bash -c "cd {auth} && node scripts/{name}-client.js scripts/{name}-client-logo.png {'' if have == 'yes' else '$D/secret'}"
 if [ -f "$D/secret" ]; then
   cd {app}
-  sed -i '/^VESOPA_AUTH_ALEXA_CLIENT_/d' .env
-  {{ printf '\\nVESOPA_AUTH_ALEXA_CLIENT_ID=%s\\n' "$(sed -n 1p "$D/secret")"
-     printf 'VESOPA_AUTH_ALEXA_CLIENT_SECRET=%s\\n' "$(sed -n 2p "$D/secret")"; }} >> .env
+  sed -i '/^{key}_/d' .env
+  {{ printf '\\n{key}_ID=%s\\n' "$(sed -n 1p "$D/secret")"
+     printf '{key}_SECRET=%s\\n' "$(sed -n 2p "$D/secret")"; }} >> .env
 fi""")
     note("\n".join(f"  {line.strip()}" for line in out.splitlines() if line.startswith("  ")))
 
@@ -642,7 +644,8 @@ def main():
             note("== Vesopa Play Alexa skill")
             alexa_skill_id(app)
             alexa_link_secret(app)
-            alexa_auth_client(app, auth)
+            own_auth_client(app, auth, "alexa")
+            own_auth_client(app, auth, "play")
             auth_pages(auth, folder)
             alexa_site_keys(app)
         note("== restart")

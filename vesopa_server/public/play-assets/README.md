@@ -10,6 +10,7 @@ recolour, crop or redraw them.
 | `apple-music-badge.svg` | Apple's "Listen on Apple Music" badge, https://toolbox.marketingtools.apple.com/api/assets/featured-content/music/badges/badge-2/en-us.svg (Apple Services Marketing Tools), downloaded 2026-12-19 |
 | `apple-music-icon.svg` | Apple Music icon, https://toolbox.marketingtools.apple.com/api/assets/featured-content/music/badges/badge-1/en-us.svg; EPOS uses a 256 px PNG render of it |
 | `alexa-logo.png` | Amazon's Alexa logo, supplied by the owner 2026-12-22; shown unaltered, on white |
+| `home/*.webp`, `home/og.jpg` | The home page's photographs: see below |
 | `brand/go-icon.svg`, `brand/go-icon-256.png` | Vesopa Go's own icon, from `vesopa_go/store/icon-1024.png` |
 
 Spotify rules in short: green logo only on black or white; otherwise black on
@@ -21,3 +22,32 @@ SPOTIFY" / "OPEN SPOTIFY".
 Apple Music rules in short: write "Apple Music" in full; the badge at least
 30 px high (12 px in lists), clear space a tenth of its height, below or right
 of the content, linking to Apple Music; one Apple Music badge per screen.
+
+## home/: the home page's photographs (2026-12-22)
+
+AI-generated with Gemini (`tool/gemini_image.py`, model gemini-3-pro-image):
+rooms that do not exist, with no people, brands or lettering, and every device's
+screen left black. What the screens show is real and was put in afterwards:
+
+| File | Generated | Real, added |
+| --- | --- | --- |
+| `hero*.webp`, `og.jpg` | Cafe counter, small display, Welsh cakes, daffodils | The Echo's Customer Display with a bill |
+| `glass-orders.webp`, `glass-song.webp` | The same display, cut out | The Echo's Kitchen Display and Now playing |
+| `kitchen.webp` | Pub kitchen and pass, wall TV | The Kitchen Display on a TV |
+| `customer.webp` | Collection counter, wall TV | The Customer Display on a TV |
+| `bar.webp`, `bell.webp` | Pub bar with a speaker; round speaker by a pass | Nothing |
+
+The Echo screens are `src/play_alexa_screens.js` drawn by
+`alexa/vesopa-play/store/stage.html`; the TV ones are
+`vesopa_go/web/site/app/cast/google/index.html`, both with example orders. When
+those screens change their look, make these again. Never let a picture tool draw
+a screen: it invents an app that does not exist.
+
+## Vesopa Play's logo
+
+"Light running round", chosen by the owner 2026-12-23. All of it, icons, animation
+and the sign-in page's copy, is drawn by `tools/make_play_logo.py`: change it
+there, never by hand, and raise the `?v=` in `src/play_site.js` and
+`brand/play.webmanifest`. `logo-animated.svg` draws itself once;
+`logo-playing.svg` goes round and is for something playing or loading. The
+pictures shared links show (`home/og*.jpg`) come from `tools/make_play_og.py`.

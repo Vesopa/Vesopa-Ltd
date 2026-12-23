@@ -31,7 +31,8 @@
  *   GET  /play/apple/{search,playlists}
  *   The same set at /till/play/... (root, terminal token) for tills and Go.
  *   GET  /spotify/oauth/callback, /spotify/callback   (root) Spotify returns here
- *   play.vesopa.com (host PLAY_HOST): /, /connect, /player and their JSON.
+ *   play.vesopa.com (host PLAY_HOST): /, /connect, /player and their JSON;
+ *   /connect/vesopa and /connect/venue (play_connect.js); /cy/... (play_welsh.js).
  */
 'use strict';
 
@@ -649,7 +650,7 @@ function playRoutes({ pool, secret, broadcast = null, service = null }) {
 }
 
 /** Tills and Go (terminal token), the Spotify callback, and play.vesopa.com. */
-function playPublicRoutes({ svc, secret }) {
+function playPublicRoutes({ svc, secret, pool, signIn = {} }) {
   const router = express.Router();
   const terminal = requireTerminal(secret);
   const tillBy = (req) => `till ${(req.terminal && (req.terminal.name || req.terminal.terminal)) || ''}`.trim();
@@ -662,6 +663,9 @@ function playPublicRoutes({ svc, secret }) {
   router.use('/till', tills);
 
   const site = require('./play_site');
+  const connect = require('./play_connect').connectRoutes({ pool, svc, ...signIn });
+  // First: everything after it on play.vesopa.com can be read in Welsh.
+  router.use(require('./play_welsh').welshOnPlay);
   const done = async (req, res) => {
     if (req.query.error) {
       return res.status(400).type('html').send(site.resultPage({ ok: false, title: 'Spotify was not connected', text: req.query.error === 'access_denied' ? 'The sign-in was cancelled.' : String(req.query.error) }));
@@ -679,7 +683,8 @@ function playPublicRoutes({ svc, secret }) {
   };
   router.get('/spotify/oauth/callback', done);
   router.get('/spotify/callback', done);
-  router.use(site.siteRoutes({ svc }));
+  router.use(connect.router);
+  router.use(site.siteRoutes({ svc, canSignIn: connect.enabled }));
   return router;
 }
 
