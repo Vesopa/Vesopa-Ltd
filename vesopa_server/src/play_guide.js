@@ -29,6 +29,7 @@ main p,main li{font-size:18px;line-height:1.5}main p{max-width:60ch;margin:12px 
 .doc section+section{margin-top:clamp(48px,5vw,76px);padding-top:clamp(28px,3vw,40px);border-top:4px solid var(--ink)}
 .do{list-style:none;counter-reset:n;margin:22px 0 0;padding:0}.do li{counter-increment:n;position:relative;padding:0 0 18px 56px;min-height:52px}.do li::before{content:counter(n);position:absolute;left:0;top:-5px;font-weight:800;font-stretch:120%;font-size:36px;line-height:1;letter-spacing:-.03em}
 .doc b{font-weight:700;background:#A5C71552;border-radius:4px;padding:1px 5px;-webkit-box-decoration-break:clone;box-decoration-break:clone}
+.doc ul:not(.say){margin:16px 0 0;padding-left:22px}.doc ul:not(.say) li{padding:5px 0}.doc ul:not(.say) li::marker{color:var(--olive)}
 .note{border-left:5px solid var(--lime);padding:2px 0 2px 16px;margin-top:20px!important}
 .both{display:grid;grid-template-columns:1fr 1fr;gap:8px 44px}.both h3{display:flex;align-items:center;gap:10px;min-height:32px}.both h3 img{height:30px;width:auto}.both .do li{padding-left:44px}.both .do li::before{font-size:30px;top:-2px}
 .say{list-style:none;margin:20px 0 0;padding:0}.say li{font-weight:700;font-size:clamp(20px,2vw,24px);line-height:1.3;padding:13px 0;border-top:2px solid #0B0E0A1f}
@@ -46,7 +47,7 @@ function guidePage(base, { canSignIn = false } = {}) {
   const home = base || '/';
   const parts = [
     ['open', 'Open Vesopa Play', `<p>You need Vesopa EPOS or Vesopa Go, already signed in to your venue.</p>
-${steps('On the till, press <b>Functions</b>, then <b>Vesopa Play</b>.', 'In Vesopa Go, open <b>More</b> or <b>Settings</b>, then <b>Vesopa Play (Music)</b>.')}
+<ul><li>On the till, press <b>Functions</b>, then <b>Vesopa Play</b>.</li><li>In Vesopa Go, open <b>More</b> or <b>Settings</b>, then <b>Vesopa Play (Music)</b>.</li></ul>
 <p class="note">Does it say it is switched off? An admin turns it on in the back office, under <b>Vesopa Play (Music)</b>.</p>`],
     ['need', 'What each one needs', `<ul><li>For Spotify: a Spotify Premium account. A free account connects, but Spotify does not let other apps control it.</li><li>For Apple Music: an Apple Music subscription.</li><li>For a TV: a Google TV, or a TV with a Chromecast, and Vesopa Go on the same Wi-Fi.</li><li>For Alexa: an Echo and its Amazon account.</li></ul>`],
     ['code', 'Connect your music with a code', `${steps('In Vesopa Play on the till, press <b>Use a phone instead</b>. In Vesopa Go, press <b>Use another phone instead</b>. A code and a QR code appear.',

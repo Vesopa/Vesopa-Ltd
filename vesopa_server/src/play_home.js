@@ -58,14 +58,14 @@ main p{font-size:17px;max-width:56ch;margin:14px 0 0;text-wrap:pretty}main img{d
 .ways .need{font-size:15px;max-width:none;margin:26px 0 0;padding-top:16px;border-top:2px solid #0B0E0A40}
 /* Music */
 .music-band{display:grid;grid-template-columns:minmax(0,7fr) minmax(0,5fr);align-items:stretch}.music-band>.film,.alexa>.film{min-height:560px}.music-band .film img,.alexa .film img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
-.music-band>div{padding:clamp(48px,6vw,96px) var(--side) clamp(48px,6vw,96px) clamp(28px,5vw,80px);align-self:center}
+.music-band>div:not(.film){padding:clamp(48px,6vw,96px) var(--side) clamp(48px,6vw,96px) clamp(28px,5vw,80px);align-self:center}
 .svc{margin:34px 0 0;padding:0;list-style:none}.svc li{padding:20px 0;border-top:2px solid #0B0E0A1f}.svc p{margin:12px 0 0;font-size:16px}.svc .mark{display:flex;align-items:center;gap:11px;height:32px;font-weight:700;font-size:22px}.svc .mark img{height:32px;width:auto}
 /* Screens */
 .head{display:grid;grid-template-columns:minmax(0,7fr) minmax(0,5fr);gap:16px 64px;align-items:end;margin-bottom:clamp(30px,4vw,52px)}.head p{margin:0}
 .pair{display:grid;grid-template-columns:1fr 1fr;gap:clamp(20px,2.4vw,36px)}figure{margin:0}figure img{width:100%}figure .film{border-radius:6px;overflow:hidden}figcaption{padding-top:20px}figcaption p{margin-top:8px}
 /* Alexa */
 .alexa{display:grid;grid-template-columns:minmax(0,5fr) minmax(0,6fr);gap:0;align-items:stretch}.alexa>.film{order:2}
-.alexa>div{padding:clamp(48px,6vw,96px) clamp(28px,5vw,80px) clamp(48px,6vw,96px) var(--side)}.alexa .logo{width:76px;height:76px;margin:0 0 26px;background:#fff;border-radius:18px;padding:7px}
+.alexa>div:not(.film){padding:clamp(48px,6vw,96px) clamp(28px,5vw,80px) clamp(48px,6vw,96px) var(--side)}.alexa .logo{width:76px;height:76px;margin:0 0 26px;background:#fff;border-radius:18px;padding:7px}
 .ask{list-style:none;margin:28px 0 0;padding:0}.ask li{font-size:clamp(20px,1.75vw,25px);font-weight:600;line-height:1.3;padding:16px 0;border-top:2px solid #0B0E0A1f;text-wrap:balance}
 /* How to start */
 .steps{list-style:none;counter-reset:s;margin:clamp(30px,4vw,52px) 0 0;padding:0;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:clamp(24px,4vw,60px)}.steps li{counter-increment:s;border-top:4px solid var(--ink);padding-top:18px}
@@ -75,9 +75,10 @@ main p{font-size:17px;max-width:56ch;margin:14px 0 0;text-wrap:pretty}main img{d
 .hero{height:auto;--h:0px}.say{width:auto;min-width:0;max-width:none;margin:0;height:auto;padding:14px var(--side) 28px}.say h1,.say p{max-width:640px}
 .room{position:relative;width:100%;aspect-ratio:1000/620}.room::after,.room .leaves{display:none}.room .on{left:16.5%;top:20.161%;width:55%}
 .pick{position:static;transform:none;padding:14px var(--side) 18px}.pick div{background:#1b2117;border-radius:16px}.pick label{flex:1 1 0;min-width:0;white-space:normal;padding:6px;border-radius:12px;font-size:15px}
-.music-band,.alexa{grid-template-columns:minmax(0,1fr)}.music-band>.film,.alexa>.film{min-height:0;aspect-ratio:3/2;order:0}.music-band>div,.alexa>div{padding:44px var(--side) 56px}.head{grid-template-columns:minmax(0,1fr)}}
+.music-band,.alexa{grid-template-columns:minmax(0,1fr)}.music-band>.film,.alexa>.film{min-height:0;aspect-ratio:3/2;order:0}.music-band>div:not(.film),.alexa>div:not(.film){padding:44px var(--side) 56px}.head{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:940px){.site nav a.at{display:none}}
 @media(max-width:760px){
-.site nav a.at{display:none}.two,.pair,.steps{grid-template-columns:minmax(0,1fr)}.two>div+div{padding-top:28px}.two>div+div::before{left:0;right:0;top:0;bottom:auto;width:auto;height:2px}
+.two,.pair,.steps{grid-template-columns:minmax(0,1fr)}.two>div+div{padding-top:28px}.two>div+div::before{left:0;right:0;top:0;bottom:auto;width:auto;height:2px}
 .ways form input{font-size:17px;padding:0 16px;letter-spacing:.14em}.ways .btn.ink{padding:0 22px}.pair{gap:40px}.steps li{display:grid;grid-template-columns:54px 1fr}.steps li::before{font-size:46px;grid-row:1/3}.steps{gap:26px}.last .btn,.two .btn.big{width:100%}}
 @media(max-width:520px){.site .go{display:none}}@media(max-width:360px){.site{gap:12px}.pick label{font-size:13px;padding:6px 3px}}
 </style>`;
