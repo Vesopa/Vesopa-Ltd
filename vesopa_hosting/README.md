@@ -189,7 +189,7 @@ vesopa_hosting/
   hestia-installer-script/  our fork of HestiaCP's installer, frozen upstream copy, our v-* commands (Node apps, reverse proxy), nginx templates, README
   site-defaults/            default index, suspended page and error pages for new Hestia sites, and their install script
   scripts/                  one-off and maintenance scripts (below)
-  test/                     node:test files: ai-policy, onboarding (2026-09-22 fixes), registrar-funds
+  test/                     node:test files: ai-policy, onboarding (2026-09-22 fixes), registrar-funds, finish-steps (2026-12-22 fixes)
   tool/ad/                  the Bangla promo videos for the BANGLADESH40 / GoDigital offers: narrate.py, render.py, scripts, timing, audio
   theme_purchased_from_codecanyon/   a bought HTML/WHMCS hosting theme (documentation, html, whmcs); reference only, not served
 ```
@@ -331,6 +331,9 @@ Live at cloud.vesopa.com. Dates are from git and the docs.
 - 2026-10-19: "Show another website here" (reverse proxy) for any domain.
 - 2026-10-29: SMS from the admin (BulkSMSBD). Live state not checked.
 - 2026-11-27: dependency security updates only since then.
+- 2026-12-22: creating a mailbox no longer ends on a 500 after the mailbox was made,
+  and asks the node for half as much; saving a coupon works; attaching a domain
+  no longer requests certificates it already has. Not deployed when written.
 
 ## What's left
 

@@ -61,7 +61,7 @@ function sendError(res, err, where) {
     return res.status(err.status).json({ ok: false, error: err.message, code: err.code });
   }
   console.error(`[files] ${where} failed:`, err.stack || err.message);
-  return res.status(500).json({ ok: false, error: req.t('Something went wrong. Please try again.') });
+  return res.status(500).json({ ok: false, error: res.req.t('Something went wrong. Please try again.') });
 }
 
 /** The account, or a thrown FileError. Every route starts with this. */

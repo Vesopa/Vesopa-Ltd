@@ -184,10 +184,15 @@ router.get('/', async (req, res, next) => {
  * is the first thing they see when they sign in, at the moment they are looking
  * for exactly these settings — and it proves the mailbox works, which no
  * message sent anywhere else can.
+ *
+ * `t` is the request's translator, passed in because this is not a route and
+ * has no `req` of its own. It used to say `req.t` regardless, which threw on
+ * every mailbox created: the mailbox was made, no welcome was sent and the
+ * customer was shown a 500.
  */
-function welcomeHtml(address, settings) {
+function welcomeHtml(t, address, settings) {
   return shell({
-    title: req.t('Your new mailbox'),
+    title: t('Your new mailbox'),
     intro: `<strong>${escapeHtml(address)}</strong> is ready to use. Here is everything needed to `
       + 'read and send from it.',
     bodyHtml: `
@@ -225,12 +230,12 @@ function welcomeHtml(address, settings) {
  * Never fatal. A mailbox that exists but has no welcome note in it is a working
  * mailbox, and refusing the whole operation over a greeting would be absurd.
  */
-async function deliverWelcome(address, settings) {
+async function deliverWelcome(address, html) {
   try {
     return await sendMail({
       to: address,
       subject: `Your mailbox ${address} is ready`,
-      html: welcomeHtml(address, settings),
+      html,
     });
   } catch (err) {
     console.error('[mail] welcome delivery failed:', err.message);
@@ -289,11 +294,21 @@ router.post('/:domain/create', async (req, res, next) => {
     const username = req.customer.hestia_user;
     const address = `${account}@${row.domain}`;
 
+    /*
+     * What the node says about this domain already, from the list the allowance
+     * was just counted on. The two steps below are only needed once per domain,
+     * and each is a round trip of well over half a second; repeating them for
+     * every mailbox was half the time the customer spent waiting.
+     */
+    const onNode = verdict.quota.mailDomains.find((d) => d.domain === row.domain);
+
     try {
       // The mail domain may not exist on the node yet — a domain added after
       // provisioning, or one that opted out of mail at the time.
-      await hestia.addMailDomain({ username, domain: row.domain })
-        .catch((err) => { if (err.code !== 4) throw err; });
+      if (!onNode) {
+        await hestia.addMailDomain({ username, domain: row.domain })
+          .catch((err) => { if (err.code !== 4) throw err; });
+      }
 
       /*
        * And immediately take the `mail.<domain>` webmail alias back off it.
@@ -301,13 +316,16 @@ router.post('/:domain/create', async (req, res, next) => {
        * is not where anybody should be sent. One hostname serves webmail for
        * every customer.
        */
-      await hestia.removeWebmailAlias({ username, domain: row.domain }).catch(() => {});
+      if (!onNode || onNode.webmail) {
+        await hestia.removeWebmailAlias({ username, domain: row.domain }).catch(() => {});
+      }
 
       await hestia.addMailAccount({
         username, domain: row.domain, account, password, quota: quotaMb || 1024,
       });
     } catch (err) {
-      flash(res, `The mail server refused that: ${err.message}`, 'error');
+      const refused = mailboxes.explainRefusal(address, err);
+      flash(res, refused.message, refused.kind);
       return res.redirect(back);
     }
 
@@ -327,16 +345,16 @@ router.post('/:domain/create', async (req, res, next) => {
       });
     }
 
-    const settings = mailboxes.connectionSettings(address);
+    const html = welcomeHtml(req.t, address, mailboxes.connectionSettings(address));
 
     // Both, and neither blocks the redirect on failure — see deliverWelcome.
     const [toAccount, toInbox] = await Promise.all([
       sendMail({
         to: req.customer.email,
         subject: `Your new mailbox: ${address}`,
-        html: welcomeHtml(address, settings),
+        html,
       }).catch(() => false),
-      deliverWelcome(address, settings),
+      deliverWelcome(address, html),
     ]);
 
     await db.logActivity({

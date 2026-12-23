@@ -879,6 +879,7 @@ async function pointAtNode(domainRow, customer, {
 
   const web = steps.find((s) => s.step === 'web');
   let ssl = { ok: false, error: 'The website was not created, so there was nothing to certify.' };
+  let cert = null;
 
   /*
    * A certificate is only worth asking for if the name actually resolves here.
@@ -910,6 +911,16 @@ async function pointAtNode(domainRow, customer, {
         + 'It is requested automatically once it does.',
     };
     onStep('ssl', 'skipped', 'Waits until the name resolves here — then it is requested on its own');
+  } else if (web.ok && (cert = await goodCertificate({ username, domain }))) {
+    /*
+     * This runs again on every verification, every rebuild and every attach —
+     * and rebuild() is itself a build followed by a verify, so attaching one
+     * domain requested TWO certificates, back to back, for a name that already
+     * had a good one. That was most of the forty seconds the button took, and
+     * two of the five a week Let's Encrypt allows.
+     */
+    ssl = { ok: true, existed: true };
+    onStep('ssl', 'ok', 'It was already there');
   } else if (web.ok) {
     onStep('ssl', 'running', "Let's Encrypt proves the name reaches us, then signs — usually ten to fifteen seconds");
     /*
@@ -934,7 +945,7 @@ async function pointAtNode(domainRow, customer, {
     onStep('ssl', 'skipped', 'Nothing to certify without a website');
   }
   steps.push({ step: 'ssl', ...ssl });
-  await recordSsl(domainRow.id, ssl);
+  await recordSsl(domainRow.id, ssl, cert);
 
   if (web.ok) {
     await db.query('UPDATE domains SET pointed_at = COALESCE(pointed_at, NOW()) WHERE id = ?', [domainRow.id]);
@@ -1087,6 +1098,20 @@ function sslState(domainRow) {
         + 'There is nothing to do.'
       : '',
   };
+}
+
+/**
+ * The certificate on the node, if it is good and not yet due for renewal; null
+ * otherwise. Null for "could not tell" too: then the caller asks for one.
+ */
+async function goodCertificate({ username, domain }) {
+  const cert = await hestia.webDomainCert({ username, domain }).catch(() => ({ ok: false }));
+  if (!cert.ok || !cert.expires_at) return null;
+  const { mayIssue } = sslState({
+    ssl_expires_at: cert.expires_at,
+    ssl_self_signed: cert.self_signed ? 1 : 0,
+  });
+  return mayIssue ? null : cert;
 }
 
 /**
