@@ -2343,13 +2343,16 @@ ${socialHead({
   p{margin:0 0 20px;color:#9aa7b4;font-size:.95rem}
   a{display:block;margin-top:12px;text-decoration:none}
   a svg{display:block;width:100%;height:auto;max-width:15rem;margin:0 auto}
+  .again{margin:10px 0 0;font-size:.85rem}
+  .again a{display:inline;margin:0;color:#e6edf3;text-decoration:underline}
   .fine{margin:18px 0 0;color:#6b7889;font-size:.78rem}
 </style>
 <div class="card">
   ${logo ? `<img class="logo" src="${escapeHtml(logo)}" alt="">` : ''}
   <h1>You're in</h1>
   <p>Add your card to your phone.</p>
-  ${available.apple ? `<a href="/wallet/c/${encodeURIComponent(token)}">${appleWalletBadge()}</a>` : ''}
+  ${available.apple ? `<a href="/wallet/c/${encodeURIComponent(token)}">${appleWalletBadge()}</a>
+  <p class="again">No card in Wallet? Tap the button again, or <a href="/wallet/c/${encodeURIComponent(token)}?card=standard">get the standard card</a>.</p>` : ''}
   ${available.google ? `<a href="/wallet/s/${encodeURIComponent(token)}">${googleWalletBadge()}</a>` : ''}
   <p class="fine">Show the card at the till to collect points.</p>
 </div>`;
