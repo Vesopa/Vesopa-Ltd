@@ -197,6 +197,22 @@ function browser(base) {
     assert.match(r.text, /Alexa at Tom &#38; Co/);
     ok('/alexa signs in as before');
 
+    // ---- back from Spotify -----------------------------------------------------
+    go = browser(base);
+    const { finishSpotify } = svc;
+    svc.finishSpotify = async () => ({ office: 'v', account: 'Bar', premium: false, returnTo: '/vesopa-play?a=1' });
+    r = await go('/spotify/oauth/callback?state=s&code=LONG');
+    assert.deepStrictEqual([r.status, r.to], [303, '/spotify/done?free=1&back=%2Fvesopa-play%3Fa%3D1']);
+    svc.finishSpotify = finishSpotify;
+    r = await go(r.to);
+    assert.match(r.text, /Spotify connected[\s\S]*not Premium[\s\S]*href="\/vesopa-play\?a&#61;1"|Spotify connected[\s\S]*not Premium[\s\S]*href="\/vesopa-play\?a=1"/);
+    assert.strictEqual(r.headers.get('x-frame-options'), 'SAMEORIGIN');
+    r = await go('/spotify/done?back=https://evil.test/');
+    assert.ok(!/href="(https:)?\/\/evil/.test(r.text) && !r.text.includes('>Back<'), 'it only goes back to its own site');
+    r = await go('/spotify/oauth/callback?error=Call+0800+EVIL+now');
+    assert.ok(r.status === 400 && !/<p>[^<]*EVIL/.test(r.text), 'the words in a link are never shown');
+    ok('back from Spotify: moved on to a short address, and no words or links of a stranger');
+
     // ---- Welsh ------------------------------------------------------------------------
     const cy = browser(base);
     r = await cy('/cy/');
@@ -217,6 +233,9 @@ function browser(base) {
       await see('/cy/alexa');
       await see('/spotify/oauth/callback?error=access_denied');
       await see('/spotify/oauth/callback?state=x&code=1');
+      await see('/spotify/oauth/callback?error=server_error');
+      await see('/spotify/done');
+      await see('/spotify/done?free=1');
       await see('/connect/callback?code=1&state=none');
       r = await cy('/connect/vesopa');
       assert.match(r.to, /&ui_locales=cy$/, 'Vesopa Auth is asked for Welsh');

@@ -57,6 +57,9 @@ const CODE_CHARS = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
 const newCode = () => Array.from(crypto.randomBytes(8), (b) => CODE_CHARS[b % CODE_CHARS.length]).join('');
 const normCode = (c) => String(c || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
 
+/** A path on this site to go back to, or null: never another site. */
+const safeReturn = (r) => (typeof r === 'string' && /^\/[A-Za-z0-9/_\-?=&.]*$/.test(r) && !r.startsWith('//') ? r : null);
+
 function createPlay({ pool, spotify = spotifyClient, apple = appleClient, fetchImpl = fetch, now = () => new Date(), broadcast = null, log = console }) {
   let ready = null;
   function ensure() {
@@ -222,8 +225,6 @@ function createPlay({ pool, spotify = spotifyClient, apple = appleClient, fetchI
   }
 
   // ---- Spotify sign-in ------------------------------------------------------
-  const safeReturn = (r) => (typeof r === 'string' && /^\/[A-Za-z0-9/_\-?=&.]*$/.test(r) && !r.startsWith('//') ? r : null);
-
   async function beginSpotify(office, userEmail, { via = 'play', returnTo = null } = {}) {
     if (!spotify.configured()) throw err('Spotify is not set up on this server (SPOTIFY_CLIENT_ID).', 503);
     await ensure();
@@ -236,7 +237,23 @@ function createPlay({ pool, spotify = spotifyClient, apple = appleClient, fetchI
     return spotify.authorizeUrl({ state, challenge, redirect });
   }
 
-  async function finishSpotify(state, code) {
+  // A browser may open the return page twice: Chrome on an iPad loaded it, put
+  // its own warning over it, and loaded it again (2026-12-23). The code is only
+  // good once, so the second was told "expired" though Spotify was connected.
+  // The same state and code within ten minutes get the first one's answer.
+  const finishing = new Map(); // hash(state + code) -> { at, answer }
+  function finishSpotify(state, code) {
+    for (const [k, f] of finishing) if (Date.now() - f.at > 10 * 60000) finishing.delete(k); else break;
+    const key = hash(JSON.stringify([String(state), String(code)]));
+    const before = finishing.get(key);
+    if (before) return before.answer;
+    const answer = exchangeSpotify(state, code);
+    finishing.set(key, { at: Date.now(), answer });
+    answer.catch(() => finishing.delete(key));
+    return answer;
+  }
+
+  async function exchangeSpotify(state, code) {
     await ensure();
     const h = hash(state);
     const [[p]] = await pool.query('SELECT * FROM epos_play_pending WHERE state_hash = ? AND created_at > NOW() - INTERVAL 30 MINUTE', [h]);
@@ -666,23 +683,33 @@ function playPublicRoutes({ svc, secret, pool, signIn = {} }) {
   const connect = require('./play_connect').connectRoutes({ pool, svc, ...signIn });
   // First: everything after it on play.vesopa.com can be read in Welsh.
   router.use(require('./play_welsh').welshOnPlay);
+  router.use((req, res, next) => {
+    if (site.hostOf(req) === site.PLAY_HOST) res.set({ 'X-Frame-Options': 'SAMEORIGIN', 'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'strict-origin-when-cross-origin' });
+    next();
+  });
+  // Where Spotify sends people back to. They are moved on at once to a short
+  // address, so its code is not left in the address bar and a reload is safe.
   const done = async (req, res) => {
+    res.set({ 'Cache-Control': 'no-store', 'Referrer-Policy': 'no-referrer' });
     if (req.query.error) {
-      return res.status(400).type('html').send(site.resultPage({ ok: false, title: 'Spotify was not connected', text: req.query.error === 'access_denied' ? 'The sign-in was cancelled.' : String(req.query.error) }));
+      // Never the words in the link: anyone could write those.
+      return res.status(400).type('html').send(site.resultPage({ ok: false, title: 'Spotify was not connected', text: req.query.error === 'access_denied' ? 'The sign-in was cancelled.' : 'Spotify could not finish the sign-in. Try again.' }));
     }
     try {
       const r = await svc.finishSpotify(req.query.state, String(req.query.code || ''));
-      res.type('html').send(site.resultPage({
-        ok: true, provider: 'spotify', title: 'Spotify connected',
-        text: `${r.account} is now the venue's Spotify account.${r.premium === false ? ' This account is not Premium: Spotify only lets Premium accounts be controlled.' : ' Go back to the till or Vesopa Go and choose a speaker.'}`,
-        back: r.returnTo,
-      }));
+      const q = new URLSearchParams({ ...(r.premium === false ? { free: '1' } : {}), ...(r.returnTo ? { back: r.returnTo } : {}) }).toString();
+      res.redirect(303, `/spotify/done${q ? `?${q}` : ''}`);
     } catch (e) {
       res.status(400).type('html').send(site.resultPage({ ok: false, title: 'Spotify was not connected', text: e.message }));
     }
   };
   router.get('/spotify/oauth/callback', done);
   router.get('/spotify/callback', done);
+  router.get('/spotify/done', (req, res) => res.set({ 'Cache-Control': 'no-store', 'Referrer-Policy': 'no-referrer' }).type('html').send(site.resultPage({
+    ok: true, title: 'Spotify connected',
+    text: req.query.free === '1' ? 'This account is not Premium: Spotify only lets Premium accounts be controlled.' : 'Go back to the till or Vesopa Go and choose a speaker.',
+    back: safeReturn(req.query.back),
+  })));
   router.use(connect.router);
   router.use(site.siteRoutes({ svc, canSignIn: connect.enabled }));
   return router;

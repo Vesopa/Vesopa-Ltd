@@ -18,7 +18,7 @@ const { createWelsh } = require('./welsh/welsh');
 const { PLAY_HOST, hostOf, js } = require('./play_site');
 
 const PUBLIC = new Set(['/', '/connect', '/player', '/alexa']);
-const FOLLOW = new Set(['/connect/vesopa', '/connect/callback', '/connect/venue', '/alexa/start', '/alexa/callback', '/alexa/do', '/alexa/return', '/spotify/oauth/callback', '/spotify/callback']);
+const FOLLOW = new Set(['/connect/vesopa', '/connect/callback', '/connect/venue', '/alexa/start', '/alexa/callback', '/alexa/do', '/alexa/return', '/spotify/oauth/callback', '/spotify/callback', '/spotify/done']);
 const isPublic = (p) => PUBLIC.has(p);
 // Everything else on the server (the till's routes, Amazon's, JSON, files) is not a page of this site.
 const isNever = (p) => !PUBLIC.has(p) && !FOLLOW.has(p);
