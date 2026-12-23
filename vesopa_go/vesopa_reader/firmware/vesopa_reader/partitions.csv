@@ -1,0 +1,9 @@
+# Vesopa Reader (0.10.0): two program slots, so a new version is written beside the running one and
+# the reader can go back to the old one. nvs (the Wi-Fi, the pairing, kept taps) and otadata are
+# where "Huge APP" had them, so a reader moved over by USB keeps its set-up (README, "Updates").
+# Name,   Type, SubType,  Offset,   Size,     Flags
+nvs,      data, nvs,      0x9000,   0x5000,
+otadata,  data, ota,      0xe000,   0x2000,
+app0,     app,  ota_0,    0x10000,  0x1F0000,
+app1,     app,  ota_1,    0x200000, 0x1F0000,
+coredump, data, coredump, 0x3F0000, 0x10000,
