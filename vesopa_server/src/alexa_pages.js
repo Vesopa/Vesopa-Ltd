@@ -145,8 +145,8 @@ function introPage() {
 
 const when = (d) => (d ? new Date(d).toLocaleString('en-GB', { timeZone: 'Europe/London', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : null);
 const SAID = {
-  connected: 'Alexa is connected. Say "Alexa, open Vesopa Screen" to each Echo, then choose what it shows.',
-  role: 'Changed. If the screen is off, or it is for order sounds, say "Alexa, open Vesopa Screen" to that Echo.',
+  connected: 'Alexa is connected. Say "Alexa, open Customer Display" to each Echo. It appears here, and you can change what it shows.',
+  role: 'Changed. If that Echo is off, say "Alexa, open Customer Display", "Alexa, open Kitchen Display" (for order sounds too) or "Alexa, open Display Music" to it.',
   name: 'Name saved.',
   settings: 'Saved. Each Echo changes in a few seconds.',
   unlink: 'Unlinked. That Echo no longer shows this venue.',
@@ -179,7 +179,8 @@ ${form('role', d.id, `<div class="pick" role="group" aria-label="What ${esc(d.na
 ${sites.length > 1 ? `<form class="venue" method="get" action="/alexa"><div><label for="site">Venue</label><select id="site" name="site">${sites.map((x) => `<option value="${esc(x.id)}"${x === site ? ' selected' : ''}>${esc(x.name)}</option>`).join('')}</select></div><button class="btn ghost">Show</button></form>` : ''}</div>
 ${said ? `<p class="note" role="status">${esc(said)}</p>` : ''}${connect}
 ${connect ? '' : `<div class="sec"><h2>Echos</h2><span>${echos.length || 'None yet'}</span></div>
-${units ? `<div class="grid">${units}</div>` : `<div class="panel start"><div><h2>Set up your first Echo</h2><p>Say <b>"Alexa, open Vesopa Screen"</b> to it, then touch what it should show. It appears here.</p></div>${echo('kitchen')}</div>`}
+${units ? `<div class="grid">${units}</div>` : `<div class="panel start"><div><h2>Set up your first Echo</h2><p>Say <b>"Alexa, open Customer Display"</b> to it. It appears here, and you can change what it shows.</p></div>${echo('customer')}</div>`}
+<p class="muted">Say "Alexa, open Customer Display", "Alexa, open Kitchen Display" or "Alexa, open Display Music" to any Echo. Each name is linked once and has its own place in this list. Kitchen Display and Display Music ask for a six-digit code from Vesopa Go.</p>
 <div class="sec"><h2>Amazon accounts</h2><span>${accounts.length || 'None'}</span></div>
 <div class="panel">${people || '<p style="margin-top:0">These Echos were linked with a code. Connect the Amazon account to add more without one.</p>'}<div style="margin-top:18px">${canConnect ? `${form('connect', '', `<button class="btn ${people ? 'ghost' : 'main'}">${people ? 'Connect another account' : 'Connect Alexa'}</button>`)}${app}` : app.replace('Use the Alexa app instead', 'Connect an account in the Alexa app')}</div></div>`}
 <div class="sec"><h2>How the screens look</h2></div>

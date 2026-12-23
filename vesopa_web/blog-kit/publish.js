@@ -16,14 +16,14 @@ const { pool } = require(path.join(APP, 'src/db'));
     for (const p of posts) {
       if (all.some((r) => r.slug === p.slug)) {
         if (!rewrite.has(p.slug)) { console.log('exists, left as it is', p.slug); continue; }
-        await c.query('UPDATE blog_posts SET title = ?, excerpt = ?, body = ?, cover_url = ?, tags = ?, seo_description = ? WHERE slug = ?',
-          [p.title, p.excerpt, p.body, p.cover_url, p.tags, p.seo_description, p.slug]);
+        await c.query('UPDATE blog_posts SET title = ?, excerpt = ?, body = ?, cover_url = ?, tags = ?, seo_title = ?, seo_description = ? WHERE slug = ?',
+          [p.title, p.excerpt, p.body, p.cover_url, p.tags, p.seo_title || null, p.seo_description, p.slug]);
         console.log('rewritten', p.slug); continue;
       }
       const [y, m, d] = p.date.split('-').map(Number);
       const [r] = await c.query(`INSERT INTO blog_posts (slug,title,kind,version,excerpt,body,cover_url,author,tags,seo_title,seo_description,layout,is_featured,status,published_at,owner_admin_id)
-        VALUES (?,?,'post',NULL,?,?,?,'Vesopa Software Ltd',?,NULL,?,'standard',0,'published',?,?)`,
-      [p.slug, p.title, p.excerpt, p.body, p.cover_url, p.tags, p.seo_description, new Date(y, m - 1, d, 12), owner]);
+        VALUES (?,?,'post',NULL,?,?,?,'Vesopa Software Ltd',?,?,?,'standard',0,'published',?,?)`,
+      [p.slug, p.title, p.excerpt, p.body, p.cover_url, p.tags, p.seo_title || null, p.seo_description, new Date(Math.min(new Date(y, m - 1, d, 12), Date.now())), owner]);
       console.log('added', r.insertId, p.date, p.slug);
     }
     await c.commit();
