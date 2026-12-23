@@ -89,6 +89,7 @@ const staffCards = require('./reader_staff');
 const roles = require('./reader_roles');
 const { sunStore } = require('./reader_sun');
 const { readerUpdates } = require('./reader_firmware');
+const { applePasses, PASS_TEXT } = require('./reader_apple_pass');
 const testCardList = require('./reader_test_cards');
 
 const ALIVE_MS = 30 * 1000;
@@ -280,7 +281,7 @@ async function customerOf(pool, office, id) {
   return !!row;
 }
 
-function vesopaReaderRoutes({ secret, pool = null, now = () => Date.now(), limit = {}, officeOf = (user) => officeOfUser(pool, user), store = readerStore(pool), stripeTest = require('./reader_stripe_test'), credentials = creds.credentialStore(pool, { now }), customerExists = (office, id) => customerOf(pool, office, id), staff = pool ? staffCards.readerStaff(pool) : staffCards.memoryStaff(), checkins = roles.checkinStore(pool), sun = sunStore(pool, secret, { now }), testCards = pool ? testCardList.testCardsFrom(pool) : async () => ({ prefixes: {}, cards: [] }), isTestOffice = testCardList.isTestOffice, firmware }) {
+function vesopaReaderRoutes({ secret, pool = null, now = () => Date.now(), limit = {}, officeOf = (user) => officeOfUser(pool, user), store = readerStore(pool), stripeTest = require('./reader_stripe_test'), credentials = creds.credentialStore(pool, { now }), customerExists = (office, id) => customerOf(pool, office, id), staff = pool ? staffCards.readerStaff(pool) : staffCards.memoryStaff(), checkins = roles.checkinStore(pool), sun = sunStore(pool, secret, { now }), testCards = pool ? testCardList.testCardsFrom(pool) : async () => ({ prefixes: {}, cards: [] }), isTestOffice = testCardList.isTestOffice, firmware, passes = applePasses({ pool, now }) }) {
   const updates = readerUpdates({ store, firmware, now });
   const router = express.Router();
   router.use(['/api/go/readers', '/api/reader', '/api/backoffice/readers', '/api/go/credentials', '/api/backoffice/credentials', '/api/go/audit', '/api/backoffice/reader-audit', '/api/backoffice/reader-checkins', '/api/backoffice/reader-sun-keys'], readerRateLimit(limit));
@@ -393,6 +394,7 @@ function vesopaReaderRoutes({ secret, pool = null, now = () => Date.now(), limit
   function takeHello(reader, b) {
     reader.seen = now();
     reader.fw = clamp(b.fw, 24) || reader.fw;
+    reader.passes = !!b.passes;
     const ip = clamp(b.ip, 15);
     const port = Number(b.port);
     reader.local = IPV4.test(ip) && Number.isInteger(port) && port > 0 && port < 65536 ? { ip, port } : null;
@@ -466,6 +468,24 @@ function vesopaReaderRoutes({ secret, pool = null, now = () => Date.now(), limit
       reader.seen = now();
       return null;
     }
+    // "Read a card" and an iPhone's membership card came up: say whose it is, not a number.
+    const pass = job.kind === 'read' && status === 'read' ? creds.credentialOf(b.credential) : null;
+    if (pass && pass.type === 'vas') {
+      job.state = 'resolving';
+      job.result.credential = { type: 'vas', tech: 'applepass' };
+      passes.check(reader.office, pass.value)
+        .catch((e) => { console.warn('[vesopa_reader] Wallet card:', e.message); return { outcome: 'unknown', reason: 'pass_damaged' }; })
+        .then((who) => {
+          job.result.outcome = who.outcome;
+          if (who.reason) job.result.reason = who.reason;
+          if (who.holder) job.result.holder = { kind: who.holder.holder_kind, id: who.holder.holder_id, status: 'active', ref: null };
+          job.result.message = who.outcome === 'ok' ? 'Membership card in Apple Wallet: a member of this venue.' : PASS_TEXT[who.reason] || null;
+          job.state = 'done';
+          remember(reader, job);
+        });
+      reader.seen = now();
+      return null;
+    }
     job.state = 'done';
     remember(reader, job);
     reader.seen = now();
@@ -496,7 +516,13 @@ function vesopaReaderRoutes({ secret, pool = null, now = () => Date.now(), limit
     cred = checked.cred;
     job.credential = cred;
     if (r.status !== 'read' || !cred) return;
-    let who = credentials.resolve(reader.office, cred);
+    let who;
+    if (cred.type === 'vas') {
+      // A member's card in Apple Wallet (reader_apple_pass.js): opened here, the member found by its number.
+      who = await passes.check(reader.office, cred.value);
+      cred = { ...cred, identity: who.identity };
+      if (who.outcome !== 'ok') r.message = PASS_TEXT[who.reason] || null;
+    } else who = credentials.resolve(reader.office, cred);
     // Not linked here: a staff card the back office already keeps (bo_clarks.swipe_card).
     if (who.outcome === 'unknown' && cred.type === 'uid' && ['staff', 'any'].includes(job.purpose)) {
       const s = await staff.byCard(reader.office, cred.value);
@@ -518,7 +544,11 @@ function vesopaReaderRoutes({ secret, pool = null, now = () => Date.now(), limit
   /** The reader's role and buzzer, as the live link pushes them ({"t":"config"}); buzzer -1: none. */
   const configOf = (office, id) => {
     const row = store.get(office, id) || {};
-    return { t: 'config', role: roles.roleOf(row.role), buzzer: row.buzzer == null ? -1 : row.buzzer };
+    const c = { t: 'config', role: roles.roleOf(row.role), buzzer: row.buzzer == null ? -1 : row.buzzer };
+    // Apple Wallet cards (firmware 0.11.0 on): what to ask an iPhone for.
+    const live = readersOf(office).get(id);
+    if (passes.enabled && live && live.passes) c.passes = passes.hashes;
+    return c;
   };
 
   /**
@@ -537,7 +567,7 @@ function vesopaReaderRoutes({ secret, pool = null, now = () => Date.now(), limit
     const queued = m.queued === true;
     let r;
     if (role === 'till') r = { outcome: 'refused', reason: 'till', message: 'This reader takes taps from Vesopa Go only.' };
-    else r = await roles.roleTap({ office: reader.office, readerId: reader.id, role, credential: m.credential, at, queued, credentials, staff, checkins, sun, now });
+    else r = await roles.roleTap({ office: reader.office, readerId: reader.id, role, credential: m.credential, at, queued, credentials, staff, checkins, sun, passes, now });
     const out = { t: 'tap_result', id, outcome: r.outcome, message: r.message };
     if (r.reason) out.reason = r.reason;
     if (id) {
@@ -915,6 +945,7 @@ function vesopaReaderRoutes({ secret, pool = null, now = () => Date.now(), limit
             recent: (r.history || []).slice(0, 10),
             live: socketOpen(r),
             role: roles.roleOf(row.role), buzzer: row.buzzer ?? null,
+            wallet: passes.enabled && !!r.passes,
             taps: (r.taps || []).slice(0, 10),
             update: updates.view(row, r),
           };

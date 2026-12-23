@@ -43,8 +43,9 @@
 #include "lan_crypto.h"
 #include "ble_crypto.h"
 #include "ota_sign.h"
+#include "vas.h"
 
-#define FW_VERSION "0.10.0"
+#define FW_VERSION "0.11.0"
 // Found in the built file by tool/release_firmware.py, so a release is never named the wrong version.
 static const char FW_MARK[] = "vesopa-reader-fw:" FW_VERSION;
 
@@ -293,6 +294,59 @@ static const char *busyText() {
   return updating ? "The reader is updating. Try again in a minute." : "The reader is busy with another payment.";
 }
 
+// ---- Membership cards in Apple Wallet (0.11.0; vas.h) ----------------------------------------------
+// The server says which pass types to ask for ("passes" in the config: the SHA-256 of each), only when
+// it holds the key to read them. Asked for while a member's card is awaited: an identify job from Vesopa
+// for a member, a card read from the back office, and the check-in and kiosk roles.
+static uint8_t passTypes[4][32];
+static volatile size_t passCount = 0;
+static uint32_t passQuietUntil = 0;       // after a pass is read by an always-on reader: not the same phone again
+// A card that never answers the question (four goes in a row) is read the usual way instead.
+static uint8_t passMisses = 0;
+static String passTap;                    // an always-on reader's pass, for the link (under TapGuard; not kept offline)
+static uint32_t passTapId = 0;
+
+static void takePasses(JsonArray a) {
+  size_t n = 0;
+  uint8_t got[4][32];
+  for (JsonVariant v : a) {
+    const char *h = v | "";
+    if (n == 4 || strlen(h) != 64) continue;
+    bool ok = true;
+    for (int i = 0; i < 32 && ok; i++) {
+      char b[3] = {h[i * 2], h[i * 2 + 1], 0};
+      char *end;
+      got[n][i] = (uint8_t)strtoul(b, &end, 16);
+      ok = !*end;
+    }
+    if (ok) n++;
+  }
+  if (n == passCount && !memcmp(got, passTypes, n * 32)) return;
+  passCount = 0;  // the other core reads them
+  memcpy(passTypes, got, n * 32);
+  passCount = n;
+  rlog(n ? "Apple Wallet membership cards: on" : "Apple Wallet membership cards: off");
+}
+
+// Looks for a card. With passes wanted, iPhones nearby are asked for the membership card in between.
+static bool findCard(pn532::Target &t, bool passes) {
+  static bool asking = false;
+  if (passes != asking) {
+    asking = passes;
+    pn532::findRetries(passes ? 0x00 : 0x05);
+    if (!passes) pn532::thruTimeout(0x0A);
+  }
+  if (pn532::find(t)) {
+    if (passes) pn532::thruTimeout(0x0A);  // a tag's own questions need the usual time
+    return true;
+  }
+  if (passes) {
+    pn532::thruTimeout(0x05);  // nothing answers it: 1.6 ms
+    pn532::announce();
+  }
+  return false;
+}
+
 static bool startJob(const String &id, const String &kind, uint32_t amount, const String &currency, bool fromCloud,
                      const String &purpose = "", const String &prompt = "") {
   Guard g;
@@ -482,12 +536,35 @@ static bool urlHex(const String &url, const char *const *names, uint8_t *out, si
 static void cardTick() {
   if (job.state != WAITING || !pn532Ok) return;
   if (job.cancel) { rlog("cancelled"); finish("cancelled", "Cancelled", nullptr, ""); return; }
+  const bool passes = passCount && job.fromCloud &&
+                      (job.kind == "read" || (job.kind == "identify" && (job.purpose == "member" || job.purpose == "loyalty" || job.purpose == "any")));
   if (millis() - job.started > JOB_MS) { rlog("no card was tapped in time"); finish("timeout", "No card was tapped", nullptr, ""); return; }
   if ((int32_t)(quietUntil - millis()) > 0) return;
   pn532::Target t;
-  if (!pn532::find(t)) return;
+  if (!findCard(t, passes)) { passMisses = 0; return; }
   const String uid = hexOf(t.uid, t.uidLen);
   rlog("card in the field: id %s, %s", uid.c_str(), t.isoDep() ? "bank card or phone" : "tag or plain card");
+  if (passes && t.isoDep() && passMisses < 4) {
+    vas::Result got;
+    const vas::Outcome o = vas::read(apduFn, nullptr, passTypes, passCount, got);
+    passMisses = o == vas::FAILED ? passMisses + 1 : 0;
+    if (o != vas::NOT_APPLE) {
+      pn532::release();
+      if (o == vas::READ) {
+        rlog("Apple Wallet membership card read (the Vesopa server opens it)");
+        finishCredential("vas", hexOf(got.data, got.len), "applepass");
+        ledUntil = millis() + 800;
+        return;
+      }
+      rlog("iPhone: %s", o == vas::LOCKED ? "the membership card is on its screen, waiting for Face ID or the passcode" : o == vas::NO_CARD ? "no membership card of ours chosen" : "it moved away too soon");
+      Guard g;
+      job.prompt = o == vas::LOCKED ? "Unlock the iPhone, then hold it on the reader again"
+                   : o == vas::NO_CARD ? "No membership card on that iPhone. Open it in Wallet, or scan its QR code"
+                                       : "Hold the iPhone on the reader a little longer";
+      quietUntil = millis() + (o == vas::FAILED ? 150 : 600);
+      return;
+    }
+  }
   if (job.kind == "identify") {
     bool phone;
     const char *tech = techOf(t, phone);
@@ -562,14 +639,50 @@ static void roleTick() {
       }
       break;
     }
+    if (passTapId == liveTapId) {
+      passTapId = 0;
+      passTap = "";
+      beep("unknown");
+      rlog("no answer from the server: the Wallet card was not checked");
+    }
     liveTapId = 0;
   }
   if (r == ROLE_TILL || !pn532Ok || updating || job.state == WAITING) return;  // a job from Go comes first
   static uint32_t nextPoll = 0;
   if ((int32_t)(nextPoll - millis()) > 0) return;
-  nextPoll = millis() + 150;
+  const bool passes = passCount && (r == ROLE_CHECKIN || r == ROLE_KIOSK) && (int32_t)(passQuietUntil - millis()) <= 0;
+  nextPoll = millis() + (passes ? 60 : 150);
   pn532::Target t;
-  if (!pn532::find(t)) return;
+  if (!findCard(t, passes)) { passMisses = 0; return; }
+  if (passes && t.isoDep() && passMisses < 4) {
+    vas::Result got;
+    const vas::Outcome o = vas::read(apduFn, nullptr, passTypes, passCount, got);
+    passMisses = o == vas::FAILED ? passMisses + 1 : 0;
+    if (o != vas::NOT_APPLE) {
+      pn532::release();
+      if (o != vas::READ) {
+        // On its screen, waiting for Face ID: the next go reads it. No beep, so nobody walks on.
+        static uint32_t said = 0;
+        if (millis() - said > 3000) { said = millis(); rlog("iPhone: %s", o == vas::LOCKED ? "waiting for Face ID or the passcode" : o == vas::NO_CARD ? "no membership card of ours chosen" : "it moved away too soon"); }
+        nextPoll = millis() + (o == vas::FAILED ? 100 : 500);
+        return;
+      }
+      passQuietUntil = millis() + 5000;
+      TapGuard g;
+      passTap = hexOf(got.data, got.len);
+      passTapId = liveTapId = esp_random() | 1;
+      liveTapAt = millis();
+      ledUntil = millis() + 300;
+      rlog("%s tap: Apple Wallet membership card", ROLE_NAMES[r]);
+      return;
+    }
+  }
+  // The iPhone that was just read is still there: its id is new each time, so it is told by that.
+  if (t.uidLen == 4 && t.uid[0] == 0x08 && (int32_t)(passQuietUntil - millis()) > 0) {
+    pn532::release();
+    if ((int32_t)(passQuietUntil - millis()) < 1500) passQuietUntil = millis() + 1500;  // until it is taken away
+    return;
+  }
   bool phone;
   const char *tech = techOf(t, phone);
   // An NTAG 424 DNA's SUN message, kept as its two parts (the queue keeps 48 bytes a tap).
@@ -814,6 +927,7 @@ static void linkHelloNow() {
   d["ip"] = WiFi.localIP().toString();
   d["port"] = LOCAL_PORT;
   d["roles"] = 1;  // 0.8.0: send this reader its role ({"t":"config"})
+  d["passes"] = 1;  // 0.11.0: and the Apple Wallet pass types to ask for
   otaHello(d);
   if (sendLink(d)) otaError = "";
   linkHello = millis();
@@ -841,6 +955,7 @@ static void onLinkText(const char *text, size_t len) {
       for (JsonVariant c : m["cancel"].as<JsonArray>()) if (job.state == WAITING && job.id == c.as<String>()) job.cancel = true;
     }
   } else if (t == "config") {
+    takePasses(m["passes"].as<JsonArray>());
     const String r = m["role"] | "till";
     int want = ROLE_TILL;
     for (int i = 0; i < 4; i++) if (r == ROLE_NAMES[i]) want = i;
@@ -877,6 +992,7 @@ static void onLinkText(const char *text, size_t len) {
         if (kept) saveTaps();
         break;
       }
+      if (id == passTapId) { passTapId = 0; passTap = ""; }
       if (id == liveTapId) { liveTapId = 0; beep(outcome.c_str()); }
     }
     rlog("tap %s: %s", outcome.c_str(), (const char *)(m["message"] | ""));
@@ -907,6 +1023,30 @@ static void linkTick() {
   linkUp = liveLink.connected();
   if (!linkUp) return;
   if (millis() - linkHello > 10000) linkHelloNow();
+  // A Wallet card on an always-on reader: once, at once. It is only good for a short while, so it is
+  // never kept for later.
+  {
+    static uint32_t sent = 0;
+    String pass;
+    uint32_t id = 0;
+    {
+      TapGuard g;
+      if (passTapId && passTapId != sent) { id = passTapId; pass = passTap; }
+    }
+    if (id) {
+      JsonDocument d;
+      char idHex[9];
+      snprintf(idHex, sizeof(idHex), "%08lx", (unsigned long)id);
+      d["t"] = "tap";
+      d["id"] = idHex;
+      JsonObject c = d["credential"].to<JsonObject>();
+      c["type"] = "vas";
+      c["value"] = pass;
+      c["tech"] = "applepass";
+      d["ts"] = (uint32_t)time(nullptr);
+      if (sendLink(d)) sent = id;
+    }
+  }
   // Taps, oldest first, one at a time: the next once the server has answered (or after 5 s).
   // At most three a second, inside the server's limit for the link.
   {
@@ -1156,6 +1296,7 @@ static void cloudTask(void *) {
       d["fw"] = FW_VERSION;
       d["ip"] = WiFi.localIP().toString();
       d["port"] = LOCAL_PORT;
+      d["passes"] = 1;
       otaHello(d);
       String body;
       serializeJson(d, body);
@@ -1168,6 +1309,7 @@ static void cloudTask(void *) {
         JsonDocument r;
         if (!deserializeJson(r, reply)) {
           if (r["update"].is<JsonObject>()) takeOffer(r["update"]);
+          if (r["config"].is<JsonObject>()) takePasses(r["config"]["passes"].as<JsonArray>());
           for (JsonVariant c : r["cancel"].as<JsonArray>()) if (job.id == c.as<String>() && job.state == WAITING) job.cancel = true;
         }
       } else if (code == 401) {

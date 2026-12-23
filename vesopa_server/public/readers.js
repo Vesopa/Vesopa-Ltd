@@ -27,6 +27,7 @@ function readerResultText(job) {
         + (c.last4 ? ' •••• ' + c.last4 : '') + (c.expiry ? ', expires ' + c.expiry : '') + (c.wallet ? ', Apple Pay / Google Pay' : '');
     case 'read':
       if (job && job.kind === 'identify') return readerIdentifyText(res);
+      if ((res.credential || {}).type === 'vas') return res.message || 'Membership card in Apple Wallet';
       return c.phone
         ? 'A phone or watch (its ID ' + (c.uid || '') + ' changes every tap, so it is not a card number). Use Training payment for Apple Pay or Google Pay.'
         : 'Card or tag ' + (c.uid || '?');
@@ -132,6 +133,7 @@ function renderReaders() {
     + '<b>' + esc(r.name) + '</b> <span class="muted small">' + esc(r.reader_id) + (r.fw ? ' &middot; firmware ' + esc(r.fw) : '')
     + (r.local ? ' &middot; ' + esc(r.local.ip) : '') + ' &middot; heard ' + esc(readerAgo(r.seen_at)) + '</span> '
     + (r.online ? '<span class="pill on">Connected' + (r.live ? ' (live link)' : '') + '</span>' : '<span class="pill bad">Offline</span>')
+    + (r.wallet ? ' <span class="pill">Reads Apple Wallet cards</span>' : '')
     + ((r.waiting || []).length ? ' <span class="pill">Waiting for a card</span>' : '')
     + '</div>').join('');
   const r = readerPage.rows.find((x) => x.reader_id === readerPage.open);
@@ -366,12 +368,13 @@ async function readerSetup(change) {
 // venue's readers, block it, mark it lost, or remove it. The server keeps only
 // a keyed hash of the card's id; what is shown is its type and a short ref.
 
-const READER_TECH = { ntag213: 'NTAG213 tag', ntag215: 'NTAG215 tag', ntag216: 'NTAG216 tag', ntag: 'NTAG tag', ultralight: 'Ultralight tag', ntag424: 'NTAG 424 DNA (secure)', classic: 'MIFARE Classic card', isodep: 'Smart card', phone: 'Phone or watch', tag: 'Card or tag' };
+const READER_TECH = { ntag213: 'NTAG213 tag', ntag215: 'NTAG215 tag', ntag216: 'NTAG216 tag', ntag: 'NTAG tag', ultralight: 'Ultralight tag', ntag424: 'NTAG 424 DNA (secure)', classic: 'MIFARE Classic card', isodep: 'Smart card', phone: 'Phone or watch', applepass: 'Apple Wallet card', tag: 'Card or tag' };
 const READER_STATUS = { active: 'Active', blocked: 'Blocked', lost: 'Lost' };
 
 /** An identify job's answer in words. */
 function readerIdentifyText(res) {
   const what = READER_TECH[(res.credential || {}).tech] || 'Card or tag';
+  if ((res.credential || {}).type === 'vas' && res.outcome !== 'ok') return res.message || 'That Wallet card could not be read.';
   if (res.reason === 'phone') return 'A phone or watch: its ID changes on every tap, so it cannot be a member card. Use the member QR in the app.';
   if (res.outcome === 'ok') return what + ': linked to ' + (res.holder.kind === 'staff' ? 'a member of staff' : 'a member');
   if (res.outcome === 'refused') return what + ': ' + (READER_STATUS[res.reason] || res.reason) + ' — refused';

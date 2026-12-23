@@ -59,6 +59,8 @@ keeps the `.bin` files as a download.
 - `certs.h`: the Let's Encrypt roots the reader checks the Vesopa server
   against.
 
+- `vas.h`: reads a membership card from Apple Wallet. Tested by
+  `test/vas_test.cpp` with a recording of a real iPhone.
 - `ota_sign.h`: is an update genuine and newer? Tested by `test/ota_test.cpp`.
 
 ## Updates (firmware 0.10.0)
@@ -101,6 +103,30 @@ its Wi-Fi and pairing, because it leaves 0x9000 to 0xDFFF alone:
 
 A new board can take `vesopa_reader.ino.merged.bin` at 0x0 instead. On a reader
 that is set up, that file wipes the Wi-Fi and the pairing.
+
+## Membership cards in Apple Wallet (firmware 0.11.0)
+
+Owner, 2026-12-23: "a same way to read membership card" as an iPhone shows a
+bank card by itself near a reader. While a member's card is awaited (an
+identify job for a member, **Read a card** in the back office, the check-in and
+kiosk roles) the reader also sends the short frame that asks iPhones for a
+pass, so the membership card comes up. It then asks for our pass type
+(`vas.h`) and sends the answer on. The answer is encrypted to Vesopa's reader
+key: only the server can open it (`vesopa_server/src/reader_apple_pass.js`),
+and it finds the member by the card number, as the QR code does. An answer works
+once, for three minutes. Nothing changes for bank cards, tags or Android phones,
+or for a card read Go does straight over the Wi-Fi.
+
+Server `.env`: `APPLE_WALLET_NFC_READER_KEY` and `APPLE_WALLET_NFC_TYPE`;
+without both, readers are never told to ask. `READER_APPLE_PASS_TYPES` adds pass
+types for tests: `pass.io.passkit.dev` is PassKit's draft card, which an iPhone
+can hold today. It comes up and is read, but it was made with PassKit's key, so
+the answer is "made with a different reader key".
+
+Waiting on Apple: a card with tap must be signed with Apple's NFC pass
+certificate (case 24212344). Apple's programme also expects certified readers,
+which this one is not; ask Apple before using it with members. The protocol is
+written from public descriptions, not from Apple's own documents.
 
 ## Live log and set-up over USB
 
