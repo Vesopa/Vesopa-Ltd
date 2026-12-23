@@ -635,7 +635,11 @@ a { color: var(--text); }
   white-space: nowrap;
   min-width: 0;
 }
-.account-chip-go { display: flex; flex: 0 0 auto; opacity: .6; }
+.account-chip-id { display: block; min-width: 0; text-align: left; line-height: 1.3; }
+.account-chip-name,
+.account-chip-id .account-chip-mail { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.account-chip-name { font-size: 13px; font-weight: 600; color: var(--text); }
+.account-chip-go { display: flex; flex: 0 0 auto; margin-left: auto; opacity: .6; }
 .account-chip-go svg { width: 14px; height: 14px; }
 
 .consent-app { display: flex; align-items: center; gap: 12px; margin-bottom: 6px; }
@@ -666,6 +670,7 @@ a { color: var(--text); }
 .auth-for strong, .chooser .auth-sub strong { color: var(--text); font-weight: 600; }
 .consent-app .auth-title { margin: 0; font-size: 19px; line-height: 1.25; }
 .consent-app .auth-sub { margin: 2px 0 0; font-size: 13px; }
+.consent-app + .consent-lead { margin-top: 12px; }
 .consent-lead { font-size: 14.5px; margin: 0 0 14px; color: var(--text-muted); }
 
 /* The administrator warning. Amber rather than red: this is "are you sure",
@@ -736,7 +741,8 @@ a { color: var(--text); }
 }
 .consent-as strong { color: var(--text); font-weight: 600; overflow-wrap: anywhere; }
 
-.consent-other { margin-top: 12px; text-align: center; }
+.consent-other { margin-top: 6px; text-align: center; }
+.consent-other .linklike { display: inline-flex; align-items: center; min-height: 44px; padding: 0 12px; }
 
 /* The code field: big, spaced, and unmistakably for digits. */
 .code-input {
@@ -1232,6 +1238,15 @@ a { color: var(--text); }
   font-weight: 700;
   flex: 0 0 auto;
 }
+/* On the consent screen the chip carries the name and the address and switches
+   account, so it is a full-size target. Beside the wordmark it had room for
+   "a.." on a small phone, so there it takes a line of its own (2026-12-23). */
+.consent-head-account .account-chip { min-height: 44px; border-radius: 22px; font-size: 12.5px; color: var(--text-muted); }
+@media (max-width: 520px) {
+  .consent-head-account { flex-wrap: wrap; margin-bottom: 14px; }
+  .consent-head-account .account-switch { flex: 1 1 100%; }
+  .consent-head-account .account-chip { display: flex; }
+}
 .chip-id { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .chip-caret { display: flex; color: var(--text-muted); }
 .chip-caret svg { width: 14px; height: 14px; transform: rotate(90deg); }
@@ -1513,6 +1528,21 @@ a { color: var(--text); }
   cursor: pointer;
 }
 .chooser-row:hover { background: var(--surface-2); }
+.chooser-row:active { background: var(--border); }
+/* Pressed, and on its way: the row says so at once (public/js/loadbar.js). */
+.chooser-row.is-working { background: var(--surface-2); pointer-events: none; }
+.chooser-row.is-working::after {
+  content: "";
+  flex: 0 0 18px;
+  width: 18px;
+  height: 18px;
+  margin-left: auto;
+  border: 2px solid var(--green);
+  border-right-color: transparent;
+  border-radius: 50%;
+  animation: btn-spin .7s linear infinite;
+}
+@media (prefers-reduced-motion: reduce) { .chooser-row.is-working::after { animation-duration: 2.5s; } }
 .chooser-list li > .chooser-row-link { flex: 1 1 auto; min-width: 0; text-decoration: none; color: inherit; }
 .chooser-row-link .chooser-face-empty { opacity: .7; }
 .chooser-row:focus-visible { outline: 2px solid var(--focus); outline-offset: -2px; }
@@ -1549,7 +1579,17 @@ a { color: var(--text); }
   font-weight: 550;
   overflow-wrap: anywhere;
 }
-.chooser-name .pill { flex: 0 0 auto; }
+/* .pill's own look is in console.css, which this page does not load. */
+.chooser-name .pill {
+  flex: 0 0 auto;
+  padding: 1px 8px;
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--text-muted);
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  border-radius: 999px;
+}
 /* NEVER TRUNCATED. Two accounts belonging to one person very often share a
    display name, and the address is the only thing that tells them apart —
    which is the mistake this whole page exists to prevent. */
@@ -1563,6 +1603,16 @@ a { color: var(--text); }
 .chooser-out { flex: 0 0 auto; padding-right: 4px; }
 .chooser-out .linklike { font-size: 13px; color: var(--text-muted); }
 .chooser-out .linklike:hover { color: var(--text); }
+.chooser-out .linklike, .chooser-all .linklike { display: inline-flex; align-items: center; min-height: 44px; }
+/* A small phone: "Sign out" goes under the account, so a name and an address
+   get the whole width and are not broken in the middle of a word. */
+@media (max-width: 480px) {
+  .chooser-list li { flex-wrap: wrap; gap: 0; }
+  .chooser-list li > form:first-child,
+  .chooser-list li > .chooser-row-link { flex: 1 1 100%; }
+  .chooser-row { padding-bottom: 4px; }
+  .chooser-out { padding: 0 0 4px 56px; }
+}
 
 .chooser-add {
   display: flex;
