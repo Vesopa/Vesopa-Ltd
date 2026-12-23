@@ -9,7 +9,8 @@ def a(u,t): return f'<a href="{u}"'+(' target="_blank" rel="noopener noreferrer"
 B='https://backoffice.vesopaepos.com/v2/'; PS='https://play.google.com/store/apps/details?id='
 ASP='https://apps.apple.com/gb/app/pontardawe-rfc/id6821217200'
 slug=dict(teya='vesopa-epos-certified-by-teya',counter='vesopa-epos-passes-dojo-accreditation-pay-at-counter',online='dojo-online-checkout-approved-vesopa-online-ordering',pont='pontardawe-rfc-club-app-live-app-store-google-play',go='vesopa-go-live-on-google-play',stripe='stripe-joins-dojo-and-teya-on-vesopa-epos',wallet='member-cards-in-google-wallet',lough='loughor-rfc-club-app-on-google-play',xero='send-daily-takings-to-xero-from-vesopa-epos',
- reports='sales-reports-by-email-vesopa-epos',stock='stock-control-in-vesopa-epos',members='club-memberships-in-vesopa-epos',events='sell-event-tickets-online-with-vesopa-epos',points='loyalty-points-worth-every-penny',gift='gift-cards-in-vesopa-epos',local='vesopa-epos-keeps-working-without-internet',qr='qr-pay-customers-pay-on-their-own-phone',ai='vesopa-ai-ask-about-your-takings',bo='new-vesopa-back-office-phone-ipad-computer',welsh='vesopa-in-welsh')
+ reports='sales-reports-by-email-vesopa-epos',stock='stock-control-in-vesopa-epos',members='club-memberships-in-vesopa-epos',events='sell-event-tickets-online-with-vesopa-epos',points='loyalty-points-worth-every-penny',gift='gift-cards-in-vesopa-epos',local='vesopa-epos-keeps-working-without-internet',qr='qr-pay-customers-pay-on-their-own-phone',ai='vesopa-ai-ask-about-your-takings',bo='new-vesopa-back-office-phone-ipad-computer',welsh='vesopa-in-welsh',
+ hosting='vesopa-hosting-is-live',mail='vesopa-business-email',domain='find-your-domain-name-with-vesopa')
 def b(k,t): return a('/blog/'+slug[k],t)
 P=[]
 def post(k,date,title,cover,ex,tags,body): P.append(dict(slug=slug[k],title=title,date=date,cover_url=f'{U}blog-{cover}-cover.jpg',excerpt=ex,seo_description=ex,tags=tags,body='\n'.join(body)))
@@ -183,6 +184,39 @@ fig('n-welsh-site','The VesopaEPOS.com home page in Welsh','This website in Wels
 f'<h2>How to switch</h2><ul><li><strong>On this website:</strong> press <strong>Cymraeg</strong> at the top, or go to {a("/cy/","vesopaepos.com/cy")}.</li><li><strong>In the apps:</strong> open Settings. Language is first in the list.</li><li><strong>In the back office:</strong> open More, then Language. Each person can choose their own.</li></ul>',
 '<p>You need the latest version of each app. Ask us if yours has not been updated yet.</p>',
 f'<p>Seen a word that could be better? Tell us at {a("mailto:info@vesopasoftware.com","info@vesopasoftware.com")}. Diolch!</p>'])
+
+
+H2='https://cloud.vesopa.com/'
+post('hosting','2026-12-22','Vesopa Hosting Is Live','hosting','Get your business online with Vesopa Hosting: a website, a domain name and email in one place, from £2.99 a month when you pay for a year.','Vesopa Hosting, web hosting, website, domains',[
+'<p>We told you it was coming, and now it is open. <strong>Vesopa Hosting</strong> gives your business a website, a domain name and email in one place, from the people who make your till.</p>',
+f'<p><strong>{a(H2,"Visit cloud.vesopa.com")}</strong></p>',
+fig('n-hosting','The Vesopa Hosting plans Starter, Business and Pro with their monthly prices','The three plans on cloud.vesopa.com.'),
+'<h2>The plans</h2><table><tbody><tr><th>Plan</th><th>Price a month, paid yearly</th><th>Websites</th><th>Mailboxes</th></tr><tr><td>Starter</td><td>£2.99</td><td>1</td><td>5</td></tr><tr><td>Business</td><td>£5.99</td><td>25</td><td>50</td></tr><tr><td>Pro</td><td>£11.99</td><td>100</td><td>200</td></tr></tbody></table><p>Prices on 22 December 2026. The price stays the same when you renew.</p>',
+'<h2>In every plan</h2><ul><li>A free security certificate, renewed for you.</li><li>A free domain name when you pay for a year or more.</li><li>Backups.</li><li>WordPress in one click.</li><li>30 days to change your mind.</li></ul>',
+'<h2>No website yet?</h2>',
+f'<p>Try the {a(H2+"build","site builder")}. Tell it about your business in a sentence and watch it make your website. Already have one? {a(H2+"transfer","We will move it for you")}, free.</p>',
+f'<p>Next: {b("domain","find your domain name")} and {b("mail","get email at your own name")}.</p>'])
+
+post('mail','2026-12-22','Business Email at Your Own Name','mail','Look the part with email such as hello@yourbusiness.co.uk. Vesopa business email starts at £1.49 a month for each mailbox, paid yearly.','business email, Vesopa Mail, webmail, Vesopa Hosting',[
+'<p>An address such as <strong>hello@yourbusiness.co.uk</strong> looks better on a menu, a van or an invoice than a free one. Vesopa business email gives you that.</p>',
+f'<p><strong>{a(H2+"email","See the email plans")}</strong></p>',
+fig('n-mail-plans','The Email Lite and Email Pro plans with their prices for each mailbox','The email plans on cloud.vesopa.com.'),
+'<h2>What it costs</h2><ul><li><strong>Email Lite:</strong> £1.49 a month for each mailbox, with 10 GB of space.</li><li><strong>Email Pro:</strong> £2.99 a month for each mailbox, with 50 GB of space.</li></ul><p>These are the prices on 22 December 2026 when you pay for a year. Vesopa Hosting plans come with mailboxes too.</p>',
+'<h2>Read it anywhere</h2>',
+f'<p>Open {a("https://mail.vesopa.com/","mail.vesopa.com")} in any browser and sign in with your email address and password. You can also add it to the mail app on your phone or computer.</p>',
+fig('n-mail','The Vesopa Mail sign-in page on a computer and on a phone','Vesopa Mail at mail.vesopa.com.'),
+'<h2>Moving from somewhere else?</h2><p>We can move your old messages and folders for you, free.</p>',
+f'<p>You need a domain name first. {b("domain","Find yours here")}, or see {b("hosting","Vesopa Hosting")}.</p>'])
+
+post('domain','2026-12-22','Find Your Domain Name with Vesopa','domain','Type your business name and see which web addresses are free. Vesopa sells 680 endings, and shows the renewal price before you buy.','domain names, domain search, website, Vesopa Hosting',[
+'<p>Your domain name is your address on the internet, such as <strong>yourbusiness.co.uk</strong>. Type a name, and Vesopa shows you straight away if it is free.</p>',
+f'<p><strong>{a(H2+"domains","Search for a domain name")}</strong></p>',
+fig('n-domain','Domain search results showing which endings are free and what each one costs','A search on cloud.vesopa.com, with first-year prices.'),
+'<h2>What it costs</h2><table><tbody><tr><th>Ending</th><th>First year</th><th>Each year after</th></tr><tr><td>.co.uk</td><td>£6.99</td><td>£9.99</td></tr><tr><td>.uk</td><td>£6.99</td><td>£9.99</td></tr><tr><td>.com</td><td>£9.99</td><td>£14.99</td></tr></tbody></table>',
+f'<p>Prices on 22 December 2026, with VAT. We sell 680 endings: {a(H2+"domains/pricing","see them all, with renewal prices")}.</p>',
+'<h2>Included with every name</h2><ul><li>Your home address kept off the public record, where the rules allow it.</li><li>A lock, so nobody can move your name without you.</li><li>Email forwarding to an inbox you already use.</li><li>Full control of your settings.</li></ul>',
+'<h2>Three tips for a good name</h2><ul><li>Keep it short and easy to spell.</li><li>Say it out loud. Would somebody type it correctly?</li><li>Buy it when you find it. Names go quickly.</li></ul>',
+f'<p>Then put it to work with {b("hosting","a website")} and {b("mail","business email")}.</p>'])
 
 P.sort(key=lambda p:p['date'])
 for p in P:

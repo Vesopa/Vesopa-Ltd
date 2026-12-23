@@ -60,6 +60,10 @@ J = {
  'ai-cover': cover('9 December 2026','Ask Vesopa AI about your business', win(N('vesopa-ai'),BOX)),
  'bo-cover': cover('10 December 2026','A new back office', win(N('dashboard'),'left:760px;top:130px;width:840px')+ph(S/'m-dashboard.png','left:1220px;top:270px;width:270px')),
  'welsh-cover': cover('22 December 2026','Vesopa now speaks Welsh', win(S/'cy-home.png','left:780px;top:120px;width:860px')+win(N('cy-dashboard'),'left:960px;top:420px;width:700px')),
+ 'hosting-cover': cover('cloud.vesopa.com','Vesopa Hosting is live', win(S/'c-desk-home.png','left:790px;top:130px;width:860px')+ph(S/'c-phone-home.png','left:1190px;top:260px;width:290px')),
+ 'mail-cover': cover('mail.vesopa.com','Business email at your own name', win(S/'c-desk-mail.png','left:790px;top:130px;width:860px')+ph(S/'c-phone-mail.png','left:1190px;top:250px;width:290px')),
+ 'domain-cover': cover('cloud.vesopa.com/domains','Find your domain name', win(S/'c-search.png','left:790px;top:130px;width:860px')+ph(S/'c-phone-search.png','left:1190px;top:250px;width:290px')),
+ 'n-mail': (900, '<div class=bg></div>'+win(S/'c-desk-mail.png','left:110px;top:90px;width:1060px')+ph(S/'c-phone-mail.png','left:1130px;top:130px;width:330px')),
  'n-qr': panel([G/'02-pay.png',G/'03-qr-pay.png',G/'05-approved.png'],390,1000),
  'n-bo-phone': panel([S/'m-dashboard.png',S/'m-sales-explorer.png',S/'m-stock.png'],390,1000),
  'pontardawe-app-screens': panel([P/'1-card.png',P/'2-news.png',P/'3-activity.png'],380,980),
@@ -68,6 +72,7 @@ J = {
  'dojo-online-screens': panel([A/'menu-home.jpg',A/'menu-item.jpg',A/'menu-tables.jpg'],390,1000),
 }
 DIRECT = {
+ 'n-hosting': (S/'c-plans.png',None), 'n-mail-plans': (S/'c-mailplans.png',None), 'n-domain': (S/'c-search.png',None),
  'n-reports': (N('report-schedules'),None),
  'n-stock': (N('stock'),None),
  'n-members': (N('memberships'),None),
