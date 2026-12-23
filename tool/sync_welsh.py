@@ -10,8 +10,10 @@ ROOT = pathlib.Path(__file__).resolve().parents[1]
 SRC = ROOT / "shared" / "welsh"
 # vesopasoftware is an ES-module package, so its copy is a .cjs file.
 COPIES = {
-    "welsh.js": ["vesopa_web/src/welsh/welsh.js", "vesopa_auth/src/welsh/welsh.js", "vesopasoftware/server/welsh/welsh.cjs"],
-    "welsh-client.js": ["vesopa_web/src/welsh/welsh-client.js", "vesopa_auth/src/welsh/welsh-client.js", "vesopasoftware/server/welsh/welsh-client.js"],
+    "welsh.js": ["vesopa_web/src/welsh/welsh.js", "vesopa_auth/src/welsh/welsh.js", "vesopasoftware/server/welsh/welsh.cjs",
+                 "vesopa_server/src/welsh/welsh.js"],
+    "welsh-client.js": ["vesopa_web/src/welsh/welsh-client.js", "vesopa_auth/src/welsh/welsh-client.js", "vesopasoftware/server/welsh/welsh-client.js",
+                        "vesopa_server/src/welsh/welsh-client.js"],
 }
 
 
