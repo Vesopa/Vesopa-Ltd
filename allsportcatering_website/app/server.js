@@ -328,9 +328,17 @@ function honeypot(b) { return str(b.website, 100) !== ''; }
 const PHONE = /^[+0-9 ()-]{6,20}$/;
 const EMAIL = /^[^\s@]{1,64}@[^\s@]{1,190}\.[^\s@]{2,}$/;
 
+// Days the café is closed (owner's Christmas opening hours, 2026-12-23), UK dates.
+// No online orders on these days and no table requests for them. The site shows the
+// same dates (index.src.html CLOSED).
+const CLOSED = [{ from: '2026-12-23', to: '2027-01-03', back: 'Monday 4 January at 9am' }];
+const closedOn = (day) => CLOSED.find((c) => day >= c.from && day <= c.to);
+
 async function postOrder(req, res) {
   const b = await readBody(req);
   if (honeypot(b)) return send(res, 200, { ok: true, ref: id() });
+  const shut = closedOn(londonDay());
+  if (shut) return send(res, 400, { error: `We're closed for Christmas, so online orders are paused until ${shut.back}.` });
   const name = str(b.name, 80), phone = str(b.phone, 20), time = str(b.time, 40), notes = str(b.notes, 500);
   if (!name || !PHONE.test(phone) || !time) return send(res, 400, { error: 'Please give your name, a phone number and a collection time.' });
   const items = {}; for (const c of site().menu) for (const i of c.items) if (i.available) items[i.id] = { ...i, cat: c.cat };
@@ -376,6 +384,8 @@ async function postBooking(req, res) {
   if (!name || !PHONE.test(phone) || !/^\d{4}-\d{2}-\d{2}$/.test(date) || !TIME.test(time) || !guests) {
     return send(res, 400, { error: 'Please fill in your name, phone, date, time and number of guests.' });
   }
+  const shutB = closedOn(date);
+  if (shutB) return send(res, 400, { error: `We're closed on that day. Please choose a date from ${shutB.back.replace(/ at .*/, '')}.` });
   const booking = { id: id(), at: nowIso(), status: 'new', name, phone, date, time, guests, occasion, notes };
   const all = load('bookings', []); all.unshift(booking); save('bookings', all.slice(0, 5000));
   mail(site().notifyEmail, `New table request: ${name}, ${guests} on ${date} at ${time}`,

@@ -162,6 +162,47 @@ class ReaderStripeTest {
   final String? message;
 }
 
+/// A reader's firmware update, as the Vesopa server sees it (firmware 0.10.0;
+/// vesopa_server/src/reader_firmware.js).
+class ReaderUpdate {
+  const ReaderUpdate({this.latest, this.available = false, this.overWifi = false, this.auto = false, this.state, this.note});
+
+  /// Null from a server that does not do updates, or has no release to give.
+  static ReaderUpdate? fromJson(Object? j) => j is Map && j['latest'] is String
+      ? ReaderUpdate(
+          latest: j['latest'] as String,
+          available: j['available'] == true,
+          overWifi: j['over_wifi'] == true,
+          auto: j['auto'] == true,
+          state: j['state'] as String?,
+          note: j['note'] as String?,
+        )
+      : null;
+
+  final String? latest;
+  final bool available;
+
+  /// False: laid out for one version only, so it needs a USB cable once.
+  final bool overWifi;
+  final bool auto;
+
+  /// wanted, sent, done, failed; null when nothing was asked for
+  final String? state;
+  final String? note;
+
+  bool get busy => state == 'wanted' || state == 'sent';
+  bool get canStart => available && overWifi && !busy;
+
+  String get text {
+    if (state == 'wanted') return note == null ? tr('The update starts when the reader is not in use.') : tr('The update did not finish. Trying again soon.');
+    if (state == 'sent') return tr('Updating now. It takes about a minute: do not unplug the reader.');
+    if (available && !overWifi) return tr('This reader needs the new version once by USB cable. After that it updates over the Wi-Fi.');
+    if (available && state == 'failed') return tr('The last update did not work and the reader kept its old version.');
+    if (available) return tr('Version {0} is ready. The reader cannot take cards for about a minute.', [latest]);
+    return tr('This reader has the newest version.');
+  }
+}
+
 /// This device's readers, and the way to them.
 class VesopaReaders {
   VesopaReaders._();

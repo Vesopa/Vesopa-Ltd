@@ -5166,5 +5166,16 @@
 "● Online": "● Ar-lein",
 "✨ Suggest a layout": "✨ Awgrymu cynllun",
 "⤢ Own window": "⤢ Ffenestr ei hun",
-"🖨 Kitchen": "🖨 Cegin"
+"🖨 Kitchen": "🖨 Cegin",
+"The update starts when the reader is not in use.": "Mae'r diweddariad yn dechrau pan nad yw'r darllenydd yn cael ei ddefnyddio.",
+"The update did not finish. Trying again soon.": "Ni orffennodd y diweddariad. Bydd yn rhoi cynnig arall arni'n fuan.",
+"Updating now. It takes about a minute: do not unplug the reader.": "Yn diweddaru nawr. Mae'n cymryd tua munud: peidiwch â datgysylltu'r darllenydd.",
+"The last update did not work and the reader kept its old version.": "Ni weithiodd y diweddariad diwethaf a chadwodd y darllenydd ei hen fersiwn.",
+"This reader has the newest version.": "Mae'r fersiwn ddiweddaraf ar y darllenydd hwn.",
+"A new version is ready. This reader needs it once by USB cable; after that it updates over the Wi-Fi.": "Mae fersiwn newydd yn barod. Mae ei hangen ar y darllenydd hwn unwaith drwy gebl USB; wedi hynny mae'n diweddaru dros y Wi-Fi.",
+"A new version is ready.": "Mae fersiwn newydd yn barod.",
+"Update automatically when not in use": "Diweddaru'n awtomatig pan nad yw'n cael ei ddefnyddio",
+"Update this reader now? It cannot take cards for about a minute. Keep it plugged in.": "Diweddaru'r darllenydd hwn nawr? Ni all gymryd cardiau am tua munud. Cadwch ef wedi'i blygio i mewn.",
+"Saved: this reader updates by itself when it is not in use.": "Wedi'i gadw: mae'r darllenydd hwn yn diweddaru ar ei ben ei hun pan nad yw'n cael ei ddefnyddio.",
+"Saved: this reader updates only when you press Update.": "Wedi'i gadw: dim ond pan bwyswch Diweddaru y mae'r darllenydd hwn yn diweddaru."
 }
