@@ -27,5 +27,6 @@ page never breaks.
   --scripts …` lists every sentence. Running a site with `WELSH_MISSES=<file>`
   writes down each one that still has no Welsh.
 - Test: `node --test shared/welsh/test/*.test.js`.
-- Still in English: staff pages (`/admin`, `/portal/admin`), blog posts, emails,
+- Blog posts on vesopaepos.com: `cy-blog.json` and `blog-posts.json` (vesopa_web/blog-kit/README.md).
+- Still in English: staff pages (`/admin`, `/portal/admin`), older blog posts, emails,
   PDFs, go.vesopa.com/install and /bd.

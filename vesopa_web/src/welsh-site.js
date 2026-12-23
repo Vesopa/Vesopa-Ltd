@@ -11,6 +11,9 @@ const { createWelsh } = require('./welsh/welsh');
 const cardMachines = require('./card-machines');
 const hardware = require('./hardware-catalogue');
 
+/** Blog posts that have Welsh (src/welsh/blog-posts.json; their words are cy-blog.json). The others stay English. */
+const POSTS = new Set(require('./welsh/blog-posts.json').map((slug) => `/blog/${slug}`));
+
 /** Pages with a Welsh address of their own; the sitemap lists the same ones. */
 const PUBLIC = new Set([
   '/', '/pricing', '/hardware', '/trial', '/card-machines', '/help', '/blog', '/about', '/download', '/training', '/career',
@@ -18,17 +21,18 @@ const PUBLIC = new Set([
   ...cardMachines.LIST.map((c) => `/${c.slug}`), ...hardware.PRODUCTS.map((p) => `/hardware/${p.slug}`),
 ]);
 const clean = (p) => (p.length > 1 ? p.replace(/\/+$/, '') : p);
-const isPublic = (p) => PUBLIC.has(clean(p));
+const isPublic = (p) => PUBLIC.has(clean(p)) || POSTS.has(clean(p));
 // The admin panel, the APIs and the files stay as they are.
 const isNever = (p) => /^\/(admin|api|webhooks|app|health|\.well-known|received_)(\/|$)/.test(p) || /\.[a-z0-9]{2,11}$/i.test(p);
 
 const welsh = createWelsh({
-  dict: path.join(__dirname, 'welsh', 'cy.json'),
+  dict: [path.join(__dirname, 'welsh', 'cy.json'), path.join(__dirname, 'welsh', 'cy-blog.json')],
   live: path.join(__dirname, 'welsh', 'cy-live.json'),
   isPublic,
   isNever,
   origin: (req) => req.res.locals.SITE_URL || 'https://vesopaepos.com',
-  own: ['bl-post-body', 'bl-card-title', 'bl-card-excerpt'],
+  // The words of a post with no Welsh: left alone (views/blog-*.ejs mark them).
+  own: ['bl-own'],
   css: '.header_right .lang-switch{display:inline-flex;align-items:center;justify-content:center;min-height:40px;padding:0 10px;margin-right:4px;border-radius:10px;color:#fff;font-weight:600;font-size:15px;text-decoration:none;white-space:nowrap}'
     + '.header_right .lang-switch:hover{color:#a5c715;background:rgba(165,199,21,.14)}'
     + '@media(max-width:1180px){.header_right .lang-switch{padding:0 8px;font-size:14px;margin-right:0}.header_right .lang-switch .ls-full{display:none}.header_right .lang-switch .ls-short{display:inline}}'
