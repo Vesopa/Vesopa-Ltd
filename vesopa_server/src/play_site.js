@@ -166,8 +166,9 @@ function show(s){
   const sp=s.spotify||{},am=s.apple||{};
   const state=(id,ready,on,text,warn)=>{const e=document.getElementById(id);e.textContent=!ready?'Not set up yet.':on?text:'Not connected.';e.className=ready&&on?(warn?'bad':'ok'):'muted'};
   state('sp-state',s.configured.spotify,sp.connected,'Connected: '+(sp.account||'Spotify')+(sp.premium===false?' (not Premium)':''),sp.premium===false);
+  if(sp.refused){const e=document.getElementById('sp-state');e.textContent=sp.last_error;e.className='bad'}
   state('am-state',s.configured.apple,am.connected,'Connected');
-  document.getElementById('sp-go-text').textContent=sp.connected?'Connect a different account on':'Connect with';
+  document.getElementById('sp-go-text').textContent=sp.connected||sp.refused?'Connect a different account on':'Connect with';
   if(s.configured.apple&&!am.connected)apple().catch(()=>{});
 }
 // Apple's MusicKit is a whole music player, so it is fetched only while Apple

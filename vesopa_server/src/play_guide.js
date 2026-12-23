@@ -79,6 +79,7 @@ function guidePage(base, { canSignIn = false } = {}) {
 <h3>“That code has expired”</h3><p>Codes work for 15 minutes. Make a new one on the till or in Vesopa Go.</p>
 <h3>No speaker is listed</h3><p>Open Spotify on the speaker, phone or computer you want to use, signed in to the same account. A speaker is only listed while it is on.</p>
 <h3>“This account is not Premium”</h3><p>Spotify only lets Premium accounts be controlled. Upgrade the account, or connect one that has Premium.</p>
+<h3>“This Spotify account can’t be used yet”</h3><p>Spotify only lets accounts Vesopa has added use Vesopa Play. Connect another account, or send Vesopa support the email of this one to be added.</p>
 <h3>“Spotify asked to be connected again”</h3><p>Spotify asks for a new sign-in every 180 days. Connect it again, the same way as the first time.</p>
 <h3>“This Spotify sign-in has expired”</h3><p>The Spotify page was open for too long. Start again from the till, Vesopa Go or the back office.</p>
 <h3>Apple’s window does not open</h3><p>Allow pop-up windows for play.vesopa.com in your browser. Then press <b>Connect with Apple Music</b> again.</p>
