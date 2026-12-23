@@ -460,7 +460,8 @@ class _SpeakersListState extends ConsumerState<SpeakersList> {
           icon: speakerIcon('${d['type']}'),
           name: '${d['name']}',
           about: _apple && d['active'] != true ? tr('Spotify only') : d['asleep'] == true ? tr('Asleep, tap to wake') : tr('Spotify speaker'),
-          on: d['active'] == true,
+          // With Apple Music chosen, only one that really plays Spotify beside it.
+          on: d['active'] == true && (!_apple || now.playing),
           moving: d['active'] == true && now.playing,
           star: d['favourite'] == true,
           off: _apple && d['active'] != true || d['restricted'] == true,

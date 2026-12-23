@@ -146,7 +146,10 @@ class PlayButtons extends StatelessWidget {
 
 /// Where the song is, with its times. With no song it lies still.
 class PlaySeek extends StatelessWidget {
-  const PlaySeek({super.key, required this.at, required this.of, required this.onChanged, required this.onChangeEnd});
+  const PlaySeek({super.key, required this.at, required this.of, this.still = false, required this.onChanged, required this.onChangeEnd});
+
+  /// The song only would play: its length is known, its line does not move yet.
+  final bool still;
 
   /// In milliseconds; [of] is 0 while nothing plays.
   final int at, of;
@@ -155,7 +158,7 @@ class PlaySeek extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final style = TextStyle(fontSize: 15, color: context.playQuiet, fontFeatures: Tp.tabular);
-    final song = of > 0;
+    final song = of > 0 && !still;
     return MediaQuery.withClampedTextScaling(
       maxScaleFactor: 1.5,
       child: Row(children: [

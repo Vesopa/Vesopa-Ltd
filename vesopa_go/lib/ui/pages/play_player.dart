@@ -85,7 +85,7 @@ class PlayerView {
   final String? speaker;
   final IconData speakerIcon;
 
-  Widget seek() => PlaySeek(at: at, of: of, onChanged: onSeek, onChangeEnd: onSeekEnd);
+  Widget seek() => PlaySeek(at: at, of: of, still: last, onChanged: onSeek, onChangeEnd: onSeekEnd);
 
   Widget buttons({bool centred = true, bool spread = false}) => PlayButtons(
         playing: playing,
@@ -168,7 +168,7 @@ class _SpotifyOfState extends ConsumerState<_SpotifyOf> {
       final uri = n.last ?? home?.playlists.map((p) => '${p['uri'] ?? ''}').where((u) => u.isNotEmpty).firstOrNull;
       if (uri != null) return n.play(uri);
       await n.toggle();
-      if (mounted && !ref.read(playNowProvider).playing) unawaited(showPlayLibrary(context));
+      if (mounted && !ref.read(playNowProvider).playing) unawaited(showPlayLibrary(_page(context)));
     });
     if (mounted) setState(() => _starting = false);
   }
@@ -192,7 +192,7 @@ class _SpotifyOfState extends ConsumerState<_SpotifyOf> {
                 : home.spotifyAccount['premium'] == false
                     ? tr('Spotify lets only Premium accounts be controlled.')
                     : null;
-    final of = item != null && shut == null ? now.durationMs : 0;
+    final of = shut != null ? 0 : (song?['duration_ms'] as num?)?.toInt() ?? 0;
     return widget.builder(
       context,
       PlayerView(
@@ -288,7 +288,7 @@ class _AppleOfState extends ConsumerState<_AppleOf> {
     final home = ref.read(playHomeProvider).apple;
     final t = await AppleMusicOnDevice.last() ?? home?.recent.firstOrNull ?? home?.playlists.firstOrNull;
     if (!mounted) return;
-    if (t == null) return unawaited(showAppleLibrary(context));
+    if (t == null) return unawaited(showAppleLibrary(_page(context)));
     await _do(() => AppleMusicOnDevice.playItem(t));
   }
 
@@ -367,6 +367,9 @@ class PlayBlack extends StatelessWidget {
 }
 
 const _ground = Color(0xFF10120F);
+
+/// A sheet opened from the black bar wears the page's own colours.
+BuildContext _page(BuildContext context) => Navigator.of(context).context;
 
 /// The black bar at the foot of the page, for the room there is:
 ///   * wide and tall (iPad across): song | controls and the seek line | volume;
@@ -474,7 +477,7 @@ class PlayBar extends StatelessWidget {
           child: InkWell(
             key: const ValueKey('play-speaker'),
             borderRadius: BorderRadius.circular(14),
-            onTap: () => v.openSpeakers(context, connected: connected),
+            onTap: () => v.openSpeakers(_page(context), connected: connected),
             child: ConstrainedBox(
               constraints: const BoxConstraints(minHeight: 48),
               child: Padding(
@@ -626,11 +629,17 @@ class _PlayerSheetState extends ConsumerState<PlayerSheet> {
             heightFactor: 0.96,
             child: LayoutBuilder(builder: (context, box) {
               final side = box.maxWidth / context.playText >= 700;
-              final cover = side ? math.min(box.maxWidth * 0.38, box.maxHeight * 0.56) : math.min(box.maxWidth - 48, box.maxHeight * 0.44);
+              // A TV or a phone turned: the cover stands beside its controls.
+              final low = side && box.maxHeight < 620;
+              final cover = low
+                  ? math.min(box.maxWidth * 0.36, box.maxHeight - 110)
+                  : side
+                      ? math.min(box.maxWidth * 0.38, box.maxHeight - 450)
+                      : math.min(box.maxWidth - 48, box.maxHeight * 0.44);
+              final art = playArt(v.image, cover.clamp(120, 460).toDouble(), loading: v.loading, corner: 8, label: v.title == null ? null : tr('Cover of {0}', [v.title!]));
               final connected = ref.read(playHomeProvider.notifier).spotifyOn;
               final song = Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-                Center(child: playArt(v.image, cover.clamp(120, 460).toDouble(), loading: v.loading, corner: 8, label: v.title == null ? null : tr('Cover of {0}', [v.title!]))),
-                const SizedBox(height: 18),
+                if (!low) ...[Center(child: art), const SizedBox(height: 18)],
                 Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
                   Expanded(child: PlaySong(v: v, size: 28, second: 19, lines: 2)),
                   if (v.likeId != null) SizedBox.square(dimension: 56, child: LikeButton(id: v.likeId!, size: 32)),
@@ -683,7 +692,16 @@ class _PlayerSheetState extends ConsumerState<PlayerSheet> {
                   ),
                 ),
                 Expanded(
-                  child: side && next != null
+                  child: low
+                      ? Padding(
+                          padding: const EdgeInsets.symmetric(horizontal: 32),
+                          child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                            art,
+                            const SizedBox(width: 36),
+                            Expanded(child: SingleChildScrollView(padding: const EdgeInsets.only(bottom: 24), child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [song, if (next != null) ...[const SizedBox(height: 26), next]]))),
+                          ]),
+                        )
+                      : side && next != null
                       ? Padding(
                           padding: const EdgeInsets.symmetric(horizontal: 32),
                           child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [

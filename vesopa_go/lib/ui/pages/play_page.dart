@@ -386,7 +386,7 @@ class _PlayPageState extends ConsumerState<PlayPage> {
     return ListView(padding: EdgeInsets.fromLTRB(0, wide ? 0 : 2, 0, 28), children: [
       if (!wide) inset(_top(context, home, width: width, large: large)),
       covers,
-      SizedBox(height: wide ? 18 : 12),
+      SizedBox(height: wide ? 8 : 12),
       if (wide)
         inset(LayoutBuilder(builder: (context, box) {
           final each = (box.maxWidth - gap * 2) / 3;

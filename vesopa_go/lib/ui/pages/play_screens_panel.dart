@@ -285,8 +285,10 @@ class _ScreenCard extends StatelessWidget {
         final words = Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
           Text(name, maxLines: 2, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 18, height: 1.2, fontWeight: FontWeight.w700)),
           const SizedBox(height: 2),
-          Text(does, maxLines: 3, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 15, height: 1.25, fontWeight: asks ? FontWeight.w700 : null, color: asks ? context.playInk : context.playQuiet)),
-          if (on) const Padding(padding: EdgeInsets.only(top: 3), child: OnNow()),
+          Wrap(spacing: 9, runSpacing: 2, children: [
+            Text(does, maxLines: 3, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 15, height: 1.25, fontWeight: asks ? FontWeight.w700 : null, color: asks ? context.playInk : context.playQuiet)),
+            if (on) const OnNow(),
+          ]),
         ]);
         final keys = _Keys(id: id, role: role, moving: moving, onRole: onRole);
         return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
@@ -298,7 +300,7 @@ class _ScreenCard extends StatelessWidget {
               onTap: moving == null ? onTap : null,
               child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
                 ScreenPicture(role: role, screen: screen, width: box.maxWidth),
-                if (!beside) Padding(padding: const EdgeInsets.only(top: 8), child: ConstrainedBox(constraints: BoxConstraints(minHeight: down ? 0 : 64 * context.playText), child: words)),
+                if (!beside) Padding(padding: const EdgeInsets.only(top: 8), child: ConstrainedBox(constraints: BoxConstraints(minHeight: down ? 0 : 44 * context.playText), child: words)),
               ]),
             ),
           ),

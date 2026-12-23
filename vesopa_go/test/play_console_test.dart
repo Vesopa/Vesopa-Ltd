@@ -513,7 +513,7 @@ void main() {
     'expired': ((a) => a.spotify = {'connected': false, 'status': 'expired'}, ['Spotify asked to be connected again.', 'Connect with'], []),
     'not-set-up': ((a) { a.configured = const {'spotify': false, 'apple': false}; a.spotify = {'connected': false}; }, ['Not set up on this back office yet.'], ['Connect with']),
     'not-premium': ((a) => a.spotify = {'connected': true, 'premium': false, 'account': 'M'}, ['This account is not Premium: Spotify does not let it be controlled.', 'Use another account'], ['Playlists']),
-    'nothing-playing': ((a) => a.playing = false, ['Last played', 'Late Service', 'Playlists'], ['Nothing playing']),
+    'nothing-playing': ((a) => a.playing = false, ['Last played', 'Late Service', '0:00', '3:11', 'Playlists'], ['Nothing playing']),
     'old-back-office': ((a) => a.alexaThere = false, ['Echos need the newest back office.', 'Late Service'], ['Connect Alexa']),
     'old-screens': ((a) => a.live = 'old', ['Flat white, Toastie', '#12 Table 4 · 2 mains'], []),
     'no-screens': ((a) { a.echos = false; a.alexaConnected = false; }, ['No screens yet', 'Connect Alexa'], []),
@@ -1349,6 +1349,8 @@ void main() {
     final (api, box) = await open(tester, const Size(390, 844), Brightness.light, GlobalKey());
     final nav = Navigator.of(tester.element(find.byType(PlayPage)));
     nav.pop();
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 1));
     await tester.pump(const Duration(seconds: 1));
     api.down = true; // and even when the back office does not answer just now
     unawaited(nav.pushNamed('/play'));
