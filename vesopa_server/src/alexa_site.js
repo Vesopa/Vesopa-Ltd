@@ -7,7 +7,7 @@
  *   GET  /alexa/start     sign in with Vesopa, as Alexa's own application
  *   GET  /alexa/callback  ... and back (on play.vesopa.com)
  *   POST /alexa/do        connect, disconnect, unlink, rename, change a screen,
- *                         sign out
+ *                         sign out, say which names are on one Echo
  *   GET  /alexa/return    back from Amazon after Connect
  *   GET  /alexa/app       the address the Alexa app gives a phone that has
  *                         Vesopa Go: Go opens at Allow (loyalty_host.js names
@@ -77,8 +77,9 @@ function siteRoutes({ pool, svc, client, signedIn, sitesOf, now = () => Date.now
     if (refused || !sites.length) return sorry(res, 403, refused ? "Your role does not include connecting the venue's music. Ask a manager to do this." : 'This login has no active venue to connect.');
     const site = sites.find((x) => String(x.id) === String(req.query.site)) || sites.find((x) => x.home) || sites[0];
     await svc.ensure();
-    const [accounts, echos, look] = await Promise.all([svc.accounts.list(site.contact_email), svc.devices(site.contact_email), svc.looks(site.contact_email)]);
-    return send(res, 200, managePage({ user: s.user, csrf: s.csrf, sites, site, accounts, echos, canConnect, done: req.query.done, ...look }));
+    const [accounts, list, look] = await Promise.all([svc.accounts.list(site.contact_email), svc.echoList(site.contact_email), svc.looks(site.contact_email)]);
+    const echos = list.devices.map((d, i) => ({ ...d, names: list.echos[i].names }));
+    return send(res, 200, managePage({ user: s.user, csrf: s.csrf, sites, site, accounts, echos, older: list.older_echos, canConnect, done: req.query.done, ...look }));
   }));
 
   router.get('/alexa/app', only((req, res) => {
@@ -122,7 +123,9 @@ function siteRoutes({ pool, svc, client, signedIn, sitesOf, now = () => Date.now
     }
     if (b.act === 'disconnect') await svc.disconnect(office, b.id);
     else if (b.act === 'unlink') await svc.unlink(office, b.id);
-    else if (b.act === 'role') await svc.setRole(office, b.id, String(b.role));
+    else if (b.act === 'echo') {
+      try { await svc.setEcho(office, b.id, String(b.echo || '')); } catch (e) { if (!e.status) throw e; return sorry(res, e.status, e.message); }
+    } else if (b.act === 'role') await svc.setRole(office, b.id, String(b.role));
     else if (b.act === 'settings') await svc.saveSettings(office, { look: b.look, motion: b.motion === '1', adverts: b.adverts === '1', sounds: b.sounds === '1', locked: b.locked === '1' });
     else if (b.act === 'name') await svc.rename(office, b.id, b.name);
     else return sorry(res, 400, 'Choose something to do.');

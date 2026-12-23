@@ -67,8 +67,16 @@ function authorizeUrl({ state, challenge, redirect }) {
 }
 
 class SpotifyError extends Error {
-  constructor(message, status, body) { super(message); this.name = 'SpotifyError'; this.status = status; this.body = body; }
+  constructor(message, status, body, code) { super(message); this.name = 'SpotifyError'; this.status = status; this.body = body; if (code) this.code = code; }
 }
+
+/**
+ * While Spotify's app "Vesopa Play" is in Development Mode, an account not
+ * listed under User Management at developer.spotify.com gets a 403 with no
+ * reason to every call (owner's screenshot, 2026-12-21). Vesopa adds it there;
+ * the venue can only use another account or ask.
+ */
+const REFUSED = "This Spotify account can't be used with Vesopa Play yet. Use another account, or ask Vesopa to add it.";
 
 async function tokenCall(params, fetchImpl) {
   const res = await fetchImpl(`${ACCOUNTS()}/api/token`, {
@@ -108,18 +116,19 @@ async function api({ accessToken, method = 'GET', path, query, body, fetchImpl =
   if (!res.ok) {
     const e = j.error || {};
     let message = (typeof e === 'string' ? e : e.message) || `Spotify answered ${res.status}`;
-    if (e.reason === 'PREMIUM_REQUIRED' || /premium/i.test(message)) message = 'Spotify Premium is needed to control playback.';
-    else if (e.reason === 'NO_ACTIVE_DEVICE' || res.status === 404) message = 'No Spotify device is playing. Choose a speaker first.';
+    let code;
+    if (e.reason === 'PREMIUM_REQUIRED' || /premium/i.test(message)) { message = 'Spotify Premium is needed to control playback.'; code = 'spotify_premium'; }
+    else if (e.reason === 'NO_ACTIVE_DEVICE' || res.status === 404) { message = 'No Spotify device is playing. Choose a speaker first.'; code = 'spotify_no_speaker'; }
+    // The account is fine: this command is not possible now, or was not allowed at sign-in.
+    else if (res.status === 403 && /scope/i.test(message)) message = 'Spotify was not given permission for this. Connect Spotify again.';
+    else if (res.status === 403 && (e.reason || /restriction|command failed/i.test(message))) message = 'Spotify does not allow that right now.';
+    else if (res.status === 403) { message = REFUSED; code = 'spotify_refused'; }
     // Spotify's own words for its 5xx are "Server error." (owner's screenshot,
     // 2026-12-20): say what it means instead.
-    // Spotify's app "Vesopa Play" is still in Development Mode: an account not
-    // listed under User Management at developer.spotify.com gets a bare 403
-    // (owner's screenshot, 2026-12-21: "Spotify answered 403").
-    else if (res.status === 403) message = 'Spotify refused this account: the Spotify account connected here is not yet allowed to use Vesopa Play. Vesopa adds it at developer.spotify.com (User Management); then try again.';
     else if (res.status >= 500) message = 'Spotify did not answer properly just now. Choose a speaker, or try again in a moment.';
-    throw new SpotifyError(message, res.status, j);
+    throw new SpotifyError(message, res.status, j, code);
   }
   return j;
 }
 
-module.exports = { SCOPES, configured, redirectUri, pkce, authorizeUrl, exchangeCode, refresh, api, SpotifyError };
+module.exports = { SCOPES, configured, redirectUri, pkce, authorizeUrl, exchangeCode, refresh, api, SpotifyError, REFUSED };
