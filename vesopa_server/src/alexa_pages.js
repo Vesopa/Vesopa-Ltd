@@ -145,16 +145,17 @@ function introPage() {
 
 const when = (d) => (d ? new Date(d).toLocaleString('en-GB', { timeZone: 'Europe/London', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : null);
 const SAID = {
-  connected: 'Alexa is connected. Say "Alexa, open Vesopa Screen" to each Echo, then choose what it shows.',
-  role: 'Changed. If the screen is off, or it is for order sounds, say "Alexa, open Vesopa Screen" to that Echo.',
+  connected: 'Alexa is connected. Say "Alexa, open Customer Display" to each Echo. It appears here, and you can change what it shows.',
+  role: 'Changed. If that Echo is off, say "Alexa, open Customer Display", "Alexa, open Kitchen Display" (for order sounds too) or "Alexa, open Display Music" to it.',
   name: 'Name saved.',
+  echo: 'Saved.',
   settings: 'Saved. Each Echo changes in a few seconds.',
   unlink: 'Unlinked. That Echo no longer shows this venue.',
   disconnect: 'Disconnected. Those Echos no longer show this venue.',
 };
 
 /** play.vesopa.com/alexa, signed in. */
-function managePage({ user, csrf, sites, site, accounts, echos, canConnect, done, settings = { look: 'vesopa', motion: true, adverts: true, sounds: true, locked: false }, venueLook = {} }) {
+function managePage({ user, csrf, sites, site, accounts, echos, older = [], canConnect, done, settings = { look: 'vesopa', motion: true, adverts: true, sounds: true, locked: false }, venueLook = {} }) {
   const look = settings.look === 'venue' ? venueLook : {};
   const form = (act, id, inner, cls = '') => `<form method="post" action="/alexa/do"${cls ? ` class="${cls}"` : ''}><input type="hidden" name="csrf" value="${esc(csrf)}"><input type="hidden" name="site" value="${esc(site.id)}"><input type="hidden" name="id" value="${esc(id)}"><input type="hidden" name="act" value="${act}">${inner}</form>`;
   const said = Object.hasOwn(SAID, String(done)) ? SAID[done] : '';
@@ -167,9 +168,15 @@ function managePage({ user, csrf, sites, site, accounts, echos, canConnect, done
 
   const units = echos.map((d) => {
     const seen = when(d.last_seen);
-    return `<div class="unit">${d.screen === false ? speaker(d.role, look) : echo(d.role, look)}<h3>${esc(d.name)}</h3><p class="muted">${seen ? `Last used ${esc(seen)}` : 'Not used yet'}</p>
+    // One Echo is a row for each name (alexa_echos.js), and Amazon never says
+    // which are the same one: the owner can put it right.
+    const names = d.names || [];
+    const joins = echos.filter((x) => x !== d && x.kind === d.kind && !(x.names || []).some((n) => names.some((m) => m.skill === n.skill)));
+    const which = names.length > 1 ? names.map((n) => form('echo', n.id, `<input type="hidden" name="echo" value="own"><button class="btn ghost" style="width:100%">${esc(n.name)} is on another Echo</button>`)).join('') : '';
+    const same = names.length === 1 ? joins.map((x) => form('echo', names[0].id, `<input type="hidden" name="echo" value="${esc(x.echo)}"><button class="btn ghost" style="width:100%">Same Echo as ${esc(x.name)}</button>`)).join('') : '';
+    return `<div class="unit">${d.screen === false ? speaker(d.role, look) : echo(d.role, look)}<h3>${esc(d.name)}</h3><p class="muted">${seen ? `Last used ${esc(seen)}` : 'Not used yet'}</p>${names.length ? `<p class="muted">Linked as ${esc(names.map((n) => n.name).join(', '))}</p>` : ''}
 ${form('role', d.id, `<div class="pick" role="group" aria-label="What ${esc(d.name)} does"${d.screen === false ? ' style="grid-template-columns:1fr 1fr"' : ''}>${choicesFor(d).map((r) => `<button name="role" value="${r.role}" aria-pressed="${r.role === d.role}">${r.short}</button>`).join('')}</div>`)}
-<details><summary>Rename or unlink</summary><div class="more">${form('name', d.id, `<input class="text" name="name" maxlength="60" value="${esc(d.named ? d.name : '')}" placeholder="Bar, Pass, Counter" aria-label="Name for this Echo"><button class="btn ghost">Save</button>`, 'row')}${form('unlink', d.id, '<button class="btn ghost" style="width:100%">Unlink this Echo</button>')}</div></details></div>`;
+<details><summary>Rename or unlink</summary><div class="more">${form('name', d.id, `<input class="text" name="name" maxlength="60" value="${esc(d.named ? d.name : '')}" placeholder="Bar, Pass, Counter" aria-label="Name for this Echo"><button class="btn ghost">Save</button>`, 'row')}${which}${same}${form('unlink', d.id, '<button class="btn ghost" style="width:100%">Unlink this Echo</button>')}</div></details></div>`;
   }).join('');
 
   const people = accounts.map((a) => `<div class="acct"><div class="t"><b>${esc(a.linked_by || 'Amazon account')}</b><span class="muted">Connected ${esc(when(a.linked_at) || '')}</span></div>
@@ -179,7 +186,9 @@ ${form('role', d.id, `<div class="pick" role="group" aria-label="What ${esc(d.na
 ${sites.length > 1 ? `<form class="venue" method="get" action="/alexa"><div><label for="site">Venue</label><select id="site" name="site">${sites.map((x) => `<option value="${esc(x.id)}"${x === site ? ' selected' : ''}>${esc(x.name)}</option>`).join('')}</select></div><button class="btn ghost">Show</button></form>` : ''}</div>
 ${said ? `<p class="note" role="status">${esc(said)}</p>` : ''}${connect}
 ${connect ? '' : `<div class="sec"><h2>Echos</h2><span>${echos.length || 'None yet'}</span></div>
-${units ? `<div class="grid">${units}</div>` : `<div class="panel start"><div><h2>Set up your first Echo</h2><p>Say <b>"Alexa, open Vesopa Screen"</b> to it, then touch what it should show. It appears here.</p></div>${echo('kitchen')}</div>`}
+${units ? `<div class="grid">${units}</div>` : `<div class="panel start"><div><h2>Set up your first Echo</h2><p>Say <b>"Alexa, open Customer Display"</b> to it. It appears here, and you can change what it shows.</p></div>${echo('customer')}</div>`}
+<p class="muted">Say "Alexa, open Customer Display", "Alexa, open Kitchen Display" or "Alexa, open Display Music" to any Echo. Each name is linked to an Echo once. Kitchen Display and Display Music ask for a six-digit code from Vesopa Go.</p>
+${older.length ? `<details><summary>Older Echos</summary><p>These are probably the same Echos from before Alexa was connected again. One that is used comes back to the list.</p>${older.map((d) => `<div class="acct"><div class="t"><b>${esc(d.name)}</b><span class="muted">Last used ${esc(when(d.last_seen) || '')}</span></div>${form('unlink', d.id, '<button class="btn ghost">Remove</button>')}</div>`).join('')}</details>` : ''}
 <div class="sec"><h2>Amazon accounts</h2><span>${accounts.length || 'None'}</span></div>
 <div class="panel">${people || '<p style="margin-top:0">These Echos were linked with a code. Connect the Amazon account to add more without one.</p>'}<div style="margin-top:18px">${canConnect ? `${form('connect', '', `<button class="btn ${people ? 'ghost' : 'main'}">${people ? 'Connect another account' : 'Connect Alexa'}</button>`)}${app}` : app.replace('Use the Alexa app instead', 'Connect an account in the Alexa app')}</div></div>`}
 <div class="sec"><h2>How the screens look</h2></div>

@@ -12,18 +12,29 @@
 
   var ctx = null, master = null, fx = null, on = false, stopping = null;
   var LEVEL = 1;        // the file is already mixed quiet
-  var music = new Audio('/media/calm-piano.mp3');
-  music.loop = true;
-  music.preload = 'none';
-  music.setAttribute('playsinline', '');
+  // Played with Web Audio, not an <audio> element: for an <audio> of any length
+  // Chrome on Android puts a player in the phone's notifications (the owner,
+  // 2026-12-23, on Android: "the player running inside the chrome").
+  var tune = null, music = null;
+  function play() {
+    if (tune) return start();
+    fetch('/media/calm-piano.mp3').then(function (r) { return r.arrayBuffer(); })
+      .then(function (b) { return new Promise(function (yes, no) { ctx.decodeAudioData(b, yes, no); }); })
+      .then(function (t) { tune = t; start(); }).catch(function () {});
+  }
+  function start() {
+    if (!on || music || document.hidden) return;
+    music = ctx.createBufferSource();
+    music.buffer = tune; music.loop = true;
+    music.connect(master); music.start();
+  }
+  function halt() { if (music) { music.stop(); music.disconnect(); music = null; } }
 
   function build() {
     ctx = new AC();
     master = ctx.createGain();
     master.gain.value = 0;
     master.connect(ctx.destination);
-    // Through the graph so it can fade: iPhones ignore an audio element's volume.
-    ctx.createMediaElementSource(music).connect(master);
     fx = ctx.createGain();
     fx.gain.value = 1;
     fx.connect(ctx.destination);
@@ -44,8 +55,11 @@
   // iPhone: with the silent switch on, Safari mutes Web Audio unless the page
   // is also playing media. A looping, silent <audio> (and, on newer Safari,
   // the audio session set to playback) lets the sound through, as a video would.
+  // Only there: on Android it would only be one more thing playing.
   var keepAlive = null;
+  var apple = /iP(hone|ad|od)/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
   function unmuteIOS() {
+    if (!apple) return;
     try { if (navigator.audioSession) navigator.audioSession.type = 'playback'; } catch (e) {}
     if (!keepAlive) {
       var n = 4410, b = new ArrayBuffer(44 + n * 2), v = new DataView(b);
@@ -72,8 +86,8 @@
     btn.classList.toggle('on', on);
     btn.querySelector('span').textContent = on ? 'Sound on' : 'Sound';
     clearTimeout(stopping);
-    if (on) music.play().catch(function () {});
-    else stopping = setTimeout(function () { music.pause(); }, 900);
+    if (on) play();
+    else stopping = setTimeout(halt, 900);
   }
   btn.addEventListener('click', function () { set(!on); });
 
@@ -93,7 +107,7 @@
   // Quiet when the tab is hidden.
   document.addEventListener('visibilitychange', function () {
     if (!ctx || !on) return;
-    if (document.hidden) { music.pause(); ctx.suspend(); } else { ctx.resume(); music.play().catch(function () {}); }
+    if (document.hidden) { ctx.suspend(); if (keepAlive) keepAlive.pause(); } else { ctx.resume(); if (apple) unmuteIOS(); play(); }
   });
 
   // The way in, as vesopasoftware.com does it: once a visit, a short welcome

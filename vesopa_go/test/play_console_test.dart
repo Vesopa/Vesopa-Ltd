@@ -791,6 +791,7 @@ void main() {
 
       // A TV already showing Vesopa can be given another screen, or stopped.
       await tester.dragUntilVisible(find.byKey(const ValueKey('screen-tv-tv1')), find.descendant(of: sheet, matching: find.byType(ListView)), const Offset(0, 80));
+      expect(find.textContaining('say "Alexa, open Kitchen Display" to that Echo', skipOffstage: false), findsOneWidget);
       await tap(find.byKey(const ValueKey('screen-tv-tv1')));
       expect(find.byKey(const ValueKey('show-stop')), findsOneWidget);
       expect(find.byKey(const ValueKey('show-kitchen')), findsOneWidget);
@@ -847,6 +848,11 @@ void main() {
     expect(api.reads, contains('/till/play/spotify/player'));
     await tester.pump(const Duration(seconds: 1));
     await _close(tester, box);
+  });
+
+  test('each screen has its own name to say to Alexa', () {
+    expect([for (final r in ['customer', 'kitchen', 'nowplaying', 'sounds']) alexaName(r)], ['Customer Display', 'Kitchen Display', 'Display Music', 'Kitchen Display']);
+    expect(echoDoes(const {'role': 'sounds', 'screen': false}), 'Order sounds · say "Alexa, open Kitchen Display" to it to start');
   });
 
   test('only the Alexa app\'s own address asks to connect', () {
