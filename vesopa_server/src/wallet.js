@@ -187,6 +187,8 @@ function walletCore({ pool, secret, clock = () => new Date(), dayNightSchedule =
     // card still carried the Vesopa V and green band because a logo had been
     // uploaded on the Wallet screen, which used to switch the look off).
     brand.look_art = String(slug).toLowerCase();
+    // The Hold Near Reader card's own look (wallet_apple.js, NFC edition only).
+    if (look.nfcCard) brand.nfc_card = look.nfcCard;
 
     // A card with a day look and a night look (venue_looks.js `card`,
     // wallet_daynight.js): the phase's colours, Google pictures and Apple art
