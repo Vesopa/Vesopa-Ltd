@@ -363,7 +363,7 @@ function createAlexa({ pool, play, kitchen = require('./kitchen'), adverts = (of
       const own = rows.find((r) => r.name);
       const screen = shape !== 'none';
       const [top] = rows;
-      const about = { name: own ? own.name : `${kind}${alike[kind] > 1 ? ` ${alike[kind]}` : ''}`, named: Boolean(own), kind, screen, roles: screen ? ROLES : SPEAKER_ROLES, till: (rows.find((r) => r.till) || {}).till || null, linked_at: rows.map((r) => r.linked_at).sort((a, b) => new Date(a) - new Date(b))[0] };
+      const about = { name: own ? own.name : `${kind}${alike[kind] > 1 ? ` (${alike[kind]})` : ''}`, named: Boolean(own), kind, screen, roles: screen ? ROLES : SPEAKER_ROLES, till: (rows.find((r) => r.till) || {}).till || null, linked_at: rows.map((r) => r.linked_at).sort((a, b) => new Date(a) - new Date(b))[0] };
       devs.push({ id: top.id, role: top.role, skill: top.skill || null, echo: key, ...about, ringing: ringing(top), last_seen: top.last_seen });
       return {
         key, ...about,

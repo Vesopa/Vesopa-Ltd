@@ -192,7 +192,7 @@ async function threeNames() {
   const listed = async () => (await svc.echoList(OFFICE)).echos.map((e) => `${e.name}: ${e.names.map((n) => n.skill).sort().join(' ')}`);
   assert.deepStrictEqual(await listed(), ['Echo Show 5: customer kitchen nowplaying']);
   await to(KITCHEN, await code('kitchen'), { echo: 'second' });
-  assert.deepStrictEqual(await listed(), ['Echo Show 5: customer kitchen nowplaying', 'Echo Show 5 2: kitchen'], 'the same name twice is two Echos');
+  assert.deepStrictEqual(await listed(), ['Echo Show 5: customer kitchen nowplaying', 'Echo Show 5 (2): kitchen'], 'the same name twice is two Echos');
   await svc.rename(OFFICE, row(KITCHEN, 'second').id, 'Pass');
   assert.ok((await svc.devices(OFFICE)).some((d) => d.name === 'Pass'));
 

@@ -41,19 +41,19 @@
   onScroll();
 
   // Films play while the visitor can see them and at no other time: off screen
-  // or in a hidden tab they are paused, and one is only fetched once it is
+  // or in a hidden tab they are paused, and one is only fetched (preload="none") once it is
   // seen (owner, 2026-12-23: "only play the visible area to the user and rest
   // pause"). They have no sound track, no controls and no autoplay attribute.
   // With reduced motion or Save-Data, or if the phone will not start a film
   // (iPhone Low Power Mode), the still frame stays.
   var saving = navigator.connection && navigator.connection.saveData;
-  document.querySelectorAll('video[data-src]').forEach(function (v) {
+  document.querySelectorAll('video[preload="none"]').forEach(function (v) {
     v.muted = true;
     v.controls = false;
     if (reduced || saving || !io) return;
     var seen = false;
     function turn() {
-      if (seen && !document.hidden) { if (!v.getAttribute('src')) v.src = v.getAttribute('data-src'); if (v.paused) v.play().catch(function () {}); } else if (!v.paused) v.pause();
+      if (seen && !document.hidden) { if (v.paused) v.play().catch(function () {}); } else if (!v.paused) v.pause();
     }
     new IntersectionObserver(function (es) { seen = es[es.length - 1].isIntersecting; turn(); }, { threshold: 0.25 }).observe(v);
     document.addEventListener('visibilitychange', turn);
