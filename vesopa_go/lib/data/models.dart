@@ -42,6 +42,10 @@ class Venue {
   final VenueMode mode;
   final String? site;
 
+  /// A venue's test copy, for training (vesopa_server/src/demo_venue.js). Its
+  /// address cannot be a real one: `.invalid` is reserved (RFC 2606).
+  bool get test => office.toLowerCase().endsWith('@vesopa.invalid');
+
   Map<String, Object?> toJson() => {'name': name, 'office': office, 'mode': mode.name, 'site': site};
   factory Venue.fromJson(Map<String, dynamic> j) => Venue(
         name: j['name'] as String? ?? 'Venue',

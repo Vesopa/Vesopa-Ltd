@@ -96,6 +96,22 @@ class LanService {
     await old?.dispose();
   }
 
+  /// This device is moving to another venue: off this one's link, and its key
+  /// forgotten, so a device that cannot reach the back office next does not
+  /// join the old venue's tills on the copy it kept.
+  Future<void> leaveVenue() async {
+    await _stopNode();
+    _token = null;
+    _knownHosts = const [];
+    _serverHosts = const [];
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.remove(_keyCache);
+      await prefs.remove(_knownKey);
+    } catch (_) {}
+    _changed();
+  }
+
   /// Choose this till's place on the link. A master is also pinned in the
   /// back office, so older tills and the screens agree on who it is.
   Future<void> setMode(String mode) async {

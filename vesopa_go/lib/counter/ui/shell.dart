@@ -18,7 +18,6 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../payments/go_terminal.dart';
 import '../../ui/pages/link_screen_page.dart';
 import 'package:vesopa_go/data/models.dart';
-import 'package:vesopa_go/data/recent_venues.dart';
 import 'package:vesopa_go/data/session.dart';
 import 'package:vesopa_go/ui/pages/bill.dart';
 import 'package:vesopa_go/ui/pages/tables.dart';
@@ -32,6 +31,7 @@ import 'package:vesopa_go/ui/theme.dart';
 import 'package:vesopa_go/ui/pages/cards_page.dart';
 import 'package:vesopa_go/ui/pages/card_machine_page.dart' show TeyaMachinesPage;
 import 'package:vesopa_go/ui/pages/licences_page.dart';
+import 'package:vesopa_go/ui/pages/switch_venue.dart';
 import 'package:vesopa_go/ui/pages/customers_page.dart';
 import 'package:vesopa_go/ui/pages/module_gates.dart';
 import 'package:vesopa_go/ui/product_photo.dart';
@@ -692,7 +692,7 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
         ListTile(
           leading: const SizedBox(width: 48, height: 48, child: Center(child: VenueMark(height: 44, maxWidth: 48))),
           title: Text(s.venue?.name ?? '', style: const TextStyle(fontWeight: FontWeight.w700)),
-          subtitle: Text(s.demo ? tr('Demo: nothing is real') : tr('Signed in on this device')),
+          subtitle: Text(s.demo ? tr('Demo: nothing is real') : (s.venue?.test ?? false) ? tr('For training. Nothing done there is real.') : tr('Signed in on this device')),
         ),
         ListTile(
           leading: const Icon(Icons.sync_rounded),
@@ -701,33 +701,11 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
         ),
         if (!s.demo)
           ListTile(
-            leading: const Icon(Icons.switch_account_rounded),
-            title: Text(tr('Switch venue or account')),
-            subtitle: Text(tr('Sign in to another venue or with another Vesopa account')),
-            onTap: () async {
-              if (s.pendingSync > 0) {
-                // Never switch away from sales the back office has not had yet.
-                ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-                  content: Text(tr('{0} sales are still waiting to send. Switch once they have.', [s.pendingSync])),
-                ));
-                return;
-              }
-              final ok = await showDialog<bool>(
-                context: context,
-                builder: (c) => AlertDialog(
-                  title: Text(tr('Switch venue or account?')),
-                  content: Text('This device signs out of ${s.venue?.name ?? 'this venue'} and gives its licence back. '
-                      'Then choose the Vesopa account and venue to sign in to.'),
-                  actions: [
-                    TextButton(onPressed: () => Navigator.pop(c, false), child: Text(tr('Cancel'))),
-                    FilledButton(onPressed: () => Navigator.pop(c, true), child: Text(tr('Switch'))),
-                  ],
-                ),
-              );
-              if (ok != true) return;
-              RecentVenues.switchOnOpen = true;
-              await ref.read(tapProvider.notifier).forgetPhone();
-            },
+            leading: const Icon(Icons.swap_horiz_rounded),
+            title: Text(tr('Switch venue')),
+            subtitle: Text(tr('Another venue on this Vesopa account, or a test venue for training. Needs a manager\'s PIN')),
+            trailing: const Icon(Icons.chevron_right_rounded),
+            onTap: () => openSwitchVenue(context, ref),
           ),
         ListTile(
           leading: const Icon(Icons.logout_rounded, color: Tp.danger),

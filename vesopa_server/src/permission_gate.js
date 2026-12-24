@@ -57,6 +57,11 @@ const RULES = [
   { path: /^\/customer-photo$/, read: CUSTOMERS, write: ['people.edit'] },
   { path: /^\/import\/customers(\/|$)/, read: ['people.customers'], write: ['people.edit'], reads: ['POST:/import/customers/preview'] },
 
+  // The test venue (demo_venue.js). Every page asks GET /demo for its banner;
+  // the page itself shows the training PINs, so it reads as Staff does.
+  { path: /^\/demo\/setup$/, read: ['people.staff'] },
+  { path: /^\/demo(\/|$)/, write: ['people.edit'] },
+
   // Sales and reports.
   { path: /^\/reports\/schedules(\/|$)/, read: ['reports.schedules'], write: ['reports.schedules.edit'], reads: ['POST:/reports/schedules/:id/export'] },
   { path: /^\/reports\/schedule-options$/, read: ['reports.schedules'] },

@@ -108,9 +108,12 @@ const SETUP = [
   { table: 'epos_fonts' },
 
   { table: 'epos_promotions' },
-  { table: 'epos_promotion_products', links: { promotion_id: 'epos_promotions' } },
+  // Which products an offer covers. These two name no venue, only their offer
+  // (`childOf`), so they are found by it: until 2026-12-24 they were skipped
+  // as having no venue, and no deal ever worked in a practice venue.
+  { table: 'epos_promotion_products', links: { promotion_id: 'epos_promotions' }, childOf: 'promotion_id' },
   { table: 'bo_mix_match' },
-  { table: 'bo_mix_match_products', links: { mix_match_id: 'bo_mix_match' } },
+  { table: 'bo_mix_match_products', links: { mix_match_id: 'bo_mix_match' }, childOf: 'mix_match_id' },
 
   { table: 'epos_kitchen_screens' },
   // Never the venue's own online Dojo key: a practice venue taking a payment
@@ -123,6 +126,13 @@ const SETUP = [
   // What the venue has switched on (memberships, events): the till and Go
   // show their keys by it.
   { table: 'bo_venue_modules' },
+  // How the venue set up Vesopa Go, its country, its money and its language
+  // (2026-12-23): without them Go in the practice venue ran on the defaults
+  // and did not look or behave like the one the staff use.
+  { table: 'epos_go_options' },
+  { table: 'bo_venue_region' },
+  { table: 'bo_venue_currency' },
+  { table: 'bo_venue_language' },
 
   // The public menu. A practice venue must not answer on the real venue's
   // address, and should not be reachable from the street at all -- so the slug
@@ -363,7 +373,8 @@ async function isDemo(db, email) {
  */
 async function copyTable(db, entry, ctx) {
   const shape = await shapeOf(db, entry.table);
-  if (!shape || !shape.tenant) return { table: entry.table, rows: 0, skipped: true };
+  const child = shape && !shape.tenant && entry.childOf;
+  if (!shape || (!shape.tenant && !child)) return { table: entry.table, rows: 0, skipped: true };
 
   const fromValue = shape.tenantIsId ? ctx.fromId : ctx.fromEmail;
   const toValue = shape.tenantIsId ? ctx.toId : ctx.toEmail;
@@ -371,10 +382,19 @@ async function copyTable(db, entry, ctx) {
   const where = entry.where ? ` AND (${entry.where})` : '';
   let source;
   try {
-    [source] = await db.query(
-      `SELECT * FROM \`${entry.table}\` WHERE \`${shape.tenant}\` = ?${where}`,
-      [fromValue]
-    );
+    if (child) {
+      const parents = [...(ctx.ids.get(entry.links[child]) || new Map()).keys()];
+      if (!parents.length) return { table: entry.table, rows: 0 };
+      [source] = await db.query(
+        `SELECT * FROM \`${entry.table}\` WHERE \`${child}\` IN (${parents.map(() => '?').join(', ')})`,
+        parents
+      );
+    } else {
+      [source] = await db.query(
+        `SELECT * FROM \`${entry.table}\` WHERE \`${shape.tenant}\` = ?${where}`,
+        [fromValue]
+      );
+    }
   } catch (e) {
     // A `where` naming a column this release does not have yet (training, say)
     // means there is nothing of that kind to copy.
@@ -434,6 +454,55 @@ async function copyTable(db, entry, ctx) {
 }
 
 /**
+ * Run [fn] in one transaction, so a copy that fails half way leaves the
+ * practice venue exactly as it was instead of with half its products.
+ */
+async function inTransaction(db, fn) {
+  if (typeof db.getConnection !== 'function') return fn(db);
+  const conn = await db.getConnection();
+  try {
+    await conn.beginTransaction();
+    const out = await fn(conn);
+    await conn.commit();
+    return out;
+  } catch (e) {
+    try { await conn.rollback(); } catch { /* the connection has gone */ }
+    throw e;
+  } finally {
+    conn.release();
+  }
+}
+
+/** The account a practice venue is given when the live one has no training accounts. */
+const TRAINEE = Object.freeze({ name: 'Trainee', pins: ['1234', '2468', '1357', '4321', '9753', '8642'] });
+
+/**
+ * Somebody who can sign on. Only training accounts are copied, so a venue
+ * that never made one had a practice venue no PIN could open. This account is
+ * in the practice venue alone: the live venue's staff list is not touched.
+ *
+ * Its PIN is shown on the PIN pad there, so it is never one that anybody at
+ * the live venue has: a manager's PIN is what takes a device back to the real
+ * till (go_venues.js), and on the first venue this was tried at the manager's
+ * was 1234.
+ */
+async function ensureTrainee(db, live, demo) {
+  const shape = await shapeOf(db, 'bo_clarks');
+  if (!shape || !shape.columns.includes('training')) return false;
+  const [have] = await db.query('SELECT * FROM `bo_clarks` WHERE `email` = ?', [demo.contact_email]);
+  if (have.some((c) => c.active == null || Number(c.active) === 1)) return false;
+  const [staff] = await db.query('SELECT * FROM `bo_clarks` WHERE `email` = ?', [live.contact_email]);
+  const taken = new Set(staff.map((c) => String(c.pin_code == null ? '' : c.pin_code).trim()));
+  let pin = TRAINEE.pins.find((x) => !taken.has(x));
+  while (!pin || taken.has(pin)) pin = String(crypto.randomInt(1000, 10000));
+  await db.execute(
+    'INSERT INTO `bo_clarks` (`email`, `pluid`, `clark_name`, `pin_code`, `active`, `training`) VALUES (?, ?, ?, ?, ?, ?)',
+    [demo.contact_email, 1, TRAINEE.name, pin, 1, 1]
+  );
+  return true;
+}
+
+/**
  * Fill a practice venue with a copy of the live venue's setup.
  *
  * Refuses anything but a practice venue as the destination, checked here rather
@@ -468,6 +537,7 @@ async function cloneSetup(db, { fromEmail, toEmail }) {
   for (const [table, column, parent] of LATE_LINKS) {
     await relink(db, ctx, table, column, parent);
   }
+  await ensureTrainee(db, live, demo);
   await db.execute('UPDATE offices SET demo_refreshed_at = NOW() WHERE id = ?', [demo.id]);
   return report;
 }
@@ -496,6 +566,16 @@ async function clearSetup(db, demoEmail, demoId) {
   // Reverse order: children before the parents they point at.
   for (const entry of [...SETUP].reverse()) {
     const shape = await shapeOf(db, entry.table);
+    if (shape && !shape.tenant && entry.childOf) {
+      const above = await shapeOf(db, entry.links[entry.childOf]);
+      if (!above || !above.tenant || !above.auto) continue;
+      await db.execute(
+        `DELETE FROM \`${entry.table}\` WHERE \`${entry.childOf}\` IN
+           (SELECT \`${above.auto}\` FROM \`${entry.links[entry.childOf]}\` WHERE \`${above.tenant}\` = ?)`,
+        [above.tenantIsId ? demoId : demoEmail]
+      );
+      continue;
+    }
     if (!shape || !shape.tenant) continue;
     const value = shape.tenantIsId ? demoId : demoEmail;
     await db.execute(`DELETE FROM \`${entry.table}\` WHERE \`${shape.tenant}\` = ?`, [value]);
@@ -539,14 +619,197 @@ async function ensureDemo(db, liveEmail) {
   if (existing) return existing;
 
   const email = `demo.${live.id}@${DEMO_EMAIL_DOMAIN}`;
-  await db.execute(
-    `INSERT INTO offices (name, contact_email, status, plan, demo_of)
-     VALUES (?, ?, 'active', NULL, ?)`,
-    [`${live.name} — Demo`, email, live.id]
+  // The venue and its copy together: a first copy that failed used to leave an
+  // empty practice venue behind that looked ready.
+  return inTransaction(db, async (tx) => {
+    await tx.execute(
+      `INSERT INTO offices (name, contact_email, status, plan, demo_of)
+       VALUES (?, ?, 'active', NULL, ?)`,
+      [`${live.name} — Demo`, email, live.id]
+    );
+    const demo = await officeByEmail(tx, email);
+    await cloneSetup(tx, { fromEmail: live.contact_email, toEmail: demo.contact_email });
+    return demo;
+  });
+}
+
+// ---------------------------------------------------------------------------
+// Keeping it in step with the live venue
+// ---------------------------------------------------------------------------
+
+let syncTable = null;
+/** One row per practice venue: whether it syncs itself, and how the last one went. */
+function ensureSyncTable(db) {
+  syncTable = syncTable || db.query(
+    `CREATE TABLE IF NOT EXISTS bo_demo_sync (
+       demo_id    INT          NOT NULL PRIMARY KEY,
+       auto_sync  TINYINT(1)   NOT NULL DEFAULT 1,
+       last_ok_at DATETIME     NULL,
+       last_error VARCHAR(255) NULL,
+       error_at   DATETIME     NULL,
+       changed_by VARCHAR(255) NULL
+     ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4`
+  ).catch((e) => { syncTable = null; throw e; });
+  return syncTable;
+}
+
+async function syncState(db, demoId) {
+  await ensureSyncTable(db);
+  const [[row]] = await db.query('SELECT auto_sync, last_ok_at, last_error, error_at FROM bo_demo_sync WHERE demo_id = ?', [demoId]);
+  return {
+    auto: row ? Number(row.auto_sync) === 1 : true,
+    last_error: (row && row.last_error) || null,
+    error_at: (row && row.error_at) || null,
+  };
+}
+
+async function setAutoSync(db, demoId, on, by) {
+  await ensureSyncTable(db);
+  await db.query(
+    `INSERT INTO bo_demo_sync (demo_id, auto_sync, changed_by) VALUES (?, ?, ?)
+     ON DUPLICATE KEY UPDATE auto_sync = VALUES(auto_sync), changed_by = VALUES(changed_by)`,
+    [demoId, on ? 1 : 0, by || null]
   );
-  const demo = await officeByEmail(db, email);
-  await cloneSetup(db, { fromEmail: live.contact_email, toEmail: demo.contact_email });
-  return demo;
+}
+
+async function noteSync(db, demoId, error) {
+  await ensureSyncTable(db);
+  if (error) {
+    await db.query(
+      `INSERT INTO bo_demo_sync (demo_id, last_error, error_at) VALUES (?, ?, NOW())
+       ON DUPLICATE KEY UPDATE last_error = VALUES(last_error), error_at = NOW()`,
+      [demoId, String(error.message || error).slice(0, 255)]
+    );
+  } else {
+    await db.query(
+      `INSERT INTO bo_demo_sync (demo_id, last_ok_at) VALUES (?, NOW())
+       ON DUPLICATE KEY UPDATE last_ok_at = NOW(), last_error = NULL, error_at = NULL`,
+      [demoId]
+    );
+  }
+}
+
+/** One sync of a venue at a time: a double press must not copy twice. */
+const syncing = new Map();
+
+/**
+ * Make the practice venue match the live one: created when there is none,
+ * emptied of its setup and copied again when there is. Practice sales stay.
+ * All or nothing, and how it went is kept for the back office to show.
+ */
+function syncDemo(db, liveEmail) {
+  const key = String(liveEmail).toLowerCase();
+  if (syncing.has(key)) return syncing.get(key);
+  const run = (async () => {
+    forgetShapes();
+    // Asked before it is made: ensureDemo copies on creation, so only one that
+    // was already there is emptied and copied again.
+    const existed = await demoFor(db, liveEmail);
+    if (!existed) {
+      const made = await ensureDemo(db, liveEmail);
+      await noteSync(db, made.id, null).catch(() => {});
+      return { demo: made, created: true };
+    }
+    try {
+      await inTransaction(db, async (tx) => {
+        await clearSetup(tx, existed.contact_email, existed.id);
+        await cloneSetup(tx, { fromEmail: liveEmail, toEmail: existed.contact_email });
+      });
+    } catch (e) {
+      await noteSync(db, existed.id, e).catch(() => {});
+      throw e;
+    }
+    await noteSync(db, existed.id, null).catch(() => {});
+    return { demo: existed, created: false };
+  })().finally(() => syncing.delete(key));
+  syncing.set(key, run);
+  return run;
+}
+
+/** Every practice venue that keeps itself in step and has not been copied since [since]. */
+async function dueForSync(db, since) {
+  await ensureSyncTable(db);
+  const [rows] = await db.query(
+    `SELECT l.contact_email AS live, d.name
+       FROM offices d
+       JOIN offices l ON l.id = d.demo_of
+       LEFT JOIN bo_demo_sync s ON s.demo_id = d.id
+      WHERE d.status = 'active' AND l.status = 'active'
+        AND COALESCE(s.auto_sync, 1) = 1
+        AND (d.demo_refreshed_at IS NULL OR d.demo_refreshed_at < ?)
+        AND (s.error_at IS NULL OR s.error_at < ?)`,
+    [since, since]
+  );
+  return rows;
+}
+
+/** After the nightly backups (03:00) and before anybody opens. */
+const SYNC_AT_HOUR = 4;
+
+/**
+ * The nightly copy, for venues that leave it on. One venue failing does not
+ * stop the next, and a failure waits for tomorrow rather than trying all night.
+ */
+function startDemoSync({ pool, changed = () => {}, log = console, now = () => new Date() }) {
+  let running = false;
+  const tick = async () => {
+    const at = now();
+    if (running || at.getHours() !== SYNC_AT_HOUR) return 0;
+    running = true;
+    let done = 0;
+    try {
+      const since = new Date(at);
+      since.setHours(SYNC_AT_HOUR, 0, 0, 0);
+      for (const venue of await dueForSync(pool, since)) {
+        try {
+          const { demo } = await syncDemo(pool, venue.live);
+          changed(demo.contact_email);
+          done++;
+        } catch (e) {
+          log.error(`[demo] nightly sync of ${venue.name} failed:`, e.message);
+        }
+      }
+    } catch (e) {
+      if (e.code !== 'ER_BAD_FIELD_ERROR') log.error('[demo] nightly sync:', e.message);
+    } finally {
+      running = false;
+    }
+    return done;
+  };
+  const t = setInterval(tick, 10 * 60 * 1000);
+  if (t.unref) t.unref();
+  return tick;
+}
+
+/** What a practice venue holds, for the back office to show it is really there. */
+const COUNTED = {
+  products: 'bo_products',
+  screens: 'epos_screens',
+  tables: 'floor_tables',
+  members: 'epos_customers',
+  sales: 'epos_orders',
+};
+
+async function countsFor(db, demo) {
+  const out = {};
+  for (const [name, table] of Object.entries(COUNTED)) {
+    const shape = await shapeOf(db, table);
+    if (!shape || !shape.tenant) { out[name] = 0; continue; }
+    const [[row]] = await db.query(
+      `SELECT COUNT(*) AS n FROM \`${table}\` WHERE \`${shape.tenant}\` = ?`,
+      [shape.tenantIsId ? demo.id : demo.contact_email]
+    );
+    out[name] = Number(row.n);
+  }
+  return out;
+}
+
+/** Who can sign on in a practice venue, with the PIN to type. */
+async function traineesOf(db, demoEmail) {
+  const [rows] = await db.query('SELECT * FROM `bo_clarks` WHERE `email` = ?', [demoEmail]);
+  return rows
+    .filter((c) => c.active == null || Number(c.active) === 1)
+    .map((c) => ({ name: c.clark_name, pin: String(c.pin_code == null ? '' : c.pin_code) }));
 }
 
 // ---------------------------------------------------------------------------
@@ -573,7 +836,7 @@ function demoTerminalToken(demo, commissionedBy, secret) {
   );
 }
 
-function demoRoutes({ pool, secret }) {
+function demoRoutes({ pool, secret, changed = () => {} }) {
   const router = express.Router();
   const auth = requireAuth(secret);
   const terminal = requireTerminal(secret);
@@ -642,37 +905,73 @@ function demoRoutes({ pool, secret }) {
     }
   });
 
-  /** Make the practice venue, or re-copy the setup into the one that exists. */
+  /**
+   * The Test venue page: what is in the practice venue, whether it keeps
+   * itself in step, and who can sign on. Kept apart from GET /api/demo, which
+   * every page asks for its banner: this one carries PINs, so it needs the
+   * Staff permission (permission_gate.js).
+   */
+  router.get('/api/demo/setup', auth, async (req, res, next) => {
+    try {
+      const office = await officeById(pool, req.user.officeId);
+      if (!office) return res.status(404).json({ error: 'No venue on this login.' });
+      const live = office.demo_of != null ? await officeById(pool, office.demo_of) : office;
+      const demo = office.demo_of != null ? office : await demoFor(pool, office.contact_email);
+      const base = { is_demo: office.demo_of != null, live: live ? { id: live.id, name: live.name } : null };
+      if (!demo) return res.json({ ...base, demo: null });
+      const full = await officeById(pool, demo.id);
+      res.json({
+        ...base,
+        demo: {
+          id: full.id,
+          name: full.name,
+          refreshed_at: full.demo_refreshed_at,
+          reset_at: full.demo_reset_at,
+          ...(await syncState(pool, full.id)),
+          counts: await countsFor(pool, full),
+          trainees: await traineesOf(pool, full.contact_email),
+        },
+      });
+    } catch (e) {
+      if (e.code === 'ER_BAD_FIELD_ERROR') return res.json({ is_demo: false, live: null, demo: null });
+      next(e);
+    }
+  });
+
+  /** Make the practice venue, or bring the one that exists back in step. */
   router.post('/api/demo/refresh', auth, async (req, res, next) => {
     try {
       const office = await officeById(pool, req.user.officeId);
       if (!office || office.demo_of != null) {
         return res.status(400).json({ error: 'Switch to the live venue first.' });
       }
-      forgetShapes();
-
-      // Asked BEFORE the venue is made, not inferred from it afterwards.
-      //
-      // This used to read `demo_refreshed_at` off what ensureDemo returned, to
-      // decide whether the venue was new. Two things were wrong with that: the
-      // query behind it does not select that column, so the answer was always
-      // "new"; and a venue whose first clone FAILED has no refreshed_at either,
-      // so the one case that most needs a second attempt was the one case that
-      // silently did nothing. Whether the venue already existed is a question
-      // with an answer, so it is asked rather than deduced.
-      const existed = (await demoFor(pool, office.contact_email)) != null;
-
-      const demo = await ensureDemo(pool, office.contact_email);
-      // ensureDemo clones on creation, so only an existing one is re-copied --
-      // emptied first, or a second refresh gives the venue two of every product.
-      if (existed) {
-        await clearSetup(pool, demo.contact_email, demo.id);
-        await cloneSetup(pool, {
-          fromEmail: office.contact_email,
-          toEmail: demo.contact_email,
+      let done;
+      try {
+        done = await syncDemo(pool, office.contact_email);
+      } catch (e) {
+        console.error(`[demo] sync of ${office.name} failed:`, e);
+        return res.status(500).json({
+          error: 'The test venue could not be copied. It is as it was before; nothing in your live venue changed. Try again, and tell Vesopa support if it keeps happening.',
         });
       }
-      res.json({ ok: true, demo: { id: demo.id, name: demo.name } });
+      changed(done.demo.contact_email);
+      res.json({ ok: true, created: done.created, demo: { id: done.demo.id, name: done.demo.name } });
+    } catch (e) {
+      next(e);
+    }
+  });
+
+  /** Whether the practice venue copies the live one every night. */
+  router.put('/api/demo/settings', auth, express.json(), async (req, res, next) => {
+    try {
+      const on = (req.body || {}).auto;
+      if (typeof on !== 'boolean') return res.status(400).json({ error: 'On or off?' });
+      const office = await officeById(pool, req.user.officeId);
+      if (!office) return res.status(404).json({ error: 'No venue on this login.' });
+      const demo = office.demo_of != null ? office : await demoFor(pool, office.contact_email);
+      if (!demo) return res.status(404).json({ error: 'There is no practice venue yet.' });
+      await setAutoSync(pool, demo.id, on, req.user.email);
+      res.json({ ok: true, auto: on });
     } catch (e) {
       next(e);
     }
@@ -686,7 +985,8 @@ function demoRoutes({ pool, secret }) {
       const target =
         office.demo_of != null ? office : await demoFor(pool, office.contact_email);
       if (!target) return res.status(404).json({ error: 'There is no practice venue yet.' });
-      await resetDemo(pool, target.contact_email);
+      await inTransaction(pool, (tx) => resetDemo(tx, target.contact_email));
+      changed(target.contact_email);
       res.json({ ok: true });
     } catch (e) {
       next(e);
@@ -708,6 +1008,14 @@ module.exports = {
   cloneSetup,
   clearSetup,
   resetDemo,
+  TRAINEE,
+  syncDemo,
+  syncState,
+  setAutoSync,
+  startDemoSync,
+  traineesOf,
+  officeByEmail,
+  officeById,
   demoTerminalToken,
   demoRoutes,
 };

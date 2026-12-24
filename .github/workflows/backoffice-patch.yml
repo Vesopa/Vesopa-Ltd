@@ -64,7 +64,7 @@ on:
       run:
         description: After the deploy, run one of the server's set-up tools (back office targets only; blog-publish and blog-true-dates are for website)
         type: choice
-        options: [none, compare, kitchen-display-adverts, pontardawe-force-update, pontardawe-till-soft-update, pontardawe-soft-update, go-stripe-live, reader-code, grant-venue-apps, grant-backoffice, venue-login, grant-developer-all, venue-key-colours, venue-key-colours-check, venue-key-colours-undo, venue-card-check, recent-errors, claude-sso, blog-publish, blog-true-dates]
+        options: [none, compare, kitchen-display-adverts, pontardawe-force-update, pontardawe-till-soft-update, pontardawe-soft-update, go-stripe-live, reader-code, grant-venue-apps, grant-backoffice, venue-login, grant-developer-all, venue-key-colours, venue-key-colours-check, venue-key-colours-undo, venue-card-check, recent-errors, claude-sso, test-venue-check, blog-publish, blog-true-dates]
         default: none
       email:
         description: For runs grant-venue-apps, grant-backoffice (the back office only), venue-login and grant-developer-all — the Vesopa account (as shown on the "not been given access" page) to let into the back office, till, kitchen, display and kiosk
@@ -72,6 +72,10 @@ on:
         default: ''
       overwrite:
         description: Files from the list above to replace even though they were edited on the server (only with the owner's say-so, each time); the server's copy is kept in the backup first
+        required: false
+        default: ''
+      patch:
+        description: Files from the list above to patch, not replace — only the lines their last commit changed go into the server's own copy, and nothing is done if they do not fit it exactly (2026-12-24)
         required: false
         default: ''
       confirm:
@@ -101,6 +105,7 @@ jobs:
       TARGET: ${{ inputs.target }}
       FILES: ${{ inputs.files }}
       OVERWRITE: ${{ inputs.overwrite }}
+      PATCH_FILES: ${{ inputs.patch }}
       SETTINGS: ${{ inputs.settings }}
       RUN_TOOL: ${{ inputs.run }}
     steps:
@@ -345,6 +350,27 @@ jobs:
             esac
             if [ "$remote" = "$new" ]; then
               echo "$f: already the new version, left as it is"
+            elif printf ' %s ' $PATCH_FILES | grep -qF " $f "; then
+              # The server's copy has lines of its own (live src/server.js; a
+              # trial of another branch on staging). Those stay: only what the
+              # last commit changed goes in, every line around it matching
+              # (no fuzz), or nothing on the server is touched. Said in counts,
+              # never contents: this log is public.
+              p="$RUNNER_TEMP/patched/$f"
+              mkdir -p "$(dirname "$p")"
+              ssh -n "$SERVER" "cat '$REMOTE_APP/$f'" | tr -d '\r' > "$p"
+              [ -s "$p" ] || { echo "::error::$f could not be read from the server"; exit 1; }
+              git diff "$last^" "$last" -- "$local_path" > "$RUNNER_TEMP/one.diff"
+              if patch --dry-run -R -s -f --fuzz=0 "$p" "$RUNNER_TEMP/one.diff" > /dev/null 2>&1; then
+                echo "$f: already has the change, left as it is"
+                rm -f "$p"
+              elif patch -s -f --fuzz=0 --no-backup-if-mismatch -r - "$p" "$RUNNER_TEMP/one.diff" > /dev/null 2>&1; then
+                echo "$f: patched with ${last:0:8} (+$(grep -c '^+[^+]' "$RUNNER_TEMP/one.diff") -$(grep -c '^-[^-]' "$RUNNER_TEMP/one.diff") lines), its own lines kept"
+                echo "$f" >> "$RUNNER_TEMP/to-copy"
+              else
+                echo "::error::$f: ${last:0:8} does not fit the server's copy exactly. Nothing was changed."
+                exit 1
+              fi
             elif [ "$remote" = "$before" ]; then
               echo "$f: the version before ${last:0:8}, will be replaced"
               echo "$f" >> "$RUNNER_TEMP/to-copy"
@@ -499,7 +525,9 @@ jobs:
             [ -n "$f" ] || continue
             [ "$SETTINGS" = drop-accounts ] && [ "$f" = src/server.js ] && continue
             R "mkdir -p \"\$(dirname '$app/$f')\" && chown $APP_USER:$APP_USER \"\$(dirname '$app/$f')\""
-            ssh "$SERVER" "cat > '$app/$f.new' && chown $APP_USER:$APP_USER '$app/$f.new' && mv '$app/$f.new' '$app/$f'" < "$SRC/$f"
+            from="$SRC/$f"
+            [ -f "$RUNNER_TEMP/patched/$f" ] && from="$RUNNER_TEMP/patched/$f"
+            ssh "$SERVER" "cat > '$app/$f.new' && chown $APP_USER:$APP_USER '$app/$f.new' && mv '$app/$f.new' '$app/$f'" < "$from"
             echo "copied $f"
           done < "$RUNNER_TEMP/to-copy"
 
@@ -864,6 +892,30 @@ jobs:
             kitchen-display-adverts)
               [ "$SRC" = vesopa_server ] || { echo "::error::$RUN_TOOL is a back office tool"; exit 1; }
               R "su - $APP_USER -c 'cd $app && node tool/kitchen-display-adverts.js'"
+              ;;
+            test-venue-check)
+              # The test venue end to end against staging's real database
+              # (tool/test-venue-check.js, 2026-12-24), then whether live's
+              # tables have the same shape, so what passed here holds there.
+              # Reads live's column and key names only. Copy the tool with the
+              # files box the first time.
+              [ "$TARGET" = staging ] || { echo "::error::$RUN_TOOL is for staging"; exit 1; }
+              R "su - $APP_USER -c 'cd $app && node tool/test-venue-check.js'"
+              here=$(R "grep -m1 '^DB_NAME=' '$app/.env'" | cut -d= -f2- | tr -d "\r\"'")
+              live=$(R "grep -m1 '^DB_NAME=' '/home/$APP_USER/web/backoffice.vesopaepos.com/private/nodeapp/.env'" | cut -d= -f2- | tr -d "\r\"'")
+              printf '%s\n%s\n' "$here" "$live" | grep -qvE '^[A-Za-z0-9_]+$' && { echo "::error::DB_NAME not found"; exit 1; }
+              tables=$(grep -oE "table: '[a-z_]+'" vesopa_server/src/demo_venue.js | grep -oE "'[a-z_]+'" | sort -u | paste -sd,)
+              shape() {
+                R "mysql -N -e \"SELECT CONCAT_WS(' ', table_name, column_name, column_type, is_nullable, IF(column_default IS NULL, 'no-default', 'default'), extra) FROM information_schema.columns WHERE table_schema='$1' AND table_name IN ($tables) UNION ALL SELECT CONCAT_WS(' ', table_name, 'KEY', index_name, GROUP_CONCAT(column_name ORDER BY seq_in_index)) FROM information_schema.statistics WHERE table_schema='$1' AND non_unique=0 AND table_name IN ($tables) GROUP BY table_name, index_name\"" 2>/dev/null | sort
+              }
+              shape "$here" > "$RUNNER_TEMP/shape-staging"; shape "$live" > "$RUNNER_TEMP/shape-live"
+              # All or nothing needs InnoDB: a MyISAM table would keep its half.
+              for db in "$here" "$live"; do
+                n=$(R "mysql -N -e \"SELECT table_name FROM information_schema.tables WHERE table_schema='$db' AND engine <> 'InnoDB' AND table_name IN ($tables,'offices','bo_demo_sync')\"" 2>/dev/null | paste -sd' ')
+                echo "tables compared: not InnoDB in $([ "$db" = "$live" ] && echo live || echo staging): ${n:-none}"
+              done
+              echo "tables compared: $(wc -l < "$RUNNER_TEMP/shape-staging") lines on staging, $(wc -l < "$RUNNER_TEMP/shape-live") on live"
+              if diff "$RUNNER_TEMP/shape-staging" "$RUNNER_TEMP/shape-live"; then echo "The setup tables have the same shape on staging and live."; else echo "^ < staging only, > live only"; fi
               ;;
             reader-code)
               # A Vesopa Reader pairing code for The Vesopa Kitchen (owner,

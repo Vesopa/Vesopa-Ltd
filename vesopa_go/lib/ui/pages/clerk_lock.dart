@@ -13,6 +13,7 @@ import '../../nfc/staff_card.dart';
 import '../../reader/staff_tap.dart';
 import '../theme.dart';
 import 'package:vesopa_go/l10n/tr.dart';
+import 'switch_venue.dart';
 
 class ClerkLockPage extends ConsumerStatefulWidget {
   const ClerkLockPage({super.key});
@@ -105,7 +106,7 @@ class _ClerkLockPageState extends ConsumerState<ClerkLockPage> {
             const SizedBox(height: 18),
             // One dot per digit typed, no empty slots: PINs are 1 to 8 digits.
             if (_pin.isEmpty)
-              SizedBox(height: 32, child: Center(child: Text(tr('1 to 8 digits'), style: t.bodySmall?.copyWith(color: dim))))
+              PinHint(style: t.bodySmall?.copyWith(color: dim))
             else Row(mainAxisAlignment: MainAxisAlignment.center, children: [
               for (var i = 0; i < _pin.length; i++)
                 AnimatedContainer(
@@ -141,6 +142,7 @@ class _ClerkLockPageState extends ConsumerState<ClerkLockPage> {
                 TextButton.icon(onPressed: () => clockByTap(context, ref), icon: const Icon(Icons.schedule_rounded), label: Text(tr('Clock in or out'))),
               ]),
             if (s.demo) Text(tr('Demo PINs: 1111 Sam · 2222 Alex · 3333 Priya'), style: t.bodySmall),
+            const TestVenueExit(),
           ]),
         ),
       ),

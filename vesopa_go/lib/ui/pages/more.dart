@@ -21,7 +21,6 @@ import '../../payments/stripe_tap.dart' show StripeTapToPay;
 import '../add_printers_tile.dart';
 import '../tap_to_pay_mark.dart';
 import '../theme.dart';
-import '../../data/recent_venues.dart';
 import '../go_frame.dart' show VenueMark;
 import 'connection_page.dart';
 import 'play_page.dart';
@@ -29,6 +28,7 @@ import '../gateway_mark.dart';
 import '../app_version.dart';
 import 'onboarding.dart';
 import 'features_page.dart';
+import 'switch_venue.dart';
 import '../../remote/remote_page.dart';
 import 'package:vesopa_go/l10n/tr.dart';
 
@@ -318,32 +318,9 @@ class _MorePageState extends ConsumerState<MorePage> {
       const SizedBox(height: 10),
       if (!s.demo)
         OutlinedButton.icon(
-          onPressed: () async {
-            if (s.pendingSync > 0) {
-              // Never switch away from sales the back office has not had yet.
-              ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-                content: Text(tr('{0} sales are still waiting to send. Switch once they have (Refresh staff and menu).', [s.pendingSync])),
-              ));
-              return;
-            }
-            final ok = await showDialog<bool>(
-              context: context,
-              builder: (c) => AlertDialog(
-                title: Text(tr('Switch venue or account?')),
-                content: Text('This phone signs out of ${s.venue?.name ?? 'this venue'} and gives its till licence back. '
-                    'Then choose the Vesopa account and venue to sign in to.'),
-                actions: [
-                  TextButton(onPressed: () => Navigator.pop(c, false), child: Text(tr('Cancel'))),
-                  FilledButton(onPressed: () => Navigator.pop(c, true), child: Text(tr('Switch'))),
-                ],
-              ),
-            );
-            if (ok != true) return;
-            RecentVenues.switchOnOpen = true;
-            await ref.read(tapProvider.notifier).forgetPhone();
-          },
-          icon: const Icon(Icons.switch_account_rounded),
-          label: Text(tr('Switch venue or account')),
+          onPressed: () => openSwitchVenue(context, ref),
+          icon: const Icon(Icons.swap_horiz_rounded),
+          label: Text(tr('Switch venue')),
         ),
       const SizedBox(height: 10),
       TextButton(
