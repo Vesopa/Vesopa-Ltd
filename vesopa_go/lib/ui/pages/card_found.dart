@@ -33,7 +33,7 @@ typedef CardAction = ({String words, IconData? icon, VoidCallback onPressed});
 
 /// A member, found: put them on the sale, or read another card.
 class MemberFound extends StatelessWidget {
-  const MemberFound({super.key, required this.member, required this.earns, required this.onAdd, required this.onNot, this.onLink, this.linkWords, this.note});
+  const MemberFound({super.key, required this.member, required this.earns, required this.onAdd, required this.onNot, this.onLink, this.linkWords, this.note, this.noteGood = false});
   final Member member;
 
   /// What this sale earns them, by the till's own rule; 0 with nothing on it.
@@ -44,7 +44,10 @@ class MemberFound extends StatelessWidget {
   /// Give them the card just tapped on the Vesopa Reader, which is nobody's yet.
   final VoidCallback? onLink;
   final String? linkWords;
+
+  /// What that came to: linked ([noteGood]), or why not.
   final String? note;
+  final bool noteGood;
 
   @override
   Widget build(BuildContext context) {
@@ -70,6 +73,7 @@ class MemberFound extends StatelessWidget {
         if (m.balanceWorthMinor > 0) (tr('Their points are worth'), money(m.balanceWorthMinor)),
       ],
       note: note,
+      noteGood: noteGood,
       first: (words: tr('Add to sale'), icon: Icons.add_rounded, onPressed: onAdd),
       more: [
         if (onLink != null) (words: linkWords ?? '', icon: Icons.nfc_rounded, onPressed: onLink!),
@@ -214,7 +218,7 @@ class CardLooking extends StatelessWidget {
 // ---- The page all of them are drawn on ---------------------------------------------
 
 class _Page extends StatelessWidget {
-  const _Page({required this.face, required this.title, required this.first, this.badge, this.bad = false, this.card, this.rows = const [], this.words, this.note, this.more = const []});
+  const _Page({required this.face, required this.title, required this.first, this.badge, this.bad = false, this.card, this.rows = const [], this.words, this.note, this.noteGood = false, this.more = const []});
   final Widget face;
   final String title;
   final String? badge;
@@ -223,8 +227,9 @@ class _Page extends StatelessWidget {
   final List<(String, String)> rows;
   final String? words;
 
-  /// Something that went wrong with a button here (a card that would not link).
+  /// What a button here came to: a card linked ([noteGood]), or why it was not.
   final String? note;
+  final bool noteGood;
   final CardAction first;
   final List<CardAction> more;
 
@@ -247,10 +252,12 @@ class _Page extends StatelessWidget {
         Container(
           padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 5),
           decoration: BoxDecoration(color: (bad ? Tp.danger : Tp.lime).withValues(alpha: bad ? 0.14 : 0.24), borderRadius: BorderRadius.circular(20)),
-          child: Text(
-            badge!,
-            textAlign: TextAlign.center,
-            style: t.titleSmall?.copyWith(fontSize: 15, fontWeight: FontWeight.w600, color: bad ? (context.goDark ? const Color(0xFFFF8A8D) : const Color(0xFFB3272C)) : _onTint(context)),
+          child: FittedBox(
+            fit: BoxFit.scaleDown,
+            child: Text(
+              badge!,
+              style: t.titleSmall?.copyWith(fontSize: 15, fontWeight: FontWeight.w600, color: bad ? (context.goDark ? const Color(0xFFFF8A8D) : const Color(0xFFB3272C)) : _onTint(context)),
+            ),
           ),
         ),
       ],
@@ -267,9 +274,9 @@ class _Page extends StatelessWidget {
                 padding: const EdgeInsets.symmetric(vertical: 13),
                 decoration: i == 0 ? null : BoxDecoration(border: Border(top: BorderSide(color: context.goLine))),
                 child: Row(children: [
-                  Expanded(child: Text(name, style: t.bodyLarge)),
+                  Expanded(flex: 3, child: Text(name, style: t.bodyLarge?.copyWith(letterSpacing: 0))),
                   const SizedBox(width: 12),
-                  Flexible(child: Text(value, textAlign: TextAlign.end, style: t.bodyLarge?.copyWith(fontWeight: FontWeight.w600, fontFeatures: Tp.tabular))),
+                  Expanded(flex: 2, child: Text(value, textAlign: TextAlign.end, style: t.bodyLarge?.copyWith(letterSpacing: 0, fontWeight: FontWeight.w600, fontFeatures: Tp.tabular))),
                 ]),
               ),
           ]),
@@ -277,11 +284,14 @@ class _Page extends StatelessWidget {
         const SizedBox(height: 20),
       ],
       if (words != null) ...[
-        Text(words!, textAlign: TextAlign.center, style: t.bodyLarge?.copyWith(fontSize: 17, height: 1.4, color: context.goMuted)),
+        Text(words!, textAlign: TextAlign.center, style: t.bodyLarge?.copyWith(fontSize: 17, height: 1.4, letterSpacing: 0, color: context.goMuted)),
         const SizedBox(height: 20),
       ],
       if (note != null) ...[
-        Text(note!, textAlign: TextAlign.center, style: t.bodyLarge?.copyWith(color: Tp.danger)),
+        Semantics(
+          liveRegion: true,
+          child: Text(note!, textAlign: TextAlign.center, style: t.bodyLarge?.copyWith(fontWeight: FontWeight.w600, color: noteGood ? context.goLimeInk : (context.goDark ? const Color(0xFFFF8A8D) : const Color(0xFFB3272C)))),
+        ),
         const SizedBox(height: 16),
       ],
     ];
@@ -395,6 +405,7 @@ class _VenueCard extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final t = Theme.of(context).textTheme;
     final venue = ref.watch(tapProvider.select((s) => s.venue?.name ?? ''));
+    final logo = ref.watch(tapProvider.select((s) => s.config.markUrl != null));
     const pale = Color(0xFFC9CDBF);
     final small = MediaQuery.sizeOf(context).shortestSide < 380;
     final qr = small ? 84.0 : 104.0;
@@ -407,12 +418,13 @@ class _VenueCard extends ConsumerWidget {
           Expanded(
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
               Row(children: [
-                const VenueMark(height: 24, maxWidth: 34),
+                // Their own logo; Vesopa's mark for a venue with none.
+                if (logo) const VenueMark(height: 28, maxWidth: 40) else const SizedBox(width: 30, height: 21.5, child: CustomPaint(painter: _VPainter())),
                 const SizedBox(width: 10),
                 Expanded(child: Text(venue, maxLines: 2, overflow: TextOverflow.ellipsis, style: t.titleSmall?.copyWith(fontSize: 15, height: 1.15, fontWeight: FontWeight.w600, color: Colors.white))),
               ]),
               const SizedBox(height: 14),
-              Text(head, style: t.bodyMedium?.copyWith(color: pale)),
+              Text(head, style: t.bodyMedium?.copyWith(letterSpacing: 0, color: pale)),
               FittedBox(
                 fit: BoxFit.scaleDown,
                 alignment: Alignment.centerLeft,
@@ -420,7 +432,7 @@ class _VenueCard extends ConsumerWidget {
               ),
               if (foot.isNotEmpty) ...[
                 const SizedBox(height: 14),
-                Text(foot.join(' · '), style: t.bodyMedium?.copyWith(fontSize: 15, color: const Color(0xFFE4E7DA))),
+                Text(foot.join(' · '), style: t.bodyMedium?.copyWith(fontSize: 15, letterSpacing: 0, color: const Color(0xFFE4E7DA))),
               ],
             ]),
           ),
@@ -435,4 +447,20 @@ class _VenueCard extends ConsumerWidget {
         ]),
       );
   }
+}
+
+/// Vesopa's V, from the brand's own drawing, for a venue with no logo.
+class _VPainter extends CustomPainter {
+  const _VPainter();
+  @override
+  void paint(Canvas canvas, Size size) {
+    canvas.scale(size.width / 46.35);
+    void part(List<Offset> points, Color colour) => canvas.drawPath(Path()..addPolygon(points, true), Paint()..color = colour);
+    part(const [Offset(9.95, 0), Offset(0, 0), Offset(18.01, 33.09), Offset(27.96, 33.09)], Tp.brandLime);
+    part(const [Offset(27.4, 16.54), Offset(37.35, 16.54), Offset(46.35, 0), Offset(36.4, 0)], Tp.brandLime);
+    part(const [Offset(27.4, 16.54), Offset(18.39, 33.09), Offset(28.34, 33.09), Offset(37.35, 16.54)], Colors.white);
+  }
+
+  @override
+  bool shouldRepaint(_VPainter old) => false;
 }

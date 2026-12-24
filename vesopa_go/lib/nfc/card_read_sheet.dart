@@ -200,6 +200,10 @@ class _CardReadViewState extends State<CardReadView> with SingleTickerProviderSt
     HardwareKeyboard.instance.addHandler(_readerKey);
     if (GoDevice.hasNfc) unawaited(_checkTap());
     unawaited(_listenVesopaReader());
+    // The box is what this page opened on: ready to type in, on a TV too.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted && _numberBox) _typedFocus.requestFocus();
+    });
   }
 
   // ---- This device's own NFC ---------------------------------------------------
@@ -490,6 +494,8 @@ class _CardReadViewState extends State<CardReadView> with SingleTickerProviderSt
   /// Landscape: the camera on the left, everything else down the right.
   Widget _wide(BuildContext context, bool phone) {
     final side = (MediaQuery.sizeOf(context).width * 0.36).clamp(210.0, 400.0);
+    // A TV with only the number to type: in the middle, with nothing beside it.
+    final alone = _noCamera && !widget.names && !_rings && _readerName == null && _tap == _Tap.none && phone && widget.note == null;
     return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
       _header(context, phone),
       SizedBox(height: phone ? 10 : 22),
@@ -502,8 +508,8 @@ class _CardReadViewState extends State<CardReadView> with SingleTickerProviderSt
                       ? _Fill(child: Center(child: ConstrainedBox(constraints: const BoxConstraints(maxWidth: 520), child: _number(context))))
                       : _cameraView(tr('Show the code to the camera')),
                 ),
-                SizedBox(width: phone ? 16 : 28),
-                SizedBox(
+                if (!alone) SizedBox(width: phone ? 16 : 28),
+                if (!alone) SizedBox(
                   width: side,
                   child: _Fill(
                     child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
@@ -581,7 +587,7 @@ class _CardReadViewState extends State<CardReadView> with SingleTickerProviderSt
       if (then != null && !_read)
         Padding(
           padding: const EdgeInsets.only(top: 3),
-          child: Text(then, textAlign: TextAlign.center, style: t.bodyLarge?.copyWith(color: context.goMuted)),
+          child: Text(then, textAlign: TextAlign.center, style: t.bodyLarge?.copyWith(letterSpacing: 0, color: context.goMuted)),
         ),
     ]);
   }
@@ -607,7 +613,7 @@ class _CardReadViewState extends State<CardReadView> with SingleTickerProviderSt
             Text(
               tr('Sign in with your PIN here. To read a card, use a phone that takes taps, or add a Vesopa Reader under Cards.'),
               textAlign: TextAlign.center,
-              style: t.bodyLarge?.copyWith(color: context.goMuted),
+              style: t.bodyLarge?.copyWith(letterSpacing: 0, color: context.goMuted),
             ),
           ],
           ..._ways(context, true),
@@ -625,7 +631,7 @@ class _CardReadViewState extends State<CardReadView> with SingleTickerProviderSt
           child: Row(children: [
             Icon(icon, size: 20, color: context.goMuted),
             const SizedBox(width: 10),
-            Expanded(child: Text(words, style: t.bodyMedium?.copyWith(color: context.goMuted))),
+            Expanded(child: Text(words, style: t.bodyMedium?.copyWith(letterSpacing: 0, color: context.goMuted))),
             if (press != null)
               TextButton(
                 key: key,
@@ -662,12 +668,14 @@ class _CardReadViewState extends State<CardReadView> with SingleTickerProviderSt
   /// Type the number, find by name.
   Widget _others(BuildContext context, bool phone, {required bool side}) {
     final typed = _numberBox && !_noCamera;
+    // The short words only where there are two keys side by side.
+    final short = side && phone && widget.names;
     final keys = [
       if (typed)
         _key(context, phone, Icons.qr_code_scanner_rounded, tr('Show the code instead'), () => setState(() => _typing = false), 'show-code')
       else if (widget.typing && !_noCamera)
-        _key(context, phone, Icons.keyboard_alt_outlined, side && phone ? tr('Type it') : tr('Type the number'), () => setState(() => _typing = true), 'type-number'),
-      if (widget.names) _key(context, phone, Icons.search_rounded, side && phone ? tr('By name') : tr('Find by name'), () => unawaited(_byName()), 'by-name'),
+        _key(context, phone, Icons.keyboard_alt_outlined, short ? tr('Type it') : tr('Type the number'), () => setState(() => _typing = true), 'type-number'),
+      if (widget.names) _key(context, phone, Icons.search_rounded, short ? tr('By name') : tr('Find by name'), () => unawaited(_byName()), 'by-name'),
     ];
     if (keys.length < 2) return keys.isEmpty ? const SizedBox() : keys.first;
     // Two across while both still read on one line, else one above the other.
@@ -748,7 +756,7 @@ class _CardReadViewState extends State<CardReadView> with SingleTickerProviderSt
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
               Text(tr('New here?'), style: t.titleLarge?.copyWith(fontSize: 21, height: 1.2, fontWeight: FontWeight.w600)),
               const SizedBox(height: 6),
-              Text(tr('They scan this with their own phone and join.'), style: t.bodyLarge?.copyWith(color: context.goMuted)),
+              Text(tr('They scan this with their own phone and join.'), style: t.bodyLarge?.copyWith(letterSpacing: 0, color: context.goMuted)),
             ]),
           ),
         ]),

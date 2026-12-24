@@ -79,9 +79,9 @@ class _DeviceCamera implements CodeCamera {
   bool _gone = false;
 
   @override
-  final state = ValueNotifier(CameraIs.starting);
+  final ValueNotifier<CameraIs> state = ValueNotifier(CameraIs.starting);
   @override
-  final light = ValueNotifier<bool?>(null);
+  final ValueNotifier<bool?> light = ValueNotifier(null);
 
   void _follow() {
     if (_gone) return;
@@ -206,6 +206,14 @@ class _CodeCameraViewState extends State<CodeCameraView> with WidgetsBindingObse
     super.dispose();
   }
 
+  Widget _frame(double side) => SizedBox.square(
+        dimension: side,
+        child: CustomPaint(
+          painter: _FramePainter(Tp.lime),
+          child: widget.read ? Icon(Icons.check_circle_rounded, size: side * 0.42, color: Tp.lime) : null,
+        ),
+      );
+
   @override
   Widget build(BuildContext context) {
     final t = Theme.of(context).textTheme;
@@ -218,6 +226,20 @@ class _CodeCameraViewState extends State<CodeCameraView> with WidgetsBindingObse
         color: Tp.inkRaised,
         child: LayoutBuilder(builder: (context, box) {
           final side = math.min(math.min(box.maxWidth, box.maxHeight) * 0.72, 400.0);
+          final roomy = widget.caption == null || box.maxHeight / MediaQuery.textScalerOf(context).scale(1) >= 330;
+          final caption = widget.caption == null
+              ? null
+              : DecoratedBox(
+                  // Readable over whatever the camera is looking at.
+                  decoration: const BoxDecoration(gradient: LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter, colors: [Color(0x00000000), Color(0x66000000)])),
+                  child: Padding(
+                    padding: roomy ? EdgeInsets.fromLTRB(16, 18, 16, box.maxHeight > 420 ? 26 : 14) : const EdgeInsets.fromLTRB(12, 0, 12, 10),
+                    child: SizedBox(
+                      width: double.infinity,
+                      child: Text(widget.caption!, textAlign: TextAlign.center, style: t.titleMedium?.copyWith(color: Colors.white, fontSize: box.maxHeight > 420 ? 19 : (roomy ? 16 : 14), fontWeight: FontWeight.w500)),
+                    ),
+                  ),
+                );
           return ListenableBuilder(
             listenable: Listenable.merge([_camera.state, _camera.light]),
             builder: (context, _) {
@@ -225,7 +247,8 @@ class _CodeCameraViewState extends State<CodeCameraView> with WidgetsBindingObse
               final light = _camera.light.value;
               final trouble = is_ == CameraIs.refused || is_ == CameraIs.failed;
               return Stack(fit: StackFit.expand, children: [
-                _camera.picture(widget.onCode),
+                // Kept, so it can start again, but not drawn behind the words.
+                Offstage(offstage: trouble, child: _camera.picture(widget.onCode)),
                 if (trouble)
                   _Trouble(
                     refused: is_ == CameraIs.refused,
@@ -239,29 +262,18 @@ class _CodeCameraViewState extends State<CodeCameraView> with WidgetsBindingObse
                     },
                   )
                 else ...[
-                  Center(
-                    child: SizedBox.square(
-                      dimension: side,
-                      child: CustomPaint(
-                        painter: _FramePainter(Tp.lime),
-                        child: widget.read ? Icon(Icons.check_circle_rounded, size: side * 0.42, color: Tp.lime) : null,
+                  if (roomy) ...[
+                    Center(child: _frame(side)),
+                    if (caption != null) Positioned(left: 0, right: 0, bottom: 0, child: caption),
+                  ] else
+                    // Little room (a phone on its side, large text): the words
+                    // go under the frame, never over it.
+                    Column(children: [
+                      Expanded(
+                        child: LayoutBuilder(builder: (_, left) => Center(child: _frame(math.min(left.maxWidth * 0.72, math.max(48, left.maxHeight - 24))))),
                       ),
-                    ),
-                  ),
-                  if (widget.caption != null)
-                    Positioned(
-                      left: 0,
-                      right: 0,
-                      bottom: 0,
-                      child: DecoratedBox(
-                        // Readable over whatever the camera is looking at.
-                        decoration: const BoxDecoration(gradient: LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter, colors: [Color(0x00000000), Color(0x99000000)])),
-                        child: Padding(
-                          padding: EdgeInsets.fromLTRB(16, 18, 16, box.maxHeight > 420 ? 26 : 12),
-                          child: Text(widget.caption!, textAlign: TextAlign.center, style: t.titleMedium?.copyWith(color: Colors.white, fontSize: box.maxHeight > 420 ? 19 : 16, fontWeight: FontWeight.w500)),
-                        ),
-                      ),
-                    ),
+                      ?caption,
+                    ]),
                   if (light != null)
                     Positioned(
                       right: box.maxHeight > 420 ? 18 : 10,

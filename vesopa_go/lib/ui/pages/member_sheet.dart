@@ -20,7 +20,6 @@ import '../../data/models.dart';
 import '../../data/session.dart';
 import '../../nfc/card_read_sheet.dart';
 import '../../reader/vesopa_reader.dart';
-import '../theme.dart';
 import 'card_found.dart';
 import 'card_names.dart';
 import 'package:vesopa_go/l10n/tr.dart';
@@ -52,8 +51,10 @@ class _MemberSheetState extends ConsumerState<MemberSheet> {
   Member? _member;
   Map<String, dynamic> _card = const {};
 
-  /// What a button on the found page came to (a card that would not link).
+  /// What linking a card on the found page came to, and whether it worked.
+  /// Said on the page: a message over the foot of it would cover the buttons.
   String? _note;
+  bool _linked = false;
 
   // Vesopa Reader (owner, 2026-12-08: "Vesopa Reader modes"): a tap names the member when the
   // card is linked; an unlinked card can be linked to the member found next.
@@ -110,9 +111,9 @@ class _MemberSheetState extends ConsumerState<MemberSheet> {
     if (!mounted) return;
     setState(() {
       _unlinkedJob = null;
-      _note = null;
+      _note = tr('Card linked to {0}', [m.name]);
+      _linked = true;
     });
-    ScaffoldMessenger.maybeOf(context)?.showSnackBar(SnackBar(content: Text(tr('Card linked to {0}', [m.name]))));
   }
 
   /// Null when the back office answers that there is no such card.
@@ -139,6 +140,7 @@ class _MemberSheetState extends ConsumerState<MemberSheet> {
     setState(() {
       _code = n;
       _note = null;
+      _linked = false;
       _at = _At.looking;
     });
     try {
@@ -222,6 +224,7 @@ class _MemberSheetState extends ConsumerState<MemberSheet> {
           member: m!,
           earns: _earns(m),
           note: _note,
+          noteGood: _linked,
           onAdd: () => _add(m),
           onNot: _readAgain,
           linkWords: tr('Link the tapped card to {0}', [m.name]),
