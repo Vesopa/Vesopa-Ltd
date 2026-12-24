@@ -54,7 +54,8 @@
   function make(tag, cls, html) { var e = document.createElement(tag); if (cls) e.className = cls; if (html) e.innerHTML = html; return e; }
 
   function bauble(name, cls, css, w) {
-    var b = make('div', 'vo-b ' + cls, '<span><i></i><img alt="" width="604" height="700" src="' + BASE + 'img/' + name + '.webp"></span>');
+    var b = make('div', 'vo-b ' + cls, '<span><i></i><img alt="" width="604" height="700"></span>');
+    b.querySelector('img').src = BASE + 'img/' + name + '.webp';
     b.style.cssText = css + ';--w:' + w;
     return b;
   }

@@ -64,9 +64,9 @@ def look(live):
     s, h, b = get("https://vesopa.com/?2026")
     say((s == 200 and "Merry Christmas" in b) == live, f"home page: {s} {h.get('Location') or ''}")
     s, h, _ = get("https://vesopa.com/about")
-    say(s == 301 and "vesopa.co.uk/about" in (h.get("Location") or ""), f"another address still redirects: {s} {h.get('Location')}")
+    say(s == 301 and h.get("Location") == "https://vesopa.co.uk/about", f"another address still redirects: {s} {h.get('Location')}")
     s, h, _ = get("https://vesopa.co.uk/")
-    say(s == 302 and "vesopasoftware.com" in (h.get("Location") or ""), f"vesopa.co.uk: {s} {h.get('Location')}")
+    say(s == 302 and h.get("Location") == "https://vesopasoftware.com/", f"vesopa.co.uk: {s} {h.get('Location')}")
     for f in ("apple-app-site-association", "assetlinks.json"):
         s, h, b = get("https://vesopa.com/.well-known/" + f)
         say(s == 200 and "pontardawerfc" in b, f"the apps' passkey file {f}: {s}")
