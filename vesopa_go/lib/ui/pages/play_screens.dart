@@ -8,19 +8,21 @@
 // Dot) plays the music or rings for new orders.
 //
 // Alexa gives a skill no list of a home's Echos: one is here from the first
-// time it is told "Alexa, open Customer Display" (or Kitchen Display, or
-// Display Music: each name is a skill of its own and lists the Echo once).
+// time it is told "Alexa, open Customer Display". That one skill does every
+// screen (owner, 2026-12-23).
 
 import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 import '../../config/constants.dart' show apiBase;
 import '../../data/api.dart';
 import '../../data/session.dart';
 import '../../play/cast.dart';
 import '../../play/play_state.dart';
+import '../../play/play_trouble.dart';
 import '../theme.dart';
 import 'play_alexa.dart' show showAlexa;
 import 'play_bits.dart';
@@ -30,27 +32,45 @@ import 'package:vesopa_go/l10n/tr.dart';
 const screenRoles = [
   ('customer', 'Customer Display', Icons.storefront_rounded),
   ('kitchen', 'Kitchen Display', Icons.soup_kitchen_rounded),
-  ('nowplaying', 'Now playing screen', Icons.graphic_eq_rounded),
+  ('nowplaying', 'Music', Icons.music_note_rounded),
 ];
 const speakerRoles = [
   ('nowplaying', 'Music', Icons.music_note_rounded),
   ('sounds', 'Order sounds', Icons.notifications_active_rounded),
 ];
 
-/// What people say to Alexa for a screen, after "Alexa, open": English in every
-/// language (vesopa_server src/alexa_skills.js). Kitchen Display also rings the
-/// order sounds on an Echo with no screen.
-String alexaName(Object? role) => switch (role) {
-      'kitchen' || 'sounds' => 'Kitchen Display',
-      'nowplaying' => 'Display Music',
-      _ => 'Customer Display',
+/// What people say to Alexa for a screen, after "Alexa,": English in every
+/// language (vesopa_server alexa/vesopa-play). The one skill is opened as
+/// Customer Display, and asked for the others.
+String alexaSays(Object? role) => switch (role) {
+      'kitchen' => 'ask Customer Display to open Kitchen Display',
+      'nowplaying' => 'ask Customer Display to open Display Music',
+      'sounds' => 'ask Customer Display for order sounds',
+      _ => 'open Customer Display',
     };
 
-/// An Echo learns each name once, with a code. Empty when [d] was linked under
-/// the name for [role] already; one linked before there were three names is the
-/// Customer Display's.
-String _firstTime(Map<String, dynamic> d, String role) =>
-    alexaName(d['skill']) == alexaName(role) ? '' : ' ${tr('The first time, it asks for a code: use "Link an Echo with a code".')}';
+/// The venue's Echos, one for each that stands in it (owner, 2026-12-23: "I
+/// have only one Echo Show 5. Why is there showing 3?"). A newer back office
+/// joins an Echo's three names into one in `echos`; what it does now is laid
+/// out here as `devices` had it, so everything below reads one shape:
+///   id (the name open on it now, for a new role), echo (its key), name, screen,
+///   role, skill, last_seen, ringing, shows, till, names.
+List<Map<String, dynamic>> playEchos(Map<String, dynamic>? alexa) {
+  if (alexa?['echos'] is! List) return playList(alexa?['devices']);
+  return [
+    for (final e in playList(alexa!['echos']))
+      {
+        ...e,
+        ...(e['now'] is Map ? Map<String, dynamic>.from(e['now'] as Map) : const <String, dynamic>{}),
+        'echo': e['key'],
+        'name': e['name'],
+        'till': e['till'],
+      },
+  ];
+}
+
+/// The same Echo whichever of its names is open.
+String echoKey(Map<String, dynamic> d) => '${d['echo'] ?? d['id']}';
 
 /// An older back office does not say: those were all Echo Shows.
 bool echoHasScreen(Map<String, dynamic> d) => d['screen'] != false;
@@ -69,7 +89,7 @@ String echoDoes(Map<String, dynamic> d) {
   final screen = echoHasScreen(d);
   final name = [for (final (id, name, _) in screen ? screenRoles : speakerRoles) if (id == d['role']) tr(name)].firstOrNull;
   if (name == null) return tr('Choose what it shows');
-  if (d['role'] == 'sounds' && d['ringing'] != true) return '$name · ${tr('say "Alexa, open {0}" to it to start', [alexaName('sounds')])}';
+  if (d['role'] == 'sounds' && d['ringing'] != true) return '$name · ${tr('say "Alexa, {0}" to it to start', [alexaSays('sounds')])}';
   return name;
 }
 
@@ -89,10 +109,18 @@ IconData speakerIcon(String type) => switch (type.toLowerCase()) {
       _ => Icons.speaker_rounded,
     };
 
+/// One name however it is written, to know a speaker found in two ways.
+String speakerName(Object? name) => '${name ?? ''}'.toLowerCase().replaceAll(RegExp(r'[^\p{L}\p{N}]+', unicode: true), '');
+
 class OnNow extends StatelessWidget {
-  const OnNow({super.key});
+  const OnNow({super.key, this.small = false});
+
+  /// The dot alone, where there is no room for its words; they are read out.
+  final bool small;
   @override
-  Widget build(BuildContext context) => Row(mainAxisSize: MainAxisSize.min, children: [
+  Widget build(BuildContext context) => small
+      ? Semantics(label: tr('On now'), child: Container(width: 9, height: 9, decoration: const BoxDecoration(color: Tp.brandLime, shape: BoxShape.circle)))
+      : Row(mainAxisSize: MainAxisSize.min, children: [
         Container(width: 9, height: 9, decoration: const BoxDecoration(color: Tp.brandLime, shape: BoxShape.circle)),
         const SizedBox(width: 7),
         Text(tr('On now'), style: TextStyle(fontSize: 15, fontWeight: FontWeight.w600, color: context.playInk)),
@@ -216,7 +244,10 @@ class _ScreensSheetState extends ConsumerState<ScreensSheet> {
 
   @override
   Widget build(BuildContext context) {
-    final echos = playList(_alexa?['devices']);
+    final echos = playEchos(_alexa);
+    final tvs = _tvs.where((t) => t.video).toList();
+    final heard = {for (final d in _speakers) speakerName(d['name'])};
+    final sounds = _tvs.where((t) => !t.video && !heard.contains(speakerName(t.name))).toList();
     final screens = echos.where(echoHasScreen).toList();
     final silent = echos.where((d) => !echoHasScreen(d)).toList();
     final head = Theme.of(context).textTheme.titleSmall?.copyWith(fontWeight: FontWeight.w800);
@@ -241,7 +272,7 @@ class _ScreensSheetState extends ConsumerState<ScreensSheet> {
             title(tr('TVs'), trailing: _looking
                 ? const Padding(padding: EdgeInsets.all(10), child: SizedBox.square(dimension: 18, child: CircularProgressIndicator(strokeWidth: 2.5)))
                 : IconButton(onPressed: _lookForTvs, icon: const Icon(Icons.refresh_rounded, size: 20), tooltip: tr('Look again'))),
-            for (final tv in _tvs)
+            for (final tv in tvs)
               ListTile(
                 key: ValueKey('screen-tv-${tv.id}'),
                 leading: const Icon(Icons.tv_rounded),
@@ -253,7 +284,7 @@ class _ScreensSheetState extends ConsumerState<ScreensSheet> {
                 trailing: _moving == tv.id ? const SizedBox.square(dimension: 20, child: CircularProgressIndicator(strokeWidth: 2.5)) : VesopaCast.on == tv || _lit.contains(tv.id) ? const OnNow() : const Icon(Icons.chevron_right_rounded),
                 onTap: _moving == null ? () => _tv(tv) : null,
               ),
-            if (_tvs.isEmpty)
+            if (tvs.isEmpty)
               ListTile(
                 leading: const Icon(Icons.tv_off_rounded, color: Tp.muted),
                 title: Text(_looking ? tr('Looking for TVs…') : tr('No TV found')),
@@ -284,7 +315,7 @@ class _ScreensSheetState extends ConsumerState<ScreensSheet> {
               onTap: () => showAlexa(context),
             ),
           ],
-          if (silent.isNotEmpty || _speakers.isNotEmpty) title(tr('Speakers')),
+          if (silent.isNotEmpty || _speakers.isNotEmpty || sounds.isNotEmpty) title(tr('Speakers')),
           for (final d in silent) EchoTile(device: d, tills: const [], onChanged: _echos, say: _tell),
           for (final d in _speakers)
             ListTile(
@@ -294,6 +325,13 @@ class _ScreensSheetState extends ConsumerState<ScreensSheet> {
               subtitle: Text(d['active'] == true ? tr('Playing') : d['asleep'] == true ? tr('Asleep') : tr('Tap to play here')),
               trailing: _moving == '${d['id']}' ? const SizedBox.square(dimension: 20, child: CircularProgressIndicator(strokeWidth: 2.5)) : d['active'] == true ? const Icon(Icons.graphic_eq_rounded, color: Tp.brandLime) : d['asleep'] == true ? WakeButton(onPressed: _moving == null ? () => _play(d) : null) : null,
               onTap: d['active'] == true || d['restricted'] == true || _moving != null ? null : () => _play(d),
+            ),
+          for (final t in sounds)
+            ListTile(
+              key: ValueKey('screen-cast-${t.id}'),
+              leading: Icon(t.group ? Icons.speaker_group_rounded : Icons.speaker_rounded),
+              title: Text(t.name),
+              subtitle: Text(tr('Play to it once from the Spotify app, then choose it here.')),
             ),
         ]),
       ),
@@ -323,7 +361,7 @@ Future<String?> playOnSpeaker(BuildContext context, WidgetRef ref, Map<String, d
     await player.transfer('${d['id']}');
     return null;
   } on TapApiError catch (e) {
-    if (d['asleep'] != true || e.status != 404) return e.message;
+    if (d['asleep'] != true || e.status != 404) return playWords(e);
   }
   if (!context.mounted) return '';
   final awake = await showDialog<String>(context: context, builder: (_) => WakeDialog(speaker: d));
@@ -332,7 +370,7 @@ Future<String?> playOnSpeaker(BuildContext context, WidgetRef ref, Map<String, d
     await player.transfer(awake);
     return null;
   } on TapApiError catch (e) {
-    return e.message;
+    return playWords(e);
   }
 }
 
@@ -440,16 +478,25 @@ Future<void> chooseForEcho(BuildContext context, WidgetRef ref, Map<String, dyna
     about: screen ? tr('What should this Echo show?') : tr('This Echo has no screen. Order sounds ring a bell for each new order.'),
     roles: screen ? screenRoles : speakerRoles,
     current: '${d['role'] ?? ''}',
+    // The exact words, beside each choice.
+    says: (role) => screen || role == 'sounds' ? tr('Say "Alexa, {0}"', [alexaSays(role)]) : null,
   );
   if (pick == null || !context.mounted) return;
+  await setForEcho(context, ref, d, pick, tills, onChanged, say: say);
+}
+
+/// Gives an Echo its new job, and says what is left to do by voice.
+Future<void> setForEcho(BuildContext context, WidgetRef ref, Map<String, dynamic> d, String pick, List<Map<String, dynamic>> tills, Future<void> Function() onChanged, {void Function(String)? say}) async {
+  say ??= (t) { if (context.mounted) playSay(context, t); };
+  final screen = echoHasScreen(d);
   final till = screen ? await _whichTill(context, pick, tills, now: d['till'] as String?) : '';
   if (till == null || !context.mounted) return;
   try {
     await ref.read(apiProvider).post('/till/play/alexa/devices/${d['id']}', {'role': pick, if (pick == 'customer' && tills.length > 1) 'till': till});
     if (pick == 'sounds') {
-      say(tr('Now say "Alexa, open {0}" to that Echo to start the order sounds.', [alexaName(pick)]) + _firstTime(d, pick));
+      say(tr('Now say "Alexa, {0}" to that Echo to start the order sounds.', [alexaSays(pick)]));
     } else if (screen && !echoOn(d)) {
-      say(tr('Saved. Say "Alexa, open {0}" to that Echo to show it.', [alexaName(pick)]) + _firstTime(d, pick));
+      say(tr('Saved. Say "Alexa, {0}" to that Echo to show it.', [alexaSays(pick)]));
     }
   } on TapApiError catch (e) {
     say(e.message);
@@ -476,6 +523,11 @@ Future<bool?> chooseForTv(BuildContext context, WidgetRef ref, CastTv tv, {requi
       return null;
     }
   }
+  return setForTv(context, ref, tv, pick, tills: tills, busy: busy, say: say);
+}
+
+/// Puts one of the venue's screens on a TV. True when it is on, null when not.
+Future<bool?> setForTv(BuildContext context, WidgetRef ref, CastTv tv, String pick, {required List<Map<String, dynamic>> tills, void Function(bool)? busy, void Function(String)? say}) async {
   final till = await _whichTill(context, pick, tills);
   if (till == null || !context.mounted) return null;
   busy?.call(true);
@@ -485,7 +537,7 @@ Future<bool?> chooseForTv(BuildContext context, WidgetRef ref, CastTv tv, {requi
 }
 
 /// Things to choose, the one in use ticked.
-Future<String?> _options(BuildContext context, {required String title, required String about, required List<(String, String, IconData)> roles, String? current, List<(String, String, IconData)> extra = const []}) => showModalBottomSheet<String>(
+Future<String?> _options(BuildContext context, {required String title, required String about, required List<(String, String, IconData)> roles, String? current, String? Function(String role)? says, List<(String, String, IconData)> extra = const []}) => showModalBottomSheet<String>(
       context: context,
       showDragHandle: true,
       isScrollControlled: true,
@@ -507,6 +559,7 @@ Future<String?> _options(BuildContext context, {required String title, required 
                 minTileHeight: 60,
                 leading: Icon(icon),
                 title: Text(tr(name), style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w600)),
+                subtitle: says?.call(id) == null ? null : Text(says!(id)!, style: TextStyle(fontSize: 15, color: ctx.playQuiet)),
                 trailing: id == current ? const Icon(Icons.check_circle_rounded, color: Tp.brandLime) : null,
                 onTap: () => Navigator.pop(ctx, id),
               ),
@@ -547,12 +600,54 @@ Future<bool> castTo(BuildContext context, WidgetRef ref, CastTv tv, String role,
   } on TapApiError catch (e) {
     say(e.message);
   } on CastFailure catch (e) {
-    say(e.message);
+    if (!e.refused || !context.mounted) {
+      say(e.message);
+    } else {
+      await offerTvApp(context, tv);
+    }
   } catch (_) {
     say(tr('Could not reach {0}. Check it is on and on the same Wi-Fi.', [tv.name]));
   }
   return false;
 }
+
+/// A TV that will not open Vesopa by casting can have the Vesopa Go app itself
+/// (owner, 2026-12-24: "why it's not going to the play store if not
+/// installed?"). A phone cannot open the Play Store on a TV: from the app's own
+/// page there it can be sent to the TV, or it is looked for on the TV.
+Future<void> offerTvApp(BuildContext context, CastTv tv, {Future<bool> Function(Uri)? open}) => showModalBottomSheet<void>(
+      context: context,
+      showDragHandle: true,
+      isScrollControlled: true,
+      constraints: const BoxConstraints(maxWidth: 560),
+      builder: (ctx) => SafeArea(
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.fromLTRB(24, 0, 24, 24),
+          child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Semantics(header: true, child: Text(tr('Put Vesopa Go on {0}', [tv.name]), style: Theme.of(ctx).textTheme.titleLarge?.copyWith(fontWeight: FontWeight.w800))),
+            const SizedBox(height: 8),
+            Text(tr('This TV does not open Vesopa by casting yet. A Google TV or Android TV can have the Vesopa Go app instead.'), style: const TextStyle(fontSize: 16, height: 1.35)),
+            const SizedBox(height: 12),
+            for (final step in [
+              tr('1. Open the Play Store here and send Vesopa Go to the TV, or look for "Vesopa Go" in the Play Store on the TV.'),
+              tr('2. Open Vesopa Go on the TV and sign in.'),
+              tr('3. Choose Kitchen Display or Customer Display.'),
+            ])
+              Padding(padding: const EdgeInsets.only(bottom: 6), child: Text(step, style: const TextStyle(fontSize: 16, height: 1.35))),
+            const SizedBox(height: 12),
+            Wrap(spacing: 10, runSpacing: 8, children: [
+              FilledButton.icon(
+                key: const ValueKey('tv-app-store'),
+                onPressed: () => (open ?? (u) => launchUrl(u, mode: LaunchMode.externalApplication))(Uri.parse('https://play.google.com/store/apps/details?id=com.vesopa.go')),
+                icon: const Icon(Icons.shop_rounded),
+                label: Text(tr('Open the Play Store')),
+              ),
+              OutlinedButton(onPressed: () => Navigator.pop(ctx), child: Text(tr('Not now'))),
+            ]),
+          ]),
+        ),
+      ),
+    );
 
 String _roleName(String role) => [for (final (id, name, _) in screenRoles) if (id == role) tr(name)].firstOrNull ?? role;
 
@@ -562,19 +657,20 @@ Future<void> linkEchoWithCode(BuildContext context, WidgetRef ref, Future<void> 
   if (role != null && context.mounted) await linkEcho(context, ref, role, onChanged);
 }
 
-/// A six-digit code the Echo Show is told once: "Alexa, open Kitchen Display",
-/// then the code. The code is for the venue; the name says which screen.
+/// A six-digit code the Echo Show is told once: "Alexa, open Customer Display",
+/// then the code, which is for the venue and the screen it was made for.
 Future<void> linkEcho(BuildContext context, WidgetRef ref, String role, Future<void> Function() onChanged) async {
   try {
     final r = await ref.read(apiProvider).post('/till/play/alexa/link', {'role': role});
     if (!context.mounted) return;
+    final say = '${r['say'] ?? 'Customer Display'}';
     final code = '${r['code']}';
     await showDialog<void>(
       context: context,
       builder: (ctx) => AlertDialog(
         title: Text(tr('Link an Echo Show: {0}', [_roleName(role)])),
         content: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Text(tr('1. On the Echo Show, say "Alexa, open {0}".', [alexaName(role)])),
+          Text(tr('1. On the Echo Show, say "Alexa, open {0}".', [say])),
           const SizedBox(height: 6),
           Text(tr('2. When it asks for the code, say these six numbers:')),
           const SizedBox(height: 12),

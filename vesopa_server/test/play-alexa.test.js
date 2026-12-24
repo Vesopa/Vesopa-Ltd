@@ -129,6 +129,12 @@ async function oneSkillEveryScreen() {
   const press = (...args) => ({ type: 'Alexa.Presentation.APL.UserEvent', arguments: args });
   const screen = (value, id) => ({ type: 'IntentRequest', intent: { name: 'ChooseScreenIntent', slots: { screen: { name: 'screen', value, ...(id ? { resolutions: { resolutionsPerAuthority: [{ values: [{ value: { id } }] }] } } : {}) } } } });
   const role = () => pool.db.devices[0].role;
+  // No skill of its own for the kitchen: the code says which screen, and the
+  // one skill is what to open.
+  const kitchen = await svc.createLink(OFFICE, 'kitchen', 'x');
+  assert.strictEqual(kitchen.say, 'Customer Display');
+  await say(intent('LinkIntent', { code: kitchen.code }));
+  assert.strictEqual(role(), 'kitchen');
   const { code } = await svc.createLink(OFFICE, 'customer', 'x');
 
   let r = await say(intent('LinkIntent', { code }));

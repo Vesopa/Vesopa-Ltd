@@ -230,8 +230,8 @@ const HELP_SAID_TOUCH = {
   nowplaying: 'You can say: show the kitchen display, show the customer display, or how many orders are waiting. For the music, use the buttons on the screen, or Vesopa Go.',
 };
 const MUSIC_INTENTS = ['PlayMusicIntent', 'VolumeIntent', 'WhatsPlayingIntent', 'ShowSpeakersIntent', 'ChooseSpeakerIntent', 'AMAZON.PauseIntent', 'AMAZON.ResumeIntent', 'AMAZON.NextIntent', 'AMAZON.PreviousIntent'];
-const GO_CHOICE = { kitchen: 'Kitchen Display', customer: 'Customer Display', nowplaying: 'Now playing screen' }; // as Vesopa Go lists them
-const linkSteps = (role) => ['1. Open Vesopa Go and choose Vesopa Play', '2. Beside Screens, tap Add, then "Link an Echo with a code"', `3. Choose ${GO_CHOICE[role] || 'Kitchen Display or Customer Display'}`, '4. Say the six numbers it shows'];
+const GO_CHOICE = { kitchen: 'Kitchen Display', customer: 'Customer Display', nowplaying: 'Music (or Now playing screen)' }; // as Vesopa Go lists them, now and up to 1.3.12
+const linkSteps = (role) => ['1. Open Vesopa Go and choose Vesopa Play', '2. Beside Screens, tap + (Add), then "Link an Echo with a code"', `3. Choose ${GO_CHOICE[role] || 'Kitchen Display or Customer Display'}`, '4. Say the six numbers it shows'];
 
 // The same, once venues can connect from the Alexa app (src/alexa_link.js).
 const CONNECT_STEPS = ['1. In the Alexa app, open More, Skills & Games, Your Skills', '2. Choose Vesopa Play and link your account', '3. Sign in with Vesopa and choose your venue', 'Or say the six-digit code from Vesopa Go'];
@@ -265,6 +265,10 @@ function createAlexa({ pool, play, kitchen = require('./kitchen'), adverts = (of
   const skills = parseSkills(skillId);
   /** The skill a request came through. One nobody named has no screen of its own. */
   const skillOf = (body) => skills.find((s) => s.id === appIdOf(body)) || { id: null, role: null, first: false, link: false };
+  /** The skill whose own screen that is; none, when one skill does them all. */
+  const servedBy = (role) => skills.find((s) => s.role === (role === 'sounds' ? 'kitchen' : role));
+  /** What to open for a screen: its own skill's name, or the one there is. */
+  const opening = (role) => spokenName((servedBy(role) || skills.find((s) => s.role) || { role }).role);
   const amazon = createAmazon({ accounts, skillId, fetchImpl, now: () => now().getTime(), log, linking: linkFromApp, ...amazonKeys });
   const settings = createSettings({ pool, mediaBase, log, ...(brandFor ? { brandFor } : {}) });
   let relay = null; // the tills' bills (display_link.js), once the server is up
@@ -426,7 +430,7 @@ function createAlexa({ pool, play, kitchen = require('./kitchen'), adverts = (of
       if (e.rows.some((r) => r.echo !== key)) { key = newKey('x'); await setOn(e.rows, 'echo', key); }
     }
     await pool.query('INSERT INTO epos_play_alexa_links (code_hash, office, role, created_by, expires_at, echo) VALUES (?, ?, ?, ?, ?, ?)', [hash(code), office, role, by || null, expires, key]);
-    return { code, role, expires_at: expires.toISOString(), say: spokenName(role), echo: key };
+    return { code, role, expires_at: expires.toISOString(), say: opening(role), echo: key };
   }
 
   /** The whole Echo, or `only` the one name. */
@@ -708,7 +712,7 @@ function createAlexa({ pool, play, kitchen = require('./kitchen'), adverts = (of
   });
   const linkMenu = (card, role) => (card
     ? ['Welcome to Vesopa Play. To connect your venue, open the Alexa app on your phone, find Vesopa Play under your skills, and link your account. Or say the six-digit code from Vesopa Go.', CONNECT_STEPS, `Say "Alexa, open ${spokenName(role)}" when you have linked it`]
-    : [`Welcome to ${role ? spokenName(role) : 'Vesopa Play'}. To link this Echo to your venue, open Vesopa Go, go to Vesopa Play, tap Add beside Screens, then Link an Echo with a code. Then say the six-digit code.`, linkSteps(role), 'The code works for 15 minutes']);
+    : [`Welcome to ${role ? spokenName(role) : 'Vesopa Play'}. To link this Echo to your venue, open Vesopa Go, go to Vesopa Play, tap the plus sign beside Screens, then Link an Echo with a code. Then say the six-digit code.`, linkSteps(role), 'The code works for 15 minutes']);
   /** The account is connected, but this Echo has not been told its screen. */
   const choose = (body, said) => say(said, {
     // Asks again by itself, so a screen chosen in Vesopa Go comes up here too.
@@ -816,7 +820,8 @@ function createAlexa({ pool, play, kitchen = require('./kitchen'), adverts = (of
   /**
    * The code is for the venue. What the Echo then does is the skill's name, not
    * the screen the code was made for: somebody who said "open Kitchen Display"
-   * wants the kitchen. Only a skill with no screen of its own goes by the code.
+   * wants the kitchen. The code says it for a skill with no screen of its own,
+   * and for a screen that has no skill: then one skill does them all.
    */
   async function linkWithCode(key, spoken, body, skill) {
     const shape = shapeOf(body);
@@ -825,7 +830,7 @@ function createAlexa({ pool, play, kitchen = require('./kitchen'), adverts = (of
     const [[link]] = await pool.query('SELECT * FROM epos_play_alexa_links WHERE code_hash = ?', [hash(code)]);
     if (!link || new Date(link.expires_at).getTime() < now().getTime()) return null;
     await pool.query('DELETE FROM epos_play_alexa_links WHERE code_hash = ?', [hash(code)]);
-    const role = opensAs(skill, body) || link.role;
+    const role = (!servedBy(link.role) && opensAs({ role: link.role }, body)) || opensAs(skill, body) || link.role;
     await pool.query(
       `INSERT INTO epos_play_alexa_devices (office, device_hash, role, name, linked_by, linked_at, last_seen, shape, skill) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
        ON DUPLICATE KEY UPDATE echo = IF(office = VALUES(office), echo, NULL), office = VALUES(office), role = VALUES(role), linked_by = VALUES(linked_by), linked_at = VALUES(linked_at), link_id = NULL, shape = VALUES(shape), skill = VALUES(skill)`,

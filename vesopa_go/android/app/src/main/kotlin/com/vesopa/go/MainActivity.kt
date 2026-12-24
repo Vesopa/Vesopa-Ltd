@@ -19,6 +19,13 @@ import io.flutter.plugin.common.MethodChannel
  */
 class MainActivity : AudioServiceFragmentActivity() {
 
+    private var spotifySignIn: SpotifySignIn? = null
+
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        if (spotifySignIn?.onActivityResult(requestCode, resultCode, data) == true) return
+        super.onActivityResult(requestCode, resultCode, data)
+    }
+
     private fun isTelevision(): Boolean {
         val pm = packageManager
         if (pm.hasSystemFeature(PackageManager.FEATURE_LEANBACK)) return true
@@ -48,6 +55,8 @@ class MainActivity : AudioServiceFragmentActivity() {
         GoNsd(applicationContext, flutterEngine.dartExecutor.binaryMessenger, "com.vesopa.go/castfind", "_googlecast._tcp.")
         // Teya card machines through Teya's own SDK, pairing code (TeyaBridge.kt).
         TeyaBridge(flutterEngine.dartExecutor.binaryMessenger)
+        // Vesopa Play: the Spotify app connects the venue's account (SpotifySignIn.kt).
+        spotifySignIn = SpotifySignIn(this, flutterEngine.dartExecutor.binaryMessenger)
         // Google Wallet Smart Tap: Go reads a member's Wallet card by NFC (SmartTapBridge.kt).
         SmartTapBridge(flutterEngine.dartExecutor.binaryMessenger)
         // This device's settings (lib/ui/device_prefs.dart, lib/ui/tv.dart).
@@ -119,6 +128,33 @@ class MainActivity : AudioServiceFragmentActivity() {
                         "kind" to (if (bt != null) "bluetooth" else if (wired != null) "wired" else "device"),
                         "volume" to audio.getStreamVolume(stream).toDouble() / max,
                     ))
+                }
+                // Every speaker connected to this device now, for Vesopa Play's
+                // list (owner, 2026-12-23). Android lets no app choose between
+                // them: its own output switcher does (pickOutput).
+                "audioOutputs" -> {
+                    val audio = getSystemService(Context.AUDIO_SERVICE) as android.media.AudioManager
+                    val seen = LinkedHashMap<String, String>()
+                    for (d in audio.getDevices(android.media.AudioManager.GET_DEVICES_OUTPUTS)) {
+                        val kind = when (d.type) {
+                            android.media.AudioDeviceInfo.TYPE_BLUETOOTH_A2DP,
+                            android.media.AudioDeviceInfo.TYPE_BLE_SPEAKER,
+                            android.media.AudioDeviceInfo.TYPE_BLE_HEADSET,
+                            android.media.AudioDeviceInfo.TYPE_HEARING_AID -> "bluetooth"
+                            android.media.AudioDeviceInfo.TYPE_WIRED_HEADPHONES,
+                            android.media.AudioDeviceInfo.TYPE_WIRED_HEADSET,
+                            android.media.AudioDeviceInfo.TYPE_USB_HEADSET,
+                            android.media.AudioDeviceInfo.TYPE_USB_DEVICE -> "wired"
+                            android.media.AudioDeviceInfo.TYPE_HDMI,
+                            android.media.AudioDeviceInfo.TYPE_HDMI_ARC -> "hdmi"
+                            else -> null
+                        } ?: continue
+                        val name = d.productName?.toString()?.trim().orEmpty()
+                        // A wired or HDMI output is called after the phone itself.
+                        val shown = if (kind != "bluetooth" && name == android.os.Build.MODEL) "" else name
+                        seen.putIfAbsent("$kind|$shown", kind)
+                    }
+                    result.success(seen.map { (k, kind) -> mapOf("name" to k.substringAfter("|"), "kind" to kind) })
                 }
                 "setMediaVolume" -> {
                     val audio = getSystemService(Context.AUDIO_SERVICE) as android.media.AudioManager

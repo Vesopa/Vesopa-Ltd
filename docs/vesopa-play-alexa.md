@@ -127,7 +127,7 @@ Instead of steps 3 to 5, you can import the whole package with the ASK CLI: `ask
 
 ### 3. Give the back office the skill IDs
 
-The back office reads them as `ALEXA_SKILL_ID` in its `.env`: `id=screen`, with commas between and no spaces. The screen is `customer`, `kitchen` or `nowplaying`; an id with none is a test skill that asks what to show. The first is Vesopa Play, the one with account linking. Put them in `.github/workflows/go-server.yml` (the `ALEXA_SKILL_ID` line) and run **Go - server**, live: it writes the `.env` line, restarts the back office and checks it. Until this is set, the skill endpoint refuses every request ("not set up on this server").
+The back office reads them as `ALEXA_SKILL_ID` in its `.env`: `id=screen`, with commas between and no spaces. The screen is `customer`, `kitchen` or `nowplaying`; an id with none is a test skill that asks what to show. The first is Vesopa Play, the one with account linking. Since 2026-12-23 only it and the test skill are there: with no skill of its own, the kitchen or the music is asked for in Vesopa Play, and a six-digit code gives the Echo the screen it was made for. Put them in `.github/workflows/go-server.yml` (the `ALEXA_SKILL_ID` line) and run **Go - server**, live: it writes the `.env` line, restarts the back office and checks it. Until this is set, the skill endpoint refuses every request ("not set up on this server").
 
 The back-office code with the skill has to be deployed as well (**Go - server**, live). The owner gives the word for that deploy.
 

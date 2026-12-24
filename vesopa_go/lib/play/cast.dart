@@ -19,12 +19,19 @@ import 'package:vesopa_go/l10n/tr.dart';
 /// CastMessages): launch Vesopa's receiver (Cast app [appId],
 /// go.vesopa.com/app/cast/google) and hand it the screen to show.
 class CastTv {
-  const CastTv({required this.id, required this.name, required this.host, required this.port, this.model});
+  const CastTv({required this.id, required this.name, required this.host, required this.port, this.model, this.video = true, this.group = false});
   final String id;
   final String name;
   final String host;
   final int port;
   final String? model;
+
+  /// It has a screen: a speaker (Nest Mini, Chromecast Audio) and a group of
+  /// speakers are found the same way, and cannot be given one of ours.
+  final bool video;
+
+  /// Several speakers made into one in Google Home.
+  final bool group;
 
   @override
   bool operator ==(Object other) => other is CastTv && other.id == id;
@@ -113,7 +120,8 @@ class VesopaCast {
 
   static const _finder = MethodChannel('com.vesopa.go/castfind');
 
-  /// The TVs the last search found, so a page opens with them already there.
+  /// The TVs and cast speakers the last search found, so a page opens with them
+  /// already there.
   static final tvs = ValueNotifier<List<CastTv>>(const []);
 
   static Future<List<CastTv>>? _search;
@@ -175,7 +183,20 @@ class VesopaCast {
     final v4 = addresses.where((a) => InternetAddress.tryParse(a)?.type == InternetAddressType.IPv4);
     final host = v4.isNotEmpty ? v4.first : addresses.first;
     final name = (txt['fn'] ?? '').trim().isNotEmpty ? txt['fn']!.trim() : service;
-    return CastTv(id: (txt['id'] ?? '').isNotEmpty ? txt['id']! : service, name: name, host: host, port: port, model: txt['md']);
+    final model = txt['md'] ?? '';
+    // `ca`, what it can do: bit 0 is video out, bit 5 a group of speakers.
+    final can = int.tryParse(txt['ca'] ?? '');
+    final group = can != null && can & 32 != 0 || model == 'Google Cast Group';
+    final soundOnly = RegExp(r'^(google home( mini)?|google nest (mini|audio|wifi)|nest (mini|audio)|chromecast audio)$', caseSensitive: false);
+    return CastTv(
+      id: (txt['id'] ?? '').isNotEmpty ? txt['id']! : service,
+      name: name,
+      host: host,
+      port: port,
+      model: txt['md'],
+      video: !group && (can != null ? can & 1 != 0 : !soundOnly.hasMatch(model.trim())),
+      group: group,
+    );
   }
 
   /// Whether [tv] shows Vesopa now, for one another device or an earlier run of
@@ -238,7 +259,12 @@ class VesopaCast {
 }
 
 class CastFailure implements Exception {
-  const CastFailure(this.message);
+  const CastFailure(this.message, {this.refused = false});
+
+  /// The TV was reached and would not open Vesopa's screen: Google lets a TV do
+  /// that only once Cast app [VesopaCast.appId] is published (cast.google.com/publish),
+  /// or for a TV whose serial number is registered there.
+  final bool refused;
   final String message;
   @override
   String toString() => message;
@@ -306,7 +332,7 @@ class _CastLink {
     final status = _inbox.stream.firstWhere((f) {
       final j = f.json;
       if (j == null || f.namespace != _nsReceiver) return false;
-      if (j['type'] == 'LAUNCH_ERROR') throw CastFailure(tr('The TV would not open Vesopa Play. A TV in the venue must be added in the Google Cast console until Vesopa Play is published.'));
+      if (j['type'] == 'LAUNCH_ERROR') throw CastFailure(tr('This TV does not open Vesopa by casting yet.'), refused: true);
       final apps = (j['status'] is Map ? (j['status'] as Map)['applications'] : null);
       return apps is List && apps.any((a) => a is Map && a['appId'] == appId && a['transportId'] != null);
     });
