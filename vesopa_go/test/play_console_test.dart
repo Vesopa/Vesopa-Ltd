@@ -1299,6 +1299,44 @@ void main() {
     });
   }
 
+  for (final (name, installed, pick) in <(String, bool, String?)>[
+    ('the one in the Spotify app', true, 'spotify-which-app'),
+    ('a different one', true, 'spotify-which-other'),
+    ('no Spotify app here', false, null),
+  ]) {
+    testWidgets('Use another account: $name', (tester) async {
+      debugDefaultTargetPlatformOverride = TargetPlatform.iOS;
+      const app = MethodChannel('com.vesopa.go/spotify');
+      const web = MethodChannel('flutter_web_auth_2');
+      final asked = <String>[];
+      final messenger = tester.binding.defaultBinaryMessenger;
+      messenger.setMockMethodCallHandler(app, (c) async {
+        asked.add(c.method);
+        return c.method == 'installed' ? installed : 'CODE-1';
+      });
+      messenger.setMockMethodCallHandler(web, (c) async {
+        asked.add('web');
+        return 'vesopago://spotify-auth?code=CODE-2&state=STATE-WEB';
+      });
+      final (api, box) = await open(tester, const Size(1080, 810), Brightness.light, GlobalKey(), fake: _FakeApi()..spotify = {'connected': false, 'status': 'refused', 'refused': true, 'account': null});
+      await tester.pump(const Duration(seconds: 1));
+      await tapOn(tester, find.text('Use another account'));
+      await tester.pump(const Duration(milliseconds: 400));
+      expect(find.text('Which Spotify account?'), pick == null ? findsNothing : findsOneWidget);
+      if (pick != null) await tapOn(tester, find.byKey(ValueKey(pick)));
+      await tester.pump(const Duration(milliseconds: 400));
+      final viaApp = pick == 'spotify-which-app';
+      expect(asked, viaApp ? ['installed', 'authorize'] : ['installed', 'web']);
+      expect(api.posts.firstWhere((p) => p.$1.endsWith('spotify/connect')).$2, {'via': 'app', if (viaApp) 'app': true});
+      expect(tester.takeException(), isNull);
+      await tester.pump(const Duration(seconds: 5));
+      await _close(tester, box);
+      messenger.setMockMethodCallHandler(app, null);
+      messenger.setMockMethodCallHandler(web, null);
+      debugDefaultTargetPlatformOverride = null;
+    });
+  }
+
   testWidgets('Disconnect asks once, and takes the account off the venue', (tester) async {
     final (api, box) = await open(tester, const Size(1194, 834), Brightness.light, GlobalKey());
     await tapOn(tester, find.byKey(const ValueKey('play-settings')));

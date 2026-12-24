@@ -59,7 +59,7 @@ Future<void> showPlaySettings(
             ),
             if (has('configured', 'spotify')) ...[
               row('spotify', spotifyMark(ctx.goDark ? 'icon-white' : 'icon-black', height: 30), tr('Spotify'),
-                  refused ? tr('Spotify has not accepted this account yet. Change account.') : !spotify ? tr('Connect on this device') : tr('{0} is connected. Change account.', [account.isEmpty ? tr('An account') : account]),
+                  refused ? ((status['spotify'] as Map?)?['refused_why'] == 'vesopa' ? tr('Spotify has paused Vesopa Play') : tr('Spotify has not accepted this account yet. Change account.')) : !spotify ? tr('Connect on this device') : tr('{0} is connected. Change account.', [account.isEmpty ? tr('An account') : account]),
                   spotify || refused ? onChangeSpotify : onSpotify),
               if (spotify || refused) row('spotify-off', const Icon(Icons.link_off_rounded, size: 28), tr('Disconnect Spotify'), null, () => onDisconnect('spotify', tr('Spotify'))),
               row('phone', const Icon(Icons.qr_code_rounded, size: 28), tr('Connect with another phone'), tr('Show a code to scan'), onOtherPhone),

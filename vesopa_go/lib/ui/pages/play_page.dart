@@ -150,6 +150,19 @@ class _PlayPageState extends ConsumerState<PlayPage> {
   /// account that signed in last (owner, 2026-12-23: "I cannot use another
   /// account"). The Spotify app only ever offers the account it is on, so it
   /// is not asked then.
+  /// Another account. The Spotify app offers only the one it is signed in to,
+  /// so where there is one the person says which they want.
+  Future<void> _changeSpotify() async {
+    var another = true;
+    if (await SpotifyOnDevice.canAskApp()) {
+      if (!mounted) return;
+      final app = await askWhichSpotify(context);
+      if (app == null) return;
+      another = !app;
+    }
+    if (mounted) await _connectSpotifyHere(another: another);
+  }
+
   Future<void> _connectSpotifyHere({bool another = false}) async {
     try {
       final r = await _api.post('/till/play/spotify/connect', {'via': 'app', if (!another) 'app': true});
@@ -167,7 +180,7 @@ class _PlayPageState extends ConsumerState<PlayPage> {
       }
       await _finishSpotify(code, back.queryParameters['state']);
     } on PlatformException catch (e) {
-      if (mounted) playSay(context, e.code == 'CANCELED' ? tr('Spotify sign-in was cancelled.') : tr('Spotify sign-in could not open here. Use another phone instead.'));
+      if (mounted) playSay(context, e.code == 'CANCELED' ? tr('Spotify sign-in was cancelled.') : e.code == 'SPOTIFY' && (e.message ?? '').isNotEmpty ? tr('Spotify did not connect: {0}', [e.message]) : tr('Spotify sign-in could not open here. Use another phone instead.'));
     } on TapApiError catch (e) {
       if (!mounted) return;
       if (troubleOf(e) != PlayTrouble.refused) return playSay(context, playWords(e));
@@ -309,7 +322,7 @@ class _PlayPageState extends ConsumerState<PlayPage> {
         alexa: home.alexa,
         refused: _home.refused,
         onSpotify: _connectSpotifyHere,
-        onChangeSpotify: () => _connectSpotifyHere(another: true),
+        onChangeSpotify: _changeSpotify,
         onDisconnect: _disconnect,
         onOtherPhone: _connect,
         onApple: () => _home.pick('apple'),
@@ -358,7 +371,7 @@ class _PlayPageState extends ConsumerState<PlayPage> {
     if (home.service == 'apple') return home.appleOn ? (tr('Connected'), tr('Disconnect'), () => _disconnect('apple', tr('Apple Music'))) : null;
     if (!_home.spotifyOn) return null;
     final name = '${home.spotifyAccount['account'] ?? ''}';
-    return (name.isEmpty ? tr('Connected') : name, tr('Change account'), () => _connectSpotifyHere(another: true));
+    return (name.isEmpty ? tr('Connected') : name, tr('Change account'), _changeSpotify);
   }
 
   VoidCallback? _search(PlayHome home) => home.service == 'apple' ? (home.appleOn ? () => showAppleSearch(context) : null) : (_home.spotifyOn ? () => showPlaySearch(context) : null);
@@ -525,13 +538,13 @@ class _PlayPageState extends ConsumerState<PlayPage> {
     }
     if (!home.has('configured', 'spotify')) return words(tr('Not set up on this back office yet.'));
     if (_home.refused) {
-      return Padding(padding: const EdgeInsets.symmetric(vertical: 8), child: SpotifyRefusedNotice(account: '${home.spotifyAccount['account'] ?? ''}', byVesopa: home.spotifyAccount['refused_why'] == 'vesopa', onOther: () => _connectSpotifyHere(another: true), onTryAgain: () => unawaited(_load())));
+      return Padding(padding: const EdgeInsets.symmetric(vertical: 8), child: SpotifyRefusedNotice(account: '${home.spotifyAccount['account'] ?? ''}', byVesopa: home.spotifyAccount['refused_why'] == 'vesopa', onOther: _changeSpotify, onTryAgain: () => unawaited(_load())));
     }
     if (!home.has('spotify', 'connected')) {
       return words(home.spotifyAccount['status'] == 'expired' ? tr('Spotify asked to be connected again.') : tr('Connect the venue\'s Spotify Premium account to choose music and speakers from here.'), [SpotifyConnectButton(onPressed: _connectSpotifyHere), other(tr('Use another phone instead'), _connect)]);
     }
     if (home.spotifyAccount['premium'] == false) {
-      return words(tr('This account is not Premium: Spotify does not let it be controlled.'), [FilledButton(onPressed: () => _connectSpotifyHere(another: true), child: Text(tr('Use another account')))]);
+      return words(tr('This account is not Premium: Spotify does not let it be controlled.'), [FilledButton(onPressed: _changeSpotify, child: Text(tr('Use another account')))]);
     }
     return null;
   }

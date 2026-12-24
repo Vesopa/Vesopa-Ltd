@@ -21,6 +21,11 @@ final class SpotifySignIn: NSObject, SPTSessionManagerDelegate {
     super.init()
     SpotifySignIn.shared = self
     channel.setMethodCallHandler { [weak self] call, result in
+      if call.method == "installed" {
+        // The scheme is in Info.plist, LSApplicationQueriesSchemes.
+        result(URL(string: "spotify:").map { UIApplication.shared.canOpenURL($0) } ?? false)
+        return
+      }
       guard call.method == "authorize" else { result(FlutterMethodNotImplemented); return }
       self?.authorize(call.arguments as? [String: Any] ?? [:], result)
     }

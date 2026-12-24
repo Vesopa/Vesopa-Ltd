@@ -2245,5 +2245,10 @@
  "Reader up to date": "Darllenydd yn gyfredol",
  "Update automatically": "Diweddaru'n awtomatig",
  "Update": "Diweddaru",
- "By itself, when the reader has not been used for ten minutes": "Ar ei ben ei hun, pan nad yw'r darllenydd wedi'i ddefnyddio am ddeng munud"
+ "By itself, when the reader has not been used for ten minutes": "Ar ei ben ei hun, pan nad yw'r darllenydd wedi'i ddefnyddio am ddeng munud",
+ "Which Spotify account?": "Pa gyfrif Spotify?",
+ "The one in the Spotify app": "Yr un yn yr ap Spotify",
+ "Opens the Spotify app on this device, then comes back here": "Mae'n agor yr ap Spotify ar y ddyfais hon, yna'n dod yn ôl yma",
+ "A different account": "Cyfrif gwahanol",
+ "Sign in to it on Spotify's own page": "Mewngofnodwch iddo ar dudalen Spotify ei hun"
 }

@@ -77,6 +77,18 @@ class SpotifyOnDevice {
 
   static const _signIn = MethodChannel('com.vesopa.go/spotify');
 
+  /// Whether there is a Spotify app here to ask ([askApp]).
+  static Future<bool> canAskApp() async {
+    if (!supported) return false;
+    try {
+      return await _signIn.invokeMethod<bool>('installed') ?? false;
+    } on MissingPluginException {
+      return false;
+    } on PlatformException {
+      return false;
+    }
+  }
+
   /// Asks the Spotify app on this device to connect the venue's account
   /// (owner, 2026-12-23: "Spotify should be connected using the app"), and
   /// gives back the code for the back office. [asked] is the back office's own

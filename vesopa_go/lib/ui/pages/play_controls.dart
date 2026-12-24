@@ -288,6 +288,36 @@ class SpotifyRefusedNotice extends StatelessWidget {
   }
 }
 
+/// Change account, where the Spotify app is on the device: true for the account
+/// it is signed in to, false for another one, null when closed.
+Future<bool?> askWhichSpotify(BuildContext context) => showModalBottomSheet<bool>(
+      context: context,
+      showDragHandle: true,
+      isScrollControlled: true,
+      constraints: const BoxConstraints(maxWidth: 560),
+      builder: (ctx) {
+        Widget row(bool app, IconData icon, String title, String about) => ListTile(
+              key: ValueKey('spotify-which-${app ? 'app' : 'other'}'),
+              contentPadding: const EdgeInsets.symmetric(horizontal: 24, vertical: 6),
+              leading: Icon(icon, size: 28),
+              title: Text(title, style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w700)),
+              subtitle: Text(about, style: TextStyle(fontSize: 15, color: ctx.playQuiet)),
+              trailing: Icon(Icons.chevron_right_rounded, color: ctx.playQuiet),
+              onTap: () => Navigator.pop(ctx, app),
+            );
+        return SafeArea(
+          child: SingleChildScrollView(
+            padding: const EdgeInsets.only(bottom: 16),
+            child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Padding(padding: const EdgeInsets.fromLTRB(24, 0, 24, 8), child: Semantics(header: true, child: Text(tr('Which Spotify account?'), style: Theme.of(ctx).textTheme.titleLarge?.copyWith(fontWeight: FontWeight.w800)))),
+              row(true, Icons.open_in_new_rounded, tr('The one in the Spotify app'), tr('Opens the Spotify app on this device, then comes back here')),
+              row(false, Icons.person_add_alt_1_rounded, tr('A different account'), tr('Sign in to it on Spotify\'s own page')),
+            ]),
+          ),
+        );
+      },
+    );
+
 /// "How to fix", for a refused account.
 Future<void> showSpotifyFix(BuildContext context, {required VoidCallback onTryAgain}) => showModalBottomSheet<void>(
       context: context,

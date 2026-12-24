@@ -22,6 +22,7 @@ class SpotifySignIn(private val activity: Activity, messenger: BinaryMessenger) 
 
     init {
         MethodChannel(messenger, "com.vesopa.go/spotify").setMethodCallHandler { call, result ->
+            if (call.method == "installed") return@setMethodCallHandler result.success(SpotifyNativeAuthUtil.isSpotifyInstalled(activity))
             if (call.method != "authorize") return@setMethodCallHandler result.notImplemented()
             val clientId = call.argument<String>("clientId")
             val redirect = call.argument<String>("redirect")
