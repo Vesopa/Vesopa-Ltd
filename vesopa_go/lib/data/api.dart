@@ -28,6 +28,9 @@ class TapApiError implements Exception {
   String toString() => message;
 }
 
+/// Stripe's own id for a payment, which its tenders keep as their reference.
+bool isStripePayment(String? reference) => RegExp(r'^pi_[A-Za-z0-9]{8,}$').hasMatch(reference ?? '');
+
 class TapApi {
   TapApi({this.base = apiBase, http.Client? client}) : _client = client ?? http.Client();
 
@@ -860,7 +863,22 @@ class TapApi {
   /// that SDK (set by the session while it is in use, 2026-12-17).
   static Future<Map<String, dynamic>> Function(String gatewayPaymentId, int amountMinor)? teyaSdkRefund;
 
-  Future<Map<String, dynamic>> refund(String id, {int? amountMinor, required String approvedBy, required String reason}) async {
+  /// [attempt] names this refund (what had gone back before it, and how much):
+  /// asked again after a lost answer, Stripe then gives the money back once.
+  Future<Map<String, dynamic>> refund(String id, {int? amountMinor, required String approvedBy, required String reason, String attempt = ''}) async {
+    // A Stripe payment goes back through Stripe. It used to be sent to Dojo's
+    // route, which has never heard of it (2026-12-24).
+    if (isStripePayment(id)) {
+      final r = await _send('POST', '/api/till/stripe/refunds', {
+        'payment_intent': id,
+        'amount_minor': ?amountMinor,
+        'reference': attempt.isEmpty ? '$id-${DateTime.now().millisecondsSinceEpoch.toRadixString(36)}' : '$id-$attempt',
+        'approved_by': approvedBy,
+        'reason': reason,
+      });
+      if (const {'failed', 'canceled'}.contains(r['status'])) throw TapApiError(409, tr('Stripe could not send the refund.'), r);
+      return r;
+    }
     final viaSdk = teyaSdkRefund;
     if (id.startsWith('teya:') && viaSdk != null) {
       if (amountMinor == null || amountMinor <= 0) throw TapApiError(400, tr('Type the amount to refund.'));
@@ -938,6 +956,19 @@ class TapApi {
         'note': ?note,
         'sdk_version': ?sdkVersion,
       });
+
+  // ---- Receipts (the till's own history, vesopa_server src/server.js) ---------
+
+  static String _ymd(DateTime d) => '${d.year}-${'${d.month}'.padLeft(2, '0')}-${'${d.day}'.padLeft(2, '0')}';
+
+  /// Every till's sales between two dates, newest first, with what has gone
+  /// back. An older back office sends 200 at most, whatever [limit] says.
+  Future<List<dynamic>> receipts({required DateTime from, required DateTime to, int limit = 200}) async =>
+      (await _send('GET', '/till/receipts?office=$_o&from=${_ymd(from)}&to=${_ymd(to)}&limit=$limit'))['items'] as List? ?? const [];
+
+  /// One receipt: its lines, how it was paid and every refund against it.
+  Future<Map<String, dynamic>> receipt(String id) => _send('GET', '/till/receipts/${Uri.encodeComponent(id)}?office=$_o');
+
   Future<void> emailReceipt(String orderId, String email) => _send('POST', '/api/tap/receipts', {'order_id': orderId, 'email': email});
 
   // ---- Notifications (vesopa_server/src/bo_push.js) ---------------------------

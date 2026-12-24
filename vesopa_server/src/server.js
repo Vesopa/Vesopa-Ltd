@@ -1025,6 +1025,11 @@ app.use(
  * Receipt history for the till, scoped to the venue and filterable by date.
  * Returns the header rows only; the full receipt (lines + tenders) is fetched
  * one at a time when the clerk opens or reprints it, to keep the list light.
+ *
+ * A signed terminal (Vesopa Go) also gets who served it, the customer's name,
+ * the till, how many items and whether it was paid online, and may ask for up to
+ * 1000 rows (?limit=). An unsigned call gets what it always has: names are not
+ * for whoever knows a venue's email.
  */
 app.get('/till/receipts', tillToken, async (req, res, next) => {
   const office = tillGuard.tillOffice(req, req.query.office);
@@ -1037,19 +1042,25 @@ app.get('/till/receipts', tillToken, async (req, res, next) => {
     if (from) { where.push('DATE(closed_at) >= ?'); params.push(from); }
     if (to) { where.push('DATE(closed_at) <= ?'); params.push(to); }
 
+    const signed = !!req.terminal;
     const [rows] = await pool.query(
       `SELECT id, table_number, total_minor, tax_minor, discount_minor,
-              closed_at
+              closed_at${signed ? ', clerk_name, customer_name, terminal' : ''}
        FROM epos_orders
        WHERE ${where.join(' AND ')}
        ORDER BY closed_at DESC
-       LIMIT 200`,
+       LIMIT ${receiptStatus.listLimit(signed ? req.query.limit : null)}`,
       params
     );
     // How each was paid and whether any of it has gone back, for the status
     // on the right of every receipt (EPOS 1.17). Older tills ignore it.
     const status = await receiptStatus.statusFor(pool, office, rows);
-    res.json(rows.map((r) => ({ ...r, ...receiptStatus.brief(status.get(r.id)) })));
+    const extras = signed ? await receiptStatus.rowExtras(pool, rows.map((r) => r.id)) : null;
+    res.json(rows.map((r) => ({
+      ...r,
+      ...receiptStatus.brief(status.get(r.id)),
+      ...(extras ? extras.get(r.id) : {}),
+    })));
   } catch (e) {
     next(e);
   }
