@@ -62,9 +62,9 @@ on:
         required: false
         default: ''
       run:
-        description: After the deploy, run one of the server's set-up tools (back office targets only)
+        description: After the deploy, run one of the server's set-up tools (back office targets only; blog-publish and blog-true-dates are for website)
         type: choice
-        options: [none, compare, kitchen-display-adverts, pontardawe-force-update, pontardawe-till-soft-update, pontardawe-soft-update, go-stripe-live, reader-code, grant-venue-apps, grant-backoffice, venue-login, grant-developer-all, venue-key-colours, venue-key-colours-check, venue-key-colours-undo, venue-card-check, recent-errors, claude-sso]
+        options: [none, compare, kitchen-display-adverts, pontardawe-force-update, pontardawe-till-soft-update, pontardawe-soft-update, go-stripe-live, reader-code, grant-venue-apps, grant-backoffice, venue-login, grant-developer-all, venue-key-colours, venue-key-colours-check, venue-key-colours-undo, venue-card-check, recent-errors, claude-sso, blog-publish, blog-true-dates]
         default: none
       email:
         description: For runs grant-venue-apps, grant-backoffice (the back office only), venue-login and grant-developer-all — the Vesopa account (as shown on the "not been given access" page) to let into the back office, till, kitchen, display and kiosk
@@ -813,6 +813,29 @@ jobs:
 
           # Each copied script must at least parse; whether the app starts is
           # what the health check below finds out.
+          # The website's blog pictures (2026-12-24, src/blog-images.js) are resized
+          # by the sharp package. It goes in a folder of its own beside the app,
+          # where Node looks next, never into the app's node_modules: npm there
+          # also removes and changes other packages (tried: it took one out and
+          # moved nodemailer back three versions), and no rollback puts those
+          # back. If it cannot be installed the pages send the pictures as
+          # uploaded, so a failure here is a warning, never a rollback.
+          if [ "$SRC" = vesopa_web ] && grep -qx src/blog-images.js "$RUNNER_TEMP/to-copy"; then
+            sharp=$(node -p "require('./vesopa_web/package.json').optionalDependencies.sharp.replace(/[^0-9.]/g, '')")
+            printf '%s' "$sharp" | grep -qE '^[0-9]+\.[0-9]+\.[0-9]+$' || { echo "::error::sharp has no plain version in package.json"; false; }
+            base=$(dirname "$app")
+            works() { R "su - $APP_USER -c \"cd '$app' && node -e 'require(\\\"sharp\\\")'\"" 2>/dev/null; }
+            if works; then
+              echo "sharp: already there"
+            elif R "test -e '$base/node_modules'"; then
+              echo "::warning::$base/node_modules is there already and holds no working sharp, so it is left alone: blog pictures are sent as uploaded"
+            elif R "mkdir '$base/node_modules' && chown $APP_USER:$APP_USER '$base/node_modules' && su - $APP_USER -c \"cd '$base' && npm install --prefix '$base' --no-save --no-package-lock --no-audit --no-fund sharp@$sharp\"" && works; then
+              echo "sharp $sharp: installed beside the app"
+            else
+              echo "::warning::sharp could not be installed: blog pictures are sent as uploaded"
+            fi
+          fi
+
           while read -r f; do
             case "$f" in *.js) R "cd '$app' && node --check '$f'" && echo "parses: $f" ;; esac
           done < "$RUNNER_TEMP/to-copy"
@@ -887,6 +910,34 @@ jobs:
               ssh "$SERVER" "cat > '$admin_app/zz_rel.js' && chown $APP_USER '$admin_app/zz_rel.js'" < "$RUNNER_TEMP/pins/zz_rel.js"
               ssh "$SERVER" "cat > '$app/zz_pin.js' && chown $APP_USER '$app/zz_pin.js'" < "$RUNNER_TEMP/pins/zz_pin.js"
               R "(cd '$admin_app' && sudo -u $APP_USER node zz_rel.js) && (cd '$app' && sudo -u $APP_USER node zz_pin.js); rc=\$?; rm -f '$admin_app/zz_rel.js' '$app/zz_pin.js' /tmp/.vesopa_pins.json; exit \$rc"
+              ;;
+            blog-publish|blog-true-dates)
+              # vesopaepos.com's blog (vesopa_web/blog-kit/README.md). Both keep a
+              # copy of the posts table on the server first and delete nothing.
+              #   blog-publish     adds the posts in compare-posts.json that are not
+              #                    there yet, with their pictures; a post or a picture
+              #                    already there is left as it is
+              #   blog-true-dates  once: "last changed" back from "last read"
+              [ "$TARGET" = website ] || { echo "::error::$RUN_TOOL is for the website"; exit 1; }
+              home=/home/$APP_USER; tmp="$home/tmp-blog-$ts"; keep="$home/backups/blog_posts-$ts.json"
+              R "mkdir -p '$tmp' '$home/backups' && : > '$keep' && chown $APP_USER:$APP_USER '$tmp' '$keep' && chmod 600 '$keep'"
+              put() { ssh "$SERVER" "cat > '$2' && chown $APP_USER:$APP_USER '$2' && chmod 644 '$2'" < "$1"; }
+              rc=0
+              if [ "$RUN_TOOL" = blog-publish ]; then
+                for i in vesopa_web/blog-kit/img/blog-*.jpg; do
+                  n=$(basename "$i")
+                  if R "test -e '$app/public/uploads/$n'"; then echo "$n: already there, left as it is"; else put "$i" "$app/public/uploads/$n" && echo "$n: added"; fi
+                done
+                put vesopa_web/blog-kit/publish.js "$tmp/publish.js"
+                put vesopa_web/blog-kit/compare-posts.json "$tmp/posts.json"
+                R "su - $APP_USER -c \"cd '$app' && node '$tmp/publish.js' '$tmp/posts.json' '$keep'\"" || rc=1
+              else
+                put vesopa_web/blog-kit/true-dates.js "$tmp/true-dates.js"
+                R "su - $APP_USER -c \"cd '$app' && node '$tmp/true-dates.js' '$keep'\"" || rc=1
+              fi
+              R "rm -rf '$tmp'"
+              [ "$rc" = 0 ] || { echo "::error::$RUN_TOOL did not finish (see above); the posts are as they were"; exit 1; }
+              echo "The posts as they were: $keep"
               ;;
             *) echo "::error::Unknown tool $RUN_TOOL"; exit 1 ;;
           esac

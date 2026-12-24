@@ -22,5 +22,8 @@
     "multer": "^2.5.0",
     "mysql2": "^3.25.0",
     "nodemailer": "^10.1.4"
+  },
+  "optionalDependencies": {
+    "sharp": "^0.35.6"
   }
 }
