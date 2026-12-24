@@ -28,6 +28,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import '../play/cast.dart' show VesopaCast;
 import 'api.dart';
+import 'go_live.dart';
 import 'live_cast.dart';
 import 'package:vesopa_go/l10n/tr.dart';
 
@@ -221,6 +222,7 @@ class GoPush {
   static Future<void> signedOut(TapApi api) async {
     final t = _fcm;
     _sent = null;
+    await GoLive.instance.signedOut();
     if (t == null || api.token == null || _starting == null) return;
     try {
       await api.pushDeviceRemove(t).timeout(const Duration(seconds: 5));
@@ -247,14 +249,18 @@ class GoPush {
     final venueToken = api?.token;
     if (api == null || venueToken == null) return;
     final key = '$venueToken|$fcm';
-    if (_sent == key) return;
-    try {
-      await api.pushDevice(fcm, Platform.isIOS ? 'ios' : 'android');
-      _sent = key;
-    } on TapApiError catch (e) {
-      // An older server (404), or notifications not set up there yet: Go
-      // works the same, and the next sign-on tries again.
-      debugPrint(tr('go.push: the back office did not take this phone ({0} {1})', [e.status, e.message]));
+    if (_sent != key) {
+      try {
+        await api.pushDevice(fcm, Platform.isIOS ? 'ios' : 'android');
+        _sent = key;
+      } on TapApiError catch (e) {
+        // An older server (404), or notifications not set up there yet: Go
+        // works the same, and the next sign-on tries again.
+        debugPrint(tr('go.push: the back office did not take this phone ({0} {1})', [e.status, e.message]));
+        return;
+      }
     }
+    // The live boxes' tokens go under this FCM token (go_live.dart).
+    unawaited(GoLive.instance.signedIn(api, fcm));
   }
 }

@@ -999,4 +999,14 @@ class TapApi {
 
   /// No more notifications to this phone (signing out of the venue).
   Future<void> pushDeviceRemove(String fcmToken) => _send('POST', '/api/push/device/remove', {'token': fcmToken});
+
+  /// The live boxes (vesopa_server/src/go_live.js, go_live.dart): this phone may
+  /// have them. [start] holds ActivityKit's push-to-start tokens by kind,
+  /// 'orders' and 'cast'.
+  Future<void> pushLive(String fcmToken, String platform, {Map<String, String>? start}) =>
+      _send('POST', '/api/push/live', {'token': fcmToken, 'platform': platform, 'start': ?start});
+
+  /// A running box's own token, or null when the person swiped it away.
+  Future<void> pushLiveActivity(String fcmToken, String kind, String? update) =>
+      _send('POST', '/api/push/live/activity', {'token': fcmToken, 'kind': kind, 'update': update});
 }
