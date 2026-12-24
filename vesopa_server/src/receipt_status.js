@@ -214,4 +214,41 @@ function brief(s) {
   };
 }
 
-module.exports = { statusFor, brief, lineNos, LEGACY_NOTE };
+/**
+ * How many receipts a list may hold: 200 as it always was, up to 1000 for a
+ * caller that asks (Vesopa Go's Receipts, which adds the day up from them).
+ */
+function listLimit(asked) {
+  const n = Math.floor(Number(asked));
+  return n > 0 ? Math.min(n, 1000) : 200;
+}
+
+/**
+ * What a row of Vesopa Go's Receipts says beside the money: how many items were
+ * sold (a choice is not one), and whether any of it was paid online, by QR.
+ * Returns a Map of order id → { items, paid_online }.
+ */
+async function rowExtras(pool, ids) {
+  const out = new Map(ids.map((id) => [id, { items: 0, paid_online: false }]));
+  if (!ids.length) return out;
+  const [counts] = await pool.query(
+    `SELECT order_id, SUM(quantity) AS items FROM epos_order_lines
+      WHERE order_id IN (?) AND COALESCE(is_modifier, 0) = 0
+      GROUP BY order_id`,
+    [ids]
+  );
+  for (const c of counts) {
+    if (out.has(c.order_id)) out.get(c.order_id).items = Math.round(Number(c.items) || 0);
+  }
+  const [online] = await pool.query(
+    `SELECT DISTINCT order_id FROM epos_payments
+      WHERE order_id IN (?) AND (entry_mode = 'online' OR reference LIKE 'qr:%')`,
+    [ids]
+  );
+  for (const o of online) {
+    if (out.has(o.order_id)) out.get(o.order_id).paid_online = true;
+  }
+  return out;
+}
+
+module.exports = { statusFor, brief, lineNos, LEGACY_NOTE, listLimit, rowExtras };

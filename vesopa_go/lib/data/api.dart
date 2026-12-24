@@ -938,6 +938,19 @@ class TapApi {
         'note': ?note,
         'sdk_version': ?sdkVersion,
       });
+
+  // ---- Receipts (the till's own history, vesopa_server src/server.js) ---------
+
+  static String _ymd(DateTime d) => '${d.year}-${'${d.month}'.padLeft(2, '0')}-${'${d.day}'.padLeft(2, '0')}';
+
+  /// Every till's sales between two dates, newest first, with what has gone
+  /// back. An older back office sends 200 at most, whatever [limit] says.
+  Future<List<dynamic>> receipts({required DateTime from, required DateTime to, int limit = 200}) async =>
+      (await _send('GET', '/till/receipts?office=$_o&from=${_ymd(from)}&to=${_ymd(to)}&limit=$limit'))['items'] as List? ?? const [];
+
+  /// One receipt: its lines, how it was paid and every refund against it.
+  Future<Map<String, dynamic>> receipt(String id) => _send('GET', '/till/receipts/${Uri.encodeComponent(id)}?office=$_o');
+
   Future<void> emailReceipt(String orderId, String email) => _send('POST', '/api/tap/receipts', {'order_id': orderId, 'email': email});
 
   // ---- Notifications (vesopa_server/src/bo_push.js) ---------------------------
