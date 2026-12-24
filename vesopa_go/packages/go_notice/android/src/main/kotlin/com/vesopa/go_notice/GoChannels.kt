@@ -28,9 +28,13 @@ object GoChannels {
                     channel("vesopa_refunds", R.string.go_channel_refunds, R.string.go_channel_refunds_about, usual),
                     channel("vesopa_offline", R.string.go_channel_offline, R.string.go_channel_offline_about, high),
                     channel("vesopa_daily", R.string.go_channel_daily, R.string.go_channel_daily_about, usual),
-                    // Low: no sound, and still allowed at the top of Android 16's list (a "minimum" one is not).
-                    channel(TV, R.string.go_channel_tv, R.string.go_channel_tv_about, NotificationManager.IMPORTANCE_LOW)
-                        .apply { setShowBadge(false) },
+                    // The usual importance with no sound: a "low" one is put away under Silent,
+                    // below Android's own notices, where nobody looks for a button (seen on 13 and 16).
+                    channel(TV, R.string.go_channel_tv, R.string.go_channel_tv_about, usual).apply {
+                        setShowBadge(false)
+                        setSound(null, null)
+                        enableVibration(false)
+                    },
                 )
             )
         } catch (_: Exception) {
