@@ -723,8 +723,8 @@ function createGoLive({
   /** Which TVs have gone; and once a minute, every venue with something showing. */
   async function sweep() {
     const at = now();
-    for (const c of casts.values()) {
-      if (c.over) continue;
+    for (const c of [...casts.values()]) {
+      if (c.over) { if (!firebase()) casts.delete(c.id); continue; } // nobody to tell
       if (tv.tvOn(c.id)) c.seen = at;
       else if (at - c.seen >= goneMs) end(c);
     }
