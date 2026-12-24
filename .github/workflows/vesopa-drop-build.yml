@@ -12,8 +12,12 @@
 #                                key, a download for the Play Console
 #   vesopa-drop-ios-release      Vesopa Drop.ipa signed for the App Store
 # With "testflight" also ticked, the iPhone build goes to App Store Connect for
-# TestFlight. Nothing is ever submitted for App Store review or published to
-# Google Play by this workflow.
+# TestFlight. With "play" ticked, the Android bundle goes to Google Play's
+# internal testing track with the store listing (vesopa_drop/store/play.json),
+# through tool/play_upload.py and the PLAY_SERVICE_ACCOUNT_JSON key; while the
+# app is still a draft in Play the release stays a draft. Nothing is ever
+# submitted for App Store review or rolled out to the public by this workflow.
+# Store ID com.vesopa.drop (owner, 2026-12-24).
 
 name: Vesopa Drop - build
 
@@ -41,6 +45,10 @@ on:
         description: Also send the signed iPhone build to App Store Connect (TestFlight). Needs "signed". Never submits for review.
         type: boolean
         default: false
+      play:
+        description: Also send the signed Android bundle and the listing to Google Play internal testing. Needs "signed". Never goes to production.
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -53,6 +61,7 @@ env:
   SIGNED: ${{ inputs.signed == true }}
   BUILD_NUMBER: ${{ inputs.build_number }}
   TESTFLIGHT: ${{ inputs.signed == true && inputs.testflight == true }}
+  PLAY: ${{ inputs.signed == true && inputs.play == true }}
   DEFINES: >-
     --dart-define=DROP_API=${{ inputs.api || 'https://menu.vesopa.com' }}
     --dart-define=DROP_VENUES=${{ inputs.venues || 'pontardawe-rfc' }}
@@ -157,9 +166,27 @@ jobs:
           name: vesopa-drop-android-release
           path: vesopa_drop/build/release/
           retention-days: 30
+      - name: Send to Google Play internal testing (only with "play")
+        if: env.PLAY == 'true'
+        env:
+          PLAY_SERVICE_ACCOUNT_JSON: ${{ secrets.PLAY_SERVICE_ACCOUNT_JSON }}
+        run: |
+          [ -n "$PLAY_SERVICE_ACCOUNT_JSON" ] || { echo "::error::PLAY_SERVICE_ACCOUNT_JSON is not set in the 'App Store Connect API' environment"; exit 1; }
+          python3 -m venv "$RUNNER_TEMP/py"
+          "$RUNNER_TEMP/py/bin/pip" install --quiet cryptography
+          ver=$(sed -n 's/^version: *\([0-9.]*\)+\([0-9]*\).*/\1/p' vesopa_drop/pubspec.yaml)
+          num=${BUILD_NUMBER:-$(sed -n 's/^version: *[0-9.]*+\([0-9]*\).*/\1/p' vesopa_drop/pubspec.yaml)}
+          # tool/play_upload.py reads the version and build from venue.json and
+          # takes <folder>-<version>-<build>.aab: both made here, for this run only.
+          printf '{"version": "%s", "build": %s}\n' "$ver" "$num" > vesopa_drop/venue.json
+          mkdir -p "$RUNNER_TEMP/play"
+          cp vesopa_drop/build/release/vesopa-drop.aab "$RUNNER_TEMP/play/vesopa_drop-$ver-$num.aab"
+          "$RUNNER_TEMP/py/bin/python" tool/play_upload.py vesopa_drop --builds "$RUNNER_TEMP/play" --track internal
+          "$RUNNER_TEMP/py/bin/python" tool/play_upload.py vesopa_drop --status || true
+          echo "### Android: $ver ($num) sent to Google Play internal testing with the listing. Not rolled out to the public." >> "$GITHUB_STEP_SUMMARY"
       - name: Remove the key
         if: always()
-        run: rm -rf "$RUNNER_TEMP/keys" vesopa_drop/android/key.properties
+        run: rm -rf "$RUNNER_TEMP/keys" vesopa_drop/android/key.properties vesopa_drop/venue.json
 
   ios:
     needs: test
