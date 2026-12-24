@@ -11,9 +11,14 @@ on:
       csr:
         description: The certificate request, PEM, base64 on one line
         required: true
+      pass_type:
+        description: For a Wallet pass's NFC certificate instead - the pass type ID (the request is then the Wallet passes' one)
+        required: false
+        default: ''
 
 jobs:
   certificate:
+    if: ${{ inputs.pass_type == '' }}
     runs-on: ubuntu-latest
     environment: App Store Connect API
     steps:
@@ -62,3 +67,30 @@ jobs:
           name: print-profile-cert
           path: print-profile.cer
           retention-days: 1
+
+  # "Pass Type ID with NFC", which a Hold Near Reader card must be signed with
+  # (vesopa_server/tool/pass-check/nfc_certificate.py).
+  wallet-pass-nfc:
+    if: ${{ inputs.pass_type != '' }}
+    runs-on: ubuntu-latest
+    environment: App Store Connect API
+    steps:
+      - uses: actions/checkout@v4
+      - name: Ask Apple
+        env:
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+          ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
+        run: |
+          # From the event file, so neither is printed or run.
+          export PASS_TYPE=$(jq -r .inputs.pass_type "$GITHUB_EVENT_PATH") CSR_FILE="$RUNNER_TEMP/pass.csr"
+          jq -r .inputs.csr "$GITHUB_EVENT_PATH" | base64 -d > "$CSR_FILE"
+          openssl req -in "$CSR_FILE" -noout -verify
+          python3 -m venv "$RUNNER_TEMP/asc" && "$RUNNER_TEMP/asc/bin/pip" install --quiet "pyjwt[crypto]"
+          "$RUNNER_TEMP/asc/bin/python" vesopa_server/tool/pass-check/nfc_certificate.py nfc_pass.cer
+          openssl x509 -inform DER -in nfc_pass.cer -noout -subject -serial -enddate
+      - uses: actions/upload-artifact@v4
+        with:
+          name: nfc-pass-cert
+          path: nfc_pass.cer
+          retention-days: 7
