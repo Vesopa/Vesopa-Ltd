@@ -130,7 +130,7 @@ function browser(base) {
     assert.ok(!r.text.includes(`<script src="${turn}`));
     const three = fs.readFileSync(path.join(__dirname, '..', 'public', turn), 'utf8');
     assert.ok(three.includes('vesopaReader3d') && !/WROOM|503450|PN532/.test(three), 'nothing of what is inside the case');
-    assert.deepStrictEqual([...r.text.matchAll(/“(Alexa, [^”]+)”/g)].map((x) => x[1]), ['Alexa, open Customer Display', 'Alexa, open Kitchen Display', 'Alexa, open Display Music']);
+    assert.deepStrictEqual([...r.text.matchAll(/“(Alexa, [^”]+)”/g)].map((x) => x[1]), ['Alexa, open Customer Display', 'Alexa, kitchen display', 'Alexa, display music']);
     assert.ok(!homePage('', { canSignIn: false }).includes('Connect with Vesopa'), 'no button until sign-in is set up');
     assert.match(homePage('/vesopa-play', { canSignIn: true }), /action="\/vesopa-play\/connect"[\s\S]*href="https:\/\/play\.vesopa\.com\/connect\/vesopa"/);
     ok('home: the code box and Connect with Vesopa, both languages named, every picture is there, films with no sound that wait to be seen');
@@ -272,7 +272,7 @@ function browser(base) {
     const see = async (at, body) => { const x = await cy(at, body); if (!x.to) pages.push([at, x.text]); return x; };
     await quiet(async () => {
       r = await see('/cy/guide');
-      assert.match(r.text, /“Alexa, open Kitchen Display”[\s\S]*Cysylltu Echo â chod/);
+      assert.match(r.text, /“Alexa, open Customer Display”[\s\S]*Cysylltu Echo â chod/);
       await see('/cy/connect?code=ZZZZZZZZ');
       await see('/cy/connect?code=1');
       await see('/cy/player?code=1');
