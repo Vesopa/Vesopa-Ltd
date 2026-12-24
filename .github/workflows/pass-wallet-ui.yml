@@ -1,0 +1,21 @@
+# Wallet used as a member would, in the iPhone simulator: the Apple Account
+# screen, adding a card, Hold Near Reader. Test cards only: logs are public.
+name: Wallet pass - use Wallet in the simulator
+on:
+  push:
+    branches: [tool/pass-check]
+    paths: [vesopa_server/tool/pass-check/ui/links.txt]
+permissions:
+  contents: read
+jobs:
+  wallet:
+    runs-on: macos-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with: { sparse-checkout: vesopa_server/tool/pass-check }
+      - name: Use Wallet
+        run: bash vesopa_server/tool/pass-check/ui/run.sh "$PWD/vesopa_server/tool/pass-check/ui/links.txt" /tmp/out
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: wallet-ui, path: /tmp/out, retention-days: 7 }
