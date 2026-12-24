@@ -53,9 +53,11 @@ void main() {
     final seen = <String>[];
     await tester.pumpWidget(app(client: serving(openMenu(), seen: seen)));
     await tester.pumpAndSettle();
-    expect(seen, ['/api/public/dinein/venue/pontardawe-rfc']);
+    // The menu, and whether it delivers just now (nothing else).
+    expect(seen.toSet(), {'/api/public/dinein/venue/pontardawe-rfc', '/api/public/dinein/venue/pontardawe-rfc/delivery'});
     expect(find.text('Scrum V Café & Bistro'), findsOneWidget);
-    expect(find.text('25 min'), findsOneWidget);
+    // This fake server has no delivery answer, so no delivery time is promised.
+    expect(find.text('25 min'), findsNothing);
     expect(find.text('Popular right now'), findsOneWidget);
     expect(find.text('£17.95'), findsWidgets); // The Front Row
   });
@@ -128,8 +130,8 @@ void main() {
     tallPhone(tester);
     await tester.pumpWidget(app(client: serving(openMenu())));
     await tester.pumpAndSettle();
-    await tester.tap(find.bySemanticsLabel('Account'));
+    await tester.tap(find.bySemanticsLabel('Search'));
     await tester.pumpAndSettle();
-    expect(find.textContaining('You can already order as a guest'), findsOneWidget);
+    expect(find.textContaining('Search on Home works now'), findsOneWidget);
   });
 }

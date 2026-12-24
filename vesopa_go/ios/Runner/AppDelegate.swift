@@ -19,6 +19,9 @@ import UIKit
     _ application: UIApplication,
     didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]?
   ) -> Bool {
+    // The live boxes' tokens, also when iOS wakes Go with nothing on screen
+    // because a box has just started (LiveBridge.swift).
+    LiveBridge.shared.watch()
     return super.application(application, didFinishLaunchingWithOptions: launchOptions)
   }
 
@@ -44,6 +47,10 @@ import UIKit
     // Apple's own introduction to Tap to Pay on iPhone (TapToPayIntro.swift).
     if let registrar = engineBridge.pluginRegistry.registrar(forPlugin: "TapToPayIntro") {
       tapToPayIntro = TapToPayIntro(messenger: registrar.messenger())
+    }
+    // The live boxes for orders and TVs: their tokens go to Dart (LiveBridge.swift).
+    if let registrar = engineBridge.pluginRegistry.registrar(forPlugin: "LiveBridge") {
+      LiveBridge.shared.attach(messenger: registrar.messenger())
     }
     // Vesopa Play: Apple Music inside Go with Apple's MusicKit (GoAppleMusic below).
     if let registrar = engineBridge.pluginRegistry.registrar(forPlugin: "GoAppleMusic") {

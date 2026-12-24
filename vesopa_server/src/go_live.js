@@ -1,0 +1,757 @@
+/**
+ * Live notifications (owner, 2026-12-24): while a TV is cast to, a notification
+ * on the phone that did it, with the orders and three buttons; on iPhone and
+ * iPad a live box ("proper and big") for the order that moved last, and one for
+ * the TV.
+ *
+ * The phone is asleep, or Vesopa Go is closed, when these are looked at. So this
+ * server keeps them right, and their buttons come straight back here:
+ *
+ *   POST /api/push/live           <- { token, platform, start?: { orders?, cast? } }
+ *   POST /api/push/live/activity  <- { token, kind: 'orders'|'cast', update: hex | null }
+ *   POST /live/act                <- { t }   a button: signed, one venue, one action
+ *   POST /till/play/cast/token    (play_alexa.js) a TV cast to by a named phone
+ *
+ * Everything goes through Firebase (loyalty_push.js, the "vesopa" project):
+ *   Android  a data message, { kind: 'live.cast', ... }, which Go draws itself
+ *            (packages/go_notice);
+ *   iPhone   Apple's Live Activities: FCM HTTP v1 with apns.live_activity_token
+ *            (firebase.google.com/docs/cloud-messaging/customize-messages/live-activity).
+ *
+ * THE TV. Its token carries the cast's id, kept when it renews itself; the page
+ * names it over /ws, so this knows the TV is on. Gone for 90 seconds is over.
+ *
+ * THE ORDERS are the kitchen's tickets (kitchen.js), whoever sent them. Ready is
+ * the kitchen's own tick (bumpTicket), so its screens change as if touched. The
+ * kitchen has no "started" and no "served": those two are kept here, for the box
+ * only. An order is live until it is served, paid once it was ready, or has left
+ * the board; one nobody ever ticks (a kitchen that works from paper) is let go.
+ *
+ * Nothing here may hold up or break what caused it: every call from another
+ * module returns at once, and a missing table or Firebase is no box, no error.
+ */
+'use strict';
+
+const crypto = require('crypto');
+const express = require('express');
+const push = require('./loyalty_push');
+const bo = require('./bo_push');
+const { limiter } = require('./public_limits');
+
+const MIN = 60 * 1000;
+const HOUR = 60 * MIN;
+const ROLES = ['kitchen', 'customer', 'nowplaying'];
+/** What may be pressed, and for how long: a TV's buttons a day's work, an order's its own life. */
+const ACTS = { tv: [...ROLES, 'stop'], order: ['start', 'ready', 'served'] };
+const LIFE = { tv: 12 * HOUR, order: 2 * HOUR };
+/** No phone is told of one TV for longer than this. */
+const LONGEST = 12 * HOUR;
+/** A Live Activity is out of date after 30 minutes: said again before then. */
+const STALE = 30 * MIN;
+const FRESH = 25 * MIN;
+/** Apple ends a Live Activity after eight hours: a new one takes over before. */
+const RENEW = 7.5 * HOUR;
+/** A box swiped away stays away until there have been no orders for this long. */
+const QUIET = 10 * MIN;
+/** The box goes this long after the last order. */
+const LINGER = 4 * MIN;
+/** An order nobody has touched: on a screen, and in a kitchen that prints. */
+const LEFT_ON_SCREEN = 4 * HOUR;
+const LEFT_ON_PAPER = 1 * HOUR;
+
+// ---- A button's signature ---------------------------------------------------------
+
+const sigOf = (secret, body) => crypto.createHmac('sha256', `live:${secret}`).update(body).digest('base64url');
+
+/** `by`: which phone it was given to, so that one is not rung for its own press. */
+function signAct(secret, { office, kind, id, act, by }, at = Date.now()) {
+  const body = Buffer.from(JSON.stringify({
+    o: office, k: kind, i: String(id), a: act, ...(by ? { d: by } : {}), e: Math.floor((at + LIFE[kind]) / 1000),
+  })).toString('base64url');
+  return `${body}.${sigOf(secret, body)}`;
+}
+
+/** What `t` allows, or null: changed, another server's, run out, or not one of ours. */
+function readAct(secret, t, at = Date.now()) {
+  if (typeof t !== 'string' || t.length > 1024) return null;
+  const parts = t.split('.');
+  if (parts.length !== 2 || !parts[0] || !parts[1]) return null;
+  const got = Buffer.from(parts[1]);
+  const want = Buffer.from(sigOf(secret, parts[0]));
+  if (got.length !== want.length || !crypto.timingSafeEqual(got, want)) return null;
+  let c;
+  try { c = JSON.parse(Buffer.from(parts[0], 'base64url').toString('utf8')); } catch { return null; }
+  if (!c || !c.o || !c.i || !Array.isArray(ACTS[c.k]) || !ACTS[c.k].includes(c.a) || !(c.e > at / 1000)) return null;
+  return c;
+}
+
+// ---- The messages, exactly as Firebase wants them ---------------------------------
+
+/** Android: strings only, and no `notification`, or Android would draw its own. */
+function castMessage(token, { id, on, tv, role, since, ready, making, act }, { high = false } = {}) {
+  return {
+    token,
+    data: {
+      kind: 'live.cast', id, on: on ? '1' : '0', tv, role, since: String(since),
+      ready: String(ready), making: String(making), act: JSON.stringify(act),
+    },
+    // Only the newest is kept for a phone that is off. High wakes a sleeping
+    // phone, and Google asks that it is kept for what somebody should see now.
+    android: { priority: high ? 'HIGH' : 'NORMAL', ttl: '43200s', collapse_key: `live.cast.${id}` },
+  };
+}
+
+/** iPhone: `live` is the push-to-start token for a start, else the running box's own. */
+function activityMessage(token, live, { event, state, type, attributes, alert, loud = false, at, stale, dismiss }) {
+  const aps = {
+    timestamp: Math.floor(at / 1000),
+    event,
+    'content-state': state,
+    // input-push-token: from iOS 18, a box started by a push gives a token for its
+    // updates only when asked to. Before that it always did.
+    ...(event === 'start' ? { 'input-push-token': 1, 'attributes-type': type, attributes } : {}),
+    ...(event === 'end' ? { 'dismissal-date': Math.floor(dismiss / 1000) } : { 'stale-date': Math.floor(stale / 1000) }),
+    ...(alert ? { alert } : {}),
+  };
+  return { token, apns: { live_activity_token: live, headers: { 'apns-priority': loud ? '10' : '5' }, payload: { aps } } };
+}
+
+// ---- The words this server writes ---------------------------------------------------
+
+const SAY = {
+  en: { table: 'Table', takeaway: 'Takeaway', counter: 'Counter', order: 'Order', stages: ['New order', 'Being made', 'Ready to go out', 'Paid'], roles: { kitchen: 'Kitchen Display', customer: 'Customer Display', nowplaying: 'Music' }, on: 'On' },
+  cy: { table: 'Bwrdd', takeaway: 'Tecawê', counter: 'Cownter', order: 'Archeb', stages: ['Archeb newydd', 'Yn cael ei pharatoi', 'Yn barod i fynd allan', 'Wedi\'i thalu'], roles: { kitchen: 'Sgrin y Gegin', customer: 'Sgrin Cwsmer', nowplaying: 'Cerddoriaeth' }, on: 'Ar' },
+};
+// eslint-disable-next-line no-control-regex
+const clean = (s, max) => String(s ?? '').replace(/[\u0000-\u001f\u007f]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, max);
+const ms = (d) => { const n = d ? new Date(d).getTime() : 0; return Number.isFinite(n) ? n : 0; };
+
+/** "Table 7", "Takeaway · Rhys", "Counter": where an order goes, and whose it is. */
+function placeOf(t, say) {
+  if (t.tableNumber != null && String(t.tableNumber) !== '') return `${say.table} ${t.tableNumber}`;
+  const room = clean(t.roomName, 40);
+  const at = t.kind === 'takeaway' || /^take\s?-?away$/i.test(room) ? say.takeaway : room;
+  // The kiosk writes "For Rhys"; Go, whose tickets have no number, the bill's
+  // name. A till's note is about the food, and is not somebody's name.
+  const note = clean(t.note, 40);
+  const who = /^For /.test(note) ? note.slice(4) : t.ticketNo ? '' : note;
+  return [at, who].filter(Boolean).join(' · ') || say.counter;
+}
+
+const isReady = (t) => (t.stations || []).length > 0 && t.stations.every((s) => s.status === 'done');
+const readyAt = (t) => (isReady(t) ? Math.max(0, ...t.stations.map((s) => ms(s.doneAt))) : 0);
+/** Nothing of it is on a screen: nobody in the kitchen will ever tick it. */
+const onPaper = (t, modes) => (t.stations || []).every((s) => (modes[s.station] || 'printer') === 'printer');
+
+// ---- The service ----------------------------------------------------------------------
+
+/**
+ * `tv`: play_alexa.js, for the board every screen shares and the TVs connected:
+ * board(office), venueName(office), money(office), castToken(...), toTv(id, message),
+ * tvOn(id).
+ */
+function createGoLive({
+  pool, secret, tv, broadcast = null, kitchen = require('./kitchen'),
+  send = push.sendFcmMessage, firebase = () => push.fcmReady('go'),
+  languageOf = require('./venue_language').languageOf,
+  now = Date.now, log = console,
+  everyMs = 3000, settleMs = 150, goneMs = 90 * 1000, paidMs = 20 * 1000,
+}) {
+  let ready = null;
+  function ensure() {
+    ready ||= (async () => {
+      await bo.ensureTables(pool);
+      await pool.query(`CREATE TABLE IF NOT EXISTS bo_push_live (
+        token_hash   CHAR(64)     NOT NULL PRIMARY KEY,
+        office       VARCHAR(190) NOT NULL,
+        platform     VARCHAR(16)  NOT NULL,
+        token        TEXT         NOT NULL,
+        start_orders VARCHAR(512) NULL,
+        start_cast   VARCHAR(512) NULL,
+        updated_at   TIMESTAMP    NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+        KEY by_office (office)
+      ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4`);
+      await pool.query(`CREATE TABLE IF NOT EXISTS bo_push_live_boxes (
+        token_hash   CHAR(64)     NOT NULL,
+        kind         VARCHAR(8)   NOT NULL,
+        office       VARCHAR(190) NOT NULL,
+        ref          VARCHAR(32)  NOT NULL DEFAULT '',
+        state        VARCHAR(10)  NOT NULL,
+        update_token VARCHAR(512) NULL,
+        started_ms   BIGINT       NOT NULL,
+        until_ms     BIGINT       NULL,
+        PRIMARY KEY (token_hash, kind),
+        KEY by_office (office)
+      ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4`);
+      await pool.query(`CREATE TABLE IF NOT EXISTS bo_live_casts (
+        id       VARCHAR(32)  NOT NULL PRIMARY KEY,
+        office   VARCHAR(190) NOT NULL,
+        role     VARCHAR(16)  NOT NULL,
+        till     VARCHAR(64)  NULL,
+        tv       VARCHAR(80)  NOT NULL,
+        token    TEXT         NULL,
+        platform VARCHAR(16)  NULL,
+        since    BIGINT       NOT NULL,
+        over_ms  BIGINT       NULL,
+        stopped  TINYINT(1)   NOT NULL DEFAULT 0,
+        KEY by_since (since)
+      ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4`);
+      await pool.query(`CREATE TABLE IF NOT EXISTS bo_live_orders (
+        ticket_id  CHAR(36)     NOT NULL PRIMARY KEY,
+        office     VARCHAR(190) NOT NULL,
+        started_ms BIGINT       NULL,
+        ended_for  BIGINT       NULL,
+        paid_minor INT          NULL,
+        made_ms    BIGINT       NOT NULL,
+        KEY by_made (made_ms)
+      ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4`);
+    })().catch((e) => { ready = null; throw e; });
+    return ready;
+  }
+  /** A read or a write that must never be anybody's problem. */
+  let told = 0;
+  async function quiet(sql, args = []) {
+    try {
+      await ensure();
+      const [rows] = await pool.query(sql, args);
+      return rows || [];
+    } catch (e) {
+      if (now() - told > MIN) { told = now(); log.warn && log.warn('[live]', e.message); }
+      return [];
+    }
+  }
+
+  // ---- When to look -------------------------------------------------------------------
+  // One look for each venue at a time, at most one every three seconds, however
+  // much happens: a busy minute in the kitchen is one message, with the last of it.
+
+  const venues = new Map();
+  const venueOf = (office) => {
+    if (!venues.has(office)) venues.set(office, { timer: null, running: false, again: false, last: 0, known: null, shown: null, flash: null, final: null, by: new Map(), say: null });
+    return venues.get(office);
+  };
+  function touched(office) {
+    if (!office || !firebase()) return;
+    const v = venueOf(office);
+    if (v.running) { v.again = true; return; }
+    if (v.timer) return;
+    v.timer = setTimeout(async () => {
+      v.timer = null;
+      v.running = true;
+      v.last = now();
+      try { await look(office, v); } catch (e) { log.warn && log.warn('[live] look', e.message); }
+      v.running = false;
+      if (v.again) { v.again = false; touched(office); }
+    }, Math.max(settleMs, v.last + everyMs - now()));
+    if (v.timer.unref) v.timer.unref();
+  }
+
+  async function look(office, v) {
+    const mine = [...casts.values()].filter((c) => c.office === office && (c.on || c.over));
+    const iphones = await phonesOf(office);
+    const boxes = iphones.filter((p) => p.orders);
+    if (!mine.length && !boxes.length) return;
+    if (!v.say || now() - v.say.at > MIN) v.say = { at: now(), words: SAY[await languageOf(pool, office)] || SAY.en };
+    const say = v.say.words;
+    const orders = await ordersOf(office, say);
+    const count = { ready: orders.filter((o) => o.live && o.stage === 2).length, making: orders.filter((o) => o.live && o.stage < 2).length };
+    await Promise.all([
+      ...mine.filter((c) => c.platform !== 'ios').map((c) => tellAndroid(c, count)),
+      tellIphoneTvs(mine.filter((c) => c.platform === 'ios'), iphones, count, say),
+      boxes.length ? tellOrders(office, v, boxes, orders, say) : null,
+    ]);
+  }
+
+  // ---- The orders --------------------------------------------------------------------------
+
+  async function ordersOf(office, say) {
+    const tickets = await tv.board(office);
+    if (!tickets.length) return [];
+    const at = now();
+    const [marks, modes] = await Promise.all([
+      quiet(`SELECT * FROM bo_live_orders WHERE office = ? AND ticket_id IN (${tickets.map(() => '?').join(', ')})`, [office, ...tickets.map((t) => t.id)]),
+      Promise.resolve(kitchen.readModes(pool, office)).catch(() => ({})),
+    ]);
+    const by = new Map(marks.map((m) => [m.ticket_id, m]));
+    return tickets.map((t) => orderOf(t, by.get(t.id), modes, say, at));
+  }
+
+  function orderOf(t, mark, modes, say, at) {
+    const done = readyAt(t);
+    const placed = ms(t.placedAt) || at;
+    const began = Number(mark && mark.started_ms) || Math.max(0, ...(t.lines || []).map((l) => ms(l.madeAt)), ...(t.stations || []).map((s) => (s.status === 'done' ? ms(s.doneAt) : 0)));
+    const stage = isReady(t) ? 2 : began ? 1 : 0;
+    // `ended_for` is the time it was ready when it was served or paid, so one
+    // called back to the kitchen and made again is live again.
+    const ended = mark && mark.ended_for != null && Number(mark.ended_for) === done;
+    const left = stage < 2 && at - placed > (onPaper(t, modes) ? LEFT_ON_PAPER : LEFT_ON_SCREEN);
+    return {
+      id: t.id,
+      stage,
+      number: clean(t.ticketNo, 12),
+      place: placeOf(t, say).slice(0, 60),
+      items: Math.max(1, Math.round((t.lines || []).filter((l) => !l.isModifier).reduce((n, l) => n + (Number(l.quantity) || 1), 0))),
+      since: Math.floor(placed / 1000),
+      changed: Math.max(placed, began, done),
+      live: !ended && !left,
+    };
+  }
+
+  const markOrder = (id, office, column, value) => quiet(
+    `INSERT INTO bo_live_orders (ticket_id, office, ${column}, made_ms) VALUES (?, ?, ?, ?) ON DUPLICATE KEY UPDATE ${column} = VALUES(${column})`,
+    [id, office, value, now()]);
+  const ticketOf = async (office, id) => {
+    const rows = await quiet('SELECT id FROM epos_kitchen_tickets WHERE id = ? AND office = ?', [id, office]);
+    return rows.length ? (await kitchen.loadTickets(pool, [id]))[0] || null : null;
+  };
+
+  /**
+   * A sale was taken (POST /till/orders). When it is the bill of an order that is
+   * ready, that order is finished, and the box says Paid for a moment. One paid
+   * for before it was made goes on as it is: the food is still to come.
+   */
+  async function paid(order) {
+    try {
+      const office = order && order.email;
+      if (!office || !order.id || !firebase()) return;
+      const v = venueOf(office);
+      const hasCast = [...casts.values()].some((c) => c.office === office);
+      if (!hasCast && !(await phonesOf(office)).some((p) => p.orders)) return;
+      const rows = await quiet('SELECT id FROM epos_kitchen_tickets WHERE order_id = ? AND office = ?', [String(order.id), office]);
+      if (!rows.length) return;
+      const [tickets, modes, say] = await Promise.all([
+        kitchen.loadTickets(pool, rows.map((r) => r.id)),
+        Promise.resolve(kitchen.readModes(pool, office)).catch(() => ({})),
+        languageOf(pool, office),
+      ]);
+      const total = Number(order.total_minor) || 0;
+      // Paper tickets are never ticked: a table that has paid has had its food.
+      const over = tickets.filter((t) => isReady(t) || (t.kind === 'table' && onPaper(t, modes)));
+      if (!over.length) return;
+      for (const t of over) {
+        await markOrder(t.id, office, 'ended_for', readyAt(t));
+        await markOrder(t.id, office, 'paid_minor', total);
+      }
+      const [last] = over.sort((a, b) => ms(b.placedAt) - ms(a.placedAt));
+      const amount = total ? (await tv.money(office))(total) : '';
+      v.flash = { order: { ...orderOf(last, null, modes, SAY[say] || SAY.en, now()), stage: 3 }, amount, until: now() + paidMs };
+      touched(office);
+    } catch (e) { log.warn && log.warn('[live] paid', e.message); }
+  }
+
+  // ---- The iPhone's box of orders ----------------------------------------------------------
+
+  async function tellOrders(office, v, phones, orders, say) {
+    const at = now();
+    const live = orders.filter((o) => o.live);
+    // The first look since the server started: only what has just happened is news.
+    const isNew = (o) => (v.known ? !v.known.has(o.id) : at - o.changed < MIN);
+    const moved = live.filter((o) => (v.known && v.known.has(o.id) ? v.known.get(o.id) !== o.stage : isNew(o)));
+    const rings = (o) => o.stage === 2 || (o.stage === 0 && isNew(o));
+    moved.sort((a, b) => Number(rings(b)) - Number(rings(a)) || b.changed - a.changed);
+    const [news] = moved;
+    const loud = Boolean(news && rings(news));
+    v.known = new Map(live.map((o) => [o.id, o.stage]));
+    if (news) v.shown = news.id;
+    if (loud) v.flash = null;
+    if (!live.some((o) => o.id === v.shown)) v.shown = live.length ? [...live].sort((a, b) => b.changed - a.changed)[0].id : v.shown;
+    const flash = v.flash && v.flash.until > at ? v.flash : (v.flash = null);
+    if (flash && live.length) later(office, flash.until - at);
+
+    const content = (o, amount = '') => ({ stage: o.stage, number: o.number, place: o.place, items: o.items, since: o.since, live: live.length, amount });
+    const by = v.by;
+    v.by = new Map();
+    if (!live.length) {
+      const last = orders.find((o) => o.id === v.shown);
+      const state = flash ? content(flash.order, flash.amount) : last ? content(last) : v.final || { stage: 2, number: '', place: say.counter, items: 1, since: Math.floor(at / 1000), live: 0, amount: '' };
+      v.flash = null;
+      await Promise.all(phones.map((p) => endBox(p, 'orders', { ...state, live: 0, act: '' }, at + LINGER)));
+      return;
+    }
+    const shown = flash ? flash.order : live.find((o) => o.id === v.shown);
+    const state = content(shown, flash ? flash.amount : '');
+    v.final = state;
+    const words = { title: say.stages[shown.stage], body: [shown.number ? `${say.order} ${shown.number}` : '', shown.place].filter(Boolean).join(' · ') };
+    const venue = clean(await tv.venueName(office), 60);
+    await Promise.all(phones.map((p) => {
+      const mineToo = by.get(shown.id) === p.id;
+      return tellBox(p, 'orders', {
+        office, state, words, ring: loud && !flash && !mineToo, type: 'OrdersAttributes', attributes: { venue },
+        act: ACTS.order[shown.stage] ? signAct(secret, { office, kind: 'order', id: shown.id, act: ACTS.order[shown.stage], by: p.id }, at) : '',
+      });
+    }));
+  }
+  const later = (office, wait) => { const t = setTimeout(() => touched(office), wait); if (t.unref) t.unref(); };
+
+  // ---- One box on one iPhone ------------------------------------------------------------------
+
+  const rows = new Map(); // `${hash}|${kind}` -> the row, or null: none
+  const ended = new Map(); // the same -> when this server last ended one
+  const keyOf = (hash, kind) => `${hash}|${kind}`;
+  async function rowOf(hash, kind) {
+    const k = keyOf(hash, kind);
+    if (!rows.has(k)) {
+      const [row] = await quiet('SELECT * FROM bo_push_live_boxes WHERE token_hash = ? AND kind = ?', [hash, kind]);
+      rows.set(k, row ? { ...row, started_ms: Number(row.started_ms), until_ms: row.until_ms == null ? null : Number(row.until_ms), told: null, sent: 0 } : null);
+    }
+    return rows.get(k);
+  }
+  function keep(row) {
+    rows.set(keyOf(row.token_hash, row.kind), row);
+    return quiet(
+      `INSERT INTO bo_push_live_boxes (token_hash, kind, office, ref, state, update_token, started_ms, until_ms) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+       ON DUPLICATE KEY UPDATE office = VALUES(office), ref = VALUES(ref), state = VALUES(state), update_token = VALUES(update_token), started_ms = VALUES(started_ms), until_ms = VALUES(until_ms)`,
+      [row.token_hash, row.kind, row.office, row.ref, row.state, row.update_token, row.started_ms, row.until_ms]);
+  }
+  function drop(row) {
+    rows.set(keyOf(row.token_hash, row.kind), null);
+    ended.set(keyOf(row.token_hash, row.kind), now());
+    return quiet('DELETE FROM bo_push_live_boxes WHERE token_hash = ? AND kind = ?', [row.token_hash, row.kind]);
+  }
+
+  /** Starts the box, or puts `state` in it. `ref`: which TV it is about; '' for the orders. */
+  async function tellBox(phone, kind, { office, ref = '', state, act, words, ring = false, type, attributes }) {
+    const at = now();
+    const told = JSON.stringify([ref, state]);
+    let row = await rowOf(phone.hash, kind);
+    if (row && row.state === 'gone') {
+      const again = row.ref !== ref || (row.until_ms != null && at >= row.until_ms);
+      if (!again) { if (row.until_ms != null) { row.until_ms = null; await keep(row); } return; }
+      row = null;
+    }
+    // Started, and its token has not come yet: it is given the news when it does.
+    if (row && row.state === 'starting') {
+      if (row.ref !== ref) { row.ref = ref; await keep(row); }
+      if (at - row.started_ms < STALE) return;
+      row = null;
+    }
+    const message = (event, live, extra = {}) => activityMessage(phone.token, live, { event, state: { ...state, act }, at, stale: at + STALE, ...extra });
+    if (row && at - row.started_ms > RENEW) {
+      await send(message('end', row.update_token, { dismiss: at }), { which: 'go' });
+      await drop(row);
+      row = null;
+    }
+    if (row) {
+      if (row.told === told && at - row.sent < FRESH) return;
+      const result = await send(message('update', row.update_token, { loud: ring, alert: ring ? { ...words, sound: 'default' } : null }), { which: 'go' });
+      if (result === 'ok') { row.told = told; row.sent = at; if (row.ref !== ref) { row.ref = ref; await keep(row); } }
+      // Its token is dead: the person, or iOS, took the box away.
+      if (result === 'gone') await keep({ ...row, ref, state: 'gone', update_token: null, until_ms: null });
+      return;
+    }
+    const start = phone.start[kind];
+    if (!start) return;
+    // Apple starts no box without an alert, and priority 5 may wait for the
+    // phone to be picked up. It makes a sound only for what is news.
+    const result = await send(message('start', start, { type, attributes, loud: true, alert: ring ? { ...words, sound: 'default' } : words }), { which: 'go' });
+    if (result === 'ok') await keep({ token_hash: phone.hash, kind, office, ref, state: 'starting', update_token: null, started_ms: at, until_ms: null, told, sent: at });
+    if (result === 'gone') {
+      phone.start[kind] = null;
+      await quiet(`UPDATE bo_push_live SET start_${kind === 'cast' ? 'cast' : 'orders'} = NULL WHERE token_hash = ?`, [phone.hash]);
+    }
+  }
+
+  /** Takes the box away. False when it is still there: not reached, or not to be spoken to yet. */
+  async function endBox(phone, kind, state, dismiss) {
+    const at = now();
+    const row = await rowOf(phone.hash, kind);
+    if (!row) return true;
+    if (row.state === 'gone') {
+      if (kind === 'cast') await drop(row);
+      else if (row.until_ms == null) { row.until_ms = at + QUIET; await keep(row); }
+      return true;
+    }
+    // It is ended when its token comes.
+    if (row.state === 'starting' && at - row.started_ms < STALE) return false;
+    if (row.state === 'starting') { await drop(row); return true; }
+    const result = await send(activityMessage(phone.token, row.update_token, { event: 'end', state, at, dismiss }), { which: 'go' });
+    if (result !== 'failed') await drop(row);
+    return result !== 'failed';
+  }
+
+  // ---- The phones ----------------------------------------------------------------------------------
+
+  /** The venue's iPhones and iPads that take live boxes, read once a minute. */
+  const phones = new Map();
+  async function phonesOf(office) {
+    const kept = phones.get(office);
+    if (kept && now() - kept.at < MIN) return kept.list;
+    const list = [];
+    const found = await quiet('SELECT * FROM bo_push_live WHERE office = ? AND platform = ?', [office, 'ios']);
+    if (found.length) {
+      const devices = await quiet('SELECT * FROM bo_push_devices WHERE office = ? AND disabled_at IS NULL', [office]);
+      const roles = new Map();
+      for (const p of found) {
+        const d = devices.find((x) => x.token_hash === p.token_hash);
+        if (!d) continue;
+        list.push({
+          hash: p.token_hash, id: p.token_hash.slice(0, 10), token: p.token, start: { orders: p.start_orders, cast: p.start_cast },
+          // The same choice and the same permission as the notification of a new order.
+          orders: bo.readPrefs(d.prefs).orders && await bo.allowed(pool, d, 'orders', roles),
+        });
+      }
+    }
+    phones.set(office, { at: now(), list });
+    return list;
+  }
+
+  // ---- The TVs --------------------------------------------------------------------------------------
+
+  const casts = new Map(); // id -> { id, office, role, till, tv, token, hash, platform, since, on, seen, over, stopped, told, tries }
+  const saveCast = (c) => quiet(
+    `INSERT INTO bo_live_casts (id, office, role, till, tv, token, platform, since, over_ms, stopped) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+     ON DUPLICATE KEY UPDATE role = VALUES(role), till = VALUES(till), over_ms = VALUES(over_ms), stopped = VALUES(stopped)`,
+    [c.id, c.office, c.role, c.till, c.tv, c.token, c.platform, c.since, c.over, c.stopped ? 1 : 0]);
+  const fromRow = (r) => ({ id: r.id, office: r.office, role: r.role, till: r.till || null, tv: r.tv, token: r.token || null, hash: r.token ? bo.hash(r.token) : '', platform: r.platform || null, since: Number(r.since), on: true, seen: now(), over: r.over_ms == null ? null : Number(r.over_ms), stopped: Boolean(Number(r.stopped)), told: null, tries: 0 });
+  async function castRow(id, office) {
+    const [row] = await quiet('SELECT * FROM bo_live_casts WHERE id = ? AND office = ?', [String(id), office]);
+    return row ? fromRow(row) : null;
+  }
+  const actsOf = (c, by) => Object.fromEntries(ACTS.tv.map((act) => [act, signAct(secret, { office: c.office, kind: 'tv', id: c.id, act, by }, now())]));
+  const tokenOf = (c) => tv.castToken(secret, c.office, c.role, c.till, c.id).token;
+
+  /**
+   * A phone is putting a screen on a TV. The same TV, given another screen by the
+   * same phone, stays the same cast: its notification changes, and is not a second.
+   */
+  function begin(office, { role, till = null, tv: name, fcm, platform }) {
+    const called = clean(name, 60) || 'TV';
+    const token = bo.FCM_TOKEN.test(String(fcm || '')) ? String(fcm) : null;
+    let c = token && [...casts.values()].find((x) => x.office === office && x.token === token && x.tv === called && !x.over);
+    if (c) Object.assign(c, { role, till: till || null, seen: now(), told: null });
+    else {
+      c = { id: crypto.randomBytes(12).toString('base64url'), office, role, till: till || null, tv: called, token, hash: token ? bo.hash(token) : '', platform: ['ios', 'android'].includes(platform) ? platform : null, since: Math.floor(now() / 1000), on: false, seen: now(), over: null, stopped: false, told: null, tries: 0 };
+      casts.set(c.id, c);
+    }
+    saveCast(c);
+    if (c.on) touched(office);
+    return { id: c.id, act: actsOf(c) };
+  }
+
+  /**
+   * A TV said it is on: over /ws (`hello`), or by reading its screen while its
+   * connection is down. Answers the screen it should show, which is not the one
+   * in its token when a button changed it meanwhile.
+   */
+  async function tvSeen(t, { hello = false } = {}) {
+    const same = { role: t.r, till: t.t || null };
+    let c = casts.get(t.c);
+    if (!c) {
+      c = await castRow(t.c, t.o);
+      // Stopped, and on again: somebody else opened it. That is not this cast.
+      if (!c || c.stopped) return same;
+      c = casts.get(t.c) || c;
+      casts.set(c.id, c);
+    }
+    if (c.office !== t.o || c.stopped) return same;
+    const news = !c.on || c.over;
+    if (c.over) { c.over = null; saveCast(c); }
+    c.on = true;
+    c.seen = now();
+    if (news) touched(c.office);
+    if (c.role === t.r) return same;
+    if (hello) tv.toTv(c.id, { type: 'cast.role', token: tokenOf(c) });
+    return { role: c.role, till: c.till };
+  }
+  /** The TV now shows another cast's screen: this one is over. */
+  const tvLeft = (id) => { const c = casts.get(id); if (c && !c.over) end(c); };
+
+  function end(c, stopped = false) {
+    c.over = now();
+    c.stopped = stopped;
+    saveCast(c);
+    touched(c.office);
+  }
+  const showing = (c) => c.on && !c.over && now() - c.since * 1000 < LONGEST;
+
+  async function tellAndroid(c, count) {
+    const on = showing(c);
+    const forget = () => { if (c.over && casts.get(c.id) === c) casts.delete(c.id); };
+    if (!c.token) return forget();
+    const told = JSON.stringify([on, c.role, count.ready, count.making]);
+    if (c.told === told || (!on && c.told && JSON.parse(c.told)[0] === false)) return forget();
+    const before = c.told ? JSON.parse(c.told) : [null, null, 0];
+    const high = before[0] !== on || before[1] !== c.role || count.ready > before[2];
+    const result = await send(castMessage(c.token, { id: c.id, on, tv: c.tv, role: c.role, since: c.since, ...count, act: on ? actsOf(c) : {} }, { high }), { which: 'go' });
+    if (result === 'failed' && c.tries < 3) { c.tries++; later(c.office, everyMs); return undefined; }
+    c.tries = 0;
+    c.told = told;
+    if (result === 'gone') c.token = null;
+    return forget();
+  }
+
+  /** One box for a TV on each iPhone: the one it put on last. */
+  async function tellIphoneTvs(mine, iphones, count, say) {
+    const each = new Map();
+    for (const c of mine) {
+      const best = each.get(c.hash);
+      if (!best || Number(showing(c)) - Number(showing(best)) > 0 || (showing(c) === showing(best) && c.since >= best.since)) each.set(c.hash, c);
+    }
+    const at = now();
+    const left = new Set(); // boxes still to be taken away: their TV is kept until they are
+    await Promise.all([...each.values()].filter((c) => c.token).map(async (c) => {
+      const phone = iphones.find((p) => p.hash === c.hash) || { hash: c.hash, id: c.hash.slice(0, 10), token: c.token, start: {} };
+      const state = { role: c.role, tv: c.tv, since: c.since, ...count };
+      if (!showing(c)) {
+        if (!(await endBox(phone, 'cast', { ...state, act: Object.fromEntries(ACTS.tv.map((a) => [a, ''])) }, at))) left.add(c.hash);
+        return;
+      }
+      await tellBox(phone, 'cast', {
+        office: c.office, ref: c.id, state, act: actsOf(c, phone.id), type: 'CastAttributes', attributes: {},
+        words: { title: say.roles[c.role], body: `${say.on} ${c.tv}` },
+      });
+    }));
+    for (const c of mine) if (c.over && (!left.has(c.hash) || at - c.over > STALE)) casts.delete(c.id);
+  }
+
+  // ---- A button was pressed ----------------------------------------------------------------------------
+
+  /** Does it, once however often it is pressed. False when the TV cannot be reached just now. */
+  async function act(a) {
+    if (a.k === 'tv') {
+      const c = casts.get(a.i) || await castRow(a.i, a.o);
+      if (!c || c.office !== a.o) return true;
+      if (c.over) { casts.set(c.id, c); touched(a.o); return true; } // over: the phone is told again
+      casts.set(c.id, c);
+      if (a.a === 'stop') {
+        if (!tv.toTv(c.id, { type: 'cast.stop' })) return false;
+        end(c, true);
+        return true;
+      }
+      if (c.role === a.a) return true;
+      c.role = a.a;
+      saveCast(c);
+      // Not connected this second: it is told when it is (tvSeen).
+      tv.toTv(c.id, { type: 'cast.role', token: tokenOf(c) });
+      touched(c.office);
+      return true;
+    }
+    const v = venueOf(a.o);
+    if (a.d) v.by.set(a.i, a.d);
+    if (a.a === 'ready') {
+      const done = await kitchen.bumpTicket(pool, a.o, a.i, [], 'Vesopa Go');
+      // The kitchen's screens, the TVs and the Echos hear it, and so does this (server.js onPush).
+      if (done && broadcast) broadcast({ type: 'kitchen.ticket', id: a.i, office: a.o }, { office: a.o });
+    } else {
+      const t = await ticketOf(a.o, a.i);
+      if (t && a.a === 'start' && !isReady(t)) await markOrder(a.i, a.o, 'started_ms', now());
+      if (t && a.a === 'served' && isReady(t)) await markOrder(a.i, a.o, 'ended_for', readyAt(t));
+    }
+    touched(a.o);
+    return true;
+  }
+
+  // ---- Routes ----------------------------------------------------------------------------------------------
+
+  const router = express.Router();
+  const { sessionOrTill, deviceOffice } = bo.deviceAuth({ pool, secret });
+  const HEX = /^[0-9a-f]{32,512}$/i;
+  const problem = (res, words) => res.status(400).json({ error: words });
+  /** The body, taken out of the request first of all: the activity log keeps what is left there, and never a token. */
+  const take = [express.json(), (req, _res, next) => { req.taken = req.body || {}; req.body = {}; next(); }];
+
+  router.post('/api/push/live', take, sessionOrTill, async (req, res, next) => {
+    try {
+      const b = req.taken;
+      const token = String(b.token || '').trim();
+      const platform = String(b.platform || '').toLowerCase();
+      if (!bo.FCM_TOKEN.test(token)) return problem(res, 'That is not a notification token.');
+      if (!['android', 'ios'].includes(platform)) return problem(res, 'Platform must be android or ios.');
+      const start = b.start || {};
+      if (['orders', 'cast'].some((k) => start[k] != null && !HEX.test(String(start[k])))) return problem(res, 'That is not a Live Activity token.');
+      const office = await deviceOffice(req);
+      if (!office) return res.status(401).json({ error: 'Not signed in' });
+      await ensure();
+      await pool.query(
+        `INSERT INTO bo_push_live (token_hash, office, platform, token, start_orders, start_cast) VALUES (?, ?, ?, ?, ?, ?)
+         ON DUPLICATE KEY UPDATE office = VALUES(office), platform = VALUES(platform),
+           start_orders = COALESCE(VALUES(start_orders), start_orders), start_cast = COALESCE(VALUES(start_cast), start_cast)`,
+        [bo.hash(token), office, platform, token, start.orders || null, start.cast || null]);
+      phones.delete(office);
+      touched(office);
+      return res.status(201).json({ ok: true });
+    } catch (e) { return next(e); }
+  });
+
+  router.post('/api/push/live/activity', take, sessionOrTill, async (req, res, next) => {
+    try {
+      const b = req.taken;
+      const token = String(b.token || '').trim();
+      if (!bo.FCM_TOKEN.test(token)) return problem(res, 'That is not a notification token.');
+      if (!['orders', 'cast'].includes(b.kind)) return problem(res, 'Kind must be orders or cast.');
+      if (b.update != null && !HEX.test(String(b.update))) return problem(res, 'That is not a Live Activity token.');
+      const office = await deviceOffice(req);
+      if (!office) return res.status(401).json({ error: 'Not signed in' });
+      await ensure();
+      const hash = bo.hash(token);
+      const had = await rowOf(hash, b.kind);
+      const row = had && had.office === office ? had : null;
+      if (b.update) {
+        const of = [...casts.values()].filter((c) => c.hash === hash && !c.over).sort((x, y) => y.since - x.since)[0];
+        await keep({ ...(row || { token_hash: hash, kind: b.kind, ref: b.kind === 'cast' && of ? of.id : '', started_ms: now() }), office, state: 'on', update_token: String(b.update), until_ms: null, told: null, sent: 0 });
+        phones.delete(office);
+        touched(office);
+      } else if (row && row.state !== 'gone') {
+        // The box this server ended a moment ago leaves the screen by itself,
+        // which is nobody's wish about the one that followed it.
+        const over = ended.get(keyOf(hash, b.kind));
+        if (!(over && now() - over < LINGER + MIN)) await keep({ ...row, state: 'gone', update_token: null, until_ms: null });
+      }
+      return res.json({ ok: true });
+    } catch (e) { return next(e); }
+  });
+
+  // Public: the signature is the whole of the sign-in, and nothing about the
+  // venue is in any answer. A venue's phones share one address on its Wi-Fi.
+  router.post('/live/act', take, limiter(60, MIN), async (req, res) => {
+    const a = readAct(secret, req.taken.t, now());
+    if (a) req.body = { kind: a.k, act: a.a };
+    res.set('Cache-Control', 'no-store');
+    if (!a) return res.status(401).json({ error: 'This button has run out. Open Vesopa Go.' });
+    try {
+      if (await act(a)) return res.json({ ok: true });
+      return res.status(503).json({ error: 'The TV did not answer. Try again.' });
+    } catch (e) {
+      log.warn && log.warn('[live] act', e.message);
+      return res.status(500).json({ error: 'That did not work. Try again.' });
+    }
+  });
+
+  // ---- The clock --------------------------------------------------------------------------------------------
+
+  let looked = 0;
+  /** Which TVs have gone; and once a minute, every venue with something showing. */
+  async function sweep() {
+    const at = now();
+    for (const c of [...casts.values()]) {
+      if (c.over) { if (!firebase()) casts.delete(c.id); continue; } // nobody to tell
+      if (tv.tvOn(c.id)) c.seen = at;
+      else if (at - c.seen >= goneMs) end(c);
+    }
+    if (at - looked < MIN) return;
+    looked = at;
+    const offices = new Set([...casts.values()].map((c) => c.office));
+    if (firebase()) for (const r of await quiet("SELECT DISTINCT office FROM bo_push_live_boxes WHERE state <> 'gone' OR until_ms IS NULL")) offices.add(r.office);
+    for (const o of offices) touched(o);
+  }
+
+  /** After a restart: the TVs that were on have 90 seconds to say that they still are. */
+  async function resume() {
+    if (!firebase()) return;
+    const at = now();
+    for (const r of await quiet('SELECT * FROM bo_live_casts WHERE over_ms IS NULL AND since > ?', [Math.floor((at - 24 * HOUR) / 1000)])) if (!casts.has(r.id)) casts.set(r.id, fromRow(r));
+    await quiet('DELETE FROM bo_live_casts WHERE since < ?', [Math.floor((at - 7 * 24 * HOUR) / 1000)]);
+    await quiet('DELETE FROM bo_live_orders WHERE made_ms < ?', [at - 7 * 24 * HOUR]);
+  }
+
+  function start() {
+    resume();
+    const t = setInterval(() => { sweep().catch((e) => log.warn && log.warn('[live] sweep', e.message)); }, 5000);
+    if (t.unref) t.unref();
+    return () => clearInterval(t);
+  }
+
+  return { router, touched, paid, begin, tvSeen, tvLeft, act, sweep, resume, start, ensure, casts };
+}
+
+module.exports = { createGoLive, signAct, readAct, castMessage, activityMessage, placeOf };

@@ -58,6 +58,10 @@
     <priority>0.7</priority>
   </url>
   <url>
+    <loc>https://vesopasoftware.com/apps/vesopa-drop</loc>
+    <lastmod>2026-12-24</lastmod>
+  </url>
+  <url>
     <loc>https://vesopasoftware.com/apps/vesopa-go</loc>
     <xhtml:link rel="alternate" hreflang="en-GB" href="https://vesopasoftware.com/apps/vesopa-go"/>
     <xhtml:link rel="alternate" hreflang="cy" href="https://vesopasoftware.com/cy/apps/vesopa-go"/>

@@ -1,0 +1,20 @@
+name: go_notice
+description: Vesopa Go's own notifications on Android - a channel for each kind, and the live one while a TV shows Vesopa.
+version: 1.0.0
+publish_to: none
+
+environment:
+  sdk: ^3.13.4
+  flutter: ">=3.35.0"
+
+dependencies:
+  flutter:
+    sdk: flutter
+
+# Android only: the iPhone has Live Activities instead (vesopa_server/src/go_live.js).
+flutter:
+  plugin:
+    platforms:
+      android:
+        package: com.vesopa.go_notice
+        pluginClass: GoNoticePlugin

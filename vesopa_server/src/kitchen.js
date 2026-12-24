@@ -2304,4 +2304,6 @@ module.exports = {
   loadBoard,
   bumpTicket,
   recallTicket,
+  // For the live boxes (src/go_live.js): the tickets of a bill just paid.
+  loadTickets,
 };

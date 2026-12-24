@@ -115,10 +115,22 @@ final restaurantsProvider = FutureProvider<List<Restaurant>>((ref) => ref.watch(
 enum OrderMode { delivery, collection }
 
 class OrderModeNotifier extends Notifier<OrderMode> {
+  bool _chosen = false;
+
   @override
   OrderMode build() => OrderMode.delivery;
 
-  void set(OrderMode m) => state = m;
+  /// The person's own choice: kept from then on.
+  void set(OrderMode m) {
+    _chosen = true;
+    state = m;
+  }
+
+  /// When no restaurant delivers just now, start on Collection rather than
+  /// offering delivery nobody can make. Never overrides the person's choice.
+  void noDeliveryAnywhere() {
+    if (!_chosen && state != OrderMode.collection) state = OrderMode.collection;
+  }
 }
 
 final orderModeProvider = NotifierProvider<OrderModeNotifier, OrderMode>(OrderModeNotifier.new);
@@ -127,3 +139,27 @@ final deliveryInfoProvider = FutureProvider.family<DeliveryInfo, String>(
   (ref, slug) => ref.watch(dropApiProvider).delivery(slug),
   retry: (_, _) => null,
 );
+
+/// Whether a restaurant delivers just now: null while that is not known yet
+/// (loading, or the check failed), so nothing claims either way.
+final deliversProvider = Provider.family<bool?, String>((ref, slug) => ref.watch(deliveryInfoProvider(slug)).value?.available);
+
+/// Delivery minutes as the restaurant's delivery settings give them, only when
+/// it delivers just now.
+final deliveryMinutesProvider = Provider.family<int?, String>((ref, slug) {
+  final info = ref.watch(deliveryInfoProvider(slug)).value;
+  return info != null && info.available ? info.minutes : null;
+});
+
+/// False once every restaurant's answer is in and none delivers just now.
+final anyDeliversProvider = Provider<bool?>((ref) {
+  final list = ref.watch(restaurantsProvider).value;
+  if (list == null || list.isEmpty) return null;
+  var unknown = false;
+  for (final r in list) {
+    final d = ref.watch(deliversProvider(r.slug));
+    if (d == true) return true;
+    if (d == null) unknown = true;
+  }
+  return unknown ? null : false;
+});

@@ -2022,6 +2022,8 @@ module.exports = {
   NFC_SERIAL_SUFFIX,
   compactReaderKey,
   enhancedCertificate,
+  memberNumber,
+  dayMonthYear,
   splitSerial,
   nfcEdition,
   appleTypeFor,

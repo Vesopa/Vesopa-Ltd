@@ -55,7 +55,7 @@ on:
       settings:
         description: Also set in the server's .env
         type: choice
-        options: [none, google-wallet, apns-pontardawe, both, stripe-reader-test, bosheboshe, fcm, stripe-live, bosheboshe-validator, xero, scrumv-express, apple-wallet-nfc, apple-wallet-nfc-off, google-smart-tap, wallet-tap-keys]
+        options: [none, google-wallet, apns-pontardawe, both, stripe-reader-test, bosheboshe, fcm, stripe-live, bosheboshe-validator, xero, scrumv-express, apple-wallet-nfc, apple-wallet-nfc-off, google-smart-tap, wallet-tap-keys, drop-accounts]
         default: none
       reader_test_key:
         description: For settings stripe-reader-test when the STRIPE_READER_TEST_KEY secret is not set — a Stripe sk_test_ key only (owner, 2026-12-08)
@@ -64,10 +64,10 @@ on:
       run:
         description: After the deploy, run one of the server's set-up tools (back office targets only)
         type: choice
-        options: [none, compare, kitchen-display-adverts, pontardawe-force-update, pontardawe-till-soft-update, pontardawe-soft-update, go-stripe-live, reader-code, grant-venue-apps, venue-login, grant-developer-all, venue-key-colours, venue-key-colours-check, venue-key-colours-undo, venue-card-check, recent-errors, claude-sso]
+        options: [none, compare, kitchen-display-adverts, pontardawe-force-update, pontardawe-till-soft-update, pontardawe-soft-update, go-stripe-live, reader-code, grant-venue-apps, grant-backoffice, venue-login, grant-developer-all, venue-key-colours, venue-key-colours-check, venue-key-colours-undo, venue-card-check, recent-errors, claude-sso]
         default: none
       email:
-        description: For runs grant-venue-apps, venue-login and grant-developer-all — the Vesopa account (as shown on the "not been given access" page) to let into the back office, till, kitchen, display and kiosk
+        description: For runs grant-venue-apps, grant-backoffice (the back office only), venue-login and grant-developer-all — the Vesopa account (as shown on the "not been given access" page) to let into the back office, till, kitchen, display and kiosk
         required: false
         default: ''
       overwrite:
@@ -151,7 +151,7 @@ jobs:
       # creates an account, only adds memberships, sends no email. Nothing
       # else on the server is copied or restarted.
       - name: Account tools (venue access, sign-in check, developer access)
-        if: ${{ contains(fromJSON('["grant-venue-apps","venue-login","grant-developer-all","venue-key-colours","venue-key-colours-check","venue-key-colours-undo","venue-card-check","recent-errors","claude-sso"]'), inputs.run) }}
+        if: ${{ contains(fromJSON('["grant-venue-apps","grant-backoffice","venue-login","grant-developer-all","venue-key-colours","venue-key-colours-check","venue-key-colours-undo","venue-card-check","recent-errors","claude-sso"]'), inputs.run) }}
         env:
           VESOPA_SSH_PASSWORD: ${{ secrets.VESOPA_SSH_PASSWORD }}
         run: |
@@ -215,6 +215,11 @@ jobs:
           case "$RUN_TOOL" in
             grant-venue-apps)
               auth_script grant-venue-apps.js "'$email'" | tee -a "$RUNNER_TEMP/out" ;;
+            grant-backoffice)
+              # The back office alone: Vesopa's own support logins, who need no
+              # till, kitchen, display or kiosk (owner, 2026-12-22:
+              # support@vesopa.com, then the company picker in Back Office V2).
+              auth_script grant-venue-apps.js "'$email'" vesopa-backoffice | tee -a "$RUNNER_TEMP/out" ;;
             grant-developer-all)
               # Admin in auth.vesopa.com/developers on every application
               # (owner, 2026-12-09: support@vesopa.com).
@@ -308,7 +313,7 @@ jobs:
           { echo "### compare ($TARGET)"; echo '```'; cat "$out"; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
 
       - name: The server's files match git (nothing is changed if not)
-        if: ${{ !contains(fromJSON('["compare","grant-venue-apps","venue-login","grant-developer-all","venue-key-colours","venue-key-colours-check","venue-key-colours-undo","venue-card-check","recent-errors","claude-sso"]'), inputs.run) }}
+        if: ${{ !contains(fromJSON('["compare","grant-venue-apps","grant-backoffice","venue-login","grant-developer-all","venue-key-colours","venue-key-colours-check","venue-key-colours-undo","venue-card-check","recent-errors","claude-sso"]'), inputs.run) }}
         env:
           VESOPA_SSH_PASSWORD: ${{ secrets.VESOPA_SSH_PASSWORD }}
         run: |
@@ -367,7 +372,7 @@ jobs:
       # The new client id (a public OAuth id, not a secret) goes to the step
       # below, which writes it into .env as VESOPA_AUTH_DELIVERY_CLIENT_ID.
       - name: Scrum V Express database (backs up first)
-        if: ${{ inputs.settings == 'scrumv-express' && !contains(fromJSON('["compare","grant-venue-apps","venue-login","grant-developer-all","venue-key-colours","venue-key-colours-check","venue-key-colours-undo","venue-card-check","recent-errors","claude-sso"]'), inputs.run) }}
+        if: ${{ inputs.settings == 'scrumv-express' && !contains(fromJSON('["compare","grant-venue-apps","grant-backoffice","venue-login","grant-developer-all","venue-key-colours","venue-key-colours-check","venue-key-colours-undo","venue-card-check","recent-errors","claude-sso"]'), inputs.run) }}
         env:
           VESOPA_SSH_PASSWORD: ${{ secrets.VESOPA_SSH_PASSWORD }}
         run: |
@@ -393,8 +398,37 @@ jobs:
           echo "SX_CLIENT_ID=$id" >> "$GITHUB_ENV"
           R "mysql -N '$db' -e \"SELECT CONCAT('tables now: ', COUNT(*)) FROM information_schema.tables WHERE table_schema='$db' AND table_name IN ('dinein_groups','dinein_group_members','dinein_diner_addresses'); SELECT CONCAT('dinein_orders delivery columns now: ', COUNT(*)) FROM information_schema.columns WHERE table_schema='$db' AND table_name='dinein_orders' AND column_name IN ('fulfilment','delivery_state','driver_user_id','cash_due_minor','cash_collected')\"" 2>/dev/null || true
 
+      # Vesopa Drop sign-in go-live (owner, 2026-12-24: "put the Drop sign-in
+      # server part live"). Before any file is copied: a full backup of the
+      # back office database (on the server under /root/vesopa-backups, never
+      # downloaded), then schema_drop_accounts.sql, which only creates four
+      # new tables (drop_customers, drop_otp, drop_addresses,
+      # drop_customer_orders) and is safe to run again.
+      - name: Vesopa Drop database (backs up first)
+        if: ${{ inputs.settings == 'drop-accounts' && !contains(fromJSON('["compare","grant-venue-apps","venue-login","grant-developer-all","venue-key-colours","venue-key-colours-check","venue-key-colours-undo","venue-card-check","recent-errors","claude-sso"]'), inputs.run) }}
+        env:
+          VESOPA_SSH_PASSWORD: ${{ secrets.VESOPA_SSH_PASSWORD }}
+        run: |
+          set -eu
+          [ "$SRC" = vesopa_server ] || { echo "::error::settings drop-accounts is for the back office"; exit 1; }
+          printf ' %s ' $FILES | grep -qF ' src/drop_accounts.js ' || { echo "::error::settings drop-accounts needs src/drop_accounts.js in the files"; exit 1; }
+          if printf ' %s ' $FILES | grep -qF ' src/server.js '; then echo "::error::leave src/server.js out: drop-accounts adds its one line to the server's own copy"; exit 1; fi
+          R() { ssh -n "$SERVER" "$@"; }
+          ts=$(date -u +%Y%m%d%H%M%S)
+          db=$(R "grep -m1 '^DB_NAME=' '$REMOTE_APP/.env'" | cut -d= -f2- | tr -d "\r\"'")
+          printf '%s' "$db" | grep -qE '^[A-Za-z0-9_]+$' || { echo "::error::DB_NAME not found in the back office .env"; exit 1; }
+          R "mkdir -p /root/vesopa-backups && chmod 700 /root/vesopa-backups"
+          R "set -o pipefail; mysqldump --single-transaction --routines '$db' | gzip > /root/vesopa-backups/$db-$ts.sql.gz"
+          R "ls -l /root/vesopa-backups/$db-$ts.sql.gz" | awk '{print "backup: " $5 " bytes " $NF}'
+          echo "To undo, restore from that file (mysql DB < file)."
+          ssh "$SERVER" "mysql '$db'" < vesopa_server/schema/schema_drop_accounts.sql
+          echo "applied schema_drop_accounts.sql to $db"
+          n=$(R "mysql -N '$db' -e \"SELECT COUNT(*) FROM information_schema.tables WHERE table_schema='$db' AND table_name IN ('drop_customers','drop_otp','drop_addresses','drop_customer_orders')\"")
+          echo "Drop tables now: $n of 4"
+          [ "$n" = 4 ] || { echo "::error::the Drop tables are not all there; no file was copied"; exit 1; }
+
       - name: Back up, copy, settings, restart, check (restores on failure)
-        if: ${{ !contains(fromJSON('["compare","grant-venue-apps","venue-login","grant-developer-all","venue-key-colours","venue-key-colours-check","venue-key-colours-undo","venue-card-check","recent-errors","claude-sso"]'), inputs.run) }}
+        if: ${{ !contains(fromJSON('["compare","grant-venue-apps","grant-backoffice","venue-login","grant-developer-all","venue-key-colours","venue-key-colours-check","venue-key-colours-undo","venue-card-check","recent-errors","claude-sso"]'), inputs.run) }}
         env:
           VESOPA_SSH_PASSWORD: ${{ secrets.VESOPA_SSH_PASSWORD }}
           ISSUER: ${{ secrets.GOOGLE_WALLET_ISSUER_ID }}
@@ -439,8 +473,31 @@ jobs:
           }
           trap rollback ERR
 
+          # settings drop-accounts: live src/server.js has lines of its own
+          # that are not in git, so it is never replaced. Only the Drop lines
+          # (as in git) go in, after the dine-in sign-in line, which must be
+          # there exactly once; backed up first and restored with the rest.
+          if [ "$SETTINGS" = drop-accounts ]; then
+            anchor='app.use(dineinOtpRoutes({ pool, secret: JWT_SECRET }));'
+            grep -A3 -xF "$anchor" vesopa_server/src/server.js | tail -3 > "$RUNNER_TEMP/drop-lines"
+            grep -qF "require('./drop_accounts')" "$RUNNER_TEMP/drop-lines" || { echo "::error::the Drop lines are not after the anchor in git's server.js"; false; }
+            if [ "$(R "grep -cF \"require('./drop_accounts')\" '$app/src/server.js' || true")" != 0 ]; then
+              echo "src/server.js: the Drop line is already there, left as it is"
+            else
+              [ "$(R "grep -cxF '$anchor' '$app/src/server.js' || true")" = 1 ] || { echo "::error::src/server.js on the server does not have the dine-in sign-in line exactly once; nothing changed"; false; }
+              R "cp -p '$app/src/server.js' '$app/src/server.js.bak-$ts'"
+              echo src/server.js >> "$RUNNER_TEMP/to-copy"
+              ssh "$SERVER" "cat > '$app/src/.drop-lines-$ts'" < "$RUNNER_TEMP/drop-lines"
+              R "cd '$app/src' && sed '/^app\.use(dineinOtpRoutes({ pool, secret: JWT_SECRET }));\$/r .drop-lines-$ts' server.js > server.js.new-$ts && rm -f .drop-lines-$ts && chown --reference=server.js server.js.new-$ts && chmod --reference=server.js server.js.new-$ts && mv server.js.new-$ts server.js"
+              d=$(R "diff '$app/src/server.js.bak-$ts' '$app/src/server.js' | grep -c '^>' || true")
+              [ "$d" = 3 ] || { echo "::error::src/server.js: expected 3 added lines, got $d"; false; }
+              echo "src/server.js: the 3 Drop lines added to the server's own copy"
+            fi
+          fi
+
           while read -r f; do
             [ -n "$f" ] || continue
+            [ "$SETTINGS" = drop-accounts ] && [ "$f" = src/server.js ] && continue
             R "mkdir -p \"\$(dirname '$app/$f')\" && chown $APP_USER:$APP_USER \"\$(dirname '$app/$f')\""
             ssh "$SERVER" "cat > '$app/$f.new' && chown $APP_USER:$APP_USER '$app/$f.new' && mv '$app/$f.new' '$app/$f'" < "$SRC/$f"
             echo "copied $f"

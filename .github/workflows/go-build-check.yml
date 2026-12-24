@@ -141,6 +141,8 @@ jobs:
           flutter pub get
           sh tool/fetch_spotify_ios_sdk.sh
           flutter build ios --debug --no-codesign
+          # The live boxes (ios/VesopaLive) are a target of their own inside it.
+          test -f build/ios/iphoneos/Runner.app/PlugIns/VesopaLive.appex/VesopaLive
       - name: Keep the Swift packages for the next run
         if: github.ref == 'refs/heads/main' && steps.spm.outputs.cache-hit != 'true'
         uses: actions/cache/save@v4

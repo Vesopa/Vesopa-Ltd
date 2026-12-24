@@ -20,6 +20,7 @@ import io.flutter.plugin.common.MethodChannel
 class MainActivity : AudioServiceFragmentActivity() {
 
     private var spotifySignIn: SpotifySignIn? = null
+    private var castBridge: CastBridge? = null
 
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         if (spotifySignIn?.onActivityResult(requestCode, resultCode, data) == true) return
@@ -48,6 +49,23 @@ class MainActivity : AudioServiceFragmentActivity() {
         com.vesopa.stripe_onboarding.StripeOnboarding.onActivityCreate(this)
     }
 
+    // Google Cast's Intent to Join (CastBridge.kt). Only its own link becomes
+    // this activity's intent; every other one goes on as before.
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        if (CastBridge.isJoin(intent)) setIntent(intent)
+    }
+
+    override fun onResume() {
+        super.onResume()
+        castBridge?.join(intent)
+    }
+
+    override fun onDestroy() {
+        castBridge?.close()
+        super.onDestroy()
+    }
+
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
         // The venue's screens finding each other on the Wi-Fi (GoNsd.kt).
@@ -57,6 +75,9 @@ class MainActivity : AudioServiceFragmentActivity() {
         TeyaBridge(flutterEngine.dartExecutor.binaryMessenger)
         // Vesopa Play: the Spotify app connects the venue's account (SpotifySignIn.kt).
         spotifySignIn = SpotifySignIn(this, flutterEngine.dartExecutor.binaryMessenger)
+        // Vesopa Play: a TV through Google's Cast framework (CastBridge.kt).
+        castBridge?.close()
+        castBridge = CastBridge(this, flutterEngine.dartExecutor.binaryMessenger)
         // Google Wallet Smart Tap: Go reads a member's Wallet card by NFC (SmartTapBridge.kt).
         SmartTapBridge(flutterEngine.dartExecutor.binaryMessenger)
         // This device's settings (lib/ui/device_prefs.dart, lib/ui/tv.dart).

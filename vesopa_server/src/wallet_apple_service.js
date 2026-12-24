@@ -17,6 +17,7 @@ const P = require('./wallet_apple_push');
 const { appleWebServiceRoutes } = require('./wallet_apple_webservice');
 const { PAGE_FOR, pageLink } = require('./wallet_pages');
 const walletLog = require('./wallet_log');
+const PassKit = require('./wallet_passkit');
 const Lock = require('./wallet_account_lock');
 
 /**
@@ -68,6 +69,10 @@ function appleWalletRoutes({ pool, secret, core }) {
   const uploadsDir = path.join(__dirname, '..', 'public', 'uploads');
 
   const { readBrand, readProgramBrand, loadSubject, shortLink } = core;
+
+  // The tap card from PassKit, for the members named in the settings.
+  const passkit = PassKit.passkitCards({ core });
+  PassKit.setLive(passkit);
 
   // One card, one Apple Account (off unless APPLE_WALLET_ACCOUNT_LOCK is set).
   const locks = Lock.accountLocks({ pool, secret });
@@ -363,6 +368,23 @@ function appleWalletRoutes({ pool, secret, core }) {
 
     try {
       const asked = String(req.query.card || '');
+      const tapPage = asked === 'standard' ? null : await passkit.pageFor({
+        office: claims.office,
+        kind: claims.kind,
+        subjectId: claims.sub,
+        userAgent: req.headers['user-agent'],
+      });
+      if (tapPage) {
+        walletLog.record(pool, {
+          office: claims.office,
+          event: 'downloaded',
+          kind: claims.kind,
+          subjectId: String(claims.sub),
+          detail: 'PassKit page',
+          req,
+        });
+        return res.set('Cache-Control', 'no-store').redirect(302, tapPage);
+      }
       let nfc = await editionToOffer({ pool, config, claims, asked });
       if (asked !== 'standard' && locks.wanted(claims.kind, nfc)) {
         const page = await linkPage(req, claims, nfc);
@@ -854,6 +876,11 @@ function appleWalletRoutes({ pool, secret, core }) {
       next(e);
     }
   });
+
+  // Vesopa Go's Customers: the same link, by email to the customer.
+  router.post('/till/customers/:id/card', requireTerminal(secret), require('./customer_card_email').sendCardRoute({
+    pool, readBrand, loadSubject, shortLink, labels: Object.fromEntries(Object.entries(G.PASS_TYPES).map(([k, t]) => [k, t.label])),
+  }));
 
   return router;
 }

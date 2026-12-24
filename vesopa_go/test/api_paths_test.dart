@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
@@ -77,5 +79,32 @@ void main() {
       'POST /api/till/stripe/reader-payments/pi_1/cancel',
       'POST /api/till/stripe/readers/tmr_1/present',
     ]);
+  });
+
+  test('a Stripe refund goes to Stripe, named so a retry gives the money back once; others go where they did', () async {
+    final seen = <(String, Map<String, dynamic>)>[];
+    var status = 'succeeded';
+    final api = TapApi(
+      base: 'https://office.test',
+      client: MockClient((req) async {
+        seen.add((req.url.path, jsonDecode(req.body) as Map<String, dynamic>));
+        return http.Response('{"id": "re_1", "status": "$status"}', 201);
+      }),
+    )
+      ..token = 't'
+      ..office = 'venue@example.com';
+    const pi = 'pi_3QabcDEF12345678';
+    for (var i = 0; i < 2; i++) {
+      await api.refund(pi, amountMinor: 640, approvedBy: 'Meirion', reason: 'Wrong item', attempt: '0-640');
+    }
+    await api.refund(pi, amountMinor: 640, approvedBy: 'Meirion', reason: 'Wrong item', attempt: '640-640');
+    expect(seen.map((s) => s.$1).toSet(), {'/api/till/stripe/refunds'});
+    expect(seen.map((s) => s.$2['reference']), ['$pi-0-640', '$pi-0-640', '$pi-640-640']);
+    expect((seen.first.$2['payment_intent'], seen.first.$2['amount_minor']), (pi, 640));
+    status = 'failed';
+    await expectLater(api.refund(pi, amountMinor: 1, approvedBy: 'M', reason: 'r'), throwsA(isA<TapApiError>()));
+    seen.clear();
+    await api.refund('3f2b8a10-1111-4222-8333-444455556666', amountMinor: 1, approvedBy: 'M', reason: 'r');
+    expect(seen.single.$1, '/api/tap/payments/3f2b8a10-1111-4222-8333-444455556666/refund');
   });
 }

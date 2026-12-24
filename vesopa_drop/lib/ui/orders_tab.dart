@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../app/theme.dart';
+import '../data/account.dart';
 import '../data/local.dart';
 import '../data/models.dart';
 import 'order_page.dart';
@@ -13,6 +14,13 @@ class OrdersTab extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final orders = ref.watch(myOrdersProvider).value ?? const [];
+    final signedIn = ref.watch(sessionProvider).value?.signedIn ?? false;
+    final here = {for (final o in orders) o.publicId};
+    // Orders on the account placed from another phone.
+    final elsewhere = [
+      for (final o in ref.watch(accountOrdersProvider).value ?? const <AccountOrder>[])
+        if (!here.contains(o.publicId)) o,
+    ];
     return SafeArea(
       bottom: false,
       child: ListView(
@@ -20,9 +28,9 @@ class OrdersTab extends ConsumerWidget {
         children: [
           Semantics(header: true, child: Text('Orders', style: Drop.display(30))),
           const SizedBox(height: 6),
-          const Text('Orders placed on this phone.', style: TextStyle(color: Drop.soft)),
+          Text(signedIn ? 'Orders on this phone and on your account.' : 'Orders placed on this phone.', style: const TextStyle(color: Drop.soft)),
           const SizedBox(height: 18),
-          if (orders.isEmpty)
+          if (orders.isEmpty && elsewhere.isEmpty)
             Container(
               padding: const EdgeInsets.all(22),
               decoration: BoxDecoration(
@@ -89,8 +97,46 @@ class OrdersTab extends ConsumerWidget {
                   ),
                 ),
               ),
+          if (elsewhere.isNotEmpty) ...[
+            const SizedBox(height: 14),
+            Semantics(
+              header: true,
+              child: const Text('ON YOUR ACCOUNT', style: TextStyle(color: Drop.soft, fontSize: 12, letterSpacing: 1.2, fontWeight: FontWeight.w700)),
+            ),
+            const SizedBox(height: 10),
+            for (final o in elsewhere)
+              Padding(
+                padding: const EdgeInsets.only(bottom: 10),
+                child: Material(
+                  color: Drop.card,
+                  borderRadius: BorderRadius.circular(18),
+                  child: ListTile(
+                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18), side: const BorderSide(color: Drop.line)),
+                    leading: const Icon(Icons.receipt_long_outlined, color: Drop.lime),
+                    title: Text(o.restaurant, style: const TextStyle(fontWeight: FontWeight.w700)),
+                    subtitle: Text(
+                      '${o.placedAt.day}/${o.placedAt.month} · ${money(o.totalPence)} · ${_status(o.status)}',
+                      style: const TextStyle(color: Drop.soft, fontSize: 13),
+                    ),
+                    trailing: const Icon(Icons.chevron_right_rounded, color: Drop.soft),
+                    onTap: () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => OrderPage(publicId: o.publicId))),
+                  ),
+                ),
+              ),
+          ],
         ],
       ),
     );
   }
 }
+
+String _status(String s) => switch (s) {
+  'placed' => 'Sent',
+  'accepted' => 'Being made',
+  'ready' => 'Ready',
+  'served' => 'Done',
+  'rejected' => 'Not accepted',
+  'cancelled' => 'Cancelled',
+  'awaiting_payment' => 'Waiting for payment',
+  _ => s,
+};

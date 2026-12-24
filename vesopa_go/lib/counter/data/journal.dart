@@ -20,7 +20,7 @@ import 'package:vesopa_go/data/models.dart';
 
 @immutable
 class SoldLine {
-  const SoldLine({required this.name, required this.category, required this.quantity, required this.totalMinor, this.detail = '', this.taxPercent = 0});
+  const SoldLine({required this.name, required this.category, required this.quantity, required this.totalMinor, this.detail = '', this.taxPercent = 0, this.parts = 0});
   final String name;
   final String category;
   final int quantity;
@@ -32,7 +32,20 @@ class SoldLine {
   /// The VAT rate in the price, for the receipt's VAT breakdown.
   final double taxPercent;
 
-  Map<String, Object?> toJson() => {'n': name, 'c': category, 'q': quantity, 't': totalMinor, if (detail.isNotEmpty) 'd': detail, if (taxPercent != 0) 'v': taxPercent};
+  /// How many of the back office's receipt lines this one is: itself and each
+  /// choice, which are lines of their own there (payloads.dart). 0 when not
+  /// known (a sale kept before 2026-12-24).
+  final int parts;
+
+  Map<String, Object?> toJson() => {
+        'n': name,
+        'c': category,
+        'q': quantity,
+        't': totalMinor,
+        if (detail.isNotEmpty) 'd': detail,
+        if (taxPercent != 0) 'v': taxPercent,
+        if (parts > 0) 'p': parts,
+      };
   factory SoldLine.fromJson(Map<String, dynamic> j) => SoldLine(
         name: j['n'] as String,
         category: j['c'] as String? ?? '',
@@ -40,6 +53,7 @@ class SoldLine {
         totalMinor: (j['t'] as num).toInt(),
         detail: j['d'] as String? ?? '',
         taxPercent: (j['v'] as num?)?.toDouble() ?? 0,
+        parts: (j['p'] as num?)?.toInt() ?? 0,
       );
 }
 
@@ -56,6 +70,13 @@ class Paid {
   final String? reference;
   bool get isCard => kind != 'cash';
 
+  /// Paid with a gift card, a deposit, points or a voucher: not the drawer and
+  /// not a bank card, so there is no card for it to go back to.
+  bool get isCredit => const {'giftcard', 'deposit', 'points', 'voucher'}.contains(kind);
+
+  /// Paid online by the customer: a QR code, or the venue's page.
+  bool get isOnline => kind == 'qr' || kind == 'online';
+
   Map<String, Object?> toJson() => {'k': kind, 'a': amountMinor, if (tipMinor > 0) 'tip': tipMinor, if (reference != null) 'r': reference};
   factory Paid.fromJson(Map<String, dynamic> j) =>
       Paid(kind: j['k'] as String, amountMinor: (j['a'] as num).toInt(), tipMinor: (j['tip'] as num?)?.toInt() ?? 0, reference: j['r'] as String?);
@@ -63,19 +84,36 @@ class Paid {
 
 @immutable
 class Refund {
-  const Refund({required this.id, required this.amountMinor, required this.kind, required this.reason, required this.by, required this.at});
+  const Refund({required this.id, required this.amountMinor, required this.kind, required this.reason, required this.by, required this.at, this.lines = const {}});
   final String id;
   final int amountMinor;
 
-  /// `cash` or `card`.
+  /// `cash` or `card`; empty when another till did not say.
   final String kind;
+
+  /// Why, with the items when it was given by item: "Wrong item: 2× Cola".
   final String reason;
 
   /// The manager who approved it.
   final String by;
   final DateTime at;
 
-  Map<String, Object?> toJson() => {'id': id, 'a': amountMinor, 'k': kind, 'why': reason, 'by': by, 'at': at.toIso8601String()};
+  /// The sale's lines that went back, by their place on it, and how many of
+  /// each: they are not offered again. Empty for a refund of an amount.
+  final Map<int, int> lines;
+
+  /// The reason alone, without the items after it.
+  String get why => reason.replaceFirst(RegExp(r'(^|: )\d+× .*$'), '');
+
+  Map<String, Object?> toJson() => {
+        'id': id,
+        'a': amountMinor,
+        'k': kind,
+        'why': reason,
+        'by': by,
+        'at': at.toIso8601String(),
+        if (lines.isNotEmpty) 'l': {for (final e in lines.entries) '${e.key}': e.value},
+      };
   factory Refund.fromJson(Map<String, dynamic> j) => Refund(
         id: j['id'] as String,
         amountMinor: (j['a'] as num).toInt(),
@@ -83,6 +121,7 @@ class Refund {
         reason: j['why'] as String? ?? '',
         by: j['by'] as String? ?? '',
         at: DateTime.parse(j['at'] as String),
+        lines: {for (final e in (j['l'] as Map? ?? const {}).entries) int.parse('${e.key}'): (e.value as num).toInt()},
       );
 }
 
@@ -102,14 +141,19 @@ class SaleRecord {
     this.changeMinor = 0,
     this.refunds = const [],
     this.place = '',
+    this.customer = '',
+    this.serviceMinor = 0,
+    this.terminal = '',
+    this.fromServer = false,
+    this.items,
+    this.refundedElsewhereMinor = 0,
   });
-
-  /// The table or tab it was, for the receipt ("Table 7"); empty at the counter.
 
   /// The bill's id: the same id the back office files the sale under.
   final String id;
 
-  /// The receipt number on this device today: 1, 2, 3...
+  /// The receipt number on this device today: 1, 2, 3... A sale read from the
+  /// back office has none (0): it goes by its [label].
   final int number;
   final DateTime at;
   final String clerk;
@@ -122,16 +166,45 @@ class SaleRecord {
   /// Cash handed back over the total.
   final int changeMinor;
   final List<Refund> refunds;
+
+  /// The table it was, for the receipt ("Table 7"); empty at the counter.
   final String place;
 
-  int get refundedMinor => refunds.fold(0, (s, r) => s + r.amountMinor);
+  /// The customer's name: the member's, or the name on a counter sale.
+  final String customer;
+  final int serviceMinor;
+
+  // What the back office adds to a sale (receipts.dart); never kept here.
+
+  /// The till or device that took it; empty for this device.
+  final String terminal;
+
+  /// Read from the back office: not in this device's own day.
+  final bool fromServer;
+
+  /// How many things were sold, for a row whose lines are not read yet.
+  final int? items;
+
+  /// Money the back office says went back that no refund in [refunds] is.
+  final int refundedElsewhereMinor;
+
+  /// What people call it: this device's number, or for a sale from the back
+  /// office the start of its id, as its PDF and the till print it.
+  String get label {
+    if (number > 0) return '$number';
+    final clean = id.replaceAll('-', '').toUpperCase();
+    return clean.length <= 8 ? clean : clean.substring(0, 8);
+  }
+
+  int get itemCount => items ?? lines.fold(0, (n, l) => n + l.quantity);
+  int get refundedMinor => refunds.fold(refundedElsewhereMinor, (s, r) => s + r.amountMinor);
   int get refundableMinor => totalMinor - refundedMinor;
   int get tipsMinor => payments.fold(0, (s, p) => s + p.tipMinor);
 
   /// The card payment a refund goes back to, when the sale was paid by card.
-  Paid? get cardPayment => payments.where((p) => p.isCard && p.reference != null).firstOrNull;
+  Paid? get cardPayment => payments.where((p) => p.isCard && !p.isCredit && p.reference != null).firstOrNull;
 
-  SaleRecord withRefund(Refund r) => SaleRecord(
+  SaleRecord copyWith({List<Refund>? refunds, int? refundedElsewhereMinor}) => SaleRecord(
         id: id,
         number: number,
         at: at,
@@ -142,9 +215,17 @@ class SaleRecord {
         totalMinor: totalMinor,
         payments: payments,
         changeMinor: changeMinor,
-        refunds: [...refunds, r],
+        refunds: refunds ?? this.refunds,
         place: place,
+        customer: customer,
+        serviceMinor: serviceMinor,
+        terminal: terminal,
+        fromServer: fromServer,
+        items: items,
+        refundedElsewhereMinor: refundedElsewhereMinor ?? this.refundedElsewhereMinor,
       );
+
+  SaleRecord withRefund(Refund r) => copyWith(refunds: [...refunds, r]);
 
   Map<String, Object?> toJson() => {
         'id': id,
@@ -159,6 +240,8 @@ class SaleRecord {
         if (changeMinor > 0) 'change': changeMinor,
         if (refunds.isNotEmpty) 'refunds': [for (final r in refunds) r.toJson()],
         if (place.isNotEmpty) 'place': place,
+        if (customer.isNotEmpty) 'who': customer,
+        if (serviceMinor > 0) 'service': serviceMinor,
       };
 
   factory SaleRecord.fromJson(Map<String, dynamic> j) => SaleRecord(
@@ -173,6 +256,8 @@ class SaleRecord {
         payments: [for (final p in j['pay'] as List) Paid.fromJson(Map<String, dynamic>.from(p as Map))],
         changeMinor: (j['change'] as num?)?.toInt() ?? 0,
         place: j['place'] as String? ?? '',
+        customer: j['who'] as String? ?? '',
+        serviceMinor: (j['service'] as num?)?.toInt() ?? 0,
         refunds: [for (final r in j['refunds'] as List? ?? const []) Refund.fromJson(Map<String, dynamic>.from(r as Map))],
       );
 
@@ -192,6 +277,7 @@ class SaleRecord {
               totalMinor: l.totalMinor,
               detail: [for (final c in l.choices) c.name, if (l.note.isNotEmpty) l.note].join(' · '),
               taxPercent: l.product.taxPercent,
+              parts: 1 + l.choices.length,
             ),
         ],
         subtotalMinor: bill.subtotalMinor,
@@ -200,7 +286,16 @@ class SaleRecord {
         payments: [for (final t in bill.tenders) Paid(kind: t.kind, amountMinor: t.amountMinor, tipMinor: t.tipMinor, reference: t.reference)],
         changeMinor: changeMinor,
         place: bill.tableNumber != null ? bill.name : '',
+        customer: bill.member?.name ?? (bill.tableNumber == null ? customerName(bill.name) : ''),
+        serviceMinor: bill.serviceMinor,
       );
+
+  /// The name on a counter sale, or nothing when it is only what Go calls a
+  /// sale nobody named ("Sale", "Quick sale").
+  static String customerName(String? name) {
+    final n = (name ?? '').trim();
+    return RegExp(r'^(sale( \d+)?|quick sale|card payment|counter)$', caseSensitive: false).hasMatch(n) ? '' : n;
+  }
 }
 
 /// What End of day files before starting a new day.
@@ -243,7 +338,7 @@ class ZSummary {
 
 @immutable
 class JournalState {
-  const JournalState({this.sales = const [], this.zs = const [], this.dayStarted, this.loaded = false});
+  const JournalState({this.sales = const [], this.zs = const [], this.dayStarted, this.loaded = false, this.given = const {}});
 
   /// Today's sales, newest first.
   final List<SaleRecord> sales;
@@ -252,6 +347,20 @@ class JournalState {
   final List<ZSummary> zs;
   final DateTime? dayStarted;
   final bool loaded;
+
+  /// Refunds given here on sales that are not in [sales] (another till's, or
+  /// one from before the last End of day), by the sale's id, for a month. The
+  /// back office may not have them yet, and without this the same money would
+  /// be offered again the moment it had gone back (the till's RefundLedger).
+  final Map<String, List<Refund>> given;
+
+  JournalState copyWith({List<SaleRecord>? sales, List<ZSummary>? zs, DateTime? dayStarted, Map<String, List<Refund>>? given}) => JournalState(
+        sales: sales ?? this.sales,
+        zs: zs ?? this.zs,
+        dayStarted: dayStarted ?? this.dayStarted,
+        loaded: loaded,
+        given: given ?? this.given,
+      );
 
   int get nextNumber => sales.isEmpty ? 1 : sales.first.number + 1;
   int get nextZ => zs.isEmpty ? 1 : zs.first.number + 1;
@@ -263,6 +372,7 @@ class Journal extends Notifier<JournalState> {
   static const _salesKey = 'vesopa_lite_sales';
   static const _zKey = 'vesopa_lite_z';
   static const _dayKey = 'vesopa_lite_day';
+  static const _givenKey = 'vesopa_lite_refunds';
 
   /// False in tests and the demo's first frame: nothing is read or written.
   static bool persist = true;
@@ -295,14 +405,26 @@ class Journal extends Notifier<JournalState> {
         for (final s in state.sales.reversed)
           if (!ids.contains(s.id)) SaleRecord.fromJson({...s.toJson(), 'no': next++}),
       ].reversed;
+      final month = DateTime.now().subtract(const Duration(days: 30));
+      final given = {
+        for (final e in (jsonDecode(prefs.getString(_givenKey) ?? '{}') as Map).entries)
+          '${e.key}': [
+            for (final r in e.value as List)
+              if (Refund.fromJson(Map<String, dynamic>.from(r as Map)) case final x when x.at.isAfter(month)) x,
+          ],
+      }..removeWhere((_, list) => list.isEmpty);
       state = JournalState(
         sales: [...early, ...stored],
         zs: zs,
         dayStarted: day == null ? state.dayStarted : DateTime.tryParse(day),
         loaded: true,
+        given: {
+          ...given,
+          for (final e in state.given.entries) e.key: [...?given[e.key], ...e.value],
+        },
       );
     } catch (_) {
-      state = JournalState(sales: state.sales, dayStarted: state.dayStarted, loaded: true);
+      state = JournalState(sales: state.sales, dayStarted: state.dayStarted, loaded: true, given: state.given);
     }
   }
 
@@ -313,6 +435,7 @@ class Journal extends Notifier<JournalState> {
       final prefs = await SharedPreferences.getInstance();
       await prefs.setString(_salesKey, jsonEncode([for (final s in state.sales) s.toJson()]));
       await prefs.setString(_zKey, jsonEncode([for (final z in state.zs) z.toJson()]));
+      await prefs.setString(_givenKey, jsonEncode({for (final e in state.given.entries) e.key: [for (final r in e.value) r.toJson()]}));
       if (state.dayStarted != null) await prefs.setString(_dayKey, state.dayStarted!.toIso8601String());
     } catch (_) {
       // a full or locked store: the back office still has every sale
@@ -325,7 +448,7 @@ class Journal extends Notifier<JournalState> {
     final had = state.sales.where((x) => x.id == bill.id).firstOrNull;
     if (had != null) return had;
     final rec = SaleRecord.fromBill(bill, number: state.nextNumber, categoryNames: categoryNames, changeMinor: changeMinor);
-    state = JournalState(sales: [rec, ...state.sales], zs: state.zs, dayStarted: state.dayStarted ?? rec.at, loaded: state.loaded);
+    state = state.copyWith(sales: [rec, ...state.sales], dayStarted: state.dayStarted ?? rec.at);
     _save();
     return rec;
   }
@@ -334,19 +457,28 @@ class Journal extends Notifier<JournalState> {
   /// unless the screen that took it already did.
   void recordOnce(Bill bill, {required Map<String, String> categoryNames}) => record(bill, categoryNames: categoryNames);
 
+  /// A refund off [saleId]: kept against the sale when it is this device's,
+  /// else in [JournalState.given].
   void addRefund(String saleId, Refund refund) {
-    state = JournalState(
-      sales: [for (final s in state.sales) s.id == saleId ? s.withRefund(refund) : s],
-      zs: state.zs,
-      dayStarted: state.dayStarted,
-      loaded: state.loaded,
-    );
+    state = state.sales.any((s) => s.id == saleId)
+        ? state.copyWith(sales: [for (final s in state.sales) s.id == saleId ? s.withRefund(refund) : s])
+        : state.copyWith(given: _with(saleId, [refund]));
     _save();
   }
 
-  /// End of day: file the summary and start a new day.
+  Map<String, List<Refund>> _with(String saleId, List<Refund> refunds) => {
+        ...state.given,
+        saleId: [...?state.given[saleId], ...refunds],
+      };
+
+  /// End of day: file the summary and start a new day. The day's refunds are
+  /// still remembered: the sales open again from the back office.
   ZSummary endOfDay({required ZSummary summary}) {
-    state = JournalState(sales: const [], zs: [summary, ...state.zs].take(60).toList(), dayStarted: DateTime.now(), loaded: state.loaded);
+    var given = state.given;
+    for (final s in state.sales) {
+      if (s.refunds.isNotEmpty) given = {...given, s.id: [...?given[s.id], ...s.refunds]};
+    }
+    state = state.copyWith(sales: const [], zs: [summary, ...state.zs].take(60).toList(), dayStarted: DateTime.now(), given: given);
     _save();
     return summary;
   }
