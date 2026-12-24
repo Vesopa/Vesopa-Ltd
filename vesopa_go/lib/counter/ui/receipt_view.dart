@@ -20,6 +20,10 @@ String ddmmyy(DateTime d) => '${d.day.toString().padLeft(2, '0')}/${d.month.toSt
 String payKind(String kind) => switch (kind) {
       'cash' => tr('Cash'),
       'machine' => tr('Card (card machine)'),
+      'giftcard' => tr('Gift card'),
+      'deposit' => tr('Deposit'),
+      'points' => tr('Points'),
+      'voucher' => tr('Voucher'),
       _ => tr('Card'),
     };
 
@@ -56,7 +60,7 @@ class ReceiptView extends ConsumerWidget {
             Text(right, style: (style ?? mono).copyWith(fontFeatures: Tp.tabular)),
           ]),
         );
-    const dashes = Padding(padding: EdgeInsets.symmetric(vertical: 6), child: Text('- - - - - - - - - - - - - - - - - - - -', maxLines: 1, overflow: TextOverflow.clip, style: TextStyle(color: Color(0xFF777777), fontSize: 13)));
+    const dashes = Padding(padding: EdgeInsets.symmetric(vertical: 6), child: Text('- - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -', maxLines: 1, softWrap: false, overflow: TextOverflow.clip, style: TextStyle(color: Color(0xFF777777), fontSize: 13)));
 
     // VAT in the prices, by rate, as the till's breakdown.
     final byRate = <double, int>{};
@@ -93,7 +97,7 @@ class ReceiptView extends ConsumerWidget {
             if (str('company_number').isNotEmpty) centre(tr('Company No. {0}', [str('company_number')])),
             if (str('header_note').isNotEmpty) ...[const SizedBox(height: 6), centre(str('header_note'))],
             dashes,
-            pair(tr('Receipt {0}', [sale.number]), '${ddmmyy(sale.at)} ${hhmm(sale.at)}'),
+            pair(tr('Receipt {0}', [sale.label]), '${ddmmyy(sale.at)} ${hhmm(sale.at)}'),
             if (sale.place.isNotEmpty) pair(sale.place, ''),
             if (on('show_served_by', byDefault: true) && sale.clerk.isNotEmpty) pair(tr('Served by {0}', [sale.clerk]), ''),
             dashes,
@@ -104,12 +108,14 @@ class ReceiptView extends ConsumerWidget {
             ],
             dashes,
             if (sale.discountMinor > 0) ...[pair(tr('Subtotal'), money(sale.subtotalMinor)), pair(tr('Discount'), '-${money(sale.discountMinor)}')],
+            if (sale.serviceMinor > 0) pair(tr('Service'), money(sale.serviceMinor)),
             pair('TOTAL', money(sale.totalMinor), bold.copyWith(fontSize: 17)),
             const SizedBox(height: 6),
             for (final p in sale.payments) pair(payKind(p.kind), money(p.amountMinor + p.tipMinor)),
             if (sale.tipsMinor > 0) pair('  of which tip', money(sale.tipsMinor)),
             if (sale.changeMinor > 0) pair(tr('Change'), money(sale.changeMinor), bold),
             for (final r in sale.refunds) pair(tr('Refund {0} {1}', [hhmm(r.at), r.reason]), '-${money(r.amountMinor)}', mono.copyWith(color: Tp.danger)),
+            if (sale.refundedElsewhereMinor > 0) pair(tr('Refunded'), '-${money(sale.refundedElsewhereMinor)}', mono.copyWith(color: Tp.danger)),
             if (on('show_vat_breakdown', byDefault: true) && vatLines.isNotEmpty) ...[dashes, ...vatLines],
             dashes,
             centre(str('footer_message').isNotEmpty ? str('footer_message') : tr('Thank you for your custom'), bold),

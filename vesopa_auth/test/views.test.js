@@ -97,3 +97,8 @@ for (const file of templates) {
     }
   });
 }
+
+test('scripts and styles carry a fingerprint of their contents', () => {
+  // Browsers keep them for a year on the strength of it (src/server.js).
+  assert.match(require('../src/config').version, /-[0-9a-f]{10}$/);
+});

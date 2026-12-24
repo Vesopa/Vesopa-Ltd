@@ -466,7 +466,30 @@ class Member {
     this.multiplier = 1,
     this.pointValueMinor = 1,
     this.stamps = 0,
+    this.expiry,
+    this.schemeName = '',
+    this.photo = '',
+    this.cardNumber = '',
   });
+
+  /// The number on their card, as its code holds it ([number] is the part of
+  /// it people read: card 999800042 is member 00042).
+  final String cardNumber;
+
+  /// What their card's code says, and what they are found by: the card's
+  /// number, else their id, as a Wallet pass and the Loyalty app show it for a
+  /// member with no card.
+  String get code => cardNumber.isNotEmpty ? cardNumber : id;
+
+  /// The last day of their membership, when the venue keeps one.
+  final DateTime? expiry;
+
+  /// The loyalty scheme they are in ("Gold"), and their photo, when there is one.
+  final String schemeName;
+  final String photo;
+
+  /// The day after the last one: the till refuses the card, and so does Go.
+  bool endedOn(DateTime now) => expiry != null && expiry!.isBefore(DateTime(now.year, now.month, now.day));
 
   /// Stamps a paid visit earns when the venue earns by stamps (0: points per £).
   final int stamps;
@@ -525,6 +548,11 @@ class Member {
       multiplier: _d(j['tier_multiplier'], 1),
       pointValueMinor: _d(s['point_value_minor'], 1).round().clamp(0, 100000),
       stamps: s['earn_mode'] == 'stamps' ? _d(s['stamps_per_visit'], 1).round().clamp(1, 10) : 0,
+      // YYYY-MM-DD from the server: a day, never a moment (no time zones).
+      expiry: DateTime.tryParse('${j['membership_expiry'] ?? ''}'.split('T').first),
+      schemeName: '${j['scheme_name'] ?? ''}',
+      photo: '${j['photo_url'] ?? ''}',
+      cardNumber: '${j['card_number'] ?? ''}',
     );
   }
 }

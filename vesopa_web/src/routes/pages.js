@@ -17,6 +17,8 @@ const { isConfigured: stripeConfigured } = require('../stripe');
 const { findPaymentByReference } = require('../payments');
 const hardware = require('../hardware-catalogue');
 const { isPublic: hasWelsh } = require('../welsh-site');
+const { prepare, picture } = require('../blog-images');
+const { changedAt } = require('../blog-feed');
 
 const router = express.Router();
 
@@ -91,6 +93,7 @@ router.get('/', async (_req, res) => {
        ORDER BY published_at DESC, id DESC
        LIMIT 3`
     );
+    await prepare(rows.map((p) => p.cover_url));
     latestPosts = rows;
   } catch (e) {
     // The home page is the last thing that should 500 over a blog query. The
@@ -102,6 +105,7 @@ router.get('/', async (_req, res) => {
     title: 'Vesopa EPOS | EPOS for Hospitality & Retail in Wales | Tills, Kitchen Screens, Online Ordering',
     extraFiles: [],
     latestPosts,
+    picture,
     bytes,
     formatDate,
     isoDateTime,
@@ -239,6 +243,8 @@ router.get('/robots.txt', (_req, res) => {
     ...block(['*']),
     ...block(AI_BOTS),
     `Sitemap: ${SITE}/sitemap.xml`,
+    // Google reads an RSS feed as a sitemap of what is new.
+    `Sitemap: ${SITE}/blog/feed.xml`,
     '',
   ].join('\n'));
 });
@@ -375,20 +381,33 @@ router.get('/sitemap.xml', async (_req, res, next) => {
   // Plans start on /trial (already listed); /trial?period= is a version of it
   // with /trial as its canonical, so not listed again (2026-12-01).
 
-  const today = new Date().toISOString().slice(0, 10);
+  // <lastmod> only where the date is known. Every page used to say "today",
+  // which is never true twice running, and Google stops believing a sitemap
+  // that says it (2026-12-24).
+  const day = (d) => (d ? d.toISOString().slice(0, 10) : null);
 
   try {
+    // The same rule as the blog itself (LIVE): a post scheduled for next week
+    // is a 404 until then, so it is not listed until then.
+    const { liveTags, tagSlug, LIVE } = require('./blog-pages');
     const [posts] = await pool.query(
-      `SELECT slug, GREATEST(COALESCE(published_at, updated_at), updated_at) AS lastmod
-       FROM blog_posts WHERE status = 'published'
+      `SELECT slug, title, cover_url, tags, published_at, updated_at, created_at
+       FROM blog_posts WHERE ${LIVE}
        ORDER BY published_at DESC LIMIT 500`
     );
+    let newest = null;
+    const tagged = {}; // the newest change among each tag's posts
     for (const post of posts) {
-      pages.push([`/blog/${post.slug}`, '0.6', new Date(post.lastmod).toISOString().slice(0, 10)]);
+      const changed = changedAt(post);
+      pages.push([`/blog/${post.slug}`, '0.6', day(changed), post.cover_url]);
+      if (changed && (!newest || changed > newest)) newest = changed;
+      for (const t of String(post.tags || '').split(',').map(tagSlug).filter(Boolean)) {
+        if (changed && (!tagged[t] || changed > tagged[t])) tagged[t] = changed;
+      }
     }
+    pages.find(([loc]) => loc === '/blog')[2] = day(newest);
     // Each tag's own page (/blog/tag/<slug>), which replaced /blog?tag=.
-    const { liveTags } = require('./blog-pages');
-    for (const slug of Object.keys(await liveTags())) pages.push([`/blog/tag/${encodeURIComponent(slug)}`, '0.4']);
+    for (const slug of Object.keys(await liveTags())) pages.push([`/blog/tag/${encodeURIComponent(slug)}`, '0.4', day(tagged[slug])]);
   } catch (e) {
     // A sitemap missing the blog beats a 500 on /sitemap.xml.
     console.error('[sitemap] could not list posts:', e.message);
@@ -396,22 +415,25 @@ router.get('/sitemap.xml', async (_req, res, next) => {
 
   // A page with a Welsh address is listed in both languages, each naming the
   // other, as Google asks (hreflang in a sitemap; the pages say the same).
-  const url = (loc, priority, lastmod, alternates = '') =>
-    `  <url>\n    <loc>${SITE_URL}${loc.replace(/&/g, '&amp;')}</loc>\n${alternates}` +
-    `    <lastmod>${lastmod || today}</lastmod>\n    <changefreq>monthly</changefreq>\n` +
-    `    <priority>${priority}</priority>\n  </url>`;
+  const xml = (v) => String(v).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+  const url = (loc, priority, lastmod, image, alternates = '') =>
+    `  <url>\n    <loc>${SITE_URL}${xml(loc)}</loc>\n${alternates}` +
+    (lastmod ? `    <lastmod>${lastmod}</lastmod>\n` : '') +
+    `    <changefreq>monthly</changefreq>\n    <priority>${priority}</priority>\n` +
+    (image ? `    <image:image><image:loc>${xml(/^https?:/i.test(image) ? image : SITE_URL + image)}</image:loc></image:image>\n` : '') +
+    '  </url>';
   const urls = pages
-    .flatMap(([loc, priority, lastmod]) => {
-      if (!hasWelsh(loc)) return [url(loc, priority, lastmod)];
+    .flatMap(([loc, priority, lastmod, image]) => {
+      if (!hasWelsh(loc)) return [url(loc, priority, lastmod, image)];
       const cy = loc === '/' ? '/cy/' : `/cy${loc}`;
       const both = [['en-GB', loc], ['cy', cy], ['x-default', loc]]
         .map(([l, p]) => `    <xhtml:link rel="alternate" hreflang="${l}" href="${SITE_URL}${p}"/>\n`).join('');
-      return [url(loc, priority, lastmod, both), url(cy, priority, lastmod, both)];
+      return [url(loc, priority, lastmod, image, both), url(cy, priority, lastmod, image, both)];
     })
     .join('\n');
 
   res.type('application/xml').send(
-    `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:xhtml="http://www.w3.org/1999/xhtml">\n${urls}\n</urlset>\n`
+    `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:xhtml="http://www.w3.org/1999/xhtml" xmlns:image="http://www.google.com/schemas/sitemap-image/1.1">\n${urls}\n</urlset>\n`
   );
 });
 

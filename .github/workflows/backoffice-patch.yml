@@ -62,12 +62,12 @@ on:
         required: false
         default: ''
       run:
-        description: After the deploy, run one of the server's set-up tools (back office targets only)
+        description: After the deploy, run one of the server's set-up tools (back office targets only; blog-publish and blog-true-dates are for website)
         type: choice
-        options: [none, compare, kitchen-display-adverts, pontardawe-force-update, pontardawe-till-soft-update, pontardawe-soft-update, go-stripe-live, reader-code, grant-venue-apps, venue-login, grant-developer-all, venue-key-colours, venue-key-colours-check, venue-key-colours-undo, venue-card-check, recent-errors, claude-sso, test-venue-check]
+        options: [none, compare, kitchen-display-adverts, pontardawe-force-update, pontardawe-till-soft-update, pontardawe-soft-update, go-stripe-live, reader-code, grant-venue-apps, grant-backoffice, venue-login, grant-developer-all, venue-key-colours, venue-key-colours-check, venue-key-colours-undo, venue-card-check, recent-errors, claude-sso, test-venue-check, blog-publish, blog-true-dates]
         default: none
       email:
-        description: For runs grant-venue-apps, venue-login and grant-developer-all — the Vesopa account (as shown on the "not been given access" page) to let into the back office, till, kitchen, display and kiosk
+        description: For runs grant-venue-apps, grant-backoffice (the back office only), venue-login and grant-developer-all — the Vesopa account (as shown on the "not been given access" page) to let into the back office, till, kitchen, display and kiosk
         required: false
         default: ''
       overwrite:
@@ -156,7 +156,7 @@ jobs:
       # creates an account, only adds memberships, sends no email. Nothing
       # else on the server is copied or restarted.
       - name: Account tools (venue access, sign-in check, developer access)
-        if: ${{ contains(fromJSON('["grant-venue-apps","venue-login","grant-developer-all","venue-key-colours","venue-key-colours-check","venue-key-colours-undo","venue-card-check","recent-errors","claude-sso"]'), inputs.run) }}
+        if: ${{ contains(fromJSON('["grant-venue-apps","grant-backoffice","venue-login","grant-developer-all","venue-key-colours","venue-key-colours-check","venue-key-colours-undo","venue-card-check","recent-errors","claude-sso"]'), inputs.run) }}
         env:
           VESOPA_SSH_PASSWORD: ${{ secrets.VESOPA_SSH_PASSWORD }}
         run: |
@@ -220,6 +220,11 @@ jobs:
           case "$RUN_TOOL" in
             grant-venue-apps)
               auth_script grant-venue-apps.js "'$email'" | tee -a "$RUNNER_TEMP/out" ;;
+            grant-backoffice)
+              # The back office alone: Vesopa's own support logins, who need no
+              # till, kitchen, display or kiosk (owner, 2026-12-22:
+              # support@vesopa.com, then the company picker in Back Office V2).
+              auth_script grant-venue-apps.js "'$email'" vesopa-backoffice | tee -a "$RUNNER_TEMP/out" ;;
             grant-developer-all)
               # Admin in auth.vesopa.com/developers on every application
               # (owner, 2026-12-09: support@vesopa.com).
@@ -313,7 +318,7 @@ jobs:
           { echo "### compare ($TARGET)"; echo '```'; cat "$out"; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
 
       - name: The server's files match git (nothing is changed if not)
-        if: ${{ !contains(fromJSON('["compare","grant-venue-apps","venue-login","grant-developer-all","venue-key-colours","venue-key-colours-check","venue-key-colours-undo","venue-card-check","recent-errors","claude-sso"]'), inputs.run) }}
+        if: ${{ !contains(fromJSON('["compare","grant-venue-apps","grant-backoffice","venue-login","grant-developer-all","venue-key-colours","venue-key-colours-check","venue-key-colours-undo","venue-card-check","recent-errors","claude-sso"]'), inputs.run) }}
         env:
           VESOPA_SSH_PASSWORD: ${{ secrets.VESOPA_SSH_PASSWORD }}
         run: |
@@ -393,7 +398,7 @@ jobs:
       # The new client id (a public OAuth id, not a secret) goes to the step
       # below, which writes it into .env as VESOPA_AUTH_DELIVERY_CLIENT_ID.
       - name: Scrum V Express database (backs up first)
-        if: ${{ inputs.settings == 'scrumv-express' && !contains(fromJSON('["compare","grant-venue-apps","venue-login","grant-developer-all","venue-key-colours","venue-key-colours-check","venue-key-colours-undo","venue-card-check","recent-errors","claude-sso"]'), inputs.run) }}
+        if: ${{ inputs.settings == 'scrumv-express' && !contains(fromJSON('["compare","grant-venue-apps","grant-backoffice","venue-login","grant-developer-all","venue-key-colours","venue-key-colours-check","venue-key-colours-undo","venue-card-check","recent-errors","claude-sso"]'), inputs.run) }}
         env:
           VESOPA_SSH_PASSWORD: ${{ secrets.VESOPA_SSH_PASSWORD }}
         run: |
@@ -449,7 +454,7 @@ jobs:
           [ "$n" = 4 ] || { echo "::error::the Drop tables are not all there; no file was copied"; exit 1; }
 
       - name: Back up, copy, settings, restart, check (restores on failure)
-        if: ${{ !contains(fromJSON('["compare","grant-venue-apps","venue-login","grant-developer-all","venue-key-colours","venue-key-colours-check","venue-key-colours-undo","venue-card-check","recent-errors","claude-sso"]'), inputs.run) }}
+        if: ${{ !contains(fromJSON('["compare","grant-venue-apps","grant-backoffice","venue-login","grant-developer-all","venue-key-colours","venue-key-colours-check","venue-key-colours-undo","venue-card-check","recent-errors","claude-sso"]'), inputs.run) }}
         env:
           VESOPA_SSH_PASSWORD: ${{ secrets.VESOPA_SSH_PASSWORD }}
           ISSUER: ${{ secrets.GOOGLE_WALLET_ISSUER_ID }}
@@ -836,6 +841,20 @@ jobs:
 
           # Each copied script must at least parse; whether the app starts is
           # what the health check below finds out.
+          # The website's blog pictures (2026-12-24, src/blog-images.js) are resized
+          # by the sharp package. It is optional: if it cannot be installed the
+          # pages send the pictures as uploaded, so a failure here is a warning,
+          # never a rollback. Only this one package is added, nothing is saved.
+          if [ "$SRC" = vesopa_web ] && grep -qx package.json "$RUNNER_TEMP/to-copy"; then
+            sharp=$(node -p "require('./vesopa_web/package.json').optionalDependencies.sharp.replace(/[^0-9.]/g, '')")
+            printf '%s' "$sharp" | grep -qE '^[0-9]+\.[0-9]+\.[0-9]+$' || { echo "::error::sharp has no plain version in package.json"; false; }
+            if R "su - $APP_USER -c \"cd '$app' && npm install --no-save --no-package-lock --no-audit --no-fund sharp@$sharp && node -e 'require(\\\"sharp\\\")'\""; then
+              echo "sharp $sharp is installed"
+            else
+              echo "::warning::sharp could not be installed: blog pictures are sent as uploaded"
+            fi
+          fi
+
           while read -r f; do
             case "$f" in *.js) R "cd '$app' && node --check '$f'" && echo "parses: $f" ;; esac
           done < "$RUNNER_TEMP/to-copy"
@@ -934,6 +953,34 @@ jobs:
               ssh "$SERVER" "cat > '$admin_app/zz_rel.js' && chown $APP_USER '$admin_app/zz_rel.js'" < "$RUNNER_TEMP/pins/zz_rel.js"
               ssh "$SERVER" "cat > '$app/zz_pin.js' && chown $APP_USER '$app/zz_pin.js'" < "$RUNNER_TEMP/pins/zz_pin.js"
               R "(cd '$admin_app' && sudo -u $APP_USER node zz_rel.js) && (cd '$app' && sudo -u $APP_USER node zz_pin.js); rc=\$?; rm -f '$admin_app/zz_rel.js' '$app/zz_pin.js' /tmp/.vesopa_pins.json; exit \$rc"
+              ;;
+            blog-publish|blog-true-dates)
+              # vesopaepos.com's blog (vesopa_web/blog-kit/README.md). Both keep a
+              # copy of the posts table on the server first and delete nothing.
+              #   blog-publish     adds the posts in compare-posts.json that are not
+              #                    there yet, with their pictures; a post or a picture
+              #                    already there is left as it is
+              #   blog-true-dates  once: "last changed" back from "last read"
+              [ "$TARGET" = website ] || { echo "::error::$RUN_TOOL is for the website"; exit 1; }
+              home=/home/$APP_USER; tmp="$home/tmp-blog-$ts"; keep="$home/backups/blog_posts-$ts.json"
+              R "mkdir -p '$tmp' '$home/backups' && : > '$keep' && chown $APP_USER:$APP_USER '$tmp' '$keep' && chmod 600 '$keep'"
+              put() { ssh "$SERVER" "cat > '$2' && chown $APP_USER:$APP_USER '$2' && chmod 644 '$2'" < "$1"; }
+              rc=0
+              if [ "$RUN_TOOL" = blog-publish ]; then
+                for i in vesopa_web/blog-kit/img/blog-*.jpg; do
+                  n=$(basename "$i")
+                  if R "test -e '$app/public/uploads/$n'"; then echo "$n: already there, left as it is"; else put "$i" "$app/public/uploads/$n" && echo "$n: added"; fi
+                done
+                put vesopa_web/blog-kit/publish.js "$tmp/publish.js"
+                put vesopa_web/blog-kit/compare-posts.json "$tmp/posts.json"
+                R "su - $APP_USER -c \"cd '$app' && node '$tmp/publish.js' '$tmp/posts.json' '$keep'\"" || rc=1
+              else
+                put vesopa_web/blog-kit/true-dates.js "$tmp/true-dates.js"
+                R "su - $APP_USER -c \"cd '$app' && node '$tmp/true-dates.js' '$keep'\"" || rc=1
+              fi
+              R "rm -rf '$tmp'"
+              [ "$rc" = 0 ] || { echo "::error::$RUN_TOOL did not finish (see above); the posts are as they were"; exit 1; }
+              echo "The posts as they were: $keep"
               ;;
             *) echo "::error::Unknown tool $RUN_TOOL"; exit 1 ;;
           esac

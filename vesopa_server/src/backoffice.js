@@ -2300,6 +2300,8 @@ function backofficeRoutes({ pool, broadcast, secret }) {
       if (r.affectedRows === 0) {
         return res.status(404).json({ error: 'No such customer' });
       }
+      // Their card's tie to an Apple Account goes with them (absent before its migration).
+      await pool.execute('DELETE FROM epos_wallet_account_locks WHERE office = ? AND subject_id = ?', [await tenantEmail(req), String(req.params.id)]).catch(() => {});
       broadcast({ type: 'customers.updated' });
       res.json({ ok: true });
     } catch (e) {

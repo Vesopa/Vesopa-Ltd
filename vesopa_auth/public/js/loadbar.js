@@ -38,6 +38,7 @@
 
   var el = null;
   var timer = null;
+  var fade = null;
   var at = 0;
   var running = false;
 
@@ -75,6 +76,8 @@
     running = true;
     var bar = node();
     clearInterval(timer);
+    // A press while the last bar is still fading must not be faded with it.
+    clearTimeout(fade);
     at = 8;
     bar.classList.add('on');
     bar.style.width = '8%';
@@ -93,14 +96,15 @@
     var bar = node();
     clearInterval(timer);
     bar.style.width = '100%';
-    setTimeout(function () {
+    clearTimeout(fade);
+    fade = setTimeout(function () {
       bar.classList.remove('on');
       // Reset only once it has faded, or the next start jumps in from the right.
-      setTimeout(function () { bar.style.width = '0'; }, 260);
+      fade = setTimeout(function () { bar.style.width = '0'; }, 260);
     }, 160);
   }
 
-  window.VesopaLoadbar = { start: start, done: done };
+  window.VesopaLoadbar = { start: start, done: done, settle: settle };
 
   /*
    * ADOPT THE BAR THE HEAD STARTED, and finish it when the page has finished
@@ -162,7 +166,13 @@
          * visit -- with no sign that anything was happening at all.
          */
         var waiting = form.hasAttribute('data-captcha-bound') && !form.hasAttribute('data-captcha-done');
-        if (event.defaultPrevented && !waiting) {
+        /*
+         * Nor is one the router has taken (nav.js). It also calls
+         * preventDefault, so this used to end the bar, the spinner and the veil
+         * the moment they started: pressing an account in the chooser showed
+         * nothing at all until the next page arrived. nav.js settles it.
+         */
+        if (event.defaultPrevented && !waiting && !event.vesopaRouted) {
           done();
           settle(form);
         }
@@ -176,7 +186,8 @@
        * `aria-disabled` plus pointer-events tells assistive technology and stops
        * the second press, and the value still travels.
        */
-      var button = form.querySelector('button[type="submit"], button:not([type])');
+      // The button that was pressed: "Not now" must not make Allow spin.
+      var button = event.submitter || form.querySelector('button[type="submit"], button:not([type])');
       if (button && !button.hasAttribute('data-keep-label')) {
         button.setAttribute('aria-disabled', 'true');
         button.classList.add('is-working');

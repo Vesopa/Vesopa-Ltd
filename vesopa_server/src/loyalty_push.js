@@ -252,36 +252,56 @@ async function fcmAccessToken(creds, { fresh = false } = {}) {
   return fcmToken.token;
 }
 
+// Vesopa Go on Android has a channel for each kind of notification, each with
+// its own colour behind the V (owner, 2026-12-24; packages/go_notice
+// GoChannels.kt has the same names). A Go from before that has no such channel:
+// Firebase then uses the app's default one, so it shows its notifications as it
+// always did (Firebase, AndroidNotification.channel_id).
+const GO_COLOURS = { orders: '#536D08', sales: '#1E7F4B', refunds: '#BE3136', offline: '#A85F00', daily: '#2463BE' };
+const goLook = (payload) => (GO_COLOURS[payload.kind] ? {
+  channel_id: `vesopa_${payload.kind}`,
+  color: GO_COLOURS[payload.kind],
+  // The same thing told twice is one notification, not two.
+  tag: payload.id ? String(payload.id) : undefined,
+} : {});
+
 /** Send one Android notification. Resolves to 'ok', 'gone' or 'failed'. */
 async function sendFcm(channel, payload, { which = '' } = {}) {
+  return sendFcmMessage({
+    token: channel.endpoint,
+    notification: {
+      title: String(payload.title || ''),
+      body: String(payload.body || ''),
+    },
+    // Strings only: FCM refuses a data payload holding any other type, and a
+    // refusal looks exactly like a dead device unless you read the body.
+    data: {
+      id: String(payload.id || ''),
+      link: String(payload.link || ''),
+      url: String(payload.url || ''),
+      // "card" for a points or membership notification: where a tap goes.
+      open: String(payload.open || ''),
+      // The back office's kinds (sales, refunds, offline, orders, daily), for Vesopa Go.
+      kind: String(payload.kind || ''),
+    },
+    android: { notification: { image: payload.image || undefined, ...(which === 'go' ? goLook(payload) : {}) } },
+  }, { which });
+}
+
+/**
+ * Send one message exactly as it is given (FCM HTTP v1's Message): a data
+ * message for Go on Android, a Live Activity for the iPhone (go_live.js).
+ * Resolves to 'ok', 'gone' or 'failed'; 'gone' is the token it was sent to, which
+ * for a Live Activity is that activity's own, not the phone's.
+ */
+async function sendFcmMessage(message, { which = '' } = {}) {
   const creds = fcmCreds(which);
   if (!creds) return 'failed';
-  const body = {
-    message: {
-      token: channel.endpoint,
-      notification: {
-        title: String(payload.title || ''),
-        body: String(payload.body || ''),
-      },
-      // Strings only: FCM refuses a data payload holding any other type, and a
-      // refusal looks exactly like a dead device unless you read the body.
-      data: {
-        id: String(payload.id || ''),
-        link: String(payload.link || ''),
-        url: String(payload.url || ''),
-        // "card" for a points or membership notification: where a tap goes.
-        open: String(payload.open || ''),
-        // The back office's kinds (sales, refunds, offline, orders, daily), for Vesopa Go.
-        kind: String(payload.kind || ''),
-      },
-      android: { notification: { image: payload.image || undefined } },
-    },
-  };
   const post = async (token) =>
     fetch(`https://fcm.googleapis.com/v1/projects/${creds.projectId}/messages:send`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
-      body: JSON.stringify(body),
+      body: JSON.stringify({ message }),
       signal: AbortSignal.timeout(10_000),
     });
   try {
@@ -634,6 +654,7 @@ module.exports = {
   sendWebPush,
   sendWns,
   sendFcm,
+  sendFcmMessage,
   sendApns,
   fcmReady,
   apnsReady,

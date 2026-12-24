@@ -4,7 +4,7 @@ publish_to: 'none'
 
 # The store version and build. The workflows give each upload the next build
 # number the store has not seen; this is the floor.
-version: 1.3.15+1
+version: 1.3.16+1
 
 environment:
   sdk: ^3.13.4
@@ -64,6 +64,10 @@ dependencies:
   # sheet (packages/stripe_onboarding; owner 2026-11-17).
   stripe_onboarding:
     path: packages/stripe_onboarding
+  # Android's own notifications: a channel and a colour for each kind, and the
+  # live one while a TV shows Vesopa (packages/go_notice; owner, 2026-12-24).
+  go_notice:
+    path: packages/go_notice
   permission_handler: ^13.0.2
   pay: ^3.3.0
   app_links: ^7.2.2

@@ -1,0 +1,13 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <uses-permission android:name="android.permission.INTERNET" />
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <!-- Android 16's Live Updates: the notification at the top, on the lock
+         screen and as a chip in the status bar. Not a question to the person. -->
+    <uses-permission android:name="android.permission.POST_PROMOTED_NOTIFICATIONS" />
+    <application>
+        <!-- The live notification's buttons, with Go closed too (NoticeReceiver.kt). -->
+        <receiver
+            android:name="com.vesopa.go_notice.NoticeReceiver"
+            android:exported="false" />
+    </application>
+</manifest>

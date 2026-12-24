@@ -152,9 +152,15 @@ class CastScreenActivity : Activity() {
                 WebResourceResponse("application/javascript", "utf-8", ByteArray(0).inputStream())
             else null
 
-        /** Vesopa's own page and nothing else. */
-        override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean =
-            request.url.scheme != "https" || request.url.host != HOST
+        /** Vesopa's own page and nothing else, and the page's own way to say "close": Stop, on the phone's notification. */
+        override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
+            val to = request.url
+            if (to.scheme == "vesopago" && to.host == "tv" && to.path == "/stop") {
+                finish()
+                return true
+            }
+            return to.scheme != "https" || to.host != HOST
+        }
 
         override fun onReceivedError(view: WebView, request: WebResourceRequest, error: WebResourceError) {
             if (request.isForMainFrame) again()

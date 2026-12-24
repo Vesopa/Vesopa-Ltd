@@ -9,6 +9,9 @@
 # "Closed testing" and sends it to Beta App Review (Apple, usually within a
 # day); the run's summary prints the public link.
 #
+# Two targets are signed, each with an App ID and a profile of its own: the app
+# and VesopaLive (com.vesopa.go.VesopaLive), the live boxes on the Lock Screen.
+#
 # The real app (com.vesopa.go, Apple ID 6827395109): Vesopa sign-in, the venue's
 # back office, Dojo. Dojo's Tap to Pay on iPhone SDK is in the Runner target;
 # the Tap to Pay entitlement is only signed in once Apple has granted it to the
@@ -336,6 +339,15 @@ jobs:
             -configuration Release \
             -destination 'generic/platform=iOS' \
             -archivePath "$RUNNER_TEMP/Go.xcarchive"
+          # The live boxes on the Lock Screen (ios/VesopaLive), with the app's
+          # own version and build: Apple refuses an extension that differs.
+          app="$RUNNER_TEMP/Go.xcarchive/Products/Applications/Runner.app"
+          for key in CFBundleShortVersionString CFBundleVersion; do
+            a=$(/usr/libexec/PlistBuddy -c "Print :$key" "$app/Info.plist")
+            b=$(/usr/libexec/PlistBuddy -c "Print :$key" "$app/PlugIns/VesopaLive.appex/Info.plist")
+            echo "$key: app $a, live boxes $b"
+            [ "$a" = "$b" ] || { echo "::error::$key differs between Vesopa Go ($a) and its live boxes ($b)"; exit 1; }
+          done
 
       - name: Keep the Swift packages for the next run
         if: inputs.testflight_build == '' && !inputs.listing_only && !inputs.devices_only && !inputs.store_check && !inputs.submit_review && github.ref == 'refs/heads/main' && steps.spm.outputs.cache-hit != 'true'

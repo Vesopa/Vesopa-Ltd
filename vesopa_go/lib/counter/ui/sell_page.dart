@@ -295,7 +295,7 @@ class _SellPageState extends ConsumerState<SellPage> {
       case 'go_settings':
         _open(tr('Settings'), const SettingsPage());
       case 'customer':
-        _open(tr('Customers'), const CustomersPage());
+        _open('', const CustomersPage()); // it has its own heading
       case 'open_drawer':
         _open(tr('Cash & stock'), const CashPage());
       case 'clock_in_out':

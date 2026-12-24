@@ -180,7 +180,8 @@ class _ShellState extends ConsumerState<Shell> {
           ? null
           : AppBar(
         titleSpacing: 0,
-        title: i == 0 ? const GoLockup(size: 22) : Text(pages[i].$2),
+        // Customers has its name as its own large heading (design, 2026-12-24).
+        title: i == 0 ? const GoLockup(size: 22) : page is CustomersPage ? null : Text(pages[i].$2),
         actions: [
           if (s.demo) Padding(padding: EdgeInsets.only(right: 4), child: Chip(label: Text(tr('Demo')), visualDensity: VisualDensity.compact)),
           // Quick sale on the sale screen itself (owner, 2026-10-28).

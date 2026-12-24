@@ -1,0 +1,20 @@
+name: WalletUI
+options: { bundleIdPrefix: com.vesopa.test }
+targets:
+  Host:
+    type: application
+    platform: iOS
+    deploymentTarget: "17.0"
+    sources: [App]
+    settings: { GENERATE_INFOPLIST_FILE: YES, CODE_SIGNING_ALLOWED: NO }
+  WalletUITests:
+    type: bundle.ui-testing
+    platform: iOS
+    deploymentTarget: "17.0"
+    sources: [Tests]
+    dependencies: [{ target: Host }]
+    settings: { GENERATE_INFOPLIST_FILE: YES, CODE_SIGNING_ALLOWED: NO }
+schemes:
+  WalletUI:
+    build: { targets: { Host: all, WalletUITests: [test] } }
+    test: { targets: [WalletUITests] }

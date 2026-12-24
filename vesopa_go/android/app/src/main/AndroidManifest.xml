@@ -205,8 +205,9 @@
             android:name="flutterEmbedding"
             android:value="2" />
         <!-- A notification's small icon and colour (Firebase Cloud Messaging):
-             a plain bell, as Android draws a small icon in one colour only and
-             the app icon would show as a white square, in Vesopa Lime. -->
+             the V in its orbit, as Android draws a small icon in one colour only
+             and the app icon would show as a white square, in Vesopa Lime. Each
+             kind brings its own colour and channel (packages/go_notice). -->
         <meta-data
             android:name="com.google.firebase.messaging.default_notification_icon"
             android:resource="@drawable/ic_stat_go" />
